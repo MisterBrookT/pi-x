@@ -1,33 +1,33 @@
 #!/usr/bin/env node
 // Proactive daemon: receive (any source adapter) -> judge (one model call) -> the one list.
 // Views (Mac pill, Pix Remote "For you") read the list; this process never shows UI itself.
-// Usage: node scripts/proactive-daemon.ts [--once] [--dry-run]
-//        node scripts/proactive-daemon.ts act <id>      mark "on it", start a Pi session on the next step
-//        node scripts/proactive-daemon.ts later <id>    hide until near its due date (or tomorrow)
-//        node scripts/proactive-daemon.ts note <id> "<progress>"  add a line to the loop's brief
-//        node scripts/proactive-daemon.ts next <id> "<button>" "<next step>" ["<what is done>"]  step done; next one is brook's
-//        node scripts/proactive-daemon.ts finished <id> "<what was done>"  whole loop done; brook checks and closes it
-//        node scripts/proactive-daemon.ts done <id>     brook handled it himself
-//        node scripts/proactive-daemon.ts now <id>      bring a parked loop back now
-//        node scripts/proactive-daemon.ts open <id>     show the session that is on it
-//        node scripts/proactive-daemon.ts dismiss <id>  drop for good
-//        node scripts/proactive-daemon.ts list          print open loops (id, status, title) and exit
+// Usage: node plugins/foryou/daemon.ts [--once] [--dry-run]
+//        node plugins/foryou/daemon.ts act <id>      mark "on it", start a Pi session on the next step
+//        node plugins/foryou/daemon.ts later <id>    hide until near its due date (or tomorrow)
+//        node plugins/foryou/daemon.ts note <id> "<progress>"  add a line to the loop's brief
+//        node plugins/foryou/daemon.ts next <id> "<button>" "<next step>" ["<what is done>"]  step done; next one is brook's
+//        node plugins/foryou/daemon.ts finished <id> "<what was done>"  whole loop done; brook checks and closes it
+//        node plugins/foryou/daemon.ts done <id>     brook handled it himself
+//        node plugins/foryou/daemon.ts now <id>      bring a parked loop back now
+//        node plugins/foryou/daemon.ts open <id>     show the session that is on it
+//        node plugins/foryou/daemon.ts dismiss <id>  drop for good
+//        node plugins/foryou/daemon.ts list          print open loops (id, status, title) and exit
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { remoteDefaultPort, remoteTokenPath } from "../src/remote-hub.ts";
-import { preparePrompt, applyMemory, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, staleOnit, trackHealth, healthSummary, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, wakeTime, type Config, type Item, type WorkSession } from "../src/proactive.ts";
-import { applyCardEdits, listCards, logCardChanges, memoryAll, memoryDir, memoryForPrompt, migrateMemory, tidyPrompt, writeCard } from "../src/proactive-memory.ts";
-import { applyLineEdits, linesForPrompt, readLines, writeLines } from "../src/proactive-lines.ts";
-import { Paused, adapterFor, expandSources } from "../src/proactive-sources.ts";
-import { actItem, finishedItem, suggestItem, readOpen, dismissItem, doneItem, laterItem, nextItem, noteItem, nowItem, openItem } from "../src/proactive-store.ts";
+import { remoteDefaultPort, remoteTokenPath } from "../remote/remote-hub.ts";
+import { preparePrompt, applyMemory, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, staleOnit, trackHealth, healthSummary, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, wakeTime, type Config, type Item, type WorkSession } from "./proactive.ts";
+import { applyCardEdits, listCards, logCardChanges, memoryAll, memoryDir, memoryForPrompt, migrateMemory, tidyPrompt, writeCard } from "./proactive-memory.ts";
+import { applyLineEdits, linesForPrompt, readLines, writeLines } from "./proactive-lines.ts";
+import { Paused, adapterFor, expandSources } from "./proactive-sources.ts";
+import { actItem, finishedItem, suggestItem, readOpen, dismissItem, doneItem, laterItem, nextItem, noteItem, nowItem, openItem } from "./proactive-store.ts";
 
 const P = paths();
 const once = process.argv.includes("--once");
 const dry = process.argv.includes("--dry-run");
-const pixAnthropic = join(dirname(fileURLToPath(import.meta.url)), "..", "extensions", "pix-anthropic", "index.ts");
+const pixAnthropic = join(dirname(fileURLToPath(import.meta.url)), "..", "pix-anthropic", "index.ts");
 const log = (s: string) => { const line = `[${new Date().toISOString()}] ${s}\n`; process.stdout.write(line); try { appendFileSync(P.log, line); } catch { /* */ } };
 const readJson = <T>(f: string, d: T): T => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return d; } };
 

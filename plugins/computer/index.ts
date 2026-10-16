@@ -17,13 +17,13 @@ import { pathToFileURL } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
-import { callTitle, resultLines, scriptSummary } from "../src/computer-render.ts";
-import { CHROME_CANDIDATES, installWrapper } from "../src/chrome-wrapper.ts";
-import { createCuaRuntime, type ComputerOperations, DEFAULT_BUDGET } from "../src/computer-script.ts";
-import { renderOutcome, runScript } from "../src/computer-runner.ts";
-import { registerCapabilityAction } from "../src/capability-actions.ts";
-import { withSpecialistExposure } from "../src/tool-discovery.ts";
-import { checkPermissions, renderReport } from "../src/computer-permissions.ts";
+import { callTitle, resultLines, scriptSummary } from "./computer-render.ts";
+import { CHROME_CANDIDATES, installWrapper } from "./chrome-wrapper.ts";
+import { createCuaRuntime, type ComputerOperations, DEFAULT_BUDGET } from "./computer-script.ts";
+import { renderOutcome, runScript } from "./computer-runner.ts";
+import { registerCapabilityAction } from "../core/capability-actions.ts";
+import { withSpecialistExposure } from "../core/tool-discovery.ts";
+import { checkPermissions, renderReport } from "./computer-permissions.ts";
 
 const BACKEND = "@injaneity/pi-computer-use";
 

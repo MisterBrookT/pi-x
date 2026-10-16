@@ -1,5 +1,5 @@
 // Proactive loop core: receive -> judge -> notify -> act.
-// Pure helpers only. Channels live in proactive-sources.ts; IO in scripts/proactive-daemon.ts,
+// Pure helpers only. Channels live in proactive-sources.ts; IO in plugins/foryou/daemon.ts,
 // the one list in proactive-store.ts (shared by the Mac pill and Pix Remote "For you").
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -80,7 +80,7 @@ export interface Item extends Alert { id: string; at: string; source: string; so
 	suggest?: { session: string; name?: string; at: string; answer?: "do" | "discuss" | "later" | "no" | "notnow" | "else"; text?: string; answeredAt?: string; by?: string } }
 
 /** The daemon script: work sessions call its `note` verb to leave progress on a loop. */
-export const daemonScript = fileURLToPath(new URL("../scripts/proactive-daemon.ts", import.meta.url));
+export const daemonScript = fileURLToPath(new URL("./daemon.ts", import.meta.url));
 
 export const isOpen = (i: Pick<Item, "status">) => i.status === "pending" || i.status === "onit" || i.status === "later" || i.status === "waiting";
 /** Shown as "needs you": pending, or a parked loop whose time has come. */

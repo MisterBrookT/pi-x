@@ -8,15 +8,15 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { Box, Text } from "@earendil-works/pi-tui";
-import { LOOP_MESSAGE, loopMessage, loopPromptSummary } from "../src/remote-state.ts";
+import { LOOP_MESSAGE, loopMessage, loopPromptSummary } from "../remote/remote-state.ts";
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { matchesKey } from "@earendil-works/pi-tui";
 import { execFile } from "node:child_process";
-import { actItem, preparedItem, finishedItem, answerCard, currentCard, stillWaiting, quickAnswer, coordinatorContext, dismissItem, doneItem, forYouSession, publishChoices, laterItem, nextItem, noteItem, type LiveSession } from "../src/proactive-store.ts";
-import type { CardAnswer } from "../src/proactive-store.ts";
-import { remoteDefaultPort, remoteTokenPath } from "../src/remote-hub.ts";
+import { actItem, preparedItem, finishedItem, answerCard, currentCard, stillWaiting, quickAnswer, coordinatorContext, dismissItem, doneItem, forYouSession, publishChoices, laterItem, nextItem, noteItem, type LiveSession } from "./proactive-store.ts";
+import type { CardAnswer } from "./proactive-store.ts";
+import { remoteDefaultPort, remoteTokenPath } from "../remote/remote-hub.ts";
 
 const TOOL = "loops";
 
