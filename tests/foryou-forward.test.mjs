@@ -67,3 +67,24 @@ test("notebook: turn ends go to the activity page; the prompt carries only the m
   assert.doesNotMatch(p, /SECRET-DETAIL/, "but not loaded");
   assert.match(p, /activity\.jsonl: what every Pi session did lately/);
 });
+
+test("handoff: a live session on the chat board gets a chat handoff from for-you, not the hub queue", async t => {
+  const { actItem } = await import("../plugins/foryou/proactive-store.ts");
+  const { sendChat, boardNameFor } = await import("../plugins/core/chat-board.ts");
+  const { mkdirSync, writeFileSync, readdirSync } = await import("node:fs");
+  const dir = await mkdtemp(join(tmpdir(), "fy-ho-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const chat = join(dir, "chat");
+  mkdirSync(join(chat, "mango-2"), { recursive: true });
+  writeFileSync(join(chat, "mango-2", "me.json"), JSON.stringify({ name: "mango-2", cwd: "/w/mango", pid: process.pid, at: 1 }));
+  assert.equal(boardNameFor({ name: "mango", cwd: "/w/mango" }, chat), "mango-2");
+  assert.equal(boardNameFor({ name: "mango", cwd: "/elsewhere" }, chat), undefined);
+  const it = createItem({ title: "Run backtest", why: "Oak asks", source: "群", project: "/w/mango" }, dir);
+  const queued = [];
+  const done = await actItem(it.id, { dir, live: [{ id: "s1", name: "mango", cwd: "/w/mango" }], into: "s1", send: (s, x) => (queued.push(s), true),
+    boardName: s => boardNameFor(s, chat), chat: (f, to, k, x) => sendChat(f, to, k, x, chat) });
+  assert.equal(done.status, "onit");
+  assert.deepEqual(queued, [], "hub queue not used");
+  const [f] = readdirSync(join(chat, "mango-2", "inbox"));
+  const note = JSON.parse(readFileSync(join(chat, "mango-2", "inbox", f), "utf8"));
+  assert.equal(note.from, "for-you"); assert.equal(note.kind, "handoff"); assert.match(note.text, /Run backtest/);
+});
