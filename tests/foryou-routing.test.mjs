@@ -524,3 +524,22 @@ test("Mac: ⌘⇧Y with no card waiting lists everything unfinished; picking one
 	await cardCmd(pi2, macCtx("pix-foryou", [], notes));
 	assert.deepEqual(notes, ["Nothing unfinished."]);
 });
+
+test("session names on cards: three sessions in one folder show their unique board names plus a short 'doing' hint; a card that names a session gets no generic 'Do it in' rows", async () => {
+	const { sessionLabeler } = await import("../plugins/core/session-label.ts");
+	const { sendLabel } = await import("../plugins/foryou/index.ts");
+	const board = [["m1", "mango"], ["m2", "mango-2"], ["m3", "mango-3"]].map(([session, name]) => ({ name, session, cwd: "/w/mango", pid: 1, at: 0 }));
+	const label = sessionLabeler(board, { m2: { line: "Three y2 GPU jobs are running; Kestrel waits on Enhao" } });
+	const ses = ["m1", "m2", "m3"].map(id => ({ id, name: "mango", cwd: "/w/mango" }));
+	const it = { ...loop("a"), project: "/w/mango" };
+	const t = sendTargets(it, ses, "/h", label);
+	assert.deepEqual(t.filter(s => s.id !== "new").map(sendLabel), ["Do it in mango ›", "Do it in mango-2 · Three y2 GPU jobs are running… ›", "Do it in mango-3 ›"]);
+	assert.equal(new Set(t.map(sendLabel)).size, t.length, "no two rows read the same");
+	assert.equal(cardChoices({ ...it, choices: [{ label: "Fix", run: "m3" }] }, ses, label)[0].name, "mango-3");
+	// Mac picker: the card's own choice already names a session, so no generic rows are added.
+	const d = tmp({ ...loop("a"), project: "/w/mango", choices: [{ label: "Fix", run: "m3", prompt: "Fix it" }, { label: "Talk", run: "discuss" }] });
+	const pi = fakePi(), shown = [];
+	register(pi, { dir: d, sessions: async () => ses, answer: async () => "ok", cardPollMs: 60_000, badge: () => {} });
+	await cardCmd(pi, macCtx("pix-foryou", [], shown));
+	assert.equal(shown[0].options.filter(o => /^Do it in/.test(o)).length, 0, shown[0].options.join(" | "));
+});
