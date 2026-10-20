@@ -78,6 +78,12 @@ test("handoff: a live session on the chat board gets a chat handoff from for-you
   writeFileSync(join(chat, "mango-2", "me.json"), JSON.stringify({ name: "mango-2", cwd: "/w/mango", pid: process.pid, at: 1 }));
   assert.equal(boardNameFor({ name: "mango", cwd: "/w/mango" }, chat), "mango-2");
   assert.equal(boardNameFor({ name: "mango", cwd: "/elsewhere" }, chat), undefined);
+  // Same folder, same name: the board entry of THIS session wins, not the bare "mango" (the bug: work went to the wrong session).
+  for (const [n, sid] of [["mango", "A"], ["mango-3", "C"]]) { mkdirSync(join(chat, n), { recursive: true }); writeFileSync(join(chat, n, "me.json"), JSON.stringify({ name: n, cwd: "/w/mango", pid: process.pid, session: sid, at: 1 })); }
+  assert.equal(boardNameFor({ id: "C", name: "mango", cwd: "/w/mango" }, chat), "mango-3");
+  assert.equal(boardNameFor({ id: "A", name: "mango", cwd: "/w/mango" }, chat), "mango");
+  for (const n of ["mango", "mango-3"]) rm(join(chat, n), { recursive: true, force: true });
+  await new Promise(r => setTimeout(r, 50));
   const it = createItem({ title: "Run backtest", why: "Oak asks", source: "群", project: "/w/mango" }, dir);
   const queued = [];
   const done = await actItem(it.id, { dir, live: [{ id: "s1", name: "mango", cwd: "/w/mango" }], into: "s1", send: (s, x) => (queued.push(s), true),
