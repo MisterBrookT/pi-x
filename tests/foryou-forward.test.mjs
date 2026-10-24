@@ -103,3 +103,18 @@ test("review: hourly prompt lists every open card and asks For you to check what
   assert.match(p, /brook may have done it himself[\s\S]*close it/);
   assert.match(p, /Do not start work and do not send anything/);
 });
+
+test("regression: brook's own reply in a chat with an open item reaches For you as his, under any of his names", async () => {
+  const { mineClosing } = await import("../plugins/foryou/forward.ts");
+  const { isMe, planBatch } = await import("../plugins/foryou/proactive.ts");
+  // His real sender names seen in the logs; config me is "王小明".
+  for (const n of ["brookzz", "王小明 某大学 brook", "王小明", "小 brook"]) assert.ok(isMe(n, "王小明"), n);
+  for (const n of ["孙丽61", "Oak", "brooklyn", ""]) assert.ok(!isMe(n, "王小明"), n);
+  const fresh = [msg("9", "brookzz", "机票买好了")];
+  assert.deepEqual(mineClosing(fresh, "王小明", 1).map(m => m.id), ["9"], "skips the cheap filter");
+  assert.deepEqual(mineClosing(fresh, "王小明", 0), [], "no open item here: nothing to close");
+  assert.equal(planBatch(fresh, "8", "王小明", 0).judge, false, "his own chatter alone is free");
+  const text = forwardPrompt([{ source: src, sourceKey: "k", fresh, context: [], why: "", ids: ["9"], howToRead: "" }], new Date(), "王小明");
+  assert.match(text, /brookzz \(me = brook\): 机票买好了/);
+  assert.match(text, /from brook himself .* close it/);
+});
