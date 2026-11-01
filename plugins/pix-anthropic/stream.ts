@@ -350,6 +350,7 @@ const PI_DOCS_SECTION = /<docs>[\s\S]*?<\/docs>\n*/;
  *   only the identity line removed                 -> 400
  *   only <docs> removed                            -> 200, tool ran
  *   identity line and <docs> removed (this)        -> 200, tool ran
+ * OAuth only: API-key Anthropic and every other provider (GPT etc.) get Pi's full prompt, identity line included.
  * Observed results, not a statement of Anthropic's rules. The docs stay reachable via the deferred pi_docs tool.
  */
 export function oauthSystemPrompt(prompt: string): string {
