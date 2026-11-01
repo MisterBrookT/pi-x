@@ -42,7 +42,6 @@ import {
 	buildBetaHeader,
 	buildCoworkBetas,
 	CLAUDE_CODE_MAX_OUTPUT_TOKENS,
-	claudeCodeSystemInstruction,
 	coworkHeaders,
 	coworkUserAgent,
 	createClaudeBillingHeader,
@@ -338,30 +337,29 @@ function firstUserText(messages: Message[]): string {
 	return "";
 }
 
-/** Pi's stock identity line ("You are an expert coding assistant operating inside pi, ...") and its <docs> section. */
-const PI_IDENTITY_LINE = /^You are an expert coding assistant operating inside pi\b[^\n]*\n*/m;
+/** Pi's <docs> section (paths to Pi's own documentation). */
 const PI_DOCS_SECTION = /<docs>[\s\S]*?<\/docs>\n*/;
 
 /**
- * The caller prompt as sent on OAuth: everything except Pi's stock identity line and its <docs> section.
+ * The caller prompt as sent on OAuth: Pi's full prompt, its own identity line included, minus only <docs>.
  *
- * Measured live 2026-11-01 (full live Pix prompt, same account, same tools, real tool turn):
- *   prompt unchanged in system                     -> 400 "Third-party apps now draw from extra usage"
- *   only the identity line removed                 -> 400
- *   only <docs> removed                            -> 200, tool ran
- *   identity line and <docs> removed (this)        -> 200, tool ran
- * OAuth only: API-key Anthropic and every other provider (GPT etc.) get Pi's full prompt, identity line included.
+ * Measured live 2026-11-01 (full live Pix prompt, account acme-me, real tool turns, fast off, no retries):
+ *   CC identity block + prompt unchanged                    -> 400 "Third-party apps now draw from extra usage"
+ *   CC identity block + prompt minus Pi identity line       -> 400
+ *   CC identity block + prompt minus <docs>                 -> 200
+ *   CC identity block + prompt minus identity and <docs>    -> 200 (layout D, a001136; rollback target)
+ *   no CC identity block + prompt minus <docs> (this, H)    -> 200 x3, three different tasks
  * Observed results, not a statement of Anthropic's rules. The docs stay reachable via the deferred pi_docs tool.
+ * OAuth only: API-key Anthropic and every other provider (GPT etc.) get Pi's full prompt, docs included.
  */
 export function oauthSystemPrompt(prompt: string): string {
-	return prompt.replace(PI_IDENTITY_LINE, "").replace(PI_DOCS_SECTION, "").trim();
+	return prompt.replace(PI_DOCS_SECTION, "").trim();
 }
 
 /**
- * Build system blocks in Cowork's order:
- *   [0] billing header (carries the cch placeholder patched on the wire)
- *   [1] Claude Code identity
- *   [2] the caller prompt (OAuth: see oauthSystemPrompt)
+ * System blocks.
+ *   API key: the caller prompt, verbatim.
+ *   OAuth:   [0] billing header (carries the cch placeholder patched on the wire), [1] oauthSystemPrompt.
  */
 function buildSystemBlocks(context: Context, isOAuth: boolean, cacheEnabled: boolean): unknown[] | undefined {
 	const userPrompt = context.systemPrompt ? sanitizeSurrogates(context.systemPrompt) : undefined;
@@ -372,10 +370,7 @@ function buildSystemBlocks(context: Context, isOAuth: boolean, cacheEnabled: boo
 			: undefined;
 	}
 
-	const blocks: any[] = [
-		{ type: "text", text: createClaudeBillingHeader(firstUserText(context.messages)) },
-		{ type: "text", text: claudeCodeSystemInstruction },
-	];
+	const blocks: any[] = [{ type: "text", text: createClaudeBillingHeader(firstUserText(context.messages)) }];
 	const own = userPrompt ? oauthSystemPrompt(userPrompt) : "";
 	if (own) blocks.push({ type: "text", text: own });
 	if (cacheEnabled) blocks[blocks.length - 1].cache_control = { type: "ephemeral" };
