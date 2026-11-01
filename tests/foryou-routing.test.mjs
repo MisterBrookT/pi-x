@@ -344,6 +344,18 @@ test("Mac: in For you, a short reply (a button number, later/no/done) answers th
 	assert.equal((await pi.handlers.input[0]({ type: "input", text: "2", source: "interactive" }, macCtx("s1", []))).action, "continue", "other sessions untouched");
 });
 
+test("regression: after the agent asks something, a short reply like 'done' goes to the agent, not the card", async () => {
+	const d = tmp(loop("a"));
+	const pi = fakePi(), answers = [];
+	register(pi, { dir: d, sessions: async () => live, answer: async (id, body) => (answers.push([id, body]), "ok"), cardPollMs: 60_000 });
+	const ctx = macCtx("pix-foryou", []);
+	for (const h of pi.handlers.session_start) await h({}, ctx);
+	await new Promise(r => setTimeout(r, 20));
+	for (const h of pi.handlers.agent_end) await h({ messages: [] }, ctx);
+	assert.equal((await pi.handlers.input[0]({ type: "input", text: "done", source: "interactive" }, ctx)).action, "continue");
+	assert.deepEqual(answers, []);
+});
+
 test("Mac: old loop prompts stored as plain user messages are folded when drawn", async () => {
 	const { actPrompt } = await import("../plugins/foryou/proactive.ts");
 	const pi = fakePi();

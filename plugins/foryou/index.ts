@@ -298,11 +298,14 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	// editor (reply with a number, later, no or done) and on the phone, so the session keeps working. brook answers whenever he wants;
 	// the first answer (Mac or phone) wins. Typing "later"/"no"/"done" on the card acts directly.
 	let timer: ReturnType<typeof setInterval> | undefined, showing: string | undefined, close: AbortController | undefined, shown: string | undefined, badged: boolean | undefined;
+	// A short reply answers the card only if the agent has not spoken since the card appeared; otherwise it answers the agent.
+	let agentSpokeSinceCard = false;
 	const widget = (ctx: any, it: Awaited<ReturnType<typeof currentCard>>) => {
 		const key = it ? `${it.id}:${it.left}:${it.choices.map(c => c.label).join("|")}` : "";
 		if (key === shown) return;
 		if (!!key !== badged) { badged = !!key; (deps.badge ?? ottyBadge)(badged); }
 		shown = key;
+		agentSpokeSinceCard = false;
 		cardLog(deps.dir, "widget", { id: it?.id ?? null, left: it?.left });
 		ctx.ui.setWidget?.("foryou-card", undefined);
 		liveWidget(ctx);
@@ -492,7 +495,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		// brook talking to For you opens a "thread": the daemon holds new batches until it goes quiet.
 		if (isCoordinator(ctx) && isBrookText(event.text)) markBrookActive(deps.dir); // Mac or phone (the hub)
 		// brook's own short reply answers the waiting card; anything longer is a normal chat with For you.
-		if (event.source === "interactive" && !event.images?.length && isCoordinator(ctx) && event.text.trim().length <= 20) {
+		if (event.source === "interactive" && !event.images?.length && isCoordinator(ctx) && event.text.trim().length <= 20 && !agentSpokeSinceCard) {
 			const it = currentCard(deps.dir, await sessions().catch(() => []));
 			const r = it && cardReply(event.text, it.choices.length);
 			if (it && r) {
@@ -522,7 +525,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		timer = setInterval(() => void check(ctx).catch(() => {}), deps.cardPollMs ?? 4000);
 		timer.unref?.();
 	});
-	pi.on("agent_end", (_e, ctx) => void check(ctx).catch(() => {}));
+	pi.on("agent_end", (_e, ctx) => { agentSpokeSinceCard = true; void check(ctx).catch(() => {}); });
 	// Job tracking: a session that owns a loop reports where it stands on every turn end, without being asked.
 	pi.on("agent_end", (event: any, ctx) => {
 		try {
