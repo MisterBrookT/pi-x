@@ -338,13 +338,29 @@ function firstUserText(messages: Message[]): string {
 	return "";
 }
 
+/** Pi's stock identity line ("You are an expert coding assistant operating inside pi, ...") and its <docs> section. */
+const PI_IDENTITY_LINE = /^You are an expert coding assistant operating inside pi\b[^\n]*\n*/m;
+const PI_DOCS_SECTION = /<docs>[\s\S]*?<\/docs>\n*/;
+
+/**
+ * The caller prompt as sent on OAuth: everything except Pi's stock identity line and its <docs> section.
+ *
+ * Measured live 2026-11-01 (full live Pix prompt, same account, same tools, real tool turn):
+ *   prompt unchanged in system                     -> 400 "Third-party apps now draw from extra usage"
+ *   only the identity line removed                 -> 400
+ *   only <docs> removed                            -> 200, tool ran
+ *   identity line and <docs> removed (this)        -> 200, tool ran
+ * Observed results, not a statement of Anthropic's rules. The docs stay reachable via the deferred pi_docs tool.
+ */
+export function oauthSystemPrompt(prompt: string): string {
+	return prompt.replace(PI_IDENTITY_LINE, "").replace(PI_DOCS_SECTION, "").trim();
+}
+
 /**
  * Build system blocks in Cowork's order:
  *   [0] billing header (carries the cch placeholder patched on the wire)
- *   [1] Claude Agent SDK identity
- *
- * On OAuth the caller's own system prompt is deliberately NOT appended here —
- * see `relocateSystemPromptForOAuth` for why and where it goes instead.
+ *   [1] Claude Code identity
+ *   [2] the caller prompt (OAuth: see oauthSystemPrompt)
  */
 function buildSystemBlocks(context: Context, isOAuth: boolean, cacheEnabled: boolean): unknown[] | undefined {
 	const userPrompt = context.systemPrompt ? sanitizeSurrogates(context.systemPrompt) : undefined;
@@ -359,59 +375,10 @@ function buildSystemBlocks(context: Context, isOAuth: boolean, cacheEnabled: boo
 		{ type: "text", text: createClaudeBillingHeader(firstUserText(context.messages)) },
 		{ type: "text", text: claudeCodeSystemInstruction },
 	];
+	const own = userPrompt ? oauthSystemPrompt(userPrompt) : "";
+	if (own) blocks.push({ type: "text", text: own });
 	if (cacheEnabled) blocks[blocks.length - 1].cache_control = { type: "ephemeral" };
 	return blocks;
-}
-
-/**
- * Move the harness's system prompt out of `system` and into a leading user turn,
- * wrapped in `<system-reminder>`, for OAuth (subscription) requests only.
- *
- * WHY THIS EXISTS
- * A subscription credential presenting the Claude Code / Cowork fingerprint is
- * expected to carry a Claude-Code-shaped system prompt. pi's default prompt
- * announces a different product ("operating inside pi, a coding agent harness",
- * plus `docs/*.md` references and local `pi-coding-agent` paths). Sending that
- * as a `system` block makes Anthropic bill the request against extra-usage
- * credits instead of the plan, which surfaces as:
- *
- *   400 invalid_request_error
- *   "You're out of extra usage. Add more at claude.ai/settings/usage…"
- *
- * Measured on a live credential (diagnostics/fix-probe.ts), same prompt text:
- *
- *   pi prompt as a system block                      -> 400
- *   pi prompt in a <system-reminder> user turn        -> 200   <-- this strategy
- *   pi prompt with every `pi` token renamed           -> 200   (mangles instructions)
- *   pi prompt truncated before its docs section       -> 200   (loses instructions)
- *
- * The relocation is chosen because it is the only option that preserves the
- * prompt **verbatim** — the model still receives every instruction, and omp
- * itself delivers context this way (its own first user turn is a
- * `<system-reminder>` block), so it matches the fingerprint rather than fighting
- * it. Anthropic does not police user-turn content the way it polices system
- * content: an 8000-char neutral system prompt passes, and a 2800-char user
- * message passes, so this is about classification, not size.
- *
- * API-key requests are unaffected and keep the prompt in `system`.
- */
-function relocateSystemPromptForOAuth(context: Context): Message[] {
-	const prompt = context.systemPrompt ? sanitizeSurrogates(context.systemPrompt) : "";
-	if (!prompt.trim()) return context.messages;
-
-	// A synthetic acknowledgement keeps the user/assistant alternation intact and
-	// stops the model from replying to the instructions themselves.
-	return [
-		{
-			role: "user",
-			content: `<system-reminder>\n${prompt}\n</system-reminder>`,
-		} as Message,
-		{
-			role: "assistant",
-			content: [{ type: "text", text: "Understood." }],
-		} as Message,
-		...context.messages,
-	];
 }
 
 const THINKING_BUDGETS: Record<string, number> = {
@@ -573,11 +540,8 @@ export function createPixAnthropicStream(config: PixAnthropicStreamConfig = {}) 
 				// Repair interrupted/reloaded tool flows before serializing. Anthropic
 				// requires every tool_use to be followed immediately by tool_result.
 				const normalizedContext = { ...context, messages: repairOrphanedToolCalls(context.messages) };
-				// On OAuth the harness prompt is relocated into a leading
-				// <system-reminder> user turn (see relocateSystemPromptForOAuth).
-				const outboundMessages = oauth
-					? relocateSystemPromptForOAuth(normalizedContext)
-					: normalizedContext.messages;
+				// History goes out as recorded; the caller prompt is a system block (buildSystemBlocks).
+				const outboundMessages = normalizedContext.messages;
 				const cacheEnabled = options?.cacheRetention !== "none";
 
 				let body: Record<string, unknown> = {

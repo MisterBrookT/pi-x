@@ -70,8 +70,12 @@ const model: any = {
 	compat: {},
 };
 
+// Shaped like Pi's real default prompt: stock identity line, rules, <docs>, project context.
+const PI_IDENTITY = "You are an expert coding assistant operating inside pi, a coding agent harness. You help users by reading files, executing commands, editing code, and writing new files.";
+const PI_DOCS = "<docs>\nPi documentation (read only when the user asks about pi itself):\n- Main documentation: /opt/pi/README.md\n</docs>";
+const WIRE_PROMPT = `${PI_IDENTITY}\n\n<rules>\n- wire test rule\n</rules>\n\n${PI_DOCS}\n\n<project_context>\nAGENTS wire test\n</project_context>`;
 const context: any = {
-	systemPrompt: "You are a helpful assistant for the wire test.",
+	systemPrompt: WIRE_PROMPT,
 	messages: [
 		{ role: "user", content: "First user message used as fingerprint seed" },
 		{
@@ -147,10 +151,15 @@ console.log("\n=== BODY: current Claude Code system blocks ===");
 check("system[0] is the billing header", String(b.system?.[0]?.text ?? "").startsWith(CLAUDE_BILLING_HEADER_PREFIX));
 check("system[0] carries cc_entrypoint=cli", String(b.system?.[0]?.text).includes("cc_entrypoint=cli"));
 check("system[1] is Claude Code identity", b.system?.[1]?.text === "You are Claude Code, Anthropic's official CLI for Claude.");
-check("caller prompt is relocated out of system for plan billing", !b.system?.some((s: any) => String(s.text).includes("wire test")));
-check("system has billing and identity", b.system?.length === 2, `got ${b.system?.length} blocks`);
-check("synthetic system-reminder preserves caller prompt", JSON.stringify(b.messages?.[0]).includes("<system-reminder>") && JSON.stringify(b.messages?.[0]).includes("wire test"));
-check("original first user message remains after synthetic acknowledgement", JSON.stringify(b.messages?.[2] ?? {}).includes("First user message"));
+// Layout D (2026-11-01, measured live): the caller prompt is a real system block, minus only Pi's stock identity
+// line and its <docs> section (available on demand through the deferred pi_docs tool).
+check("system is billing, identity, caller prompt", b.system?.length === 3, `got ${b.system?.length} blocks`);
+check("system[2] is the caller prompt minus exactly the identity line and <docs>",
+	b.system?.[2]?.text === "<rules>\n- wire test rule\n</rules>\n\n<project_context>\nAGENTS wire test\n</project_context>", JSON.stringify(b.system?.[2]?.text));
+check("no Pi identity or docs anywhere in the body", !captured!.rawBody.includes("operating inside pi") && !captured!.rawBody.includes("<docs>"));
+check("no <system-reminder> relocation turn", !captured!.rawBody.includes("<system-reminder>"));
+check("no synthetic Understood. turn", !captured!.rawBody.includes("Understood."));
+check("history is the caller's, unchanged in order", b.messages?.length === 3 && b.messages?.[0]?.role === "user" && JSON.stringify(b.messages?.[0]).includes("First user message") && b.messages?.[1]?.role === "assistant" && b.messages?.[2]?.role === "user");
 
 console.log("\n=== BODY: cch attestation patched on the wire ===");
 const cchMatch = /cch=([0-9a-f]{5})/.exec(captured!.rawBody);
@@ -169,7 +178,7 @@ console.log("\n=== BODY: tool naming (omp prefixes, pi renames) ===");
 check("tools prefixed with _", b.tools?.[0]?.name === "_read_file", b.tools?.[0]?.name);
 check("second tool prefixed", b.tools?.[1]?.name === "_bash", b.tools?.[1]?.name);
 check("NOT renamed to Claude Code built-ins (Read/Bash)", !b.tools?.some((t: any) => t.name === "Read" || t.name === "Bash"));
-check("assistant tool_use replayed with prefix", b.messages?.[3]?.content?.[0]?.name === "_read_file", b.messages?.[3]?.content?.[0]?.name);
+check("assistant tool_use replayed with prefix", b.messages?.[1]?.content?.[0]?.name === "_read_file", b.messages?.[1]?.content?.[0]?.name);
 check("metadata.user_id cloaked", /^user_[0-9a-f]{64}_account_/.test(b.metadata?.user_id ?? ""));
 
 console.log("\n=== HEADER ENFORCEMENT (model.headers must not clobber fingerprint) ===");
@@ -288,7 +297,7 @@ console.log("\n=== API-KEY PATH IS UNAFFECTED BY THE OAUTH RELOCATION ===");
 	}
 	srv4.close();
 
-	check("api-key: prompt stays in system", apiKeyBody?.system?.[0]?.text === "You are a helpful assistant for the wire test.", JSON.stringify(apiKeyBody?.system?.[0]?.text)?.slice(0, 60));
+	check("api-key: prompt stays in system, verbatim (identity and docs too)", apiKeyBody?.system?.[0]?.text === WIRE_PROMPT, JSON.stringify(apiKeyBody?.system?.[0]?.text)?.slice(0, 60));
 	check("api-key: no billing header injected", !String(apiKeyBody?.system?.[0]?.text).includes("x-anthropic-billing-header"));
 	check("api-key: no <system-reminder> turn prepended", !String(apiKeyBody?.messages?.[0]?.content ?? "").includes("<system-reminder>"));
 	check("api-key: tools NOT prefixed", apiKeyBody?.tools?.[0]?.name === "read_file", apiKeyBody?.tools?.[0]?.name);

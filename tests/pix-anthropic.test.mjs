@@ -66,7 +66,8 @@ for (const apiKey of ["test-api-key", "sk-ant-oat01-test"]) {
     }));
     assert.equal(events.at(-1).type, "done");
     const prompt = getCurrentSystemPrompt(transcript.messages);
-    const wireText = JSON.stringify(apiKey.startsWith("sk-ant") ? body.messages : body.system);
+    // Both modes: the complete current instructions are a system block (OAuth: after billing + Claude Code identity).
+    const wireText = JSON.stringify(body.system);
     assert.ok(wireText.includes(JSON.stringify(prompt).slice(1, -1)), "complete replayed instructions reach the provider");
     assert.doesNotMatch(wireText, /Old rule|Remove me/);
     assert.deepEqual(body.tools.map(t => t.name), getCurrentTools(transcript.messages).map(t => apiKey.startsWith("sk-ant") ? `_${t.name}` : t.name));
