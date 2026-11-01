@@ -38,6 +38,7 @@ import { fastModeActiveFor, recordFastModeFallback } from "../core/fast-mode.ts"
 import { type Account, attemptAccounts, choice, isQuota, plan, setActive, setSessionAccount } from "./accountkit.ts";
 import { readClaudeToken } from "./claude-auth.ts";
 import {
+	claudeCodeSystemInstruction,
 	applyClaudeToolPrefix,
 	buildBetaHeader,
 	buildCoworkBetas,
@@ -341,14 +342,15 @@ function firstUserText(messages: Message[]): string {
 const PI_DOCS_SECTION = /<docs>[\s\S]*?<\/docs>\n*/;
 
 /**
- * The caller prompt as sent on OAuth: Pi's full prompt, its own identity line included, minus only <docs>.
+ * The caller prompt as sent on OAuth (layout E, brook's choice 2026-11-01): Pi's full prompt, its own identity line
+ * included, minus only <docs>. It follows the billing and Claude Code identity blocks.
  *
  * Measured live 2026-11-01 (full live Pix prompt, account acme-me, real tool turns, fast off, no retries):
  *   CC identity block + prompt unchanged                    -> 400 "Third-party apps now draw from extra usage"
  *   CC identity block + prompt minus Pi identity line       -> 400
- *   CC identity block + prompt minus <docs>                 -> 200
- *   CC identity block + prompt minus identity and <docs>    -> 200 (layout D, a001136; rollback target)
- *   no CC identity block + prompt minus <docs> (this, H)    -> 200 x3, three different tasks
+ *   CC identity block + prompt minus identity and <docs>    -> 200 (layout D, a001136)
+ *   CC identity block + prompt minus <docs> (this, E)        -> 200
+ *   no CC identity block + prompt minus <docs> (H)          -> 200 x3 (not used)
  * Observed results, not a statement of Anthropic's rules. The docs stay reachable via the deferred pi_docs tool.
  * OAuth only: API-key Anthropic and every other provider (GPT etc.) get Pi's full prompt, docs included.
  */
@@ -359,7 +361,8 @@ export function oauthSystemPrompt(prompt: string): string {
 /**
  * System blocks.
  *   API key: the caller prompt, verbatim.
- *   OAuth:   [0] billing header (carries the cch placeholder patched on the wire), [1] oauthSystemPrompt.
+ *   OAuth:   [0] billing header (carries the cch placeholder patched on the wire), [1] Claude Code identity,
+ *            [2] oauthSystemPrompt.
  */
 function buildSystemBlocks(context: Context, isOAuth: boolean, cacheEnabled: boolean): unknown[] | undefined {
 	const userPrompt = context.systemPrompt ? sanitizeSurrogates(context.systemPrompt) : undefined;
@@ -370,7 +373,10 @@ function buildSystemBlocks(context: Context, isOAuth: boolean, cacheEnabled: boo
 			: undefined;
 	}
 
-	const blocks: any[] = [{ type: "text", text: createClaudeBillingHeader(firstUserText(context.messages)) }];
+	const blocks: any[] = [
+		{ type: "text", text: createClaudeBillingHeader(firstUserText(context.messages)) },
+		{ type: "text", text: claudeCodeSystemInstruction },
+	];
 	const own = userPrompt ? oauthSystemPrompt(userPrompt) : "";
 	if (own) blocks.push({ type: "text", text: own });
 	if (cacheEnabled) blocks[blocks.length - 1].cache_control = { type: "ephemeral" };

@@ -150,13 +150,13 @@ check("budget_tokens < max_tokens", b.thinking?.budget_tokens < b.max_tokens, `$
 console.log("\n=== BODY: current Claude Code system blocks ===");
 check("system[0] is the billing header", String(b.system?.[0]?.text ?? "").startsWith(CLAUDE_BILLING_HEADER_PREFIX));
 check("system[0] carries cc_entrypoint=cli", String(b.system?.[0]?.text).includes("cc_entrypoint=cli"));
-// Layout H (2026-11-01, measured live): billing, then Pi's prompt with its own identity line, minus only <docs>
-// (available on demand through the deferred pi_docs tool). No Claude Code identity block.
-check("system is billing, caller prompt", b.system?.length === 2, `got ${b.system?.length} blocks`);
+// Layout E (brook's choice 2026-11-01, measured live): billing, Claude Code identity, then Pi's prompt with its own
+// identity line, minus only <docs> (available on demand through the deferred pi_docs tool).
+check("system is billing, Claude Code identity, caller prompt", b.system?.length === 3, `got ${b.system?.length} blocks`);
 check("system[0] is the billing header", String(b.system?.[0]?.text).startsWith("x-anthropic-billing-header:"));
-check("system[1] is the caller prompt minus exactly <docs>",
-	b.system?.[1]?.text === `${PI_IDENTITY}\n\n<rules>\n- wire test rule\n</rules>\n\n<project_context>\nAGENTS wire test\n</project_context>`, JSON.stringify(b.system?.[1]?.text));
-check("no Claude Code identity block", !JSON.stringify(b.system).includes("Claude Code"));
+check("system[1] is the Claude Code identity, verbatim", b.system?.[1]?.text === "You are Claude Code, Anthropic's official CLI for Claude.");
+check("system[2] is the caller prompt minus exactly <docs>, Pi identity line verbatim first",
+	b.system?.[2]?.text === `${PI_IDENTITY}\n\n<rules>\n- wire test rule\n</rules>\n\n<project_context>\nAGENTS wire test\n</project_context>`, JSON.stringify(b.system?.[2]?.text));
 check("no <docs> anywhere in the body", !captured!.rawBody.includes("<docs>"));
 check("no <system-reminder> relocation turn", !captured!.rawBody.includes("<system-reminder>"));
 check("no synthetic Understood. turn", !captured!.rawBody.includes("Understood."));
