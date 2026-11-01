@@ -246,9 +246,34 @@ test("chat is chat: one kind, every message wakes; wait=true keeps the sender wa
   t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
   const send = (p) => tools.chat.execute("1", { action: "send", to: "news-docs", message: "please deploy", ...p }, undefined, undefined, ctx);
   assert.match((await send({})).content[0].text, /^Sent to news-docs/);
-  assert.equal(W.loadWaiting(W.waitingPath(root, "for-you")).waits.length, 0, "plain chat does not wait");
-  await send({ wait: true, label: "deploy" });
-  assert.equal(W.loadWaiting(W.waitingPath(root, "for-you")).waits.length, 1);
+  assert.equal(W.loadWaiting(W.waitingPath(root, "for-you")).waits.length, 1, "a new message waits by default");
+  await send({ wait: false });
+  assert.equal(W.loadWaiting(W.waitingPath(root, "for-you")).waits.length, 1, "wait=false (FYI) adds no wait");
   const r = await send({ kind: "note" });
   assert.equal(r.details.sent.kind, "chat", "old kind maps to chat");
+});
+
+test("send defaults: a new message waits (check fixed, 5 min), a thread reply does not, wait=false opts out", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "chat-default-"));
+  process.env.PIX_CHAT_DIR = root;
+  t.after(() => { delete process.env.PIX_CHAT_DIR; });
+  const peer = chat.join_({ name: "pix", cwd: "/x", pid: process.pid, at: 0, status: "idle", doing: "", claims: [] }, () => {}, root);
+  t.after(() => peer.close());
+  const handlers = {}, tools = {};
+  const pi = { events: { on() {}, emit() {} }, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool: (x) => { tools[x.name] = x; }, registerMessageRenderer() {}, sendMessage() {}, getSessionName: () => "for-you" };
+  registerChat(pi);
+  const ctx = { cwd: "/for-you", hasUI: true, ui: { setStatus() {} } };
+  for (const f of handlers.session_start) f({}, ctx);
+  t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
+  const waits = () => W.loadWaiting(W.waitingPath(root, "for-you")).waits;
+  const out = await tools.chat.execute("1", { action: "send", to: "pix", message: "please do X" }, undefined, undefined, ctx);
+  assert.equal(waits().length, 1, "new message waits");
+  assert.equal(waits()[0].check.mode, "fixed");
+  assert.equal(waits()[0].check.every, 5 * 60_000);
+  assert.match(out.content[0].text, /First check in 5 min \(fixed\)/);
+  await tools.chat.execute("2", { action: "send", to: "pix", message: "fyi", wait: false }, undefined, undefined, ctx);
+  assert.equal(waits().length, 1, "wait=false opts out");
+  await tools.chat.execute("3", { action: "send", to: "pix", message: "answer", thread: "other-thread" }, undefined, undefined, ctx);
+  assert.equal(waits().length, 1, "a thread reply does not wait");
+  assert.match(tools.chat.description, /new message.*waits by default/);
 });

@@ -168,7 +168,7 @@ export default function (pi: ExtensionAPI) {
     label: "Chat",
     description: "Chat with other Pi sessions on this Mac, instead of asking brook to relay. " +
       "send: a message to=session; it always reaches them (wakes them if idle). To answer, send on the same thread. " +
-      "wait=true: you expect an answer; it shows as waiting and check= can wake you if none comes. " +
+      "wait: a new message (no thread) waits by default (waiting row, check every 5 min, fixed); a reply on a thread does not; pass wait=false for an FYI. " +
       "grant=[path]: let them edit a file you claim. " +
       "board: who is doing what and who claims which files / machines / services. " +
       "set: publish what I am doing and what I claim (absolute file paths, or names like a800c, nd-fresh); other sessions cannot edit my claimed files. " +
@@ -178,7 +178,7 @@ export default function (pi: ExtensionAPI) {
       action: StringEnum(["board", "set", "send", "close"]),
       to: Type.Optional(Type.String({ description: "Session name (unique prefix works)" })),
       kind: Type.Optional(StringEnum([...KINDS], { description: "Old field, ignored: every message is chat" })),
-      wait: Type.Optional(Type.Boolean({ description: "send: you expect an answer (shows as waiting; check= can wake you)" })),
+      wait: Type.Optional(Type.Boolean({ description: "send: you expect an answer (shows as waiting; check= can wake you). Default true for a new message (check fixed, 5 min), false for a reply on a thread" })),
       message: Type.Optional(Type.String()),
       label: Type.Optional(Type.String({ maxLength: 60, description: "wait: a short task summary (≤40 chars) shown in your footer while you wait, e.g. 'restyle leaderboard'" })),
       thread: Type.Optional(Type.String({ description: "Thread id when replying; close: the wait to stop (or to= a session to close all waits on it, or thread=\"all\")" })),
@@ -227,14 +227,16 @@ export default function (pi: ExtensionAPI) {
         if (typeof to !== "string") return to.error;
         // One kind. Old kinds map to chat; ask/handoff still mean "I wait for an answer".
         const kind: Kind = "chat";
-        const waits = (p as any).wait ?? (p.kind === "ask" || p.kind === "handoff");
+        // Default: a new message expects an answer (waiting row + check every 5 min); a reply on a thread does not. wait=false opts out.
+        const waits = (p as any).wait ?? (p.kind === "ask" || p.kind === "handoff" || !p.thread);
+        const newWait = waits && (p as any).wait === undefined && !p.thread && p.kind !== "handoff" && p.kind !== "ask";
         const hop = p.thread ? (hops.get(p.thread) ?? 0) + 1 : 0;
         const grant = p.grant?.map((g) => resolve(ctx.cwd, g));
         const n = send(me.name, to, kind, p.message, { thread: p.thread, hop, grant });
         hops.set(n.thread, hop);
         sent = { ...n, to };
         const live = board().some((x) => x.name === to);
-        const chk = waits ? checkFor(p.kind === "handoff" ? "handoff" : "ask", (p as any).check, (p as any).checkMinutes, n.at) : undefined;
+        const chk = waits ? checkFor(p.kind === "handoff" ? "handoff" : "ask", (p as any).check ?? (newWait ? "fixed" : undefined), (p as any).checkMinutes ?? (newWait && !(p as any).check ? 5 : undefined), n.at) : undefined;
         if (waits) setWaiting(w => sentNote(w, { thread: n.thread, to, kind: "ask", at: n.at, message: p.message, label: (p as any).label, check: chk }, live));
         return `Sent to ${to} (thread ${n.thread}${hop ? `, reply ${hop}/${MAX_HOPS}` : ""}).` +
           (!live ? " It is not running now; the message waits until it comes back." : waits ? " Its answer will arrive as a message." : "") +
