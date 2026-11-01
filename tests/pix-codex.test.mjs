@@ -1,0 +1,141 @@
+// pix-codex: several local ChatGPT (Codex CLI) logins routed like Claude's. No real network or real credentials.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "pix-codex-"));
+const kit = await import("../packages/accountkit/index.ts");
+const { codexToken } = await import("../plugins/pix-codex/codex-auth.ts");
+const { createPixCodexStream, isCodexQuota, pollCodexUsage, PROVIDER_ID } = await import("../plugins/pix-codex/index.ts");
+const registerPixCodex = (await import("../plugins/pix-codex/index.ts")).default;
+
+const H = process.env.PIX_HOME;
+const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s`;
+const tok = (acct, expSec) => jwt({ exp: expSec, "https://api.openai.com/auth": { chatgpt_account_id: acct } });
+function home(id, access, extra = {}) {
+  const d = join(H, `codex-${id}`); mkdirSync(d, { recursive: true });
+  writeFileSync(join(d, "auth.json"), JSON.stringify({ auth_mode: "chatgpt", OPENAI_API_KEY: null, tokens: { access_token: access, refresh_token: `r-${id}`, account_id: id }, ...extra }), { mode: 0o600 });
+  return d;
+}
+const later = Math.floor(Date.now() / 1000) + 3600;
+function inventory(list) { writeFileSync(join(H, "accounts.json"), JSON.stringify({ accounts: [{ id: "claude-a", label: "A" }, ...list] })); }
+const reset = () => { for (const f of ["accounts-usage.json", "session-accounts.json", "accounts-health.json", "codex-route", "claude-route"]) writeFileSync(join(H, f), f.endsWith("route") ? "auto\n" : "{}"); };
+
+const apple = home("apple", tok("acct-apple", later)), crew = home("crew", tok("acct-crew", later));
+inventory([{ id: "apple", label: "apple", provider: "codex", dir: apple }, { id: "crew", label: "crew", provider: "codex", dir: crew }]);
+
+test("Claude and Codex logins never mix; Claude's existing calls are unchanged", () => {
+  reset();
+  assert.deepEqual(kit.accounts().map(a => a.id), ["claude-a"]);
+  assert.deepEqual(kit.accounts("codex").map(a => a.id), ["apple", "crew"]);
+  assert.deepEqual(kit.plan(Date.now(), "s1").map(a => a.id), ["claude-a"]);
+  kit.plan(Date.now(), "s1", "codex");
+  const sessions = JSON.parse(readFileSync(join(H, "session-accounts.json"), "utf8"));
+  assert.ok(sessions.s1 && sessions["codex:s1"], "separate per-session entries");
+  assert.notEqual(sessions.s1.active, sessions["codex:s1"].active);
+});
+
+test("Codex auto routing: most left first, sticky per session, switch only on a strictly higher 25% band, pin wins", () => {
+  reset();
+  kit.recordUsage("apple", { left: 60 }); kit.recordUsage("crew", { left: 80 });
+  assert.equal(kit.plan(Date.now(), "s", "codex")[0].id, "crew");
+  kit.recordUsage("crew", { left: 55 });
+  assert.equal(kit.plan(Date.now(), "s", "codex")[0].id, "crew", "same band (50-74): stays, warm cache");
+  kit.recordUsage("crew", { left: 40 });
+  assert.equal(kit.plan(Date.now(), "s", "codex")[0].id, "apple", "apple is a band higher");
+  writeFileSync(join(H, "codex-route"), "crew\n");
+  assert.deepEqual(kit.plan(Date.now(), "s", "codex").map(a => a.id), ["crew"]);
+  assert.equal(kit.choice(), "auto", "the Codex pin does not touch the Claude route");
+});
+
+test("a cooled-down (limit reached) account goes last", () => {
+  reset();
+  kit.recordUsage("apple", { left: 90, coolUntil: Date.now() + 3600_000 }); kit.recordUsage("crew", { left: 10 });
+  assert.deepEqual(kit.plan(Date.now(), "s", "codex").map(a => a.id), ["crew", "apple"]);
+});
+
+test("usage: the tighter window counts, a reached limit is 0%", () => {
+  assert.equal(kit.leftFromCodexUsage({ rate_limit: { primary_window: { used_percent: 30, reset_at: 1 }, secondary_window: { used_percent: 70, reset_at: 2 } } }).left, 30);
+  assert.equal(kit.leftFromCodexUsage({ rate_limit: { limit_reached: true, primary_window: { used_percent: 100 } } }).left, 0);
+  assert.equal(kit.leftFromCodexUsage({}).left, undefined);
+});
+
+test("token: a fresh token is used as is; an expiring one is refreshed once, written back 0600, other fields kept", async () => {
+  assert.equal(await codexToken(apple, { fetch: () => assert.fail("no refresh") }), tok("acct-apple", later));
+  const old = home("old", tok("acct-old", Math.floor(Date.now() / 1000) + 60), { extra: "kept" });
+  let calls = 0;
+  const fake = async (url, init) => { calls++; assert.match(String(init.body), /grant_type=refresh_token/); await new Promise(r => setTimeout(r, 20)); return new Response(JSON.stringify({ access_token: tok("acct-old", later), refresh_token: "r2" })); };
+  const [a, b] = await Promise.all([codexToken(old, { fetch: fake }), codexToken(old, { fetch: fake })]);
+  assert.equal(calls, 1, "concurrent callers share one refresh");
+  assert.equal(a, b);
+  const saved = JSON.parse(readFileSync(join(old, "auth.json"), "utf8"));
+  assert.equal(saved.tokens.refresh_token, "r2"); assert.equal(saved.extra, "kept"); assert.equal(saved.auth_mode, "chatgpt");
+  assert.equal(statSync(join(old, "auth.json")).mode & 0o777, 0o600);
+});
+
+test("token: an API-key Codex home is refused (no paid fallback)", async () => {
+  const k = home("key", tok("x", later), { auth_mode: "apikey" });
+  await assert.rejects(codexToken(k), /not a ChatGPT login/);
+});
+
+const model = { id: "gpt-6-astra", api: "openai-codex-responses", provider: PROVIDER_ID, baseUrl: "https://chatgpt.com/backend-api" };
+const msg = (extra) => ({ role: "assistant", content: [], api: model.api, provider: "openai-codex", model: model.id, timestamp: 0, usage: {}, ...extra });
+async function* events(list) { for (const e of list) yield e; }
+const run = async (deps, options = { sessionId: "S" }) => { const out = []; for await (const e of createPixCodexStream(deps)(model, { messages: [] }, options)) out.push(e); return out; };
+
+test("stream: a usage limit before any output moves to the next account in the same turn; the winner sticks", async () => {
+  reset(); kit.recordUsage("apple", { left: 90 }); kit.recordUsage("crew", { left: 50 });
+  const seen = [];
+  const out = await run({ token: async h => h, inner: (_m, _c, o) => {
+    seen.push([o.apiKey === apple ? "apple" : "crew", o.maxRetries]);
+    return o.apiKey === apple
+      ? events([{ type: "error", reason: "error", error: msg({ stopReason: "error", errorMessage: "You have hit your ChatGPT usage limit (prolite plan). Try again in ~3600 min." }) }])
+      : events([{ type: "start", partial: msg({}) }, { type: "done", reason: "stop", message: msg({ stopReason: "stop" }) }]);
+  } });
+  assert.deepEqual(seen, [["apple", 0], ["crew", undefined]], "Pi's retry sleep is skipped while another account remains");
+  assert.deepEqual(out.map(e => e.type), ["start", "done"]);
+  assert.equal(out[1].message.provider, PROVIDER_ID, "events carry this provider");
+  assert.ok(kit.usage().apple.coolUntil > Date.now());
+  assert.equal(JSON.parse(readFileSync(join(H, "session-accounts.json"), "utf8"))["codex:S"].active, "crew");
+});
+
+test("stream: other errors, or errors after output, are passed through without rotating", async () => {
+  for (const list of [
+    [{ type: "error", reason: "error", error: msg({ stopReason: "error", errorMessage: "400 bad request" }) }],
+    [{ type: "start", partial: msg({}) }, { type: "error", reason: "error", error: msg({ stopReason: "error", errorMessage: "usage limit" }) }],
+  ]) {
+    reset(); kit.recordUsage("apple", { left: 90 }); kit.recordUsage("crew", { left: 50 });
+    let calls = 0;
+    const out = await run({ token: async h => h, inner: () => { calls++; return events(list); } });
+    assert.equal(calls, 1);
+    assert.equal(out.at(-1).type, "error");
+  }
+  assert.equal(isCodexQuota("Rate limit exceeded: rate_limit_exceeded"), true);
+  assert.equal(isCodexQuota("401 Unauthorized"), false);
+});
+
+test("stream: no ready account gives one clear error", async () => {
+  reset(); writeFileSync(join(H, "codex-route"), "auto\n");
+  const out = await run({ plan: () => [], inner: () => assert.fail() });
+  assert.equal(out.length, 1); assert.match(out[0].error.errorMessage, /codex login --device-auth/);
+});
+
+test("poller records % left per account from wham/usage, sending that account's own id", async () => {
+  reset();
+  const asked = [];
+  await pollCodexUsage(AbortSignal.timeout(5000), { token: async h => h === apple ? tok("acct-apple", later) : tok("acct-crew", later), fetch: async (url, init) => {
+    asked.push(init.headers["chatgpt-account-id"]); assert.match(String(url), /wham\/usage$/);
+    return new Response(JSON.stringify({ rate_limit: { primary_window: { used_percent: init.headers["chatgpt-account-id"] === "acct-apple" ? 100 : 20 }, limit_reached: init.headers["chatgpt-account-id"] === "acct-apple" } }));
+  } });
+  assert.deepEqual(asked.sort(), ["acct-apple", "acct-crew"]);
+  assert.equal(kit.usage().apple.left, 0); assert.equal(kit.usage().crew.left, 80);
+});
+
+test("registers pix-codex with Pi's Codex models under its own provider id", async () => {
+  let reg; await registerPixCodex({ registerProvider: c => { reg = c; }, on() {} });
+  assert.equal(reg.id, PROVIDER_ID);
+  const models = reg.getModels();
+  assert.ok(models.some(m => m.id === "gpt-6-astra"));
+  assert.ok(models.every(m => m.provider === PROVIDER_ID && m.api === "openai-codex-responses"));
+});

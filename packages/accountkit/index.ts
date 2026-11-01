@@ -32,18 +32,28 @@ const DEFAULTS: Account[] = [
 	{ id: "own", label: "brook" },
 ];
 export const inventory = (): Account[] => read<{ accounts?: Account[] }>("accounts.json", {}).accounts ?? DEFAULTS;
-/** Existing Claude integration. Never route a Kaji Codex inventory entry as a Claude login. */
-export const accounts = (): Account[] => inventory().filter(a => !a.provider || a.provider === "claude");
+/** Which login family a routing call is about. Claude is the default everywhere, so existing callers are unchanged. */
+export type Provider = "claude" | "codex";
+/** Logins of one provider. Claude never sees a Codex entry and the reverse. */
+export const accounts = (provider: Provider = "claude"): Account[] =>
+	inventory().filter(a => provider === "claude" ? !a.provider || a.provider === "claude" : a.provider === provider);
+const routeFile = (p: Provider) => p === "claude" ? "claude-route" : `${p}-route`;
+const routeEnv = (p: Provider) => p === "claude" ? process.env.PIX_CLAUDE_ROUTE : process.env.PIX_CODEX_ROUTE;
+const activeKey = (p: Provider) => p === "claude" ? "_active" : `_active_${p}`;
+/** session-accounts.json key: Claude keeps the bare session id (existing data), others are prefixed. */
+const sessionKey = (p: Provider, session: string) => p === "claude" ? session : `${p}:${session}`;
+const isProviderKey = (p: Provider, key: string) => p === "claude" ? !/^[a-z]+:/.test(key) : key.startsWith(`${p}:`);
 export const bandWidth = (): number => Number(process.env.PIX_ACCOUNT_BAND ?? read<{ band?: number }>("accounts.json", {}).band ?? 25);
 const band = (left?: number) => left === undefined ? -1 : Math.floor(left / bandWidth());
 
-export function choice(): string {
-	const v = (process.env.PIX_CLAUDE_ROUTE ?? (() => { try { return readFileSync(join(dir(), "claude-route"), "utf8"); } catch { return ""; } })()).trim();
-	return accounts().some(a => a.id === v) ? v : "auto";
+export function choice(provider: Provider = "claude"): string {
+	const v = (routeEnv(provider) ?? (() => { try { return readFileSync(join(dir(), routeFile(provider)), "utf8"); } catch { return ""; } })()).trim();
+	return accounts(provider).some(a => a.id === v) ? v : "auto";
 }
-export function setChoice(v: string): void { atomicWrite("claude-route", v + "\n"); }
+export function setChoice(v: string, provider: Provider = "claude"): void { atomicWrite(routeFile(provider), v + "\n"); }
 
 export const usage = (): Record<string, Usage> & { _active?: { id: string } } => read("accounts-usage.json", {});
+const activeOf = (p: Provider): string | undefined => ((usage() as Record<string, unknown>)[activeKey(p)] as { id?: string } | undefined)?.id;
 export function recordUsage(id: string, u: Usage): void { const all = usage(); all[id] = { ...all[id], ...u, checkedAt: Date.now() }; write("accounts-usage.json", all); }
 
 /** A profile is ready once its Claude Code login exists (own always is). */
@@ -59,12 +69,13 @@ export function routable(a: Account, now = Date.now()): boolean {
 	return ready(a) && !(health?.reason === "oauth_org_denied" && Number.isFinite(health.at) && now < health.at + 6 * 3600_000);
 }
 
-function pruneSkippedPointers(eligible: Set<string>): void {
-	const u = usage();
-	if (u._active && !eligible.has(u._active.id)) { delete u._active; write("accounts-usage.json", u); }
+function pruneSkippedPointers(eligible: Set<string>, provider: Provider): void {
+	const u = usage() as Record<string, unknown>, key = activeKey(provider), active = u[key] as { id: string } | undefined;
+	if (active && !eligible.has(active.id)) { delete u[key]; write("accounts-usage.json", u); }
 	const sessions = sessionAccounts();
 	let changed = false;
-	for (const entry of Object.values(sessions)) {
+	for (const [k, entry] of Object.entries(sessions)) {
+		if (!isProviderKey(provider, k)) continue;
 		for (const key of ["pin", "active"] as const) {
 			const id = entry[key];
 			if (id && !eligible.has(id)) { delete entry[key]; changed = true; }
@@ -80,23 +91,24 @@ const resting = (a: Account, now: number) => { const u = usage()[a.id]; return !
  * Band rule (auto): keep the current account unless another ready, not-resting one is in a strictly
  * higher band of % left; ties stay. Resting (after quota/429) accounts go last.
  */
-export function plan(now = Date.now(), session?: string): Account[] {
-	const all = accounts().filter(a => routable(a, now)), c = choice();
-	pruneSkippedPointers(new Set(all.map(a => a.id)));
+export function plan(now = Date.now(), session?: string, provider: Provider = "claude"): Account[] {
+	const all = accounts(provider).filter(a => routable(a, now)), c = choice(provider);
+	pruneSkippedPointers(new Set(all.map(a => a.id)), provider);
+	const key = session === undefined ? undefined : sessionKey(provider, session);
 	if (c !== "auto") return all.filter(a => a.id === c);
 	const u = usage(), b = (a: Account) => band(u[a.id]?.left);
 	const awake = all.filter(a => !resting(a, now)), tired = all.filter(a => resting(a, now));
 	// A session brook moved to an account runs there first (others stay as quota fallback).
-	const mine = session ? sessionAccounts()[session] : undefined;
+	const mine = key ? sessionAccounts()[key] : undefined;
 	const pinned = mine?.pin ? awake.find(a => a.id === mine.pin) : undefined;
 	if (pinned) return [pinned, ...awake.filter(a => a !== pinned).sort((x, y) => b(y) - b(x)), ...tired];
 	// Auto, per session: a new session starts on the account with the most % left, then keeps it (warm cache)
 	// unless another is in a strictly higher band. Without a session id: the shared current account, as before.
-	const current = session ? mine?.active : u._active?.id;
+	const current = session ? mine?.active : activeOf(provider);
 	let pick = current ? awake.find(a => a.id === current) : session ? [...awake].sort((x, y) => (u[y.id]?.left ?? -1) - (u[x.id]?.left ?? -1))[0] : undefined;
 	pick ??= awake[0];
 	for (const a of awake) if (pick && b(a) > b(pick)) pick = a;
-	if (pick && pick.id !== current) session ? setSessionAccount(session, { active: pick.id }) : recordActive(pick.id);
+	if (pick && pick.id !== current) key ? setSessionAccount(session!, { active: pick.id }, provider) : recordActive(pick.id, provider);
 	const rest = awake.filter(a => a !== pick).sort((x, y) => b(y) - b(x));
 	return [...(pick ? [pick] : []), ...rest, ...tired];
 }
@@ -104,28 +116,28 @@ export function plan(now = Date.now(), session?: string): Account[] {
 /** Per-session account: pin = brook moved this session there; active = what auto picked for it. ~/.pix/session-accounts.json */
 export interface SessionAccount { pin?: string; active?: string; at?: number }
 export const sessionAccounts = (): Record<string, SessionAccount> => read("session-accounts.json", {});
-export function setSessionAccount(session: string, v: SessionAccount): void {
-	const all = sessionAccounts(), cur = { ...all[session], ...v, at: Date.now() };
+export function setSessionAccount(session: string, v: SessionAccount, provider: Provider = "claude"): void {
+	const k = sessionKey(provider, session), all = sessionAccounts(), cur = { ...all[k], ...v, at: Date.now() };
 	if (!cur.pin) delete cur.pin;
-	all[session] = cur;
+	all[k] = cur;
 	// Keep the file small: newest 300 sessions.
 	const keep = Object.entries(all).sort((x, y) => (y[1].at ?? 0) - (x[1].at ?? 0)).slice(0, 300);
 	write("session-accounts.json", Object.fromEntries(keep));
 }
 /** The account a session's next request goes to (its pin, else auto's pick), without changing anything. */
-export function sessionAccount(session: string, now = Date.now()): { id?: string; pinned: boolean } {
-	const c = choice();
-	const available = accounts().filter(a => routable(a, now)), eligible = (id?: string) => available.some(a => a.id === id);
+export function sessionAccount(session: string, now = Date.now(), provider: Provider = "claude"): { id?: string; pinned: boolean } {
+	const c = choice(provider);
+	const available = accounts(provider).filter(a => routable(a, now)), eligible = (id?: string) => available.some(a => a.id === id);
 	if (c !== "auto") return { id: eligible(c) ? c : undefined, pinned: true };
-	const m = sessionAccounts()[session];
+	const m = sessionAccounts()[sessionKey(provider, session)];
 	if (m?.pin && eligible(m.pin)) return { id: m.pin, pinned: true };
-	const id = eligible(m?.active) ? m?.active : usage()._active?.id;
+	const id = eligible(m?.active) ? m?.active : activeOf(provider);
 	return { id: eligible(id) ? id : undefined, pinned: false };
 }
 
 /** Make an account the current one in auto mode (it stays until another is in a strictly higher band). */
-export function setActive(id: string): void { recordActive(id); }
-function recordActive(id: string): void { const all = usage(); (all as Record<string, unknown>)._active = { id }; write("accounts-usage.json", all); }
+export function setActive(id: string, provider: Provider = "claude"): void { recordActive(id, provider); }
+function recordActive(id: string, provider: Provider = "claude"): void { const all = usage(); (all as Record<string, unknown>)[activeKey(provider)] = { id }; write("accounts-usage.json", all); }
 
 /** Quota / rate-limit answers another account can fix. Not overload (529), not fast-mode rejections. */
 export function isQuota(status: number, body: string): boolean {
@@ -198,6 +210,20 @@ export function leftFromUsage(d: Record<string, { utilization?: number | null; r
 		const w = d[k] as { utilization?: number | null; resets_at?: string } | null;
 		if (w && typeof w.utilization === "number") { const l = Math.max(0, 100 - w.utilization); if (left === undefined || l < left) { left = l; resetsAt = w.resets_at; } }
 	}
+	return { left, resetsAt };
+}
+
+/** % left from ChatGPT's backend-api/wham/usage: the tighter of its windows (5h and/or weekly); 0 once a limit is reached. */
+export function leftFromCodexUsage(d: { rate_limit?: { limit_reached?: boolean; primary_window?: { used_percent?: number; reset_at?: number } | null; secondary_window?: { used_percent?: number; reset_at?: number } | null } | null }): Usage {
+	let left: number | undefined, resetsAt: string | undefined;
+	const rl = d?.rate_limit;
+	for (const w of [rl?.primary_window, rl?.secondary_window]) {
+		if (w && typeof w.used_percent === "number") {
+			const l = Math.max(0, 100 - w.used_percent);
+			if (left === undefined || l < left) { left = l; resetsAt = typeof w.reset_at === "number" ? new Date(w.reset_at * 1000).toISOString() : undefined; }
+		}
+	}
+	if (rl?.limit_reached) left = 0;
 	return { left, resetsAt };
 }
 
