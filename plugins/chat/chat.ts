@@ -10,6 +10,7 @@
  *   Old kinds (note, ask, handoff, reply) are still read and mapped to chat, so older sessions keep working.
  * - Loop stop: every automatic reply in a thread raises hop; at MAX_HOPS mail stops waking anyone.
  */
+import { singleInterval } from "../core/single-timer.ts";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, watch, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -139,7 +140,7 @@ export function join_(me: Peer, onNote: (n: Note) => void, root = chatRoot()) {
   };
   let w: FSWatcher | undefined;
   try { w = watch(inbox, () => drain()); w.unref?.(); } catch {}
-  const poll = setInterval(drain, 5000); poll.unref?.();  // fs.watch can miss events
+  const poll = singleInterval("chat-drain", drain, 5000);  // fs.watch can miss events
   drain();
   return {
     update(patch: Partial<Peer>) { Object.assign(me, patch); publish(); },

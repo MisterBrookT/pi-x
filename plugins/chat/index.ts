@@ -5,6 +5,7 @@
  * - Every message wakes the receiver (until the hop limit). wait=true keeps the sender waiting for an answer.
  * - Claims are enforced: edit / write on a file another live session claims is blocked with "ask <owner> first".
  */
+import { singleInterval } from "../core/single-timer.ts";
 import { HELPER_STUCK } from "../core/helper-stuck.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -103,7 +104,7 @@ export default function (pi: ExtensionAPI) {
     ui = ctx.hasUI ? ctx.ui : undefined;
     title(ctx);
     check();
-    clearInterval(timer); timer = setInterval(check, TICK_MS); timer.unref?.();
+    clearInterval(timer); timer = singleInterval("chat-waits", check, TICK_MS);
   });
   // The terminal tab/pane title is the board name ("mango-2"), so Otty tabs match the board.
   // Pi rewrites the title on session_info_changed and some redraws; re-apply ours after it.

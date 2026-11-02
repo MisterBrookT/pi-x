@@ -1,4 +1,5 @@
 import { setInjected } from "../core/injected-context.ts";
+import { singleInterval } from "../core/single-timer.ts";
 import { editorHasKeyboard } from "../core/editor-focus.ts";
 import { boardNameFor } from "../core/chat-board.ts";
 /**
@@ -525,7 +526,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		apply(ctx);
 		installLiveInput(ctx);
 		clearInterval(timer);
-		timer = setInterval(() => void check(ctx).catch(() => {}), deps.cardPollMs ?? 4000);
+		timer = singleInterval("foryou-card", () => void check(ctx).catch(() => {}), deps.cardPollMs ?? 4000);
 		timer.unref?.();
 	});
 	pi.on("agent_end", (_e, ctx) => { agentSpokeSinceCard = true; void check(ctx).catch(() => {}); });
