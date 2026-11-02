@@ -5,7 +5,7 @@ import { isAutonomy, levelFor, risky, readRules, rulesForPrompt } from "./autono
 import { guessKind, type Line, linesForPrompt, liveLines, mergeLines, readLines, trackLine } from "./proactive-lines.ts";
 // The one list, with IO. Every view (Mac pill via the daemon CLI, iPhone via the Remote hub)
 // reads and changes items only through here, so they always agree.
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { actPrompt, addNote, type Choice, cleanChoices, daemonScript, isOpen, needsYou, parseInbox, paths, pendingItems, publicItem as basePublic, wakeTime, type Item } from "./proactive.ts";
@@ -22,7 +22,16 @@ export function readPending(dir?: string): Item[] {
 	return existsSync(inbox) ? pendingItems(readFileSync(inbox, "utf8")) : [];
 }
 
-const readAll = (dir?: string): Item[] => { const { inbox } = paths(dir); return existsSync(inbox) ? parseInbox(readFileSync(inbox, "utf8")) : []; };
+// The hub rebuilds the For you view many times a minute; re-reading and re-parsing the 1.5 MB inbox each time kept the hub
+// session busy (brook 11-03, loud fan). Parse once per file version (size + mtime); callers get fresh item copies.
+let inboxCache: { path: string; key: string; items: Item[] } | undefined;
+const readAll = (dir?: string): Item[] => {
+	const { inbox } = paths(dir);
+	let st; try { st = statSync(inbox); } catch { return []; }
+	const key = `${st.size}:${st.mtimeMs}:${st.ino}`;
+	if (inboxCache?.path !== inbox || inboxCache.key !== key) inboxCache = { path: inbox, key, items: parseInbox(readFileSync(inbox, "utf8")) };
+	return inboxCache.items.map(i => ({ ...i }));
+};
 
 /** Every open loop, needs-you first then newest: what "@" in Pi offers. */
 export function readOpen(dir?: string, now = Date.now()): Item[] {
