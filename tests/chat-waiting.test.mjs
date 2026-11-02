@@ -277,3 +277,23 @@ test("send defaults: a new message waits (check fixed, 5 min), a thread reply do
   assert.equal(waits().length, 1, "a thread reply does not wait");
   assert.match(tools.chat.description, /new message.*waits by default/);
 });
+
+test("checks due within 2 min of each other wake the sender once, listing them all; 10 min apart stay separate", () => {
+  const M = 60_000, peers = new Map([["a", "busy"], ["b", "idle"], ["c", "busy"]]);
+  const at = (to, next) => ({ thread: `t-${to}`, to, kind: "ask", at: 0, label: `job ${to}`, check: { mode: "fixed", every: 15 * M, n: 0, next } });
+  let w = empty;
+  for (const [to, next] of [["a", 15 * M], ["b", 15 * M + 40_000], ["c", 15 * M + 90_000]]) w = W.sentNote(w, at(to, next), true);
+  let r = W.tick(w, peers, 15 * M);
+  assert.equal(r.wakes.length, 1, "one wake");
+  assert.match(r.wakes[0], /^3 checks due together:/);
+  for (const t of ["t-a", "t-b", "t-c"]) assert.match(r.wakes[0], new RegExp(`thread ${t}`));
+  assert.match(r.wakes[0], /to b\): no reply for 15 min\. It is idle/);
+  assert.ok(r.waits.every(x => x.check.next >= 30 * M), "all rescheduled");
+  assert.deepEqual(W.tick(r, peers, 16 * M + 30_000).wakes, [], "no stragglers");
+  w = empty;
+  for (const [to, next] of [["a", 15 * M], ["b", 25 * M]]) w = W.sentNote(w, at(to, next), true);
+  r = W.tick(w, peers, 15 * M);
+  assert.equal(r.wakes.length, 1); assert.match(r.wakes[0], /^Check on job a/);
+  assert.equal(r.waits.find(x => x.to === "b").check.next, 25 * M, "far one untouched");
+  assert.equal(W.tick(r, peers, 25 * M).wakes.length, 1);
+});

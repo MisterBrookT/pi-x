@@ -15,7 +15,9 @@ export type Wait = { thread: string; to: string; kind: string; at: number; live:
 	/** The receiver was seen busy after the send, and since when it is idle again (no reply yet). */
 	busySeen?: boolean; idleSince?: number };
 export const CHECK_GIVE_UP_MS = 6 * 60 * 60_000;
-export const IDLE_GRACE_MS = 60_000;       // idle this long after working, with no reply -> wake now
+export const IDLE_GRACE_MS = 60_000;
+/** When one check fires, checks due within this window fire with it, as one wake. */
+export const BATCH_MS = 2 * 60_000;       // idle this long after working, with no reply -> wake now
 /** The default schedule: handoffs exponential from 15 min, everything else off. */
 export function checkFor(kind: string, mode?: string, minutes?: number, at = Date.now()): Check | undefined {
 	const m = mode ?? (kind === "handoff" ? "exponential" : "off");
@@ -67,6 +69,7 @@ export function closeWaits(w: Waiting, which: string): { w: Waiting; closed: Wai
 export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = Date.now()): Waiting & { wakes: string[] } {
 	const status = live instanceof Map ? live : new Map([...live].map(n => [n, ""]));
 	const waits: Wait[] = [], notices = w.notices.filter(x => now - x.at < NOTICE_MS), wakes: string[] = [];
+	const early: [Wait, Wait, number, boolean, string | undefined][] = [];
 	for (const x of w.waits) {
 		const on = status.has(x.to), st = status.get(x.to), mins = Math.round((now - x.at) / 60_000);
 		const head = `Check on ${x.what || x.kind} (thread ${x.thread}, to ${x.to})`;
@@ -86,7 +89,8 @@ export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = 
 					y.busySeen = false; delete y.idleSince;
 				}
 			}
-			if (now >= x.check.next) {
+			if (now < x.check.next && x.check.next - now <= BATCH_MS) early.push([y, x, mins, on, st]);
+			else if (now >= x.check.next) {
 				const state = !on ? "not running" : st || "running";
 				wakes.push(`${head}: no reply for ${mins} min. It is ${state}. Look at its status and what it is doing on the board, then decide: wait, nudge it, or take over.`);
 				y.check = advance(x.check, now);
@@ -94,7 +98,12 @@ export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = 
 		}
 		waits.push(y);
 	}
-	return { waits, notices, wakes };
+	// Checks almost due ride along with one that fires now, so the sender wakes once, not minutes apart.
+	if (wakes.length) for (const [y, x, mins, on, st] of early) {
+		wakes.push(`Check on ${x.what || x.kind} (thread ${x.thread}, to ${x.to}): no reply for ${mins} min. It is ${!on ? "not running" : st || "running"}. Look at its status and what it is doing on the board, then decide: wait, nudge it, or take over.`);
+		y.check = advance(x.check!, now);
+	}
+	return { waits, notices, wakes: wakes.length > 1 ? [`${wakes.length} checks due together:\n${wakes.map(t => `- ${t}`).join("\n")}`] : wakes };
 }
 
 /**
