@@ -24,7 +24,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.locator("#input").fill("also lint");
 		await page.keyboard.press(layout === "iPad" ? "Meta+Enter" : "Enter");
 		if (layout === "iPhone") await page.locator("#send").click().catch(() => {});
-		const steer = page.locator("#messages [data-key^=pending-]").first();
+		const steer = page.locator("#steers [data-key^=pending-]").first();
 		await steer.waitFor();
 		const [live, s] = [await page.getByText("Half a reply").boundingBox(), await steer.boundingBox()];
 		assert.ok(s.y > live.y, "steer below the in-progress reply");
