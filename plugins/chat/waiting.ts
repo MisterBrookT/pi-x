@@ -136,26 +136,30 @@ export function gist(message: string, label?: string): string {
 }
 
 const ago = (ms: number) => ms < 60_000 ? "now" : ms < 3_600_000 ? `${Math.floor(ms / 60_000)}m` : `${Math.floor(ms / 3_600_000)}h${Math.floor(ms % 3_600_000 / 60_000) ? Math.floor(ms % 3_600_000 / 60_000) + "m" : ""}`;
-/** The footer's own line: one entry per pending ask/handoff, "mango-3: restyle leaderboard · 12m". */
+/** The footer's own line: one entry per pending ask/handoff, "mango-3 (restyle leaderboard, 12m)   pix-ui, check 21:46" (no "·"; the footer adds "Waiting for"). */
 export function waitingLines(w: Waiting, now = Date.now()): string | undefined {
 	const times = new Set(w.waits.filter(x => x.check).map(x => clock(x.check!.next)));
 	const one = times.size === 1 && w.waits.filter(x => x.check).length > 1 ? [...times][0] : undefined;  // one shared check: shown once
-	const parts = w.waits.map(x => `${x.to}${x.what ? `: ${x.what}` : ""}${x.check && one ? "" : ` · ${x.check ? `check ${clock(x.check.next)}` : ago(now - x.at)}`}`);
-	return parts.length ? parts.join("   ") + (one ? ` · check ${one}` : "") : undefined;
+	const parts = w.waits.map(x => {
+		const bits = [x.what, x.check && one ? "" : x.check ? `check ${clock(x.check.next)}` : ago(now - x.at)].filter(Boolean);
+		return bits.length ? `${x.to} (${bits.join(", ")})` : x.to;
+	});
+	// Entries stay split by 3 spaces (the footer's row joins them as "Waiting for a, b, check 21:46").
+	return parts.length ? `${parts.join("   ")}${one ? `, check ${one}` : ""}` : undefined;
 }
 
 /** The short status beside remote/memory: only notices ("pix left", "No reply from pix"); waits have their own line. */
 export function noticeText(w: Waiting): string | undefined {
 	// "No reply from X" is redundant while the waits line still lists X.
 	const parts = [...new Set(w.notices.filter(x => !w.waits.some(y => x.text.endsWith(` ${y.to}`) && x.text.startsWith("No reply"))).map(x => x.text))];
-	return parts.length ? parts.join(" · ") : undefined;
+	return parts.length ? parts.join(", ") : undefined;
 }
 
 /** The footer text, or undefined when there is nothing to say. */
 export function waitingText(w: Waiting): string | undefined {
 	const names = [...new Set(w.waits.map(x => x.to))];
 	const parts = [names.length ? `Waiting for ${names.join(", ")}` : "", ...new Set(w.notices.map(x => x.text))].filter(Boolean);
-	return parts.length ? parts.join(" · ") : undefined;
+	return parts.length ? parts.join(", ") : undefined;
 }
 
 export const sameWaiting = (a: Waiting, b: Waiting) => JSON.stringify(a) === JSON.stringify(b);
