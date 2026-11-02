@@ -3,6 +3,7 @@ import { hideLine, isAutonomy, readLines, setLineAutonomy } from "./proactive-li
 import { doAllPrompt, livePrompt, readLive, takeLive } from "./live-strip.ts";
 import { bringBack, filteredView, isRule, setRule } from "./filtered.ts";
 import { watchFile, unwatchFile } from "node:fs";
+import { forYouRows } from "./for-you-list.ts";
 import type { HubPlugin } from "../core/hub-plugin.ts";
 import { avatarFile, readFileOrUndefined, sourceIconFile } from "../core/avatarkit.ts";
 import { paths as proactivePaths } from "./proactive.ts";
@@ -35,7 +36,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 	const live = () => hub.liveSessions();
 	// The page shows each loop with its real buttons and where each one goes (same as the card).
 	const pdir = proactivePaths(dir).dir;
-	const forYou = () => ({ ...forYouView(dir), live: readLive(dir), cards: waitingCards(dir, live(), Date.now(), 50), memoryNew: memoryUnseen(pdir) });
+	const forYou = () => ({ ...forYouView(dir), live: readLive(dir), cards: waitingCards(dir, live(), Date.now(), 50), order: forYouRows(dir).map(r => r.id), memoryNew: memoryUnseen(pdir) });
 	// The card: the oldest loop that needs brook, shown in the For you session (one at a time).
 	let card: Card | undefined = currentCard(dir, live());
 	let cards: Card[] = waitingCards(dir, live());
