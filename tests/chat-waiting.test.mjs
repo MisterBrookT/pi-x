@@ -290,10 +290,23 @@ test("checks due within 2 min of each other wake the sender once, listing them a
   assert.match(r.wakes[0], /to b\): no reply for 15 min\. It is idle/);
   assert.ok(r.waits.every(x => x.check.next >= 30 * M), "all rescheduled");
   assert.deepEqual(W.tick(r, peers, 16 * M + 30_000).wakes, [], "no stragglers");
-  w = empty;
-  for (const [to, next] of [["a", 15 * M], ["b", 25 * M]]) w = W.sentNote(w, at(to, next), true);
+  // Waits already on separate times (made before the shared schedule) still fire separately.
+  w = { waits: [["a", 15 * M], ["b", 25 * M]].map(([to, next]) => ({ ...at(to, next), what: `job ${to}`, live: true })), notices: [] };
   r = W.tick(w, peers, 15 * M);
   assert.equal(r.wakes.length, 1); assert.match(r.wakes[0], /^Check on job a/);
-  assert.equal(r.waits.find(x => x.to === "b").check.next, 25 * M, "far one untouched");
-  assert.equal(W.tick(r, peers, 25 * M).wakes.length, 1);
+  assert.equal(r.waits.find(x => x.to === "b").check.next, 30 * M, "after a check, all move to one shared time");
+});
+
+test("waits in one session share one check schedule: new checks snap to the pending one; after it fires, one common next time; the footer shows it once", () => {
+  const M = 60_000, peers = new Map([["a", "busy"], ["b", "busy"], ["c", "idle"]]);
+  let w = empty;
+  w = W.sentNote(w, { thread: "ta", to: "a", kind: "ask", at: 0, label: "A", check: W.checkFor("ask", "exponential", 5, 0) }, true);
+  w = W.sentNote(w, { thread: "tb", to: "b", kind: "ask", at: 2 * M, label: "B", check: W.checkFor("ask", "exponential", 15, 2 * M) }, true);
+  w = W.sentNote(w, { thread: "tc", to: "c", kind: "ask", at: 4 * M, label: "C", check: W.checkFor("ask", "fixed", 10, 4 * M) }, true);
+  assert.deepEqual(new Set(w.waits.map(x => x.check.next)), new Set([5 * M]), "one shared next check");
+  assert.match(W.waitingLines(w), /^a: A   b: B   c: C · check \d\d:\d\d$/);
+  const r = W.tick(w, peers, 5 * M);
+  assert.equal(r.wakes.length, 1);
+  assert.match(r.wakes[0], /^3 checks due together/);
+  assert.deepEqual(new Set(r.waits.map(x => x.check.next)), new Set([15 * M]), "one shared next time (the shortest backoff: 10 min)");
 });

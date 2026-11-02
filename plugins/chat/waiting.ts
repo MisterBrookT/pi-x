@@ -42,6 +42,9 @@ export function saveWaiting(path: string, w: Waiting): void {
 /** A sent ask or handoff starts a wait (notes and replies expect nothing back). */
 export function sentNote(w: Waiting, n: { thread: string; to: string; kind: string; at?: number; message?: string; label?: string; check?: Check }, live: boolean): Waiting {
 	if (n.kind !== "ask" && n.kind !== "handoff") return w;
+	// A shared schedule: a new check joins the earliest pending check of this session if that comes no later than its own.
+	const shared = Math.min(...w.waits.filter(x => x.check && x.thread !== n.thread).map(x => x.check!.next));
+	if (n.check && shared <= n.check.next && shared > (n.at ?? Date.now())) n = { ...n, check: { ...n.check, next: shared } };
 	return { waits: [...w.waits.filter(x => x.thread !== n.thread), { thread: n.thread, to: n.to, kind: n.kind, at: n.at ?? Date.now(), live, ...((n.message || n.label) ? { what: gist(n.message ?? "", n.label) } : {}), ...(n.check ? { check: n.check } : {}) }], notices: w.notices.filter(x => x.thread !== n.thread) };
 }
 
@@ -103,6 +106,13 @@ export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = 
 		wakes.push(`Check on ${x.what || x.kind} (thread ${x.thread}, to ${x.to}): no reply for ${mins} min. It is ${!on ? "not running" : st || "running"}. Look at its status and what it is doing on the board, then decide: wait, nudge it, or take over.`);
 		y.check = advance(x.check!, now);
 	}
+	// After checks fire, every pending check moves to one common next time: the shortest of their next intervals.
+	const before = new Map(w.waits.map(x => [x.thread, x.check?.n]));
+	const fired = waits.filter(y => y.check && y.check.n !== before.get(y.thread));
+	if (fired.length) {
+		const next = Math.min(...fired.map(y => y.check!.next));
+		for (const y of waits) if (y.check) y.check = { ...y.check, next };
+	}
 	return { waits, notices, wakes: wakes.length > 1 ? [`${wakes.length} checks due together:\n${wakes.map(t => `- ${t}`).join("\n")}`] : wakes };
 }
 
@@ -128,8 +138,10 @@ export function gist(message: string, label?: string): string {
 const ago = (ms: number) => ms < 60_000 ? "now" : ms < 3_600_000 ? `${Math.floor(ms / 60_000)}m` : `${Math.floor(ms / 3_600_000)}h${Math.floor(ms % 3_600_000 / 60_000) ? Math.floor(ms % 3_600_000 / 60_000) + "m" : ""}`;
 /** The footer's own line: one entry per pending ask/handoff, "mango-3: restyle leaderboard · 12m". */
 export function waitingLines(w: Waiting, now = Date.now()): string | undefined {
-	const parts = w.waits.map(x => `${x.to}${x.what ? `: ${x.what}` : ""} · ${x.check ? `check ${clock(x.check.next)}` : ago(now - x.at)}`);
-	return parts.length ? parts.join("   ") : undefined;
+	const times = new Set(w.waits.filter(x => x.check).map(x => clock(x.check!.next)));
+	const one = times.size === 1 && w.waits.filter(x => x.check).length > 1 ? [...times][0] : undefined;  // one shared check: shown once
+	const parts = w.waits.map(x => `${x.to}${x.what ? `: ${x.what}` : ""}${x.check && one ? "" : ` · ${x.check ? `check ${clock(x.check.next)}` : ago(now - x.at)}`}`);
+	return parts.length ? parts.join("   ") + (one ? ` · check ${one}` : "") : undefined;
 }
 
 /** The short status beside remote/memory: only notices ("pix left", "No reply from pix"); waits have their own line. */
