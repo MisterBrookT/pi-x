@@ -50,6 +50,8 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 		if (before !== JSON.stringify(cards)) hub.refreshSession(forYouSession.id);
 	};
 	const inbox = proactivePaths(dir).inbox, health = proactivePaths(dir).health, memLog = proactivePaths(dir).memoryLog;
+	// One For you hub per process: drop watchers leaked by earlier instances (a hub start that lost the port race, before ac9bca3).
+	for (const f of [inbox, health, memLog, `${pdir}/live.json`]) unwatchFile(f);
 	watchFile(inbox, { interval: 2000 }, onProactive);
 	watchFile(health, { interval: 5000 }, onProactive);
 	watchFile(memLog, { interval: 3000 }, onProactive);
