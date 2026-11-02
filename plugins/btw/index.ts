@@ -1,86 +1,93 @@
 /**
- * /btw: a side chat that covers the Pi window while the job keeps running underneath (brook 11-02, like Claude Code's /btw).
- * Its own model conversation with a read-only snapshot of the session; it writes nothing to the session or its context.
- * Esc returns to the job exactly where it was (the job view is never touched, only covered); /btw again brings the chat back.
+ * /btw: a side chat over the Pi window while the job keeps running (brook 11-02, like Claude Code's /btw).
+ * Each /btw forks the session's model context at that moment (the full conversation, plus the reply being written),
+ * talks multi-turn with read-only tools, and is thrown away on Esc. It never writes to the session or its context.
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Editor, Key, matchesKey, type Focusable } from "@earendil-works/pi-tui";
+import { convertToLlm, createReadOnlyTools } from "@earendil-works/pi-coding-agent";
+import { Editor, Key, matchesKey } from "@earendil-works/pi-tui";
 import { FOOTER_STATUS_QUERY } from "../core/footer-status.ts";
-import { BTW_NOTES, jobContext, layout, saveNotes, sideMessages, systemPrompt, type Turn } from "./btw.ts";
-
-export const BTW_STATE = Symbol.for("pix.btw");
-type State = { turns: Turn[]; busy: boolean; open: boolean };
+import { BTW_NOTE, BTW_NOTES, MOUSE_OFF, MOUSE_ON, wheel, bodyLines, forkMessages, layout, runTurn, saveNotes, scrollBy, type Line, type Scroll } from "./btw.ts";
 
 export default function (pi: ExtensionAPI) {
-	const state: State = { turns: [], busy: false, open: false };
-	(globalThis as any)[BTW_STATE] = state;
-	let working = false, tool = "", live = "", idle: (() => boolean) | undefined;
+	let open = false, working = false, tool = "", live = "", idle: (() => boolean) | undefined;
 	pi.on("agent_start", (_e, ctx) => { working = true; idle = () => ctx.isIdle(); });
 	pi.on("agent_end", () => { working = false; tool = ""; live = ""; });
-	// The reply being written now is not in the session yet; the side chat should still see it.
-	pi.on("message_update", (e: any) => { if (e?.message?.role === "assistant") live = (e.message.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n"); });
-	pi.on("message_end", () => { live = ""; });
 	pi.on("tool_execution_start", (e: any) => { tool = e?.toolName ?? ""; });
 	pi.on("tool_execution_end", () => { tool = ""; });
-	pi.on("session_start", () => { state.turns = []; });
+	// The reply being written now is not in the session yet; the fork should still see it.
+	pi.on("message_update", (e: any) => { if (e?.message?.role === "assistant") live = (e.message.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n"); });
+	pi.on("message_end", () => { live = ""; });
 	const jobLine = () => {
 		const q: { status?: string } = {}; pi.events.emit(FOOTER_STATUS_QUERY, q);
 		const busy = idle ? !idle() : working;
-		const s = busy ? `Working${tool ? ` (${tool})` : ""}` : "idle";
-		return `job: ${s}${q.status ? `  ${q.status}` : ""}${busy ? "   (Esc to see it)" : ""}`;
+		return `job: ${busy ? `Working${tool ? ` (${tool})` : ""}` : "idle"}${q.status ? `  ${q.status}` : ""}${busy ? "   (Esc ends this and shows it)" : ""}`;
 	};
 
-	async function ask(ctx: ExtensionContext, q: string, repaint: () => void) {
-		const model = ctx.model;
-		const turn: Turn = { q, a: "" };
-		state.turns.push(turn); state.busy = true; repaint();
-		try {
-			if (!model) throw new Error("no model selected");
-			const sys = systemPrompt(jobContext(ctx.sessionManager.getBranch()) + (live ? `\n\nASSISTANT (writing now, not finished):\n${live.slice(-8000)}` : ""), jobLine());
-			const s = ctx.modelRegistry.streamSimple(model, { systemPrompt: sys, messages: sideMessages(state.turns.slice(0, -1), q) as any }, { sessionId: `btw-${ctx.sessionManager.getSessionId()}` } as any);
-			for await (const ev of s as any) if (ev.type === "text_delta") { turn.a += ev.delta; repaint(); }
-			const done = await (s as any).result();
-			if (done?.stopReason === "error" || done?.errorMessage) throw new Error(done.errorMessage || "model error");
-			if (!turn.a) turn.a = (done?.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n");
-		} catch (e) { turn.error = true; turn.a = `(failed: ${(e as Error).message})`; }
-		state.busy = false; repaint();
-	}
-
 	pi.registerCommand("btw", {
-		description: "Side chat while the job keeps running (Esc back to the job; nothing reaches the session)",
+		description: "Side chat: a fork of the job at this point, while it keeps running (Esc ends it; nothing reaches the session)",
 		handler: async (args, ctx) => {
-			if (!ctx.hasUI || state.open) return;
+			if (!ctx.hasUI || open) return;
 			if (typeof (ctx as any).isIdle === "function") idle = () => (ctx as any).isIdle();
-			state.open = true;
+			open = true;
+			const ac = new AbortController();
+			// The fork, taken now. Everything below works on these copies; the session is only read.
+			const fork = forkMessages(convertToLlm(ctx.sessionManager.buildSessionContext().messages as any), live);
+			// A short prompt of its own: the job's full prompt was refused by the OAuth provider for this side call (400, 11-03).
+			// The job's knowledge comes through the forked conversation, not the prompt.
+			const systemPrompt = `You are a coding assistant. Working directory: ${ctx.cwd}.` + BTW_NOTE;
+			const tools = createReadOnlyTools(ctx.cwd);
+			const lines: Line[] = [];
 			try {
 				await ctx.ui.custom<void>((tui, theme, _kb, done) => {
 					const editor = new Editor(tui, { borderColor: (s: string) => theme.fg("warning", s), selectList: { selectedPrefix: (t: string) => t, selectedText: (t: string) => t, description: (t: string) => t, scrollInfo: (t: string) => t, noMatch: (t: string) => t } });
-					let back = 0, note = "", timer = setInterval(() => tui.requestRender(), 1000); timer.unref?.();
-					const repaint = () => { back = 0; tui.requestRender(); };
-					editor.onSubmit = (v) => { const q = v.trim(); if (!q || state.busy) return; editor.setText(""); void ask(ctx, q, repaint); };
-					const paint = { bar: (s: string) => theme.bg("toolPendingBg", theme.fg("warning", s)), q: (s: string) => theme.fg("accent", s), dim: (s: string) => theme.fg("dim", s), accent: (s: string) => theme.fg("warning", s), border: (s: string) => theme.fg("warning", s) };
-					const comp: any & Focusable = {
+					let busy = false, note = "", scroll: Scroll = { top: 0, follow: true }, room = 10, total = 0;
+					const timer = setInterval(() => tui.requestRender(), 1000); timer.unref?.();
+					// Regular mode: the terminal owns the wheel, so ask it for wheel reports while the side chat is open (fullscreen routes them to handleMouse).
+					const regular = !(tui as any).mode || (tui as any).mode !== "fullscreen";
+					if (regular) (tui as any).terminal?.write?.(MOUSE_ON);
+					const paint = { bar: (s: string) => theme.bg("toolPendingBg", theme.fg("warning", s)), q: (s: string) => theme.fg("accent", s), dim: (s: string) => theme.fg("dim", s) };
+					const ask = async (q: string) => {
+						busy = true; lines.push({ kind: "q", text: q }); let a: Line | undefined; scroll = { top: 0, follow: true }; tui.requestRender();
+						try {
+							const model = ctx.model; if (!model) throw new Error("no model selected");
+							await runTurn(fork, q, {
+								stream: (messages) => ctx.modelRegistry.streamSimple(model, { systemPrompt, messages, tools: tools as any }, { sessionId: ctx.sessionManager.getSessionId(), signal: ac.signal } as any) as any,
+								tools: tools as any, signal: ac.signal,
+								onDelta: (d) => { if (!a) lines.push(a = { kind: "a", text: "" }); a.text += d; tui.requestRender(); },
+								onLine: (l) => { lines.push(l); a = undefined; tui.requestRender(); },
+							});
+						} catch (e) { if (!ac.signal.aborted) lines.push({ kind: "error", text: `(failed: ${(e as Error).message})` }); }
+						busy = false; tui.requestRender();
+					};
+					editor.onSubmit = (v) => { const q = v.trim(); if (!q || busy) return; editor.setText(""); void ask(q); };
+					const move = (d: number) => { scroll = scrollBy(scroll, d, total, room); tui.requestRender(); };
+					const first = String(args ?? "").trim();
+					if (first) void ask(first);
+					return {
 						focused: false,
 						render(width: number) {
-							editor.focused = comp.focused;
-							const input = editor.render(width - 7).map((l: string, i: number) => (i === 1 ? theme.fg("warning", " btw › ") : theme.fg("warning", i === 0 ? " ──────" : " ──────")) + l);
-							return layout({ width, rows: tui.terminal.rows, turns: state.turns, input, job: jobLine(), note, back, paint });
+							editor.focused = (this as any).focused;
+							const input = editor.render(width - 7).map((l: string, i: number) => (i === 1 ? theme.fg("warning", " btw › ") : theme.fg("warning", " ──────")) + l);
+							const body = bodyLines(lines, width, paint); total = body.length;
+							const r = layout({ width, rows: tui.terminal.rows, body, input, job: jobLine(), note, scroll, paint }); room = r.room;
+							return r.lines;
 						},
+						handleMouse(e: any) { if (e.type !== "wheel") return undefined; move(e.wheelDelta ?? 0); return { handled: true }; },
 						handleInput(data: string) {
-							if (matchesKey(data, Key.escape)) { done(); return; }
-							if (matchesKey(data, Key.ctrl("s"))) { void saveNotes(state.turns, ctx.sessionManager.getSessionName?.() || ctx.sessionManager.getSessionId()).then(n => { note = n ? `saved ${n} to ~/.pix/btw-notes.md` : "nothing to save"; tui.requestRender(); }); return; }
-							if (matchesKey(data, Key.pageUp)) { back += 10; tui.requestRender(); return; }
-							if (matchesKey(data, Key.pageDown)) { back = Math.max(0, back - 10); tui.requestRender(); return; }
+							const w = wheel(data); if (w !== undefined) { if (w) move(w); return; }
+							if (matchesKey(data, Key.escape)) { ac.abort(); done(); return; }
+							if (matchesKey(data, Key.ctrl("s"))) { void saveNotes(lines, ctx.sessionManager.getSessionName?.() || ctx.sessionManager.getSessionId()).then(n => { note = n ? `saved to ~/.pix/btw-notes.md` : "nothing to save"; tui.requestRender(); }); return; }
+							if (matchesKey(data, Key.pageUp)) return move(-(room - 2));
+							if (matchesKey(data, Key.pageDown)) return move(room - 2);
+							if (matchesKey(data, Key.ctrl("end")) || (matchesKey(data, Key.end) && !editor.getText())) { scroll = { top: 0, follow: true }; tui.requestRender(); return; }
 							editor.handleInput(data); tui.requestRender();
 						},
 						invalidate() { editor.invalidate?.(); },
-						dispose() { clearInterval(timer); },
-					};
-					const first = String(args ?? "").trim();
-					if (first) void ask(ctx, first, repaint);
-					return comp;
+						dispose() { clearInterval(timer); if (regular) (tui as any).terminal?.write?.(MOUSE_OFF); },
+					} as any;
 				}, { overlay: true, overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left", margin: 0 } });
-			} finally { state.open = false; }
+			} finally { ac.abort(); open = false; }
 		},
 	});
 }
