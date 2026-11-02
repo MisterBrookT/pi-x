@@ -18,7 +18,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.goto(`${base}/#token=${token}`);
 		await page.getByText("check the build").waitFor();
 		assert.ok(await page.locator("#messages .activity, #messages details.activity, #messages [data-tools]").count() > 0 || /npm test|1 tool/.test(await page.locator("#messages").innerText()), "tool calls show");
-		await page.locator("#messages .bubble.typing").waitFor();
+		await page.locator("#thinking:not([hidden]) .bubble.typing").waitFor();
 		await put({ busy: true, streaming: "Half a reply" });
 		await page.getByText("Half a reply").waitFor();
 		await page.locator("#input").fill("also lint");

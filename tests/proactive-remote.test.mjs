@@ -457,12 +457,13 @@ test("For you at work: one steady status line (doing · waiting on · cards); no
   const st = page.locator("#messages .fy-status");
   await st.waitFor();
   assert.match(await st.textContent(), /^Messaging a session…$/);
-  for (const sel of [".activity", ".ln-box", ".job-waitline", ".bubble.typing", "#messages .job-card"]) assert.equal(await page.locator(sel).count(), 0, sel);
+  for (const sel of [".activity", ".ln-box", ".job-waitline", "#thinking:not([hidden]) .bubble.typing", "#messages .job-card"]) assert.equal(await page.locator(sel).count(), 0, sel);
   assert.doesNotMatch(await page.locator("#messages").textContent(), /ls -t/);
   await put([]);
   await page.waitForFunction(() => /^Thinking/.test(document.querySelector("#messages .fy-status")?.textContent || ""));
   assert.match(await st.textContent(), /^Thinking…$/, "the wait is in the footer, not the status row");
-  await page.waitForFunction(() => /Waiting for pix/.test(document.getElementById("phoneWaits")?.textContent || ""));
+  // brook 11-02: waits never show above the input (one spinner, like the Mac); the feed keeps its one status line.
+  await page.waitForTimeout(300); assert.equal(await page.locator("#phoneWaits .sr-t").textContent(), "");
   assert.equal(await page.locator("#messages .fy-status").count(), 1, "one steady row, updated in place");
   if (process.env.PIX_SHOT) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.PIX_SHOT }); }
 });
