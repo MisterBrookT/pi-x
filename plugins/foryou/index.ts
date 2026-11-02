@@ -1,4 +1,5 @@
 import { setInjected } from "../core/injected-context.ts";
+import { editorHasKeyboard } from "../core/editor-focus.ts";
 import { boardNameFor } from "../core/chat-board.ts";
 /**
  * The For you coordinator: one Pi session (id "pix-foryou") that looks after brook's open loops.
@@ -458,8 +459,10 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 				if (!isKeyRelease(data)) { toggleFolded(deps.dir); liveWidget(ctx); }
 				return { consume: true };
 			}
+			// A picker, dialog or overlay owns the keys while open: arrows navigate it, never For you (brook 11-01).
+			if (!editorHasKeyboard() && !liveFocus.selectedId) return undefined;
 			// ↓ on an empty input opens the list (Tab stays completion; ↓ there does nothing in Pi).
-			if (!liveFocus.selectedId && matchesKey(data, "down") && !ctx.ui.getEditorText() && forYouRows(deps.dir).length) {
+			if (!liveFocus.selectedId && matchesKey(data, "down") && editorHasKeyboard() && !ctx.ui.getEditorText() && forYouRows(deps.dir).length) {
 				if (!isKeyRelease(data)) void focusForYou(ctx).catch(e => ctx.ui.notify(String(e), "error"));
 				return { consume: true };
 			}
