@@ -9,12 +9,24 @@ import { dirname, join } from "node:path";
 export const WAIT_MS = 2 * 60 * 60_000;   // after this, say "No reply from X"
 export const NOTICE_MS = 10 * 60_000;      // how long "X left" / "No reply from X" stays
 
-import { advance, CHECK_DEFAULT_MIN, CHECK_MAX_MS, checkDelay, clock, makeCheck, type Check } from "../core/check-schedule.ts";
-export { CHECK_DEFAULT_MIN, CHECK_MAX_MS, checkDelay, type Check };
+import { advance, CHECK_DEFAULT_MIN, CHECK_MAX_MS, checkDelay, clock, makeCheck, NO_CHECK, pickNext, STEP_MIN, type Check } from "../core/check-schedule.ts";
+export { CHECK_DEFAULT_MIN, CHECK_MAX_MS, checkDelay, NO_CHECK, STEP_MIN, type Check };
 export type Wait = { thread: string; to: string; kind: string; at: number; live: boolean; what?: string; check?: Check;
 	/** The receiver was seen busy after the send, and since when it is idle again (no reply yet). */
 	busySeen?: boolean; idleSince?: number };
 export const CHECK_GIVE_UP_MS = 6 * 60 * 60_000;
+const pickLine = (thread: string) => ` The default checks (${STEP_MIN.join(", ")} min) are used up: pick the next one with chat action=check thread=${thread} checkMinutes=N, or check=off to stop checking.`;
+/** The agent's pick after the default steps: the next check in `minutes` (fixed from then on), or "off" (keeps waiting, no checks). */
+export function setCheck(w: Waiting, thread: string, pick: number | "off", now = Date.now()): { w: Waiting; found: boolean } {
+	const x = w.waits.find(y => y.thread === thread);
+	if (!x) return { w, found: false };
+	const waits = w.waits.map(y => {
+		if (y.thread !== thread) return y;
+		if (pick === "off") { const { check: _, ...rest } = y; return rest; }
+		return { ...y, check: pickNext(y.check ?? { mode: "fixed", every: 0, n: 0, next: 0 }, pick, now) };
+	});
+	return { w: { ...w, waits }, found: true };
+}
 export const IDLE_GRACE_MS = 60_000;
 /** When one check fires, checks due within this window fire with it, as one wake. */
 export const BATCH_MS = 2 * 60_000;       // idle this long after working, with no reply -> wake now
@@ -43,7 +55,7 @@ export function saveWaiting(path: string, w: Waiting): void {
 export function sentNote(w: Waiting, n: { thread: string; to: string; kind: string; at?: number; message?: string; label?: string; check?: Check }, live: boolean): Waiting {
 	if (n.kind !== "ask" && n.kind !== "handoff") return w;
 	// A shared schedule: a new check joins the earliest pending check of this session if that comes no later than its own.
-	const shared = Math.min(...w.waits.filter(x => x.check && x.thread !== n.thread).map(x => x.check!.next));
+	const shared = Math.min(...w.waits.filter(x => x.check && !x.check.ask && x.thread !== n.thread).map(x => x.check!.next));
 	if (n.check && shared <= n.check.next && shared > (n.at ?? Date.now())) n = { ...n, check: { ...n.check, next: shared } };
 	return { waits: [...w.waits.filter(x => x.thread !== n.thread), { thread: n.thread, to: n.to, kind: n.kind, at: n.at ?? Date.now(), live, ...((n.message || n.label) ? { what: gist(n.message ?? "", n.label) } : {}), ...(n.check ? { check: n.check } : {}) }], notices: w.notices.filter(x => x.thread !== n.thread) };
 }
@@ -95,23 +107,24 @@ export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = 
 			if (now < x.check.next && x.check.next - now <= BATCH_MS) early.push([y, x, mins, on, st]);
 			else if (now >= x.check.next) {
 				const state = !on ? "not running" : st || "running";
-				wakes.push(`${head}: no reply for ${mins} min. It is ${state}. Look at its status and what it is doing on the board, then decide: wait, nudge it, or take over.`);
 				y.check = advance(x.check, now);
+				wakes.push(`${head}: no reply for ${mins} min. It is ${state}. Look at its status and what it is doing on the board, then decide: wait, nudge it, or take over.${y.check.ask ? pickLine(x.thread) : ""}`);
 			}
 		}
 		waits.push(y);
 	}
 	// Checks almost due ride along with one that fires now, so the sender wakes once, not minutes apart.
 	if (wakes.length) for (const [y, x, mins, on, st] of early) {
-		wakes.push(`Check on ${x.what || x.kind} (thread ${x.thread}, to ${x.to}): no reply for ${mins} min. It is ${!on ? "not running" : st || "running"}. Look at its status and what it is doing on the board, then decide: wait, nudge it, or take over.`);
 		y.check = advance(x.check!, now);
+		wakes.push(`Check on ${x.what || x.kind} (thread ${x.thread}, to ${x.to}): no reply for ${mins} min. It is ${!on ? "not running" : st || "running"}. Look at its status and what it is doing on the board, then decide: wait, nudge it, or take over.${y.check.ask ? pickLine(x.thread) : ""}`);
 	}
 	// After checks fire, every pending check moves to one common next time: the shortest of their next intervals.
 	const before = new Map(w.waits.map(x => [x.thread, x.check?.n]));
 	const fired = waits.filter(y => y.check && y.check.n !== before.get(y.thread));
 	if (fired.length) {
-		const next = Math.min(...fired.map(y => y.check!.next));
-		for (const y of waits) if (y.check) y.check = { ...y.check, next };
+		// A wait whose default steps ran out waits for the agent's pick; it does not join or set the shared time.
+		const next = Math.min(...fired.filter(y => !y.check!.ask).map(y => y.check!.next));
+		if (next < NO_CHECK) for (const y of waits) if (y.check && !y.check.ask) y.check = { ...y.check, next };
 	}
 	return { waits, notices, wakes: wakes.length > 1 ? [`${wakes.length} checks due together:\n${wakes.map(t => `- ${t}`).join("\n")}`] : wakes };
 }
@@ -138,10 +151,10 @@ export function gist(message: string, label?: string): string {
 const ago = (ms: number) => ms < 60_000 ? "now" : ms < 3_600_000 ? `${Math.floor(ms / 60_000)}m` : `${Math.floor(ms / 3_600_000)}h${Math.floor(ms % 3_600_000 / 60_000) ? Math.floor(ms % 3_600_000 / 60_000) + "m" : ""}`;
 /** The footer's own line: one entry per pending ask/handoff, "mango-3 (restyle leaderboard, 12m)   pix-ui, check 21:46" (no "·"; the footer adds "Waiting for"). */
 export function waitingLines(w: Waiting, now = Date.now()): string | undefined {
-	const times = new Set(w.waits.filter(x => x.check).map(x => clock(x.check!.next)));
-	const one = times.size === 1 && w.waits.filter(x => x.check).length > 1 ? [...times][0] : undefined;  // one shared check: shown once
+	const timed = w.waits.filter(x => x.check && !x.check.ask), times = new Set(timed.map(x => clock(x.check!.next)));
+	const one = times.size === 1 && timed.length > 1 ? [...times][0] : undefined;  // one shared check: shown once
 	const parts = w.waits.map(x => {
-		const bits = [x.what, x.check && one ? "" : x.check ? `check ${clock(x.check.next)}` : ago(now - x.at)].filter(Boolean);
+		const bits = [x.what, x.check?.ask ? "pick next check" : x.check && one ? "" : x.check ? `check ${clock(x.check.next)}` : ago(now - x.at)].filter(Boolean);
 		return bits.length ? `${x.to} (${bits.join(", ")})` : x.to;
 	});
 	// Entries stay split by 3 spaces (the footer's row joins them as "Waiting for a, b, check 21:46").
