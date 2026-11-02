@@ -58,7 +58,10 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 	const liveFile = `${pdir}/live.json`;
 	watchFile(liveFile, { interval: 2000 }, onProactive);
 	// Parked loops come back by time, not by a file change: re-check every minute.
-	const wake = setInterval(() => { if (forYou().pending.some(i => !knownItems.has(i.id))) onProactive(); }, 60_000);
+	// One wake timer per process: a reload or a lost port race must not leave the old one re-reading the inbox every minute.
+	const g = globalThis as any;
+	if (g.__pixForYouWake) clearInterval(g.__pixForYouWake);
+	const wake = g.__pixForYouWake = setInterval(() => { if (forYou().pending.some(i => !knownItems.has(i.id))) onProactive(); }, 60_000);
 	wake.unref();
 	const failed = (error: unknown) => ({ status: 500, body: { error: `Could not start Pi: ${error instanceof Error ? error.message : String(error)}` } });
 
@@ -72,7 +75,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 		session: id => id === forYouSession.id && card ? { card, cards } : undefined,
 		// A session joining can add a "Send to" button to the card.
 		sessionJoined: id => { if (id !== forYouSession.id) onProactive(); },
-		close: () => { unwatchFile(inbox, onProactive); unwatchFile(health, onProactive); unwatchFile(memLog, onProactive); unwatchFile(liveFile, onProactive); clearInterval(wake); },
+		close: () => { unwatchFile(inbox, onProactive); unwatchFile(health, onProactive); unwatchFile(memLog, onProactive); unwatchFile(liveFile, onProactive); clearInterval(wake); if (g.__pixForYouWake === wake) g.__pixForYouWake = undefined; },
 		async route(method, path, body) {
 			if (method === "GET" && path === "/api/foryou") return { status: 200, body: forYou() };
 			// Live strip: asks that came in mid-thread. reply/show tell For you; later only clears it.
