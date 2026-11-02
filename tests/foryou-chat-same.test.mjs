@@ -27,7 +27,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const steer = page.locator("#steers [data-key^=pending-]").first();
 		await steer.waitFor();
 		const [live, s] = [await page.getByText("Half a reply").boundingBox(), await steer.boundingBox()];
-		assert.ok(s.y > live.y, "steer below the in-progress reply");
+		assert.ok(s.y > live.y, "steer below the in-progress reply (Mac: chat, then Steering rows)");
 		await page.waitForTimeout(600);
 		await page.screenshot({ path: `.shots/samechat-${id}-${layout}.png` });
 	});
