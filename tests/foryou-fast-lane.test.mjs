@@ -438,3 +438,95 @@ test("relay allows the phone's drop/restore routes for live asks and cards", () 
 	for (const p of ["/api/foryou/live/abc/drop", "/api/foryou/live/abc/restore", "/api/foryou/abc/restore", "/api/foryou/abc/dismiss"]) assert.ok(relayAllowed(p, "POST"), p);
 	assert.equal(relayAllowed("/api/foryou/live/abc/drop", "GET"), false);
 });
+
+for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
+	test(`phone (${layout}) with a hardware keyboard: the strip takes the Mac keys (↓ in, ↑↓ move, Space mark, d asks y/n, u undo, Enter prefills the marked)`, async (t) => {
+		const { chromium } = await import("playwright");
+		const d = mkdtempSync(join(tmpdir(), "fy-key-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
+		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
+		addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "G wants the deck" });
+		addLive(d, { source: "WeChat: Parker", sourceKey: "wechat:a", why: "Parker asks about Friday" });
+		const token = "k".repeat(32);
+		const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
+		registerHubPlugin("foryou", forYouHub({ dir: d }), forYouRelayAllowed);
+		const browser = await chromium.launch();
+		t.after(async () => { await browser.close(); await hub.close(); });
+		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "For you", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
+		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
+		const errors = []; page.on("pageerror", e => errors.push(e.message));
+		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
+		await page.goto(`${base}/#token=${token}`);
+		await page.locator("#liveStrip .lv").nth(2).waitFor();
+		await page.locator("#input").focus();
+		const cur = () => page.locator("#liveStrip .lv-cur b").textContent(), bar = () => page.locator(".lv-bar span").first().textContent();
+		await page.keyboard.press("ArrowDown"); assert.ok(await cur(), "↓ on an empty input enters the strip");
+		const first = await cur();
+		await page.keyboard.press("ArrowDown"); assert.notEqual(await cur(), first, "↓ moves");
+		await page.keyboard.press("ArrowUp"); assert.equal(await cur(), first, "↑ moves back");
+		await page.keyboard.press(" "); await page.keyboard.press("ArrowDown"); await page.keyboard.press(" ");
+		assert.match(await bar(), /2 selected/, "Space marks");
+		await page.screenshot({ path: `.shots/strip-keys-${layout}.png` });
+		assert.equal(await page.locator("#input").inputValue(), "", "keys never type into the input");
+		await page.keyboard.press("d"); assert.match(await bar(), /Drop 2\?/);
+		await page.keyboard.press("n"); assert.equal(readLive(d).length, 3, "anything but y keeps them"); assert.match(await bar(), /2 selected/);
+		await page.keyboard.press("Backspace"); await page.keyboard.press("y");
+		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 1);
+		assert.equal(readLive(d).length, 1, "y drops");
+		await page.waitForFunction(() => document.querySelector("[data-lv-undo]"));
+		await page.keyboard.press("u");
+		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 3);
+		await page.keyboard.press(" "); await page.keyboard.press("ArrowDown"); await page.keyboard.press(" "); await page.keyboard.press("Enter");
+		const v = await page.locator("#input").inputValue();
+		assert.match(v, /^↳ Reply: .*\n↳ Reply: [^\n]*$/, "Enter puts the marked into the input, one ↳ line each");
+		assert.equal(await page.evaluate(() => document.activeElement.id), "input");
+		await page.locator("#input").fill(""); await page.keyboard.press("ArrowDown"); await page.keyboard.press("Escape");
+		assert.equal(await page.locator("#liveStrip .lv-cur").count(), 0, "Esc leaves the strip");
+		assert.equal(readLive(d).length, 3, "Enter only prefills; nothing sent yet");
+		assert.deepEqual(errors, []);
+	});
+}
+
+for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
+	test(`phone (${layout}) feed with a hardware keyboard: feed cards take the same keys (↓ in, Space mark, Enter prefills one ↳ line each, d asks y/n then drops, u undo)`, async (t) => {
+		const { chromium } = await import("playwright");
+		const d = mkdtempSync(join(tmpdir(), "fy-feedkey-")); mkdirSync(join(d, "memory"));
+		const card = (id, title, mins) => JSON.stringify({ id, at: new Date(Date.now() - mins * 60e3).toISOString(), source: "WeChat: Noel", sourceKey: "wechat:" + id, title, why: "w", action: "a", refs: [], howToRead: "x", status: "pending" });
+		writeFileSync(join(d, "inbox.jsonl"), [card("c1", "Send Noel the CSV", 1), card("c2", "Review the deck", 2), card("c3", "Book Friday room", 3)].join("\n") + "\n");
+		const token = "f".repeat(32);
+		const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
+		registerHubPlugin("foryou", forYouHub({ dir: d }), forYouRelayAllowed);
+		const browser = await chromium.launch();
+		t.after(async () => { await browser.close(); await hub.close(); });
+		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "For you", named: true, cwd: d, busy: false, messages: [] }) });
+		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
+		const errors = []; page.on("pageerror", e => errors.push(e.message));
+		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "feed"; });
+		await page.goto(`${base}/#token=${token}`);
+		await page.locator('#messages [data-fy="c3"]').waitFor({ timeout: 12000 });
+		await page.locator("#input").focus();
+		const curId = () => page.evaluate(() => document.querySelector("[data-fy].lv-cur")?.dataset.fy);
+		const open = async () => { const r = await (await fetch(`${base}/api/foryou`, { headers: h })).json(); return (r.pending || []).map(i => i.id).sort(); };
+		await page.keyboard.press("ArrowDown"); assert.equal(await curId(), "c1", "↓ on an empty input selects the first card");
+		await page.keyboard.press(" "); await page.keyboard.press("ArrowDown"); assert.equal(await curId(), "c2"); await page.keyboard.press(" ");
+		assert.match(await page.locator("#lvFeedBar .lv-bar span").first().textContent(), /2 selected/);
+		assert.equal(await page.locator("[data-fy].lv-on").count(), 2, "marked cards show ✓");
+		await page.screenshot({ path: `.shots/feed-keys-${layout}.png` });
+		await page.keyboard.press("d"); assert.match(await page.locator("#lvFeedBar .lv-bar").textContent(), /Drop 2\?/);
+		assert.ok(await page.locator("#lvFeedBar .lv-bar").isVisible(), "the y/n question is on screen in the feed too");
+		await page.screenshot({ path: `.shots/feed-confirm-${layout}.png` });
+		await page.keyboard.press("Escape"); assert.deepEqual(await open(), ["c1", "c2", "c3"], "no drop without y");
+		await page.keyboard.press("Backspace"); await page.keyboard.press("y");
+		await page.waitForFunction(() => !document.querySelector('#messages [data-fy="c1"]') && !document.querySelector('#messages [data-fy="c2"]'));
+		await page.waitForFunction(() => document.querySelector("#lvFeedBar [data-lv-undo]"));
+		assert.deepEqual(await open(), ["c3"], "dropped (dismissed in the append-only inbox)");
+		assert.match(readFileSync(join(d, "inbox.jsonl"), "utf8"), /"id":"c1","status":"dismissed"/, "logged, not erased");
+		await page.keyboard.press("u");
+		await page.waitForFunction(() => document.querySelector('#messages [data-fy="c1"]'));
+		assert.deepEqual(await open(), ["c1", "c2", "c3"], "u brings them back");
+		await page.keyboard.press(" "); await page.keyboard.press("ArrowDown"); await page.keyboard.press(" "); await page.keyboard.press("Enter");
+		assert.equal(await page.locator("#input").inputValue(), "↳ Do it: Send Noel the CSV\n↳ Do it: Review the deck");
+		assert.deepEqual(errors, []);
+	});
+}
