@@ -63,7 +63,9 @@ export function dueText(due: string, now: number): string {
 	if (ymd(new Date(at)) === ymd(new Date(now))) { const t = new Date(at); return dateOnly(due) ? "due today" : `due today ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`; }
 	return `due ${short(due, 16)}`;
 }
-const rowLine = (r: ForYouRow, now: number) => `${short(nameOf(r.who), 12)}  ${short(r.gist, 48)}${r.due ? `, ${dueText(r.due, now)}` : ""}`;
+// For you's own cards carry no sender: the text alone (brook 11-03).
+const whoPart = (r: ForYouRow) => { const n = nameOf(r.who); return /^for you$/i.test(n) ? "" : `${short(n, 12)}  `; };
+const rowLine = (r: ForYouRow, now: number) => `${whoPart(r)}${short(r.gist, 48)}${r.due ? `, ${dueText(r.due, now)}` : ""}`;
 
 /**
  * No header (brook 11-03). Rows from the last 24 h show inline, one compact line each (who, what, due), newest first,
@@ -90,6 +92,8 @@ export function forYouOrder(rows: ForYouRow[], now = Date.now()): ForYouRow[] {
 	return rows.map((r, i) => ({ r, i })).sort((a, b) => g(a.r) - g(b.r) || a.i - b.i).map(x => x.r);
 }
 
+/** A thin dim rule that sets the strip apart from the todo list above it (brook 11-03). */
+export const STRIP_RULE = `\x1b[2m${"─".repeat(W)}\x1b[22m`;
 export const POPUP_ROOM = 14;
 
 /**
