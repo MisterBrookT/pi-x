@@ -19,7 +19,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
-import { isMe, newSince, saveState, firstSeen, preparePrompt, applyMemory, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, staleOnit, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, wakeTime, type Config, type Item, type WorkSession } from "./proactive.ts";
+import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt, applyMemory, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, staleOnit, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, wakeTime, type Config, type Item, type WorkSession } from "./proactive.ts";
 import { applyCardEdits, listCards, logCardChanges, memoryAll, memoryDir, memoryForPrompt, migrateMemory, tidyPrompt, writeCard } from "./proactive-memory.ts";
 import { applyLineEdits, linesForPrompt, readLines, writeLines } from "./proactive-lines.ts";
 import { ensureUnlocked } from "./unlock.ts";
@@ -193,6 +193,13 @@ async function tick(cfg: Config, fast = false, only?: Source[]) {
 		try {
 			const adapter = adapterFor(src);
 			let msgs = await adapter.fetch(src);
+			// More than one window piled up since the cursor: page back to it (cap 300); deeper than that, tell For you.
+			if (state[sourceKey(src)] && !src.always) {
+				const r = await pageBack(msgs, state[sourceKey(src)], state[`${sourceKey(src)}@t`], adapter.fetchN && (n => adapter.fetchN!(src, n)));
+				if (r.msgs !== msgs) log(`${src.name}: paged back to ${r.msgs.length} msgs to reach the cursor`);
+				msgs = r.msgs;
+				if (r.gap && !dry) { const line = gapLine(src.name, r.gap, adapter.howToRead(src, [])); log(`${src.name}: gap ${r.gap.from} to ${r.gap.to} -> ${(await hubPrepare(line)) ? "For you" : "For you not open"}`); judged({ kind: "gap", source: src.name, sourceKey: sourceKey(src), ...r.gap }); }
+			}
 			// Fast lane: Gmail only from people For you knows; the rest waits for the full sweep (cursor not moved).
 			if (fast && src.fastKnownOnly) { const known = fromKnown(newSince(msgs, state[sourceKey(src)], state[`${sourceKey(src)}@t`]), knownPeople(memoryDir(P.dir))); if (!known.length) continue; }
 			if (fast && !underBudget(fastJudged, Date.now(), fastBudget())) { if (logOnce("fast: budget")) log(`fast: judge budget (${fastBudget()}/h) used; the rest waits for the full sweep`); break; }

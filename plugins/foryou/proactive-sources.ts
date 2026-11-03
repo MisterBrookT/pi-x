@@ -21,6 +21,8 @@ export interface Adapter {
 	fetch(src: Source): Promise<Msg[]>;
 	/** How an agent can read the original items when acting on an alert. */
 	howToRead(src: Source, refs: string[]): string;
+	/** Optional: the newest `n` messages, oldest first (fetch reads 30). Lets the daemon page back to its cursor. */
+	fetchN?(src: Source, n: number): Promise<Msg[]>;
 	/** Optional: turn one config entry into many real sources (e.g. "all my Feishu chats"). */
 	expand?(src: Source): Promise<Source[]>;
 }
@@ -73,9 +75,10 @@ export function withThreads(msgs: Msg[], threads: Msg[] = []): Msg[] {
 }
 
 const feishu: Adapter = {
-	async fetch(src) {
+	fetch: src => feishu.fetchN!(src, 30),
+	async fetchN(src, n) {
 		// lark-cli sometimes fails with "token_invalid" while it refreshes the token: retry once.
-		const args = ["im", "+chat-messages-list", "--as", "user", "--chat-id", src.id, "--order", "desc", "--page-size", "30", "--no-reactions"];
+		const args = ["im", "+chat-messages-list", "--as", "user", "--chat-id", src.id, "--order", "desc", "--no-reactions", ...(n <= 50 ? ["--page-size", String(n)] : ["--page-size", "50", "--page-all", "--page-limit", String(Math.ceil(n / 50))])];
 		const { stdout } = await run("lark-cli", args, { maxBuffer: 1 << 24, timeout: 60_000 }).catch(async () => { await new Promise(r => setTimeout(r, 3000)); return run("lark-cli", args, { maxBuffer: 1 << 24, timeout: 60_000 }); });
 		return withThreads(parseFeishu(JSON.parse(stdout)), (await feishuThreads()).get(src.id));
 	},
@@ -168,7 +171,8 @@ export async function wechatRead(args: string[], deps: { exec?: (cmd: string, a:
 const wechatCli = (args: string[]) => wechatRead(args);
 
 const wechat: Adapter = {
-	fetch: async src => parseWechat(await wechatCli(["msg", "get_message", JSON.stringify({ talker: src.id, limit: 30 })])),
+	fetch: src => wechat.fetchN!(src, 30),
+	fetchN: async (src, n) => parseWechat(await wechatCli(["msg", "get_message", JSON.stringify({ talker: src.id, limit: n })])),
 	howToRead: (src, refs) => `WeChat chat ${src.name} (${src.id}), read-only. Read with: wechat-cli msg get_message '{"talker":"${src.id}","limit":50}' (local_ids ${refs.join(",") || "n/a"}). Never send from the CLI; replies go through the desktop app after brook confirms.`,
 };
 

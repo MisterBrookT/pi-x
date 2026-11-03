@@ -106,6 +106,24 @@ export function wakeTime(due: string | undefined, now: number, fallbackDays: num
 export const sourceKey = (s: Source) => `${s.kind}:${s.id}`;
 
 /** Messages after the last seen id. If the cursor is gone, treat everything as new. */
+/** How far back the daemon pages to reach a chat's cursor; beyond it, For you gets a gap warning. */
+export const PAGE_CAP = 300;
+export interface Gap { count: number; more: boolean; from: string; to: string }
+/**
+ * The newest window may start after the cursor (more than 30 new messages piled up, e.g. while the model was out of
+ * quota): page back in growing windows (100, then the cap) until the cursor is in view. If it never is, the window
+ * is kept and the gap is reported: `count` messages were seen after the cursor time; older ones (`more`) were not.
+ */
+export async function pageBack(msgs: Msg[], lastId: string | undefined, lastTime: string | undefined, fetchN: ((n: number) => Promise<Msg[]>) | undefined, cap = PAGE_CAP): Promise<{ msgs: Msg[]; gap?: Gap }> {
+	const reached = (l: Msg[]) => !lastId || l.some(m => m.id === lastId) || !lastTime || !l.length || l[0].time <= lastTime;
+	if (!fetchN || reached(msgs)) return { msgs };
+	let got = msgs;
+	for (const n of [100, cap].filter(n => n > msgs.length && n <= cap)) { got = await fetchN(n); if (reached(got)) return { msgs: got }; if (got.length < n) return { msgs: got }; }
+	return { msgs: got, gap: { count: got.length, more: true, from: lastTime!, to: got[0]?.time ?? "" } };
+}
+/** The one line For you gets when a backlog was deeper than the cap. */
+export const gapLine = (source: string, g: Gap, howToRead: string) => `Gap warning: ${source} had more than ${g.count} new messages since ${g.from}; the ones from ${g.from} to ${g.to} were not judged. Read them if they may matter: ${howToRead}`;
+
 export function newSince(msgs: Msg[], lastId?: string, lastTime?: string): Msg[] {
 	if (!lastId) return msgs;
 	const i = msgs.findIndex(m => m.id === lastId);
