@@ -41,17 +41,47 @@ const W = 72;
 
 export const SHOWN = 1;
 
+/** Rows newer than this show inline; older open ones fold into one quiet "+N older" line. */
+export const RECENT_MS = DAY;
+/** At most this many inline rows, so the strip never floods the screen. */
+export const RECENT_MAX = 3;
+
+// "马超 (Gray)" reads as 马超: the name, not a cut-off alias.
+const nameOf = (who: string) => who.replace(/\s*[(（][^)）]*[)）]?\s*$/, "").trim() || who;
+const dateOnly = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d.trim());
+const ymd = (t: Date) => `${t.getFullYear()}-${t.getMonth() + 1}-${t.getDate()}`;
+/** A date-only due ends that local day. */
+const dueAt = (d: string) => { if (dateOnly(d)) { const [y, m, dd] = d.trim().split("-").map(Number); return new Date(y, m - 1, dd, 23, 59, 59, 999).getTime(); } return Date.parse(d); };
+export const isOverdue = (r: ForYouRow, now: number) => !!r.due && !Number.isNaN(dueAt(r.due)) && dueAt(r.due) < now;
+/** "overdue", "due today 18:00" (or "due today" for a date), else "due <as written>". */
+export function dueText(due: string, now: number): string {
+	const at = dueAt(due);
+	if (Number.isNaN(at)) return `due ${short(due, 16)}`;
+	if (at < now) return "overdue";
+	if (ymd(new Date(at)) === ymd(new Date(now))) { const t = new Date(at); return dateOnly(due) ? "due today" : `due today ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`; }
+	return `due ${short(due, 16)}`;
+}
+const rowLine = (r: ForYouRow, now: number) => `${short(nameOf(r.who), 12)}  ${short(r.gist, 48)}${r.due ? `, ${dueText(r.due, now)}` : ""}`;
+
 /**
- * Two lines: "For you N" (plus the keys while choosing), then one row: the newest item, or the selected one
- * as "2/9" with its full text. " ..." ends the row when more exist. Folded: the header alone.
- * Line count depends only on fold, never on focus.
+ * No header (brook 11-03). Rows from the last 24 h show inline, one compact line each (who, what, due), newest first,
+ * at most RECENT_MAX. Everything else (older open rows, overflow) folds into one quiet line: "+5 older", "+2 more, 5 older".
+ * Choosing (↓): the selected row as "2/9" with its full text, then the keys. Folded: one quiet "For you N" line.
  */
-export function forYouLines(rows: ForYouRow[], selected?: string, folded = false, removed = false): string[] | undefined {
-	if (!rows.length) return removed ? [`For you 0   ${REMOVED_NOTE}`] : undefined;
+export function forYouLines(rows: ForYouRow[], selected?: string, folded = false, removed = false, now = Date.now()): string[] | undefined {
+	if (!rows.length) return removed ? [REMOVED_NOTE] : undefined;
 	const at = rows.findIndex(r => r.id === selected), sel = rows[at];
-	const head = `For you ${rows.length}${removed ? `   ${REMOVED_NOTE}` : sel ? `   ${CHOOSE_HINT}` : ""}`;
-	if (folded && !sel) return [cut(head, W)];
-	const more = rows.length > 1, room = more ? W - 4 : W, r = sel ?? rows[0];
-	const text = sel ? `${at + 1}/${rows.length}  ${r.full}` : `1  ${short(r.who, 12)}  ${short(r.gist, 40)}${r.due ? `, due ${short(r.due, 16)}` : ""}  ${r.source}`;
-	return [cut(head, W), cut(text, room) + (more ? " ..." : "")];
+	if (folded && !sel) return [`For you ${rows.length}${removed ? `   ${REMOVED_NOTE}` : ""}`];
+	// Overdue rows lead and stay inline whatever their age; then the last 24 h, newest first.
+	const overdue = rows.filter(r => isOverdue(r, now));
+	const recent = [...overdue, ...rows.filter(r => !isOverdue(r, now) && now - r.at < RECENT_MS)], shown = recent.slice(0, RECENT_MAX);
+	const more = recent.length - shown.length, older = rows.length - recent.length;
+	const rest = [more ? `+${more} more` : "", older ? `${more ? "" : "+"}${older} older` : ""].filter(Boolean).join(", ");
+	const tail = [rest, removed ? REMOVED_NOTE : ""].filter(Boolean).join("   ");
+	const rest_ = [...shown.map(r => cut(rowLine(r, now), W)), ...(tail ? [tail] : [])];
+	if (!sel) return rest_;
+	// Choosing keeps the resting height when it can, so the input does not jump: the selected row's full text, the keys, blanks.
+	const pick = [cut(`${at + 1}/${rows.length}  ${sel.full.replace(/\s+/g, " ").trim()}`, W), removed ? REMOVED_NOTE : CHOOSE_HINT];
+	// Same height as at rest: the pick replaces the first lines; the rest stay as they were (no blank lines).
+	return folded ? pick : rest_.length <= pick.length ? pick : [...pick, ...rest_.slice(pick.length)];
 }

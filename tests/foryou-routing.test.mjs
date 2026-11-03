@@ -207,8 +207,8 @@ test("Mac: the card shows only in the For you session, with the judge's buttons,
 	await new Promise(r => setTimeout(r, 20));
 	assert.equal(shown.length, 0, "the card never pops up by itself: For you keeps working");
 	const list = widgets.filter(w => w[0] === "foryou-live").at(-1)[1];
-	assert.equal(list[0], "For you 1");
-	assert.match(list[1], /^1 .*Loop a/, "one quiet row; details are behind the shortcut");
+	assert.equal(list.length, 1, "no header, one quiet line"); assert.doesNotMatch(list[0], /^For you/);
+	assert.match(list[0], /Loop a|older/, "the card's row (or '+1 older' once a day old); details are behind the shortcut");
 	await cardCmd(pi, fy);
 	assert.deepEqual(shown[0].options, ["Fix in backtest (backtest) ›", "Discuss", CARD_ELSE, "Later", CARD_NO, CARD_ALL]);
 	assert.deepEqual(answers, [["a", { answer: "choice", choice: 0, text: undefined }]]);
@@ -628,7 +628,7 @@ test("Mac: live asks show as a quiet widget in the For you session; /live <n> re
 	pi.handlers.agent_end[0]({}, fy);
 	await new Promise(r => setTimeout(r, 20));
 	const w = widgets.find(x => x[0] === "foryou-live");
-	assert.deepEqual(w[1], ["For you 2", "1  G  @brook review  Feishu ..."], "newest only, ' ...' when more");
+	assert.deepEqual(w[1], ["G  @brook review", "Noel  Noel asks for the CSV"], "no header; recent asks inline, newest first");
 	await pi.commands["/live"].handler("2 reply", fy);
 	assert.match(pi.sent.at(-1), /Reply now\].*Noel asks for the CSV/);
 	await pi.commands["/live"].handler("1 later", fy);
@@ -669,10 +669,10 @@ test("Mac list focus never changes height: same line count, every line fits 72 c
  const f=await liveKeyboard(t,d);
  const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1];
  const before=live();f.key("\x1b[B");const focused=live();f.key("\x1b[B");const moved=live();f.key("\x1b");const after=live();
- assert.equal(before[0],"For you 3");assert.equal(before.length,2);
+ assert.equal(before.length,3,"three recent rows, no header");assert.doesNotMatch(before[0],/^For you/);
  for (const v of [before,focused,moved,after]) { assert.equal(v.length,before.length); for (const l of v) { assert.ok(visibleWidth(l)<=72,l); assert.ok(l.trim(),"no blank lines"); } }
- assert.equal(focused[0],"For you 3   enter do  s show  d remove  u undo  esc");assert.match(focused[1],/^1\/3  Do the thing/);assert.match(moved[1],/^2\/3  First ask with a much longer.* \.\.\.$/);
- f.key("\x1b[B");f.key("\x1b[C");assert.match(live()[1],/^2\/3/,"→ steps");f.key("\x1b[D");assert.match(live()[1],/^1\/3/,"← steps back");f.key("\x1b");
+ assert.match(focused[0],/^1\/3  Do the thing/);assert.equal(focused[1],"enter do  s show  d remove  u undo  esc");assert.match(moved[0],/^2\/3  First ask with a much longer.*…$/);
+ f.key("\x1b[B");f.key("\x1b[C");assert.match(live()[0],/^2\/3/,"→ steps");f.key("\x1b[D");assert.match(live()[0],/^1\/3/,"← steps back");f.key("\x1b");
  assert.doesNotMatch(before.join("\n"),/only shows/,"full text only when selected");
  assert.deepEqual(after,before);assert.doesNotMatch(before.join("\n"),/·|Tab/);
 });
@@ -720,30 +720,37 @@ test("switching to RPC or another session removes terminal input ownership", asy
  assert.equal(f.installed(),false);
 });
 
-test("Mac For you list is 2 lines: header + newest row ending ' ...'; ↓ then ←→ browse in place as n/N; ctrl+\\\\ folds to the header and survives a reload", async t => {
+test("Mac For you list: recent rows inline (max 3) then '+N more'; ↓ then ←→ browse in place as n/N; ctrl+\\\\ folds to one line and survives a reload", async t => {
  const { addLive } = await import("../plugins/foryou/live-strip.ts");
  const { visibleWidth } = await import("@earendil-works/pi-tui");
  const d=tmp(loop("c"));for (const k of "abcdef") addLive(d,{source:`WeChat: ${k}`,sourceKey:`wechat:${k}`,why:`Ask ${k}`});
  const f=await liveKeyboard(t,d);
  const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1];
- const v=live();assert.equal(v.length,2);assert.equal(v[0],"For you 7");assert.match(v[1],/Ask f.* \.\.\.$/,"newest first");
+ const v=live();assert.equal(v.length,4);assert.match(v[0],/Ask f/,"newest first");assert.equal(v[3],"+3 more, 1 older","capped at 3 rows, never floods");
  for (const l of v) assert.ok(visibleWidth(l)<=72);
- f.key("\x1b[B");for (let i=0;i<4;i++) f.key("\x1b[C");const deep=live();assert.equal(deep.length,2);assert.match(deep[1],/^5\/7  Ask b/);f.key("\x1b");
+ f.key("\x1b[B");for (let i=0;i<4;i++) f.key("\x1b[C");const deep=live();assert.equal(deep.length,4);assert.match(deep[0],/^5\/7  Ask b/);f.key("\x1b");
  assert.deepEqual(f.key("\x1c"),{consume:true});assert.deepEqual(live(),["For you 7"]);
  const g=await liveKeyboard(t,d);assert.deepEqual(g.widgets.filter(([k])=>k==="foryou-live").at(-1)[1],["For you 7"],"fold remembered");
- g.key("\x1c");assert.equal(g.widgets.filter(([k])=>k==="foryou-live").at(-1)[1].length,2);
+ g.key("\x1c");assert.equal(g.widgets.filter(([k])=>k==="foryou-live").at(-1)[1].length,4);
 });
 
 test("For you list sorts by time only: a due card does not jump ahead of a newer ask", async () => {
  const { forYouLines } = await import("../plugins/foryou/for-you-list.ts");
- const v=forYouLines([{id:"x",kind:"ask",who:"A",gist:"g",full:"g",source:"WeChat",at:0,urgent:false}]);
- assert.equal(v.length,2);assert.doesNotMatch(v[1],/\.\.\./);
+ const now=Date.now(),r=(id,h,due)=>({id,kind:"card",who:id,gist:"g"+id,full:"g",source:"WeChat",at:now-h*3600e3,urgent:false,...(due?{due}:{})});
+ const v=forYouLines([r("new",1),r("due",2,"tomorrow")],undefined,false,false,now);
+ assert.deepEqual(v,["new  gnew","due  gdue, due tomorrow"]);
 });
 
-test("For you list with 1 row is just header and row, no blank lines", async () => {
+test("For you list (brook 11-03): no header; under 24 h inline; older open rows fold into one quiet '+N older' line; no '·'", async () => {
  const { forYouLines } = await import("../plugins/foryou/for-you-list.ts");
- const v=forYouLines([{id:"x",kind:"ask",who:"A",gist:"g",full:"g",source:"WeChat",at:0,urgent:false}]);
- assert.equal(v.length,2);assert.ok(v.every(l=>l.trim()));
+ const now=Date.now(),r=(id,h)=>({id,kind:"card",who:"W"+id,gist:"G"+id,full:"F"+id,source:"WeChat",at:now-h*3600e3,urgent:false});
+ assert.deepEqual(forYouLines([r("a",1)],undefined,false,false,now),["Wa  Ga"],"one row, no blank lines");
+ assert.deepEqual(forYouLines([r("a",1),r("b",30),r("c",80)],undefined,false,false,now),["Wa  Ga","+2 older"]);
+ assert.deepEqual(forYouLines([r("b",30),r("c",80)],undefined,false,false,now),["+2 older"],"all old: one quiet line");
+ assert.deepEqual(forYouLines([r("a",1),r("b",2),r("c",3),r("d",4),r("e",30)],undefined,false,false,now),["Wa  Ga","Wb  Gb","Wc  Gc","+1 more, 1 older"]);
+ assert.deepEqual(forYouLines([r("a",23.9)],undefined,false,false,now+0.2*3600e3),["+1 older"],"ages out by itself at 24 h");
+ assert.deepEqual(forYouLines([r("a",1),r("e",30)],"e",false,false,now),["2/2  Fe","enter do  s show  d remove  u undo  esc"],"older rows are still reachable with ↓");
+ for (const l of forYouLines([r("a",1),r("b",30)],undefined,false,false,now)) assert.doesNotMatch(l,/·/);
 });
 
 test("Mac choose mode: d or Backspace removes the selected row (live ask off live.json, card done via hub), header says 'removed, u undo', u restores, height stays 2", async t => {
@@ -751,12 +758,12 @@ test("Mac choose mode: d or Backspace removes the selected row (live ask off liv
  const d=tmp(loop("c"));addLive(d,{source:"WeChat: A",sourceKey:"wechat:a",why:"Ask a"});addLive(d,{source:"WeChat: B",sourceKey:"wechat:b",why:"Ask b"});
  const f=await liveKeyboard(t,d);
  const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1];
- f.key("\x1b[B");assert.match(live()[0],/d remove/);
+ f.key("\x1b[B");assert.match(live()[1],/d remove/);
  assert.deepEqual(f.key("d"),{consume:true});
- let v=live();assert.equal(v.length,2);assert.match(v[0],/^For you 2   removed, u undo$/);assert.match(v[1],/^1\/2  Ask a/,"selection moves to the next item");
- f.key("u");v=live();assert.match(v[0],/^For you 3/);assert.match(v[1],/^1\/3  Ask b/,"undo restores and reselects it");
+ let v=live();assert.equal(v[1],"removed, u undo");assert.match(v[0],/^1\/2  Ask a/,"selection moves to the next item");
+ f.key("u");v=live();assert.match(v[0],/^1\/3  Ask b/,"undo restores and reselects it");
  assert.equal(readLive(d).length,2,"nothing written before the undo window ends");
- f.key("\x7f");assert.match(live()[1],/^1\/2  Ask a/);f.key("\x1b[C");f.key("d");
+ f.key("\x7f");assert.match(live()[0],/^1\/2  Ask a/);f.key("\x1b[C");f.key("d");
  f.pi.handlers.session_shutdown.forEach(fn=>fn({},f.ctx));
  assert.deepEqual(readLive(d).map(a=>a.why),["Ask a"],"Backspace removed b for good");
  assert.deepEqual(f.answers,[["c",{answer:"done"}]],"card row: loop done through the hub");
@@ -771,4 +778,13 @@ test("Mac list s shows the card's plain detail (title, source, prepared, notes),
  assert.equal(v[0],"esc back");assert.match(v.join("\n"),/Loop c/);assert.doesNotMatch(v.join("\n"),/Do it here|Discuss|Later|Not important/);
  for (const l of v) assert.ok(l.length<=72);
  f.key("\x1b");assert.deepEqual(live(),list);assert.deepEqual(f.pi.sent,[]);assert.equal(f.notes.find(n=>n.title),undefined);
+});
+
+test("For you list (brook 11-03): overdue rows lead and read 'overdue'; due today reads 'due today HH:MM'", async () => {
+ const { forYouLines } = await import("../plugins/foryou/for-you-list.ts");
+ const now=new Date(2026,10,3,12,0).getTime(),h=3600e3;
+ const r=(id,ago,due)=>({id,kind:"card",who:"W"+id,gist:"G"+id,full:"F"+id,source:"WeChat",at:now-ago*h,urgent:false,...(due?{due}:{})});
+ const late=r("late",40,"2026-11-02"), today=r("today",2,new Date(2026,10,3,18,0).toISOString()), fresh=r("fresh",1), dayOnly=r("day",3,"2026-11-03"), later=r("later",4,"2026-11-09");
+ assert.deepEqual(forYouLines([fresh,today,dayOnly,later,late],undefined,false,false,now),["Wlate  Glate, overdue","Wfresh  Gfresh","Wtoday  Gtoday, due today 18:00","+2 more"],"overdue first, even when older than 24 h");
+ assert.deepEqual(forYouLines([dayOnly,later],undefined,false,false,now),["Wday  Gday, due today","Wlater  Glater, due 2026-11-09"]);
 });
