@@ -36,6 +36,7 @@ import { adapterFor, autoQuitApps, magicQuitList, dingLooksStale, dingNewest, di
 import { probeApp } from "./access.ts";
 import { checkGmailAuth, gmailProblem } from "./gmail-health.ts";
 import { whoFor } from "./who.ts";
+import { askWithFallback, FALLBACK_MODEL, quotaProblem } from "./model-call.ts";
 import { ackSeen } from "./feishu-ack.ts";
 import { actItem, finishedItem, startForYou, suggestItem, readOpen, dismissItem, doneItem, laterItem, nextItem, noteItem, nowItem, openItem } from "./proactive-store.ts";
 
@@ -71,9 +72,23 @@ async function ask(prompt: string, model: string): Promise<string> {
 	const ext = model.startsWith("pix-anthropic/") ? ["-e", pixAnthropic] : [];
 	const child = execFile("pi", ["-p", "--no-session", "-nt", "-ne", ...ext, "--model", model, "--thinking", "low"], { maxBuffer: 1 << 22, timeout: 120_000 });
 	child.stdin?.end(prompt);
-	let out = ""; child.stdout?.on("data", d => (out += d));
-	await new Promise<void>((ok, bad) => child.on("close", c => (c === 0 ? ok() : bad(new Error(`pi exited ${c}`)))));
+	let out = "", err = ""; child.stdout?.on("data", d => (out += d)); child.stderr?.on("data", d => (err += d));
+	// The reason (e.g. "Codex error: The usage limit has been reached") goes with the error: a bare "pi exited 1" hid a quota for 37 h.
+	await new Promise<void>((ok, bad) => child.on("close", c => (c === 0 ? ok() : bad(new Error(`pi exited ${c}${(why => why ? `: ${why}` : "")(err.split("\n").map(l => l.trim()).filter(l => l && !/^Warning:/.test(l)).at(-1)?.slice(0, 200))}`)))));
 	return out;
+}
+
+/** Main model, or the Claude fallback while it is out of quota (rechecked every 30 min). */
+let quota: { model: string; since: string; at: number; fallbackOk: boolean } | undefined;
+async function judgeAsk(prompt: string, cfg: Config): Promise<string> {
+	const fallback = (cfg as { fallbackModel?: string }).fallbackModel ?? FALLBACK_MODEL;
+	const cooling = !!quota && Date.now() - quota.at < 30 * 60_000;
+	try {
+		const r = await askWithFallback(ask, prompt, cfg.model, fallback, cooling);
+		if (r.quota) { if (!quota) log(`model: ${cfg.model} out of quota (${r.quota.error.slice(0, 120)}); using ${fallback}`); quota = { model: cfg.model, since: quota?.since ?? new Date().toISOString(), at: cooling ? quota!.at : Date.now(), fallbackOk: true }; }
+		else if (quota) { log(`model: ${cfg.model} works again`); quota = undefined; }
+		return r.out;
+	} catch (e) { if (quota) quota.fallbackOk = false; throw e; }
 }
 
 /** One line per judgment in judgments.jsonl: what the judge saw, what it said, what changed. For tuning. */
@@ -116,7 +131,7 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 		if (open.length) {
 			try {
 				const prompt = pilePrompt({ me: cfg.me, memory: existsSync(memoryDir(P.dir)) ? memoryAll(P.dir) : "", open, now: new Date().toString(), work });
-				const raw = await ask(prompt, cfg.model);
+				const raw = await judgeAsk(prompt, cfg);
 				// A loop due today or later is never closed as stale (it closed "DataBento 测试" on its due day).
 				const today = new Date().toLocaleDateString("sv");
 				const v = parsePile(raw, new Set(open.map(i => i.id)), new Set(work.map(w => w.id)), new Set(open.filter(i => i.due && i.due >= today).map(i => i.id)));
@@ -136,7 +151,7 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 	if (existsSync(memoryDir(P.dir)) && now - Date.parse(state["@tidy"] ?? "0") > 7 * DAY) {
 		for (const c of listCards(P.dir).filter(c => c.text.split("\n").length > 15)) {
 			try {
-				const out = (await ask(tidyPrompt(c.name, c.text, new Date().toDateString()), cfg.model)).trim().replace(/^```\w*\n|\n```$/g, "");
+				const out = (await judgeAsk(tidyPrompt(c.name, c.text, new Date().toDateString()), cfg)).trim().replace(/^```\w*\n|\n```$/g, "");
 				if (!out.startsWith("#") || out.length < 20) continue;
 				if (!dry) { writeCard(P.dir, c.name, out); appendFileSync(P.memoryLog, `${new Date().toISOString()} ${c.name} tidied (${c.text.split("\n").length} -> ${out.split("\n").length} lines)\n`); }
 				judged({ kind: "tidy", card: c.name, before: c.text, after: out });
@@ -223,7 +238,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 				else if (rule) raw = JSON.stringify(rule);
 				else if (src.always) raw = JSON.stringify({ pass: true, why: `${fresh.length} new ${src.name.toLowerCase()}`, ids: fresh.map(m => m.id), who: [...new Set(fresh.map(m => m.sender))].slice(0, 2).join(", "), gist: fresh.length === 1 ? fresh[0].text.slice(0, 80) : `${fresh.length} review comments` })
 				else if (src.kind === "feishu-meeting") raw = JSON.stringify({ pass: true, why: "meeting notes: summary and 待办", ids: fresh.map(m => m.id) });
-				else try { raw = await ask(prompt, cfg.model); } catch (e) { failed.push({ source: "model", error: (e as Error).message }); judged({ kind: "filter", source: src.name, sourceKey: key, error: (e as Error).message.slice(0, 2000) }); continue; }
+				else try { raw = await judgeAsk(prompt, cfg); } catch (e) { failed.push({ source: "model", error: (e as Error).message }); judged({ kind: "filter", source: src.name, sourceKey: key, error: (e as Error).message.slice(0, 2000) }); continue; }
 				fine.push("model");
 				if (fast) fastJudged.push(Date.now());
 				const v = parseFilter(raw);
@@ -249,7 +264,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			const memory = cards ? memoryForPrompt(P.dir, { msgs: [...ctx, ...fresh], source: src, extra: pending.map(p => p.title).join("\n") }) : existsSync(P.memory) ? readFileSync(P.memory, "utf8") : "";
 			const prompt = judgePrompt({ lines: linesForPrompt(readLines(P.dir), pending), me: String(src.me ?? cfg.me), memory, source: src, context: ctx, fresh, pending, feedback, now: new Date().toString(), work, cards });
 			let raw = "";
-			try { raw = await ask(prompt, cfg.model); } catch (e) { failed.push({ source: "model", error: (e as Error).message }); judged({ kind: "judge", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh, context: ctx, prompt, error: (e as Error).message }); throw e; }
+			try { raw = await judgeAsk(prompt, cfg); } catch (e) { failed.push({ source: "model", error: (e as Error).message }); judged({ kind: "judge", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh, context: ctx, prompt, error: (e as Error).message }); throw e; }
 			fine.push("model");
 			const v = parseVerdict(raw);
 			const changes = v && cards && !dry ? applyCardEdits(P.dir, v.cards, { source: src.name }) : [];
@@ -362,7 +377,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 		if (dingNewest.launched) { log("DingTalk was not running: started it (open -ga DingTalk)"); dingNewest.launched = false; }
 		if (Date.now() - gmail.at > 3_600_000) { const st = await checkGmailAuth(); gmail = { at: Date.now(), state: st === "unknown" ? gmail.state : st, since: st === "ok" ? "" : gmail.since || at }; }
 		const quitters = autoQuitApps(await magicQuitList()).map(a => ({ text: `MagicQuit quits ${a} after idling; For you misses its messages. Turn it off for ${a} in MagicQuit.`, since: at }));
-		const problems = [...healthSummary(next), ...silentSources(seen, kinds, Date.now(), Number(process.env.PIX_SILENT_HOURS ?? 6)), ...dingStale, ...quitters, ...gmailProblem(gmail.state, gmail.since)];
+		const problems = [...healthSummary(next), ...silentSources(seen, kinds, Date.now(), Number(process.env.PIX_SILENT_HOURS ?? 6)), ...dingStale, ...quitters, ...gmailProblem(gmail.state, gmail.since), ...quotaProblem(quota)];
 		blockedApps.clear();
 		for (const f of failed) if (/lost Full Disk Access/.test(f.error)) blockedApps.add(f.source.startsWith("WeChat") ? "wechat" : "dingtalk");
 		if (JSON.stringify(problems) !== JSON.stringify(readJson<{ problems?: unknown }>(P.health, {}).problems ?? [])) log(`health: ${problems.map(p => p.text).join("; ") || "all fine"}`);

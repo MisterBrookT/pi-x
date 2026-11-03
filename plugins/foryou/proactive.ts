@@ -411,6 +411,7 @@ export function problemText(error: string): string {
 	if (/Full Disk Access|App Data|SystemPolicyAppData|\bEPERM\b|\bEACCES\b|operation not permitted/i.test(error)) return PERMISSION;
 	if (/token_invalid|authentication|auth.*expired|not logged in|login/i.test(error)) return "login expired";
 	if (/timed? ?out|ETIMEDOUT|ECONNRESET|ENOTFOUND|network/i.test(error)) return "network";
+	if (/usage limit|rate.?limit|quota|extra usage|\b429\b/i.test(error)) return "model out of quota";
 	if (/pi exited/i.test(error)) return "model call failed";
 	return error.split("\n").find(l => /message|error/i.test(l))?.replace(/[\s"{},]+/g, " ").trim().slice(0, 80) || error.split("\n")[0].slice(0, 80);
 }
