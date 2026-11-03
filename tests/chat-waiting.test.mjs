@@ -346,3 +346,17 @@ test("default checks for a new message: 5, 10, 20 min, then the agent picks the 
   assert.equal(off.waits.length, 1); assert.equal(off.waits[0].check, undefined);
   assert.equal(W.setCheck(r, "nope", 5).found, false);
 });
+
+test("hop cap: a capped reply that answers an open wait still wakes the waiter; without a wait it does not (brook 11-03)", async () => {
+  const { wakeFor, format, noteDelivery } = await import("../plugins/chat/index.ts");
+  const { MAX_HOPS } = await import("../plugins/chat/chat.ts");
+  const capped = { kind: "chat", from: "pix", thread: "t1", hop: MAX_HOPS, text: "done" };
+  const open = [{ thread: "t1", to: "pix" }];
+  assert.equal(wakeFor(capped, open), true, "capped thread + open wait -> wake");
+  assert.deepEqual(noteDelivery(wakeFor(capped, open)), { triggerTurn: true, deliverAs: "followUp" });
+  assert.equal(wakeFor(capped, []), false, "capped thread, no wait -> no wake (loop guard)");
+  assert.equal(wakeFor(capped, [{ thread: "other" }]), false, "a wait on another thread does not count");
+  assert.equal(wakeFor({ ...capped, hop: 0 }, []), true, "under the cap every message wakes");
+  assert.match(format(capped, true), /woke you[\s\S]*do not reply on it/, "the waiter is told not to re-reply");
+  assert.match(format(capped, false), /did not wake you/);
+});

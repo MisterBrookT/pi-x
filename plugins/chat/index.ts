@@ -39,10 +39,18 @@ const HOW = {
   reply: "This answers your earlier message; continue your work with it. Reply again only if something is still open.{grant}",
 };
 
-export function format(n: Note): string {
+/**
+ * Wake on this message? Past the hop cap only the loop is stopped: a capped message that answers a wait the
+ * receiver has open (it asked with wait=true) still wakes it (brook 11-03: a capped reply sat unseen).
+ */
+export const wakeFor = (n: Note, waits: { thread: string }[]) => wakes(n) || waits.some(x => x.thread === n.thread);
+
+export function format(n: Note, answersWait = false): string {
   const how = (HOW[n.kind as keyof typeof HOW] ?? HOW.chat).replaceAll("{from}", n.from).replaceAll("{thread}", n.thread)
     .replace("{grant}", n.grant?.length ? ` You may now edit: ${n.grant.join(", ")}.` : "");
-  const stop = n.hop >= MAX_HOPS ? `\n\nThis thread hit the ${MAX_HOPS}-reply limit, so it did not wake you. Do not reply automatically; tell brook what is open.` : "";
+  const stop = n.hop < MAX_HOPS ? "" : answersWait
+    ? `\n\nThis answers the wait you had open, so it woke you. The thread hit the ${MAX_HOPS}-reply limit: do not reply on it; use the answer, and if something is still open start a new thread or tell brook.`
+    : `\n\nThis thread hit the ${MAX_HOPS}-reply limit, so it did not wake you. Do not reply automatically; tell brook what is open.`;
   return `[chat ${n.kind} from session "${n.from}", thread ${n.thread}]\n\n${n.text}\n\n${how}${stop}`;
 }
 
@@ -83,10 +91,12 @@ export default function (pi: ExtensionAPI) {
 
   const receive = (n: Note) => {
     hops.set(n.thread, n.hop);
+    const f = waitFile(), open = f ? loadWaiting(f).waits : [];  // read before the reply settles the wait
     setWaiting(w => receivedNote(w, n));
     for (const f of n.grant ?? []) granted.add(f);
-    pi.sendMessage({ customType: MSG, display: true, details: n, content: format(n) },
-      noteDelivery(wakes(n)));
+    const answers = open.some(x => x.thread === n.thread);
+    pi.sendMessage({ customType: MSG, display: true, details: n, content: format(n, answers) },
+      noteDelivery(wakeFor(n, open)));
   };
 
   pi.on("session_start", (_e, ctx) => {
