@@ -255,8 +255,8 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 				if (v.pass) forwards.push({ source: src, sourceKey: key, fresh, context: ctx, why: v.why, ids: v.ids, urgent: v.urgent, who: v.who, gist: v.gist, ...(mine.length && !forced.length ? { own: true } : {}), howToRead: adapter.howToRead(src, v.ids.length ? v.ids : fresh.map(m => m.id)) });
 				else mark();
 				if (v.pass) pendingMarks.push(mark);
-				// Feishu has no mark-as-read: an @mention of brook or a DM he got shows a seen reaction once forwarded.
-				if (v.pass && !dry && src.kind === "feishu") {
+				// Seen reaction on Feishu: off by default (brook 11-03, no auto OK reactions). Opt in with cfg.feishuSeenReaction=true.
+				if (v.pass && !dry && src.kind === "feishu" && (cfg as { feishuSeenReaction?: boolean }).feishuSeenReaction === true) {
 					const done = new Set<string>(JSON.parse(state["feishu-seen"] ?? "[]"));
 					const added = await ackSeen({ lark: async a => (await new Promise<string>((ok, no) => execFile("lark-cli", a, { timeout: 30_000, maxBuffer: 1 << 22 }, (e, out) => e ? no(e) : ok(out)))), src, fresh, ids: v.ids.length ? v.ids : fresh.map(m => m.id), me: String(src.me ?? cfg.me), done, log });
 					state["feishu-seen"] = JSON.stringify([...done].slice(-500));
