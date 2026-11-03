@@ -12,6 +12,9 @@ export function prefillOutcome(sent: string, p: Prefill | undefined): { kind: "s
 	const t = sent.trim();
 	if (!p || !t.startsWith(PREFILL_MARK.trim())) return { kind: "none" };
 	if (t === p.text.trim()) return { kind: "same" };
-	const own = t.slice(PREFILL_MARK.trim().length).trim();
+	// Several picks: his instruction is whatever is not one of the picked "↳" lines.
+	const picked = new Set(p.text.split("\n").map(l => l.trim()));
+	const own = t.split("\n").map(l => l.trim()).filter(l => l && !picked.has(l)).map(l => l.replace(/^↳\s*/, "")).join("\n").trim()
+		|| (picked.size === 1 ? t.slice(PREFILL_MARK.trim().length).trim() : "");
 	return own ? { kind: "edited", text: own } : { kind: "none" };
 }

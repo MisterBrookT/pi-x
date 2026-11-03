@@ -8,13 +8,18 @@ export function createLiveFocus(options: {
 	render(): void;
 	act(id: string, verb: LiveAction): void;
 	gone(): void;
-	/** d / Backspace: remove the row (undoable); selection moves to the next row. */
-	remove?(id: string, next: string | undefined): void;
+	/** d / Backspace, after "Drop N? y/n" and y: drop those rows (undoable). */
+	remove?(ids: string[]): void;
+	/** Enter with marks: act on all marked rows at once. */
+	actMany?(ids: string[]): void;
 }) {
-	let selectedId: string | undefined, detailId: string | undefined;
+	let selectedId: string | undefined, detailId: string | undefined, confirm: string[] | undefined;
+	const marked = new Set<string>();
 	const reset = () => {
 		selectedId = undefined;
 		detailId = undefined;
+		confirm = undefined;
+		marked.clear();
 		options.render();
 	};
 	return {
@@ -24,6 +29,14 @@ export function createLiveFocus(options: {
 		/** s: the selected row's full detail, plain text; Esc goes back to the list. */
 		get detailId() {
 			return detailId;
+		},
+		/** Rows marked with Space, in list order. */
+		get marked() {
+			return options.rows().map(r => r.id).filter(id => marked.has(id));
+		},
+		/** While asking "Drop N? y/n": the ids it would drop. */
+		get confirming() {
+			return confirm;
 		},
 		reset,
 		select(id: string) {
@@ -66,10 +79,27 @@ export function createLiveFocus(options: {
 				options.gone();
 				return { consume: true };
 			}
+			// "Drop N? y/n": y drops, anything else cancels. Never drops without the y.
+			if (confirm) {
+				const ids = confirm.filter(id => rows.some(r => r.id === id));
+				confirm = undefined;
+				if (matchesKey(data, "y") && ids.length && options.remove) {
+					const rest = rows.filter(r => !ids.includes(r.id));
+					selectedId = rest.length ? rest[Math.min(index, rest.length - 1)].id : undefined;
+					for (const id of ids) marked.delete(id);
+					options.remove(ids);
+				}
+				options.render();
+				return { consume: true };
+			}
 			if (options.remove && (matchesKey(data, "d") || matchesKey(data, "backspace"))) {
-				const id = selectedId, rest = rows.filter((row) => row.id !== id);
-				selectedId = rest.length ? rest[Math.min(index, rest.length - 1)].id : undefined;
-				options.remove(id, selectedId);
+				const m = rows.map(r => r.id).filter(id => marked.has(id));
+				confirm = m.length ? m : [selectedId];
+				options.render();
+				return { consume: true };
+			}
+			if (matchesKey(data, "space")) {
+				marked.has(selectedId) ? marked.delete(selectedId) : marked.add(selectedId);
 				options.render();
 				return { consume: true };
 			}
@@ -99,9 +129,10 @@ export function createLiveFocus(options: {
 						? "do"
 						: undefined;
 					if (verb) {
-						const id = selectedId;
+						const id = selectedId, many = rows.map(r => r.id).filter(x => marked.has(x));
 						reset();
-						options.act(id, verb);
+						if (many.length && options.actMany) options.actMany(many);
+						else options.act(id, verb);
 					}
 				}
 			}

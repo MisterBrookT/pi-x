@@ -678,8 +678,8 @@ test("Mac ↓ opens a popup with every open card grouped (Overdue, Today, Older)
  const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);
  const before=live();f.key("\x1b[B");const open=live();
  assert.deepEqual(open.filter(l=>/^(Overdue|Today|Older)$/.test(l)),["Today","Older"],"grouped");
- assert.equal(open.filter(l=>/^(› |  )\S/.test(l)).length,3,"all cards at once");
- assert.match(open.find(l=>l.startsWith("›")),/Do the thing/);assert.equal(open.at(-1),"enter do  s show  d remove  u undo  esc");
+ assert.equal(open.filter(l=>/^[› ][✓ ] \S/.test(l)).length,3,"all cards at once");
+ assert.match(open.find(l=>l.startsWith("›")),/Do the thing/);assert.equal(open.at(-1),"enter do  space mark  s show  d drop  u undo  esc");
  f.key("\x1b[B");assert.match(live().find(l=>l.startsWith("›")),/First ask/);
  f.key("\x1b[B");assert.match(live().find(l=>l.startsWith("›")),/Loop c/,"↓ crosses into Older");
  f.key("\x1b[A");assert.match(live().find(l=>l.startsWith("›")),/First ask/,"↑ steps back");
@@ -761,7 +761,7 @@ test("For you list (brook 11-03): no header; under 24 h inline; older open rows 
  assert.deepEqual(forYouLines([r("b",30),r("c",80)],undefined,false,false,now),["+2 older"],"all old: one quiet line");
  assert.deepEqual(forYouLines([r("a",1),r("b",2),r("c",3),r("d",4),r("e",30)],undefined,false,false,now),["Wa  Ga","Wb  Gb","Wc  Gc","+1 more, 1 older"]);
  assert.deepEqual(forYouLines([r("a",23.9)],undefined,false,false,now+0.2*3600e3),["+1 older"],"ages out by itself at 24 h");
- assert.deepEqual(forYouLines([r("a",1),r("e",30)],"e",false,false,now),["Today","  Wa  Ga","Older","› We  Ge","enter do  s show  d remove  u undo  esc"],"↓ popup reaches older rows");
+ assert.deepEqual(forYouLines([r("a",1),r("e",30)],"e",false,false,now),["Today","   Wa  Ga","Older","›  We  Ge","enter do  space mark  s show  d drop  u undo  esc"],"↓ popup reaches older rows");
  for (const l of forYouLines([r("a",1),r("b",30)],undefined,false,false,now)) assert.doesNotMatch(l,/·/);
 });
 
@@ -771,15 +771,15 @@ test("Mac choose mode: d or Backspace removes the selected row (live ask off liv
  const f=await liveKeyboard(t,d);
  const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);
  const sel=()=>live().find(l=>l.startsWith("›"));
- f.key("\x1b[B");assert.match(live().at(-1),/d remove/);
- assert.deepEqual(f.key("d"),{consume:true});
+ f.key("\x1b[B");assert.match(live().at(-1),/d drop/);
+ assert.deepEqual(f.key("d"),{consume:true});assert.equal(live().at(-1),"Drop 1? y/n");assert.equal(readLive(d).length,2);f.key("y");
  let v=live();assert.equal(v.at(-1),"removed, u undo");assert.match(sel(),/Ask a/,"selection moves to the next item");
  f.key("u");assert.match(sel(),/Ask b/,"undo restores and reselects it");
  assert.equal(readLive(d).length,2,"nothing written before the undo window ends");
- f.key("\x7f");assert.match(sel(),/Ask a/);f.key("\x1b[C");f.key("d");
+ f.key("\x7f");f.key("y");assert.match(sel(),/Ask a/);f.key("\x1b[C");f.key("d");f.key("y");
  f.pi.handlers.session_shutdown.forEach(fn=>fn({},f.ctx));
  assert.deepEqual(readLive(d).map(a=>a.why),["Ask a"],"Backspace removed b for good");
- assert.deepEqual(f.answers,[["c",{answer:"done"}]],"card row: loop done through the hub");
+ assert.deepEqual(f.answers,[["c",{answer:"no"}]],"card row: dropped (dismissed, logged) through the hub");
  assert.deepEqual(f.pi.sent,[],"remove never sends anything");
 });
 
@@ -807,7 +807,7 @@ test("For you ↓ popup (brook 11-03): a card due later today sits under Today w
  const now=new Date(2026,10,3,12,0).getTime(),h=3600e3;
  const r=(id,ago,due)=>({id,kind:"card",who:"W"+id,gist:"G"+id,full:"F"+id,source:"WeChat",at:now-ago*h,urgent:false,...(due?{due}:{})});
  const old=r("old",50), dueToday=r("dt",50,"2026-11-03");
- assert.deepEqual(forYouLines([old,dueToday],"old",false,false,now),["Today","  Wdt  Gdt, due today","Older","› Wold  Gold","enter do  s show  d remove  u undo  esc"]);
+ assert.deepEqual(forYouLines([old,dueToday],"old",false,false,now),["Today","   Wdt  Gdt, due today","Older","›  Wold  Gold","enter do  space mark  s show  d drop  u undo  esc"]);
  assert.deepEqual(forYouLines([old,dueToday],undefined,false,false,now),["Wdt  Gdt, due today","+1 older"]);
 });
 
@@ -822,7 +822,7 @@ test("For you strip (pix 3829e64): an urgent live ask leads and reads 'urgent'; 
  const now=Date.now(),a=(id,ago,urgent)=>({id,kind:"ask",who:"W"+id,gist:"G"+id,full:"F",source:"WeChat",at:now-ago*3600e3,urgent});
  const rows=[a("new",1,false),a("hot",2,true),a("old",30,true)];
  assert.deepEqual(forYouLines(rows,undefined,false,false,now),["Whot  Ghot, urgent","Wold  Gold, urgent","Wnew  Gnew"],"urgent first, even if older than 24 h");
- assert.deepEqual(forYouLines(rows,"new",false,false,now).slice(0,4),["Urgent","  Whot  Ghot, urgent","  Wold  Gold, urgent","Today"]);
+ assert.deepEqual(forYouLines(rows,"new",false,false,now).slice(0,4),["Urgent","   Whot  Ghot, urgent","   Wold  Gold, urgent","Today"]);
 });
 
 test("Mac card pick (brook 11-03): edited text in the input becomes his own answer; deleting the ↳ makes it a normal message and the card stays", async t => {
@@ -845,4 +845,42 @@ test("card prefill outcome: unchanged sends the pick, edited sends his words, no
  assert.deepEqual(prefillOutcome("hello",p),{kind:"none"});
  assert.deepEqual(prefillOutcome("↳ ",p),{kind:"none"});
  assert.deepEqual(prefillOutcome(p.text,undefined),{kind:"none"});
+});
+
+test("Mac ↓ popup (brook 11-03): Space marks rows (✓); Enter puts every marked one into the input, one '↳' line each; his one instruction goes to all", async t => {
+ const { addLive, readLive } = await import("../plugins/foryou/live-strip.ts");
+ const d=tmp(loop("c"));addLive(d,{source:"WeChat: A",sourceKey:"wechat:a",why:"Ask a"});addLive(d,{source:"WeChat: B",sourceKey:"wechat:b",why:"Ask b"});
+ const f=await liveKeyboard(t,d);
+ const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);
+ f.key("\x1b[B");f.key(" ");f.key("\x1b[B");f.key("\x1b[B");f.key(" ");
+ const v=live();assert.deepEqual(v.filter(l=>l[1]==="✓").map(l=>l.slice(3)),["B  Ask b","Noel  Loop c"]);assert.match(v.at(-1),/^2 marked   enter do all/);
+ f.key(" ");f.key(" ");f.key("\r");
+ assert.equal(f.ctx.ui.editor,"↳ Reply: B: Ask b\n↳ Do it: Loop c","one line per marked card");assert.deepEqual(f.pi.sent,[]);assert.deepEqual(f.answers,[]);
+ await sendEditor(f.pi,f.ctx,"↳ Reply: B: Ask b\n↳ Do it: Loop c\nwait until Friday for both");await new Promise(r=>setTimeout(r,10));
+ assert.match(f.pi.sent[0],/Ask b[\s\S]*brook's instruction: wait until Friday for both/);
+ assert.deepEqual(f.answers,[["c",{answer:"else",text:"wait until Friday for both"}]]);
+ assert.deepEqual(readLive(d).map(a=>a.why),["Ask a"],"unmarked untouched");
+});
+
+test("Mac ↓ popup: d asks 'Drop N? y/n' for all marked rows; anything but y keeps them; y drops them, logged and reversible", async t => {
+ const { addLive, readLive, restoreLive } = await import("../plugins/foryou/live-strip.ts");
+ const { restoreItem } = await import("../plugins/foryou/proactive-store.ts");
+ const d=tmp(loop("c"));addLive(d,{source:"WeChat: A",sourceKey:"wechat:a",why:"Ask a"});const b=addLive(d,{source:"WeChat: B",sourceKey:"wechat:b",why:"Ask b"});
+ const f=await liveKeyboard(t,d);
+ const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);
+ f.key("\x1b[B");f.key(" ");f.key("\x1b[B");f.key(" ");f.key("d");
+ assert.equal(live().at(-1),"Drop 2? y/n");
+ f.key("n");assert.equal(readLive(d).length,2,"no drop without y");assert.match(live().at(-1),/2 marked/,"marks kept");
+ f.key("\x7f");assert.equal(live().at(-1),"Drop 2? y/n");f.key("y");
+ assert.equal(live().filter(l=>/Ask/.test(l)).length,0,"gone on screen at once");assert.equal(live().at(-1),"removed, u undo");
+ f.pi.handlers.session_shutdown.forEach(fn=>fn({},f.ctx));
+ assert.deepEqual(readLive(d),[],"dropped");assert.ok(readFileSync(join(d,"live-dropped.jsonl"),"utf8").includes("Ask b"),"logged, not erased");
+ assert.equal(restoreLive(b.id,d)?.why,"Ask b");assert.deepEqual(readLive(d).map(a=>a.why),["Ask b"],"reversible");
+ assert.equal(restoreItem("c",d),false,"a card not dropped stays as it was");
+});
+
+test("Mac ↓ popup never exceeds Pi's 10-line widget cap (no '... (widget truncated)'); a long list scrolls with the ›", async () => {
+ const { forYouLines, STRIP_RULE } = await import("../plugins/foryou/for-you-list.ts");
+ const now=Date.now(),rows=Array.from({length:20},(_,i)=>({id:"r"+i,kind:"card",who:"W"+i,gist:"G"+i,full:"F",source:"WeChat",at:now-i*3600e3*3,urgent:false}));
+ for (const sel of ["r0","r10","r19"]) { const v=forYouLines(rows,sel,false,false,now); assert.ok([STRIP_RULE,...v].length<=10,String(v.length)); assert.ok(v.some(l=>l.startsWith("›")&&l.includes("G"+sel.slice(1))),sel); }
 });

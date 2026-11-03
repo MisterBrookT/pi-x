@@ -139,6 +139,13 @@ export function dismissItem(id: string, dir?: string): boolean {
 	return true;
 }
 
+/** Undo a drop: a dismissed loop comes back as pending (the inbox is append-only, so nothing was erased). */
+export function restoreItem(id: string, dir?: string): boolean {
+	if (!readAll(dir).some(i => i.id === id && i.status === "dismissed")) return false;
+	write(dir, { id, status: "pending", wakeAt: null });
+	return true;
+}
+
 /** ✓ Done: brook handled it himself (unlike ✕, this is not "not worth tracking"). */
 export function doneItem(id: string, dir?: string): boolean {
 	if (!readAll(dir).some(i => i.id === id && isOpen(i))) return false;

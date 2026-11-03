@@ -1,7 +1,7 @@
 // Live strip: asks that reached For you while brook was mid-thread with it. The page shows them as a small
 // strip in the For you chat ("Noel asks for the CSV": Reply now / Show / Later) instead of holding them silently.
 import { isMe, type Msg, type Source } from "./proactive.ts";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { paths } from "./proactive.ts";
@@ -99,3 +99,17 @@ export function clearClosed(sourceKey: string, open: (ref: string) => boolean, d
 
 /** What makes a docs comment "new" to For you: its id plus status, note and text. Same fingerprint = already sent. */
 export const commentPrint = (m: { id: string; text: string; resolved?: boolean }) => `${m.text.length}:${m.resolved ? 1 : 0}:${[...m.text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)}`;
+
+/** Drop a live ask on brook's word: off the strip, kept in live-dropped.jsonl so it can be brought back. */
+export function dropLive(id: string, dir?: string, now = Date.now()): LiveAsk | undefined {
+	const a = takeLive(id, dir);
+	if (a) appendFileSync(join(paths(dir).dir, "live-dropped.jsonl"), JSON.stringify({ droppedAt: new Date(now).toISOString(), ...a }) + "\n");
+	return a;
+}
+/** Bring a dropped live ask back (newest drop of that id). */
+export function restoreLive(id: string, dir?: string): LiveAsk | undefined {
+	let hit: LiveAsk | undefined;
+	try { for (const l of readFileSync(join(paths(dir).dir, "live-dropped.jsonl"), "utf8").split("\n")) { try { const x = JSON.parse(l); if (x.id === id) { const { droppedAt: _d, ...a } = x; hit = a; } } catch { /* skip */ } } } catch { return undefined; }
+	if (hit && !readLive(dir).some(a => a.id === id)) write([...readLive(dir), { ...hit, at: new Date().toISOString() }], dir);
+	return hit;
+}

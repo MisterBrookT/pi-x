@@ -1,6 +1,6 @@
 import { hideLine, isAutonomy, readLines, setLineAutonomy } from "./proactive-lines.ts";
 // For you's side of the phone hub: its list event, card fields on the For you session, and /api/foryou routes.
-import { doAllPrompt, livePrompt, readLive, takeLive } from "./live-strip.ts";
+import { doAllPrompt, dropLive, livePrompt, readLive, restoreLive, takeLive } from "./live-strip.ts";
 import { bringBack, filteredView, isRule, setRule } from "./filtered.ts";
 import { watchFile, unwatchFile } from "node:fs";
 import { forYouRows } from "./for-you-list.ts";
@@ -8,7 +8,7 @@ import type { HubPlugin } from "../core/hub-plugin.ts";
 import { avatarFile, readFileOrUndefined, sourceIconFile } from "../core/avatarkit.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import { editMemoryLine, markMemorySeen, memoryUnseen, memoryView, removeMemoryLine } from "./proactive-memory.ts";
-import { setItemAutonomy, contextSections, coordinatorContext, actItem, answerCard, startForYou, currentCard, waitingCards, forYouSession, sessionLine, dismissItem, doneItem, forYouView, laterItem, nowItem, type Card, type CardAnswer } from "./proactive-store.ts";
+import { restoreItem, setItemAutonomy, contextSections, coordinatorContext, actItem, answerCard, startForYou, currentCard, waitingCards, forYouSession, sessionLine, dismissItem, doneItem, forYouView, laterItem, nowItem, type Card, type CardAnswer } from "./proactive-store.ts";
 
 export interface ForYouHubOptions {
 	/** Proactive list folder; defaults to ~/.pix/proactive. Tests inject a temp dir and launcher. */
@@ -27,7 +27,7 @@ export function avatarRoute(path: string): { status: number; body: unknown } {
 
 /** Phone requests the relay may forward for For you. */
 export const forYouRelayAllowed = (path: string, method: string) =>
-	method === "POST" && (path === "/api/foryou/live/all/do" || /^\/api\/foryou\/live\/[A-Za-z0-9_-]{1,40}\/(reply|show|later)$/.test(path)) ||
+	method === "POST" && (path === "/api/foryou/live/all/do" || /^\/api\/foryou\/live\/[A-Za-z0-9_-]{1,40}\/(reply|show|later|drop|restore)$/.test(path) || /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(dismiss|restore)$/.test(path)) ||
 	method === "GET" && path === "/api/foryou/filtered" || method === "POST" && (path === "/api/foryou/filtered/rule" || /^\/api\/foryou\/filtered\/[A-Za-z0-9_-]{1,300}\/back$/.test(path)) ||
 	method === "GET" && (path === "/api/foryou" || path === "/api/foryou/memory" || /^\/api\/foryou\/avatar\/[A-Za-z0-9_-]{1,400}$/.test(path)) || method === "POST" && (path === "/api/foryou/memory/seen" || path === "/api/foryou/memory/remove" || path === "/api/foryou/memory/edit") || method === "POST" && path === "/api/foryou/chat" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(act|dismiss|later|done|now|card)$/.test(path) || method === "POST" && /^\/api\/foryou\/line\/[A-Za-z0-9_-]{1,60}\/(hide|autonomy)$/.test(path) || method === "GET" && path === "/api/foryou/context" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/autonomy$/.test(path);
 
@@ -87,6 +87,15 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 				if (!hub.queue(forYouSession.id, text)) await (options.start ?? startForYou)(text).catch(() => {});
 				return { status: 200, body: { ok: true, count: list.length } };
 			}
+			// Drop on brook's word (long-press select on the phone): logged in live-dropped.jsonl, restore brings it back.
+			const dropMatch = method === "POST" && path.match(/^\/api\/foryou\/live\/([A-Za-z0-9_-]{1,40})\/(drop|restore)$/);
+			if (dropMatch) {
+				const a = dropMatch[2] === "drop" ? dropLive(dropMatch[1], dir) : restoreLive(dropMatch[1], dir);
+				hub.publish("foryou", forYou());
+				return a ? { status: 200, body: { ok: true } } : { status: 404, body: { error: "no such ask" } };
+			}
+			const restoreMatch = method === "POST" && path.match(/^\/api\/foryou\/([A-Za-z0-9_-]{1,40})\/restore$/);
+			if (restoreMatch) { const ok = restoreItem(restoreMatch[1], dir); onProactive(); return ok ? { status: 200, body: { ok } } : { status: 404, body: { error: "not dropped" } }; }
 			const liveMatch = method === "POST" && path.match(/^\/api\/foryou\/live\/([A-Za-z0-9_-]{1,40})\/(reply|show|later)$/);
 			if (liveMatch) {
 				const a = takeLive(liveMatch[1], dir, liveMatch[2] === "later");

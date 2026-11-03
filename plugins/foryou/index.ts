@@ -31,7 +31,7 @@ import { forYouHub, forYouRelayAllowed } from "./hub.ts";
 import { expandForYou, withForYou } from "./foryou-mention.ts";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { isBrookText, markBrookActive } from "../core/foryou-queue.ts";
-import { livePrompt, readLive, takeLive } from "./live-strip.ts";
+import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
 import { PREFILL_MARK, type Prefill, prefillOutcome, prefillText } from "./card-prefill.ts";
 import { STRIP_RULE, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
 import { paths } from "./proactive.ts";
@@ -319,19 +319,20 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	// Focus stays in the existing strip; nothing changes size.
 	let liveShown = "", liveContext: ExtensionContext | undefined, removeLiveInput: (() => void) | undefined;
 	// d / Backspace removes a row at once on screen; the store changes after UNDO_MS unless u brings it back.
-	let pending: { id: string; timer: ReturnType<typeof setTimeout> } | undefined;
-	const visibleRows = () => forYouOrder(forYouRows(deps.dir).filter(r => r.id !== pending?.id));
+	let pending: { ids: string[]; timer: ReturnType<typeof setTimeout> } | undefined;
+	const visibleRows = () => forYouOrder(forYouRows(deps.dir).filter(r => !pending?.ids.includes(r.id)));
 	const commitRemove = () => {
 		const p = pending; if (!p) return;
 		clearTimeout(p.timer); pending = undefined;
-		// Live ask: off live.json. Card: the loop is done (handled), through the hub like the phone.
-		if (!takeLive(p.id, deps.dir)) void (deps.answer ?? answerViaHub)(p.id, { answer: "done" }).catch(() => {});
+		// Dropped, never erased: a live ask goes to live-dropped.jsonl; a card is dismissed (logged, restoreItem brings it back).
+		for (const id of p.ids) if (!dropLive(id, deps.dir)) void (deps.answer ?? answerViaHub)(id, { answer: "no" }).catch(() => {});
+		cardLog(deps.dir, "dropped", { ids: p.ids });
 		if (liveContext) liveWidget(liveContext);
 	};
 	const liveWidget = (ctx: any) => {
 		const rows = visibleRows(), selected = liveFocus.selectedId;
 		const detail = liveFocus.detailId ? forYouDetail(liveFocus.detailId, deps.dir) : undefined;
-		const body = detail ?? forYouLines(rows, selected, readFolded(deps.dir), !!pending), lines = body && [STRIP_RULE, ...body], key = JSON.stringify(lines ?? null);
+		const body = detail ?? forYouLines(rows, selected, readFolded(deps.dir), !!pending, Date.now(), liveFocus.marked, liveFocus.confirming?.length), lines = body && [STRIP_RULE, ...body], key = JSON.stringify(lines ?? null);
 		if (key === liveShown || (!liveShown && !lines)) return;
 		liveShown = key;
 		ctx.ui.setWidget?.("foryou-live", lines);
@@ -345,16 +346,27 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	};
 	const liveFocus = createLiveFocus({
 		rows: visibleRows,
-		remove: id => {
+		remove: ids => {
 			commitRemove();
-			pending = { id, timer: setTimeout(commitRemove, UNDO_MS) };
+			pending = { ids, timer: setTimeout(commitRemove, UNDO_MS) };
 			(pending.timer as { unref?: () => void }).unref?.();
 		},
 		render: () => { if (liveContext) liveWidget(liveContext); },
 		act: (id, verb) => { if (liveContext) actRow(id, verb, liveContext); },
+		actMany: ids => { if (liveContext) actMany(ids, liveContext); },
 		gone: () => liveContext?.ui.notify("That ask was already handled.", "info"),
 	});
 	// A card row: Enter or s opens its picker, l puts it off (through the hub, like the phone).
+	// Enter with marks: every marked row into the input, one "↳" line each, for one instruction (brook 11-03).
+	const actMany = (ids: string[], ctx: ExtensionContext) => {
+		const asks = readLive(deps.dir), cards = waitingHeads(deps.dir, Date.now()).map(h => h.it);
+		const picks = ids.map(id => { const a = asks.find(x => x.id === id), c = cards.find(x => x.id === id); const who = a && (a.who ?? (a.source.split(":").slice(1).join(":").trim() || "")); return a ? { id, line: prefillText(a.verb === "do" ? "Do" : "Reply", `${who ? `${who}: ` : ""}${a.gist ?? a.why}`) } : c ? { id, line: prefillText(c.button || "Do it", c.title) } : undefined; }).filter(Boolean) as { id: string; line: string }[];
+		if (!picks.length) { ctx.ui.notify("Those were already handled.", "info"); return; }
+		const text = picks.map(p => p.line).join("\n");
+		const each = (own?: string) => { for (const p of picks) { const a = asks.find(x => x.id === p.id); if (a) { if (takeLive(p.id, deps.dir)) pi.sendUserMessage(own ? `${livePrompt(a, "reply")}\nbrook's instruction: ${own}` : `[do] live ask ${a.sourceKey}: ${a.who ? `${a.who}: ` : ""}${a.gist ?? a.why} (${a.source})`, ctx.isIdle() ? undefined : { deliverAs: "followUp" }); } else void (deps.answer ?? answerViaHub)(p.id, own ? { answer: "else", text: own } : { answer: "do" }).catch(() => {}); } liveWidget(ctx); };
+		prefill = { id: picks.map(p => p.id).join(","), text, run: () => each(), own: own => each(own) };
+		putInInput(ctx, text);
+	};
 	const actRow = (id: string, verb: LiveAction, ctx: ExtensionContext, prefillGo = false) => {
 		// Enter on the Mac list: "do it". No picker; For you decides how (delegate, do it, new session).
 		if (verb === "do" && !prefillGo) {
@@ -479,7 +491,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		removeLiveInput = ctx.ui.onTerminalInput(data => {
 			if (showing || matchesKey(data, CARD_KEY)) return undefined;
 			if (pending && matchesKey(data, "u") && (liveFocus.selectedId || !ctx.ui.getEditorText())) {
-				if (!isKeyRelease(data)) { const id = pending.id; clearTimeout(pending.timer); pending = undefined; if (liveFocus.selectedId) liveFocus.select(id); liveWidget(ctx); }
+				if (!isKeyRelease(data)) { const id = pending.ids[0]; clearTimeout(pending.timer); pending = undefined; if (liveFocus.selectedId) liveFocus.select(id); liveWidget(ctx); }
 				return { consume: true };
 			}
 			if (!liveFocus.selectedId && matchesKey(data, FOLD_KEY)) {

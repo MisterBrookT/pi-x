@@ -22,7 +22,7 @@ export function forYouRows(dir?: string, now = Date.now()): ForYouRow[] {
 	return [...asks, ...cards].map((r, i) => ({ r, i })).sort((a, b) => b.r.at - a.r.at || b.i - a.i).map(x => x.r);
 }
 
-export const CHOOSE_HINT = "enter do  s show  d remove  u undo  esc";
+export const CHOOSE_HINT = "enter do  space mark  s show  d drop  u undo  esc";
 
 /** Plain full detail for s: title, source, the whole text, prepared draft, latest notes. Wrapped to 72, at most 10 lines. */
 export function forYouDetail(id: string, dir?: string, now = Date.now()): string[] | undefined {
@@ -73,10 +73,10 @@ const rowLine = (r: ForYouRow, now: number) => `${whoPart(r)}${short(r.gist, 48)
  * at most RECENT_MAX. Everything else (older open rows, overflow) folds into one quiet line: "+5 older", "+2 more, 5 older".
  * Choosing (↓): the popup with every open card (forYouPopup). Folded: one quiet "For you N" line.
  */
-export function forYouLines(rows: ForYouRow[], selected?: string, folded = false, removed = false, now = Date.now()): string[] | undefined {
+export function forYouLines(rows: ForYouRow[], selected?: string, folded = false, removed = false, now = Date.now(), marks: string[] = [], confirm?: number): string[] | undefined {
 	if (!rows.length) return removed ? [REMOVED_NOTE] : undefined;
 	const at = rows.findIndex(r => r.id === selected), sel = rows[at];
-	if (sel) return forYouPopup(rows, sel.id, removed, now);
+	if (sel) return forYouPopup(rows, sel.id, removed, now, marks, confirm);
 	if (folded) return [`For you ${rows.length}${removed ? `   ${REMOVED_NOTE}` : ""}`];
 	// Overdue rows lead and stay inline whatever their age; then the last 24 h, newest first.
 	const overdue = rows.filter(r => isOverdue(r, now));
@@ -95,20 +95,26 @@ export function forYouOrder(rows: ForYouRow[], now = Date.now()): ForYouRow[] {
 
 /** A thin dim rule that sets the strip apart from the todo list above it (brook 11-03). */
 export const STRIP_RULE = `\x1b[2m${"─".repeat(W)}\x1b[22m`;
-export const POPUP_ROOM = 14;
+/** Pi shows at most 10 widget lines ("... (widget truncated)" after): the rule, at most 8 rows, the keys line. */
+export const POPUP_ROOM = 8;
 
 /**
  * ↓ (brook 11-03): every open card at once, grouped "Overdue", "Today", "Older", the selected one marked "›".
  * Arrows move, Enter does it, s shows, d removes, Esc closes. Long lists scroll around the selection.
  */
-export function forYouPopup(rows: ForYouRow[], selected: string, removed = false, now = Date.now()): string[] {
+export function forYouPopup(rows: ForYouRow[], selected: string, removed = false, now = Date.now(), marks: string[] = [], confirm?: number): string[] {
 	const order = forYouOrder(rows, now), body: { text: string; id?: string }[] = [];
 	const groups: [string, ForYouRow[]][] = [[order.some(r => r.kind === "ask" && r.urgent) ? "Urgent" : "Overdue", order.filter(r => isOverdue(r, now))], ["Today", order.filter(r => isToday(r, now))], ["Older", order.filter(r => !isOverdue(r, now) && !isToday(r, now))]];
 	for (const [name, list] of groups) if (list.length) { body.push({ text: name }); for (const r of list) body.push({ text: rowLine(r, now), id: r.id }); }
 	const at = Math.max(0, body.findIndex(b => b.id === selected));
 	const start = body.length <= POPUP_ROOM ? 0 : Math.min(Math.max(0, at - Math.floor(POPUP_ROOM / 2)), body.length - POPUP_ROOM);
-	const lines = body.slice(start, start + POPUP_ROOM).map(b => b.id ? cut(`${b.id === selected ? "› " : "  "}${b.text}`, W) : b.text);
-	return [...lines, removed ? REMOVED_NOTE : CHOOSE_HINT];
+	const mark = (id: string) => marks.includes(id) ? "✓" : " ";
+	const win = body.slice(start, start + POPUP_ROOM);
+	// A group name with no row under it on screen is noise: drop a trailing one.
+	if (win.length && !win.at(-1)!.id) win.pop();
+	const lines = win.map(b => b.id ? cut(`${b.id === selected ? "›" : " "}${mark(b.id)} ${b.text}`, W) : b.text);
+	const keys = confirm ? `Drop ${confirm}? y/n` : removed ? REMOVED_NOTE : marks.length ? `${marks.length} marked   enter do all  space mark  d drop  esc` : CHOOSE_HINT;
+	return [...lines, keys];
 	// Choosing keeps the resting height when it can, so the input does not jump: the selected row's full text, the keys, blanks.
 	const pick = [cut(`${at + 1}/${rows.length}  ${sel.full.replace(/\s+/g, " ").trim()}`, W), removed ? REMOVED_NOTE : CHOOSE_HINT];
 	// Same height as at rest: the pick replaces the first lines; the rest stay as they were (no blank lines).

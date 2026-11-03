@@ -389,3 +389,52 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.deepEqual(errors, []);
 	});
 }
+
+for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
+	test(`phone (${layout}): long-press selects strip rows; the bar's Do puts all into the input; Drop asks first, then drops (logged, Undo brings them back)`, async (t) => {
+		const { chromium } = await import("playwright");
+		const d = mkdtempSync(join(tmpdir(), "fy-sel-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
+		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
+		addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "G wants the deck" });
+		addLive(d, { source: "WeChat: Parker", sourceKey: "wechat:a", why: "Parker asks about Friday" });
+		const token = "s".repeat(32);
+		const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
+		registerHubPlugin("foryou", forYouHub({ dir: d }), forYouRelayAllowed);
+		const browser = await chromium.launch();
+		t.after(async () => { await browser.close(); await hub.close(); });
+		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "For you", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
+		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
+		const errors = []; page.on("pageerror", e => errors.push(e.message));
+		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
+		await page.goto(`${base}/#token=${token}`);
+		const rows = page.locator("#liveStrip .lv"); await rows.nth(2).waitFor();
+		const longPress = async loc => { const b = await loc.locator("p").boundingBox(); await page.mouse.move(b.x + 20, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(600); await page.mouse.up(); };
+		await longPress(rows.nth(0));
+		assert.match(await page.locator(".lv-bar").textContent(), /1 selected.*Cancel.*Drop.*Do/);
+		await rows.nth(1).locator("p").click();
+		assert.match(await page.locator(".lv-bar span").first().textContent(), /2 selected/);
+		await page.screenshot({ path: `.shots/select-${layout}.png` });
+		await page.locator('[data-lv-bar="drop"]').click();
+		assert.match(await page.locator(".lv-bar").textContent(), /Drop 2\?.*Cancel.*Drop/);
+		await page.locator('[data-lv-bar="no"]').click();
+		assert.equal(readLive(d).length, 3, "no drop without the confirm");
+		await page.locator('[data-lv-bar="drop"]').click(); await page.locator('[data-lv-bar="yes"]').click();
+		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 1);
+		await page.waitForFunction(() => document.querySelector("[data-lv-undo]"));
+		assert.equal(readLive(d).length, 1); assert.match(readFileSync(join(d, "live-dropped.jsonl"), "utf8"), /G wants the deck/);
+		await page.locator("[data-lv-undo]").click();
+		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 3);
+		await longPress(rows.nth(0)); await rows.nth(1).locator("p").click();
+		await page.locator('[data-lv-bar="do"]').click();
+		assert.equal((await page.locator("#input").inputValue()).split("\n").length, 2, "one ↳ line per selected ask");
+		assert.match(await page.locator("#input").inputValue(), /^↳ Reply: .*\n↳ Reply: /);
+		assert.deepEqual(errors, []);
+	});
+}
+
+test("relay allows the phone's drop/restore routes for live asks and cards", () => {
+	registerHubPlugin("foryou", forYouHub({ dir: mkdtempSync(join(tmpdir(), "fy-ra-")) }), forYouRelayAllowed);
+	for (const p of ["/api/foryou/live/abc/drop", "/api/foryou/live/abc/restore", "/api/foryou/abc/restore", "/api/foryou/abc/dismiss"]) assert.ok(relayAllowed(p, "POST"), p);
+	assert.equal(relayAllowed("/api/foryou/live/abc/drop", "GET"), false);
+});
