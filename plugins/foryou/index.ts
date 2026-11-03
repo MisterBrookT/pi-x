@@ -32,7 +32,7 @@ import { expandForYou, withForYou } from "./foryou-mention.ts";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { isBrookText, markBrookActive } from "../core/foryou-queue.ts";
 import { livePrompt, readLive, takeLive } from "./live-strip.ts";
-import { forYouDetail, forYouLines, forYouRows } from "./for-you-list.ts";
+import { forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
 import { paths } from "./proactive.ts";
 import { existsSync as foldExists, rmSync as foldRm, writeFileSync as foldWrite } from "node:fs";
 import { join as foldJoin } from "node:path";
@@ -316,7 +316,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	let liveShown = "", liveContext: ExtensionContext | undefined, removeLiveInput: (() => void) | undefined;
 	// d / Backspace removes a row at once on screen; the store changes after UNDO_MS unless u brings it back.
 	let pending: { id: string; timer: ReturnType<typeof setTimeout> } | undefined;
-	const visibleRows = () => forYouRows(deps.dir).filter(r => r.id !== pending?.id);
+	const visibleRows = () => forYouOrder(forYouRows(deps.dir).filter(r => r.id !== pending?.id));
 	const commitRemove = () => {
 		const p = pending; if (!p) return;
 		clearTimeout(p.timer); pending = undefined;

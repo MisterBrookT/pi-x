@@ -52,6 +52,8 @@ const dateOnly = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d.trim());
 const ymd = (t: Date) => `${t.getFullYear()}-${t.getMonth() + 1}-${t.getDate()}`;
 /** A date-only due ends that local day. */
 const dueAt = (d: string) => { if (dateOnly(d)) { const [y, m, dd] = d.trim().split("-").map(Number); return new Date(y, m - 1, dd, 23, 59, 59, 999).getTime(); } return Date.parse(d); };
+/** Today group: under 24 h old, or due later today (whatever its age). */
+const isToday = (r: ForYouRow, now: number) => !isOverdue(r, now) && (now - r.at < RECENT_MS || (!!r.due && !Number.isNaN(dueAt(r.due)) && ymd(new Date(dueAt(r.due))) === ymd(new Date(now))));
 export const isOverdue = (r: ForYouRow, now: number) => !!r.due && !Number.isNaN(dueAt(r.due)) && dueAt(r.due) < now;
 /** "overdue", "due today 18:00" (or "due today" for a date), else "due <as written>". */
 export function dueText(due: string, now: number): string {
@@ -66,20 +68,42 @@ const rowLine = (r: ForYouRow, now: number) => `${short(nameOf(r.who), 12)}  ${s
 /**
  * No header (brook 11-03). Rows from the last 24 h show inline, one compact line each (who, what, due), newest first,
  * at most RECENT_MAX. Everything else (older open rows, overflow) folds into one quiet line: "+5 older", "+2 more, 5 older".
- * Choosing (↓): the selected row as "2/9" with its full text, then the keys. Folded: one quiet "For you N" line.
+ * Choosing (↓): the popup with every open card (forYouPopup). Folded: one quiet "For you N" line.
  */
 export function forYouLines(rows: ForYouRow[], selected?: string, folded = false, removed = false, now = Date.now()): string[] | undefined {
 	if (!rows.length) return removed ? [REMOVED_NOTE] : undefined;
 	const at = rows.findIndex(r => r.id === selected), sel = rows[at];
-	if (folded && !sel) return [`For you ${rows.length}${removed ? `   ${REMOVED_NOTE}` : ""}`];
+	if (sel) return forYouPopup(rows, sel.id, removed, now);
+	if (folded) return [`For you ${rows.length}${removed ? `   ${REMOVED_NOTE}` : ""}`];
 	// Overdue rows lead and stay inline whatever their age; then the last 24 h, newest first.
 	const overdue = rows.filter(r => isOverdue(r, now));
-	const recent = [...overdue, ...rows.filter(r => !isOverdue(r, now) && now - r.at < RECENT_MS)], shown = recent.slice(0, RECENT_MAX);
+	const recent = [...overdue, ...rows.filter(r => isToday(r, now))], shown = recent.slice(0, RECENT_MAX);
 	const more = recent.length - shown.length, older = rows.length - recent.length;
 	const rest = [more ? `+${more} more` : "", older ? `${more ? "" : "+"}${older} older` : ""].filter(Boolean).join(", ");
 	const tail = [rest, removed ? REMOVED_NOTE : ""].filter(Boolean).join("   ");
-	const rest_ = [...shown.map(r => cut(rowLine(r, now), W)), ...(tail ? [tail] : [])];
-	if (!sel) return rest_;
+	return [...shown.map(r => cut(rowLine(r, now), W)), ...(tail ? [tail] : [])];
+}
+
+/** Overdue, then the last 24 h (newest first), then older: the order ↓ walks and the popup groups. */
+export function forYouOrder(rows: ForYouRow[], now = Date.now()): ForYouRow[] {
+	const g = (r: ForYouRow) => isOverdue(r, now) ? 0 : isToday(r, now) ? 1 : 2;
+	return rows.map((r, i) => ({ r, i })).sort((a, b) => g(a.r) - g(b.r) || a.i - b.i).map(x => x.r);
+}
+
+export const POPUP_ROOM = 14;
+
+/**
+ * ↓ (brook 11-03): every open card at once, grouped "Overdue", "Today", "Older", the selected one marked "›".
+ * Arrows move, Enter does it, s shows, d removes, Esc closes. Long lists scroll around the selection.
+ */
+export function forYouPopup(rows: ForYouRow[], selected: string, removed = false, now = Date.now()): string[] {
+	const order = forYouOrder(rows, now), body: { text: string; id?: string }[] = [];
+	const groups: [string, ForYouRow[]][] = [["Overdue", order.filter(r => isOverdue(r, now))], ["Today", order.filter(r => isToday(r, now))], ["Older", order.filter(r => !isOverdue(r, now) && !isToday(r, now))]];
+	for (const [name, list] of groups) if (list.length) { body.push({ text: name }); for (const r of list) body.push({ text: rowLine(r, now), id: r.id }); }
+	const at = Math.max(0, body.findIndex(b => b.id === selected));
+	const start = body.length <= POPUP_ROOM ? 0 : Math.min(Math.max(0, at - Math.floor(POPUP_ROOM / 2)), body.length - POPUP_ROOM);
+	const lines = body.slice(start, start + POPUP_ROOM).map(b => b.id ? cut(`${b.id === selected ? "› " : "  "}${b.text}`, W) : b.text);
+	return [...lines, removed ? REMOVED_NOTE : CHOOSE_HINT];
 	// Choosing keeps the resting height when it can, so the input does not jump: the selected row's full text, the keys, blanks.
 	const pick = [cut(`${at + 1}/${rows.length}  ${sel.full.replace(/\s+/g, " ").trim()}`, W), removed ? REMOVED_NOTE : CHOOSE_HINT];
 	// Same height as at rest: the pick replaces the first lines; the rest stay as they were (no blank lines).
