@@ -13,10 +13,22 @@ export interface FilterVerdict { pass: boolean; why: string; ids: string[]; urge
  * offices, and his reviewer/PC duties. brook missed a PacificVis reviewer discussion and an advisor funding notice
  * because the filter read "not addressed to him by name" as noise. Extra patterns: config "passList" (regex strings).
  */
-export const DEFAULT_PASS = ["advisor", "school\\.edu\\.cn", "某大学", "PacificVis", "\\bPCS\\b", "precisionconference", "\\[submission \\d+\\]", "reviewer", "审稿", "研究生院|yjsy", "财务|cwc@", "基金|funding", "deadline|\\bddl\\b|截止|前反馈|@所有人|@all\\b", "invitation to chair|invit(e|ation) to (review|serve|speak)"];
-export function mustPass(m: Msg, extra: string[] = []): boolean {
+export const DEFAULT_PASS = ["advisor", "school\\.edu\\.cn", "某大学", "PacificVis", "\\bPCS\\b", "precisionconference", "\\[submission \\d+\\]", "reviewer", "审稿", "研究生院|yjsy", "财务|cwc@", "基金|funding", "invitation to chair|invit(e|ation) to (review|serve|speak)"];
+/** Words that are everywhere in chats (class groups, signups): they force mail through, but in a chat the filter model decides. */
+export const MAIL_ONLY_PASS = ["deadline|\\bddl\\b|截止|前反馈|@所有人|@all\\b"];
+/**
+ * Mail and messages that always pass, before the model. Never brook's own message: his WeChat name contains
+ * 某大学, so his own "哇塞" in a friends' group was forced through (11-03).
+ */
+export function mustPass(m: Msg, extra: string[] = [], o: { me?: string; mail?: boolean } = {}): boolean {
+	if (o.me && isMe(m.sender, o.me, defaultMeAliases)) return false;
 	const hay = [m.sender, m.text.split("\n")[0].replace(/^Subject: /, "")];
-	return [...DEFAULT_PASS, ...extra].some(p => { try { const re = new RegExp(p, "i"); return hay.some(h => re.test(h)); } catch { return false; } });
+	return [...DEFAULT_PASS, ...(o.mail === false ? [] : MAIL_ONLY_PASS), ...extra].some(p => { try { const re = new RegExp(p, "i"); return hay.some(h => re.test(h)); } catch { return false; } });
+}
+/** What a forced row shows: who and what they said, like the model's rows. The reason ("pass list") stays internal. */
+export function forcedRow(forced: Msg[]): { who: string; gist: string } {
+	const m = forced.at(-1)!;
+	return { who: m.sender.slice(0, 30), gist: m.text.replace(/^Subject: /, "").replace(/\s+/g, " ").trim().slice(0, 80) };
 }
 
 /** His own new messages in a chat that still has open items: they may close them, so they skip the cheap filter. */

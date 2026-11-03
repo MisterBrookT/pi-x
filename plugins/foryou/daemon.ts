@@ -25,7 +25,7 @@ import { applyLineEdits, linesForPrompt, readLines, writeLines } from "./proacti
 import { ensureUnlocked } from "./unlock.ts";
 import { readStatus, statusBoard } from "./session-status.ts";
 import { clearQueue, heldPrompt, holdBatch, readQueue, threadActive, brookActiveAt, urgentLine } from "../core/foryou-queue.ts";
-import { filterPrompt, forwardPrompt, midThreadPlan, mineClosing, mustPass, parseFilter, personalQuiet, reviewPrompt, type Forward } from "./forward.ts";
+import { filterPrompt, forcedRow, forwardPrompt, midThreadPlan, mineClosing, mustPass, parseFilter, personalQuiet, reviewPrompt, type Forward } from "./forward.ts";
 import { readRules, ruleVerdict } from "./filtered.ts";
 import { fastSources, fromKnown, knownPeople, underBudget } from "./fast-lane.ts";
 import { behavior } from "../core/behavior.ts";
@@ -235,13 +235,13 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 				const prompt = filterPrompt({ me: String(src.me ?? cfg.me), source: src, context: ctx, fresh, memory, lines: linesForPrompt(readLines(P.dir)) });
 				let raw = "";
 				// Meeting notes brook attended always go to For you: the summary and 待办 are his to sort, not the cheap filter's.
-				const forced = fresh.filter(m => mustPass(m, (cfg as { passList?: string[] }).passList));
+				const forced = fresh.filter(m => mustPass(m, (cfg as { passList?: string[] }).passList, { me: String(src.me ?? cfg.me), mail: /gmail|mail/i.test(src.kind) }));
 				// brook's per-chat rule from the Filtered view: always show / always mute, before the model.
 				const rule = ruleVerdict(readRules(P.dir)[key], fresh.map(m => m.id));
 				// His own reply in a chat with an open item is how that item gets closed: always forward it, never let the filter drop it.
 				const mine = mineClosing(fresh, String(src.me ?? cfg.me), items.filter(i => isOpen(i) && i.sourceKey === key).length);
 				if (mine.length && !forced.length) raw = JSON.stringify({ pass: true, why: `brook replied here; ${items.filter(i => isOpen(i) && i.sourceKey === key).length} open item(s) here may be done`, ids: mine.map(m => m.id) });
-				else if (forced.length) raw = JSON.stringify({ pass: true, why: `pass list: ${forced.map(m => m.sender).slice(0, 3).join(", ")}`, ids: forced.map(m => m.id) });
+				else if (forced.length) raw = JSON.stringify({ pass: true, why: `pass list: ${forced.map(m => m.sender).slice(0, 3).join(", ")}`, ids: forced.map(m => m.id), ...forcedRow(forced) });
 				else if (rule) raw = JSON.stringify(rule);
 				else if (src.always) raw = JSON.stringify({ pass: true, why: `${fresh.length} new ${src.name.toLowerCase()}`, ids: fresh.map(m => m.id), who: [...new Set(fresh.map(m => m.sender))].slice(0, 2).join(", "), gist: fresh.length === 1 ? fresh[0].text.slice(0, 80) : `${fresh.length} review comments` })
 				else if (src.kind === "feishu-meeting") raw = JSON.stringify({ pass: true, why: "meeting notes: summary and 待办", ids: fresh.map(m => m.id) });

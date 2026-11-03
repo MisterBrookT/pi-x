@@ -884,3 +884,15 @@ test("Mac ↓ popup never exceeds Pi's 10-line widget cap (no '... (widget trunc
  const now=Date.now(),rows=Array.from({length:20},(_,i)=>({id:"r"+i,kind:"card",who:"W"+i,gist:"G"+i,full:"F",source:"WeChat",at:now-i*3600e3*3,urgent:false}));
  for (const sel of ["r0","r10","r19"]) { const v=forYouLines(rows,sel,false,false,now); assert.ok([STRIP_RULE,...v].length<=10,String(v.length)); assert.ok(v.some(l=>l.startsWith("›")&&l.includes("G"+sel.slice(1))),sel); }
 });
+
+test("pass list (11-03): brook's own message is never forced (his WeChat name has 某大学); chat deadline words go to the model; the row shows who + what they said", async () => {
+	const { mustPass, forcedRow } = await import("../plugins/foryou/forward.ts");
+	const msg = (sender, text) => ({ id: "1", time: "", sender, text });
+	assert.ok(!mustPass(msg("王小明 某大学 brook", "哇塞"), [], { me: "小 brook", mail: false }), "own name containing 某大学 is not forced");
+	assert.ok(mustPass(msg("郭亮 某大学", "下周组会改到周三"), [], { me: "小 brook", mail: false }), "someone else from 某大学 still passes");
+	assert.ok(!mustPass(msg("张伟50", "心理团辅报名截止今晚，@所有人 请接龙"), [], { me: "王小明", mail: false }), "a chat signup with 截止/@所有人 goes to the model");
+	assert.ok(mustPass(msg("Microsoft CMT", "Subject: Camera-ready deadline\nbody"), [], { me: "王小明", mail: true }), "mail deadlines still pass");
+	const row = forcedRow([msg("advisor", "Subject: Fw: 新苗项目附件-10.23前反馈\nbody")]);
+	assert.deepEqual(row, { who: "advisor", gist: "Fw: 新苗项目附件-10.23前反馈 body" });
+	assert.doesNotMatch(row.gist, /pass list/);
+});
