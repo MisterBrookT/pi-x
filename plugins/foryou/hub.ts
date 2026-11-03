@@ -222,7 +222,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 			}
 			try {
 				const focus = input?.focus === true;
-				// Phone and pill send nothing: the coordinator gets it. The coordinator's loops tool sends
+				// Phone and Mac send nothing: the coordinator gets it. The coordinator's loops tool sends
 				// `into` (a session id or "new") and maybe `cwd` to hand it on.
 				const into = typeof input?.into === "string" && /^[\w.-]{1,80}$/.test(input.into) ? input.into : undefined;
 				const cwd = typeof input?.cwd === "string" && (input.cwd.startsWith("/") || input.cwd.startsWith("~/")) ? input.cwd : undefined;

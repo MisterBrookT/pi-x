@@ -38,7 +38,7 @@ export function withForYou(current: AutocompleteProvider, pending: () => Item[])
 
 /**
  * Expand every "@foryou:<id>" into the item's task and mark it "on it" by this session, so it
- * leaves "needs you" on the Mac pill and the phone. Unknown or closed ids stay as typed.
+ * leaves "needs you" on the Mac and the phone. Unknown or closed ids stay as typed.
  */
 export function expandForYou(text: string, session: string, dir?: string, cwd?: string): string {
 	if (!text.includes(TOKEN)) return text;

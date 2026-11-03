@@ -85,9 +85,10 @@ test.skip("(superseded: fixed Do it · Later · Done · Discuss on every post) h
   await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
   const errors = []; page.on("pageerror", e => errors.push(e.message));
   await page.goto(`${base}/#token=${token}`);
-  // Main chat stays clean: only a red dot on the bell; For you is its own page.
-  await page.locator("#forYouDot").waitFor();
-  await page.locator("#forYouOpen").click();
+  // Main chat stays clean: no bell in the header (brook 11-03: removed); For you opens from the sidebar row.
+  assert.equal(await page.locator("#forYouOpen, #forYouDot, .bell").count(), 0, "no bell");
+  await page.locator("#menu").click();
+  await page.locator("#forYouRow").click();
   await page.getByText("Title a").waitFor();
   assert.equal(await page.locator("#form #forYou").count(), 0, "not in the composer");
   // Cards: each loop shows source, why, and its buttons at once (brook prefers cards to bare rows).
@@ -115,17 +116,10 @@ test.skip("(superseded: fixed Do it · Later · Done · Discuss on every post) h
   await page.locator(".fy-warn", { hasText: /^Pix Proactive lost Full Disk Access$/ }).waitFor({ timeout: 12000 });
   writeFileSync(join(dir, "health.json"), JSON.stringify({ state: {}, problems: [] }));
   await page.locator(".fy-warn").waitFor({ state: "detached", timeout: 12000 });
-  // Regression: the dot means "new since you looked". Opening For you calms it; it stays calm after
-  // closing (and after a reload) until something new arrives.
   await page.locator("#closeForYou").click();
-  assert.equal(await page.locator("#forYouDot").isHidden(), true, "seen: no dot though a loop is still open");
-  await page.reload();
-  await page.locator("#forYouOpen").waitFor();
-  await page.waitForTimeout(500);
-  assert.equal(await page.locator("#forYouDot").isHidden(), true, "still calm after reload");
   appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("n1", { at: new Date(Date.now() + 1000).toISOString() })) + "\n");
-  await page.locator("#forYouDot").waitFor({ timeout: 8000 });
-  await page.locator("#forYouOpen").click();
+  await page.locator("#menu").click();
+  await page.locator("#forYouRow").click();
   appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "n1", status: "dismissed" }) + "\n");
   await page.locator('[data-fy="n1"]').waitFor({ state: "detached", timeout: 8000 });
   pushes.length = 0;
@@ -353,7 +347,7 @@ test("bell page: every card has Something else; brook's words go to For you", as
   const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PIX_DARK ? "dark" : "light" });
   await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
   await page.goto(`${base}/#token=${token}`);
-  await page.locator("#forYouOpen").click();
+  await page.evaluate(() => document.getElementById("forYouRow").click());
   const card = await openPost(page.locator("#forYou"), "e1");
   assert.equal(await card.count(), 1);
   const reply = page.locator("#forYou .fd .tl-reply.tl-bottom");
@@ -485,7 +479,7 @@ test.skip("(superseded: fixed Do it · Later · Done · Discuss on every post) f
   await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
   const errors = []; page.on("pageerror", e => errors.push(e.message));
   await page.goto(`${base}/#token=${token}`);
-  await page.locator("#forYouOpen").click();
+  await page.evaluate(() => document.getElementById("forYouRow").click());
   const post = page.locator('#messages .tl-post[data-fy="p1"]');
   await post.waitFor();
   assert.equal(await page.locator("#forYouPage").isHidden(), true, "one page: the bell opens the For you chat");
@@ -534,7 +528,7 @@ test.skip("(superseded: fixed Do it · Later · Done · Discuss on every post) p
   const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PIX_DARK ? "dark" : "light" });
   await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
   await page.goto(`${base}/#token=${token}`);
-  await page.locator("#forYouOpen").click();
+  await page.evaluate(() => document.getElementById("forYouRow").click());
   const k1 = await openPost(page.locator("#forYouPage"), "k1");
   assert.equal(await k1.locator(".tl-act.main").textContent(), "Fix it", "only the named session's move");
   assert.equal(await k1.locator("[data-fy-choice]").count(), 1);
@@ -552,7 +546,7 @@ test("phone: a card a session handed back shows where it stands now, not the ori
   const page = await browser.newPage({ ...devices["iPhone 13"] });
   await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
   await page.goto(`${base}/#token=${token}`);
-  await page.locator("#forYouOpen").click();
+  await page.evaluate(() => document.getElementById("forYouRow").click());
   // The row already says where it stands; the post page has the open question.
   assert.match(await page.locator('.tl-post[data-fy="h1"] .tl-comment').textContent(), /Static mock built/);
   const post = await openPost(page.locator("#forYouPage"), "h1");
@@ -595,7 +589,7 @@ test.skip("(superseded: brook asked for one item = one post, never grouped) job:
   const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PIX_DARK ? "dark" : "light" });
   await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
   await page.goto(`${base}/#token=${token}`);
-  await page.evaluate(() => document.getElementById("forYouOpen").click());
+  await page.evaluate(() => document.getElementById("forYouRow").click());
   const job = page.locator('#forYouPage .tl-group[data-fy-detail="l:kestrel-launch"]');
   await job.waitFor({ timeout: 12000 });
   assert.equal(await page.locator("#forYouPage .tl-post").count(), 1, "the merged job is one post");
@@ -626,7 +620,7 @@ test("a line with one ask that waits on brook is one row (no second 'Waiting on 
   const page = await browser.newPage({ ...devices["iPhone 13"] });
   await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
   await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
-  await page.evaluate(() => document.getElementById("forYouOpen").click());
+  await page.evaluate(() => document.getElementById("forYouRow").click());
   await page.locator('#forYouPage .tl-post[data-fy="c1"]').waitFor({ timeout: 12000 });
   assert.equal(await page.locator("#forYouPage .tl-post").count(), 1, "one row");
   assert.match(await page.locator('#forYouPage .tl-post[data-fy="c1"]').textContent(), /PhD \/ school[\s\S]*回复谢琳/);
@@ -686,7 +680,7 @@ test("phone: Do it on any post goes to For you, which decides how; the post stay
   const page = await browser.newPage({ ...devices["iPhone 13"] });
   await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
   await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
-  await page.locator("#forYouOpen").click();
+  await page.evaluate(() => document.getElementById("forYouRow").click());
   const post = page.locator('.tl-post[data-fy="a"]').first();
   await post.waitFor();
   assert.deepEqual((await post.locator(".tl-acts button").allTextContents()).map(s => s.trim()), ["Do it", "Later", "Done", "Discuss"]);
@@ -753,7 +747,7 @@ test("post: main button is the job's next step, a draft is labelled as a draft, 
   const page = await browser.newPage({ ...devices["iPhone 13"] });
   await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
   await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
-  await page.locator("#forYouOpen").click();
+  await page.evaluate(() => document.getElementById("forYouRow").click());
   const a = page.locator('.tl-post[data-fy="a"]').first();
   await a.waitFor();
   assert.equal((await a.locator(".tl-acts .main").textContent()).trim(), "Send to Kai");
@@ -761,4 +755,19 @@ test("post: main button is the job's next step, a draft is labelled as a draft, 
   const b = page.locator('.tl-post[data-fy="b"]').first();
   assert.equal((await b.locator(".tl-acts .main").textContent()).trim(), "On it…");
   assert.equal(await b.locator('[data-fy-do="do"]').count(), 0, "no second Do it");
+});
+
+// Regression (brook 11-03): the count showed 12 while the list showed 3; it counted raw loops, but loops of one
+// line fold into one card. The sidebar count now counts the rows the list shows.
+test("For you count matches the rows the list shows, not raw loops", async t => {
+  const dir = await folder(t);
+  writeFileSync(join(dir, "inbox.jsonl"), ["a", "b", "c"].map(id => JSON.stringify(item(id, { line: "kestrel" }))).join("\n") + "\n" + JSON.stringify(item("d")) + "\n");
+  const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
+  t.after(() => hub.close());
+  const browser = await chromium.launch({ headless: true, ...(process.env.PIX_TEST_BROWSER_PATH ? { executablePath: process.env.PIX_TEST_BROWSER_PATH } : {}) });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ ...devices["iPhone 13"] });
+  await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
+  await page.locator("#forYouCount:not([hidden])").waitFor({ state: "attached" });
+  assert.equal(await page.locator("#forYouCount").textContent(), "2");
 });

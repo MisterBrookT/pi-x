@@ -3,7 +3,7 @@ import { boardNameFor, readBoard, sendChat } from "../core/chat-board.ts";
 import { sessionLabeler } from "../core/session-label.ts";
 import { isAutonomy, levelFor, risky, readRules, rulesForPrompt } from "./autonomy.ts";
 import { guessKind, type Line, linesForPrompt, liveLines, mergeLines, readLines, trackLine } from "./proactive-lines.ts";
-// The one list, with IO. Every view (Mac pill via the daemon CLI, iPhone via the Remote hub)
+// The one list, with IO. Every view (Mac For you list, iPhone via the Remote hub)
 // reads and changes items only through here, so they always agree.
 import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -484,7 +484,7 @@ export function routeFor(it: Item, live: LiveSession[], into?: string, cwd?: str
 }
 
 /**
- * Hand a loop to a session. The main button (phone, pill) sends it to the coordinator, which reads the
+ * Hand a loop to a session. The main button (phone, Mac) sends it to the coordinator, which reads the
  * loop and decides; the coordinator's `loops` tool calls this with `into` to route it elsewhere.
  * A live session gets the task queued (via `send`); otherwise a tab starts or resumes that session id.
  */

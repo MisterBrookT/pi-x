@@ -1,6 +1,6 @@
 // Proactive loop core: receive -> judge -> notify -> act.
 // Pure helpers only. Channels live in proactive-sources.ts; IO in plugins/foryou/daemon.ts,
-// the one list in proactive-store.ts (shared by the Mac pill and Pix Remote "For you").
+// the one list in proactive-store.ts (shared by the Mac For you list and Pix Remote "For you").
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -346,7 +346,7 @@ export function parseInbox(text: string): Item[] {
 	return [...byId.values()].filter(i => i.title !== undefined);
 }
 
-/** Loops that need brook now, newest first: what every view (Mac pill, iPhone, hub API) shows. */
+/** Loops that need brook now, newest first: what every view (Mac For you list, iPhone, hub API) shows. */
 export function pendingItems(text: string, now = Date.now()): Item[] {
 	return parseInbox(text).filter(i => needsYou(i, now)).reverse();
 }

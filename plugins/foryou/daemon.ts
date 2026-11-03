@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Proactive daemon: receive (any source adapter) -> judge (one model call) -> the one list.
-// Views (Mac pill, Pix Remote "For you") read the list; this process never shows UI itself.
+// Views (Mac For you list, Pix Remote "For you") read the list; this process never shows UI itself.
 // Usage: node plugins/foryou/daemon.ts [--once] [--dry-run]
 //        node plugins/foryou/daemon.ts act <id>      mark "on it", start a Pi session on the next step
 //        node plugins/foryou/daemon.ts later <id>    hide until near its due date (or tomorrow)
