@@ -360,3 +360,50 @@ test("hop cap: a capped reply that answers an open wait still wakes the waiter; 
   assert.match(format(capped, true), /woke you[\s\S]*do not reply on it/, "the waiter is told not to re-reply");
   assert.match(format(capped, false), /did not wake you/);
 });
+
+// brook 11-04: For you handed work out, then talked on the same threads ("results to this thread"). Replies default to
+// wait=false and the thread hit the reply cap, so waiting.json had 0 waits and the goal woke itself to say "still waiting".
+test("goal on: a reply on a thread I started keeps a wait; a capped reply on it keeps the wait open; goal off: unchanged", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "chat-deleg-"));
+  process.env.PIX_CHAT_DIR = root;
+  t.after(() => { delete process.env.PIX_CHAT_DIR; });
+  const peer = chat.join_({ name: "news-running", cwd: "/x", pid: process.pid, at: 0, status: "busy", doing: "", claims: [] }, () => {}, root);
+  t.after(() => peer.close());
+  const { createEventBus } = await import("@earendil-works/pi-coding-agent");
+  const { BACKGROUND_STATE_QUERY, backgroundState } = await jiti.import("../plugins/core/background-state.ts");
+  const handlers = {}, tools = {}, sent = [], events = createEventBus();
+  let goal = true;
+  events.on(BACKGROUND_STATE_QUERY, q => { q.goal = { id: "g", active: goal }; });
+  const pi = { events, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool: (x) => { tools[x.name] = x; }, registerMessageRenderer() {}, sendMessage: (m, o) => sent.push({ m, o }), getSessionName: () => "for-you" };
+  registerChat(pi);
+  const ctx = { cwd: "/for-you", hasUI: false };
+  for (const f of handlers.session_start) f({}, ctx);
+  t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
+  const file = W.waitingPath(root, "for-you"), waits = () => W.loadWaiting(file).waits;
+  const run = (p) => tools.chat.execute("1", { action: "send", to: "news-running", ...p }, undefined, undefined, ctx);
+  const first = await run({ message: "Run the eval; results to this thread.", wait: false });
+  const thread = first.details.sent.thread;
+  assert.equal(waits().length, 0);
+  await run({ message: "Also add the Jan 1 numbers.", thread });
+  assert.deepEqual(waits().map(x => x.thread), [thread], "goal on: replying on my delegated thread keeps a wait");
+  assert.equal(backgroundState(pi).waits, 1, "the goal sees it as pending work");
+  // Their capped reply ("still running, results later") settles the normal wait; the delegated wait stays open.
+  chat.send("news-running", "for-you", "chat", "Still running, results later.", { thread, hop: 3 }, root);
+  for (let i = 0; i < 100 && !sent.length; i++) await new Promise(r => setTimeout(r, 20));
+  assert.equal(sent.length, 1);
+  assert.deepEqual(waits().map(x => [x.thread, x.to]), [[thread, "news-running"]], "capped reply keeps the wait");
+  // A further message on the thread is their final answer: it wakes me and ends the wait.
+  chat.send("news-running", "for-you", "chat", "Done: 82.1.", { thread, hop: 4 }, root);
+  for (let i = 0; i < 100 && sent.length < 2; i++) await new Promise(r => setTimeout(r, 20));
+  assert.equal(sent.length, 2); assert.equal(sent[1].o.triggerTurn, true);
+  // Each capped message still re-arms the wait: the goal keeps holding until I close it (chat close) or it times out.
+  W.saveWaiting(file, { waits: [], notices: [] });
+  // Goal off: replies stay fire-and-forget.
+  goal = false;
+  await run({ message: "FYI", thread });
+  assert.equal(waits().length, 0, "goal off: a reply does not wait");
+  // A thread someone else started is never mine to wait on.
+  goal = true;
+  await run({ message: "ok", thread: "not-mine" });
+  assert.equal(waits().length, 0);
+});

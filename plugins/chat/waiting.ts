@@ -175,4 +175,17 @@ export function waitingText(w: Waiting): string | undefined {
 	return parts.length ? parts.join(", ") : undefined;
 }
 
+/** Threads this session started (work it handed out), next to waiting.json so they survive /reload. Newest 200. */
+const startedPath = (waitingFile: string) => join(dirname(waitingFile), "started.json");
+const readStarted = (f: string): string[] => { try { const a = JSON.parse(readFileSync(startedPath(f), "utf8")); return Array.isArray(a) ? a : []; } catch { return []; } };
+export function startedThread(waitingFile: string, thread: string): void {
+	try { mkdirSync(dirname(waitingFile), { recursive: true }); writeFileSync(startedPath(waitingFile), JSON.stringify([...readStarted(waitingFile).filter(t => t !== thread), thread].slice(-200))); } catch {}
+}
+export const delegated = (waitingFile: string, thread: string) => readStarted(waitingFile).includes(thread);
+/** A capped reply on work I handed out: keep (or reopen) the wait on its sender, with no checks. It ends on the next message or the usual timeout. */
+export function keepDelegatedWait(w: Waiting, n: { thread: string; from: string; at?: number }): Waiting {
+	if (w.waits.some(x => x.thread === n.thread)) return w;
+	return { ...w, waits: [...w.waits, { thread: n.thread, to: n.from, kind: "ask", at: n.at ?? Date.now(), live: true, what: "results (capped thread)" }] };
+}
+
 export const sameWaiting = (a: Waiting, b: Waiting) => JSON.stringify(a) === JSON.stringify(b);

@@ -14,8 +14,8 @@ import { basename, resolve } from "node:path";
 import { Type } from "typebox";
 import { board, chatRoot, claimName, nameBase, nameFree, slug, find, KINDS, MAX_HOPS, owner, send, wakes, join_, type Kind, type Note, type Peer } from "./chat.ts";
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
-import { BACKGROUND_STATE_QUERY, type BackgroundState } from "../core/background-state.ts";
-import { checkFor, closeWaits, setCheck, loadWaiting, noticeText, receivedNote, sameWaiting, saveWaiting, sentNote, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
+import { BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
+import { delegated, keepDelegatedWait, startedThread, checkFor, closeWaits, setCheck, loadWaiting, noticeText, receivedNote, sameWaiting, saveWaiting, sentNote, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
 
 const WAIT_STATUS = "pix-chat";
 /** A waking note starts a turn. Any other note shows at once, at its real time, without a turn (Pi appends it when
@@ -65,6 +65,7 @@ export default function (pi: ExtensionAPI) {
   let ui: { setStatus?: (key: string, text?: string) => void } | undefined;
   let timer: ReturnType<typeof setInterval> | undefined, shown: string | undefined;
   const waitFile = () => me && waitingPath(chatRoot(), me.name);
+  const goalActive = () => { let on = false; try { on = !!backgroundState(pi).goal?.active; } catch {} return on; };
   const setWaiting = (next: (w: Waiting) => Waiting) => {
     const f = waitFile(); if (!f) return;
     const old = loadWaiting(f), w = next(old);
@@ -95,6 +96,9 @@ export default function (pi: ExtensionAPI) {
     setWaiting(w => receivedNote(w, n));
     for (const f of n.grant ?? []) granted.add(f);
     const answers = open.some(x => x.thread === n.thread);
+    // Goal on and the thread is work I handed out, but it hit the reply cap: I cannot answer on it, so keep waiting
+    // on the other side until it finishes (its next message still wakes me), instead of the goal seeing nothing pending.
+    if (f && n.hop >= MAX_HOPS && goalActive() && delegated(f, n.thread)) setWaiting(w => keepDelegatedWait(w, n));
     pi.sendMessage({ customType: MSG, display: true, details: n, content: format(n, answers) },
       noteDelivery(wakeFor(n, open)));
   };
@@ -189,7 +193,7 @@ export default function (pi: ExtensionAPI) {
       action: StringEnum(["board", "set", "send", "close", "check"]),
       to: Type.Optional(Type.String({ description: "Session name (unique prefix works)" })),
       kind: Type.Optional(StringEnum([...KINDS], { description: "Old field, ignored: every message is chat" })),
-      wait: Type.Optional(Type.Boolean({ description: "send: you expect an answer (shows as waiting; check= can wake you). Default true for a new message (checks 5, 10, 20 min, then you pick), false for a reply on a thread" })),
+      wait: Type.Optional(Type.Boolean({ description: "send: you expect an answer (shows as waiting; check= can wake you). Default true for a new message (checks 5, 10, 20 min, then you pick), false for a reply on a thread, except with a goal on a reply on a thread you started keeps waiting (pass wait=false when it needs no answer)" })),
       message: Type.Optional(Type.String()),
       label: Type.Optional(Type.String({ maxLength: 60, description: "wait: a short task summary (≤40 chars) shown in your footer while you wait, e.g. 'restyle leaderboard'" })),
       thread: Type.Optional(Type.String({ description: "Thread id when replying; close: the wait to stop (or to= a session to close all waits on it, or thread=\"all\")" })),
@@ -246,12 +250,16 @@ export default function (pi: ExtensionAPI) {
         // One kind. Old kinds map to chat; ask/handoff still mean "I wait for an answer".
         const kind: Kind = "chat";
         // Default: a new message expects an answer (waiting row + check every 5 min); a reply on a thread does not. wait=false opts out.
-        const waits = (p as any).wait ?? (p.kind === "ask" || p.kind === "handoff" || !p.thread);
+        // With a goal on, a reply on a thread I started (work I handed out) keeps waiting for its result (brook 11-04:
+        // "results to this thread" replies left the goal with 0 waits, so it woke itself to say "still waiting").
+        const f0 = waitFile();
+        const waits = (p as any).wait ?? (p.kind === "ask" || p.kind === "handoff" || !p.thread || (!!f0 && delegated(f0, p.thread) && goalActive()));
         const newWait = waits && (p as any).wait === undefined && !p.thread && p.kind !== "handoff" && p.kind !== "ask";
         const hop = p.thread ? (hops.get(p.thread) ?? 0) + 1 : 0;
         const grant = p.grant?.map((g) => resolve(ctx.cwd, g));
         const n = send(me.name, to, kind, p.message, { thread: p.thread, hop, grant });
         hops.set(n.thread, hop);
+        if (!p.thread && f0) startedThread(f0, n.thread);
         sent = { ...n, to };
         const live = board().some((x) => x.name === to);
         const chk = waits ? checkFor(p.kind === "handoff" ? "handoff" : "ask", (p as any).check ?? (newWait ? "steps" : undefined), (p as any).checkMinutes, n.at) : undefined;
