@@ -26,8 +26,15 @@ export function avatarRoute(path: string): { status: number; body: unknown } {
 }
 
 /** Phone requests the relay may forward for For you. */
+/** One message for a multi-select answer: every loop id up top, his instruction once, then each loop's own context. */
+export const batchPrompt = (ids: string[], own: string, parts: string[]) =>
+	`[For you: brook selected ${ids.length} and answered them together] ${ids.join(", ")}.\n` +
+	(own ? `brook's instruction (once, for all of them): ${own}\n` : "brook tapped Do on all of them.\n") +
+	`Handle them as one batch: one plan, one short report. Close each loop with its own id.\n\n` +
+	parts.map((p, i) => `--- ${i + 1}/${parts.length} ${ids[i]}\n${p}`).join("\n\n");
+
 export const forYouRelayAllowed = (path: string, method: string) =>
-	method === "POST" && (path === "/api/foryou/live/all/do" || /^\/api\/foryou\/live\/[A-Za-z0-9_-]{1,40}\/(reply|show|later|drop|restore)$/.test(path) || /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(dismiss|restore)$/.test(path)) ||
+	method === "POST" && (path === "/api/foryou/live/all/do" || path === "/api/foryou/batch" || /^\/api\/foryou\/live\/[A-Za-z0-9_-]{1,40}\/(reply|show|later|drop|restore)$/.test(path) || /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(dismiss|restore)$/.test(path)) ||
 	method === "GET" && path === "/api/foryou/filtered" || method === "POST" && (path === "/api/foryou/filtered/rule" || /^\/api\/foryou\/filtered\/[A-Za-z0-9_-]{1,300}\/back$/.test(path)) ||
 	method === "GET" && (path === "/api/foryou" || path === "/api/foryou/memory" || /^\/api\/foryou\/avatar\/[A-Za-z0-9_-]{1,400}$/.test(path)) || method === "POST" && (path === "/api/foryou/memory/seen" || path === "/api/foryou/memory/remove" || path === "/api/foryou/memory/edit") || method === "POST" && path === "/api/foryou/chat" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(act|dismiss|later|done|now|card)$/.test(path) || method === "POST" && /^\/api\/foryou\/line\/[A-Za-z0-9_-]{1,60}\/(hide|autonomy)$/.test(path) || method === "GET" && path === "/api/foryou/context" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/autonomy$/.test(path);
 
@@ -145,6 +152,32 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 				if (!text) return { status: 400, body: { error: "empty" } };
 				try { if (!hub.queue(forYouSession.id, text)) await (options.start ?? startForYou)(text); } catch (error) { return failed(error); }
 				return { status: 200, body: { ok: true } };
+			}
+			// Multi-select (brook 11-03): one answer for several cards and asks = ONE message to For you, listing every loop id
+			// and his instruction once. Cards handed to a live owner still go to that owner (a different session).
+			if (method === "POST" && path === "/api/foryou/batch") {
+				const input = await body().catch(() => ({})) as any;
+				const own = String(input?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 2000);
+				const items = (Array.isArray(input?.items) ? input.items : []).filter((x: any) => x && /^[A-Za-z0-9_-]{1,40}$/.test(String(x.id)) && (x.kind === "card" || x.kind === "live")).slice(0, 50);
+				if (!items.length) return { status: 400, body: { error: "nothing selected" } };
+				const parts: string[] = [], ids: string[] = [], gone: string[] = [];
+				try {
+					for (const x of items) {
+						if (x.kind === "live") { const a = takeLive(x.id, dir); if (!a) { gone.push(x.id); continue; } ids.push(`live ask ${a.sourceKey}`); parts.push(livePrompt(a, "reply")); continue; }
+						// Each card is answered as Do (his own words stay in the batch message once, not repeated per card).
+						const r = answerCard(x.id, "do", { live: live(), by: input?.by === "mac" ? "mac" : "phone", dir });
+						if (!r) { gone.push(x.id); continue; }
+						if (r.note) hub.note?.(forYouSession.id, r.note);
+						if (r.into) await (options.act ?? ((y: string, _f?: boolean, i?: string) => actItem(y, { dir, send: hub.queue, live: live(), into: i })))(r.item.id, false, r.into, undefined);
+						if (r.here) { ids.push(`loop ${x.id}`); parts.push(r.here); }
+					}
+					if (parts.length) {
+						const text = batchPrompt(ids, own, parts);
+						if (!hub.queue(forYouSession.id, text)) await (options.start ?? startForYou)(text);
+					}
+				} catch (error) { onProactive(); return failed(error); }
+				onProactive(); hub.publish("foryou", forYou());
+				return { status: 200, body: { ok: true, sent: ids.length, gone } };
 			}
 			// A card answer (phone or Mac): first answer wins. Do it / Discuss / Something else run in For you;
 			// a session button hands the loop to that session (live: queued there; "new": a session in its project).

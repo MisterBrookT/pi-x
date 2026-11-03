@@ -527,6 +527,34 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.deepEqual(await open(), ["c1", "c2", "c3"], "u brings them back");
 		await page.keyboard.press(" "); await page.keyboard.press("ArrowDown"); await page.keyboard.press(" "); await page.keyboard.press("Enter");
 		assert.equal(await page.locator("#input").inputValue(), "↳ Do it: Send Noel the CSV\n↳ Do it: Review the deck");
+		const calls = [];
+		await page.route("**/api/foryou/**", route => { const u = new URL(route.request().url()).pathname; if (route.request().method() === "POST") { calls.push([u, route.request().postData()]); return route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }); } return route.continue(); });
+		await page.locator("#input").fill("↳ Do it: Send Noel the CSV\n↳ Do it: Review the deck\nboth by Friday");
+		await page.evaluate(() => document.getElementById("form").requestSubmit());
+		await page.waitForFunction(() => /sent to For you/.test(document.querySelector("#composerStatus")?.textContent || ""));
+		assert.deepEqual(calls.map(c => c[0]), ["/api/foryou/batch"], "one request for all, not one per card");
+		assert.deepEqual(JSON.parse(calls[0][1]), { items: [{ id: "c1", kind: "card" }, { id: "c2", kind: "card" }], text: "both by Friday" });
 		assert.deepEqual(errors, []);
 	});
 }
+
+test("batch (brook 11-03): several selected cards and asks answered at once reach For you as ONE message with every id and his instruction once", async (t) => {
+	const d = mkdtempSync(join(tmpdir(), "fy-batch-")); mkdirSync(join(d, "memory"));
+	const card = (id, title) => JSON.stringify({ id, at: new Date().toISOString(), source: "WeChat: Noel", sourceKey: "wechat:" + id, title, why: "w", action: "a", refs: [], howToRead: "x", status: "pending" });
+	writeFileSync(join(d, "inbox.jsonl"), [card("c1", "Send Noel the CSV"), card("c2", "Review the deck")].join("\n") + "\n");
+	const a = addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "G wants the deck" });
+	const sent = [];
+	const token = "b".repeat(32);
+	const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, start: async text => { sent.push(text); } })] });
+	t.after(() => hub.close());
+	const post = (items, text) => fetch(`http://127.0.0.1:${hub.port}/api/foryou/batch`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ items, text }) });
+	const r = await post([{ id: "c1", kind: "card" }, { id: "c2", kind: "card" }, { id: a.id, kind: "live" }], "wait until Friday");
+	assert.equal(r.status, 200);
+	assert.equal(sent.length, 1, "one message, not one per card");
+	assert.match(sent[0], /brook selected 3 and answered them together\] loop c1, loop c2, live ask feishu:g/);
+	assert.equal(sent[0].match(/wait until Friday/g).length, 1, "his instruction once");
+	assert.deepEqual(readLive(d), [], "the ask left the strip");
+	assert.equal((await post([{ id: "c1", kind: "card" }])).status, 200); assert.equal(sent.length, 1, "already answered: nothing sent twice");
+	registerHubPlugin("foryou", forYouHub({ dir: d }), forYouRelayAllowed);
+	assert.ok(forYouRelayAllowed("/api/foryou/batch", "POST") && relayAllowed("/api/foryou/batch", "POST"));
+});

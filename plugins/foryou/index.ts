@@ -71,7 +71,7 @@ async function handOff(id: string, into: string, cwd?: string): Promise<boolean>
 	return !!(await actItem(id, { into, cwd }));
 }
 
-export interface ForYouDeps { summarize?: typeof summarizeTurn; sessions?: () => Promise<LiveSession[]>; handOff?: typeof handOff; answer?: typeof answerViaHub; dir?: string; cardPollMs?: number; badge?: (waiting: boolean) => void }
+export interface ForYouDeps { summarize?: typeof summarizeTurn; sessions?: () => Promise<LiveSession[]>; handOff?: typeof handOff; answer?: typeof answerViaHub; batch?: typeof batchViaHub; dir?: string; cardPollMs?: number; badge?: (waiting: boolean) => void }
 
 /** Answer through the hub when it runs (it queues work into sessions and updates the phone). */
 async function answerViaHub(id: string, body: { answer: CardAnswer; choice?: number; to?: string; text?: string }): Promise<"ok" | "gone" | "nohub"> {
@@ -79,6 +79,15 @@ async function answerViaHub(id: string, body: { answer: CardAnswer; choice?: num
 		const token = readFileSync(remoteTokenPath, "utf8").trim();
 		const res = await fetch(`http://127.0.0.1:${remoteDefaultPort}/api/foryou/${encodeURIComponent(id)}/card`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ ...body, by: "mac" }), signal: AbortSignal.timeout(8000) });
 		return res.ok ? "ok" : res.status === 409 ? "gone" : "nohub";
+	} catch { return "nohub"; }
+}
+
+/** Several picks answered at once: one batch through the hub, so For you gets ONE message (brook 11-03). */
+async function batchViaHub(items: { id: string; kind: "card" | "live" }[], text?: string): Promise<"ok" | "nohub"> {
+	try {
+		const token = readFileSync(remoteTokenPath, "utf8").trim();
+		const res = await fetch(`http://127.0.0.1:${remoteDefaultPort}/api/foryou/batch`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ items, text, by: "mac" }), signal: AbortSignal.timeout(8000) });
+		return res.ok ? "ok" : "nohub";
 	} catch { return "nohub"; }
 }
 
@@ -363,8 +372,14 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		const picks = ids.map(id => { const a = asks.find(x => x.id === id), c = cards.find(x => x.id === id); const who = a && (a.who ?? (a.source.split(":").slice(1).join(":").trim() || "")); return a ? { id, line: prefillText(a.verb === "do" ? "Do" : "Reply", `${who ? `${who}: ` : ""}${a.gist ?? a.why}`) } : c ? { id, line: prefillText(c.button || "Do it", c.title) } : undefined; }).filter(Boolean) as { id: string; line: string }[];
 		if (!picks.length) { ctx.ui.notify("Those were already handled.", "info"); return; }
 		const text = picks.map(p => p.line).join("\n");
+		const batch = async (own?: string) => {
+			const items = picks.map(p => ({ id: p.id, kind: asks.some(x => x.id === p.id) ? "live" as const : "card" as const }));
+			cardLog(deps.dir, "batch", { ids: items.map(i => i.id), own: !!own });
+			if (await (deps.batch ?? batchViaHub)(items, own) === "ok") { liveWidget(ctx); return; }
+			each(own);
+		};
 		const each = (own?: string) => { for (const p of picks) { const a = asks.find(x => x.id === p.id); if (a) { if (takeLive(p.id, deps.dir)) pi.sendUserMessage(own ? `${livePrompt(a, "reply")}\nbrook's instruction: ${own}` : `[do] live ask ${a.sourceKey}: ${a.who ? `${a.who}: ` : ""}${a.gist ?? a.why} (${a.source})`, ctx.isIdle() ? undefined : { deliverAs: "followUp" }); } else void (deps.answer ?? answerViaHub)(p.id, own ? { answer: "else", text: own } : { answer: "do" }).catch(() => {}); } liveWidget(ctx); };
-		prefill = { id: picks.map(p => p.id).join(","), text, run: () => each(), own: own => each(own) };
+		prefill = { id: picks.map(p => p.id).join(","), text, run: () => void batch(), own: own => void batch(own) };
 		putInInput(ctx, text);
 	};
 	const actRow = (id: string, verb: LiveAction, ctx: ExtensionContext, prefillGo = false) => {

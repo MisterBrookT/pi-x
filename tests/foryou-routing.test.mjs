@@ -643,10 +643,10 @@ test("Mac: live asks show as a quiet widget in the For you session; /live <n> re
 	assert.equal(widgets.at(-1)[0], "foryou-live"); assert.equal(widgets.at(-1)[1], undefined, "strip gone");
 });
 
-async function liveKeyboard(t, dir, draft = "") {
+async function liveKeyboard(t, dir, draft = "", batchHub = async () => "nohub") {
  const pi = fakePi(), widgets = [], notes = [];
  const answers = [];
- register(pi, { dir, sessions: async () => [], cardPollMs: 60_000, answer: async (id, body) => (answers.push([id, body]), "ok") });
+ register(pi, { dir, sessions: async () => [], cardPollMs: 60_000, answer: async (id, body) => (answers.push([id, body]), "ok"), batch: batchHub });
  const ctx = macCtx("pix-foryou", [], notes, widgets); ctx.mode = "tui";
  let input, removed = 0;
  ctx.ui.getEditorText = () => draft;
@@ -895,4 +895,14 @@ test("pass list (11-03): brook's own message is never forced (his WeChat name ha
 	const row = forcedRow([msg("advisor", "Subject: Fw: 新苗项目附件-10.23前反馈\nbody")]);
 	assert.deepEqual(row, { who: "advisor", gist: "Fw: 新苗项目附件-10.23前反馈 body" });
 	assert.doesNotMatch(row.gist, /pass list/);
+});
+
+test("Mac ↓ popup: Enter on several marked rows answers them as ONE batch to the hub (one message to For you), his instruction once", async t => {
+ const { addLive } = await import("../plugins/foryou/live-strip.ts");
+ const d=tmp(loop("c"));addLive(d,{source:"WeChat: B",sourceKey:"wechat:b",why:"Ask b"});
+ const batches=[];const f=await liveKeyboard(t,d,"",async (items,text)=>(batches.push([items,text]),"ok"));
+ f.key("\x1b[B");f.key(" ");f.key("\x1b[B");f.key(" ");f.key("\r");
+ await sendEditor(f.pi,f.ctx,f.ctx.ui.editor+"\nboth by Friday");await new Promise(r=>setTimeout(r,10));
+ assert.equal(batches.length,1,"one batch");assert.deepEqual(batches[0][0].map(i=>i.kind).sort(),["card","live"]);assert.equal(batches[0][1],"both by Friday");
+ assert.deepEqual(f.pi.sent,[],"no per-row messages");assert.deepEqual(f.answers,[],"no per-card answers");
 });
