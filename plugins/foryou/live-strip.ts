@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { paths } from "./proactive.ts";
 
-export interface LiveAsk { id: string; at: string; source: string; sourceKey: string; why: string; /** Short sender name. */ who?: string; /** "do": a task (review comment), shown as Do instead of Reply now. */ verb?: "do"; /** Item ids in this row (docs comment ids). */ refs?: string[]; /** Short English gist ("asks for the October CSV"); `why` is the fallback. */ gist?: string }
+export interface LiveAsk { id: string; at: string; source: string; sourceKey: string; why: string; /** Short sender name. */ who?: string; /** "do": a task (review comment), shown as Do instead of Reply now. */ verb?: "do"; /** Item ids in this row (docs comment ids). */ refs?: string[]; /** Short English gist ("asks for the October CSV"); `why` is the fallback. */ gist?: string; /** Due today or someone blocked on him now: the strip marks it. */ urgent?: boolean }
 const file = (dir?: string) => join(paths(dir).dir, "live.json");
 /** An ask stays on the strip for 6 h unless brook acts on it. */
 export const LIVE_MS = 3 * 3_600_000;
@@ -25,7 +25,7 @@ const heldFile = (dir?: string) => join(paths(dir).dir, "live-held.json");
 const readHeld = (dir?: string): Record<string, number> => { try { return JSON.parse(readFileSync(heldFile(dir), "utf8")); } catch { return {}; } };
 
 export function addLive(dir: string | undefined, a: Omit<LiveAsk, "id" | "at">, now = Date.now()): LiveAsk {
-	const it = { id: randomUUID().slice(0, 8), at: new Date(now).toISOString(), ...a, why: a.why.replace(/\s+/g, " ").slice(0, 160), ...(a.who ? { who: a.who.slice(0, 30) } : {}), ...(a.gist ? { gist: a.gist.slice(0, 80) } : {}), ...(a.verb ? { verb: a.verb } : {}), ...(a.refs?.length ? { refs: a.refs.slice(0, 40) } : {}) };
+	const it = { id: randomUUID().slice(0, 8), at: new Date(now).toISOString(), ...a, why: a.why.replace(/\s+/g, " ").slice(0, 160), ...(a.who ? { who: a.who.slice(0, 30) } : {}), ...(a.gist ? { gist: a.gist.slice(0, 80) } : {}), ...(a.verb ? { verb: a.verb } : {}), ...(a.urgent ? { urgent: true } : {}), ...(a.refs?.length ? { refs: a.refs.slice(0, 40) } : {}) };
 	if (now - (readHeld(dir)[a.sourceKey] ?? -Infinity) < LATER_MS) return it;
 	write([...readLive(dir, now).filter(x => x.sourceKey !== a.sourceKey), it].slice(-12), dir);
 	return it;

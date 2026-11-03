@@ -25,7 +25,7 @@ import { applyLineEdits, linesForPrompt, readLines, writeLines } from "./proacti
 import { ensureUnlocked } from "./unlock.ts";
 import { readStatus, statusBoard } from "./session-status.ts";
 import { clearQueue, heldPrompt, holdBatch, readQueue, threadActive, brookActiveAt, urgentLine } from "../core/foryou-queue.ts";
-import { filterPrompt, forwardPrompt, mineClosing, mustPass, parseFilter, personalQuiet, quietLine, reviewPrompt, type Forward } from "./forward.ts";
+import { filterPrompt, forwardPrompt, midThreadPlan, mineClosing, mustPass, parseFilter, personalQuiet, reviewPrompt, type Forward } from "./forward.ts";
 import { readRules, ruleVerdict } from "./filtered.ts";
 import { fastSources, fromKnown, knownPeople, underBudget } from "./fast-lane.ts";
 import { behavior } from "../core/behavior.ts";
@@ -198,7 +198,7 @@ async function tick(cfg: Config, fast = false, only?: Source[]) {
 				const r = await pageBack(msgs, state[sourceKey(src)], state[`${sourceKey(src)}@t`], adapter.fetchN && (n => adapter.fetchN!(src, n)));
 				if (r.msgs !== msgs) log(`${src.name}: paged back to ${r.msgs.length} msgs to reach the cursor`);
 				msgs = r.msgs;
-				if (r.gap && !dry) { const line = gapLine(src.name, r.gap, adapter.howToRead(src, [])); log(`${src.name}: gap ${r.gap.from} to ${r.gap.to} -> ${(await hubPrepare(line)) ? "For you" : "For you not open"}`); judged({ kind: "gap", source: src.name, sourceKey: sourceKey(src), ...r.gap }); }
+				if (r.gap && !dry) { const line = gapLine(src.name, r.gap, adapter.howToRead(src, [])); const mid = await forYouThreadActive(); if (mid) holdBatch(line, P.dir); log(`${src.name}: gap ${r.gap.from} to ${r.gap.to} -> ${mid ? "held (brook is in a thread with For you)" : (await hubPrepare(line)) ? "For you" : "For you not open"}`); judged({ kind: "gap", source: src.name, sourceKey: sourceKey(src), ...r.gap }); }
 			}
 			// Fast lane: Gmail only from people For you knows; the rest waits for the full sweep (cursor not moved).
 			if (fast && src.fastKnownOnly) { const known = fromKnown(newSince(msgs, state[sourceKey(src)], state[`${sourceKey(src)}@t`]), knownPeople(memoryDir(P.dir))); if (!known.length) continue; }
@@ -323,30 +323,15 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 	const active = !dry && await forYouThreadActive();
 	if (forwards.length && !dry) {
 		const text = forwardPrompt(forwards, new Date(), cfg.me);
-		// Asks to brook (a DM, an @, urgent) go to For you now even mid-thread, so the reply task is routed at
-		// once and the page shows them as a live strip; only the rest waits for the thread to go quiet.
-		// brook's own reply that may close a loop goes now too (it is not an ask, so no strip row): held, its card
-		// stayed open after he answered (Noel, 10-28 17:08).
-		// brook's rule (10-31, 曹阳 mid-conversation): friends' WeChat never lands in his For you chat while he is in it.
-		// The card is already made; urgent ones get one line, the rest nothing (not even a held batch).
-		const quiet = active ? forwards.filter(personalQuiet) : [];
-		// The strip above his input (Mac and phone) IS the card for these: he taps Reply/Show/Later when he wants.
-		for (const f of quiet) addLive(P.dir, { source: f.source.name, sourceKey: f.sourceKey, why: f.why, ...(f.who ? { who: f.who } : {}), ...(f.gist ? { gist: f.gist } : {}) });
-		for (const f of quiet.filter(f => f.urgent)) { const ok = await hubPrepare(quietLine(f)); log(`forward: ${f.source.name} -> ${ok ? "one line (personal, urgent, mid-thread)" : "one line not delivered"}`); }
-		if (quiet.some(f => !f.urgent)) log(`forward: ${quiet.filter(f => !f.urgent).map(f => f.source.name).join(", ")} -> strip only (personal, brook is in a thread with For you)`);
-		const now_ = forwards.filter(f => !quiet.includes(f) && (f.own || f.urgent || fast || f.source.chat === "private" || !!f.source.always));
-		const later_ = forwards.filter(f => !quiet.includes(f) && !now_.includes(f));
-		if (active && now_.length) {
-			const sent = await hubPrepare(forwardPrompt(now_, new Date(), cfg.me));
-			if (sent) { for (const f of now_.filter(f => !f.own)) addLive(P.dir, { source: f.source.name, sourceKey: f.sourceKey, why: f.why, ...(f.source.always ? { verb: "do" as const, refs: f.ids } : {}), ...(f.who ? { who: f.who } : {}), ...(f.gist ? { gist: f.gist } : {}) }); }
-			log(`forward: ${now_.map(f => f.source.name).join(", ")} -> ${sent ? "For you now (ask, mid-thread)" : "not delivered; held"}`);
-			if (!sent) later_.push(...now_);
-		}
-		if (active && !later_.length) { for (const m of pendingMarks) m(); }
-		else if (active) {
-			holdBatch(forwardPrompt(later_, new Date(), cfg.me), P.dir);
+		// brook's rule (11-03): while he is mid-thread with For you, the daemon never writes into that chat. Asks show
+		// as strip rows (urgent marked), the batch is held and goes over as one message once he is quiet.
+		// Friends' WeChat (10-31, 曹阳) gets its strip row but stays out of the held batch too.
+		const plan = midThreadPlan(forwards, active, personalQuiet);
+		for (const { f, urgent } of plan.strip) addLive(P.dir, { source: f.source.name, sourceKey: f.sourceKey, why: f.why, ...(f.source.always ? { verb: "do" as const, refs: f.ids } : {}), ...(f.who ? { who: f.who } : {}), ...(f.gist ? { gist: f.gist } : {}), ...(urgent ? { urgent: true } : {}) });
+		if (active) {
+			if (plan.hold.length) holdBatch(forwardPrompt(plan.hold, new Date(), cfg.me), P.dir);
 			for (const m of pendingMarks) m();
-			log(`forward: ${later_.map(f => f.source.name).join(", ")} -> held (brook is in a thread with For you)`);
+			log(`forward: ${plan.hold.map(f => f.source.name).join(", ")} -> strip ${plan.strip.length}${plan.strip.some(s => s.urgent) ? ` (${plan.strip.filter(s => s.urgent).length} urgent)` : ""}, batch held (brook is in a thread with For you)`);
 		} else {
 			const sent = await hubPrepare(text) || await startForYou(text).then(() => true, () => false);
 			log(`forward: ${forwards.map(f => f.source.name).join(", ")} -> ${sent ? "For you" : "not delivered; retry next round"}`);

@@ -43,15 +43,15 @@ test("fast lane: time parse, judge budget, Gmail only from known people", () => 
 	assert.deepEqual(fromKnown([{ id: "1", sender: "魏然", time: "", text: "" }, { id: "2", sender: "Newsletter", time: "", text: "" }], ["魏然"]).map(m => m.id), ["1"]);
 });
 
-test("daemon: fast tick every ~1 min on shared cursors; asks mid-thread go to For you now and onto the live strip", () => {
+test("daemon: fast tick every ~1 min on shared cursors; asks mid-thread go onto the live strip, the batch waits (brook 11-03)", () => {
 	const src = readFileSync(new URL("../plugins/foryou/daemon.ts", import.meta.url), "utf8");
 	assert.match(src, /tick\(cfg, true\)/);
 	assert.match(src, /fastSources\(cfg, state/);
 	assert.match(src, /underBudget\(fastJudged, Date\.now\(\), fastBudget\(\)\)/);
-	assert.match(src, /filter\(f => !quiet\.includes\(f\) && \(f\.own \|\| f\.urgent \|\| fast \|\| f\.source\.chat === "private" \|\|/);
+	assert.match(src, /const plan = midThreadPlan\(forwards, active, personalQuiet\);/);
 	assert.match(src, /addLive\(P\.dir/);
 	assert.match(src, /mine\.length && !forced\.length \? \{ own: true \}/, "his own reply is marked");
-	assert.match(src, /now_\.filter\(f => !f\.own\)\) addLive/, "it forwards at once but makes no strip row");
+	assert.match(readFileSync(new URL("../plugins/foryou/forward.ts", import.meta.url), "utf8"), /strip: forwards\.filter\(f => !f\.own\)/, "his own reply is held but makes no strip row");
 });
 
 test("hub: live strip in /api/foryou; Reply now tells For you, Later only clears; relay-allowed", async (t) => {
@@ -222,7 +222,7 @@ test("Docs comments: a source with no filter; each new batch forwards (his own c
 	assert.match(daemon, /&& !m\.resolved && !m\.test\)/, "resolved and test comments never forward or make a row");
 	assert.match(daemon, /clearClosed\(key, r => openIds\.has\(r\), P\.dir\)\) log\(`live: \$\{src\.name\} cleared \(comments resolved\)`\)/);
 	assert.match(daemon, /underBudget\(fastJudged, Date\.now\(\), fastBudget\(\)\)/, "budget read from Settings per use");
-	assert.match(daemon, /f\.source\.chat === "private" \|\| !!f\.source\.always\)/, "mid-chat: straight to For you + a strip row, never held");
+	assert.match(daemon, /const plan = midThreadPlan\(forwards, active, personalQuiet\);/, "mid-chat (brook 11-03): a strip row and a held batch, never a chat message");
 });
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }]]) {

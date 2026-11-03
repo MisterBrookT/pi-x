@@ -133,3 +133,13 @@ export function personalQuiet(f: Forward): boolean {
 }
 /** The one line an urgent personal message gets mid-thread, instead of the full batch. */
 export const quietLine = (f: Forward) => `[For you: one line] ${f.who || f.source.name}: ${(f.gist || f.why).replace(/\s+/g, " ").slice(0, 160)} (card in For you; source key ${f.sourceKey})`;
+
+/**
+ * brook is mid-thread with For you (10-min rule, or a turn in progress): nothing goes into the chat. Every ask
+ * becomes a strip row (urgent ones marked: due today or someone blocked on him now); the whole batch, his own
+ * replies included, is held and goes to For you once he is quiet. Not active: everything goes now.
+ */
+export function midThreadPlan(forwards: Forward[], active: boolean, stripOnly: (f: Forward) => boolean = () => false): { send: Forward[]; hold: Forward[]; strip: { f: Forward; urgent: boolean }[] } {
+	if (!active) return { send: forwards, hold: [], strip: [] };
+	return { send: [], hold: forwards.filter(f => !stripOnly(f)), strip: forwards.filter(f => !f.own).map(f => ({ f, urgent: !!f.urgent })) };
+}
