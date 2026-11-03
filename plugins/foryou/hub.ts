@@ -91,7 +91,9 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 			if (liveMatch) {
 				const a = takeLive(liveMatch[1], dir, liveMatch[2] === "later");
 				if (!a) return { status: 404, body: { error: "no such ask" } };
-				if (liveMatch[2] !== "later") { const text = livePrompt(a, liveMatch[2] as "reply" | "show"); if (!hub.queue(forYouSession.id, text)) await (options.start ?? startForYou)(text).catch(() => {}); }
+				// His own words from the input (a pick he edited before sending) ride along as the instruction.
+				const own = liveMatch[2] === "reply" ? String((await body().catch(() => ({})) as any)?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 2000) : "";
+				if (liveMatch[2] !== "later") { const text = livePrompt(a, liveMatch[2] as "reply" | "show") + (own ? `\nbrook's instruction: ${own}` : ""); if (!hub.queue(forYouSession.id, text)) await (options.start ?? startForYou)(text).catch(() => {}); }
 				hub.publish("foryou", forYou());
 				return { status: 200, body: { ok: true } };
 			}

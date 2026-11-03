@@ -113,6 +113,9 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		if (layout === "monitor") await rows.first().hover();
 		else await rows.first().evaluate(el => { const T = (x) => [new Touch({ identifier: 1, target: el, clientX: x, clientY: 10 })]; el.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: T(300), changedTouches: T(300) })); el.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [], changedTouches: T(200) })); });
 		await rows.first().locator(".lv-reply").click();
+		assert.equal(await page.locator("#input").inputValue(), "↳ Reply: Noel: Noel asks for the CSV", "the pick lands in the input, editable");
+		assert.equal(posts.length, 2, "nothing sent until he sends it");
+		await page.locator("#form").evaluate(f => f.requestSubmit());
 		await page.waitForFunction(() => document.getElementById("liveStrip").hidden);
 		assert.deepEqual(posts.map(p => p.split("/").pop()), ["later", "show", "reply"]);
 		const q = await (await fetch(`${base}/agent/pix-foryou/next`, { headers: h })).json();
@@ -250,6 +253,8 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.equal(await doRow.locator(".lv-reply").isVisible(), true, "Do is always visible");
 		await page.screenshot({ path: `.shots/live-do-${layout}.png` });
 		await doRow.locator(".lv-reply").click();
+		assert.match(await page.locator("#input").inputValue(), /^↳ Do: /);
+		await page.locator("#form").evaluate(f => f.requestSubmit());
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 1);
 		assert.ok(posts.some(p => /\/live\/[^/]+\/reply$/.test(p)), posts.join(","));
 	});
@@ -349,6 +354,38 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.equal(st.bg, "rgba(0, 0, 0, 0)"); assert.equal(st.border, "none", "a word, not a chip");
 		for (const r of await rows.all()) assert.ok((await r.boundingBox()).height < 60, "still one line");
 		await page.screenshot({ path: `.shots/live-urgent-${layout}.png` });
+		assert.deepEqual(errors, []);
+	});
+}
+
+for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
+	test(`phone (${layout}): a picked ask fills the input; edited text goes to For you as his instruction; no '↳' is a normal message`, async (t) => {
+		const { chromium } = await import("playwright");
+		const d = mkdtempSync(join(tmpdir(), "fy-pre-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
+		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
+		const token = "p".repeat(32);
+		const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
+		const browser = await chromium.launch();
+		t.after(async () => { await browser.close(); await hub.close(); });
+		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "For you", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
+		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
+		const errors = []; page.on("pageerror", e => errors.push(e.message));
+		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
+		await page.goto(`${base}/#token=${token}`);
+		const row = page.locator("#liveStrip .lv").first(); await row.waitFor();
+		if (layout === "monitor") await row.hover();
+		else await row.evaluate(el => { const T = x => [new Touch({ identifier: 1, target: el, clientX: x, clientY: 10 })]; el.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: T(300), changedTouches: T(300) })); el.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [], changedTouches: T(200) })); });
+		await row.locator(".lv-reply").click();
+		const input = page.locator("#input");
+		assert.equal(await input.inputValue(), "↳ Reply: Noel: Noel asks for the CSV");
+		await page.screenshot({ path: `.shots/prefill-${layout}.png` });
+		await input.fill("↳ send the September CSV, say sorry for the delay");
+		await page.locator("#form").evaluate(f => f.requestSubmit());
+		await page.waitForFunction(() => document.getElementById("liveStrip").hidden);
+		const q = await (await fetch(`${base}/agent/pix-foryou/next`, { headers: h })).json();
+		assert.match(q.prompts.join("\n"), /Reply now\].*Noel asks for the CSV[\s\S]*brook's instruction: send the September CSV, say sorry for the delay/);
+		assert.equal(await input.inputValue(), "");
 		assert.deepEqual(errors, []);
 	});
 }

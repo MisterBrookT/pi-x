@@ -32,6 +32,7 @@ import { expandForYou, withForYou } from "./foryou-mention.ts";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { isBrookText, markBrookActive } from "../core/foryou-queue.ts";
 import { livePrompt, readLive, takeLive } from "./live-strip.ts";
+import { PREFILL_MARK, type Prefill, prefillOutcome, prefillText } from "./card-prefill.ts";
 import { STRIP_RULE, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
 import { paths } from "./proactive.ts";
 import { existsSync as foldExists, rmSync as foldRm, writeFileSync as foldWrite } from "node:fs";
@@ -302,6 +303,9 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	let timer: ReturnType<typeof setInterval> | undefined, showing: string | undefined, close: AbortController | undefined, shown: string | undefined, badged: boolean | undefined;
 	// A short reply answers the card only if the agent has not spoken since the card appeared; otherwise it answers the agent.
 	let agentSpokeSinceCard = false;
+	let prefill: (Prefill & { run: () => void; own: (text: string) => void }) | undefined, savedDraft = "";
+	// The pick takes the input for now; an unsent draft comes back once he sends it.
+	const putInInput = (ctx: any, text: string) => { const d = ctx.ui.getEditorText?.() ?? ""; savedDraft = d && !d.startsWith(PREFILL_MARK) ? d : savedDraft; ctx.ui.setEditorText(text); };
 	const widget = (ctx: any, it: Awaited<ReturnType<typeof currentCard>>) => {
 		const key = it ? `${it.id}:${it.left}:${it.choices.map(c => c.label).join("|")}` : "";
 		if (key === shown) return;
@@ -351,8 +355,16 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		gone: () => liveContext?.ui.notify("That ask was already handled.", "info"),
 	});
 	// A card row: Enter or s opens its picker, l puts it off (through the hub, like the phone).
-	const actRow = (id: string, verb: LiveAction, ctx: ExtensionContext) => {
+	const actRow = (id: string, verb: LiveAction, ctx: ExtensionContext, prefillGo = false) => {
 		// Enter on the Mac list: "do it". No picker; For you decides how (delegate, do it, new session).
+		if (verb === "do" && !prefillGo) {
+			const a = readLive(deps.dir).find(x => x.id === id), card = waitingHeads(deps.dir, Date.now()).find(h => h.it.id === id)?.it;
+			if (!a && !card) { ctx.ui.notify("That ask was already handled.", "info"); return; }
+			const text = prefillText(a ? (a.verb === "do" ? "Do" : "Reply") : (card!.button || "Do it"), a ? `${a.who ? `${a.who}: ` : ""}${a.gist ?? a.why}` : card!.title);
+			prefill = { id, text, run: () => actRow(id, "do", ctx, true), own: own => a ? (takeLive(id, deps.dir), liveWidget(ctx), pi.sendUserMessage(`${livePrompt(a, "reply")}\nbrook's instruction: ${own}`, ctx.isIdle() ? undefined : { deliverAs: "followUp" })) : void (deps.answer ?? answerViaHub)(id, { answer: "else", text: own }).then(() => check(ctx)) };
+			putInInput(ctx, text);
+			return;
+		}
 		if (verb === "do") {
 			const a = takeLive(id, deps.dir);
 			if (a) { liveWidget(ctx); pi.sendUserMessage(`[do] live ask ${a.sourceKey}: ${a.who ? `${a.who}: ` : ""}${a.gist ?? a.why} (${a.source})`, ctx.isIdle() ? undefined : { deliverAs: "followUp" }); return; }
@@ -421,6 +433,20 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			const index = labels.indexOf(pick);
 			const kind: CardAnswer = index >= 0 ? "choice" : pick === CARD_LATER ? "later" : pick === CARD_NO ? "no" : to ? "send" : "else";
 			const choice = index >= 0 ? index : undefined;
+			if (kind === "choice" || kind === "send") {
+				// Into his input, not sent: he edits or presses Enter (brook 11-03).
+				const text = prefillText(index >= 0 ? it.choices[index].label : pick.replace(/\s*›$/, ""), cardTitle(it));
+				prefill = { id: it.id, text, run: () => void submitCard(ctx, it.id, kind, choice, to, undefined), own: own => void submitCard(ctx, it.id, "else", undefined, undefined, own) };
+				putInInput(ctx, text);
+				return;
+			}
+			await submitCard(ctx, it.id, kind, choice, to, text);
+		} catch (e) { cardLog(deps.dir, "error", { id: it.id, error: String((e as Error)?.stack ?? e) }); throw e; }
+		finally { showing = undefined; close = undefined; await check(ctx).catch(() => {}); }
+	};
+	const submitCard = async (ctx: any, id: string, kind: CardAnswer, choice: number | undefined, to: string | undefined, text: string | undefined) => {
+		const it = { id, title: waitingHeads(deps.dir, Date.now()).find(h => h.it.id === id)?.it.title ?? "" };
+		{
 			const via = await (deps.answer ?? answerViaHub)(it.id, { answer: kind, choice, ...(to ? { to } : {}), text });
 			cardLog(deps.dir, "answer", { id: it.id, kind, choice, to, via, text });
 			if (via === "gone") { ctx.ui.notify("That card was already answered.", "info"); return; }
@@ -432,8 +458,8 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 				if (r.here) pi.sendUserMessage(r.here, ctx.isIdle() ? undefined : { deliverAs: "followUp" });
 				if (r.into) await (deps.handOff ?? handOff)(it.id, r.into);
 			}
-		} catch (e) { cardLog(deps.dir, "error", { id: it.id, error: String((e as Error)?.stack ?? e) }); throw e; }
-		finally { showing = undefined; close = undefined; await check(ctx).catch(() => {}); }
+		}
+		await check(ctx).catch(() => {});
 	};
 	const focusForYou = async (ctx: ExtensionContext) => {
 		if (!isCoordinator(ctx) || ctx.mode !== "tui" || showing) return;
@@ -498,6 +524,13 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	pi.on("input", async (event, ctx) => {
 		// brook talking to For you opens a "thread": the daemon holds new batches until it goes quiet.
 		if (isCoordinator(ctx) && isBrookText(event.text)) markBrookActive(deps.dir); // Mac or phone (the hub)
+		// A picked card in his input: unchanged = the picked answer; edited = his words as the answer; "↳ " removed = a normal message.
+		if (prefill && event.source === "interactive" && isCoordinator(ctx)) {
+			const p = prefill, o = prefillOutcome(event.text, p); prefill = undefined;
+			if (savedDraft) { const d = savedDraft; savedDraft = ""; setTimeout(() => { if (!ctx.ui.getEditorText?.()) ctx.ui.setEditorText(d); }, 0); }
+			if (o.kind === "same") { p.run(); return { action: "handled" as const }; }
+			if (o.kind === "edited") { p.own(o.text); return { action: "handled" as const }; }
+		}
 		// brook's own short reply answers the waiting card; anything longer is a normal chat with For you.
 		if (event.source === "interactive" && !event.images?.length && isCoordinator(ctx) && event.text.trim().length <= 20 && !agentSpokeSinceCard) {
 			const it = currentCard(deps.dir, await sessions().catch(() => []));

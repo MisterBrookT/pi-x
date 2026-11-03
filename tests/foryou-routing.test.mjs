@@ -86,7 +86,9 @@ function fakePi() {
 	return { handlers, sent, deliveries, commands, renderers, custom, registerTool() {}, registerShortcut: (k, c) => { commands[k] = c; }, registerCommand: (k, c) => { commands['/' + k] = c; }, registerMessageRenderer: (t, r) => { renderers[t] = r; }, registerMarkdownTransformer: f => { renderers.md = f; }, sendMessage: (m, o) => custom.push([m, o]), getActiveTools: () => [], setActiveTools() {}, on: (e, h) => { (handlers[e] ??= []).push(h); }, sendUserMessage: (m, options) => { sent.push(m); deliveries.push(options); } };
 }
 const macCtx = (id, picks, notes = [], widgets = []) => ({ mode: "tui", hasUI: true, cwd: "/nd", isIdle: () => true, sessionManager: { getSessionId: () => id },
-	ui: { select: async (title, options) => (notes.push({ title, options }), (p => typeof p === "function" ? p(options) : p)(picks.shift())), input: async () => picks.shift(), notify: m => notes.push(m), setWidget: (k, v) => widgets.push([k, v]) } });
+	ui: { select: async (title, options) => (notes.push({ title, options }), (p => typeof p === "function" ? p(options) : p)(picks.shift())), input: async () => picks.shift(), notify: m => notes.push(m), setWidget: (k, v) => widgets.push([k, v]), setEditorText(t) { this.editor = t; } } });
+/** brook presses Enter on whatever a pick put in his input (brook 11-03: picks fill the input, never send). */
+const sendEditor = async (pi, ctx, text = ctx.ui.editor) => { ctx.ui.editor = ""; for (const h of pi.handlers.input) { const r = await h({ text, source: "interactive" }, ctx); if (r?.action === "handled") return r; } };
 /** brook answers the card on the Mac: /card opens the picker (it never pops up by itself). */
 const cardCmd = (pi, ctx) => pi.commands["super+shift+y"].handler(ctx);
 
@@ -211,6 +213,9 @@ test("Mac: the card shows only in the For you session, with the judge's buttons,
 	assert.match(list[0], /Loop a|older/, "the card's row (or '+1 older' once a day old); details are behind the shortcut");
 	await cardCmd(pi, fy);
 	assert.deepEqual(shown[0].options, ["Fix in backtest (backtest) ›", "Discuss", CARD_ELSE, "Later", CARD_NO, CARD_ALL]);
+	assert.deepEqual(answers, [], "a pick fills the input, nothing sent");
+	assert.match(fy.ui.editor, /^↳ Fix in backtest: /);
+	await sendEditor(pi, fy);
 	assert.deepEqual(answers, [["a", { answer: "choice", choice: 0, text: undefined }]]);
 });
 
@@ -251,7 +256,8 @@ test("Mac: one flat list. Open sessions are options in it (no second picker); th
 	const d = tmp(loop("a", { project: "/w/nd" }));
 	const pi = fakePi(), answers = [], shown = [];
 	register(pi, { dir: d, sessions: async () => live, answer: async (id, body) => (answers.push([id, body]), "ok"), cardPollMs: 60_000 });
-	await cardCmd(pi, macCtx("pix-foryou", ["Do it in backtest ›"], shown));
+	const ctx = macCtx("pix-foryou", ["Do it in backtest ›"], shown);
+	await cardCmd(pi, ctx); assert.match(ctx.ui.editor, /^↳ Do it in backtest: /); await sendEditor(pi, ctx);
 	assert.equal(shown.length, 1, "a single picker");
 	assert.match(shown[0].title, /Plan: Switch loader/);
 	assert.deepEqual(shown[0].options, ["Do it here", "Discuss", "Later", "Do it in backtest ›", CARD_ELSE, CARD_NO, CARD_ALL], "only the session that fits the loop, not every open one");
@@ -651,12 +657,14 @@ async function liveKeyboard(t, dir, draft = "") {
  return { pi, ctx, widgets, notes, answers, key: data => input?.(data), installed: () => typeof input === "function", removed: () => removed };
 }
 
-test("Mac ↓ on an empty input focuses the list without a dialog; Enter sends a [do] prompt to For you and drops the row", async t => {
+test("Mac ↓ on an empty input focuses the list without a dialog; Enter puts the ask into his input (nothing sent); Enter there sends the [do] prompt and drops the row", async t => {
  const { addLive, readLive } = await import("../plugins/foryou/live-strip.ts");
  const d = tmp();addLive(d,{source:"WeChat: A",sourceKey:"wechat:a",why:"First ask"});addLive(d,{source:"WeChat: B",sourceKey:"wechat:b",why:"Second ask"});
  const f=await liveKeyboard(t,d);
  assert.equal(f.installed(),true);
  assert.deepEqual(f.key("\x1b[B"),{consume:true});f.key("\x1b[B");f.key("\r");
+ assert.equal(f.ctx.ui.editor,"↳ Reply: First ask","in the input, editable");assert.deepEqual(f.pi.sent,[],"nothing sent yet");assert.equal(readLive(d).length,2);
+ assert.equal((await sendEditor(f.pi,f.ctx))?.action,"handled");
  assert.match(f.pi.sent[0],/^\[do\] live ask wechat:a: First ask/, "newest first, ↓ moves to the older one");
  assert.equal(readLive(d).length,1);assert.equal(f.notes.length,0,"no modal or redesign");
  assert.equal(f.key("s"),undefined,"typing resumes outside focus");
@@ -684,8 +692,9 @@ test("Mac list with a draft: ↓ stays with the editor; the shortcut focuses and
  const d=tmp();addLive(d,{source:"A",sourceKey:"wechat:a",why:"Do this"});
  const f=await liveKeyboard(t,d,"unfinished draft");
  assert.equal(f.key("\x1b[B"),undefined,"normal draft completion remains available");
- await cardCmd(f.pi,f.ctx);f.key("\r");assert.match(f.pi.sent[0],/^\[do\].*Do this/);assert.deepEqual(readLive(d),[]);
- assert.equal(f.ctx.ui.getEditorText(),"unfinished draft");
+ await cardCmd(f.pi,f.ctx);f.key("\r");assert.equal(f.ctx.ui.editor,"↳ Reply: Do this");
+ await sendEditor(f.pi,f.ctx);assert.match(f.pi.sent[0],/^\[do\].*Do this/);assert.deepEqual(readLive(d),[]);
+ f.ctx.ui.getEditorText=()=>f.ctx.ui.editor;await new Promise(r=>setTimeout(r,5));assert.equal(f.ctx.ui.editor,"unfinished draft","the draft comes back");
 });
 
 test("Mac stale strip selection never replies to another row; shutdown releases the terminal hook", async t => {
@@ -702,7 +711,8 @@ test("Mac cards and live asks are one list: Enter on a card row does it through 
  const f=await liveKeyboard(t,d);
  assert.equal(f.widgets.find(([key])=>key==="foryou-card")?.[1],undefined,"no second card widget");
  const list=f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);assert.equal(list.length,2);
- f.key("\x1b[B");f.key("\x1b[C");f.key("\r");await new Promise(r=>setTimeout(r,10));
+ f.key("\x1b[B");f.key("\x1b[C");f.key("\r");assert.equal(f.ctx.ui.editor,"↳ Do it: Loop a");assert.deepEqual(f.answers,[]);
+ await sendEditor(f.pi,f.ctx);await new Promise(r=>setTimeout(r,10));
  assert.equal(f.notes.find(n=>n.title),undefined,"no picker page");assert.deepEqual(f.answers,[["a",{answer:"do"}]]);
  assert.equal(f.key("\x1b[121;10u"),undefined,"⌘⇧Y still reaches Pi's dispatcher");
  assert.deepEqual(f.pi.sent,[]);
@@ -710,7 +720,7 @@ test("Mac cards and live asks are one list: Enter on a card row does it through 
 
 test("Mac live reply while busy queues a follow-up, never steering or sending externally", async t => {
  const {addLive}=await import("../plugins/foryou/live-strip.ts");const d=tmp();addLive(d,{source:"A",sourceKey:"wechat:a",why:"Waiting"});
- const f=await liveKeyboard(t,d);f.ctx.isIdle=()=>false;f.key("\x1b[B");f.key("\r");
+ const f=await liveKeyboard(t,d);f.ctx.isIdle=()=>false;f.key("\x1b[B");f.key("\r");await sendEditor(f.pi,f.ctx);
  assert.deepEqual(f.pi.deliveries,[{deliverAs:"followUp"}]);
 });
 
@@ -813,4 +823,26 @@ test("For you strip (pix 3829e64): an urgent live ask leads and reads 'urgent'; 
  const rows=[a("new",1,false),a("hot",2,true),a("old",30,true)];
  assert.deepEqual(forYouLines(rows,undefined,false,false,now),["Whot  Ghot, urgent","Wold  Gold, urgent","Wnew  Gnew"],"urgent first, even if older than 24 h");
  assert.deepEqual(forYouLines(rows,"new",false,false,now).slice(0,4),["Urgent","  Whot  Ghot, urgent","  Wold  Gold, urgent","Today"]);
+});
+
+test("Mac card pick (brook 11-03): edited text in the input becomes his own answer; deleting the ↳ makes it a normal message and the card stays", async t => {
+ const d=tmp(loop("a"));
+ const f=await liveKeyboard(t,d);
+ f.key("\x1b[B");f.key("\r");assert.equal(f.ctx.ui.editor,"↳ Do it: Loop a");
+ await sendEditor(f.pi,f.ctx,"↳ Do it, but ask Chen Kai first");await new Promise(r=>setTimeout(r,10));
+ assert.deepEqual(f.answers,[["a",{answer:"else",text:"Do it, but ask Chen Kai first"}]]);
+ f.key("\x1b[B");f.key("\r");
+ assert.equal(await sendEditor(f.pi,f.ctx,"just chatting"),undefined,"a normal message");
+ assert.equal(f.answers.length,1,"the card stays");
+});
+
+test("card prefill outcome: unchanged sends the pick, edited sends his words, no mark is a normal message", async () => {
+ const { prefillOutcome, prefillText } = await import("../plugins/foryou/card-prefill.ts");
+ const p={id:"a",text:prefillText("Reply","Noel:  asks for the CSV")};
+ assert.equal(p.text,"↳ Reply: Noel: asks for the CSV");
+ assert.deepEqual(prefillOutcome(p.text+"  ",p),{kind:"same"});
+ assert.deepEqual(prefillOutcome("↳ send the old CSV",p),{kind:"edited",text:"send the old CSV"});
+ assert.deepEqual(prefillOutcome("hello",p),{kind:"none"});
+ assert.deepEqual(prefillOutcome("↳ ",p),{kind:"none"});
+ assert.deepEqual(prefillOutcome(p.text,undefined),{kind:"none"});
 });
