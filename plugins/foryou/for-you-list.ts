@@ -13,7 +13,7 @@ const whoOf = (s: string) => (s.split(":").slice(1).join(":").trim() || s).trim(
 
 /** Newest first, by time only. */
 export function forYouRows(dir?: string, now = Date.now()): ForYouRow[] {
-	const asks: ForYouRow[] = readLive(dir, now).map(a => ({ id: a.id, kind: "ask", who: a.who ?? whoOf(a.source), gist: a.gist ?? a.why, full: a.why, source: sourceName(a.source), at: Date.parse(a.at), urgent: false }));
+	const asks: ForYouRow[] = readLive(dir, now).map(a => ({ id: a.id, kind: "ask", who: a.who ?? whoOf(a.source), gist: a.gist ?? a.why, full: a.why, source: sourceName(a.source), at: Date.parse(a.at), urgent: !!a.urgent }));
 	const cards: ForYouRow[] = waitingHeads(dir, now).map(({ it }) => {
 		const due = it.due ? Date.parse(it.due) : NaN;
 		return { id: it.id, kind: "card", who: whoOf(it.source), gist: it.title, full: it.why || it.title, source: sourceName(it.source), ...(it.due ? { due: it.due } : {}), at: Date.parse(it.at), urgent: !Number.isNaN(due) && due - now < DAY };
@@ -54,7 +54,8 @@ const ymd = (t: Date) => `${t.getFullYear()}-${t.getMonth() + 1}-${t.getDate()}`
 const dueAt = (d: string) => { if (dateOnly(d)) { const [y, m, dd] = d.trim().split("-").map(Number); return new Date(y, m - 1, dd, 23, 59, 59, 999).getTime(); } return Date.parse(d); };
 /** Today group: under 24 h old, or due later today (whatever its age). */
 const isToday = (r: ForYouRow, now: number) => !isOverdue(r, now) && (now - r.at < RECENT_MS || (!!r.due && !Number.isNaN(dueAt(r.due)) && ymd(new Date(dueAt(r.due))) === ymd(new Date(now))));
-export const isOverdue = (r: ForYouRow, now: number) => !!r.due && !Number.isNaN(dueAt(r.due)) && dueAt(r.due) < now;
+/** Overdue cards and urgent asks (due today or someone blocked on brook now) lead the strip. */
+export const isOverdue = (r: ForYouRow, now: number) => (r.kind === "ask" && r.urgent) || !!r.due && !Number.isNaN(dueAt(r.due)) && dueAt(r.due) < now;
 /** "overdue", "due today 18:00" (or "due today" for a date), else "due <as written>". */
 export function dueText(due: string, now: number): string {
 	const at = dueAt(due);
@@ -65,7 +66,7 @@ export function dueText(due: string, now: number): string {
 }
 // For you's own cards carry no sender: the text alone (brook 11-03).
 const whoPart = (r: ForYouRow) => { const n = nameOf(r.who); return /^for you$/i.test(n) ? "" : `${short(n, 12)}  `; };
-const rowLine = (r: ForYouRow, now: number) => `${whoPart(r)}${short(r.gist, 48)}${r.due ? `, ${dueText(r.due, now)}` : ""}`;
+const rowLine = (r: ForYouRow, now: number) => `${whoPart(r)}${short(r.gist, 48)}${r.due ? `, ${dueText(r.due, now)}` : r.kind === "ask" && r.urgent ? ", urgent" : ""}`;
 
 /**
  * No header (brook 11-03). Rows from the last 24 h show inline, one compact line each (who, what, due), newest first,
@@ -102,7 +103,7 @@ export const POPUP_ROOM = 14;
  */
 export function forYouPopup(rows: ForYouRow[], selected: string, removed = false, now = Date.now()): string[] {
 	const order = forYouOrder(rows, now), body: { text: string; id?: string }[] = [];
-	const groups: [string, ForYouRow[]][] = [["Overdue", order.filter(r => isOverdue(r, now))], ["Today", order.filter(r => isToday(r, now))], ["Older", order.filter(r => !isOverdue(r, now) && !isToday(r, now))]];
+	const groups: [string, ForYouRow[]][] = [[order.some(r => r.kind === "ask" && r.urgent) ? "Urgent" : "Overdue", order.filter(r => isOverdue(r, now))], ["Today", order.filter(r => isToday(r, now))], ["Older", order.filter(r => !isOverdue(r, now) && !isToday(r, now))]];
 	for (const [name, list] of groups) if (list.length) { body.push({ text: name }); for (const r of list) body.push({ text: rowLine(r, now), id: r.id }); }
 	const at = Math.max(0, body.findIndex(b => b.id === selected));
 	const start = body.length <= POPUP_ROOM ? 0 : Math.min(Math.max(0, at - Math.floor(POPUP_ROOM / 2)), body.length - POPUP_ROOM);

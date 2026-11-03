@@ -806,3 +806,11 @@ test("For you strip (brook 11-03): For you's own cards show the text alone; othe
  const now=Date.now(),r=(id,who)=>({id,kind:"card",who,gist:"G"+id,full:"F",source:"WeChat",at:now-3600e3,urgent:false});
  assert.deepEqual(forYouLines([r("a","For you"),r("b","Parker")],undefined,false,false,now),["Ga","Parker  Gb"]);
 });
+
+test("For you strip (pix 3829e64): an urgent live ask leads and reads 'urgent'; the ↓ popup groups it under Urgent", async () => {
+ const { forYouLines } = await import("../plugins/foryou/for-you-list.ts");
+ const now=Date.now(),a=(id,ago,urgent)=>({id,kind:"ask",who:"W"+id,gist:"G"+id,full:"F",source:"WeChat",at:now-ago*3600e3,urgent});
+ const rows=[a("new",1,false),a("hot",2,true),a("old",30,true)];
+ assert.deepEqual(forYouLines(rows,undefined,false,false,now),["Whot  Ghot, urgent","Wold  Gold, urgent","Wnew  Gnew"],"urgent first, even if older than 24 h");
+ assert.deepEqual(forYouLines(rows,"new",false,false,now).slice(0,4),["Urgent","  Whot  Ghot, urgent","  Wold  Gold, urgent","Today"]);
+});
