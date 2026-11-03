@@ -407,3 +407,41 @@ test("goal on: a reply on a thread I started keeps a wait; a capped reply on it 
   await run({ message: "ok", thread: "not-mine" });
   assert.equal(waits().length, 0);
 });
+
+// brook 11-04 (after 265a020): news-running's progress reply "(b) starts after (a), results later" settled For you's wait,
+// so the goal saw nothing pending and woke 5 times.
+test("goal on: a progress reply on my delegated thread keeps the wait; the final answer ends it; keep=true holds through anything", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "chat-prog-"));
+  process.env.PIX_CHAT_DIR = root;
+  t.after(() => { delete process.env.PIX_CHAT_DIR; });
+  const peer = chat.join_({ name: "news-running", cwd: "/x", pid: process.pid, at: 0, status: "busy", doing: "", claims: [] }, () => {}, root);
+  t.after(() => peer.close());
+  const { createEventBus } = await import("@earendil-works/pi-coding-agent");
+  const { BACKGROUND_STATE_QUERY } = await jiti.import("../plugins/core/background-state.ts");
+  const handlers = {}, tools = {}, sent = [], events = createEventBus();
+  events.on(BACKGROUND_STATE_QUERY, q => { q.goal = { id: "g", active: true }; });
+  const pi = { events, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool: (x) => { tools[x.name] = x; }, registerMessageRenderer() {}, sendMessage: (m, o) => sent.push({ m, o }), getSessionName: () => "for-you" };
+  registerChat(pi);
+  const ctx = { cwd: "/for-you", hasUI: false };
+  for (const f of handlers.session_start) f({}, ctx);
+  t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
+  const file = W.waitingPath(root, "for-you"), waits = () => W.loadWaiting(file).waits;
+  const arrive = async (text, thread, hop) => { const k = sent.length; chat.send("news-running", "for-you", "chat", text, { thread, hop }, root); for (let i = 0; i < 100 && sent.length === k; i++) await new Promise(r => setTimeout(r, 20)); };
+  const { details } = await tools.chat.execute("1", { action: "send", to: "news-running", message: "Run (a) then (b); results to this thread." }, undefined, undefined, ctx);
+  const thread = details.sent.thread;
+  assert.equal(waits().length, 1);
+  await arrive("(a) done: 71.2. (b) starts after (a), results later.", thread, 1);
+  assert.deepEqual(waits().map(x => x.thread), [thread], "progress reply keeps the wait");
+  await arrive("(b) done: 82.1. All finished.", thread, 2);
+  assert.equal(waits().length, 0, "the final answer ends it");
+  // keep=true: I hold it myself; even a final-sounding reply does not end it, chat close does.
+  const second = (await tools.chat.execute("2", { action: "send", to: "news-running", message: "Run (c)." }, undefined, undefined, ctx)).details.sent.thread;
+  assert.match((await tools.chat.execute("3", { action: "check", thread: second, keep: true }, undefined, undefined, ctx)).content[0].text, /Holding/);
+  await arrive("Done.", second, 1);
+  assert.deepEqual(waits().map(x => x.thread), [second]);
+  await tools.chat.execute("4", { action: "close", thread: second }, undefined, undefined, ctx);
+  assert.equal(waits().length, 0);
+  // The phrase check itself.
+  for (const s of ["results later", "still running", "(b) starts after (a)", "will report back", "跑完再发"]) assert.ok(W.promisesMore(s), s);
+  for (const s of ["Done: 82.1.", "All finished, merged.", "No, that file is fine."]) assert.ok(!W.promisesMore(s), s);
+});

@@ -13,7 +13,9 @@ import { advance, CHECK_DEFAULT_MIN, CHECK_MAX_MS, checkDelay, clock, makeCheck,
 export { CHECK_DEFAULT_MIN, CHECK_MAX_MS, checkDelay, NO_CHECK, STEP_MIN, type Check };
 export type Wait = { thread: string; to: string; kind: string; at: number; live: boolean; what?: string; check?: Check;
 	/** The receiver was seen busy after the send, and since when it is idle again (no reply yet). */
-	busySeen?: boolean; idleSince?: number };
+	busySeen?: boolean; idleSince?: number;
+	/** Held by the sender ("wait until final"): replies on the thread do not end it; only chat close or the timeout. */
+	hold?: boolean };
 export const CHECK_GIVE_UP_MS = 6 * 60 * 60_000;
 const pickLine = (thread: string) => ` The default checks (${STEP_MIN.join(", ")} min) are used up: pick the next one with chat action=check thread=${thread} checkMinutes=N, or check=off to stop checking.`;
 /** The agent's pick after the default steps: the next check in `minutes` (fixed from then on), or "off" (keeps waiting, no checks). */
@@ -65,7 +67,7 @@ export const SETTLE_MS = 30 * 60_000;  // a reply from X on any thread also clos
  * that peer's waits older than 30 min: it answered, just not on the formal thread. */
 export function receivedNote(w: Waiting, n: { thread: string; from?: string; kind?: string; at?: number }, now = n.at ?? Date.now()): Waiting {
 	const settled = (x: Wait) => x.thread === n.thread || (!!n.from && n.kind === "reply" && x.to === n.from && now - x.at >= SETTLE_MS);
-	const gone = new Set(w.waits.filter(settled).map(x => x.thread));
+	const gone = new Set(w.waits.filter(x => settled(x) && !x.hold).map(x => x.thread));
 	return { waits: w.waits.filter(x => !gone.has(x.thread)), notices: w.notices.filter(x => !gone.has(x.thread) && x.thread !== n.thread) };
 }
 
@@ -182,10 +184,17 @@ export function startedThread(waitingFile: string, thread: string): void {
 	try { mkdirSync(dirname(waitingFile), { recursive: true }); writeFileSync(startedPath(waitingFile), JSON.stringify([...readStarted(waitingFile).filter(t => t !== thread), thread].slice(-200))); } catch {}
 }
 export const delegated = (waitingFile: string, thread: string) => readStarted(waitingFile).includes(thread);
+/** A progress reply ("(b) starts after (a), results later"): more is coming on this thread, so it does not end the wait. */
+export const promisesMore = (text: string) => /\b(?:results?|numbers?|report|update|answer)s?\b[^.\n]{0,40}\b(?:later|soon|when|once|after|to follow|to this thread|next)\b|\b(?:still|now)\s+(?:running|working|going|in progress)\b|\b(?:in progress|will (?:report|send|reply|post|update|follow up)|starts? after|after (?:it|that|this) (?:finishes|is done)|eta\b|pending|not done yet|queued)\b|稍后|跑完|进行中|完成后/i.test(text);
+/** Held waits stay open on any reply until closed by hand (chat close) or the usual timeout. */
+export function holdWait(w: Waiting, thread: string): { w: Waiting; found: boolean } {
+	const found = w.waits.some(x => x.thread === thread);
+	return { w: { ...w, waits: w.waits.map(x => x.thread === thread ? { ...x, hold: true } : x) }, found };
+}
 /** A capped reply on work I handed out: keep (or reopen) the wait on its sender, with no checks. It ends on the next message or the usual timeout. */
-export function keepDelegatedWait(w: Waiting, n: { thread: string; from: string; at?: number }): Waiting {
+export function keepDelegatedWait(w: Waiting, n: { thread: string; from: string; at?: number }, what = "results"): Waiting {
 	if (w.waits.some(x => x.thread === n.thread)) return w;
-	return { ...w, waits: [...w.waits, { thread: n.thread, to: n.from, kind: "ask", at: n.at ?? Date.now(), live: true, what: "results (capped thread)" }] };
+	return { ...w, waits: [...w.waits, { thread: n.thread, to: n.from, kind: "ask", at: n.at ?? Date.now(), live: true, what }] };
 }
 
 export const sameWaiting = (a: Waiting, b: Waiting) => JSON.stringify(a) === JSON.stringify(b);

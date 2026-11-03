@@ -15,7 +15,7 @@ import { Type } from "typebox";
 import { board, chatRoot, claimName, nameBase, nameFree, slug, find, KINDS, MAX_HOPS, owner, send, wakes, join_, type Kind, type Note, type Peer } from "./chat.ts";
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
-import { delegated, keepDelegatedWait, startedThread, checkFor, closeWaits, setCheck, loadWaiting, noticeText, receivedNote, sameWaiting, saveWaiting, sentNote, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
+import { delegated, holdWait, keepDelegatedWait, promisesMore, startedThread, checkFor, closeWaits, setCheck, loadWaiting, noticeText, receivedNote, sameWaiting, saveWaiting, sentNote, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
 
 const WAIT_STATUS = "pix-chat";
 /** A waking note starts a turn. Any other note shows at once, at its real time, without a turn (Pi appends it when
@@ -98,7 +98,9 @@ export default function (pi: ExtensionAPI) {
     const answers = open.some(x => x.thread === n.thread);
     // Goal on and the thread is work I handed out, but it hit the reply cap: I cannot answer on it, so keep waiting
     // on the other side until it finishes (its next message still wakes me), instead of the goal seeing nothing pending.
-    if (f && n.hop >= MAX_HOPS && goalActive() && delegated(f, n.thread)) setWaiting(w => keepDelegatedWait(w, n));
+    // A progress reply on work I handed out ("results later") does not end the wait either (brook 11-04: it did, and the goal woke 5 times).
+    if (f && goalActive() && delegated(f, n.thread) && (n.hop >= MAX_HOPS || promisesMore(n.text)))
+      setWaiting(w => keepDelegatedWait(w, n, n.hop >= MAX_HOPS && !promisesMore(n.text) ? "results (capped thread)" : "results promised"));
     pi.sendMessage({ customType: MSG, display: true, details: n, content: format(n, answers) },
       noteDelivery(wakeFor(n, open)));
   };
@@ -187,7 +189,7 @@ export default function (pi: ExtensionAPI) {
       "grant=[path]: let them edit a file you claim. " +
       "board: who is doing what and who claims which files / machines / services. " +
       "set: publish what I am doing and what I claim (absolute file paths, or names like a800c, nd-fresh); other sessions cannot edit my claimed files. " +
-      "close: stop waiting (thread, or to=session). check: after the default checks, pick the next one (thread + checkMinutes, or check=off). " +
+      "close: stop waiting (thread, or to=session). check: keep=true thread holds a wait until the final answer (progress replies do not end it); after the default checks, pick the next one (thread + checkMinutes, or check=off). " +
       "Before editing files or using machines another session might own, check the board; if claimed, ask the owner.",
     parameters: Type.Object({
       action: StringEnum(["board", "set", "send", "close", "check"]),
@@ -202,6 +204,7 @@ export default function (pi: ExtensionAPI) {
       claims: Type.Optional(Type.Array(Type.String(), { description: "set: full list of claims (replaces the old list)" })),
       grant: Type.Optional(Type.Array(Type.String(), { description: "send: claimed files the receiver may now edit" })),
       check: Type.Optional(StringEnum(["off", "fixed", "exponential"], { description: "wait: when to wake you to check on it if no reply came (like a background job). A new message defaults to 5, 10, 20 min, then you pick; other waits default off. check action: off stops checking. You are also woken at once if the receiver exits or stops working without replying." })),
+      keep: Type.Optional(Type.Boolean({ description: "check: hold this wait until the final answer; progress replies on the thread do not end it (chat close ends it)" })),
       checkMinutes: Type.Optional(Type.Number({ minimum: 1, maximum: 1440, description: "send: first check after this many minutes (default 15); fixed repeats it, exponential doubles it up to 1 h. check action: the next check in this many minutes (then every N), required unless check=off" })),
     }),
     renderCall(args, theme) {
@@ -223,6 +226,12 @@ export default function (pi: ExtensionAPI) {
           let closed: { what?: string; to: string }[] = [];
           setWaiting(w => { const r = closeWaits(w, which); closed = r.closed; return r.w; });
           return closed.length ? `Stopped waiting on: ${closed.map(x => `${x.to}${x.what ? ` (${x.what})` : ""}`).join("; ")}.` : "No open wait matches.";
+        }
+        if (p.action === "check" && (p as any).keep) {
+          if (!p.thread) return "keep needs thread";
+          let found = false;
+          setWaiting(w => { const r = holdWait(w, p.thread!); found = r.found; return r.w; });
+          return found ? "Holding this wait until its final answer: replies on the thread no longer end it. chat close thread=… ends it." : "No open wait on that thread.";
         }
         if (p.action === "check") {
           const pick = (p as any).check === "off" ? "off" : (p as any).checkMinutes;
