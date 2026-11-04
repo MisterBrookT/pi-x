@@ -1,0 +1,58 @@
+// brook 11-04: the "N waiting" strip took most of the iPhone screen. Its header now folds the rows away.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { addLive, readLive } from "../plugins/foryou/live-strip.ts";
+import { forYouHub } from "../plugins/foryou/hub.ts";
+import { startRemoteHub } from "../plugins/remote/remote-hub.ts";
+
+for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
+	test(`live strip (${layout}): the 'N waiting' header folds the rows; remembered across reload; new arrivals stay folded; nothing dropped; keyboard works`, async t => {
+		const { chromium } = await import("playwright");
+		const d = mkdtempSync(join(tmpdir(), "fy-fold-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
+		for (let i = 0; i < 8; i++) addLive(d, { source: `WeChat: P${i}`, sourceKey: `wechat:p${i}`, why: `P${i} asks thing ${i}` });
+		const token = "f".repeat(32), hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
+		const browser = await chromium.launch();
+		t.after(async () => { await browser.close(); await hub.close(); });
+		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "For you", named: true, cwd: d, busy: true, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
+		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
+		const errors = []; page.on("pageerror", e => errors.push(e.message));
+		const posts = []; page.on("request", r => { if (r.method() === "POST" && r.url().includes("/api/foryou/")) posts.push(r.url()); });
+		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
+		await page.goto(`${base}/#token=${token}`);
+		const strip = page.locator("#liveStrip"), rows = strip.locator(".lv"), head = strip.locator("[data-lv-fold]");
+		await rows.nth(7).waitFor();
+		assert.equal(await head.getAttribute("aria-expanded"), "true");
+		await page.screenshot({ path: `.shots/live-fold-open-${layout}.png` });
+		const open = (await strip.boundingBox()).height;
+
+		await head.click();
+		await page.waitForFunction(() => !document.querySelector("#liveStrip .lv"));
+		assert.equal(await head.getAttribute("aria-expanded"), "false");
+		assert.match((await head.textContent()).trim(), /^8 waiting/);
+		const shut = (await strip.boundingBox()).height;
+		assert.ok(shut < 50 && shut < open / 4, `one compact row (${shut}px vs ${open}px)`);
+		assert.equal(readLive(d).length, 8, "folding drops nothing");
+		assert.equal(posts.length, 0, "folding calls nothing on the Mac");
+		await page.screenshot({ path: `.shots/live-fold-shut-${layout}.png` });
+
+		// Remembered across a reload; a new arrival bumps the count but does not unfold.
+		await page.reload();
+		await head.waitFor();
+		assert.equal(await head.getAttribute("aria-expanded"), "false");
+		addLive(d, { source: "WeChat: New", sourceKey: "wechat:new", why: "New asks now" });
+		await page.waitForFunction(() => /^9 waiting/.test(document.querySelector("[data-lv-fold]")?.textContent.trim() || ""), null, { timeout: 12000 });
+		assert.equal(await rows.count(), 0, "a new arrival does not unfold the strip");
+
+		// Keyboard: the header is a real button; Enter unfolds and shows every row again.
+		await head.focus();
+		await page.keyboard.press("Enter");
+		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 9);
+		assert.equal(await head.getAttribute("aria-expanded"), "true");
+		assert.equal(await page.evaluate(() => localStorage.pixLiveFold), "0");
+		assert.deepEqual(errors, []);
+	});
+}
