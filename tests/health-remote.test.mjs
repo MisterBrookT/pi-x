@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createJiti } from "jiti";
+import { goalSession, say } from "./helpers/goal-session.mjs";
+const jiti = createJiti(import.meta.url);
+const { default: health } = await jiti.import("../plugins/health/index.ts");
+const { defaults } = await jiti.import("../plugins/health/rules.ts");
+
+// The phone/iPad path: plugins/remote delivers prompts with pi.sendUserMessage (idle, steer or followUp),
+// which Pi runs through the same "input" event with source "extension". Real Pi runtime, no mocks of it.
+const at = (h, m = 0) => new Date(2026, 10, 7, h, m);
+const rest = (clock) => (pi) => health(pi, { now: () => clock.d, config: () => defaults, log: () => {} });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("phone prompt during rest is blocked before the model; override unlocks only that session", async (t) => {
+	const clock = { d: at(20, 1) };
+	const a = await goalSession(t, () => say("ok"), { tools: [], extensions: [rest(clock)] });
+	const b = await goalSession(t, () => say("ok"), { tools: [], extensions: [rest(clock)] });
+	await a.session.sendUserMessage("hello from the phone"); // what remote deliver() does when idle
+	await wait(50);
+	assert.equal(a.requests.length, 0, "no model turn at 20:01");
+	assert.ok(a.session.messages.some((m) => /rest time/i.test(JSON.stringify(m.content ?? ""))), "brook sees the rest reply");
+	await a.session.sendUserMessage("override: phone test");
+	await a.session.sendUserMessage("hello again");
+	await a.until(() => a.requests.length >= 1);
+	assert.equal(a.requests.length, 1, "override in session A lets the phone prompt reach the model");
+	await b.session.sendUserMessage("hello from the phone");
+	await wait(50);
+	assert.equal(b.requests.length, 0, "session B has no override and stays blocked");
+});
+
+test("phone steer and follow-up while a turn runs at 20:01 are blocked too", async (t) => {
+	const clock = { d: at(19, 59) };
+	let release;
+	const gate = new Promise((r) => (release = r));
+	const h = await goalSession(t, async ({ index }) => { if (index === 0) await gate; return say("done"); }, { tools: [], extensions: [rest(clock)] });
+	const first = h.session.prompt("start before 20:00");
+	await h.until(() => h.requests.length === 1);
+	clock.d = at(20, 1);
+	await h.session.sendUserMessage("steer from the phone", { deliverAs: "steer" });
+	await h.session.sendUserMessage("follow-up from the phone", { deliverAs: "followUp" });
+	release(); await first; await wait(50);
+	const text = JSON.stringify(h.requests);
+	assert.equal(h.requests.length, 1, "neither queued phone message started another model call");
+	assert.doesNotMatch(text, /from the phone/);
+});
