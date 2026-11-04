@@ -9,7 +9,7 @@ import { singleInterval } from "../core/single-timer.ts";
 import { HELPER_STUCK } from "../core/helper-stuck.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
+import { Box, Text } from "@earendil-works/pi-tui";
 import { basename, resolve } from "node:path";
 import { Type } from "typebox";
 import { board, chatRoot, claimName, nameBase, nameFree, slug, find, KINDS, MAX_HOPS, owner, send, wakes, join_, type Kind, type Note, type Peer } from "./chat.ts";
@@ -176,9 +176,13 @@ export default function (pi: ExtensionAPI) {
 
   pi.registerMessageRenderer(MSG, (message, { expanded }, theme) => {
     const n = message.details as Note;
-    // One quiet line; the text shows when expanded (the model always gets all of it).
-    const head = `${theme.fg("dim", `↳ ${n.from}`)}`;
-    return new Text(expanded ? `${head}${theme.fg("dim", `, thread ${n.thread}`)}\n${n.text}` : `${head}${theme.fg("dim", `  ${n.text.replace(/\s+/g, " ").slice(0, 60)}${n.text.length > 60 ? "…" : ""}`)}`, 0, 0);
+    // brook 11-04: a card like a tool call (Pi's tool box): sender + first line collapsed, the full text expanded.
+    const lines = n.text.trim().split("\n"), first = lines[0] ?? "", rest = lines.slice(1).join("\n").trim();
+    const head = `${theme.bold(`↳ ${n.from}`)}  ${first}`;
+    const body = expanded ? `${head}${rest ? `\n${rest}` : ""}\n${theme.fg("dim", `thread ${n.thread}`)}` : `${head}${rest ? theme.fg("dim", `  (${lines.length - 1} more, ctrl+o to expand)`) : ""}`;
+    const box = new Box(1, 1, (t: string) => theme.bg("toolSuccessBg", t));
+    box.addChild(new Text(body, 0, 0));
+    return box;
   });
 
   pi.registerMessageRenderer(MSG_CHECK, (message, _o, theme) => new Text(theme.fg("dim", `${(message.details as { text: string }).text.split(":")[0]}`), 0, 0));
