@@ -16,7 +16,7 @@ delete process.env.CLAUDE_CONFIG_DIR;
 const profile = join(home, "profile"), own = join(home, ".claude");
 for (const dir of [profile, own]) {
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, ".claude.json"), "{}");
+  writeFileSync(join(dir, ".claude.json"), JSON.stringify({ oauthAccount: { accountUuid: "test" } }));
 }
 const credential = (dir, token) => writeFileSync(join(dir, ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: token, expiresAt: Date.now() + 3600000 } }));
 credential(profile, "sk-ant-oat01-profile");

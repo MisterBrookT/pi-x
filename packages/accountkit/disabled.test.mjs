@@ -21,9 +21,9 @@ test("disabled accounts stay visible in generic inventory and Claude compatibili
 });
 
 test("stale global and session pins to disabled accounts are pruned", () => {
+  // A global pin fails closed (README): no silent switch, the route is kept.
   kit.setChoice("blocked");
-  assert.deepEqual(kit.plan().map(a => a.id), ["ok"]); assert.equal(kit.choice(), "auto");
-  assert.equal(kit.sessionAccount("s").id, "ok");
+  assert.deepEqual(kit.plan().map(a => a.id), []); assert.equal(kit.choice(), "blocked");
   kit.setChoice("auto"); kit.setSessionAccount("s", { pin: "blocked", active: "blocked" }); kit.setActive("blocked");
   assert.equal(kit.sessionAccount("s").id, undefined);
   assert.deepEqual(kit.plan(Date.now(), "s").map(a => a.id), ["ok"]);

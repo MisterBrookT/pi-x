@@ -112,7 +112,7 @@ for (const state of ["disabled", "denied"])
 		);
 		assert.equal(await f.renewCount(), 0);
 	});
-test("usage poll reads only the first routable plan account and caches plan-window utilization", async (t) => {
+test("usage poll reads every logged-in account (brook 11-04: not only the first), once per 4 min, skipping disabled ones", async (t) => {
 	const f = await fixture(t, { expires: Date.now() + 3600000 });
 	await writeFile(
 		join(f.pix, "accounts.json"),
@@ -125,13 +125,13 @@ test("usage poll reads only the first routable plan account and caches plan-wind
 		}),
 	);
 	await f.run(
-		`const {pollAccountUsage}=await import(${JSON.stringify(resolve("plugins/pix-anthropic/account-usage.ts"))});let calls=0;globalThis.fetch=async()=>{calls++;return Response.json({five_hour:{utilization:20},seven_day:{utilization:45}});};await pollAccountUsage(new AbortController().signal);await pollAccountUsage(new AbortController().signal);assert.equal(calls,1);`,
+		`const {pollAccountUsage}=await import(${JSON.stringify(resolve("plugins/pix-anthropic/account-usage.ts"))});let calls=0;globalThis.fetch=async()=>{calls++;return Response.json({five_hour:{utilization:20},seven_day:{utilization:45}});};await pollAccountUsage(new AbortController().signal);await pollAccountUsage(new AbortController().signal);assert.equal(calls,2);`,
 	);
 	const usage = JSON.parse(
 		await readFile(join(f.pix, "accounts-usage.json"), "utf8"),
 	);
 	assert.equal(usage.good.left, 55);
-	assert.equal(usage.other, undefined);
+	assert.equal(usage.other.left, 55);
 	assert.equal(usage.own, undefined);
 	assert.equal(await f.renewCount(), 0);
 });

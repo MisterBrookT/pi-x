@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import crypto from "node:crypto";
-import { inventory, choice, outcomes, ready, sessionAccount, usage, type Account } from "./index.ts";
+import { inventory, choice, outcomes, ready, refreshUsage, sessionAccount, usage, type Account } from "./index.ts";
 
-const USAGE = "Usage: accountkit list [session-id] | add <id> [--label <label>] | remove <id> | disable <id> | enable <id>\n";
+const USAGE = "Usage: accountkit list [session-id] | usage [--json] [--force] | add <id> [--label <label>] | remove <id> | disable <id> | enable <id>\n";
 const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
 const pix = () => process.env.PIX_HOME ?? join(homedir(), ".pix");
 // Mutations read strictly: a missing file is the default, a malformed one stops everything before any write (filename only, never contents).
@@ -55,7 +55,23 @@ if (command === "list") {
   const configDir = join(homedir(), `.claude-${id}`);
   mkdirSync(configDir, { recursive: true, mode: 0o700 });
   saveAccounts(file, [...list, { id, label, configDir }]);
-  console.log(`Added ${id}. Log in with:\n  CLAUDE_CONFIG_DIR=${quote(configDir)} claude`);
+  // Say plainly whether this profile already has a login, so nobody assumes it does (brook 11-04).
+  const isReady = ready({ id, label, configDir });
+  console.log(isReady ? `Added ${id}. Its profile already has a login (ready).` : `Added ${id}. Not logged in yet (ready=false). Log in with:\n  CLAUDE_CONFIG_DIR=${quote(configDir)} claude`);
+} else if (command === "usage") {
+  if (rest.some(a => a !== "--json" && a !== "--force")) fail(USAGE);
+  const results = await refreshUsage(rest.includes("--force") ? { minAgeMs: 0 } : {}), readings = usage(), now = Date.now();
+  const rows = inventory().filter(a => (a.provider ?? "claude") === "claude").map(a => {
+    const u = readings[a.id] ?? {}, r = results.find(x => x.id === a.id);
+    return { id: a.id, label: a.label, left: u.left, fiveHourReset: u.fiveHourResetsAt, sevenDayReset: u.sevenDayResetsAt, coolingUntil: u.coolUntil && u.coolUntil > now ? new Date(u.coolUntil).toISOString() : undefined, ready: ready(a), checkedAt: u.checkedAt ? new Date(u.checkedAt).toISOString() : undefined, refresh: r?.status ?? "skipped", ...(r?.error ? { error: r.error } : {}) };
+  });
+  if (rest.includes("--json")) console.log(JSON.stringify(rows, null, 2));
+  else {
+    const t = (s?: string) => s ? new Date(s).toLocaleString("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "-";
+    const table = [["id", "label", "left", "5h reset", "7d reset", "cooling until", "ready", "refresh"], ...rows.map(r => [r.id, r.label, r.left === undefined ? "?" : `${Math.round(r.left)}%`, t(r.fiveHourReset), t(r.sevenDayReset), t(r.coolingUntil), String(r.ready), r.refresh + (r.error ? ` (${r.error})` : "")])];
+    const w = table[0].map((_, i) => Math.max(...table.map(r => r[i].length)));
+    for (const r of table) console.log(r.map((c, i) => c.padEnd(w[i])).join("  ").trimEnd());
+  }
 } else if (command === "remove") {
   if (rest.length !== 1) fail(USAGE);
   const id = needId();

@@ -123,3 +123,50 @@ test("stale supplied orders cannot send unready or health-denied accounts", asyn
 	);
 	assert.deepEqual(calls, ["good"]);
 });
+test("a session pin or shared pointer to a cooled account is cleared on read; it routes to an awake account (brook 11-04)", (t) => {
+	const f = fixture(t);
+	f.put("accounts-usage.json", { _active: { id: "cool" }, good: { left: 40 }, cool: { left: 0, coolUntil: now + 60_000 } });
+	f.put("session-accounts.json", { s: { pin: "cool", active: "cool", at: 1 } });
+	assert.deepEqual(k.sessionAccount("s", now), { id: undefined, pinned: false }, "read-only view does not name the cooled account");
+	assert.equal(k.plan(now, "s")[0].id, "good");
+	const s = f.get("session-accounts.json").s;
+	assert.equal(s.pin, undefined);
+	assert.equal(s.active, "good");
+	assert.equal(f.get("accounts-usage.json")._active, undefined);
+	assert.deepEqual(k.plan(now).map(a => a.id), ["good", "cool"], "the cooled account stays as last-resort fallback");
+});
+test("a profile with only Claude Code's first-launch .claude.json is not ready; one with oauthAccount is", (t) => {
+	fixture(t);
+	const dir = mkdtempSync(join(tmpdir(), "profile-"));
+	writeFileSync(join(dir, ".claude.json"), JSON.stringify({ firstStartTime: "x" }));
+	assert.equal(k.ready({ id: "x", label: "x", configDir: dir }), false);
+	writeFileSync(join(dir, ".claude.json"), JSON.stringify({ oauthAccount: { emailAddress: "a@b" } }));
+	assert.equal(k.ready({ id: "x", label: "x", configDir: dir }), true);
+});
+test("refreshUsage covers every logged-in account, records the second, skips fresh ones and survives one failure", async (t) => {
+	const f = fixture(t);
+	const mk = (login) => { const d = mkdtempSync(join(tmpdir(), "profile-")); if (login) writeFileSync(join(d, ".credentials.json"), "{}"); return d; };
+	f.put("accounts.json", { accounts: [
+		{ id: "a", label: "A", configDir: mk(true) }, { id: "b", label: "B", configDir: mk(true) },
+		{ id: "broken", label: "X", configDir: mk(true) }, { id: "nologin", label: "N", configDir: mk(false) }, { id: "off", label: "O", disabled: true },
+	] });
+	f.put("accounts-usage.json", { b: { left: 0, coolUntil: Date.now() + 3600_000, checkedAt: 1 } });
+	const asked = [];
+	const fetch = async (_u, o) => {
+		const who = o.headers.Authorization.slice(7); asked.push(who);
+		if (who === "broken") return new Response("no", { status: 500 });
+		return Response.json({ five_hour: { utilization: who === "a" ? 10 : 30, resets_at: "2030-01-01T05:00:00Z" }, seven_day: { utilization: 50, resets_at: "2030-01-07T00:00:00Z" } });
+	};
+	const r = await k.refreshUsage({ token: async (a) => a.id, fetch });
+	assert.deepEqual(asked, ["a", "b", "broken"]);
+	assert.deepEqual(r.map(x => [x.id, x.status]), [["a", "updated"], ["b", "updated"], ["broken", "failed"]]);
+	const u = f.get("accounts-usage.json");
+	assert.equal(u.b.left, 50);
+	assert.equal(u.b.coolUntil, undefined, "a real reading with room left ends the stale cooldown");
+	assert.equal(u.b.sevenDayResetsAt, "2030-01-07T00:00:00Z");
+	assert.equal(u.a.fiveHourResetsAt, "2030-01-01T05:00:00Z");
+	asked.length = 0;
+	const again = await k.refreshUsage({ token: async (a) => a.id, fetch });
+	assert.deepEqual(asked, ["broken"], "checked within 4 min: skipped");
+	assert.deepEqual(again.filter(x => x.status === "fresh").map(x => x.id), ["a", "b"]);
+});

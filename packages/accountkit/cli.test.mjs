@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -133,4 +133,46 @@ test("malformed metadata stops every mutation before any write, naming only the 
   s.put("accounts.json", { accounts: "nope" });
   assert.notEqual(s.run("add", "z").status, 0);
   assert.equal(existsSync(join(s.home, ".claude-z")), false);
+});
+
+test("add says whether the profile already has a login; a first-launch .claude.json alone is not one", () => {
+  const s = sandbox();
+  mkdirSync(join(s.home, ".claude-fresh"), { recursive: true });
+  writeFileSync(join(s.home, ".claude-fresh", ".claude.json"), JSON.stringify({ firstStartTime: "x" }));
+  const r = s.run("add", "fresh");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Not logged in yet \(ready=false\)/);
+  assert.equal(JSON.parse(s.run("list").stdout).accounts.find(a => a.id === "fresh").ready, false);
+  mkdirSync(join(s.home, ".claude-old"), { recursive: true });
+  writeFileSync(join(s.home, ".claude-old", ".claude.json"), JSON.stringify({ oauthAccount: { emailAddress: "x@y" } }));
+  assert.match(s.run("add", "old").stdout, /already has a login \(ready\)/);
+});
+
+test("usage refreshes every logged-in account and prints id, label, % left, resets, cooling and ready, never tokens", async () => {
+  const s = sandbox();
+  const { createServer } = await import("node:http");
+  const server = createServer((req, res) => {
+    const who = req.headers.authorization;
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(who === "Bearer sk-ant-oat-AAA" ? { five_hour: { utilization: 20, resets_at: "2030-01-01T05:00:00Z" }, seven_day: { utilization: 40, resets_at: "2030-01-07T00:00:00Z" } } : { five_hour: { utilization: 100 }, seven_day: { utilization: 100 } }));
+  });
+  await new Promise(r => server.listen(0, "127.0.0.1", r));
+  try {
+    const login = (id, token) => { mkdirSync(join(s.home, `.claude-${id}`), { recursive: true }); writeFileSync(join(s.home, `.claude-${id}`, ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: token, expiresAt: Date.now() + 3600_000, refreshToken: "sk-ant-ort-REFRESH" } })); };
+    s.put("accounts.json", { accounts: [{ id: "one", label: "One", configDir: join(s.home, ".claude-one") }, { id: "two", label: "Two", configDir: join(s.home, ".claude-two") }, { id: "new", label: "New", configDir: join(s.home, ".claude-new") }] });
+    login("one", "sk-ant-oat-AAA"); login("two", "sk-ant-oat-BBB");
+    s.put("accounts-usage.json", { two: { left: 0, coolUntil: Date.now() + 3600_000 } });
+    const run = (...a) => new Promise(r => { const p = spawn(process.execPath, [cli, ...a], { env: { PATH: "/usr/bin:/bin", HOME: s.home, PIX_HOME: s.pix, PIX_ACCOUNTKIT_USAGE_URL: `http://127.0.0.1:${server.address().port}/u` } }); let o = ""; p.stdout.on("data", d => o += d); p.on("close", c => r({ status: c, stdout: o })); });
+    const j = await run("usage", "--json");
+    assert.equal(j.status, 0);
+    const rows = JSON.parse(j.stdout);
+    assert.deepEqual(rows.map(r => [r.id, r.left, r.ready]), [["one", 60, true], ["two", 0, true], ["new", undefined, false]]);
+    assert.equal(rows[0].fiveHourReset, "2030-01-01T05:00:00Z");
+    assert.equal(rows[0].sevenDayReset, "2030-01-07T00:00:00Z");
+    assert.ok(rows[1].coolingUntil, "exhausted second account still shows its cooldown");
+    const plain = await run("usage");
+    assert.match(plain.stdout, /^id\s+label\s+left\s+5h reset\s+7d reset\s+cooling until\s+ready/m);
+    assert.match(plain.stdout, /one\s+One\s+60%/);
+    for (const out of [j.stdout, plain.stdout]) assert.ok(!/sk-ant|@/.test(out), "no tokens or emails");
+  } finally { server.close(); }
 });

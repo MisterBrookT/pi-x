@@ -13,7 +13,7 @@ process.env.PIX_HOME = home;
 delete process.env.PIX_CLAUDE_ROUTE;
 const prof = join(home, "claude-prof");
 mkdirSync(prof);
-writeFileSync(join(prof, ".claude.json"), "{}");
+writeFileSync(join(prof, ".claude.json"), JSON.stringify({ oauthAccount: { accountUuid: "test" } }));
 writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "p", label: "p", configDir: prof }] }));
 const cred = (token) => writeFileSync(join(prof, ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: token, expiresAt: Date.now() + 3600000 } }));
 if (process.platform === "darwin") {

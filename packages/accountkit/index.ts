@@ -11,10 +11,10 @@
 import crypto from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 export interface Account { id: string; label: string; provider?: string; configDir?: string; dir?: string; disabled?: boolean; disabledReason?: string; disabledAt?: number }
-export interface Usage { left?: number; resetsAt?: string; coolUntil?: number; checkedAt?: number }
+export interface Usage { left?: number; resetsAt?: string; fiveHourResetsAt?: string; sevenDayResetsAt?: string; coolUntil?: number; checkedAt?: number }
 
 const dir = () => process.env.PIX_HOME ?? join(homedir(), ".pix");
 const read = <T>(f: string, d: T): T => { try { return JSON.parse(readFileSync(join(dir(), f), "utf8")); } catch { return d; } };
@@ -56,11 +56,15 @@ export const usage = (): Record<string, Usage> & { _active?: { id: string } } =>
 const activeOf = (p: Provider): string | undefined => ((usage() as Record<string, unknown>)[activeKey(p)] as { id?: string } | undefined)?.id;
 export function recordUsage(id: string, u: Usage): void { const all = usage(); all[id] = { ...all[id], ...u, checkedAt: Date.now() }; write("accounts-usage.json", all); }
 
-/** A profile is ready once its Claude Code login exists (own always is). */
+/** A profile is ready once its Claude Code login exists (own always is). Claude Code writes .claude.json on first
+ * launch, before any login, so the file alone is not a login: it must carry oauthAccount (brook 11-04: a never-logged-in
+ * profile listed as ready cost an hour). */
 export function ready(a: Account): boolean {
 	if (a.disabled) return false;
 	if (a.provider === "codex") return !!a.dir && existsSync(join(a.dir, "auth.json"));
-	return !a.configDir || existsSync(join(a.configDir, ".claude.json")) || existsSync(join(a.configDir, ".credentials.json"));
+	if (!a.configDir) return true;
+	if (existsSync(join(a.configDir, ".credentials.json"))) return true;
+	try { return !!JSON.parse(readFileSync(join(a.configDir, ".claude.json"), "utf8"))?.oauthAccount; } catch { return false; }
 }
 
 /** Disabled/unready profiles and a recent OAuth organization denial are not usable logins. */
@@ -93,7 +97,9 @@ const resting = (a: Account, now: number) => { const u = usage()[a.id]; return !
  */
 export function plan(now = Date.now(), session?: string, provider: Provider = "claude"): Account[] {
 	const all = accounts(provider).filter(a => routable(a, now)), c = choice(provider);
-	pruneSkippedPointers(new Set(all.map(a => a.id)), provider);
+	// Session pins and the shared/auto pointers name only usable accounts: cooled ones are dropped too, so a pin to an
+	// exhausted account does not outlive its cooldown as a stale preference (brook 11-04).
+	pruneSkippedPointers(new Set(all.filter(a => !resting(a, now)).map(a => a.id)), provider);
 	const key = session === undefined ? undefined : sessionKey(provider, session);
 	if (c !== "auto") return all.filter(a => a.id === c);
 	const u = usage(), b = (a: Account) => band(u[a.id]?.left);
@@ -127,8 +133,9 @@ export function setSessionAccount(session: string, v: SessionAccount, provider: 
 /** The account a session's next request goes to (its pin, else auto's pick), without changing anything. */
 export function sessionAccount(session: string, now = Date.now(), provider: Provider = "claude"): { id?: string; pinned: boolean } {
 	const c = choice(provider);
-	const available = accounts(provider).filter(a => routable(a, now)), eligible = (id?: string) => available.some(a => a.id === id);
-	if (c !== "auto") return { id: eligible(c) ? c : undefined, pinned: true };
+	const available = accounts(provider).filter(a => routable(a, now)), awake = available.filter(a => !resting(a, now));
+	if (c !== "auto") return { id: available.some(a => a.id === c) ? c : undefined, pinned: true };
+	const eligible = (id?: string) => awake.some(a => a.id === id);
 	const m = sessionAccounts()[sessionKey(provider, session)];
 	if (m?.pin && eligible(m.pin)) return { id: m.pin, pinned: true };
 	const id = eligible(m?.active) ? m?.active : activeOf(provider);
@@ -206,11 +213,13 @@ export function coolDown(id: string, headers: Headers | Record<string, string>, 
 /** % left from Anthropic's /api/oauth/usage: the tighter of the 5-hour and weekly windows. */
 export function leftFromUsage(d: Record<string, { utilization?: number | null; resets_at?: string } | unknown>): Usage {
 	let left: number | undefined, resetsAt: string | undefined;
+	const at: Record<string, string | undefined> = {};
 	for (const k of ["five_hour", "seven_day"]) {
 		const w = d[k] as { utilization?: number | null; resets_at?: string } | null;
+		at[k] = w?.resets_at ?? undefined;
 		if (w && typeof w.utilization === "number") { const l = Math.max(0, 100 - w.utilization); if (left === undefined || l < left) { left = l; resetsAt = w.resets_at; } }
 	}
-	return { left, resetsAt };
+	return { left, resetsAt, ...(at.five_hour ? { fiveHourResetsAt: at.five_hour } : {}), ...(at.seven_day ? { sevenDayResetsAt: at.seven_day } : {}) };
 }
 
 /** % left from ChatGPT's backend-api/wham/usage: the tighter of its windows (5h and/or weekly); 0 once a limit is reached. */
@@ -233,4 +242,49 @@ export function footerLabel(now = Date.now()): string {
 	if (!a) return "";
 	const u = usage()[a.id];
 	return a.label + (u?.left !== undefined ? ` ${Math.round(u.left)}%` : "") + (choice() === "auto" ? "" : " (pinned)");
+}
+
+/** Stored Claude Code OAuth token of a profile, read-only: <configDir>/.credentials.json, else the macOS keychain
+ * item Claude Code uses. Never renews (no claude run); the value never leaves the caller. */
+export async function storedClaudeToken(a: Account): Promise<{ value: string; expires: number }> {
+	let raw: string | undefined;
+	const file = join(a.configDir ?? join(homedir(), ".claude"), ".credentials.json");
+	if (existsSync(file)) raw = readFileSync(file, "utf8");
+	else if (process.platform === "darwin") {
+		const { execFileSync } = await import("node:child_process");
+		const service = a.configDir ? `Claude Code-credentials-${crypto.createHash("sha256").update(resolve(a.configDir)).digest("hex").slice(0, 8)}` : "Claude Code-credentials";
+		raw = execFileSync("security", ["find-generic-password", "-s", service, "-w"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] });
+	}
+	const o = raw ? JSON.parse(raw)?.claudeAiOauth : undefined;
+	if (typeof o?.accessToken !== "string" || typeof o?.expiresAt !== "number") throw new Error("no login");
+	return { value: o.accessToken, expires: o.expiresAt };
+}
+
+export interface UsageResult { id: string; status: "updated" | "fresh" | "failed"; error?: string }
+/**
+ * Refresh % left for every Claude account that has credentials, not just the first planned one, so an exhausted
+ * second account and a newly added one get real numbers. Accounts checked within minAgeMs are skipped; one
+ * failure never stops the others. token(a) is the caller's credential adapter (default: stored token, no renewal).
+ */
+export async function refreshUsage(options: { token?: (a: Account) => Promise<string>; fetch?: typeof fetch; signal?: AbortSignal; minAgeMs?: number; url?: string } = {}): Promise<UsageResult[]> {
+	const minAge = options.minAgeMs ?? 4 * 60_000, get = options.fetch ?? fetch;
+	const url = options.url ?? process.env.PIX_ACCOUNTKIT_USAGE_URL ?? "https://api.anthropic.com/api/oauth/usage";
+	const token = options.token ?? (async (a: Account) => { const t = await storedClaudeToken(a); if (t.expires <= Date.now()) throw new Error("login expired"); return t.value; });
+	const out: UsageResult[] = [];
+	for (const a of accounts("claude").filter(ready)) {
+		options.signal?.throwIfAborted();
+		if (Date.now() - (usage()[a.id]?.checkedAt ?? 0) < minAge) { out.push({ id: a.id, status: "fresh" }); continue; }
+		try {
+			const r = await get(url, { headers: { Authorization: `Bearer ${await token(a)}`, "anthropic-beta": "oauth-2025-04-20" }, signal: options.signal });
+			if (!r.ok) throw new Error(`HTTP ${r.status}`);
+			const u = leftFromUsage(await r.json() as Record<string, unknown>);
+			// A real reading with room left ends a stale cooldown (refilled account).
+			recordUsage(a.id, { ...u, ...(u.left !== undefined && u.left > 0 ? { coolUntil: undefined } : {}) });
+			out.push({ id: a.id, status: "updated" });
+		} catch (e) {
+			if (options.signal?.aborted) throw e;
+			out.push({ id: a.id, status: "failed", error: e instanceof Error ? e.message.slice(0, 80) : "failed" });
+		}
+	}
+	return out;
 }

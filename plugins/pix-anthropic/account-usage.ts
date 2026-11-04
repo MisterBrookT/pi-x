@@ -1,15 +1,19 @@
-import { leftFromUsage, plan, recordUsage, usage } from "./accountkit.ts";
+import { plan, refreshUsage, storedClaudeToken } from "./accountkit.ts";
 import { readClaudeToken } from "./claude-auth.ts";
 
-/** Read the selected plan login's subscription usage, never the default login by accident. */
+/** Refresh % left for every logged-in account (not only the first planned one), so an exhausted or newly added
+ * one gets real numbers. The current account may renew its token through Claude Code; the others use their stored
+ * token only (no CLI run per account) and are skipped while it is expired. */
 export async function pollAccountUsage(signal: AbortSignal): Promise<void> {
 	signal.throwIfAborted();
-	const account = plan()[0];
-	if (!account || Date.now() - (usage()[account.id]?.checkedAt ?? 0) < 4 * 60_000) return;
-	const token = await readClaudeToken(account.configDir);
-	signal.throwIfAborted();
-	const response = await fetch("https://api.anthropic.com/api/oauth/usage", {
-		headers: { Authorization: `Bearer ${token}`, "anthropic-beta": "oauth-2025-04-20" }, signal,
+	const current = plan()[0]?.id;
+	await refreshUsage({
+		signal,
+		token: async a => {
+			if (a.id === current) return readClaudeToken(a.configDir);
+			const t = await storedClaudeToken(a);
+			if (t.expires <= Date.now()) throw new Error("login expired");
+			return t.value;
+		},
 	});
-	if (response.ok) recordUsage(account.id, leftFromUsage(await response.json()));
 }

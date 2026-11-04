@@ -24,7 +24,7 @@ writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "mb
 
 test("auto: mbench first once its login exists; own until then", () => {
 	assert.deepEqual(ids(), ["own"]);
-	mkdirSync(prof); writeFileSync(join(prof, ".claude.json"), "{}");
+	mkdirSync(prof); writeFileSync(join(prof, ".claude.json"), JSON.stringify({ oauthAccount: { accountUuid: "test" } }));
 	assert.deepEqual(ids(), ["own", "mbench"], "tie (both unknown): stay on own");
 	k.setActive("mbench");
 	assert.deepEqual(ids(), ["mbench", "own"]);
@@ -71,7 +71,7 @@ test("exhausted pinned account explains auto recovery without retrying another a
 
 test("% left is the tighter of the 5-hour and weekly windows; footer shows it", () => {
 	const u = k.leftFromUsage({ five_hour: { utilization: 63, resets_at: "a" }, seven_day: { utilization: 99, resets_at: "b" }, extra: null });
-	assert.deepEqual(u, { left: 1, resetsAt: "b" });
+	assert.deepEqual(u, { left: 1, resetsAt: "b", fiveHourResetsAt: "a", sevenDayResetsAt: "b" });
 	k.recordUsage("mbench", { left: 80, coolUntil: 0 });
 	assert.equal(k.footerLabel(), "mbench 80%");
 	k.setChoice("own"); assert.match(k.footerLabel(), /^brook \d+% \(pinned\)$/); k.setChoice("auto");

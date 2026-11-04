@@ -10,7 +10,7 @@ const jiti = createJiti(import.meta.url);
 const home = mkdtempSync(join(tmpdir(), "pix-acct-")), helm = join(home, "helm");
 process.env.PIX_HOME = home; process.env.PIX_HELM_SESSIONS = helm; delete process.env.PIX_CLAUDE_ROUTE;
 mkdirSync(helm);
-const prof = join(home, "claude-mb"); mkdirSync(prof); writeFileSync(join(prof, ".claude.json"), "{}");
+const prof = join(home, "claude-mb"); mkdirSync(prof); writeFileSync(join(prof, ".claude.json"), JSON.stringify({ oauthAccount: { accountUuid: "test" } }));
 writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "mbench", label: "mbench", configDir: prof }, { id: "own", label: "brook" }] }));
 const now = Date.now(), soon = new Date(now + 3 * 3600_000).toISOString();
 writeFileSync(join(home, "accounts-usage.json"), JSON.stringify({ own: { left: 30, resetsAt: soon, checkedAt: now }, mbench: { left: 80, checkedAt: now }, _active: { id: "own" } }));
