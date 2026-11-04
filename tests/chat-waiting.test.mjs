@@ -60,13 +60,13 @@ test("chat plugin: sending an ask shows 'Waiting for pix', survives reload, clea
   };
   let s = start();
   await s.tools.chat.execute("1", { action: "send", to: "pix", kind: "ask", message: "status?" }, undefined, undefined, s.ctx);
-  assert.match(s.status.get("pix-chat-waits"), /^pix \(status\?, now\)$/);
+  assert.equal(s.status.get("pix-chat-waits"), "pix", "an explicit kind:ask without check has no tick");
   assert.equal(s.status.get("pix-chat"), undefined, "not squeezed beside remote/memory");
   const file = W.waitingPath(root, "for-you");
   assert.ok(existsSync(file));
   // /reload: a fresh plugin instance reads the file back.
   s.stop(); s = start(); t.after(() => s.stop());
-  assert.match(s.status.get("pix-chat-waits"), /^pix \(status\?/);
+  assert.match(s.status.get("pix-chat-waits"), /^pix\b/);
   const thread = W.loadWaiting(file).waits[0].thread;
   chat.send("pix", "for-you", "reply", "all good", { thread, hop: 1 }, root);
   for (let i = 0; i < 100 && s.status.has("pix-chat-waits"); i++) await new Promise((r) => setTimeout(r, 20));
@@ -142,7 +142,7 @@ test("footer: each pending ask/handoff on its own line with what was asked and h
   let w = { waits: [], notices: [] };
   w = W.sentNote(w, { thread: "t1", to: "mango-3", kind: "handoff", at: 0, message: "[For you] Please restyle leaderboard (Crew blue)\nmore detail" }, true);
   w = W.sentNote(w, { thread: "t2", to: "mango-2", kind: "ask", at: 60 * 60_000 }, true);
-  assert.equal(W.waitingLines(w, 72 * 60_000), "mango-3 (restyle leaderboard (Crew blue), 1h12m)   mango-2 (12m)");
+  assert.equal(W.waitingLines(w, 72 * 60_000), "mango-3, mango-2", "distinct sessions, one short form (brook 11-04)");
   assert.equal(W.noticeText(w), undefined, "waits are not squeezed beside remote/memory");
   assert.equal(W.waitingLines(W.receivedNote(W.receivedNote(w, { thread: "t1" }), { thread: "t2" })), undefined, "line hidden when nothing is pending");
   assert.equal(W.gist("x".repeat(80)).length, 40);
@@ -168,7 +168,7 @@ test("check schedule: a handoff checks exponentially from 15 min; a due check wa
   assert.match(r.wakes[0], /^Check on vLLM batching \(thread t, to mango-2\): no reply for 15 min\. It is busy/);
   assert.equal(r.waits[0].check.next, 45 * M, "next check 30 min later");
   assert.deepEqual(W.tick(r, peers, 16 * M).wakes, [], "one wake per due check");
-  assert.match(W.waitingLines(r, 15 * M), /^mango-2 \(vLLM batching, check \d\d:\d\d\)$/);
+  assert.match(W.waitingLines(r, 15 * M), /^mango-2, next check \d\d:\d\d$/);
   assert.equal(W.waitingLines(W.receivedNote(r, { thread: "t" })), undefined, "a reply ends the checks");
 });
 
@@ -196,8 +196,8 @@ test("chat plugin: a handoff carries a check schedule; when the receiver leaves 
   for (const f of handlers.session_start) f({}, ctx);
   t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
   const r = await tools.chat.execute("1", { action: "send", to: "mango-2", kind: "handoff", message: "batch it", label: "vLLM batching", checkMinutes: 10 }, undefined, undefined, ctx);
-  assert.match(r.content[0].text, /First check in 10 min \(exponential\)/);
-  assert.match(status.get("pix-chat-waits"), /^mango-2 \(vLLM batching, check \d\d:\d\d\)$/);
+  assert.match(r.content[0].text, /one shared tick, next \d\d:\d\d/);
+  assert.match(status.get("pix-chat-waits"), /^mango-2, next check \d\d:\d\d$/);
   assert.equal(W.loadWaiting(W.waitingPath(root, "for-you")).waits[0].check.every, 600_000);
   peer.close();
   // The plugin's own tick (every 30 s) notices; trigger it the way a reload would.
@@ -253,7 +253,7 @@ test("chat is chat: one kind, every message wakes; wait=true keeps the sender wa
   assert.equal(r.details.sent.kind, "chat", "old kind maps to chat");
 });
 
-test("send defaults: a new message waits (checks 5, 10, 20 min, then the agent picks), a thread reply does not, wait=false opts out", async (t) => {
+test("send defaults (brook 11-04): a new message waits on the one shared 15-min tick, a thread reply does not, wait=false opts out", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "chat-default-"));
   process.env.PIX_CHAT_DIR = root;
   t.after(() => { delete process.env.PIX_CHAT_DIR; });
@@ -268,9 +268,17 @@ test("send defaults: a new message waits (checks 5, 10, 20 min, then the agent p
   const waits = () => W.loadWaiting(W.waitingPath(root, "for-you")).waits;
   const out = await tools.chat.execute("1", { action: "send", to: "pix", message: "please do X" }, undefined, undefined, ctx);
   assert.equal(waits().length, 1, "new message waits");
-  assert.equal(waits()[0].check.mode, "steps");
-  assert.equal(waits()[0].check.next - waits()[0].at, 5 * 60_000);
-  assert.match(out.content[0].text, /Checks in 5, 10, 20 min; then you pick the next/);
+  assert.deepEqual([waits()[0].check.mode, waits()[0].check.every], ["fixed", 15 * 60_000], "one fixed shared interval, no 5/10/20 backoff");
+  assert.equal(waits()[0].check.next - waits()[0].at, 15 * 60_000);
+  assert.match(out.content[0].text, /one shared tick, next \d\d:\d\d/);
+  // A second wait to another session joins the same next check, even when sent later.
+  const peer2 = chat.join_({ name: "pix-bell", cwd: "/x", pid: process.pid, at: 0, status: "idle", doing: "", claims: [] }, () => {}, root);
+  t.after(() => peer2.close());
+  await new Promise(r => setTimeout(r, 5));
+  await tools.chat.execute("1b", { action: "send", to: "pix-bell", message: "and Y" }, undefined, undefined, ctx);
+  assert.equal(new Set(waits().map(x => x.check.next)).size, 1, "one check time for every wait");
+  const two = waits().filter(x => x.to === "pix-bell"); W.saveWaiting(W.waitingPath(root, "for-you"), { waits: waits().filter(x => x.to !== "pix-bell"), notices: [] });
+  assert.equal(two.length, 1);
   await tools.chat.execute("2", { action: "send", to: "pix", message: "fyi", wait: false }, undefined, undefined, ctx);
   assert.equal(waits().length, 1, "wait=false opts out");
   await tools.chat.execute("3", { action: "send", to: "pix", message: "answer", thread: "other-thread" }, undefined, undefined, ctx);
@@ -312,7 +320,7 @@ test("waits in one session share one check schedule: new checks snap to the pend
   w = W.sentNote(w, { thread: "tb", to: "b", kind: "ask", at: 2 * M, label: "B", check: W.checkFor("ask", "exponential", 15, 2 * M) }, true);
   w = W.sentNote(w, { thread: "tc", to: "c", kind: "ask", at: 4 * M, label: "C", check: W.checkFor("ask", "fixed", 10, 4 * M) }, true);
   assert.deepEqual(new Set(w.waits.map(x => x.check.next)), new Set([5 * M]), "one shared next check");
-  assert.match(W.waitingLines(w), /^a \(A\)   b \(B\)   c \(C\), check \d\d:\d\d$/);
+  assert.match(W.waitingLines(w), /^a, b, c, next check \d\d:\d\d$/);
   assert.doesNotMatch(W.waitingLines(w), /·/);
   const r = W.tick(w, peers, 5 * M);
   assert.equal(r.wakes.length, 1);
@@ -333,7 +341,7 @@ test("default checks for a new message: 5, 10, 20 min, then the agent picks the 
   assert.match(r.wakes[0], /pick the next one with chat action=check thread=ta checkMinutes=N, or check=off/);
   assert.equal(r.waits[0].check.ask, true, "no next check until the agent picks");
   assert.deepEqual(W.tick(r, peers, 600 * M).wakes.filter(x => /no reply/.test(x)), [], "no more automatic checks");
-  assert.match(W.waitingLines(r), /pick next check/);
+  assert.equal(W.waitingLines(r), "a", "no check time when none is scheduled");
   // A new wait does not snap to a wait with no check time.
   let w2 = W.sentNote(r, { thread: "tb", to: "b", kind: "ask", at: 36 * M, label: "B", check: S.makeCheck("steps", undefined, 36 * M) }, true);
   assert.equal(w2.waits.find(x => x.thread === "tb").check.next, 41 * M);

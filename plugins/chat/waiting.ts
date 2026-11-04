@@ -32,6 +32,8 @@ export function setCheck(w: Waiting, thread: string, pick: number | "off", now =
 export const IDLE_GRACE_MS = 60_000;
 /** When one check fires, checks due within this window fire with it, as one wake. */
 export const BATCH_MS = 2 * 60_000;       // idle this long after working, with no reply -> wake now
+/** One shared tick for every wait (brook 11-04): every 15 min, one batched check; checkMinutes may override per thread. */
+export const SHARED_TICK_MIN = CHECK_DEFAULT_MIN;
 /** The default schedule: handoffs exponential from 15 min, everything else off. */
 export function checkFor(kind: string, mode?: string, minutes?: number, at = Date.now()): Check | undefined {
 	const m = mode ?? (kind === "handoff" ? "exponential" : "off");
@@ -58,7 +60,8 @@ export function sentNote(w: Waiting, n: { thread: string; to: string; kind: stri
 	if (n.kind !== "ask" && n.kind !== "handoff") return w;
 	// A shared schedule: a new check joins the earliest pending check of this session if that comes no later than its own.
 	const shared = Math.min(...w.waits.filter(x => x.check && !x.check.ask && x.thread !== n.thread).map(x => x.check!.next));
-	if (n.check && shared <= n.check.next && shared > (n.at ?? Date.now())) n = { ...n, check: { ...n.check, next: shared } };
+	// One shared tick (brook 11-04): a default wait joins the pending shared time, whichever is first; a custom interval only if earlier.
+	if (n.check && shared > (n.at ?? Date.now()) && shared < NO_CHECK && (shared <= n.check.next || (n.check.mode === "fixed" && n.check.every === SHARED_TICK_MIN * 60_000))) n = { ...n, check: { ...n.check, next: shared } };
 	return { waits: [...w.waits.filter(x => x.thread !== n.thread), { thread: n.thread, to: n.to, kind: n.kind, at: n.at ?? Date.now(), live, ...((n.message || n.label) ? { what: gist(n.message ?? "", n.label) } : {}), ...(n.check ? { check: n.check } : {}) }], notices: w.notices.filter(x => x.thread !== n.thread) };
 }
 
@@ -151,16 +154,13 @@ export function gist(message: string, label?: string): string {
 }
 
 const ago = (ms: number) => ms < 60_000 ? "now" : ms < 3_600_000 ? `${Math.floor(ms / 60_000)}m` : `${Math.floor(ms / 3_600_000)}h${Math.floor(ms % 3_600_000 / 60_000) ? Math.floor(ms % 3_600_000 / 60_000) + "m" : ""}`;
-/** The footer's own line: one entry per pending ask/handoff, "mango-3 (restyle leaderboard, 12m)   pix-ui, check 21:46" (no "·"; the footer adds "Waiting for"). */
-export function waitingLines(w: Waiting, now = Date.now()): string | undefined {
-	const timed = w.waits.filter(x => x.check && !x.check.ask), times = new Set(timed.map(x => clock(x.check!.next)));
-	const one = times.size === 1 && timed.length > 1 ? [...times][0] : undefined;  // one shared check: shown once
-	const parts = w.waits.map(x => {
-		const bits = [x.what, x.check?.ask ? "pick next check" : x.check && one ? "" : x.check ? `check ${clock(x.check.next)}` : ago(now - x.at)].filter(Boolean);
-		return bits.length ? `${x.to} (${bits.join(", ")})` : x.to;
-	});
-	// Entries stay split by 3 spaces (the footer's row joins them as "Waiting for a, b, check 21:46").
-	return parts.length ? `${parts.join("   ")}${one ? `, check ${one}` : ""}` : undefined;
+/** The waits in one short form, shared by the idle and the Working row (brook 11-04): distinct sessions, then the one
+ * shared check time: "pix, pix-bell, news-infra, next check 14:30". The footer adds "Waiting on". */
+export function waitingLines(w: Waiting, _now = Date.now()): string | undefined {
+	const names = [...new Set(w.waits.map(x => x.to))];
+	if (!names.length) return undefined;
+	const next = Math.min(...w.waits.filter(x => x.check && !x.check.ask).map(x => x.check!.next));
+	return `${names.join(", ")}${next < NO_CHECK ? `, next check ${clock(next)}` : ""}`;
 }
 
 /** The short status beside remote/memory: only notices ("pix left", "No reply from pix"); waits have their own line. */

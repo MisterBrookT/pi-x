@@ -15,6 +15,7 @@ import { Type } from "typebox";
 import { board, chatRoot, claimName, nameBase, nameFree, slug, find, KINDS, MAX_HOPS, owner, send, wakes, join_, type Kind, type Note, type Peer } from "./chat.ts";
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
+import { clock } from "../core/check-schedule.ts";
 import { delegated, holdWait, keepDelegatedWait, promisesMore, startedThread, checkFor, closeWaits, setCheck, loadWaiting, noticeText, receivedNote, sameWaiting, saveWaiting, sentNote, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
 
 const WAIT_STATUS = "pix-chat";
@@ -185,7 +186,7 @@ export default function (pi: ExtensionAPI) {
     label: "Chat",
     description: "Chat with other Pi sessions on this Mac, instead of asking brook to relay. " +
       "send: a message to=session; it always reaches them (wakes them if idle). To answer, send on the same thread. " +
-      "wait: a new message (no thread) waits by default (waiting row; checks at 5, 10, 20 min, then you pick the next with action=check thread checkMinutes, or check=off); a reply on a thread does not; pass wait=false for an FYI. " +
+      "wait: a new message (no thread) waits by default (waiting row; one shared check every 15 min for all waits; checkMinutes overrides, check=off stops); a reply on a thread does not; pass wait=false for an FYI. " +
       "grant=[path]: let them edit a file you claim. " +
       "board: who is doing what and who claims which files / machines / services. " +
       "set: publish what I am doing and what I claim (absolute file paths, or names like a800c, nd-fresh); other sessions cannot edit my claimed files. " +
@@ -195,7 +196,7 @@ export default function (pi: ExtensionAPI) {
       action: StringEnum(["board", "set", "send", "close", "check"]),
       to: Type.Optional(Type.String({ description: "Session name (unique prefix works)" })),
       kind: Type.Optional(StringEnum([...KINDS], { description: "Old field, ignored: every message is chat" })),
-      wait: Type.Optional(Type.Boolean({ description: "send: you expect an answer (shows as waiting; check= can wake you). Default true for a new message (checks 5, 10, 20 min, then you pick), false for a reply on a thread, except with a goal on a reply on a thread you started keeps waiting (pass wait=false when it needs no answer)" })),
+      wait: Type.Optional(Type.Boolean({ description: "send: you expect an answer (shows as waiting; check= can wake you). Default true for a new message (one shared 15-min check for all waits), false for a reply on a thread, except with a goal on a reply on a thread you started keeps waiting (pass wait=false when it needs no answer)" })),
       message: Type.Optional(Type.String()),
       label: Type.Optional(Type.String({ maxLength: 60, description: "wait: a short task summary (≤40 chars) shown in your footer while you wait, e.g. 'restyle leaderboard'" })),
       thread: Type.Optional(Type.String({ description: "Thread id when replying; close: the wait to stop (or to= a session to close all waits on it, or thread=\"all\")" })),
@@ -203,7 +204,7 @@ export default function (pi: ExtensionAPI) {
       name: Type.Optional(Type.String({ description: "set: give this session a task name (news-infra) instead of the folder name; the old name keeps forwarding" })),
       claims: Type.Optional(Type.Array(Type.String(), { description: "set: full list of claims (replaces the old list)" })),
       grant: Type.Optional(Type.Array(Type.String(), { description: "send: claimed files the receiver may now edit" })),
-      check: Type.Optional(StringEnum(["off", "fixed", "exponential"], { description: "wait: when to wake you to check on it if no reply came (like a background job). A new message defaults to 5, 10, 20 min, then you pick; other waits default off. check action: off stops checking. You are also woken at once if the receiver exits or stops working without replying." })),
+      check: Type.Optional(StringEnum(["off", "fixed", "exponential"], { description: "wait: when to wake you to check on it if no reply came (like a background job). A new message joins the one shared check every 15 min (all waits checked together); other waits default off. check action: off stops checking. You are also woken at once if the receiver exits or stops working without replying." })),
       keep: Type.Optional(Type.Boolean({ description: "check: hold this wait until the final answer; progress replies on the thread do not end it (chat close ends it)" })),
       checkMinutes: Type.Optional(Type.Number({ minimum: 1, maximum: 1440, description: "send: first check after this many minutes (default 15); fixed repeats it, exponential doubles it up to 1 h. check action: the next check in this many minutes (then every N), required unless check=off" })),
     }),
@@ -271,11 +272,11 @@ export default function (pi: ExtensionAPI) {
         if (!p.thread && f0) startedThread(f0, n.thread);
         sent = { ...n, to };
         const live = board().some((x) => x.name === to);
-        const chk = waits ? checkFor(p.kind === "handoff" ? "handoff" : "ask", (p as any).check ?? (newWait ? "steps" : undefined), (p as any).checkMinutes, n.at) : undefined;
+        const chk = waits ? checkFor(p.kind === "handoff" ? "handoff" : "ask", (p as any).check ?? (newWait ? "fixed" : undefined), (p as any).checkMinutes, n.at) : undefined;
         if (waits) setWaiting(w => sentNote(w, { thread: n.thread, to, kind: "ask", at: n.at, message: p.message, label: (p as any).label, check: chk }, live));
         return `Sent to ${to} (thread ${n.thread}${hop ? `, reply ${hop}/${MAX_HOPS}` : ""}).` +
           (!live ? " It is not running now; the message waits until it comes back." : waits ? " Its answer will arrive as a message." : "") +
-          (chk ? (chk.mode === "steps" ? " Checks in 5, 10, 20 min; then you pick the next (chat action=check)." : ` First check in ${Math.round(chk.every / 60_000)} min (${chk.mode}).`) : "");
+          (chk ? ` Checked with your other waits on one shared tick, next ${clock(chk.next)}.` : "");
       })();
       const details = p.action === "send" && sent ? { sent } : {};
       sent = undefined;
