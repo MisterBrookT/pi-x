@@ -53,7 +53,7 @@ test('real runtime retries existing user and completed tool result, no double to
   return say('done');
  },{extensions:[setup]});
  // The helper chooses the first Anthropic catalog model; adapt the configured first entry to it.
- const first=h.session.model;
+ const first=h.session.modelRuntime.getModels('anthropic')[0];
  process.env.PIX_MODEL_CHAIN=[`${first.provider}/${first.id}`,chain[1],chain[2]].join(',');
  await h.session.reload();
  await h.session.modelRuntime?.setRuntimeApiKey?.('openai-codex','test');
@@ -61,6 +61,9 @@ test('real runtime retries existing user and completed tool result, no double to
  await h.until(()=>h.requests.length===4);
  await h.session.agent.waitForIdle();
  assert.equal(h.requests.length,4, 'tool call, Anthropic failure, Codex failure, DeepSeek success');
+ assert.equal(h.session.model.provider,'pix-auto');
+ assert.equal(h.session.model.id,'auto','selection remains Auto through physical failovers');
+ assert.ok(h.session.modelRuntime.getModel('deepseek-official','test'),'physical registry preserved');
  assert.equal(h.requests.filter(r=>r.messages.some(m=>m.role==='toolResult'&&JSON.stringify(m).includes('saved-tool-result'))).length>=1,true);
  for(const r of h.requests) assert.equal(r.messages.filter(m=>m.role==='user'&&JSON.stringify(m).includes('preserve-this-user-message')).length,1);
  for(const r of h.requests.slice(2)) assert.equal(r.messages.filter(m=>m.role==='toolResult'&&JSON.stringify(m).includes('saved-tool-result')).length,1);

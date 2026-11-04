@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { AUTO_KEY } from "../core/model-auto.ts";
 import { Text } from "@earendil-works/pi-tui";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
@@ -19,22 +20,44 @@ export const key = (m: any) => `${m?.provider}/${m?.id}`;
 export default function modelChain(pi: ExtensionAPI) {
   pi.registerMessageRenderer?.("pix-model-chain", (m, _options, theme) => new Text(theme.fg("dim", String(m.content)), 0, 0));
   let settings = config(), cooling = new Map<string, number>(), failed: { id: string; model: string; error: string } | undefined;
-  let hops = 0, owned = false;
-  pi.on("session_start", () => { settings = config(); });
+  let hops = 0, owned = false, effective: any;
+  pi.events?.on("pix:auto-model:query", (q: any) => { q.model = effective; });
+  pi.registerVirtualModel?.({ provider: "pix-auto", id: "auto", name: "Auto", thinkingLevels: ["off", "low", "medium", "high"],
+    route(request, ctx) {
+      const state = request.state as { effective?: string } | undefined;
+      const candidate = effective ? key(effective) : state?.effective;
+      const wanted = candidate && settings.chain.includes(candidate) ? candidate : settings.chain[0];
+      const [provider, id] = wanted!.split("/");
+      effective = ctx.modelRegistry.find(provider!, id!);
+      if (!effective) throw new Error("Auto model unavailable");
+      return { model: effective, thinkingLevel: request.thinkingLevel, state: { effective: key(effective) } };
+    }
+  });
+  pi.on("session_start", async (_e, ctx) => {
+    settings = config();
+    if (key(ctx.model) !== AUTO_KEY && settings.chain.includes(key(ctx.model))) effective = ctx.model;
+    if (!effective) {
+      const latest = [...ctx.sessionManager.getBranch()].reverse().find((e: any) => e.type === "message" && e.message?.role === "assistant" && settings.chain.includes(`${e.message.provider}/${e.message.model}`)) as any;
+      const wanted = latest ? `${latest.message.provider}/${latest.message.model}` : settings.chain[0]!;
+      const [p, id] = wanted.split("/"); effective = ctx.modelRegistry.find(p!, id!);
+    }
+    const auto = ctx.modelRegistry.find("pix-auto", "auto");
+    if (auto) await pi.setModel(auto);
+  });
   pi.on("before_agent_start", async (_e, ctx) => {
     hops = 0; failed = undefined;
-    const current = settings.chain.indexOf(key(ctx.model));
+    const current = settings.chain.indexOf(key(effective ?? ctx.model));
     if (!owned || current <= 0) return;
     const higher = settings.chain.findIndex((m, i) => i < current && (cooling.get(m) ?? 0) <= Date.now());
     if (higher < 0) return;
     const [provider, id] = settings.chain[higher]!.split("/");
     const next = ctx.modelRegistry.find(provider!, id!);
-    if (next) { try { if (await pi.setModel(next)) notice(`Trying ${id} again after its cooldown`); } catch { /* missing/expired credentials: stay on working fallback */ } }
+    if (next) { effective = next; if (key(ctx.model) !== AUTO_KEY) await pi.setModel(next); notice(`Trying ${id} again after its cooldown`); }
   });
   // Error turns ignore continuation at the low-level loop. Save the failed entry, then retry only at final settlement.
   pi.on("turn_end", (e, ctx) => {
     const m = e.message as any;
-    if (m.role === "assistant" && m.stopReason === "error" && limited(m.errorMessage ?? "")) failed = { id: e.messageEntryId, model: key(ctx.model), error: "limit" };
+    if (m.role === "assistant" && m.stopReason === "error" && limited(m.errorMessage ?? "")) failed = { id: e.messageEntryId, model: key(effective ?? ctx.model), error: "limit" };
     else if (m.role === "assistant" && m.stopReason !== "error") failed = undefined;
   });
   pi.on("agent_before_settle", async (e, ctx) => {
@@ -46,7 +69,8 @@ export default function modelChain(pi: ExtensionAPI) {
       const [provider, id] = settings.chain[i]!.split("/");
       const next = ctx.modelRegistry.find(provider!, id!);
       if (!next) continue;
-      try { if (!(await pi.setModel(next))) continue; } catch { continue; }
+      if (key(ctx.model) !== AUTO_KEY) { try { if (!(await pi.setModel(next))) continue; } catch { continue; } }
+      effective = next;
       hops++; owned = true;
       const text = `${f.model.split("/")[1]} limit hit, switched to ${id}`;
       // Persist the notice atomically with recovery; nextTurn messages need not flush before an error retry.
