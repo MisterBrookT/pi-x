@@ -268,7 +268,7 @@ test("send defaults (brook 11-04): a new message waits on the one shared 15-min 
   const waits = () => W.loadWaiting(W.waitingPath(root, "for-you")).waits;
   const out = await tools.chat.execute("1", { action: "send", to: "pix", message: "please do X" }, undefined, undefined, ctx);
   assert.equal(waits().length, 1, "new message waits");
-  assert.deepEqual([waits()[0].check.mode, waits()[0].check.every], ["fixed", 15 * 60_000], "one fixed shared interval, no 5/10/20 backoff");
+  assert.deepEqual([waits()[0].check.mode, waits()[0].check.every], ["steps", 15 * 60_000], "15 then 30 minutes, then the model chooses");
   assert.equal(waits()[0].check.next - waits()[0].at, 15 * 60_000);
   assert.match(out.content[0].text, /one shared tick, next \d\d:\d\d/);
   // A second wait to another session joins the same next check, even when sent later.
@@ -328,23 +328,22 @@ test("waits in one session share one check schedule: new checks snap to the pend
   assert.deepEqual(new Set(r.waits.map(x => x.check.next)), new Set([15 * M]), "one shared next time (the shortest backoff: 10 min)");
 });
 
-test("default checks for a new message: 5, 10, 20 min, then the agent picks the next (or off); shared time and batching still apply", async () => {
+test("default checks for a new message: 15, 30 min, then the agent picks the next (or off); shared time and batching still apply", async () => {
   const M = 60_000, peers = new Map([["a", "busy"], ["b", "busy"]]);
   const S = await import("../plugins/core/check-schedule.ts");
   const c = S.makeCheck("steps", undefined, 0);
-  assert.equal(c.next, 5 * M);
+  assert.equal(c.next, 15 * M);
   let w = W.sentNote(empty, { thread: "ta", to: "a", kind: "ask", at: 0, label: "A", check: c }, true);
-  let r = W.tick(w, peers, 5 * M); assert.equal(r.wakes.length, 1); assert.equal(r.waits[0].check.next, 15 * M, "then 10 min");
-  r = W.tick(r, peers, 15 * M); assert.equal(r.waits[0].check.next, 35 * M, "then 20 min");
+  let r = W.tick(w, peers, 15 * M); assert.equal(r.wakes.length, 1); assert.equal(r.waits[0].check.next, 45 * M, "then 30 min");
   assert.doesNotMatch(r.wakes[0], /pick the next/);
-  r = W.tick(r, peers, 35 * M);
+  r = W.tick(r, peers, 45 * M);
   assert.match(r.wakes[0], /pick the next one with chat action=check thread=ta checkMinutes=N, or check=off/);
   assert.equal(r.waits[0].check.ask, true, "no next check until the agent picks");
   assert.deepEqual(W.tick(r, peers, 600 * M).wakes.filter(x => /no reply/.test(x)), [], "no more automatic checks");
   assert.equal(W.waitingLines(r), "a", "no check time when none is scheduled");
   // A new wait does not snap to a wait with no check time.
   let w2 = W.sentNote(r, { thread: "tb", to: "b", kind: "ask", at: 36 * M, label: "B", check: S.makeCheck("steps", undefined, 36 * M) }, true);
-  assert.equal(w2.waits.find(x => x.thread === "tb").check.next, 41 * M);
+  assert.equal(w2.waits.find(x => x.thread === "tb").check.next, 51 * M);
   // The agent picks 30 min: fixed every 30 from then on.
   const picked = W.setCheck(r, "ta", 30, 40 * M);
   assert.equal(picked.found, true); assert.deepEqual([picked.w.waits[0].check.next, picked.w.waits[0].check.mode], [70 * M, "fixed"]);

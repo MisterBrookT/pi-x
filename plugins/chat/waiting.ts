@@ -32,7 +32,7 @@ export function setCheck(w: Waiting, thread: string, pick: number | "off", now =
 export const IDLE_GRACE_MS = 60_000;
 /** When one check fires, checks due within this window fire with it, as one wake. */
 export const BATCH_MS = 2 * 60_000;       // idle this long after working, with no reply -> wake now
-/** One shared tick for every wait (brook 11-04): every 15 min, one batched check; checkMinutes may override per thread. */
+/** Batch pending waits together; default checks are 15 min then 30 min, then the model picks. */
 export const SHARED_TICK_MIN = CHECK_DEFAULT_MIN;
 /** The default schedule: handoffs exponential from 15 min, everything else off. */
 export function checkFor(kind: string, mode?: string, minutes?: number, at = Date.now()): Check | undefined {
