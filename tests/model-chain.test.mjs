@@ -64,6 +64,10 @@ test('real runtime retries existing user and completed tool result, no double to
  assert.equal(h.session.model.provider,'pix-auto');
  assert.equal(h.session.model.id,'auto','selection remains Auto through physical failovers');
  assert.ok(h.session.modelRuntime.getModel('deepseek-official','test'),'physical registry preserved');
+ const visible=h.session.modelRuntime.getVisibleModels();
+ assert.equal(visible.length,1);
+ assert.equal(visible[0].provider,'pix-auto');
+ assert.equal(visible[0].name,'Auto (test)','Mac adapter gets current attempted physical label');
  assert.equal(h.requests.filter(r=>r.messages.some(m=>m.role==='toolResult'&&JSON.stringify(m).includes('saved-tool-result'))).length>=1,true);
  for(const r of h.requests) assert.equal(r.messages.filter(m=>m.role==='user'&&JSON.stringify(m).includes('preserve-this-user-message')).length,1);
  for(const r of h.requests.slice(2)) assert.equal(r.messages.filter(m=>m.role==='toolResult'&&JSON.stringify(m).includes('saved-tool-result')).length,1);

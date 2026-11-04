@@ -21,6 +21,7 @@ export default function modelChain(pi: ExtensionAPI) {
   pi.registerMessageRenderer?.("pix-model-chain", (m, _options, theme) => new Text(theme.fg("dim", String(m.content)), 0, 0));
   let settings = config(), cooling = new Map<string, number>(), failed: { id: string; model: string; error: string } | undefined;
   let hops = 0, owned = false, effective: any;
+  let restoreVisibility: (() => void) | undefined;
   pi.events?.on("pix:auto-model:query", (q: any) => { q.model = effective; });
   pi.registerVirtualModel?.({ provider: "pix-auto", id: "auto", name: "Auto", thinkingLevels: ["off", "low", "medium", "high"],
     route(request, ctx) {
@@ -35,6 +36,18 @@ export default function modelChain(pi: ExtensionAPI) {
   });
   pi.on("session_start", async (_e, ctx) => {
     settings = config();
+    restoreVisibility?.();
+    // Internal, version-tested adapter installed by scripts/apply-pi-picker-patch.mjs; not a public Pi API.
+    const runtime = (ctx.modelRegistry as any).runtime;
+    if (runtime) {
+      const previous = runtime.getVisibleModels;
+      const visible = () => {
+        const auto = ctx.modelRegistry.find("pix-auto", "auto");
+        return auto ? [{ ...auto, name: `Auto (${effective?.name ?? effective?.id ?? "model pending"})` }] : [];
+      };
+      runtime.getVisibleModels = visible;
+      restoreVisibility = () => { if (runtime.getVisibleModels === visible) { if (previous === undefined) delete runtime.getVisibleModels; else runtime.getVisibleModels = previous; } };
+    }
     if (key(ctx.model) !== AUTO_KEY && settings.chain.includes(key(ctx.model))) effective = ctx.model;
     if (!effective) {
       const latest = [...ctx.sessionManager.getBranch()].reverse().find((e: any) => e.type === "message" && e.message?.role === "assistant" && settings.chain.includes(`${e.message.provider}/${e.message.model}`)) as any;
@@ -44,6 +57,7 @@ export default function modelChain(pi: ExtensionAPI) {
     const auto = ctx.modelRegistry.find("pix-auto", "auto");
     if (auto) await pi.setModel(auto);
   });
+  pi.on("session_shutdown", () => { restoreVisibility?.(); restoreVisibility = undefined; });
   pi.on("before_agent_start", async (_e, ctx) => {
     hops = 0; failed = undefined;
     const current = settings.chain.indexOf(key(effective ?? ctx.model));
