@@ -98,7 +98,7 @@ export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = 
 			if (x.check) wakes.push(`${head}: ${x.to} left without replying (${mins} min after the ${x.kind}). Decide: resend, take it over, or tell brook.`);
 			continue;
 		}
-		if (now - x.at >= (x.check ? CHECK_GIVE_UP_MS : WAIT_MS)) { notices.push({ thread: x.thread, text: `No reply from ${x.to}`, at: now }); continue; }
+		if (now - x.at >= (x.check ? CHECK_GIVE_UP_MS : WAIT_MS)) { notices.push({ thread: x.thread, text: `No reply from ${x.to}`, at: now }); if (x.check && !x.check.ask) wakes.push(`${head}: no reply after ${mins} min; the wait is closed. Decide: resend, take it over, or tell brook.`); continue; }
 		const y: Wait = { ...x, live: x.live || on };
 		if (x.check) {
 			if (st === "busy") { y.busySeen = true; delete y.idleSince; }

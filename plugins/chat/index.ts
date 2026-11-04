@@ -72,7 +72,8 @@ export default function (pi: ExtensionAPI) {
     const old = loadWaiting(f), w = next(old);
     if (!sameWaiting(old, w)) saveWaiting(f, w);
     const text = waitingText(w);
-    ui?.setStatus?.(WAIT_STATUS, noticeText(w));
+    // brook 11-04: no "No reply from X" / "X left" in the footer; the waiting session gets a wake-up instead (tick).
+    ui?.setStatus?.(WAIT_STATUS, undefined);
     ui?.setStatus?.(WAITS_STATUS, waitingLines(w));
     if (text !== shown) { shown = text; pi.events?.emit?.(CHAT_WAITING, { text }); }
   };

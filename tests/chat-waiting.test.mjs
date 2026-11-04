@@ -487,3 +487,13 @@ test("chat plugin: due checks wait while this session works; a reply during the 
   for (const f of handlers.agent_end) f({}, ctx);
   assert.equal(checks(), 1);
 });
+
+test("brook 11-04: 'No reply from X' never reaches the footer; a timed-out wait wakes the waiting session instead", async () => {
+  const w = { waits: [{ thread: "t", to: "pix", kind: "ask", at: 0, what: "x", check: { mode: "fixed", every: 900e3, n: 0, next: 1e15 } }], notices: [] };
+  const r = W.tick(w, new Set(["pix"]), 365 * 24 * 3600e3);
+  assert.equal(r.waits.length, 0, "the wait closes");
+  assert.equal(r.wakes.length, 1, "the coordinator is told");
+  assert.match(r.wakes[0], /no reply after \d+ min/);
+  const src = (await import("node:fs")).readFileSync(new URL("../plugins/chat/index.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /setStatus\?\.\(WAIT_STATUS, noticeText/, "the chat plugin no longer puts notices in the footer");
+});
