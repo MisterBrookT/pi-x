@@ -20,7 +20,7 @@ test('one failed entry makes exactly one hop; user and tool results are not edit
  const r=await handlers.agent_before_settle({outcome:'error'},ctx);
  assert.equal(switches.length,1); assert.equal(model,models[1]);
  assert.deepEqual(r.entries[0],{type:'context_edit',targetId:'failed',replacement:null});
- assert.equal(r.continue,true); assert.equal(r.entries[1].customType,'pix-model-chain');
+ assert.equal(r.continue,true); assert.equal(r.entries[2].customType,'pix-model-chain');
  assert.equal(await handlers.agent_before_settle({outcome:'error'},ctx),undefined);
  assert.equal(sends.length,0); assert.ok(!JSON.stringify(r).includes('secret-token'));
  handlers.turn_end({message:{role:'assistant',stopReason:'error',errorMessage:'429'},messageEntryId:'failed2'},ctx);
@@ -30,9 +30,9 @@ test('one failed entry makes exactly one hop; user and tool results are not edit
  assert.equal(await handlers.agent_before_settle({outcome:'error'},ctx),undefined);
  assert.equal(switches.length,2);
  await handlers.before_agent_start({},ctx);
- assert.equal(model,models[2], 'fallback stays selected while higher providers cool');
+ assert.equal(model,models[2], 'fallback stays selected');
  const realNow=Date.now; Date.now=()=>realNow()+16*60_000;
- try { await handlers.before_agent_start({},ctx); assert.equal(model,models[0], 'next user turn probes recovered higher provider'); }
+ try { await handlers.before_agent_start({},ctx); assert.equal(model,models[2], 'elapsed time never probes higher provider'); }
  finally { Date.now=realNow; }
 });
 
@@ -75,4 +75,12 @@ test('real runtime retries existing user and completed tool result, no double to
  assert.deepEqual(h.extensionErrors,[]);
  const notices=h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='pix-model-chain');
  assert.equal(notices.length,2, 'one visible notice per provider hop');
+ for(let i=0;i<5;i++) await h.session.prompt(`sticky turn ${i}`);
+ await h.session.reload();
+ for(let i=0;i<5;i++) await h.session.prompt(`after reload ${i}`);
+ assert.equal(h.session.modelRuntime.getVisibleModels()[0].name,'Auto (test)');
+ const route=h.sm.getBranch().filter(e=>e.type==='custom'&&e.customType==='pix-model-route').at(-1).data;
+ assert.equal(route.effective,'deepseek-official/test');
+ assert.equal(route.exhausted.length,2);
+ assert.equal(h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='pix-model-chain').length,2,'later turns/reload never switch back');
 });
