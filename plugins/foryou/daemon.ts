@@ -241,7 +241,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 				// His own reply in a chat with an open item is how that item gets closed: always forward it, never let the filter drop it.
 				const mine = mineClosing(fresh, String(src.me ?? cfg.me), items.filter(i => isOpen(i) && i.sourceKey === key).length);
 				if (mine.length && !forced.length) raw = JSON.stringify({ pass: true, why: `brook replied here; ${items.filter(i => isOpen(i) && i.sourceKey === key).length} open item(s) here may be done`, ids: mine.map(m => m.id) });
-				else if (forced.length) raw = JSON.stringify({ pass: true, why: `pass list: ${forced.map(m => m.sender).slice(0, 3).join(", ")}`, ids: forced.map(m => m.id), ...forcedRow(forced) });
+				else if (forced.length) { const r = forcedRow(forced); raw = JSON.stringify({ pass: true, why: `${r.who}: ${r.gist}`, ids: forced.map(m => m.id), ...r }); log(`${src.name}: pass list (${forced.map(m => m.sender).slice(0, 3).join(", ")})`); }
 				else if (rule) raw = JSON.stringify(rule);
 				else if (src.always) raw = JSON.stringify({ pass: true, why: `${fresh.length} new ${src.name.toLowerCase()}`, ids: fresh.map(m => m.id), who: [...new Set(fresh.map(m => m.sender))].slice(0, 2).join(", "), gist: fresh.length === 1 ? fresh[0].text.slice(0, 80) : `${fresh.length} review comments` })
 				else if (src.kind === "feishu-meeting") raw = JSON.stringify({ pass: true, why: "meeting notes: summary and 待办", ids: fresh.map(m => m.id) });
