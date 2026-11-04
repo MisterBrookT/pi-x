@@ -5,6 +5,11 @@ import { AUTO_KEY } from "../core/model-auto.ts";
 import { Text } from "@earendil-works/pi-tui";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
+export const CONTEXT_LIMIT = 200_000;
+export function capContext<T extends { contextWindow?: number }>(model: T): T {
+  if (model && (!model.contextWindow || model.contextWindow > CONTEXT_LIMIT)) model.contextWindow = CONTEXT_LIMIT;
+  return model;
+}
 export const DEFAULT_CHAIN = ["pix-anthropic/claude-opus-5-5", "pix-codex/gpt-6.1-sol", "deepseek-official/deepseek-v4-pro"];
 const allowed = new Set(["pix-anthropic", "anthropic", "pix-codex", "openai-codex", "deepseek-official"]);
 export function config(env = process.env) {
@@ -23,19 +28,22 @@ export default function modelChain(pi: ExtensionAPI) {
   let hops = 0, effective: any;
   let restoreVisibility: (() => void) | undefined;
   pi.events?.on("pix:auto-model:query", (q: any) => { q.model = effective; });
-  pi.registerVirtualModel?.({ provider: "pix-auto", id: "auto", name: "Auto", thinkingLevels: ["off", "low", "medium", "high"],
+  pi.registerVirtualModel?.({ provider: "pix-auto", id: "auto", name: "Auto", contextWindow: CONTEXT_LIMIT, thinkingLevels: ["off", "low", "medium", "high"],
     route(request, ctx) {
       const state = request.state as { effective?: string } | undefined;
       const candidate = effective ? key(effective) : state?.effective;
       const wanted = candidate && settings.chain.includes(candidate) ? candidate : settings.chain[0];
       const [provider, id] = wanted!.split("/");
       effective = ctx.modelRegistry.find(provider!, id!);
+      if (effective) capContext(effective);
       if (!effective) throw new Error("Auto model unavailable");
       return { model: effective, thinkingLevel: request.thinkingLevel, state: { effective: key(effective) } };
     }
   });
   pi.on("session_start", async (_e, ctx) => {
     settings = config();
+    for (const model of ctx.modelRegistry.getAll()) capContext(model);
+    if (ctx.model) capContext(ctx.model);
     restoreVisibility?.();
     // Internal, version-tested adapter installed by scripts/apply-pi-picker-patch.mjs; not a public Pi API.
     const runtime = (ctx.modelRegistry as any).runtime;
@@ -62,7 +70,7 @@ export default function modelChain(pi: ExtensionAPI) {
       const [p, id] = wanted.split("/"); effective = ctx.modelRegistry.find(p!, id!);
     }
     const auto = ctx.modelRegistry.find("pix-auto", "auto");
-    if (auto) await pi.setModel(auto);
+    if (auto) await pi.setModel(capContext(auto));
   });
   pi.on("session_shutdown", () => { restoreVisibility?.(); restoreVisibility = undefined; });
   pi.on("before_agent_start", () => { hops = 0; failed = undefined; });
@@ -86,7 +94,7 @@ export default function modelChain(pi: ExtensionAPI) {
       const next = ctx.modelRegistry.find(provider!, id!);
       if (!next) continue;
       if (key(ctx.model) !== AUTO_KEY) { try { if (!(await pi.setModel(next))) continue; } catch { continue; } }
-      effective = next;
+      effective = capContext(next);
       hops++;
       const text = `${f.model.split("/")[1]} limit hit, switched to ${id}`;
       // Persist the notice atomically with recovery; nextTurn messages need not flush before an error retry.

@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import register, { config, limited, DEFAULT_CHAIN } from '../plugins/model-chain/index.ts';
+import register, { config, limited, DEFAULT_CHAIN, capContext } from '../plugins/model-chain/index.ts';
 import { goalSession, call, say } from './helpers/goal-session.mjs';
+
+test('caps late-created physical models and the Auto facade',()=>{
+ for(const id of DEFAULT_CHAIN) assert.equal(capContext({id,contextWindow:1000000}).contextWindow,200000);
+ assert.equal(capContext({contextWindow:128000}).contextWindow,128000);
+});
 
 test('chain order is fixed, official DeepSeek only, OpenRouter rejected', () => {
  assert.deepEqual(config({PIX_MODEL_CHAIN:DEFAULT_CHAIN.join(',')}).chain, DEFAULT_CHAIN);
@@ -61,10 +66,12 @@ test('real runtime retries existing user and completed tool result, no double to
  await h.until(()=>h.requests.length===4);
  await h.session.agent.waitForIdle();
  assert.equal(h.requests.length,4, 'tool call, Anthropic failure, Codex failure, DeepSeek success');
+ assert.equal(h.session.model.contextWindow,200000,'Auto compaction limit');
  assert.equal(h.session.model.provider,'pix-auto');
  assert.equal(h.session.model.id,'auto','selection remains Auto through physical failovers');
  assert.ok(h.session.modelRuntime.getModel('deepseek-official','test'),'physical registry preserved');
  const visible=h.session.modelRuntime.getVisibleModels();
+ assert.ok(visible[0].contextWindow<=200000);
  assert.equal(visible.length,1);
  assert.equal(visible[0].provider,'pix-auto');
  assert.equal(visible[0].name,'Auto (test)','Mac adapter gets current attempted physical label');
