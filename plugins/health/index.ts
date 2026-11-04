@@ -1,5 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { dayKey, isRest, isWarnTime, isWorkRequest, loadConfig, logOverride, parseOverride, restReply, type HealthConfig } from "./rules.ts";
+import { dayKey, isRest, isWarnTime, isBlockedText, loadConfig, logOverride, parseOverride, restReply, type HealthConfig } from "./rules.ts";
 
 export const MSG = "pix-health";
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -14,6 +14,9 @@ export function healthStatus(d: Date, c: HealthConfig, overrideUntil = 0): strin
 
 export default function health(pi: ExtensionAPI, opts: { now?: () => Date; config?: () => HealthConfig; log?: (e: Record<string, unknown>) => void } = {}) {
   const now = opts.now ?? (() => new Date()), config = opts.config ?? (() => loadConfig()), log = opts.log ?? logOverride;
+  // "brook" while a turn started from his text runs; tool calls in such a turn are blocked once rest begins.
+  // Turns woken by other sessions or background jobs (custom messages, never "input") stay "agent" and run.
+  let turn: "brook" | "agent" = "agent";
   let overrideUntil = 0, warned = "", timer: ReturnType<typeof setInterval> | undefined, ui: ExtensionContext | undefined;
   const say = (text: string) => pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
   const tick = () => {
@@ -38,9 +41,16 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
       say(`Override on for ${c.overrideMinutes} min (until ${hhmm(new Date(overrideUntil))}). Logged.`);
       return { action: "handled" as const };
     }
-    if (!isRest(d, c) || overrideUntil > d.getTime() || !isWorkRequest(event.text)) return { action: "continue" as const };
+    if (!isBlockedText(event.text)) return { action: "continue" as const };
+    if (!isRest(d, c) || overrideUntil > d.getTime()) { turn = "brook"; return { action: "continue" as const }; }
     say(restReply(c));
     return { action: "handled" as const };
+  });
+  pi.on("agent_end", () => { turn = "agent"; });
+  pi.on("tool_call", () => {
+    const d = now(), c = config();
+    if (turn !== "brook" || !isRest(d, c) || overrideUntil > d.getTime()) return;
+    return { block: true, reason: `Blocked by brook's health hours: rest time (${c.restFrom} to ${c.restUntil}). Stop and tell him it's rest time; he can type "override: <reason>".` };
   });
   return { tick };
 }

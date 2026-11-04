@@ -32,17 +32,15 @@ export function parseOverride(text: string): string | undefined {
   return m?.[1].trim() || undefined;
 }
 
-/** Not blocked: slash commands, messages from For you or other sessions (bracketed tags), and personal chat.
- * A work request = asks for something done on code, docs, mail, ML, deploys. Short greetings and personal talk pass. */
-const WORK = /\b(fix|implement|build|deploy|debug|refactor|commit|push|merge|test|review|write|draft|edit|code|run|train|eval|benchmark|ship|add|change|update|install|migrate|investigate|analy[sz]e|paper|email|reply to|pr\b|bug|feature|script|job|server|gpu|model)\b|修|实现|部署|写|改|跑|测试|提交|论文|邮件/i;
-export function isWorkRequest(text: string): boolean {
+/** Hard rule (brook 11-04): during rest ALL of brook's text is blocked, no keyword guess.
+ * Passes only: slash commands and agent-to-agent text ([For you ...], [chat ...]). Override is handled before this. */
+export function isBlockedText(text: string): boolean {
   const t = text.trim();
-  if (!t || t.startsWith("/") || /^\[(For you|chat |do\]|btw)/i.test(t) || /^brook (commented|tapped)/i.test(t)) return false;
-  return WORK.test(t);
+  return !(t.startsWith("/") || /^\[(For you|chat )/i.test(t));
 }
 
 export function restReply(c: HealthConfig): string {
-  return `It's rest time (${c.restFrom} to ${c.restUntil}). Work can wait until morning. Running jobs keep going. To work anyway, type "override: <reason>".`;
+  return `It's rest time (${c.restFrom} to ${c.restUntil}). Nothing runs until morning; running jobs keep going. To work anyway, type "override: <reason>".`;
 }
 
 export function logOverride(entry: Record<string, unknown>, path = logPath) {

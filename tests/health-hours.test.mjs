@@ -20,13 +20,11 @@ test("config file overrides defaults", async t => {
 	assert.deepEqual(R.loadConfig(dir + "/h.json"), { ...c, restFrom: "22:00", overrideMinutes: 30 });
 	assert.deepEqual(R.loadConfig(dir + "/missing.json"), c);
 });
-test("work requests are refused; personal chat, slash commands, For you and session messages pass", () => {
-	assert.equal(R.isWorkRequest("please fix the relay bug"), true);
-	assert.equal(R.isWorkRequest("帮我改一下论文"), true);
-	assert.equal(R.isWorkRequest("good night, how was your day?"), false);
-	assert.equal(R.isWorkRequest("/jobs"), false);
-	assert.equal(R.isWorkRequest("[For you: brook tapped Do] fix the deploy"), false);
-	assert.equal(R.isWorkRequest("[chat from pix-bell] deploy done"), false);
+test("rest blocks all of brook's text; only slash commands and agent-to-agent text pass", () => {
+	for (const t of ["please fix the relay bug", "good night, how was your day?", "帮我改一下论文", "ok"]) assert.equal(R.isBlockedText(t), true, t);
+	assert.equal(R.isBlockedText("/jobs"), false);
+	assert.equal(R.isBlockedText("[For you: brook tapped Do] fix the deploy"), false);
+	assert.equal(R.isBlockedText("[chat from pix-bell] deploy done"), false);
 	assert.equal(R.parseOverride("override: paper deadline"), "paper deadline");
 	assert.equal(R.parseOverride("override:"), undefined);
 });
@@ -57,16 +55,32 @@ test("plugin: one 18:00 warning per day, refusal at night, override unlocks and 
 	health(g.pi, { now: () => e, config: () => c, log: x => logs.push(x) });
 	g.h.session_start({}, g.ctx);
 	assert.deepEqual(g.status.get("pix-health"), undefined);
-	e = at(21);
+	e = at(20, 1);
 	assert.equal(g.h.input({ text: "fix the bug", source: "interactive" }, g.ctx).action, "handled");
 	assert.match(g.sent.at(-1), /rest time/);
-	assert.equal(g.h.input({ text: "how are you", source: "interactive" }, g.ctx).action, "continue");
+	assert.equal(g.h.input({ text: "how are you", source: "interactive" }, g.ctx).action, "handled");
 	assert.equal(g.h.input({ text: "[chat from for-you] job done", source: "extension" }, g.ctx).action, "continue");
 	assert.equal(g.h.input({ text: "override: deadline", source: "extension" }, g.ctx).action, "handled");
 	assert.deepEqual(logs[0], { session: "s1", reason: "deadline", minutes: 60, source: "extension" });
-	assert.equal(g.status.get("pix-health"), "Override until 22:00");
+	assert.equal(g.status.get("pix-health"), "Override until 21:01");
 	assert.equal(g.h.input({ text: "fix the bug", source: "interactive" }, g.ctx).action, "continue");
-	e = at(22, 1);
+	e = at(21, 2);
 	assert.equal(g.h.input({ text: "fix the bug", source: "interactive" }, g.ctx).action, "handled");
 	g.h.session_shutdown();
+});
+
+test("hard block: tool calls of a brook turn stop at 20:00 and pass with override; agent-to-agent turns run", () => {
+	let d = at(19, 50); const f = fakePi();
+	health(f.pi, { now: () => d, config: () => c, log: () => {} });
+	f.h.session_start({}, f.ctx);
+	assert.equal(f.h.input({ text: "fix the bug", source: "interactive" }, f.ctx).action, "continue");
+	assert.equal(f.h.tool_call({ toolName: "bash" }), undefined, "before 20:00 his turn works");
+	d = at(20, 1);
+	assert.equal(f.h.tool_call({ toolName: "bash" }).block, true, "his turn still running at 20:01 is stopped");
+	f.h.agent_end({});
+	assert.equal(f.h.tool_call({ toolName: "bash" }), undefined, "a turn woken by another session or a job runs");
+	assert.equal(f.h.input({ text: "override: deadline", source: "interactive" }, f.ctx).action, "handled");
+	assert.equal(f.h.input({ text: "fix the bug", source: "interactive" }, f.ctx).action, "continue");
+	assert.equal(f.h.tool_call({ toolName: "bash" }), undefined, "unblocked after override");
+	f.h.session_shutdown();
 });
