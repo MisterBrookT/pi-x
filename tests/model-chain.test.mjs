@@ -94,6 +94,10 @@ test('real runtime retries existing user and completed tool result, no double to
   assert.equal(h.session.modelRuntime.getPhysicalModel(p,i).contextWindow,200000,`${p}/${i} capped`);
  }
  for(const m of h.session.modelRuntime.getModels()) assert.ok(m.contextWindow<=200000,`${m.provider}/${m.id} over 200K`);
+ // Mac Ctrl+P cycles physical models; selecting one must snap back to Auto so the label stays 'Auto: <model>'.
+ await h.session.setModel(h.session.modelRuntime.getModel('openai-codex','gpt-5.3-codex'));
+ await h.until(()=>h.session.model.provider==='pix-auto');
+ assert.equal(`${h.session.model.provider}/${h.session.model.id}`,'pix-auto/auto','physical pick returns to Auto');
  assert.equal(route.exhausted.length,2);
  assert.equal(h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='pix-model-chain').length,2,'later turns/reload never switch back');
 });

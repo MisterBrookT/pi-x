@@ -72,6 +72,12 @@ export default function modelChain(pi: ExtensionAPI) {
     const auto = ctx.modelRegistry.find("pix-auto", "auto");
     if (auto) await pi.setModel(capContext(auto));
   });
+  // Auto is the only choice. Mac Ctrl+P still cycles physical models; put the session back on Auto (route unchanged).
+  pi.on("model_select", async (e, ctx) => {
+    if (key(e.model) === AUTO_KEY) return;
+    const auto = ctx.modelRegistry.find("pix-auto", "auto");
+    if (auto) await pi.setModel(capContext(auto));
+  });
   pi.on("session_shutdown", () => { restoreVisibility?.(); restoreVisibility = undefined; });
   pi.on("before_agent_start", () => { hops = 0; failed = undefined; });
   pi.events?.on("pix:auto-model:reset", () => {
