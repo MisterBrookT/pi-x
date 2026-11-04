@@ -158,6 +158,18 @@ const MODELS: ModelSpec[] = [
 	},
 ];
 
+/** Providers brook retired (11-04: pix-claude-cli). A session pinned to one moves to pix-anthropic with the same model. */
+export const RETIRED_PROVIDERS = ["pix-claude-cli"];
+export function retiredTarget(model: { provider: string; id: string } | undefined, ids = MODELS.map(m => m.id)): string | undefined {
+	return model && RETIRED_PROVIDERS.includes(model.provider) && ids.includes(model.id) ? model.id : undefined;
+}
+export async function moveRetiredProvider(pi: ExtensionAPI, ctx: any): Promise<void> {
+	const id = retiredTarget(ctx?.model);
+	if (!id) return;
+	const next = ctx.modelRegistry?.find?.(PROVIDER_ID, id);
+	if (next && await pi.setModel(next)) { try { ctx.ui.notify(`Moved from ${ctx.model.provider} (retired) to ${PROVIDER_ID}/${id}`, "info"); } catch {} }
+}
+
 export default async function (pi: ExtensionAPI) {
 	const debug = process.env.PIX_ANTHROPIC_DEBUG === "1";
 	const extraBetas = (process.env.PIX_ANTHROPIC_EXTRA_BETAS ?? "")
@@ -205,6 +217,7 @@ export default async function (pi: ExtensionAPI) {
 	if (typeof pi.on === "function") pi.on("session_start", (_e, ctx) => {
 		// Account % is shown by Kaji's menu bar; keep the footer clean (clear any old label).
 		try { ctx.ui.setStatus("pix-account", undefined); } catch {}
+		void moveRetiredProvider(pi, ctx);
 		void poll();
 		timer ??= setInterval(() => void poll(), 5 * 60_000); timer.unref?.();
 	});
