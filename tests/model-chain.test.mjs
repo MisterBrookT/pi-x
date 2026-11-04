@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import register, { config, limited, DEFAULT_CHAIN } from '../plugins/model-chain/index.ts';
+import { goalSession, call, say } from './helpers/goal-session.mjs';
+
+test('chain order is fixed, official DeepSeek only, OpenRouter rejected', () => {
+ assert.deepEqual(config({PIX_MODEL_CHAIN:DEFAULT_CHAIN.join(',')}).chain, DEFAULT_CHAIN);
+ assert.throws(()=>config({PIX_MODEL_CHAIN:'anthropic/a,openai-codex/b,openrouter/c'}));
+ assert.throws(()=>config({PIX_MODEL_CHAIN:'openai-codex/b,anthropic/a,deepseek-official/c'}));
+ assert.ok(limited('429')); assert.ok(limited('account left=0')); assert.ok(!limited('connection reset'));
+});
+
+test('one failed entry makes exactly one hop; user and tool results are not edited or resent', async () => {
+ const handlers={}, sends=[], models=DEFAULT_CHAIN.map(k=>{const [provider,id]=k.split('/');return {provider,id};});
+ let model=models[0], switches=[];
+ register({on:(n,f)=>handlers[n]=f,sendMessage:m=>sends.push(m),setModel:async m=>{model=m;switches.push(m);return true;}});
+ const ctx={get model(){return model;},modelRegistry:{find:(p,id)=>models.find(m=>m.provider===p&&m.id===id)}};
+ await handlers.before_agent_start({},ctx);
+ handlers.turn_end({message:{role:'assistant',stopReason:'error',errorMessage:'429 secret-token'},messageEntryId:'failed'},ctx);
+ const r=await handlers.agent_before_settle({outcome:'error'},ctx);
+ assert.equal(switches.length,1); assert.equal(model,models[1]);
+ assert.deepEqual(r.entries[0],{type:'context_edit',targetId:'failed',replacement:null});
+ assert.equal(r.continue,true); assert.equal(r.entries[1].customType,'pix-model-chain');
+ assert.equal(await handlers.agent_before_settle({outcome:'error'},ctx),undefined);
+ assert.equal(sends.length,0); assert.ok(!JSON.stringify(r).includes('secret-token'));
+ handlers.turn_end({message:{role:'assistant',stopReason:'error',errorMessage:'429'},messageEntryId:'failed2'},ctx);
+ assert.equal((await handlers.agent_before_settle({outcome:'error'},ctx)).continue,true);
+ assert.equal(model,models[2]);
+ handlers.turn_end({message:{role:'assistant',stopReason:'error',errorMessage:'429'},messageEntryId:'failed3'},ctx);
+ assert.equal(await handlers.agent_before_settle({outcome:'error'},ctx),undefined);
+ assert.equal(switches.length,2);
+ await handlers.before_agent_start({},ctx);
+ assert.equal(model,models[2], 'fallback stays selected while higher providers cool');
+ const realNow=Date.now; Date.now=()=>realNow()+16*60_000;
+ try { await handlers.before_agent_start({},ctx); assert.equal(model,models[0], 'next user turn probes recovered higher provider'); }
+ finally { Date.now=realNow; }
+});
+
+test('real runtime retries existing user and completed tool result, no double tool execution', {timeout:20000}, async t=>{
+ // Use three real catalog models under the required provider families, registering aliases with test-only credentials.
+ const chain=['anthropic/claude-opus-4-6','openai-codex/gpt-5.3-codex','deepseek-official/test'];
+ process.env.PIX_MODEL_CHAIN=chain.join(','); t.after(()=>delete process.env.PIX_MODEL_CHAIN);
+ let calls=0;
+ const setup=pi=>{
+  pi.registerProvider('openai-codex',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'gpt-5.3-codex',name:'codex test',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:100000,maxTokens:1000}]});
+  pi.registerProvider('deepseek-official',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'test',name:'test',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:100000,maxTokens:1000}]});
+  register(pi);
+ };
+ const h=await goalSession(t,({index})=>{
+  calls++;
+  if(index===0)return call('bash',{command:'printf saved-tool-result'});
+  if(index===1 || index===2)throw new Error('429 rate limit');
+  return say('done');
+ },{extensions:[setup]});
+ // The helper chooses the first Anthropic catalog model; adapt the configured first entry to it.
+ const first=h.session.model;
+ process.env.PIX_MODEL_CHAIN=[`${first.provider}/${first.id}`,chain[1],chain[2]].join(',');
+ await h.session.reload();
+ await h.session.modelRuntime?.setRuntimeApiKey?.('openai-codex','test');
+ await h.session.prompt('preserve-this-user-message');
+ await h.until(()=>h.requests.length===4);
+ await h.session.agent.waitForIdle();
+ assert.equal(h.requests.length,4, 'tool call, Anthropic failure, Codex failure, DeepSeek success');
+ assert.equal(h.requests.filter(r=>r.messages.some(m=>m.role==='toolResult'&&JSON.stringify(m).includes('saved-tool-result'))).length>=1,true);
+ for(const r of h.requests) assert.equal(r.messages.filter(m=>m.role==='user'&&JSON.stringify(m).includes('preserve-this-user-message')).length,1);
+ for(const r of h.requests.slice(2)) assert.equal(r.messages.filter(m=>m.role==='toolResult'&&JSON.stringify(m).includes('saved-tool-result')).length,1);
+ assert.equal(h.sm.getBranch().filter(e=>e.type==='message'&&e.message.role==='toolResult').length,1, 'tool executes only once');
+ assert.deepEqual(h.extensionErrors,[]);
+ const notices=h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='pix-model-chain');
+ assert.equal(notices.length,2, 'one visible notice per provider hop');
+});
