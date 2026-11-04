@@ -5,11 +5,8 @@ import { AUTO_KEY } from "../core/model-auto.ts";
 import { Text } from "@earendil-works/pi-tui";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-export const CONTEXT_LIMIT = 200_000;
-export function capContext<T extends { contextWindow?: number }>(model: T): T {
-  if (model && (!model.contextWindow || model.contextWindow > CONTEXT_LIMIT)) model.contextWindow = CONTEXT_LIMIT;
-  return model;
-}
+import { CONTEXT_LIMIT, capContext, installContextCap, overLimit } from "../core/context-cap.ts";
+export { CONTEXT_LIMIT, capContext };
 export const DEFAULT_CHAIN = ["pix-anthropic/claude-opus-5-5", "pix-codex/gpt-6.1-sol", "deepseek-official/deepseek-v4-pro"];
 const allowed = new Set(["pix-anthropic", "anthropic", "pix-codex", "openai-codex", "deepseek-official"]);
 export function config(env = process.env) {
@@ -42,8 +39,11 @@ export default function modelChain(pi: ExtensionAPI) {
   });
   pi.on("session_start", async (_e, ctx) => {
     settings = config();
-    for (const model of ctx.modelRegistry.getAll()) capContext(model);
+    // Providers hand out fresh model objects per lookup; wrap the catalog so footer, compaction and dispatch all see <=200K.
+    const wrapped = installContextCap(ctx.modelRegistry);
     if (ctx.model) capContext(ctx.model);
+    const over = overLimit(ctx.modelRegistry);
+    if (!wrapped || over.length) ctx.ui?.notify?.(`Context cap not applied: ${wrapped ? over.slice(0, 3).join(", ") : "Pi model catalog shape changed"}`, "warning");
     restoreVisibility?.();
     // Internal, version-tested adapter installed by scripts/apply-pi-picker-patch.mjs; not a public Pi API.
     const runtime = (ctx.modelRegistry as any).runtime;

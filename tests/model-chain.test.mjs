@@ -47,8 +47,8 @@ test('real runtime retries existing user and completed tool result, no double to
  process.env.PIX_MODEL_CHAIN=chain.join(','); t.after(()=>delete process.env.PIX_MODEL_CHAIN);
  let calls=0;
  const setup=pi=>{
-  pi.registerProvider('openai-codex',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'gpt-5.3-codex',name:'codex test',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:100000,maxTokens:1000}]});
-  pi.registerProvider('deepseek-official',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'test',name:'test',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:100000,maxTokens:1000}]});
+  pi.registerProvider('openai-codex',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'gpt-5.3-codex',name:'codex test',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:500000,maxTokens:1000}]});
+  pi.registerProvider('deepseek-official',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'test',name:'test',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:1000000,maxTokens:1000}]});
   register(pi);
  };
  const h=await goalSession(t,({index})=>{
@@ -88,6 +88,12 @@ test('real runtime retries existing user and completed tool result, no double to
  assert.equal(h.session.modelRuntime.getVisibleModels()[0].name,'Auto (test)');
  const route=h.sm.getBranch().filter(e=>e.type==='custom'&&e.customType==='pix-model-route').at(-1).data;
  assert.equal(route.effective,'deepseek-official/test');
+ // The footer reads getContextUsage(); routed physical models are fresh objects per lookup and declared 1M/500K here.
+ assert.equal(h.session.getContextUsage().contextWindow,200000,'footer/compaction window after failover and reload');
+ for(const [p,i] of [['openai-codex','gpt-5.3-codex'],['deepseek-official','test'],[first.provider,first.id]]){
+  assert.equal(h.session.modelRuntime.getPhysicalModel(p,i).contextWindow,200000,`${p}/${i} capped`);
+ }
+ for(const m of h.session.modelRuntime.getModels()) assert.ok(m.contextWindow<=200000,`${m.provider}/${m.id} over 200K`);
  assert.equal(route.exhausted.length,2);
  assert.equal(h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='pix-model-chain').length,2,'later turns/reload never switch back');
 });
