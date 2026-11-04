@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, existsSync } from "node:fs";
+import { mkdtempSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
@@ -452,4 +452,39 @@ test("goal on: a progress reply on my delegated thread keeps the wait; the final
   // The phrase check itself.
   for (const s of ["results later", "still running", "(b) starts after (a)", "will report back", "跑完再发"]) assert.ok(W.promisesMore(s), s);
   for (const s of ["Done: 82.1.", "All finished, merged.", "No, that file is fine."]) assert.ok(!W.promisesMore(s), s);
+});
+
+// brook 11-04: four "no reply for 9/14/19/24 min" checks queued during one long turn arrived after the reply
+// had already closed the wait.
+test("chat plugin: due checks wait while this session works; a reply during the turn means no stale check after it", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "chat-busy-check-"));
+  process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
+  const peer = chat.join_({ name: "pix", cwd: "/x", pid: process.pid, at: 0, status: "busy", doing: "", claims: [] }, () => {}, root);
+  t.after(() => peer.close());
+  const handlers = {}, tools = {}, sent = [];
+  const pi = { events: { on() {}, emit() {} }, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool: (x) => { tools[x.name] = x; }, registerMessageRenderer() {}, sendMessage: (m, o) => sent.push({ m, o }), getSessionName: () => "pix-bell" };
+  registerChat(pi);
+  const ctx = { cwd: "/bell", hasUI: false };
+  for (const f of handlers.session_start) f({}, ctx);
+  t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
+  const { details } = await tools.chat.execute("1", { action: "send", to: "pix", message: "may I add a line?", checkMinutes: 5 }, undefined, undefined, ctx);
+  const me = "bell", file = W.waitingPath(root, me);
+  const due = () => { const w = W.loadWaiting(file); w.waits[0].check.next = Date.now() - 1; W.saveWaiting(file, w); };
+  const checks = () => sent.filter(x => x.m.customType === "pix-chat-check").length;
+  for (const f of handlers.agent_start) f({}, ctx);
+  due();
+  for (const f of handlers.session_start) f({}, ctx);  // a tick mid-turn
+  assert.equal(checks(), 0, "no check queued while working");
+  chat.send("pix", me, "chat", "ok, go ahead", { thread: details.sent.thread, hop: 1 }, root);
+  for (let i = 0; i < 100 && W.loadWaiting(file).waits.length; i++) await new Promise(r => setTimeout(r, 20));
+  for (const f of handlers.agent_end) f({}, ctx);
+  assert.equal(checks(), 0, "the reply closed the wait: nothing stale after the turn");
+  // Without a reply, the due check fires right when the turn ends.
+  await tools.chat.execute("2", { action: "send", to: "pix", message: "another", checkMinutes: 5 }, undefined, undefined, ctx);
+  for (const f of handlers.agent_start) f({}, ctx);
+  due();
+  for (const f of handlers.session_start) f({}, ctx);
+  assert.equal(checks(), 0);
+  for (const f of handlers.agent_end) f({}, ctx);
+  assert.equal(checks(), 1);
 });

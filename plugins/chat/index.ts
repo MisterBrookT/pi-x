@@ -84,7 +84,11 @@ export default function (pi: ExtensionAPI) {
     q.waits = (q.waits ?? 0) + w.length;
     for (const x of w) if (x.check && (q.nextLook === undefined || x.check.next < q.nextLook)) q.nextLook = x.check.next;
   });
+  // While this session works, due checks wait: a follow-up queued mid-turn arrives after the turn, often after the
+  // reply already closed the wait, and several pile up (brook 11-04: four stale "no reply for N min" in a row).
+  let working = false;
   const check = () => {
+    if (working) return;
     if (ui && me) (ui as { setTitle?: (t: string) => void }).setTitle?.(me.name);
     let wakes: string[] = [];
     setWaiting(w => { const r = tick(w, new Map(board().map(x => [x.name, x.status ?? ""]))); wakes = r.wakes; return { waits: r.waits, notices: r.notices }; });
@@ -153,8 +157,8 @@ export default function (pi: ExtensionAPI) {
     if (t) { if (!cur?.startsWith("stuck: ")) doingBefore = cur; room?.update({ doing: `stuck: ${t}` }); }
     else if (cur?.startsWith("stuck: ")) room?.update({ doing: doingBefore ?? "" });
   });
-  pi.on("agent_start", (_e, ctx) => { room?.update({ status: "busy" }); title(ctx); });
-  pi.on("agent_end", () => room?.update({ status: "idle" }));
+  pi.on("agent_start", (_e, ctx) => { working = true; room?.update({ status: "busy" }); title(ctx); });
+  pi.on("agent_end", () => { working = false; room?.update({ status: "idle" }); check(); });
   pi.on("session_shutdown", () => { clearInterval(timer); timer = undefined; room?.close(); room = undefined; });
 
   // Enforce claims on file edits.
