@@ -19,3 +19,15 @@ test("openLoops is every open loop ungrouped, needs-you first, and totals match 
 	const v = forYouView(d, Date.parse("2026-10-28T00:00:00Z"));
 	assert.equal(v.openLoops.length, v.lines.reduce((n, l) => n + l.open, 0), "strip total == line-card total");
 });
+
+test("order (brook 11-06): needs brook first, then the rest, each oldest first (not by wake time)", () => {
+	const d = mkdtempSync(join(tmpdir(), "pix-open-"));
+	const items = [
+		loop("late-wake-old", { at: "2026-10-01T00:00:00Z", status: "later", wakeAt: "2099-06-01T00:00:00Z" }),
+		loop("soon-wake-new", { at: "2026-10-20T00:00:00Z", status: "waiting", wakeAt: "2099-01-01T00:00:00Z" }),
+		loop("onit-mid", { at: "2026-10-10T00:00:00Z", status: "onit" }),
+		loop("you-new", { at: "2026-10-26T00:00:00Z" }), loop("you-old", { at: "2026-10-02T00:00:00Z" }),
+	];
+	writeFileSync(join(d, "inbox.jsonl"), items.map(i => JSON.stringify(i)).join("\n") + "\n");
+	assert.deepEqual(openLoops(d, Date.parse("2026-10-28T00:00:00Z")).map(l => l.id), ["you-old", "you-new", "late-wake-old", "onit-mid", "soon-wake-new"]);
+});

@@ -298,7 +298,7 @@ test.skip("(superseded: fixed Do it · Later · Done · Discuss on every post) F
   assert.deepEqual(errors, []);
 });
 
-test("posts in the For you chat: Reply sends brook's words; Later parks; while For you works the posts stay and one status line shows", async t => {
+test("posts in the For you chat: Reply sends brook's words; no Later button (brook 11-06), Done closes; while For you works the posts stay and one status line shows", async t => {
   const dir = await folder(t);
   writeFileSync(join(dir, "inbox.jsonl"), [item("k1", { at: "2026-10-01T00:00:00Z" }), item("k2", { at: "2026-10-02T00:00:00Z", due: "2099-01-20" })].map(x => JSON.stringify(x)).join("\n") + "\n");
   const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
@@ -330,9 +330,11 @@ test("posts in the For you chat: Reply sends brook's words; Later parks; while F
   await page.locator('#messages .fd .tl-thread .tl-c-you', { hasText: "Only draft a reply" }).waitFor({ timeout: 8000 });
   await page.locator("#messages [data-fy-back]").click();
   const q2 = await openPost(page.locator("#messages"), "k2");
-  await q2.locator('[data-fy-act="later"]').click();
+  assert.equal(await q2.locator('[data-fy-act="later"]').count(), 0, "no Later on a post");
+  assert.equal(await page.locator('#messages [data-fy-act="later"], #messages [data-card="later"]').count(), 0);
+  await q2.locator('[data-fy-act="done"]').first().click();
   await p2.waitFor({ state: "detached", timeout: 8000 });
-  assert.equal(parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8")).find(i => i.id === "k2").status, "later");
+  assert.equal(parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8")).find(i => i.id === "k2").status, "done");
 });
 
 test("bell page: every card has Something else; brook's words go to For you", async t => {

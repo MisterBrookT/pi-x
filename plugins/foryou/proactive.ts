@@ -46,14 +46,14 @@ export interface Alert { title: string; why: string; action: string; refs: strin
 /**
  * One button on a card. `run` says where the work goes: "here" = the For you session does it,
  * "discuss" = For you talks it through first, a live session id, "new" (a session in the project),
- * "later" = back in 2 days, "no" = close the loop.
+ * "no" = close the loop. (No "later" button since 11-06; a judge-written one is dropped.)
  * `prompt` is what that session is told to do (default: the loop's next step).
  */
 export interface Choice { label: string; run: string; prompt?: string }
 /** Keep only well-formed buttons: short label, a known kind of target, at most 3. */
 export function cleanChoices(x: unknown): Choice[] | undefined {
 	if (!Array.isArray(x)) return undefined;
-	const out = x.filter((c: any) => c && typeof c.label === "string" && c.label.trim() && typeof c.run === "string" && /^[\w.-]{1,80}$/.test(c.run))
+	const out = x.filter((c: any) => c && typeof c.label === "string" && c.label.trim() && typeof c.run === "string" && /^[\w.-]{1,80}$/.test(c.run) && c.run !== "later") // no Later button (brook 11-06)
 		.slice(0, 3).map((c: any) => ({ label: c.label.trim().slice(0, 40), run: c.run, ...(typeof c.prompt === "string" && c.prompt.trim() ? { prompt: c.prompt.trim().slice(0, 600) } : {}) }));
 	return out.length ? out : undefined;
 }
@@ -262,11 +262,11 @@ never start with "Draft" or "Prepare". Good: "Reply to 彭博", "Send wallet add
 "choices" are the buttons on his card: the 1-3 moves that fit THIS loop best, best first (as many as make sense).
 Each has "label" (<=4 words, in the loop's language), "run" (what happens: "here" = his For you assistant does it,
 "discuss" = talk it through with him first, an open Pi session id from above when that session is the right place,
-"new" = a fresh session in the project, "later" = remind him in 2 days), and optionally "prompt"
+"new" = a fresh session in the project), and optionally "prompt"
 (one plain line brook reads under the button: the outcome, e.g. "Mango checks the curve, then you send the reply";
 never internal steps, option numbers, file paths or instructions to the agent). Three buttons are always added after yours, do not repeat
 them: "Not important" (drop it), "Send to a session" (he picks any open session), "Something else" (he writes his own). Example: [{"label": "Fix in mango", "run": "<session id>"}, {"label": "Ask Oak for steps",
-"run": "here", "prompt": "Draft a reply asking Oak for repro steps"}, {"label": "Not now", "run": "later"}].
+"run": "here", "prompt": "Draft a reply asking Oak for repro steps"}].
 "due" is YYYY-MM-DD when there is a deadline, else omit.
 "project" is the folder of the project this loop belongs to, taken from memory (e.g. "~/workspace/mango/newsapp"); omit if none is clear.
 Every alert needs "for" and "evidence": "me" = addressed to him, "project" = changes his project (memory), "promise" = he owes or is owed it.
@@ -382,8 +382,8 @@ When several sessions share a folder, pick the one he is actively using (it has 
 Finally, for every loop marked "needs him" that has no buttons yet (no "choices:" in its line), or whose buttons no longer fit,
 write its "choices": the 1-3 moves that fit THIS loop best, best first, specific to it (never a generic set like
 "Do it here / Discuss"). Each: "label" (<=4 words, the loop's language), "run" ("here" = his For you assistant does it,
-"discuss" = talk it through first, an open session id from above, "new" = a fresh session in the project,
-"later" = remind him in 2 days), optional "prompt" (one line). "Not important", "Send to a session", and
+"discuss" = talk it through first, an open session id from above, "new" = a fresh session in the project),
+optional "prompt" (one line). "Not important", "Send to a session", and
 "Something else" are always added; do not repeat them.
 
 ## Open Pi sessions

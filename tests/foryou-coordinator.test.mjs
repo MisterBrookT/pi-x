@@ -52,7 +52,6 @@ test("coordinator: loops tool and context only in the For you session", async ()
 	assert.deepEqual(handed, [["a", "new", "~/nd"]]);
 	assert.match(await run({ action: "handoff", id: "a" }), /to do it here, just do it/);
 	assert.equal(await run({ action: "note", id: "a", text: "signed up" }), "Noted.");
-	assert.equal(await run({ action: "later", id: "a" }), "Parked.");
 	assert.equal(await run({ action: "drop", id: "a" }), "Dropped.");
 	assert.match(await run({ action: "create", title: "Reply to Oak", why: "He asks for the curve", source: "群", refs: ["m1"], line: "bench" }), /^Card \w+ is on brook's For you \(discuss: default\)\.$/);
 	assert.equal(await run({ action: "create", title: "x" }), "create needs title, why and source.");

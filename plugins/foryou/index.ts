@@ -226,9 +226,9 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	pi.registerTool({
 		name: TOOL,
 		label: "Loops",
-		description: "Act on brook's open loops (For you). remind: bring a loop back as a card at an exact time (at, text = what to remind). remember: keep a lasting fact about brook (preference, person, project) on a memory card. line: create, move or retire a line of work (id or name, state, step = next); merge = other line ids to fold into it (one job: their loops become its tasks, one card). A line is a job: file every loop of the same job under one line, so brook sees one card with tasks, not many cards. create: put a new card on brook's For you (title, why, source, sourceKey, howToRead, refs, line, optional due, choices, text = what you prepared, step = the next step). prepared: the result of preparing a new loop under the hood (text = the draft or facts brook will see on the card). handoff: send a loop to another Pi session (an open one by id, the one already on it, or \"new\" in a folder). note: add a progress line to a loop's brief. finished: the whole loop is done (text = what was done); it goes back to brook once to check and close. next: a step is finished and the next one is brook's; give the new button (1-3 word outcome, e.g. \"Send results to Parker\") and next step, and it comes back to him. choices: brook must decide; put 1-3 buttons (label + run: here|discuss|<session id>|new|later|no, optional prompt) and an optional question on his card, then end your turn without waiting (he can also type his own answer or pick Later). later: park it until near its due date. done: brook handled it. drop: not worth tracking.",
+		description: "Act on brook's open loops (For you). remind: bring a loop back as a card at an exact time (at, text = what to remind). remember: keep a lasting fact about brook (preference, person, project) on a memory card. line: create, move or retire a line of work (id or name, state, step = next); merge = other line ids to fold into it (one job: their loops become its tasks, one card). A line is a job: file every loop of the same job under one line, so brook sees one card with tasks, not many cards. create: put a new card on brook's For you (title, why, source, sourceKey, howToRead, refs, line, optional due, choices, text = what you prepared, step = the next step). prepared: the result of preparing a new loop under the hood (text = the draft or facts brook will see on the card). handoff: send a loop to another Pi session (an open one by id, the one already on it, or \"new\" in a folder). note: add a progress line to a loop's brief. finished: the whole loop is done (text = what was done); it goes back to brook once to check and close. next: a step is finished and the next one is brook's; give the new button (1-3 word outcome, e.g. \"Send results to Parker\") and next step, and it comes back to him. choices: brook must decide; put 1-3 buttons (label + run: here|discuss|<session id>|new|no, optional prompt) and an optional question on his card, then end your turn without waiting (he can also type his own answer). done: brook handled it. drop: not worth tracking.",
 		parameters: Type.Object({
-			action: StringEnum(["remind", "remember", "rule", "line", "create", "prepared", "handoff", "note", "next", "finished", "choices", "later", "done", "drop"] as const),
+			action: StringEnum(["remind", "remember", "rule", "line", "create", "prepared", "handoff", "note", "next", "finished", "choices", "done", "drop"] as const),
 			id: Type.Optional(Type.String({ description: "Loop id (not for create)" })),
 			at: Type.Optional(Type.String({ description: "remind: ISO time with timezone, when the card comes back" })),
 			card: Type.Optional(Type.String({ description: "remember: the memory card: foryou (your own operating rules: how to work with brook, approvals, style, autonomy defaults), index (facts about brook), people/Noel, lines/<line id> (facts about one line of work)" })),
@@ -259,7 +259,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			cwd: Type.Optional(Type.String({ description: "handoff into \"new\": the project folder (default: the loop's project)" })),
 			text: Type.Optional(Type.String({ description: "note: the progress line; next: what is done" })),
 			button: Type.Optional(Type.String({ description: "next: the new main button, 1-3 words naming the outcome" })),
-			choices: Type.Optional(Type.Array(Type.Object({ label: Type.String(), run: Type.String({ description: "here, discuss, a session id, new, later, or no" }), prompt: Type.Optional(Type.String()) }), { description: "choices: the card's buttons" })),
+			choices: Type.Optional(Type.Array(Type.Object({ label: Type.String(), run: Type.String({ description: "here, discuss, a session id, new, or no" }), prompt: Type.Optional(Type.String()) }), { description: "choices: the card's buttons" })),
 			question: Type.Optional(Type.String({ description: "choices: what brook is deciding, one line" })),
 			step: Type.Optional(Type.String({ description: "next: the next step" })),
 		}),
@@ -298,7 +298,6 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			if (p.action === "note") return done(noteItem(p.id, p.text ?? "", deps.dir) ? "Noted." : `No loop ${p.id}, or empty note.`);
 			if (p.action === "finished") return done(finishedItem(p.id, p.text ?? "", deps.dir) ? "Back to brook to check and close." : `No open loop ${p.id}, or empty text.`);
 			if (p.action === "choices") return done(publishChoices(p.id, p.choices, { question: p.question, dir: deps.dir }) ? "On brook's card. End your turn; his answer will come back." : `No open loop ${p.id}, or no valid choices.`);
-			if (p.action === "later") return done(laterItem(p.id, deps.dir) ? "Parked." : `No open loop ${p.id}.`);
 			if (p.action === "next") return done(nextItem(p.id, { button: p.button ?? "", action: p.step ?? "", note: p.text }, deps.dir) ? `Moved ${p.id} on: "${p.button}".` : `No open loop ${p.id}, or missing button/step.`);
 			if (p.action === "done") return done(doneItem(p.id, deps.dir) ? "Done." : `No open loop ${p.id}.`);
 			if (p.action === "drop") return done(dismissItem(p.id, deps.dir) ? "Dropped." : `No open loop ${p.id}.`);
@@ -458,13 +457,13 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 				return { consume: true };
 			}) : undefined;
 			let pick: string | undefined;
-			try { pick = await ctx.ui.select(title, [...labels, ...sendLabels, CARD_ELSE, ...(taken.has("later") ? [] : [CARD_LATER]), CARD_NO, CARD_ALL], { signal: close.signal }); }
+			try { pick = await ctx.ui.select(title, [...labels, ...sendLabels, CARD_ELSE, CARD_NO, CARD_ALL], { signal: close.signal }); }
 			finally { flip?.(); }
 			if (step) { showing = undefined; return void (await answer(ctx, skip + step + it.left + 1)); }
 			if (pick === CARD_ALL) { showing = undefined; return void (await listAll(ctx)); }
 			if (!pick) { cardLog(deps.dir, close?.signal.aborted ? "picker closed by code" : "picker closed: esc", { id: it.id }); return; }
 			cardLog(deps.dir, "pick", { id: it.id, pick });
-			const text = pick === CARD_ELSE ? await ctx.ui.input("Your answer (or later / no / done)", "", { signal: close.signal }) : undefined;
+			const text = pick === CARD_ELSE ? await ctx.ui.input("Your answer (or no / done)", "", { signal: close.signal }) : undefined;
 			if (pick === CARD_ELSE && !text?.trim()) return;
 			const to = targets[sendLabels.indexOf(pick)]?.id;
 			const index = labels.indexOf(pick);

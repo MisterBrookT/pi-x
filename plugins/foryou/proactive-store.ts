@@ -102,8 +102,10 @@ export function loopThread(i: Item, status: { session: string; name?: string; at
  */
 export function openLoops(dir?: string, now = Date.now()): { id: string; title: string; line?: string; status: string; you: boolean; at: string; wakeAt?: string; session?: string }[] {
 	const open = readAll(dir).filter(isOpen);
-	const you = open.filter(i => needsYou(i, now)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-	const parked = open.filter(i => !needsYou(i, now)).sort((a, b) => (Date.parse(a.wakeAt ?? "") || 0) - (Date.parse(b.wakeAt ?? "") || 0));
+	// Needs brook first, then the rest; each oldest first (brook 11-06).
+	const oldest = (a: Item, b: Item) => Date.parse(a.at) - Date.parse(b.at);
+	const you = open.filter(i => needsYou(i, now)).sort(oldest);
+	const parked = open.filter(i => !needsYou(i, now)).sort(oldest);
 	return [...you, ...parked].map(i => ({ id: i.id, title: i.title, ...(i.line ? { line: i.line } : {}), status: i.status, you: needsYou(i, now), at: i.at, ...(i.wakeAt ? { wakeAt: i.wakeAt } : {}), ...(i.session ? { session: i.session } : {}) }));
 }
 
@@ -273,7 +275,7 @@ export function suggestItem(id: string, session: { id: string; name?: string }, 
 
 /**
  * The coordinator publishes a decision for brook without waiting on him: the loop gets these buttons
- * and comes back to "needs you" as a card (Mac and phone). He can still type his own answer or pick Later.
+ * and comes back to "needs you" as a card (Mac and phone). He can still type his own answer.
  */
 export function publishChoices(id: string, choices: unknown, o: { question?: string; dir?: string } = {}): boolean {
 	const it = readAll(o.dir).find(i => i.id === id && isOpen(i));
@@ -290,9 +292,9 @@ export type CardAnswer = "choice" | "send" | "else" | "later" | "no" | "done" | 
  * A typed answer that is really a button: "later", "no", "done" (and close typos/translations).
  * These act on the loop directly instead of becoming a task for the model.
  */
-export function quickAnswer(text: string | undefined): "later" | "no" | "done" | undefined {
+// No "later" (brook 11-06): there is no Later button, so typing "later" is a normal answer to For you.
+export function quickAnswer(text: string | undefined): "no" | "done" | undefined {
 	const t = (text ?? "").trim().toLowerCase().replace(/[.!。！\s]+$/u, "");
-	if (/^(later|latter|laters|not now|snooze|tomorrow|稍后|以后|晚点|等等|待会|回头|明天)$/u.test(t)) return "later";
 	if (/^(no|nope|skip|drop|ignore|forget it|not important|不|不用|不要|算了|忽略|不重要)$/u.test(t)) return "no";
 	if (/^(done|did it|handled|finished|ok done|已完成|完成|搞定|做完了|好了|处理了)$/u.test(t)) return "done";
 	return undefined;
@@ -336,9 +338,9 @@ export function sendTargets(it: Item, live: LiveSession[], home = homedir(), lab
 export function cardChoices(it: Item, live: LiveSession[], label = sessionLabeler()): (CardChoice & { prompt?: string })[] {
 	const others = live.filter(s => s.id !== forYouSession.id);
 	const fix = (c: Choice) => ["here", "discuss", "new", "later", "no"].includes(c.run) ? c : others.some(s => s.id === c.run) ? { ...c, name: label(others.find(s => s.id === c.run)!).name } : { ...c, run: "new" };
-	const own = (it.choices ?? []).map(fix).filter(c => c.run !== "new" || it.project);
+	const own = (it.choices ?? []).filter(c => c.run !== "later").map(fix).filter(c => c.run !== "new" || it.project);
 	if (own.length) return own;
-	return [{ label: "Do it here", run: "here" }, { label: "Discuss", run: "discuss" }, { label: "Later", run: "later" }];
+	return [{ label: "Do it here", run: "here" }, { label: "Discuss", run: "discuss" }];
 }
 
 /** The card For you shows now: the oldest loop that needs brook (undefined when none). */
@@ -605,7 +607,7 @@ Routing: prefer the session already on a loop, then an open session in the same 
 gets the task queued after its current turn; that is fine, do not wait for it.
 Decisions: when a loop needs brook to choose, do not ask with a blocking question. Use the loops tool action "choices" to
 put 1-3 buttons on his card (labels and routes that fit this loop, your call) and end your turn. He can always type his
-own answer or pick Later instead; his answer comes back to you or goes to the session the button names.
+own answer instead; his answer comes back to you or goes to the session the button names.
 Do not start expensive or risky work, or send anything outside the routine-reply rule above, beyond what he already allowed.
 Autonomy (his "preferences"): every loop has <do|prepare|discuss>. do = you or the owner do it and report after;
 prepare = do the work, put the result on the card (loops "prepared"), wait for his OK; discuss = ask him before any work.

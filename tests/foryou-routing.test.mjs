@@ -160,13 +160,13 @@ test("card: For you shows the oldest loop that needs brook, one at a time", () =
 });
 
 test("card buttons: the judge writes them; a closed session becomes a new one; no buttons falls back to Do it here", () => {
-	const v = parseVerdict(JSON.stringify({ alerts: [{ title: "Fix wallet", for: "me", evidence: "x", choices: [{ label: "Fix in mango", run: "s2" }, { label: "Ask Oak", run: "here", prompt: "Ask Oak for steps" }, { label: "Bad", run: "../x" }, { label: "Discuss", run: "discuss" }, { label: "Not now", run: "later" }, { label: "Too many", run: "here" }] }] }));
-	assert.deepEqual(v.alerts[0].choices, [{ label: "Fix in mango", run: "s2" }, { label: "Ask Oak", run: "here", prompt: "Ask Oak for steps" }, { label: "Discuss", run: "discuss" }], "valid ones only, at most 3");
+	const v = parseVerdict(JSON.stringify({ alerts: [{ title: "Fix wallet", for: "me", evidence: "x", choices: [{ label: "Fix in mango", run: "s2" }, { label: "Ask Oak", run: "here", prompt: "Ask Oak for steps" }, { label: "Bad", run: "../x" }, { label: "Not now", run: "later" }, { label: "Discuss", run: "discuss" }, { label: "Too many", run: "here" }] }] }));
+	assert.deepEqual(v.alerts[0].choices, [{ label: "Fix in mango", run: "s2" }, { label: "Ask Oak", run: "here", prompt: "Ask Oak for steps" }, { label: "Discuss", run: "discuss" }], "valid ones only, no Later (brook 11-06), at most 3");
 	assert.match(judgePrompt({ me: "b", memory: "", source: { kind: "feishu", id: "c", name: "G" }, context: [], fresh: [], pending: [], now: "n" }), /"choices" are the buttons on his card: the 1-3 moves/);
 	const it = loop("a", { project: "/w", choices: [...v.alerts[0].choices, { label: "Not now", run: "later" }] });
-	assert.deepEqual(cardChoices(it, live).map(c => [c.label, c.run, c.name]), [["Fix in mango", "s2", "mango"], ["Ask Oak", "here", undefined], ["Discuss", "discuss", undefined], ["Not now", "later", undefined]]);
-	assert.deepEqual(cardChoices(it, []).map(c => c.run), ["new", "here", "discuss", "later"], "session gone: a new session in the project");
-	assert.deepEqual(cardChoices(loop("b"), live).map(c => c.label), ["Do it here", "Discuss", "Later"]);
+	assert.deepEqual(cardChoices(it, live).map(c => [c.label, c.run, c.name]), [["Fix in mango", "s2", "mango"], ["Ask Oak", "here", undefined], ["Discuss", "discuss", undefined]], "an old stored Later button is not shown");
+	assert.deepEqual(cardChoices(it, []).map(c => c.run), ["new", "here", "discuss"], "session gone: a new session in the project");
+	assert.deepEqual(cardChoices(loop("b"), live).map(c => c.label), ["Do it here", "Discuss"]);
 });
 
 test("card answers: a here button runs in For you with its prompt; a session button hands off; first answer wins; all logged", () => {
@@ -186,12 +186,11 @@ test("card answers: a here button runs in For you with its prompt; a session but
 	assert.deepEqual(log.map(l => [l.id, l.answer, l.label]), [["a", "choice", "Ask Oak"], ["b", "choice", "Talk"], ["c", "choice", "Fix in mango"], ["e", "else", undefined]]);
 });
 
-test("card: a Later button comes back in 2 days in the morning; a No button closes the loop", () => {
+test("card: a No button closes the loop; an old stored Later button is gone and indexes follow what is shown", () => {
 	const ch = [{ label: "Not now", run: "later" }, { label: "Skip", run: "no" }];
 	const d = tmp(loop("a", { choices: ch }), loop("b", { choices: ch }));
-	assert.ok(answerCard("a", "choice", { choice: 0, dir: d, now: new Date("2026-10-13T05:00:00") }));
-	assert.equal(inbox(d).find(i => i.id === "a").wakeAt, new Date("2026-10-15T09:00:00").toISOString());
-	assert.ok(answerCard("b", "choice", { choice: 1, dir: d }));
+	assert.equal(answerCard("a", "choice", { choice: 1, dir: d }), undefined, "only one button shown");
+	assert.ok(answerCard("b", "choice", { choice: 0, dir: d }));
 	assert.equal(inbox(d).find(i => i.id === "b").status, "dismissed");
 });
 
@@ -212,7 +211,7 @@ test("Mac: the card shows only in the For you session, with the judge's buttons,
 	assert.equal(list.length, 1, "no header, one quiet line"); assert.doesNotMatch(list[0], /^For you/);
 	assert.match(list[0], /Loop a|older/, "the card's row (or '+1 older' once a day old); details are behind the shortcut");
 	await cardCmd(pi, fy);
-	assert.deepEqual(shown[0].options, ["Fix in backtest (backtest) ›", "Discuss", CARD_ELSE, "Later", CARD_NO, CARD_ALL]);
+	assert.deepEqual(shown[0].options, ["Fix in backtest (backtest) ›", "Discuss", CARD_ELSE, CARD_NO, CARD_ALL]);
 	assert.deepEqual(answers, [], "a pick fills the input, nothing sent");
 	assert.match(fy.ui.editor, /^↳ Fix in backtest: /);
 	await sendEditor(pi, fy);
@@ -260,7 +259,7 @@ test("Mac: one flat list. Open sessions are options in it (no second picker); th
 	await cardCmd(pi, ctx); assert.match(ctx.ui.editor, /^↳ Do it in backtest: /); await sendEditor(pi, ctx);
 	assert.equal(shown.length, 1, "a single picker");
 	assert.match(shown[0].title, /Plan: Switch loader/);
-	assert.deepEqual(shown[0].options, ["Do it here", "Discuss", "Later", "Do it in backtest ›", CARD_ELSE, CARD_NO, CARD_ALL], "only the session that fits the loop, not every open one");
+	assert.deepEqual(shown[0].options, ["Do it here", "Discuss", "Do it in backtest ›", CARD_ELSE, CARD_NO, CARD_ALL], "only the session that fits the loop, not every open one");
 	assert.deepEqual(answers, [["a", { answer: "send", choice: undefined, to: "s1", text: undefined }]]);
 });
 
@@ -304,14 +303,14 @@ test("coordinator prompt: prefer relevant sessions, publish choices instead of b
 	const ctx = coordinatorContext(tmp(), live);
 	assert.match(ctx, /Never push work into an unrelated session/);
 	assert.match(ctx, /do not ask with a blocking question\. Use the loops tool action "choices"/);
-	assert.match(ctx, /type his\nown answer or pick Later/);
+	assert.match(ctx, /type his\nown answer instead/);
 	assert.match(ctx, /Do not start expensive or risky work/);
 });
 
-test("regression: typing 'latter' (or later/no/done) on a card acts on the loop instead of becoming a task", () => {
+test("regression: typing no/done on a card acts on the loop; 'later' is no longer a button, so it goes to For you as text", () => {
 	const d = tmp(loop("a"), loop("b"), loop("c"), loop("e"));
-	assert.equal(answerCard("a", "else", { text: "latter", dir: d, now: new Date("2026-10-13T05:00:00") }).here, undefined);
-	assert.equal(inbox(d).find(i => i.id === "a").status, "later");
+	assert.match(answerCard("a", "else", { text: "later", dir: d, now: new Date("2026-10-13T05:00:00") }).here, /own instruction/);
+	assert.notEqual(inbox(d).find(i => i.id === "a").status, "later");
 	assert.equal(answerCard("b", "else", { text: "算了", dir: d }).here, undefined);
 	assert.equal(inbox(d).find(i => i.id === "b").status, "dismissed");
 	answerCard("c", "else", { text: "Done.", dir: d });
@@ -336,7 +335,7 @@ test("Mac transcript: Pix's loop prompt is stored as a folded pix-loop message; 
 	assert.match(lines, /↳ loop 确认是否加入这两个, you: Draft reply/); assert.doesNotMatch(lines, /proactive-daemon/);
 });
 
-test("Mac: in For you, a short reply (a button number, later/no/done) answers the waiting card; other text is chat", async () => {
+test("Mac: in For you, a short reply (a button number, no/done) answers the waiting card; other text is chat", async () => {
 	const d = tmp(loop("a", { choices: [{ label: "Fix it", run: "s1" }, { label: "Talk", run: "discuss" }] }));
 	const pi = fakePi(), answers = [], notes = [];
 	register(pi, { dir: d, sessions: async () => live, answer: async (id, body) => (answers.push([id, body]), "ok"), cardPollMs: 60_000 });
@@ -344,9 +343,10 @@ test("Mac: in For you, a short reply (a button number, later/no/done) answers th
 	const send = text => pi.handlers.input[0]({ type: "input", text, source: "interactive" }, ctx);
 	assert.equal((await send("why this one?")).action, "continue");
 	assert.equal((await send("2")).action, "handled");
-	assert.equal((await send("latter")).action, "handled");
+	assert.equal((await send("latter")).action, "continue", "later is chat now (brook 11-06)");
+	assert.equal((await send("done")).action, "handled");
 	assert.equal((await send("9")).action, "continue", "no such button: plain chat");
-	assert.deepEqual(answers, [["a", { answer: "choice", choice: 1 }], ["a", { answer: "else", text: "latter" }]]);
+	assert.deepEqual(answers, [["a", { answer: "choice", choice: 1 }], ["a", { answer: "else", text: "done" }]]);
 	assert.equal((await pi.handlers.input[0]({ type: "input", text: "2", source: "interactive" }, macCtx("s1", []))).action, "continue", "other sessions untouched");
 });
 
@@ -391,7 +391,7 @@ test("Otty sidebar: the For you tab shows the hand icon while a card waits, and 
 test("transparent decision: every card button says what it would do, in plain words", () => {
 	const d = tmp(loop("a", { choices: [{ label: "Fix in backtest", run: "s1", prompt: "Patch the loader and rerun" }, { label: "Talk", run: "discuss" }, { label: "Not now", run: "later" }, { label: "Skip", run: "no" }] }));
 	const c = currentCard(d, live);
-	assert.deepEqual(c.choices.map(x => x.task), ["Patch the loader and rerun", "For you talks it through with you first; changes nothing", "Hide it; back in 2 days", "Close the loop; nothing is done"]);
+	assert.deepEqual(c.choices.map(x => x.task), ["Patch the loader and rerun", "For you talks it through with you first; changes nothing", "Close the loop; nothing is done"]);
 	assert.equal(c.task, "Switch loader");
 });
 
