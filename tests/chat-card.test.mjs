@@ -32,7 +32,7 @@ test("phone: the same message is one card (msgcard chat): sender + thread on top
 	const out = remoteMessages([{ role: "custom", customType: "pix-chat", display: true, details: note, content: format(note), timestamp: 1 }]);
 	assert.equal(out.length, 1);
 	const h = out[0].html;
-	assert.match(h, /^<div class="msgcard chat"><div class="mc-head"><b>for-you<\/b><small>thread 55a46519<\/small><\/div><div class="mc-body rich">/);
+	assert.match(h, /^<div class="msgcard mc-chat"><div class="mc-head"><b>for-you<\/b><small>thread 55a46519<\/small><\/div><div class="mc-body rich">/);
 	assert.match(h, /Then point the pin at 3301[\s\S]*Third line/, "the full text");
 	assert.doesNotMatch(h, /\[chat chat from session/, "no raw header");
 	assert.match(h, /<div class="mc-extra">Reply with chat send/, "the reply boilerplate sits in the hidden extra");

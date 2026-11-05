@@ -20,7 +20,7 @@ test("quiet: automatic inputs to For you fold to one line; brook's own words nev
   assert.equal(quietSummary("New messages from Oak, check them"), undefined);
 });
 
-test("quiet: the phone shows automatic inputs as one collapsed line with Details, and hides a bare No change. reply", () => {
+test("quiet: the phone shows automatic inputs as one card (brook 11-05: For you batch tinted card, session note as a chat card), and hides a bare No change. reply", () => {
   const out = remoteMessages([
     { role: "user", content: batch, timestamp: 1 },
     { role: "assistant", content: [{ type: "text", text: "No change." }], timestamp: 2 },
@@ -29,8 +29,9 @@ test("quiet: the phone shows automatic inputs as one collapsed line with Details
     { role: "user", content: "what's next?", timestamp: 5 },
   ]);
   assert.deepEqual(out.map(m => m.role), ["system", "system", "assistant", "user"]);
-  assert.match(out[0].html, /<details class="loop-ctx quiet"><summary>New messages · 新闻群 · 1 marked<\/summary>/);
-  assert.match(out[1].html, /<summary>Reply from mango<\/summary>/);
+  assert.match(out[0].html, /^<div class="msgcard mc-foryou"><div class="mc-head"><b>For you<\/b><small>New messages, 新闻群, 1 marked<\/small>/);
+  assert.doesNotMatch(out[0].html, /\[For you:/, "no raw header");
+  assert.match(out[1].html, /<summary>Reply from mango<\/summary>/, "a chat note without details keeps the quiet form; the phone draws it as a chat card (remote-card-family)");
   assert.equal(out[2].text, "1 new: Oak wants the chart (card).");
   assert.equal(out[3].text, "what's next?");
 });
