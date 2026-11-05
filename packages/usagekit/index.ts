@@ -77,3 +77,26 @@ export function quotas(pixHome = process.env.PIX_HOME ?? join(homedir(), ".pix")
 	try { u = JSON.parse(readFileSync(join(pixHome, "accounts-usage.json"), "utf8")); } catch { return []; }
 	return Object.entries(u).filter(([k]) => !k.startsWith("_")).map(([id, v]) => ({ id, ...(num(v?.left) !== undefined ? { left: v.left } : {}), ...(v?.fiveHourResetsAt ? { fiveHourResetsAt: v.fiveHourResetsAt } : {}), ...(v?.sevenDayResetsAt ? { sevenDayResetsAt: v.sevenDayResetsAt } : {}), ...(v?.coolUntil ? { coolUntil: new Date(v.coolUntil).toISOString() } : {}), ...(v?.checkedAt ? { checkedAt: new Date(v.checkedAt).toISOString() } : {}) }));
 }
+
+/**
+ * Backfill from a Pi session log (jsonl entries). Each assistant message is charged to the last thing that woke the run:
+ * a custom_message type, or a user message. Logs do not keep the input source, so a plain user message is
+ * "user-or-extension" here (honest: typed by brook or sent by an extension; prefixed For you prompts are still exact).
+ */
+export function fromSessionLog(lines: string[], session: string): TurnRecord[] {
+	const out: TurnRecord[] = [];
+	let trigger: Trigger | "user-or-extension" = "unknown", turn = 0;
+	for (const l of lines) {
+		let e: any; try { e = JSON.parse(l); } catch { continue; }
+		const at = e.timestamp ? new Date(e.timestamp) : undefined;
+		if (e.type === "custom_message" && CUSTOM[e.customType]) { trigger = CUSTOM[e.customType]; turn = 0; continue; }
+		if (e.type !== "message") continue;
+		const m = e.message;
+		if (m?.role === "user") {
+			const text = typeof m.content === "string" ? m.content : (m.content ?? []).map((c: any) => c?.text ?? "").join("");
+			const c = classify({ messageType: "user", prompt: text });
+			trigger = c === "unknown" ? "user-or-extension" as Trigger : c; turn = 0;
+		} else if (m?.role === "assistant") out.push(fromMessage(m, { session, trigger: trigger as Trigger, turn: turn++, at: at && !isNaN(+at) ? at : new Date(m.timestamp ?? 0) }));
+	}
+	return out;
+}

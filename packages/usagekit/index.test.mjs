@@ -46,3 +46,14 @@ test("quotas reads accountkit windows read-only and leaves unknowns out", () => 
 	assert.deepEqual(q.map(x => x.id), ["a", "b"]);
 	assert.equal(q[0].left, 34); assert.equal(q[1].left, undefined);
 });
+
+test("backfill charges each assistant message to the last wake, plain user text stays ambiguous", async () => {
+	const { fromSessionLog } = await import("./index.ts");
+	const a = n => JSON.stringify({ type: "message", timestamp: "2026-11-05T10:00:00Z", message: { role: "assistant", provider: "p", model: "m", usage: { input: n, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: n } } });
+	const rs = fromSessionLog([
+		JSON.stringify({ type: "custom_message", customType: "pix-chat-check" }), a(5), a(6),
+		JSON.stringify({ type: "message", message: { role: "user", content: [{ type: "text", text: "[For you: hourly review, x]" }] } }), a(7),
+		JSON.stringify({ type: "message", message: { role: "user", content: "hi" } }), a(8), "garbage",
+	], "s");
+	assert.deepEqual(rs.map(r => [r.trigger, r.turn, r.total]), [["wait-check", 0, 5], ["wait-check", 1, 6], ["hourly-review", 0, 7], ["user-or-extension", 0, 8]]);
+});
