@@ -96,6 +96,17 @@ export function loopThread(i: Item, status: { session: string; name?: string; at
 	return sorted.length > 30 ? [sorted[0], ...sorted.slice(-29)] : sorted;
 }
 
+/**
+ * Every open loop, ungrouped: needs-you first (oldest first), then parked (onit/later, by wake time).
+ * The single source for the strip and the line cards, so their totals always match.
+ */
+export function openLoops(dir?: string, now = Date.now()): { id: string; title: string; line?: string; status: string; you: boolean; at: string; wakeAt?: string; session?: string }[] {
+	const open = readAll(dir).filter(isOpen);
+	const you = open.filter(i => needsYou(i, now)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+	const parked = open.filter(i => !needsYou(i, now)).sort((a, b) => (Date.parse(a.wakeAt ?? "") || 0) - (Date.parse(b.wakeAt ?? "") || 0));
+	return [...you, ...parked].map(i => ({ id: i.id, title: i.title, ...(i.line ? { line: i.line } : {}), status: i.status, you: needsYou(i, now), at: i.at, ...(i.wakeAt ? { wakeAt: i.wakeAt } : {}), ...(i.session ? { session: i.session } : {}) }));
+}
+
 export function forYouView(dir?: string, now = Date.now()) {
 	const P = paths(dir);
 	const all = readAll(dir);
@@ -113,12 +124,13 @@ export function forYouView(dir?: string, now = Date.now()) {
 		later: parked.filter(i => i.status !== "onit").sort((a, b) => Date.parse(a.wakeAt ?? "") - Date.parse(b.wakeAt ?? "")).map(publicItem),
 		handled: handled.map(publicItem),
 		lines: liveLines(dir).map(({ id, name, project, state, next, updated, owner, members, avatar, autonomy, kind }) => {
-			const open = all.filter(i => i.line === id && isOpen(i));
+			const open = all.filter(i => i.line === id && isOpen(i)); // same set as openLoops() for this line
 			const waitsOnYou = open.some(i => needsYou(i, now));
 			// What the line is waiting on, in words: its open loops (title + whether brook or a session holds it).
 			const loops = open.slice(0, 5).map(i => ({ id: i.id, title: i.title, you: needsYou(i, now), status: i.status, ...(i.session ? { session: i.session } : {}), ...(i.note ? { last: i.note.split("\n").at(-1)!.replace(/^- [\d-]+: /, "") } : {}) }));
 			return { id, name, kind: kind ?? guessKind({ id, name, project }), autonomy: autonomy ?? "", ...(avatar ? { avatar } : {}), ...(project ? { project } : {}), state, next: next ?? "", updated, loops, ...(owner ? { owner } : {}), sessions: [...new Set([owner?.id, ...(members ?? []), ...open.map(i => i.session)].filter((x): x is string => !!x && x !== forYouSession.id))], open: open.length, mode: waitsOnYou ? "you" : open.some(i => i.status === "onit") ? "working" : open.length ? "waiting" : "quiet" };
 		}),
+		openLoops: openLoops(dir, now),
 		watching,
 		problems,
 		autoClosed: recentAutoClosed(join(paths(dir).dir, "autoclosed.jsonl"), now).map(({ id, name, summary, at }) => ({ id, name, summary, at })),
