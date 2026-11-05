@@ -1,3 +1,7 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+process.env.PIX_HOME=mkdtempSync(join(tmpdir(),'pix-chain-isolated-'));
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import register, { config, limited, DEFAULT_CHAIN, capContext } from '../plugins/model-chain/index.ts';
