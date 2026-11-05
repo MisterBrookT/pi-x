@@ -16,7 +16,7 @@ export function config(env = process.env) {
   if (!/^(pix-anthropic|anthropic)\//.test(chain[0]) || !/^(pix-codex|openai-codex)\//.test(chain[1]) || !chain[2].startsWith("deepseek-official/")) throw new Error("Model chain order must be Anthropic, Codex, DeepSeek official");
   return { chain: chain as string[] };
 }
-export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhaust|exceed)|usage limit|account.{0,30}left\s*[=:]\s*0\b|insufficient.{0,10}(balance|credit)/i.test(text);
+export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhaust|exceed)|usage limit|no Claude account ready|account.{0,30}left\s*[=:]\s*0\b|insufficient.{0,10}(balance|credit)/i.test(text);
 export const key = (m: any) => `${m?.provider}/${m?.id}`;
 
 export default function modelChain(pi: ExtensionAPI) {

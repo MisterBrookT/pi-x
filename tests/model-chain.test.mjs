@@ -12,7 +12,7 @@ test('chain order is fixed, official DeepSeek only, OpenRouter rejected', () => 
  assert.deepEqual(config({PIX_MODEL_CHAIN:DEFAULT_CHAIN.join(',')}).chain, DEFAULT_CHAIN);
  assert.throws(()=>config({PIX_MODEL_CHAIN:'anthropic/a,openai-codex/b,openrouter/c'}));
  assert.throws(()=>config({PIX_MODEL_CHAIN:'openai-codex/b,anthropic/a,deepseek-official/c'}));
- assert.ok(limited('429')); assert.ok(limited('account left=0')); assert.ok(!limited('connection reset'));
+ assert.ok(limited('pix-anthropic: no Claude account ready (see claude-route)')); assert.ok(limited('429')); assert.ok(limited('account left=0')); assert.ok(!limited('connection reset'));
 });
 
 test('one failed entry makes exactly one hop; user and tool results are not edited or resent', async () => {
