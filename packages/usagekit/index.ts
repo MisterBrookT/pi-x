@@ -10,6 +10,15 @@ export interface TurnRecord {
 	at: string; session: string; trigger: Trigger; provider: string; model: string; turn: number;
 	input?: number; output?: number; cacheRead?: number; cacheWrite?: number; total?: number; cost?: number;
 	account?: string; stop?: string; limited?: boolean;
+	/** hop = the response only coordinated (no tools, or only chat/todo/question); work = it called any other tool. */
+	part?: "hop" | "work";
+}
+
+/** Tools that only pass messages or bookkeeping between sessions: a response using only these is overhead, not work. */
+export const COORDINATION_TOOLS = new Set(["chat", "todo", "question"]);
+export function partOf(m: any): "hop" | "work" {
+	const tools = (Array.isArray(m?.content) ? m.content : []).filter((c: any) => c?.type === "toolCall").map((c: any) => String(c.name));
+	return tools.every((t: string) => COORDINATION_TOOLS.has(t)) ? "hop" : "work";
 }
 
 export const file = () => join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "usage-turns.jsonl");
@@ -38,6 +47,7 @@ export function fromMessage(m: any, o: { session: string; trigger: Trigger; turn
 	const r: TurnRecord = { at: (o.at ?? new Date()).toISOString(), session: o.session, trigger: o.trigger, provider: String(m?.provider ?? "unknown"), model: String(m?.model ?? "unknown"), turn: o.turn };
 	for (const [k, v] of [["input", u.input], ["output", u.output], ["cacheRead", u.cacheRead], ["cacheWrite", u.cacheWrite], ["total", u.totalTokens], ["cost", u.cost?.total]] as const) { const n = num(v); if (n !== undefined) (r as any)[k] = n; }
 	if (o.account) r.account = o.account;
+	r.part = partOf(m);
 	if (m?.stopReason) r.stop = String(m.stopReason);
 	if (m?.stopReason === "error" && /\b429\b|rate.?limit|quota|usage limit/i.test(String(m?.errorMessage ?? ""))) r.limited = true;
 	return r;

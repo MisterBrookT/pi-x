@@ -57,3 +57,15 @@ test("backfill charges each assistant message to the last wake, plain user text 
 	], "s");
 	assert.deepEqual(rs.map(r => [r.trigger, r.turn, r.total]), [["wait-check", 0, 5], ["wait-check", 1, 6], ["hourly-review", 0, 7], ["user-or-extension", 0, 8]]);
 });
+
+test("a response is a hop when it only coordinates, work when it calls any real tool", async () => {
+	const { partOf } = await import("./index.ts");
+	assert.equal(partOf({ content: [{ type: "text", text: "ok" }] }), "hop");
+	assert.equal(partOf({ content: [{ type: "toolCall", name: "chat" }, { type: "toolCall", name: "todo" }] }), "hop");
+	assert.equal(partOf({ content: [{ type: "toolCall", name: "chat" }, { type: "toolCall", name: "bash" }] }), "work");
+	const rows = summarize([
+		fromMessage({ content: [{ type: "toolCall", name: "chat" }], usage: { totalTokens: 10 } }, { session: "s", trigger: "chat-note", turn: 0 }),
+		fromMessage({ content: [{ type: "toolCall", name: "edit" }], usage: { totalTokens: 90 } }, { session: "s", trigger: "chat-note", turn: 1 }),
+	], r => `${r.trigger} ${r.part}`);
+	assert.deepEqual(rows.map(r => [r.key, r.total]), [["chat-note work", 90], ["chat-note hop", 10]]);
+});
