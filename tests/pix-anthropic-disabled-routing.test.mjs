@@ -70,7 +70,7 @@ test("same phone/Mac hub refuses disabled selection and never advertises old act
   const refreshes = [], plugin = accountsHub()({ refreshSession: id => refreshes.push(id) });
   const list = await plugin.route("GET", "/api/accounts", async () => ({}));
   for (const id of ["mbench", "own"]) {
-    assert.equal(list.body.accounts.find(a => a.id === id).canSwitch, false);
+    assert.equal(list.body.accounts.find(a => a.id === id), undefined, "retired registrations are absent");
     assert.equal((await plugin.route("POST", "/api/sessions/s1/account", async () => ({ account: id }))).status, 400);
   }
   assert.equal(plugin.summary("s1"), undefined); assert.deepEqual(refreshes, []);
@@ -79,7 +79,7 @@ test("same phone/Mac hub refuses disabled selection and never advertises old act
 });
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-  test(`phone ${layout}: disabled accounts remain visible in settings but cannot be selected`, async t => {
+  test(`phone ${layout}: disabled accounts are absent from settings and cannot be selected`, async t => {
     const { chromium } = await import("playwright");
     const { startRemoteHub } = await jiti.import("../plugins/remote/remote-hub.ts");
     const token = "d".repeat(32), hub = await startRemoteHub({ token, port: 0, plugins: [accountsHub()] });
@@ -97,7 +97,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
     await page.evaluate(() => document.querySelector('[data-set-nav="accounts"]').click());
     await page.locator("#accountsRows .acct-row").first().waitFor();
     const text = await page.locator("#accountsRows").textContent();
-    assert.match(text, /Old teamSigned out/); assert.match(text, /Old personalSigned out/); assert.match(text, /acme working/);
+    assert.doesNotMatch(text, /Old team|Old personal/); assert.match(text, /acme working/);
     await page.locator("#accountsRows").scrollIntoViewIfNeeded();
     const shots = process.env.PIX_DISABLED_SHOTS;
     if (shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: join(shots, `${layout}.png`) }); }
