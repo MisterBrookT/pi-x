@@ -28,8 +28,10 @@ test("waiting: a running peer that exits shows 'X left' briefly, then clears", (
   w = W.tick(w, new Set(["pix"]), 60_000);
   assert.equal(W.waitingText(w), "Waiting for pix");
   w = W.tick(w, new Set(), 120_000);
+  assert.equal(W.waitingText(w), "Waiting for pix", "a short absence (a Pix reload) is not leaving");
+  w = W.tick(w, new Set(), 120_000 + W.GONE_GRACE_MS);
   assert.equal(W.waitingText(w), "pix left");
-  assert.equal(W.waitingText(W.tick(w, new Set(), 120_000 + W.NOTICE_MS)), undefined);
+  assert.equal(W.waitingText(W.tick(w, new Set(), 120_000 + W.GONE_GRACE_MS + W.NOTICE_MS)), undefined);
 });
 
 test("waiting: after ~2h without a reply it says 'No reply from X' instead of vanishing", () => {
@@ -175,14 +177,14 @@ test("check schedule: a handoff checks exponentially from 15 min; a due check wa
 test("check schedule: the receiver exiting, or going idle after working without replying, wakes the sender right away", () => {
   const M = 60_000, c = W.checkFor("handoff", "fixed", 30, 0);
   const w = W.sentNote(empty, { thread: "t", to: "pix", kind: "handoff", at: 0, check: c }, true);
-  const gone = W.tick(w, new Map(), 2 * M);
+  const gone = W.tick(W.tick(w, new Map(), 2 * M), new Map(), 2 * M + W.GONE_GRACE_MS);
   assert.match(gone.wakes[0], /pix left without replying/); assert.equal(gone.waits.length, 0);
   let r = W.tick(w, new Map([["pix", "busy"]]), M);
   r = W.tick(r, new Map([["pix", "idle"]]), 2 * M); assert.deepEqual(r.wakes, [], "a short idle is grace");
   r = W.tick(r, new Map([["pix", "idle"]]), 3 * M); assert.match(r.wakes[0], /pix stopped working without replying/);
   assert.deepEqual(W.tick(r, new Map([["pix", "idle"]]), 4 * M).wakes, [], "said once");
   // Without a schedule nothing wakes (only the quiet footer notice).
-  assert.deepEqual(W.tick(W.sentNote(empty, { thread: "u", to: "pix", kind: "ask", at: 0 }, true), new Map(), M).wakes, []);
+  assert.deepEqual(W.tick(W.tick(W.sentNote(empty, { thread: "u", to: "pix", kind: "ask", at: 0 }, true), new Map(), M), new Map(), M + W.GONE_GRACE_MS).wakes, []);
 });
 
 test("chat plugin: a handoff carries a check schedule; when the receiver leaves without replying, the sender is woken with 'Check on …'", async (t) => {
@@ -200,7 +202,11 @@ test("chat plugin: a handoff carries a check schedule; when the receiver leaves 
   assert.match(status.get("pix-chat-waits"), /^mango-2, next check \d\d:\d\d$/);
   assert.equal(W.loadWaiting(W.waitingPath(root, "for-you")).waits[0].check.every, 600_000);
   peer.close();
-  // The plugin's own tick (every 30 s) notices; trigger it the way a reload would.
+  // The plugin's own tick (every 30 s) notices; trigger it the way a reload would. A short absence is grace (a Pix reload).
+  for (const f of handlers.session_start) f({}, ctx);
+  assert.ok(!sent.some(x => x.m.customType === "pix-chat-check"), "seconds off the board is not leaving");
+  const f0 = W.waitingPath(root, "for-you"), w0 = W.loadWaiting(f0);
+  W.saveWaiting(f0, { ...w0, waits: w0.waits.map(x => ({ ...x, goneSince: Date.now() - W.GONE_GRACE_MS - 1 })) });
   for (const f of handlers.session_start) f({}, ctx);
   const wake = sent.find(x => x.m.customType === "pix-chat-check");
   assert.ok(wake, "the sender is woken");
@@ -496,4 +502,13 @@ test("brook 11-04: 'No reply from X' never reaches the footer; a timed-out wait 
   assert.match(r.wakes[0], /no reply after \d+ min/);
   const src = (await import("node:fs")).readFileSync(new URL("../plugins/chat/index.ts", import.meta.url), "utf8");
   assert.doesNotMatch(src, /setStatus\?\.\(WAIT_STATUS, noticeText/, "the chat plugin no longer puts notices in the footer");
+});
+
+test("waiting: a Pix reload (receiver off the board for seconds, then back) keeps the wait", () => {
+  let w = W.sentNote(empty, { thread: "t", to: "pix", kind: "ask", at: 0, check: { mode: "steps", every: 900000, n: 0, next: 900000 } }, true);
+  w = W.tick(w, new Set(["pix"]), 10_000);
+  const gone = W.tick(w, new Set(), 20_000);
+  assert.equal(gone.waits.length, 1); assert.deepEqual(gone.wakes, []);
+  const back = W.tick(gone, new Set(["pix"]), 40_000);
+  assert.equal(back.waits.length, 1); assert.equal(back.waits[0].goneSince, undefined);
 });
