@@ -20,6 +20,7 @@ import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
 import { execFile } from "node:child_process";
 import { lineMemory } from "./proactive-memory.ts";
 import { proposeMemory, proposedText } from "./memory-proposals.ts";
+import { guardToolCall } from "./memory-guard.ts";
 import { FACE_NAMES } from "../core/job-faces.ts";
 import { readRules, rulesForPrompt } from "./autonomy.ts";
 import { AUTONOMY, KINDS, applyLineEdits, parseLineEdits, readLines, slug, writeLines } from "./proactive-lines.ts";
@@ -169,6 +170,13 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	const isCoordinator = (ctx: any) => ctx?.sessionManager?.getSessionId?.() === forYouSession.id;
 	let isForYouProcess = false;
 	const sessions = deps.sessions ?? hubSessions;
+
+	// Memory gate, guard D (brook 11-05): in every session, an agent's write to memory, rules, AGENTS.md or about-me
+	// is not done; it becomes a Save / Don't save proposal in For you and the agent carries on.
+	pi.on("tool_call", (event: any, ctx: any) => {
+		try { return guardToolCall(event, { dir: memoryDirOf(deps.dir), cwd: ctx?.cwd ?? process.cwd(), by: ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "a session" }); }
+		catch { return { block: true, reason: "Not written: this targets brook's memory or rule files, and the approval gate failed to record a proposal. Tell brook; do not retry." }; }
+	});
 
 	// Line sessions share For you's memory: the same cards, the same log, saved with this session's name as source.
 	pi.registerTool({

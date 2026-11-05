@@ -2,7 +2,7 @@
 // Every preference write (loops remember, the memory tool, autonomy rules, daemon memory edits and tidies,
 // and agent file writes to memory, AGENTS.md or about-me) becomes a pending proposal here. Only brook's tap
 // on the phone or Mac For you applies one (approveProposal); no agent tool can approve. No expiry, no maximum.
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { addRule, removeRule, type Rule } from "./autonomy.ts";
@@ -14,7 +14,7 @@ export type ProposalChange =
 	| { type: "rule-add"; scope: Rule["scope"]; match: string; level: Rule["level"] }
 	| { type: "rule-remove"; match: string; scope?: string }
 	// An agent's write to a file outside For you's memory folder (AGENTS.md, about-me). Saving writes the new text as proposed.
-	| { type: "file-write"; path: string; text: string; tool: string }
+	| { type: "file-write"; path: string; text: string; tool: string; base?: string }
 	// An agent's shell command that would change such a file. Shown only; Save runs nothing (brook applies it himself).
 	| { type: "file-command"; path: string; command: string };
 
@@ -57,7 +57,11 @@ export function approveProposal(dir: string, id: string, now = new Date()): { ok
 	else if (c.type === "card-rewrite") { writeCard(dir, c.card, c.text); appendFileSync(join(dir, "memory.log"), `${now.toISOString()} ${c.card} tidied (approved)\n`); }
 	else if (c.type === "rule-add") addRule(dir, { scope: c.scope, match: c.match, level: c.level }, now);
 	else if (c.type === "rule-remove") removeRule(dir, c.match, c.scope);
-	else if (c.type === "file-write") { mkdirSync(dirname(c.path), { recursive: true }); const tmp = `${c.path}.${process.pid}.tmp`; writeFileSync(tmp, c.text); renameSync(tmp, c.path); }
+	else if (c.type === "file-write") {
+		// The file changed since it was proposed: writing would lose those changes. Keep it open, say so.
+		const now_ = existsSync(c.path) ? readFileSync(c.path, "utf8") : "";
+		if (c.base && createHash("sha256").update(now_).digest("hex").slice(0, 16) !== c.base) return { ok: false, note: `${c.path} changed since this was proposed; not saved. Don't save it, and ask for a fresh proposal.` };
+		mkdirSync(dirname(c.path), { recursive: true }); const tmp = `${c.path}.${process.pid}.tmp`; writeFileSync(tmp, c.text); renameSync(tmp, c.path); }
 	else note = "Shell command not run; apply it yourself if you still want it.";
 	decide(dir, id, "saved", now);
 	return { ok: true, ...(note ? { note } : {}) };
