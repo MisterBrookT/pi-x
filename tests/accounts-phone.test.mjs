@@ -9,11 +9,12 @@ import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
 const home = mkdtempSync(join(tmpdir(), "pix-acct-")), helm = join(home, "helm");
 process.env.PIX_HOME = home; process.env.PIX_HELM_SESSIONS = helm; delete process.env.PIX_CLAUDE_ROUTE;
-mkdirSync(helm);
+mkdirSync(helm); writeFileSync(join(home,"auth.json"), "{}");
 const prof = join(home, "claude-mb"); mkdirSync(prof); writeFileSync(join(prof, ".claude.json"), JSON.stringify({ oauthAccount: { accountUuid: "test" } }));
-writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "mbench", label: "mbench", configDir: prof }, { id: "own", label: "brook" }] }));
+writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "mbench", label: "mbench", configDir: prof }, { id: "own", label: "brook" }, {id:"apple",label:"apple",provider:"codex",dir:home}, {id:"crew",label:"crew",provider:"codex",dir:home}, {id:"retired",label:"retired",disabled:true}] }));
+writeFileSync(join(home,"accounts-health.json"),JSON.stringify({own:{status:429,reason:"quota",at:Date.now()}}));
 const now = Date.now(), soon = new Date(now + 3 * 3600_000).toISOString();
-writeFileSync(join(home, "accounts-usage.json"), JSON.stringify({ own: { left: 30, resetsAt: soon, checkedAt: now }, mbench: { left: 80, checkedAt: now }, _active: { id: "own" } }));
+writeFileSync(join(home, "accounts-usage.json"), JSON.stringify({ own: { left: 30, resetsAt: soon, checkedAt: now }, mbench: { left: 80, checkedAt: now }, apple: {left:99,checkedAt:now,resetsAt:soon}, crew:{left:90,checkedAt:now}, _active: { id: "own" } }));
 writeFileSync(join(helm, "claude-limits-cache.json"), JSON.stringify({ five_hour_used_percent: 70, five_hour_resets_at: soon, seven_day_used_percent: 20 }));
 writeFileSync(join(helm, "codex-limits-cache.json"), JSON.stringify({ seven_day_used_percent: 1, seven_day_resets_at: Math.round(now / 1000) + 86400 }));
 const k = await jiti.import("../plugins/pix-anthropic/accountkit.ts");
@@ -41,12 +42,12 @@ test("moving a session pins it there first, others stay as quota fallback; auto 
 });
 
 test("rows: Kaji's meaning (tighter window, its reset), Codex shown but not switchable, no secrets", () => {
-	k.recordUsage("own", { left: 30, resetsAt: soon });
+	k.recordUsage("own", { left: 30, resetsAt: soon, coolUntil:now+3600000 });
 	const rows = accountRows(now);
-	const own = rows.find(r => r.id === "own"), cx = rows.find(r => r.id === "codex");
+	const own = rows.find(r => r.id === "own"), cx = rows.find(r => r.id === "apple");
 	assert.equal(own.left, 30); assert.equal(own.resetsAt, soon); assert.equal(own.window, "5h");
-	assert.equal(own.canSwitch, true);
-	assert.equal(cx.left, 99); assert.equal(cx.window, "week"); assert.equal(cx.canSwitch, false);
+	assert.equal(own.canSwitch, true); assert.equal(own.lastResponse.status,429); assert.equal(own.resting,true); assert.equal(own.retryEligible,false); assert.ok(own.observedAt>=now);
+	assert.equal(cx.left, 99); assert.ok(rows.some(r=>r.id==="crew")); assert.ok(!rows.some(r=>r.id==="retired")); assert.equal(cx.canSwitch, false);
 	assert.doesNotMatch(JSON.stringify(rows), /token|secret|configDir|credential|claude-mb/i);
 });
 
@@ -93,12 +94,28 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.locator("#accountsRows .acct-row").first().waitFor();
 		const text = await page.locator("#accountsRows").textContent();
 		assert.match(text, /brookUsage 70% resets in 3 h/);
-		assert.match(text, /codex \(Codex\)Usage 1% resets/);
+		assert.match(text, /apple \(Codex\)Usage 1% resets/);
 		assert.doesNotMatch(text, /left/, "usage, not % left");
 		assert.doesNotMatch(await page.locator("#piFooter").textContent(), /mbench|60%/, "footer: model and context only; usage lives in Settings > Accounts");
-		assert.equal(await page.locator("#accountsRows .acct-ring").count(), 3);
+		assert.equal(await page.locator("#accountsRows .acct-ring").count(), 4);
+		assert.equal(await page.locator('#accountsRows svg[aria-label="OpenAI"]').count(),2);
+		assert.match(text,/HTTP 429 quota at/); assert.match(text,/Retry eligible after/);
+		assert.match(text,/Cached usage is not proof of capacity/);
+		page.once('dialog',d=>d.dismiss()); await page.locator('[data-remove-account="apple"]').click();
+		assert.ok(k.inventory().some(a=>a.id==='apple'), 'cancel does not remove anything');
 		await page.locator("#set-accounts").scrollIntoViewIfNeeded();
 		await page.screenshot({ path: `.shots/accounts-${layout}.png` });
 		assert.deepEqual(errors, []);
 	});
 }
+
+ test("limit response does not freshen usage; removal requires explicit local-only confirmation", async () => {
+ const before=k.usage().own.checkedAt; k.coolDown("own",{}); assert.equal(k.usage().own.checkedAt,before);
+ const inst=accountsHub()({refreshSession(){}});
+ assert.equal((await inst.route("POST","/api/accounts/remove",async()=>({id:"apple"}))).status,400);
+ assert.ok(k.inventory().some(a=>a.id==="apple"));
+ const r=await inst.route("POST","/api/accounts/remove",async()=>({id:"apple",confirm:"unregister-only"}));
+ assert.equal(r.body.credentialsKept,true); assert.ok(!k.inventory().some(a=>a.id==="apple"));
+ assert.ok((await import("node:fs")).existsSync(join(home,"auth.json")));
+ assert.ok(accountsRelayAllowed("/api/accounts/remove","POST"));
+ });

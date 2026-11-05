@@ -32,6 +32,13 @@ const DEFAULTS: Account[] = [
 	{ id: "own", label: "brook" },
 ];
 export const inventory = (): Account[] => read<{ accounts?: Account[] }>("accounts.json", {}).accounts ?? DEFAULTS;
+/** Unregister locally only: leaves provider login, Keychain, auth files and profile folders untouched. */
+export function removeRegistration(id: string): boolean {
+	const config = read<{ accounts?: Account[]; [key: string]: unknown }>("accounts.json", {});
+	const list = inventory(); if (!list.some(a => a.id === id)) return false;
+	write("accounts.json", { ...config, accounts: list.filter(a => a.id !== id) });
+	return true;
+}
 /** Which login family a routing call is about. Claude is the default everywhere, so existing callers are unchanged. */
 export type Provider = "claude" | "codex";
 /** Logins of one provider. Claude never sees a Codex entry and the reverse. */
@@ -206,7 +213,8 @@ export function coolDown(id: string, headers: Headers | Record<string, string>, 
 	let t = now + 30 * 60_000;
 	if (reset) { const n = Number(reset); if (Number.isFinite(n)) t = n > 1e9 ? n * 1000 : now + n * 1000; else if (Date.parse(reset)) t = Date.parse(reset); }
 	const until = Math.min(Math.max(t, now + 60_000), now + 6 * 3600_000);
-	recordUsage(id, { coolUntil: until });
+	// A limit response is not a usage reading. Preserve the reading's original timestamp.
+	const all = usage(); all[id] = { ...all[id], coolUntil: until }; write("accounts-usage.json", all);
 	return until;
 }
 
