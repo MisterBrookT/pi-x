@@ -57,8 +57,9 @@ test("coordinator: loops tool and context only in the For you session", async ()
 	assert.match(await run({ action: "create", title: "Reply to Oak", why: "He asks for the curve", source: "群", refs: ["m1"], line: "bench" }), /^Card \w+ is on brook's For you \(discuss: default\)\.$/);
 	assert.equal(await run({ action: "create", title: "x" }), "create needs title, why and source.");
 	assert.equal(await run({ action: "note", text: "x" }), "This action needs id.");
-	assert.match(await run({ action: "remember", card: "index", add: ["Prefers Cmd shortcuts, never Option"] }), /^Remembered on index \(\+1 -0\)\.$/);
-	assert.match(readFileSync(join(dir, "memory", "index.md"), "utf8"), /Prefers Cmd shortcuts/);
+	assert.match(await run({ action: "remember", card: "index", add: ["Prefers Cmd shortcuts, never Option"] }), /^Proposed \(id \w+\); not saved/);
+	assert.doesNotMatch((() => { try { return readFileSync(join(dir, "memory", "index.md"), "utf8"); } catch { return ""; } })(), /Prefers Cmd shortcuts/, "remember only proposes");
+	assert.match(await run({ action: "rule", scope: "line", match: "bench", autonomy: "prepare" }), /^Proposed .*Rules now:\n/s);
 	assert.match(await run({ action: "line", name: "Trading Arena", state: "Landing page draft", step: "Wire waitlist" }), /^Line trading-arena updated\.$/);
 	assert.match(await run({ action: "line", id: "trading-arena", state: "Live" }), /updated/);
 	const { systemPrompt: sp2 } = await before({ systemPrompt: "B" }, ctx("pix-foryou"));

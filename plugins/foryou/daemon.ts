@@ -19,8 +19,9 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
-import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt, applyMemory, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, staleOnit, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, wakeTime, type Config, type Item, type WorkSession } from "./proactive.ts";
-import { applyCardEdits, listCards, logCardChanges, memoryAll, memoryDir, memoryForPrompt, migrateMemory, tidyPrompt, writeCard } from "./proactive-memory.ts";
+import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, staleOnit, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, wakeTime, type Config, type Item, type WorkSession } from "./proactive.ts";
+import { listCards, memoryAll, memoryDir, memoryForPrompt, migrateMemory, tidyPrompt } from "./proactive-memory.ts";
+import { proposeMemory } from "./memory-proposals.ts";
 import { applyLineEdits, linesForPrompt, readLines, writeLines } from "./proactive-lines.ts";
 import { ensureUnlocked } from "./unlock.ts";
 import { readStatus, statusBoard } from "./session-status.ts";
@@ -153,7 +154,8 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 			try {
 				const out = (await judgeAsk(tidyPrompt(c.name, c.text, new Date().toDateString()), cfg)).trim().replace(/^```\w*\n|\n```$/g, "");
 				if (!out.startsWith("#") || out.length < 20) continue;
-				if (!dry) { writeCard(P.dir, c.name, out); appendFileSync(P.memoryLog, `${new Date().toISOString()} ${c.name} tidied (${c.text.split("\n").length} -> ${out.split("\n").length} lines)\n`); }
+				// The tidy is a proposal too: brook sees the rewrite and saves it or not.
+				if (!dry) { proposeMemory(P.dir, { by: "For you tidy", why: `${c.text.split("\n").length} -> ${out.split("\n").length} lines`, change: { type: "card-rewrite", card: c.name, text: out, before: c.text } }); log(`tidy ${c.name}: proposed`); }
 				judged({ kind: "tidy", card: c.name, before: c.text, after: out });
 			} catch (e) { log(`tidy ${c.name}: error ${(e as Error).message}`); judged({ kind: "error", source: `tidy ${c.name}`, error: (e as Error).message }); }
 		}
@@ -274,16 +276,12 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			try { raw = await judgeAsk(prompt, cfg); } catch (e) { failed.push({ source: "model", error: (e as Error).message }); judged({ kind: "judge", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh, context: ctx, prompt, error: (e as Error).message }); throw e; }
 			fine.push("model");
 			const v = parseVerdict(raw);
-			const changes = v && cards && !dry ? applyCardEdits(P.dir, v.cards, { source: src.name }) : [];
-			if (changes.length) { logCardChanges(P.memoryLog, changes); log(`memory: ${changes.map(c => `${c.card} +${c.added.length} -${c.removed.length}`).join(", ")}`); }
+			// The judge's memory edits are only proposed (brook 11-05): nothing is saved without his Save tap.
+			const changes = v && cards && !dry ? v.cards.filter(e => e.add.length || e.remove.length).map(e => proposeMemory(P.dir, { by: `For you (${src.name})`, change: { type: "card-edit", card: e.card, add: e.add, remove: e.remove, source: src.name } })) : [];
+			if (changes.length) log(`memory: proposed ${changes.length}`);
 			if (v && !cards && (v.memory.add.length || v.memory.remove.length) && !dry) {
-				const r = applyMemory(memory, v.memory);
-				if (r.added.length || r.removed.length) {
-					writeFileSync(P.memory, r.text);
-					const stamp = new Date().toISOString();
-					appendFileSync(P.memoryLog, [...r.added.map(l => `${stamp} + ${l}`), ...r.removed.map(l => `${stamp} - ${l}`)].join("\n") + "\n");
-					log(`memory: +${r.added.length} -${r.removed.length}`);
-				}
+				proposeMemory(P.dir, { by: `For you (${src.name})`, change: { type: "card-edit", card: "index", add: v.memory.add, remove: v.memory.remove, source: src.name } });
+				log(`memory: proposed +${v.memory.add.length} -${v.memory.remove.length}`);
 			}
 			mark();
 			judged({ kind: "judge", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh, context: ctx, pending: pending.map(p => p.id), work: work.map(w => w.id), memoryChars: memory.length, prompt, raw, verdict: v, cardChanges: changes, dry });

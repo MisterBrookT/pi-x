@@ -18,9 +18,10 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
 import { execFile } from "node:child_process";
-import { applyCardEdits, lineMemory, logCardChanges } from "./proactive-memory.ts";
+import { lineMemory } from "./proactive-memory.ts";
+import { proposeMemory, proposedText } from "./memory-proposals.ts";
 import { FACE_NAMES } from "../core/job-faces.ts";
-import { addRule, removeRule, rulesForPrompt } from "./autonomy.ts";
+import { readRules, rulesForPrompt } from "./autonomy.ts";
 import { AUTONOMY, KINDS, applyLineEdits, parseLineEdits, readLines, slug, writeLines } from "./proactive-lines.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import { summarizeTurn } from "./session-status.ts";
@@ -181,9 +182,10 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		}),
 		async execute(_id, p, _signal, _update, ctx: any) {
 			const who = ctx?.sessionManager?.getSessionName?.() || ownedLine(ctx)?.owner?.name || "a line session";
-			const ch = /^(lines|people)\/|^index$/.test(p.card) ? applyCardEdits(memoryDirOf(deps.dir), [{ card: p.card, add: p.add ?? [], remove: p.remove ?? [] }], { source: who }) : [];
-			if (ch.length) logCardChanges(proactivePaths(deps.dir).memoryLog, ch);
-			return { content: [{ type: "text" as const, text: ch.length ? `Remembered on ${ch[0].card} (+${ch[0].added.length} -${ch[0].removed.length}).` : "Nothing changed (card must be lines/<id>, people/<name> or index; give lines to add or remove)." }], details: {} };
+			const ok = /^(lines|people)\/|^index$/.test(p.card) && ((p.add?.length ?? 0) + (p.remove?.length ?? 0)) > 0;
+			// Never saved directly: brook approves each memory change in For you (brook 11-05).
+			const text = ok ? proposedText(proposeMemory(memoryDirOf(deps.dir), { by: who, change: { type: "card-edit", card: p.card, add: p.add ?? [], remove: p.remove ?? [], source: who } })) : "Nothing proposed (card must be lines/<id>, people/<name> or index; give lines to add or remove).";
+			return { content: [{ type: "text" as const, text }], details: {} };
 		},
 	});
 
@@ -256,15 +258,15 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		async execute(_id, p) {
 			const done = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 			if (p.action === "remember") {
-				const ch = p.card ? applyCardEdits(memoryDirOf(deps.dir), [{ card: p.card, add: p.add ?? [], remove: p.remove ?? [] }], { source: "For you" }) : [];
-				if (ch.length) logCardChanges(proactivePaths(deps.dir).memoryLog, ch);
-				return done(ch.length ? `Remembered on ${ch[0].card} (+${ch[0].added.length} -${ch[0].removed.length}).` : "Nothing changed (name a card, and lines to add or remove).");
+				if (!p.card || !((p.add?.length ?? 0) + (p.remove?.length ?? 0))) return done("Nothing proposed (name a card, and lines to add or remove).");
+				return done(proposedText(proposeMemory(memoryDirOf(deps.dir), { by: "For you", change: { type: "card-edit", card: p.card, add: p.add ?? [], remove: p.remove ?? [], source: "For you" } })));
 			}
 			if (p.action === "rule") {
 				const pd = proactivePaths(deps.dir).dir;
-				if (p.retire) return done(p.match && removeRule(pd, p.match, p.scope) ? `Rule "${p.match}" removed.` : "No such rule.");
+				// Rules are brook's preferences: proposed, applied only when he taps Save.
+				if (p.retire) return done(p.match ? proposedText(proposeMemory(pd, { by: "For you", change: { type: "rule-remove", match: p.match, ...(p.scope ? { scope: p.scope } : {}) } })) : "No such rule.");
 				if (!p.match || !p.scope || !p.autonomy) return done("rule needs scope (line|person|type), match and autonomy.");
-				return done(`Rule saved: ${p.scope} "${p.match}" -> ${p.autonomy}. Rules now:\n${rulesForPrompt(addRule(pd, { scope: p.scope, match: p.match, level: p.autonomy }))}`);
+				return done(`${proposedText(proposeMemory(pd, { by: "For you", change: { type: "rule-add", scope: p.scope, match: p.match, level: p.autonomy } }))} Rules now:\n${rulesForPrompt(readRules(pd))}`);
 			}
 			if (p.action === "line" && p.merge?.length) {
 				const id = p.id ?? (p.name ? slug(p.name) : "");

@@ -53,17 +53,21 @@ async function session(d, sessionId) {
   return { tools, active: () => active, prompt, ctx };
 }
 
-test("the owner session of a line gets the shared memory and can write to it, saved under its name", async () => {
+test("the owner session of a line gets the shared memory and can propose to it; saved under its name only after brook's Save", async () => {
   const d = fixture();
   const s = await session(d, "S-KESTREL");
   assert.ok(s.active().includes("memory"), "memory tool on for a line owner");
   assert.match(s.prompt, /Shared memory \(line "Kestrel launch", id kestrel-launch\)/);
   assert.match(s.prompt, /Oak wants charts named Kestrel/);
-  await s.tools.get("memory").execute("x", { card: "lines/kestrel-launch", add: ["First live trade on Monday"] }, undefined, undefined, s.ctx);
+  const r = await s.tools.get("memory").execute("x", { card: "lines/kestrel-launch", add: ["First live trade on Monday"] }, undefined, undefined, s.ctx);
+  assert.match(r.content[0].text, /^Proposed \(id \w+\); not saved/);
+  assert.doesNotMatch(readFileSync(join(d, "memory", "lines", "kestrel-launch.md"), "utf8"), /First live trade/, "not written before approval");
+  const { listProposals, approveProposal } = await jiti.import("../plugins/foryou/memory-proposals.ts");
+  approveProposal(d, listProposals(d)[0].id);
   assert.match(readFileSync(join(d, "memory", "lines", "kestrel-launch.md"), "utf8"), /First live trade on Monday \(from mango\)/);
   assert.match(readFileSync(join(d, "memory.log"), "utf8"), /lines\/kestrel-launch \+ .*First live trade/);
   const bad = await s.tools.get("memory").execute("x", { card: "foryou", add: ["x"] }, undefined, undefined, s.ctx);
-  assert.match(bad.content[0].text, /Nothing changed/, "a line session cannot edit For you's own rules");
+  assert.match(bad.content[0].text, /Nothing proposed/, "a line session cannot edit For you's own rules");
 });
 
 test("a session that owns no line is untouched: no memory tool, no injected memory", async () => {
