@@ -1,3 +1,4 @@
+import { emit as emitState } from "../../packages/statekit/index.ts";
 import { clearLive } from "./live-strip.ts";
 import { boardNameFor, readBoard, sendChat } from "../core/chat-board.ts";
 import { sessionLabeler } from "../core/session-label.ts";
@@ -140,8 +141,19 @@ export function forYouView(dir?: string, now = Date.now()) {
 }
 
 // A loop changing state (done, dropped, routed, answered…) means its chat was handled: its live-strip row goes.
+/** Mirror a loop change into the one event log (statekit, kind=loop). Status, line or note; other edits are not events.
+ *  Skipped under tests that set no STATE_EVENTS root of their own, so the real log only gets real loops. */
+export function loopEvent(line: Record<string, unknown>, event?: "created"): void {
+	if (typeof line.id !== "string" || (process.env.NODE_TEST_CONTEXT && !process.env.STATE_EVENTS)) return;
+	const ev = event ?? (typeof line.status === "string" ? "status" : typeof line.line === "string" ? "line" : typeof line.note === "string" ? "note" : undefined);
+	if (!ev) return;
+	const f: Record<string, unknown> = {};
+	for (const k of ["status", "line", "title", "closedWhy", "wakeAt"]) if (line[k] !== undefined) f[k] = line[k];
+	try { emitState("loop", line.id, ev, { source: "foryou", fields: f }); } catch { /* the inbox is the record; the log is a mirror */ }
+}
 const write = (dir: string | undefined, line: Record<string, unknown>) => {
 	appendFileSync(paths(dir).inbox, JSON.stringify({ ...line, at_status: new Date().toISOString() }) + "\n");
+	loopEvent(line);
 	const key = readAll(dir).find(i => i.id === line.id)?.sourceKey;
 	if (key) clearLive(key, dir);
 };
@@ -704,6 +716,7 @@ export function createItem(a: { autonomy?: string; title: string; why: string; a
 	const lv = levelFor({ ...it, line: a.line }, isAutonomy(a.autonomy) ? a.autonomy : undefined, readRules(paths(dir).dir));
 	it.autonomy = lv.level; it.autonomyWhy = lv.why;
 	appendFileSync(paths(dir).inbox, JSON.stringify(it) + "\n");
+	loopEvent({ id: it.id, status: it.status, line: it.line, title: it.title }, "created");
 	if (it.sourceKey) clearLive(it.sourceKey, dir);
 	return it;
 }

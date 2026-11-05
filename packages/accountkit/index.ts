@@ -1,3 +1,4 @@
+import { emit as emitState } from "../statekit/index.ts";
 /**
  * accountkit: several Claude accounts, one active per request.
  *
@@ -61,7 +62,12 @@ export function setChoice(v: string, provider: Provider = "claude"): void { atom
 
 export const usage = (): Record<string, Usage> & { _active?: { id: string } } => read("accounts-usage.json", {});
 const activeOf = (p: Provider): string | undefined => ((usage() as Record<string, unknown>)[activeKey(p)] as { id?: string } | undefined)?.id;
-export function recordUsage(id: string, u: Usage): void { const all = usage(); all[id] = { ...all[id], ...u, checkedAt: Date.now() }; write("accounts-usage.json", all); }
+export function recordUsage(id: string, u: Usage): void { const all = usage(); all[id] = { ...all[id], ...u, checkedAt: Date.now() }; write("accounts-usage.json", all); accountEvent(id, "usage", { left: u.left ?? null, resetsAt: u.resetsAt ?? null }); }
+/** Mirror into the one event log (statekit kind=account). Never under a test without its own STATE_EVENTS root. */
+function accountEvent(id: string, event: "usage" | "limited", fields: Record<string, unknown>) {
+	if (process.env.NODE_TEST_CONTEXT && !process.env.STATE_EVENTS) return;
+	try { emitState("account", id.replace(/[\/\\]/g, "_") || "unknown", event, { source: "accountkit", fields }); } catch { /* the usage file is the record */ }
+}
 
 /** A profile is ready once its Claude Code login exists (own always is). Claude Code writes .claude.json on first
  * launch, before any login, so the file alone is not a login: it must carry oauthAccount (brook 11-04: a never-logged-in
@@ -222,6 +228,7 @@ export function coolDown(id: string, headers: Headers | Record<string, string>, 
 	const until = Math.min(Math.max(t, now + 60_000), now + 6 * 3600_000);
 	// A limit response is not a usage reading. Preserve the reading's original timestamp.
 	const all = usage(); all[id] = { ...all[id], coolUntil: until }; write("accounts-usage.json", all);
+	accountEvent(id, "limited", { coolUntil: new Date(until).toISOString() });
 	return until;
 }
 

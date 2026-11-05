@@ -22,6 +22,7 @@ import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, staleOnit, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, wakeTime, type Config, type Item, type WorkSession } from "./proactive.ts";
 import { listCards, memoryAll, memoryDir, memoryForPrompt, migrateMemory, tidyPrompt } from "./proactive-memory.ts";
 import { proposeMemory } from "./memory-proposals.ts";
+import { loopEvent } from "./proactive-store.ts";
 import { applyLineEdits, linesForPrompt, readLines, writeLines } from "./proactive-lines.ts";
 import { ensureUnlocked } from "./unlock.ts";
 import { readStatus, statusBoard } from "./session-status.ts";
@@ -138,10 +139,10 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 				const v = parsePile(raw, new Set(open.map(i => i.id)), new Set(work.map(w => w.id)), new Set(open.filter(i => i.due && i.due >= today).map(i => i.id)));
 				const stamp = new Date().toISOString();
 				if (!dry) {
-					for (const c of v.close) appendFileSync(P.inbox, JSON.stringify({ id: c.id, status: "resolved", at_status: stamp, closedWhy: c.why }) + "\n");
+					for (const c of v.close) { const r = { id: c.id, status: "resolved", at_status: stamp, closedWhy: c.why }; appendFileSync(P.inbox, JSON.stringify(r) + "\n"); loopEvent(r); };
 					for (const r of v.route) { const it = open.find(i => i.id === r.id)!; if (it.status === "pending" && !it.suggest) suggestItem(r.id, { id: r.to, name: work.find(w => w.id === r.to)?.name }); }
 					for (const c of v.choices) appendFileSync(P.inbox, JSON.stringify({ id: c.id, choices: c.choices, at_status: stamp }) + "\n");
-					for (const m of v.merge) appendFileSync(P.inbox, JSON.stringify({ id: m.drop, status: "resolved", at_status: stamp, closedWhy: `merged into ${m.keep}: ${m.why}` }) + "\n");
+					for (const m of v.merge) { const r = { id: m.drop, status: "resolved", at_status: stamp, closedWhy: `merged into ${m.keep}: ${m.why}` }; appendFileSync(P.inbox, JSON.stringify(r) + "\n"); loopEvent(r); };
 				}
 				judged({ kind: "pile", open: open.map(i => ({ id: i.id, title: i.title, at: i.at, status: i.status })), work: work.map(w => w.id), raw, close: v.close, merge: v.merge, route: v.route, choices: v.choices });
 				log(`pile: ${open.length} open -> closed ${v.close.length}, merged ${v.merge.length}, cards ${v.route.length}, buttons ${v.choices.length}`);
@@ -296,8 +297,8 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 				const r = applyLineEdits(readLines(P.dir), v.lines);
 				if (r.changed.length) { writeLines(r.lines, P.dir); log(`lines: ${r.changed.join(", ")}`); }
 			}
-			for (const id of close) appendFileSync(P.inbox, JSON.stringify({ id, status: "resolved", at_status: stamp }) + "\n");
-			for (const u of update) appendFileSync(P.inbox, JSON.stringify(updateLine(pending.find(p => p.id === u.id)!, u, now)) + "\n");
+			for (const id of close) { const r = { id, status: "resolved", at_status: stamp }; appendFileSync(P.inbox, JSON.stringify(r) + "\n"); loopEvent(r); }
+			for (const u of update) { const r = updateLine(pending.find(p => p.id === u.id)!, u, now); appendFileSync(P.inbox, JSON.stringify(r) + "\n"); loopEvent(r as any); }
 			const listed = [...items];
 			for (const { state, to, ...a } of v.alerts) {
 				// Over the hourly limit an alert still enters the list, just without a push (quiet).
@@ -306,6 +307,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 				const it: Item = { ...a, ...(a.who ? { who: whoFor(a.who.name, String(src.name), key) } : {}), id: randomUUID().slice(0, 8), at: stamp, source: src.name, sourceKey: key, project: src.project ?? a.project, howToRead: adapter.howToRead(src, a.refs), status: parked ? state : "pending", ...(parked ? { wakeAt: wakeTime(a.due, now, state === "waiting" ? 3 : 7), quiet: true } : underLimit(listed, cfg.maxPerHour) ? {} : { quiet: true }) };
 				listed.push(it);
 				appendFileSync(P.inbox, JSON.stringify(it) + "\n");
+				loopEvent({ id: it.id, status: it.status ?? "pending", line: it.line, title: it.title }, "created");
 				clearLive(key, P.dir);
 				// The judge thinks a live session is already on this: offer a job card there (brook decides).
 				const target = to ? work.find(w => w.id === to) : undefined;
@@ -376,7 +378,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 	// "On it" loops untouched for 6 h come back to brook: no loop sits silently in "Pi is on it".
 	if (!dry) for (const it of staleOnit(parseInbox(existsSync(P.inbox) ? readFileSync(P.inbox, "utf8") : ""), Date.now())) {
 		// Silent: it goes back to the list (not a pushed card). The pile check closes it if the work is done.
-		appendFileSync(P.inbox, JSON.stringify({ id: it.id, status: "later", wakeAt: null, quiet: true, note: `${it.note ? `${it.note}\n` : ""}- ${new Date().toISOString().slice(0, 10)}: no progress for 6 h; parked` , at_status: new Date().toISOString() }) + "\n");
+		{ const r = { id: it.id, status: "later", wakeAt: null, quiet: true, note: `${it.note ? `${it.note}\n` : ""}- ${new Date().toISOString().slice(0, 10)}: no progress for 6 h; parked` , at_status: new Date().toISOString() }; appendFileSync(P.inbox, JSON.stringify(r) + "\n"); loopEvent(r); }
 		judged({ kind: "stale", id: it.id, title: it.title, session: it.session });
 		log(`stale: ${it.id} back to brook`);
 	}
