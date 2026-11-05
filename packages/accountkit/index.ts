@@ -110,6 +110,13 @@ export function plan(now = Date.now(), session?: string, provider: Provider = "c
 	const key = session === undefined ? undefined : sessionKey(provider, session);
 	if (c !== "auto") return all.filter(a => a.id === c);
 	const u = usage(), b = (a: Account) => band(u[a.id]?.left);
+	// Optional global sticky Claude policy: one account until a known window is exhausted or a real limit cools it.
+	if (provider === "claude" && read<{ routing?: string }>("accounts.json", {}).routing === "sticky") {
+		const eligible = all.filter(a => !resting(a, now) && u[a.id]?.left !== 0);
+		const active = eligible.find(a => a.id === activeOf(provider)) ?? eligible[0];
+		if (active) { recordActive(active.id, provider); if (session) setSessionAccount(session, { active: active.id, pin: undefined }, provider); }
+		return active ? [active, ...eligible.filter(a => a !== active)] : [];
+	}
 	const awake = all.filter(a => !resting(a, now)), tired = all.filter(a => resting(a, now));
 	// A session brook moved to an account runs there first (others stay as quota fallback).
 	const mine = key ? sessionAccounts()[key] : undefined;

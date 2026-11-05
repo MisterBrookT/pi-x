@@ -23,12 +23,20 @@ export default function modelChain(pi: ExtensionAPI) {
   pi.registerMessageRenderer?.("pix-model-chain", (m, _options, theme) => new Text(theme.fg("dim", String(m.content)), 0, 0));
   let settings = config(), exhausted = new Set<string>(), failed: { id: string; model: string; error: string } | undefined;
   let hops = 0, effective: any;
+  let routeGeneration: unknown;
+  const applyGlobalPreference = () => {
+    let saved: any = {}; try { saved = JSON.parse(readFileSync(join(homedir(), ".pix/model-chain.json"), "utf8")); } catch {}
+    if (saved.preferClaudeGeneration !== undefined && saved.preferClaudeGeneration !== routeGeneration) {
+      routeGeneration = saved.preferClaudeGeneration; effective = undefined; exhausted.clear();
+    }
+  };
   let restoreVisibility: (() => void) | undefined;
   pi.events?.on("pix:auto-model:query", (q: any) => { q.model = effective; });
   pi.registerVirtualModel?.({ provider: "pix-auto", id: "auto", name: "Auto", contextWindow: CONTEXT_LIMIT, thinkingLevels: ["off", "low", "medium", "high"],
     route(request, ctx) {
+      applyGlobalPreference();
       const state = request.state as { effective?: string } | undefined;
-      const candidate = effective ? key(effective) : state?.effective;
+      const candidate = effective ? key(effective) : routeGeneration !== undefined ? settings.chain[0] : state?.effective;
       const wanted = candidate && settings.chain.includes(candidate) ? candidate : settings.chain[0];
       const [provider, id] = wanted!.split("/");
       effective = ctx.modelRegistry.find(provider!, id!);

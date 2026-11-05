@@ -56,3 +56,15 @@ test("Codex inventory entries never enter Claude routing", () => {
   assert.deepEqual(inventory().map(a => a.id), ["own", "gpt"]);
   assert.deepEqual(plan().map(a => a.id), ["own"]);
 });
+
+test('global sticky Claude ignores higher bands, moves only after exhausted/cooling, empty when all unavailable',()=>{
+ const put=(f,d)=>writeFileSync(join(process.env.PIX_HOME,f),JSON.stringify(d));
+ put('accounts.json',{routing:'sticky',accounts});
+ put('accounts-usage.json',{a:{left:34},b:{left:90},_active:{id:'a'}});
+ assert.deepEqual(plan(Date.now(),'one').map(a=>a.id),['a','b']);
+ assert.equal(plan(Date.now(),'two')[0].id,'a');
+ put('accounts-usage.json',{a:{left:0},b:{left:90},_active:{id:'a'}});
+ assert.deepEqual(plan().map(a=>a.id),['b']);
+ put('accounts-usage.json',{a:{left:0},b:{left:90,coolUntil:Date.now()+60000}});
+ assert.deepEqual(plan(),[]);
+});
