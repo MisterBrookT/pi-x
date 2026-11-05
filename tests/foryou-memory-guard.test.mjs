@@ -76,3 +76,12 @@ test("the For you plugin installs the guard on tool_call in every session", asyn
 	assert.equal(listProposals(s.pro)[0].by, "news-infra");
 	assert.equal(readFileSync(join(s.hub, "AGENTS.md"), "utf8"), "# rules\nold\n");
 });
+
+test("proposal rows show a file write as the lines it adds and removes", async () => {
+	const { proposalRows, lineDiff } = await import("../plugins/foryou/memory-proposal-rows.ts");
+	assert.equal(lineDiff("a\nb\n", "a\nc\n"), "- b\n+ c");
+	const s = setup();
+	guardToolCall({ toolName: "edit", input: { path: join(s.hub, "AGENTS.md"), edits: [{ oldText: "old", newText: "Rest from 20:00" }] } }, s.o());
+	const [r] = proposalRows(s.pro);
+	assert.equal(r.text, "- old\n+ Rest from 20:00"); assert.match(r.target, /AGENTS\.md$/);
+});

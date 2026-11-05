@@ -95,3 +95,41 @@ test("For you card: its own operating rules, first on the Memory page, editable,
   assert.equal(editMemoryLine(d, "foryou", line, "No long dashes anywhere"), true);
   assert.match(memoryView(d).cards[0].text, /anywhere/);
 });
+
+for (const [layout, viewport, touch] of [["iPhone", { width: 402, height: 874 }, true], ["iPad", { width: 1180, height: 820 }, true], ["monitor", { width: 1920, height: 1080 }, false]]) {
+  test(`${layout}: memory proposals wait for brook; Save applies one, Don't save drops one, a stale file write is refused`, async t => {
+    const { proposeMemory, listProposals } = await import("../plugins/foryou/memory-proposals.ts");
+    const d = tmp(), token = "mem-token-1234567890abcdef", agents = join(d, "AGENTS.md");
+    writeFileSync(agents, "old\n");
+    proposeMemory(d, { by: "news-infra", change: { type: "card-edit", card: "index", add: ["Prefers tables over prose"], remove: [], source: "news-infra" } });
+    proposeMemory(d, { by: "For you (WeChat: 群)", change: { type: "card-edit", card: "people/Oak", add: ["Wants a very long rule that wraps across lines on the narrow phone and must never overflow the sheet width at all"], remove: [] } });
+    const stale = proposeMemory(d, { by: "pix", change: { type: "file-write", path: agents, text: "agent\n", tool: "write", base: "0000000000000000" } });
+    const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
+    t.after(() => hub.close());
+    registerHubPlugin("foryou", forYouHub({ dir: d }), forYouRelayAllowed);
+    for (const a of ["save", "reject"]) { const p = `/api/foryou/memory/proposal/${stale.id}/${a}`; assert.ok(relayAllowed(p, "POST"), p); assert.equal(relayAllowed(p, "GET"), false); }
+    assert.equal(relayAllowed("/api/foryou/memory/proposal/../x/save", "POST"), false);
+    const browser = await chromium.launch({ headless: true, ...(process.env.PIX_TEST_BROWSER_PATH ? { executablePath: process.env.PIX_TEST_BROWSER_PATH } : {}) });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport, hasTouch: touch, isMobile: layout === "iPhone" });
+    page.on("dialog", dlg => dlg.accept());
+    await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
+    await page.evaluate(() => openMemory());
+    await page.locator(".mem-prop").first().waitFor();
+    assert.equal(await page.locator(".mem-prop").count(), 3);
+    assert.match(await page.locator(".mem-h").first().textContent(), /Waiting for you  3/);
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll(".mem-prop")].every(e => e.scrollWidth <= e.clientWidth + 1)), true, "no row overflows");
+    const tap = await page.locator("[data-prop-save]").first().boundingBox();
+    assert.ok(tap.height >= 44, "Save is a 44px target");
+    if (process.env.PIX_SHOT_DIR) await page.screenshot({ path: join(process.env.PIX_SHOT_DIR, `memory-proposals-${layout}.png`) });
+    await page.locator(".mem-prop", { hasText: "Prefers tables" }).locator("[data-prop-save]").click();
+    await page.waitForFunction(() => document.querySelectorAll(".mem-prop").length === 2);
+    assert.match(readFileSync(join(d, "memory", "index.md"), "utf8"), /Prefers tables over prose \(from news-infra\)/);
+    await page.locator(".mem-prop", { hasText: "Oak" }).locator("[data-prop-reject]").click();
+    await page.waitForFunction(() => document.querySelectorAll(".mem-prop").length === 1);
+    await page.locator("[data-prop-save]").click();
+    await page.waitForFunction(() => !document.querySelector(".mem-prop button[disabled]"));
+    assert.equal(readFileSync(agents, "utf8"), "old\n", "stale write refused");
+    assert.equal(listProposals(d).length, 1, "stale one stays for brook");
+  });
+}

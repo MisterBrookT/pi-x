@@ -8,6 +8,7 @@ import type { HubPlugin } from "../core/hub-plugin.ts";
 import { avatarFile, readFileOrUndefined, sourceIconFile } from "../core/avatarkit.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import { editMemoryLine, markMemorySeen, memoryUnseen, memoryView, removeMemoryLine } from "./proactive-memory.ts";
+import { approveProposal, listProposals, rejectProposal } from "./memory-proposals.ts";
 import { restoreItem, setItemAutonomy, contextSections, coordinatorContext, actItem, answerCard, startForYou, currentCard, waitingCards, forYouSession, sessionLine, dismissItem, doneItem, forYouView, laterItem, nowItem, type Card, type CardAnswer } from "./proactive-store.ts";
 
 export interface ForYouHubOptions {
@@ -36,14 +37,14 @@ export const batchPrompt = (ids: string[], own: string, parts: string[]) =>
 export const forYouRelayAllowed = (path: string, method: string) =>
 	method === "POST" && (path === "/api/foryou/live/all/do" || path === "/api/foryou/batch" || /^\/api\/foryou\/live\/[A-Za-z0-9_-]{1,40}\/(reply|show|later|drop|restore)$/.test(path) || /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(dismiss|restore)$/.test(path)) ||
 	method === "GET" && path === "/api/foryou/filtered" || method === "POST" && (path === "/api/foryou/filtered/rule" || /^\/api\/foryou\/filtered\/[A-Za-z0-9_-]{1,300}\/back$/.test(path)) ||
-	method === "GET" && (path === "/api/foryou" || path === "/api/foryou/memory" || /^\/api\/foryou\/avatar\/[A-Za-z0-9_-]{1,400}$/.test(path)) || method === "POST" && (path === "/api/foryou/memory/seen" || path === "/api/foryou/memory/remove" || path === "/api/foryou/memory/edit") || method === "POST" && path === "/api/foryou/chat" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(act|dismiss|later|done|now|card)$/.test(path) || method === "POST" && /^\/api\/foryou\/line\/[A-Za-z0-9_-]{1,60}\/(hide|autonomy)$/.test(path) || method === "GET" && path === "/api/foryou/context" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/autonomy$/.test(path);
+	method === "GET" && (path === "/api/foryou" || path === "/api/foryou/memory" || /^\/api\/foryou\/avatar\/[A-Za-z0-9_-]{1,400}$/.test(path)) || method === "POST" && (path === "/api/foryou/memory/seen" || path === "/api/foryou/memory/remove" || path === "/api/foryou/memory/edit" || /^\/api\/foryou\/memory\/proposal\/[a-f0-9]{8}\/(save|reject)$/.test(path)) || method === "POST" && path === "/api/foryou/chat" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(act|dismiss|later|done|now|card)$/.test(path) || method === "POST" && /^\/api\/foryou\/line\/[A-Za-z0-9_-]{1,60}\/(hide|autonomy)$/.test(path) || method === "GET" && path === "/api/foryou/context" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/autonomy$/.test(path);
 
 export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 	const dir = options.dir;
 	const live = () => hub.liveSessions();
 	// The page shows each loop with its real buttons and where each one goes (same as the card).
 	const pdir = proactivePaths(dir).dir;
-	const forYou = () => ({ ...forYouView(dir), live: readLive(dir), cards: waitingCards(dir, live(), Date.now(), 50), order: forYouRows(dir).map(r => r.id), memoryNew: memoryUnseen(pdir) });
+	const forYou = () => ({ ...forYouView(dir), live: readLive(dir), cards: waitingCards(dir, live(), Date.now(), 50), order: forYouRows(dir).map(r => r.id), memoryNew: memoryUnseen(pdir), memoryProposals: listProposals(pdir).length });
 	// The card: the oldest loop that needs brook, shown in the For you session (one at a time).
 	let card: Card | undefined = currentCard(dir, live());
 	let cards: Card[] = waitingCards(dir, live());
@@ -139,6 +140,13 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 			}
 			// What For you sees now: each section of its injected prompt and its size.
 			if (method === "GET" && path === "/api/foryou/context") return { status: 200, body: { sections: contextSections(coordinatorContext(dir, live())) } };
+			// brook's Save / Don't save on a memory proposal. Only the paired page calls this (hub token); no agent tool does.
+			const pm = method === "POST" && path.match(/^\/api\/foryou\/memory\/proposal\/([a-f0-9]{8})\/(save|reject)$/);
+			if (pm) {
+				const r = pm[2] === "save" ? approveProposal(pdir, pm[1]) : { ok: rejectProposal(pdir, pm[1]) };
+				onProactive();
+				return r.ok ? { status: 200, body: { ok: true, ...(r.note ? { note: r.note } : {}) } } : { status: r.note ? 409 : 404, body: { error: r.note ?? "no such proposal" } };
+			}
 			if (method === "POST" && path === "/api/foryou/memory/seen") { markMemorySeen(pdir); onProactive(); return { status: 200, body: { ok: true } }; }
 			if (method === "POST" && path === "/api/foryou/memory/remove") {
 				const input = await body().catch(() => ({})) as any;

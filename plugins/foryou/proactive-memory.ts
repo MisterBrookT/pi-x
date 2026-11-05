@@ -15,6 +15,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, write
 import { dirname, join } from "node:path";
 import type { Msg, Source } from "./proactive.ts";
 import { markMemorySeen, memorySeenAt, memoryUnseen } from "../core/memory-badge.ts";
+import { proposalRows } from "./memory-proposal-rows.ts";
 
 export interface CardEdit { card: string; add: string[]; remove: string[] }
 export interface Card { name: string; text: string }
@@ -189,7 +190,7 @@ export { markMemorySeen, memorySeenAt, memoryUnseen };
 
 /** The Memory view: every card (index first) and the recent changes. Only this folder; nothing else is readable. */
 export function memoryView(dir: string) {
-	return { cards: [{ name: "foryou", text: readForYouRules(dir) }, { name: "index", text: readIndex(dir) }, ...listCards(dir)].filter(c => c.text.trim()), changes: memoryChanges(dir), seenAt: memorySeenAt(dir), unseen: memoryUnseen(dir) };
+	return { cards: [{ name: "foryou", text: readForYouRules(dir) }, { name: "index", text: readIndex(dir) }, ...listCards(dir)].filter(c => c.text.trim()), changes: memoryChanges(dir), seenAt: memorySeenAt(dir), unseen: memoryUnseen(dir), proposals: proposalRows(dir) };
 }
 
 /** brook rewrites one line (from the view): remove the old, add the new, both logged. */
