@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createJiti } from "jiti";
+import { mkdtempSync as tmpHome } from "node:fs";
+process.env.PIX_HOME = tmpHome("/tmp/health-home-"); // never touch the real ~/.pix override file
 const jiti = createJiti(import.meta.url);
 const R = await jiti.import("../plugins/health/rules.ts");
 const { default: health, healthStatus } = await jiti.import("../plugins/health/index.ts");
@@ -35,10 +37,12 @@ test("status row text: warning, rest, override", () => {
 	assert.equal(healthStatus(at(23), c, at(23, 45).getTime()), "Override until 23:45");
 });
 
+let fakeN = 0;
 function fakePi() {
+  const id = `id-${++fakeN}`;
 	const h = {}, sent = [], status = new Map();
 	const pi = { on: (e, f) => (h[e] = f), sendMessage: m => sent.push(m.content), getSessionName: () => "s1" };
-	const ctx = { ui: { setStatus: (k, v) => status.set(k, v) }, sessionManager: { getSessionId: () => "id" } };
+	const ctx = { ui: { setStatus: (k, v) => status.set(k, v) }, sessionManager: { getSessionId: () => id } };
 	return { pi, h, sent, status, ctx };
 }
 test("plugin: one 18:00 warning per day, refusal at night, override unlocks and is logged", () => {
@@ -83,4 +87,30 @@ test("hard block: tool calls of a brook turn stop at 20:00 and pass with overrid
 	assert.equal(f.h.input({ text: "fix the bug", source: "interactive" }, f.ctx).action, "continue");
 	assert.equal(f.h.tool_call({ toolName: "bash" }), undefined, "unblocked after override");
 	f.h.session_shutdown();
+});
+
+test("override survives a plugin reload until it expires (brook 11-05)", async () => {
+	const { mkdtempSync } = await import("node:fs"), store = R.fileOverrides(mkdtempSync("/tmp/health-ov-") + "/o.json");
+	let d = at(20, 10);
+	const a = fakePi();
+	health(a.pi, { now: () => d, config: () => c, log: () => {}, overrides: store });
+	a.h.session_start({}, a.ctx);
+	assert.equal(a.h.input({ text: "override: paper", source: "interactive" }, a.ctx).action, "handled");
+	a.h.session_shutdown();
+	// Reload: a brand-new plugin instance in the same session.
+	d = at(20, 40);
+	const b = fakePi(); b.ctx.sessionManager.getSessionId = a.ctx.sessionManager.getSessionId; // same session, new plugin
+	health(b.pi, { now: () => d, config: () => c, log: () => {}, overrides: store });
+	b.h.session_start({}, b.ctx);
+	assert.equal(b.status.get("pix-health"), "Override until 21:10");
+	assert.equal(b.h.input({ text: "fix the bug", source: "interactive" }, b.ctx).action, "continue", "still unlocked after reload");
+	assert.equal(b.h.tool_call({ toolName: "bash" }), undefined);
+	d = at(21, 11);
+	assert.equal(b.h.input({ text: "fix the bug", source: "interactive" }, b.ctx).action, "handled", "expiry ends it");
+	b.h.session_shutdown();
+	const other = fakePi(); other.ctx.sessionManager.getSessionId = () => "other";
+	health(other.pi, { now: () => at(20, 40), config: () => c, log: () => {}, overrides: store });
+	other.h.session_start({}, other.ctx);
+	assert.equal(other.h.input({ text: "x", source: "interactive" }, other.ctx).action, "handled", "another session stays locked");
+	other.h.session_shutdown();
 });

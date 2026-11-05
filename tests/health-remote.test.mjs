@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createJiti } from "jiti";
+import { mkdtempSync } from "node:fs";
+process.env.PIX_HOME = mkdtempSync("/tmp/health-remote-home-"); // never touch the real ~/.pix override file
 import { goalSession, say } from "./helpers/goal-session.mjs";
 const jiti = createJiti(import.meta.url);
 const { default: health } = await jiti.import("../plugins/health/index.ts");

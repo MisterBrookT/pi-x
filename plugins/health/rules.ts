@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -7,6 +7,22 @@ export type HealthConfig = { warnAt: string; restFrom: string; restUntil: string
 export const defaults: HealthConfig = { warnAt: "18:00", restFrom: "20:00", restUntil: "07:00", overrideMinutes: 60 };
 export const configPath = join(homedir(), ".pix/health.json");
 export const logPath = join(homedir(), ".pix/health-log.jsonl");
+export const overridePath = () => join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "health-override.json");
+
+/** Active overrides by session id, so a plugin reload does not re-lock (brook 11-05). Only expiry ends one. */
+export type OverrideStore = { load(session: string): number; save(session: string, until: number, reason: string): void };
+export function fileOverrides(path = overridePath()): OverrideStore {
+  const read = (): Record<string, { until: number; reason: string }> => { try { return JSON.parse(readFileSync(path, "utf8")); } catch { return {}; } };
+  return {
+    load: session => { const u = read()[session]?.until; return typeof u === "number" && Number.isFinite(u) ? u : 0; },
+    save: (session, until, reason) => {
+      const now = Date.now(), all = Object.fromEntries(Object.entries(read()).filter(([, v]) => v.until > now));
+      all[session] = { until, reason };
+      mkdirSync(dirname(path), { recursive: true });
+      const tmp = `${path}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify(all)); renameSync(tmp, path);
+    },
+  };
+}
 
 export function loadConfig(path = configPath): HealthConfig {
   try { return { ...defaults, ...JSON.parse(readFileSync(path, "utf8")) }; } catch { return { ...defaults }; }

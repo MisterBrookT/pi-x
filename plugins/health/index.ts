@@ -1,5 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { dayKey, isRest, isWarnTime, isBlockedText, loadConfig, logOverride, parseOverride, restReply, type HealthConfig } from "./rules.ts";
+import { dayKey, fileOverrides, isRest, isWarnTime, isBlockedText, loadConfig, logOverride, parseOverride, restReply, type HealthConfig, type OverrideStore } from "./rules.ts";
 
 export const MSG = "pix-health";
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -12,8 +12,9 @@ export function healthStatus(d: Date, c: HealthConfig, overrideUntil = 0): strin
   return "";
 }
 
-export default function health(pi: ExtensionAPI, opts: { now?: () => Date; config?: () => HealthConfig; log?: (e: Record<string, unknown>) => void } = {}) {
-  const now = opts.now ?? (() => new Date()), config = opts.config ?? (() => loadConfig()), log = opts.log ?? logOverride;
+export default function health(pi: ExtensionAPI, opts: { now?: () => Date; config?: () => HealthConfig; log?: (e: Record<string, unknown>) => void; overrides?: OverrideStore } = {}) {
+  const now = opts.now ?? (() => new Date()), config = opts.config ?? (() => loadConfig()), log = opts.log ?? logOverride, overrides = opts.overrides ?? fileOverrides();
+  const sid = (ctx: any) => String(ctx?.sessionManager?.getSessionId?.() ?? pi.getSessionName?.() ?? "");
   // "brook" while a turn started from his text runs; tool calls in such a turn are blocked once rest begins.
   // Turns woken by other sessions or background jobs (custom messages, never "input") stay "agent" and run.
   let turn: "brook" | "agent" = "agent";
@@ -27,6 +28,8 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
   pi.on("session_start", (_e, ctx) => {
     ui = ctx;
     const d = now(), c = config();
+    // A reload starts a fresh plugin: pick the session's unexpired override back up.
+    try { overrideUntil = Math.max(overrideUntil, overrides.load(sid(ctx))); } catch {}
     // A session opened after 18:00 doesn't get the warning; the status row says it.
     if (isWarnTime(d, c) || isRest(d, c)) warned = dayKey(d);
     tick(); clearInterval(timer); timer = setInterval(tick, 60_000); timer.unref?.();
@@ -36,6 +39,7 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     const d = now(), c = config(), reason = parseOverride(event.text);
     if (reason) {
       overrideUntil = d.getTime() + c.overrideMinutes * 60_000;
+      try { overrides.save(sid(ctx), overrideUntil, reason); } catch {}
       log({ session: pi.getSessionName?.() ?? ctx.sessionManager?.getSessionId?.(), reason, minutes: c.overrideMinutes, source: event.source });
       ctx.ui.setStatus(MSG, healthStatus(d, c, overrideUntil));
       say(`Override on for ${c.overrideMinutes} min (until ${hhmm(new Date(overrideUntil))}). Logged.`);
