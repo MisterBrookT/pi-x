@@ -9,7 +9,8 @@ import { singleInterval } from "../core/single-timer.ts";
 import { HELPER_STUCK } from "../core/helper-stuck.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Box, Text } from "@earendil-works/pi-tui";
+import { Box, Markdown, Text } from "@earendil-works/pi-tui";
+import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { basename, resolve } from "node:path";
 import { Type } from "typebox";
 import { board, chatRoot, claimName, nameBase, nameFree, slug, find, KINDS, MAX_HOPS, owner, send, wakes, join_, type Kind, type Note, type Peer } from "./chat.ts";
@@ -176,12 +177,12 @@ export default function (pi: ExtensionAPI) {
 
   pi.registerMessageRenderer(MSG, (message, { expanded }, theme) => {
     const n = message.details as Note;
-    // brook 11-04: a card like a tool call (Pi's tool box): sender + first line collapsed, the full text expanded.
-    const lines = n.text.trim().split("\n"), first = lines[0] ?? "", rest = lines.slice(1).join("\n").trim();
-    const head = `${theme.bold(`↳ ${n.from}`)}  ${first}`;
-    const body = expanded ? `${head}${rest ? `\n${rest}` : ""}\n${theme.fg("dim", `thread ${n.thread}`)}` : `${head}${rest ? theme.fg("dim", `  (${lines.length - 1} more, ctrl+o to expand)`) : ""}`;
-    const box = new Box(1, 1, (t: string) => theme.bg("toolSuccessBg", t));
-    box.addChild(new Text(body, 0, 0));
+    // brook 11-05: a card like a tool call (Pi's box): sender + thread on top, the message as markdown below (all of it,
+    // as Pi shows it), and the reply boilerplate only when expanded (ctrl+o).
+    const box = new Box(1, 1, (t: string) => theme.bg("customMessageBg", t));
+    box.addChild(new Text(`${theme.bold(n.from)}  ${theme.fg("dim", `thread ${n.thread}`)}`, 0, 0));
+    box.addChild(new Markdown(n.text.trim(), 0, 0, getMarkdownTheme()));
+    if (expanded) box.addChild(new Text(theme.fg("dim", format(n).split(n.text.trim()).pop()!.trim()), 0, 0));
     return box;
   });
 
