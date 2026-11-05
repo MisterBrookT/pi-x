@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { classify, fromMessage, quotas, read, record, summarize } from "./index.ts";
+
+test("classify tags each coordination trigger and keeps unknown unknown", () => {
+	assert.equal(classify({ messageType: "user", prompt: "fix it", source: "interactive" }), "user");
+	assert.equal(classify({ messageType: "user", prompt: "[For you: hourly review, 2026-11-05 10:00]" }), "hourly-review");
+	assert.equal(classify({ messageType: "user", prompt: "[For you: new messages, x]" }), "filter-batch");
+	assert.equal(classify({ messageType: "user", prompt: "hello", source: "extension" }), "unknown");
+	assert.equal(classify({ messageType: "custom", customType: "pix-chat-check" }), "wait-check");
+	assert.equal(classify({ messageType: "custom", customType: "pix-chat" }), "chat-note");
+	assert.equal(classify({ messageType: "custom", customType: "pix-watchdog" }), "watchdog");
+	assert.equal(classify({ messageType: "custom", customType: "pix-resume" }), "reload-resume");
+	assert.equal(classify({ messageType: "custom", customType: "other" }), "custom:other");
+});
+
+test("missing token counts stay absent and are reported as unknown turns, not zero", () => {
+	const r = fromMessage({ provider: "p", model: "m", stopReason: "error", errorMessage: "429 rate limit" }, { session: "s", trigger: "watchdog", turn: 0 });
+	assert.equal(r.total, undefined); assert.equal(r.limited, true);
+	const [row] = summarize([r]);
+	assert.equal(row.unknownTurns, 1); assert.equal(row.total, 0); assert.equal(row.limited, 1);
+});
+
+test("records round-trip and the heaviest trigger comes first with its share", () => {
+	const path = join(mkdtempSync(join(tmpdir(), "usagekit-")), "u.jsonl");
+	const msg = t => ({ provider: "pix-anthropic", model: "opus", stopReason: "stop", usage: { input: t, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: t + 1, cost: { total: 0 } } });
+	record(fromMessage(msg(9), { session: "a", trigger: "wait-check", turn: 0 }), path);
+	record(fromMessage(msg(99), { session: "b", trigger: "hourly-review", turn: 0, account: "x" }), path);
+	writeFileSync(path, require_append(path), { flag: "a" });
+	const rs = read(path);
+	assert.equal(rs.length, 2, "corrupt lines are skipped");
+	const rows = summarize(rs);
+	assert.deepEqual(rows.map(r => r.key), ["hourly-review", "wait-check"]);
+	assert.equal(rows[0].total, 100); assert.ok(Math.abs(rows[0].share - 100 / 110) < 1e-9);
+	assert.equal(summarize(rs, r => r.account ?? "unknown")[0].key, "x");
+});
+const require_append = () => "not json\n";
+
+test("quotas reads accountkit windows read-only and leaves unknowns out", () => {
+	const d = mkdtempSync(join(tmpdir(), "usagekit-q-"));
+	writeFileSync(join(d, "accounts-usage.json"), JSON.stringify({ a: { left: 34, fiveHourResetsAt: "2026-11-05T10:00:00Z", coolUntil: 1 }, b: {}, _active: { id: "a" } }));
+	const q = quotas(d);
+	assert.deepEqual(q.map(x => x.id), ["a", "b"]);
+	assert.equal(q[0].left, 34); assert.equal(q[1].left, undefined);
+});
