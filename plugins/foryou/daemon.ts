@@ -12,6 +12,7 @@
 //        node plugins/foryou/daemon.ts open <id>     show the session that is on it
 //        node plugins/foryou/daemon.ts dismiss <id>  drop for good
 //        node plugins/foryou/daemon.ts list          print open loops (id, status, title) and exit
+import { knob, knobSet } from "../core/knobs.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -128,7 +129,7 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 		return;
 	}
 	// Hourly: close finished loops and offer job cards for loops that match a session open now.
-	if (now - Date.parse(state["@pile"] ?? "0") > 3_600_000) {
+	if (now - Date.parse(state["@pile"] ?? "0") > knob("foryou.pileMin") * 60_000) {
 		const items = parseInbox(existsSync(P.inbox) ? readFileSync(P.inbox, "utf8") : "");
 		const open = items.filter(isOpen);
 		if (open.length) {
@@ -151,7 +152,7 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 		}
 		state["@pile"] = new Date(now).toISOString();
 	}
-	if (existsSync(memoryDir(P.dir)) && now - Date.parse(state["@tidy"] ?? "0") > 7 * DAY) {
+	if (existsSync(memoryDir(P.dir)) && now - Date.parse(state["@tidy"] ?? "0") > knob("foryou.tidyDays") * DAY) {
 		for (const c of listCards(P.dir).filter(c => c.text.split("\n").length > 15)) {
 			try {
 				const out = (await judgeAsk(tidyPrompt(c.name, c.text, new Date().toDateString()), cfg)).trim().replace(/^```\w*\n|\n```$/g, "");
@@ -474,7 +475,7 @@ if (verb && !verb.startsWith("--")) { console.error(`unknown command: ${verb} (s
 
 const cfg = setup();
 if (!cfg.sources.length) { log(`no sources; edit ${P.config}`); process.exit(once ? 0 : 1); }
-const FAST_SEC = Number((cfg as { fastSec?: number }).fastSec ?? 60);
+const fastSec = () => knobSet("foryou.fastSec") ? knob("foryou.fastSec") : Number((cfg as { fastSec?: number }).fastSec ?? 60);
 // --fast --once: one fast-lane tick (measure it: node daemon.ts --fast --once --dry-run).
 if (process.argv.includes("--fast")) { const t = Date.now(); await tick(cfg, true); log(`fast tick: ${Date.now() - t} ms`); process.exit(0); }
 // Loop ticks run one at a time. The docs-comments watch runs alongside (a sweep can take minutes); saveState
@@ -490,13 +491,13 @@ if (!once && !dry) for (const src of cfg.sources.filter(s => s.kind === "docs-co
 do {
 	await serial(() => tick(cfg));
 	if (once) break;
-	let nextFast = Date.now() + FAST_SEC * 1000;
+	let nextFast = Date.now() + fastSec() * 1000;
 	// While WeChat/DingTalk is blocked, look again every 30 s (one cheap folder listing), so a fix in
 	// System Settings takes effect within a minute, with no restart.
-	const until = Date.now() + cfg.intervalSec * 1000;
+	const until = Date.now() + (knobSet("foryou.sweepMin") ? knob("foryou.sweepMin") * 60 : cfg.intervalSec) * 1000;
 	while (Date.now() < until) {
 		await new Promise(r => setTimeout(r, Math.min(30_000, Math.max(0, until - Date.now(), 0), Math.max(1000, nextFast - Date.now()))));
-		if (FAST_SEC > 0 && Date.now() >= nextFast && until - Date.now() > 20_000) { await serial(() => tick(cfg, true)); nextFast = Date.now() + FAST_SEC * 1000; }
+		if (fastSec() > 0 && Date.now() >= nextFast && until - Date.now() > 20_000) { await serial(() => tick(cfg, true)); nextFast = Date.now() + fastSec() * 1000; }
 		if (blockedApps.size && await accessBack()) { log(`access back: ${[...blockedApps].join(", ")}; checking now`); blockedApps.clear(); break; }
 	}
 } while (true);

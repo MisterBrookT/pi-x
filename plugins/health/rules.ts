@@ -1,4 +1,5 @@
 import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { knob, knobSet } from "../core/knobs.ts";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -25,7 +26,11 @@ export function fileOverrides(path = overridePath()): OverrideStore {
 }
 
 export function loadConfig(path = configPath): HealthConfig {
-  try { return { ...defaults, ...JSON.parse(readFileSync(path, "utf8")) }; } catch { return { ...defaults }; }
+  let c: HealthConfig;
+  try { c = { ...defaults, ...JSON.parse(readFileSync(path, "utf8")) }; } catch { c = { ...defaults }; }
+  // ~/.pix/knobs.json wins where it sets a valid value (one file for brook's timers, 11-06); health.json still works.
+  for (const k of ["warnAt", "restFrom", "restUntil", "overrideMinutes"] as const) if (knobSet(`health.${k}`)) (c as any)[k] = knob(`health.${k}`);
+  return c;
 }
 const mins = (hhmm: string) => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
 const nowMins = (d: Date) => d.getHours() * 60 + d.getMinutes();

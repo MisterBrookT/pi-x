@@ -3,6 +3,7 @@
  * Shown as one quiet footer status ("Waiting for pix"); it does not mean anything is running.
  * Kept in ~/.pi/agent/chat/<me>/waiting.json so it survives /reload.
  */
+import { knob } from "../core/knobs.ts";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -20,7 +21,7 @@ export type Wait = { thread: string; to: string; kind: string; at: number; live:
 	/** Held by the sender ("wait until final"): replies on the thread do not end it; only chat close or the timeout. */
 	hold?: boolean };
 export const CHECK_GIVE_UP_MS = 6 * 60 * 60_000;
-const pickLine = (thread: string) => ` The default checks (${STEP_MIN.join(", ")} min) are used up: pick the next one with chat action=check thread=${thread} checkMinutes=N, or check=off to stop checking.`;
+const pickLine = (thread: string) => ` The default checks (${knob("wait.checksMin").join(", ")} min) are used up: pick the next one with chat action=check thread=${thread} checkMinutes=N, or check=off to stop checking.`;
 /** The agent's pick after the default steps: the next check in `minutes` (fixed from then on), or "off" (keeps waiting, no checks). */
 export function setCheck(w: Waiting, thread: string, pick: number | "off", now = Date.now()): { w: Waiting; found: boolean } {
 	const x = w.waits.find(y => y.thread === thread);
@@ -103,7 +104,7 @@ export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = 
 			if (x.check) wakes.push(`${head}: ${x.to} left without replying (${mins} min after the ${x.kind}). Decide: resend, take it over, or tell brook.`);
 			continue;
 		}
-		if (now - x.at >= (x.check ? CHECK_GIVE_UP_MS : WAIT_MS)) { notices.push({ thread: x.thread, text: `No reply from ${x.to}`, at: now }); if (x.check && !x.check.ask) wakes.push(`${head}: no reply after ${mins} min; the wait is closed. Decide: resend, take it over, or tell brook.`); continue; }
+		if (now - x.at >= (x.check ? knob("wait.giveUpMin") * 60_000 : knob("wait.noReplyMin") * 60_000)) { notices.push({ thread: x.thread, text: `No reply from ${x.to}`, at: now }); if (x.check && !x.check.ask) wakes.push(`${head}: no reply after ${mins} min; the wait is closed. Decide: resend, take it over, or tell brook.`); continue; }
 		const y: Wait = { ...x, live: x.live || on }; delete y.goneSince;
 		if (x.check) {
 			if (st === "busy") { y.busySeen = true; delete y.idleSince; }
