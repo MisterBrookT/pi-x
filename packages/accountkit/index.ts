@@ -1,4 +1,4 @@
-import { emit as emitState, mirror, read as readEvents } from "../statekit/index.ts";
+import { emit as emitState, mirror, read as readEvents } from "../../state/index.ts";
 /**
  * accountkit: several Claude accounts, one active per request.
  *

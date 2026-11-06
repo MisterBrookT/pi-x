@@ -1,4 +1,4 @@
-import { emit as emitState, mirror } from "../../packages/statekit/index.ts";
+import { emit as emitState, mirror } from "../../state/index.ts";
 import { clearLive } from "./live-strip.ts";
 import { boardNameFor, readBoard, sendChat } from "../core/chat-board.ts";
 import { sessionLabeler } from "../core/session-label.ts";

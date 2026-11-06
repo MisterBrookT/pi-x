@@ -3,7 +3,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { classify, fromMessage, record, type Trigger } from "../../packages/usagekit/index.ts";
 import { sessionAccounts } from "../../packages/accountkit/index.ts";
-import { mirror } from "../../packages/statekit/index.ts";
+import { mirror } from "../../state/index.ts";
 
 export default function usage(pi: ExtensionAPI, opts: { write?: typeof record } = {}) {
 	const write = opts.write ?? record;

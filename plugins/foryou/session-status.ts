@@ -7,7 +7,7 @@ import { execFile } from "node:child_process";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { paths } from "./proactive.ts";
-import { mirror } from "../../packages/statekit/index.ts";
+import { mirror } from "../../state/index.ts";
 
 export interface SessionStatus { session: string; name?: string; cwd?: string; at: string; line: string; needs?: boolean }
 

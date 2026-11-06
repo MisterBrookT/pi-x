@@ -1,7 +1,7 @@
 // usagekit: record token usage per session, model and turn, tagged by what woke the run, and report which triggers burn most.
 // Recording only: nothing here changes coordination. Unknown stays "unknown"; missing counts stay absent, never 0.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { emit as emitState, read as readEvents, root as stateRoot, subjects, type Event as StateEvent } from "../statekit/index.ts";
+import { emit as emitState, read as readEvents, root as stateRoot, subjects, type Event as StateEvent } from "../../state/index.ts";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 

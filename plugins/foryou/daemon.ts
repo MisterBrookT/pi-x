@@ -14,7 +14,7 @@
 //        node plugins/foryou/daemon.ts list          print open loops (id, status, title) and exit
 import { knob, knobSet } from "../core/knobs.ts";
 import { mirrorUsageFile } from "../../packages/accountkit/index.ts";
-import { runParity } from "../../packages/statekit/parity.ts";
+import { runParity } from "../../state/parity.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

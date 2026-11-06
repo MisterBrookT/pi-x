@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { knob, knobSet } from "../core/knobs.ts";
-import { mirror } from "../../packages/statekit/index.ts";
+import { mirror } from "../../state/index.ts";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 

@@ -8,7 +8,7 @@ import { join } from "node:path";
 const T = mkdtempSync(join(tmpdir(), "ulog-")), R = join(T, "ev"), F = join(T, "turns.jsonl");
 process.env.STATE_EVENTS = R;
 const U = await import("../packages/usagekit/index.ts");
-const S = await import("../packages/statekit/index.ts");
+const S = await import("../state/index.ts");
 const t = (at, session, turn, total, part = "work") => ({ at: new Date(at).toISOString(), session, trigger: "user", provider: "p", model: "m", turn, total, part });
 
 test("log first, file fills the gaps, no double counting; hop survives the round trip", () => {
