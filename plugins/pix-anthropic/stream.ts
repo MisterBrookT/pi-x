@@ -35,7 +35,7 @@ import {
 	type ToolResultMessage,
 } from "@earendil-works/pi-ai";
 import { fastModeActiveFor, recordFastModeFallback } from "../core/fast-mode.ts";
-import { type Account, attemptAccounts, choice, isQuota, plan, setActive, setSessionAccount } from "./accountkit.ts";
+import { type Account, attemptAccounts, choice, isQuota, plan, setActive, setSessionAccount } from "../../packages/accountkit/index.ts";
 import { readClaudeToken } from "./claude-auth.ts";
 import {
 	claudeCodeSystemInstruction,
