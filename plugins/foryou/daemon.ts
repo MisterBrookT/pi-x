@@ -14,6 +14,7 @@
 //        node plugins/foryou/daemon.ts list          print open loops (id, status, title) and exit
 import { knob, knobSet } from "../core/knobs.ts";
 import { mirrorUsageFile } from "../../packages/accountkit/index.ts";
+import { runParity } from "../../packages/statekit/parity.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -176,6 +177,8 @@ async function tick(cfg: Config, fast = false, only?: Source[]) {
 	const state = readJson<Record<string, string>>(P.state, {}), base = { ...state };
 	const tickStarted = new Date().toISOString();
 	try { mirrorUsageFile(); } catch { /* Kaji's readings reach the log on the next tick */ }
+	// Parity of the old stores vs the log, once a Shanghai day (step 2 of docs/architecture-map.md); results are watchdog events.
+	{ const day = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10); if (state.parityDay !== day) { try { runParity(); } catch { /* next tick */ } state.parityDay = day; } }
 	const work = await workSessions();
 	const failed: { source: string; error: string }[] = [], fine: string[] = [];
 	let sources = cfg.sources;
