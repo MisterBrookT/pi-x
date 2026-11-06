@@ -17,7 +17,7 @@ import { board, chatRoot, claimName, nameBase, nameFree, slug, find, KINDS, MAX_
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
 import { clock } from "../core/check-schedule.ts";
-import { delegated, holdWait, receivedProgress, keepDelegatedWait, promisesMore, startedThread, checkFor, closeWaits, setCheck, loadWaiting, noticeText, receivedNote, sameWaiting, saveWaiting, sentNote, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
+import { asksBack, delegated, holdWait, receivedProgress, keepDelegatedWait, promisesMore, startedThread, checkFor, closeWaits, setCheck, loadWaiting, noticeText, receivedNote, sameWaiting, saveWaiting, sentNote, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
 
 const WAIT_STATUS = "pix-chat";
 /** A waking note starts a turn. Any other note shows at once, at its real time, without a turn (Pi appends it when
@@ -273,7 +273,7 @@ export default function (pi: ExtensionAPI) {
         // With a goal on, a reply on a thread I started (work I handed out) keeps waiting for its result (brook 11-04:
         // "results to this thread" replies left the goal with 0 waits, so it woke itself to say "still waiting").
         const f0 = waitFile();
-        const waits = (p as any).wait ?? (p.kind === "ask" || p.kind === "handoff" || !p.thread || (!!f0 && delegated(f0, p.thread) && goalActive()));
+        const waits = (p as any).wait ?? (p.kind === "ask" || p.kind === "handoff" || !p.thread || (!!f0 && delegated(f0, p.thread) && goalActive()) || asksBack(p.message));
         const newWait = waits && (p as any).wait === undefined && !p.thread && p.kind !== "handoff" && p.kind !== "ask";
         const hop = p.thread ? (hops.get(p.thread) ?? 0) + 1 : 0;
         const grant = p.grant?.map((g) => resolve(ctx.cwd, g));

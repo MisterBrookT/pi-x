@@ -524,3 +524,26 @@ test("a progress or ack reply keeps the wait row; the real answer ends it (brook
   assert.equal(W.receivedNote(w, { thread: "t1", from: "news-running" }).waits.length, 0, "the real answer settles it");
   assert.equal(W.receivedProgress({ waits: [], notices: [] }, { thread: "t1", text: "Taking both." }), undefined, "no wait, nothing to keep");
 });
+
+// brook 11-06 (regression): For you replied "Approved, go now. Report sha…" on old threads to pix, dashkit and
+// news-infra, and after a reload showed no "Waiting on" row. A reply that asks for work back waits; the row survives reload.
+test("chat plugin: a reply that asks for a report back shows 'Waiting on X', and the row is back after a reload", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "chat-askback-"));
+  process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
+  const peer = chat.join_({ name: "dashkit", cwd: "/x", pid: process.pid, at: 0, status: "busy", doing: "", claims: [] }, () => {}, root);
+  t.after(() => peer.close());
+  const handlers = {}, tools = {}, status = new Map();
+  const pi = { events: { on() {}, emit() {} }, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool: (x) => { tools[x.name] = x; }, registerMessageRenderer() {}, sendMessage() {}, getSessionName: () => "for-you" };
+  registerChat(pi);
+  const ctx = { cwd: "/for-you", hasUI: true, ui: { setStatus: (k, v) => v === undefined ? status.delete(k) : status.set(k, v) } };
+  for (const f of handlers.session_start) f({}, ctx);
+  t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
+  await tools.chat.execute("1", { action: "send", to: "dashkit", thread: "fd816ed0", message: "Approved, go now. Report sha, tests and the :3320/pin check when done." }, undefined, undefined, ctx);
+  assert.match(status.get("pix-chat-waits") ?? "", /^dashkit\b/);
+  await tools.chat.execute("2", { action: "send", to: "dashkit", thread: "fd816ed0", message: "Thanks, looks good." }, undefined, undefined, ctx);
+  status.clear();  // a reload clears every extension status
+  for (const f of handlers.session_start) f({}, ctx);
+  assert.match(status.get("pix-chat-waits") ?? "", /^dashkit\b/, "the row is back after reload");
+  for (const s of ["Start them now, same rules.", "Go ahead and report back.", "做完回我"]) assert.ok(W.asksBack(s), s);
+  for (const s of ["Thanks, looks good.", "Step 1 noted, thanks.", "Here is the report from pix."]) assert.ok(!W.asksBack(s), s);
+});

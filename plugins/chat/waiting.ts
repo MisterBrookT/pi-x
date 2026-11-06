@@ -192,6 +192,9 @@ export function startedThread(waitingFile: string, thread: string): void {
 export const delegated = (waitingFile: string, thread: string) => readStarted(waitingFile).includes(thread);
 /** A progress reply ("(b) starts after (a), results later"): more is coming on this thread, so it does not end the wait. */
 export const promisesMore = (text: string) => /\b(?:results?|numbers?|report|update|answer)s?\b[^.\n]{0,40}\b(?:later|soon|when|once|after|to follow|to this thread|next)\b|\b(?:still|now)\s+(?:running|working|going|in progress)\b|\b(?:in progress|will (?:report|send|reply|post|update|follow up)|starts? after|after (?:it|that|this) (?:finishes|is done)|eta\b|pending|not done yet|queued)\b|稍后|跑完|进行中|完成后/i.test(text);
+/** A reply that hands out work and expects it back ("Approved, go now. Report sha…", "Start them now"): it waits like a new
+ *  message (brook 11-06: For you approved work on old threads and showed no "Waiting on" row). */
+export const asksBack = (text: string) => /\b(?:report(?:s|ing)?\b(?! from)|let me know|tell me (?:when|how|if|what)|send (?:me )?(?:the )?(?:results?|sha|numbers?)|reply (?:when|with)|ping me|get back to me|when (?:it'?s |you'?re )?done|go now|start (?:it|them|now|on it)|go ahead)|回我|告诉我|做完/i.test(text);
 /** A short reply that only takes the job ("Taking both.", "On it", "收到"), never one that carries a result. */
 export const isAck = (text: string) => text.trim().length <= 160 && !/\b(?:done|fixed|finished|committed|merged|deployed|result|answer is|here(?:'s| is| are))\b|完成|搞定/i.test(text)
 	&& /^\W*(?:ok(?:ay)?|sure|got it|ack(?:ed)?|yes)?[\s,.!]*(?:taking (?:it|both|them|this|that|all|these|over)|on it|i'?ll (?:take|do|handle|look)|looking (?:into|at)|working on|will do|starting(?: now| on)?|got it|收到|好的|在做)/i.test(text);
