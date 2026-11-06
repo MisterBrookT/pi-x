@@ -23,6 +23,7 @@ import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt,
 import { listCards, memoryAll, memoryDir, memoryForPrompt, migrateMemory, tidyPrompt } from "./proactive-memory.ts";
 import { proposeMemory } from "./memory-proposals.ts";
 import { loopEvent } from "./proactive-store.ts";
+import { reviewDue } from "./review-schedule.ts";
 import { applyLineEdits, linesForPrompt, readLines, writeLines } from "./proactive-lines.ts";
 import { ensureUnlocked } from "./unlock.ts";
 import { readStatus, statusBoard } from "./session-status.ts";
@@ -113,14 +114,14 @@ const DAY = 86_400_000;
  */
 async function housekeeping(cfg: Config, state: Record<string, string>, work: WorkSession[]) {
 	const now = Date.now();
-	// Forward mode: For you itself reviews its cards every hour, with its full context (activity, board, sessions).
+	// Forward mode: For you itself reviews its cards once a day, at 00:00 Shanghai (brook 11-06; was hourly), with its full context.
 	if (cfg.mode === "forward") {
-		if (now - Date.parse(state["@review"] ?? "0") > 3_600_000 && !(await forYouThreadActive())) {
+		if (reviewDue(state["@review"], now) && !(await forYouThreadActive())) {
 			const open = parseInbox(existsSync(P.inbox) ? readFileSync(P.inbox, "utf8") : "").filter(isOpen);
 			if (open.length) {
 				const text = reviewPrompt({ open, since: state["@review"], board: statusBoard(readStatus()) });
 				const ok = await hubPrepare(text) || await startForYou(text).then(() => true, () => false);
-				log(`review: ${open.length} open -> ${ok ? "For you" : "For you not open; next hour"}`);
+				log(`review: ${open.length} open -> ${ok ? "For you" : "For you not open; next run"}`);
 			}
 			state["@review"] = new Date(now).toISOString();
 		}

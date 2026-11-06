@@ -512,3 +512,15 @@ test("waiting: a Pix reload (receiver off the board for seconds, then back) keep
   const back = W.tick(gone, new Set(["pix"]), 40_000);
   assert.equal(back.waits.length, 1); assert.equal(back.waits[0].goneSince, undefined);
 });
+
+test("a progress or ack reply keeps the wait row; the real answer ends it (brook 11-06: 'taking both' dropped 'Waiting on news-running')", () => {
+  let w = W.sentNote({ waits: [], notices: [] }, { thread: "t1", to: "news-running", kind: "ask", at: 1, message: "two jobs" }, true);
+  for (const text of ["Taking both.", "ok, on it", "Got it, I'll take both; results later.", "收到", "Still running, ETA 20 min."]) {
+    const next = W.receivedProgress(w, { thread: "t1", text });
+    assert.ok(next, text); assert.equal(next.waits.length, 1, text); assert.equal(next.waits[0].to, "news-running");
+  }
+  for (const text of ["Done: both fixed in abc123.", "Here are my notes on it: the file is fine.", "No, that file is fine."])
+    assert.equal(W.receivedProgress(w, { thread: "t1", text }), undefined, text);
+  assert.equal(W.receivedNote(w, { thread: "t1", from: "news-running" }).waits.length, 0, "the real answer settles it");
+  assert.equal(W.receivedProgress({ waits: [], notices: [] }, { thread: "t1", text: "Taking both." }), undefined, "no wait, nothing to keep");
+});

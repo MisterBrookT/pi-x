@@ -17,7 +17,7 @@ import { board, chatRoot, claimName, nameBase, nameFree, slug, find, KINDS, MAX_
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
 import { clock } from "../core/check-schedule.ts";
-import { delegated, holdWait, keepDelegatedWait, promisesMore, startedThread, checkFor, closeWaits, setCheck, loadWaiting, noticeText, receivedNote, sameWaiting, saveWaiting, sentNote, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
+import { delegated, holdWait, receivedProgress, keepDelegatedWait, promisesMore, startedThread, checkFor, closeWaits, setCheck, loadWaiting, noticeText, receivedNote, sameWaiting, saveWaiting, sentNote, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
 
 const WAIT_STATUS = "pix-chat";
 /** A waking note starts a turn. Any other note shows at once, at its real time, without a turn (Pi appends it when
@@ -100,7 +100,7 @@ export default function (pi: ExtensionAPI) {
   const receive = (n: Note) => {
     hops.set(n.thread, n.hop);
     const f = waitFile(), open = f ? loadWaiting(f).waits : [];  // read before the reply settles the wait
-    setWaiting(w => receivedNote(w, n));
+    setWaiting(w => receivedProgress(w, n) ?? receivedNote(w, n));
     for (const f of n.grant ?? []) granted.add(f);
     const answers = open.some(x => x.thread === n.thread);
     // Goal on and the thread is work I handed out, but it hit the reply cap: I cannot answer on it, so keep waiting

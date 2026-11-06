@@ -191,6 +191,15 @@ export function startedThread(waitingFile: string, thread: string): void {
 export const delegated = (waitingFile: string, thread: string) => readStarted(waitingFile).includes(thread);
 /** A progress reply ("(b) starts after (a), results later"): more is coming on this thread, so it does not end the wait. */
 export const promisesMore = (text: string) => /\b(?:results?|numbers?|report|update|answer)s?\b[^.\n]{0,40}\b(?:later|soon|when|once|after|to follow|to this thread|next)\b|\b(?:still|now)\s+(?:running|working|going|in progress)\b|\b(?:in progress|will (?:report|send|reply|post|update|follow up)|starts? after|after (?:it|that|this) (?:finishes|is done)|eta\b|pending|not done yet|queued)\b|稍后|跑完|进行中|完成后/i.test(text);
+/** A short reply that only takes the job ("Taking both.", "On it", "收到"), never one that carries a result. */
+export const isAck = (text: string) => text.trim().length <= 160 && !/\b(?:done|fixed|finished|committed|merged|deployed|result|answer is|here(?:'s| is| are))\b|完成|搞定/i.test(text)
+	&& /^\W*(?:ok(?:ay)?|sure|got it|ack(?:ed)?|yes)?[\s,.!]*(?:taking (?:it|both|them|this|that|all|these|over)|on it|i'?ll (?:take|do|handle|look)|looking (?:into|at)|working on|will do|starting(?: now| on)?|got it|收到|好的|在做)/i.test(text);
+/** A reply on a thread I'm waiting on that only acknowledges or promises more ("taking both", "results later") does not end the
+ *  wait: the row stays until the real answer (brook 11-06: "Waiting on news-running" vanished on "taking both"). It is marked live. */
+export function receivedProgress(w: Waiting, n: { thread: string; text: string }): Waiting | undefined {
+	if (!w.waits.some(x => x.thread === n.thread) || !(promisesMore(n.text) || isAck(n.text))) return undefined;
+	return { waits: w.waits.map(x => x.thread === n.thread ? { ...x, live: true, what: x.what ?? "the answer" } : x), notices: w.notices.filter(x => x.thread !== n.thread) };
+}
 /** Held waits stay open on any reply until closed by hand (chat close) or the usual timeout. */
 export function holdWait(w: Waiting, thread: string): { w: Waiting; found: boolean } {
 	const found = w.waits.some(x => x.thread === thread);
