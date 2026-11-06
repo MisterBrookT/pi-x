@@ -84,7 +84,12 @@ export function forYouLines(rows: ForYouRow[], selected?: string, folded = false
 	const more = recent.length - shown.length, older = rows.length - recent.length;
 	const rest = [more ? `+${more} more` : "", older ? `${more ? "" : "+"}${older} older` : ""].filter(Boolean).join(", ");
 	const tail = [rest, removed ? REMOVED_NOTE : ""].filter(Boolean).join("   ");
-	return [...shown.map(r => cut(rowLine(r, now), W)), ...(tail ? [tail] : [])];
+	// The count rides on the last row (brook 11-05), so the strip keeps its rows for real cards.
+	const lines = shown.map(r => cut(rowLine(r, now), W));
+	if (!tail) return lines;
+	if (!lines.length) return [tail];
+	lines[lines.length - 1] = `${cut(rowLine(shown[shown.length - 1], now), Math.max(16, W - tail.length - 3))}   ${tail}`;
+	return lines;
 }
 
 /** Overdue, then the last 24 h (newest first), then older: the order ↓ walks and the popup groups. */
@@ -95,6 +100,8 @@ export function forYouOrder(rows: ForYouRow[], now = Date.now()): ForYouRow[] {
 
 /** A thin dim rule that sets the strip apart from the todo list above it (brook 11-03). */
 export const STRIP_RULE = `\x1b[2m${"─".repeat(W)}\x1b[22m`;
+/** The same rule at the pane's full width, like the input box line (brook 11-05). */
+export const stripRule = (width: number) => `\x1b[2m${"─".repeat(Math.max(1, width))}\x1b[22m`;
 /** Pi shows at most 10 widget lines ("... (widget truncated)" after): the rule, at most 8 rows, the keys line. */
 export const POPUP_ROOM = 8;
 

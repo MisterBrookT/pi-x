@@ -86,7 +86,7 @@ function fakePi() {
 	return { handlers, sent, deliveries, commands, renderers, custom, registerTool() {}, registerShortcut: (k, c) => { commands[k] = c; }, registerCommand: (k, c) => { commands['/' + k] = c; }, registerMessageRenderer: (t, r) => { renderers[t] = r; }, registerMarkdownTransformer: f => { renderers.md = f; }, sendMessage: (m, o) => custom.push([m, o]), getActiveTools: () => [], setActiveTools() {}, on: (e, h) => { (handlers[e] ??= []).push(h); }, sendUserMessage: (m, options) => { sent.push(m); deliveries.push(options); } };
 }
 const macCtx = (id, picks, notes = [], widgets = []) => ({ mode: "tui", hasUI: true, cwd: "/nd", isIdle: () => true, sessionManager: { getSessionId: () => id },
-	ui: { select: async (title, options) => (notes.push({ title, options }), (p => typeof p === "function" ? p(options) : p)(picks.shift())), input: async () => picks.shift(), notify: m => notes.push(m), setWidget: (k, v) => widgets.push([k, v]), setEditorText(t) { this.editor = t; } } });
+	ui: { select: async (title, options) => (notes.push({ title, options }), (p => typeof p === "function" ? p(options) : p)(picks.shift())), input: async () => picks.shift(), notify: m => notes.push(m), setWidget: (k, v) => widgets.push([k, typeof v === "function" ? v({ requestRender() {} }, { fg: (_c, t) => t }).render(72) : v]), setEditorText(t) { this.editor = t; } } });
 /** brook presses Enter on whatever a pick put in his input (brook 11-03: picks fill the input, never send). */
 const sendEditor = async (pi, ctx, text = ctx.ui.editor) => { ctx.ui.editor = ""; for (const h of pi.handlers.input) { const r = await h({ text, source: "interactive" }, ctx); if (r?.action === "handled") return r; } };
 /** brook answers the card on the Mac: /card opens the picker (it never pops up by itself). */
@@ -710,7 +710,7 @@ test("Mac cards and live asks are one list: Enter on a card row does it through 
  const d=tmp(loop("a"));addLive(d,{source:"A",sourceKey:"wechat:a",why:"Waiting too"});
  const f=await liveKeyboard(t,d);
  assert.equal(f.widgets.find(([key])=>key==="foryou-card")?.[1],undefined,"no second card widget");
- const list=f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);assert.equal(list.length,2);
+ const list=f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);assert.equal(list.length,1,"the older card rides on the ask row as '+1 older' (brook 11-05)");assert.match(list[0],/\+1 older$/);
  f.key("\x1b[B");f.key("\x1b[C");f.key("\r");assert.equal(f.ctx.ui.editor,"↳ Do it: Loop a");assert.deepEqual(f.answers,[]);
  await sendEditor(f.pi,f.ctx);await new Promise(r=>setTimeout(r,10));
  assert.equal(f.notes.find(n=>n.title),undefined,"no picker page");assert.deepEqual(f.answers,[["a",{answer:"do"}]]);
@@ -738,12 +738,12 @@ test("Mac For you list: recent rows inline (max 3) then '+N more'; ↓ then ←�
  const d=tmp(loop("c"));for (const k of "abcdef") addLive(d,{source:`WeChat: ${k}`,sourceKey:`wechat:${k}`,why:`Ask ${k}`});
  const f=await liveKeyboard(t,d);
  const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);
- const v=live();assert.equal(v.length,4);assert.match(v[0],/Ask f/,"newest first");assert.equal(v[3],"+3 more, 1 older","capped at 3 rows, never floods");
+ const v=live();assert.equal(v.length,3);assert.match(v[0],/Ask f/,"newest first");assert.match(v[2],/   \+3 more, 1 older$/,"capped at 3 rows; the count rides on the last row (brook 11-05)");
  for (const l of v) assert.ok(visibleWidth(l)<=72);
  f.key("\x1b[B");for (let i=0;i<4;i++) f.key("\x1b[B");assert.match(live().find(l=>l.startsWith("›")),/Ask b/);f.key("\x1b");
  assert.deepEqual(f.key("\x1c"),{consume:true});assert.deepEqual(live(),["For you 7"]);
  const g=await liveKeyboard(t,d);assert.deepEqual(g.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1),["For you 7"],"fold remembered");
- g.key("\x1c");assert.equal(g.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1).length,4);
+ g.key("\x1c");assert.equal(g.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1).length,3);
 });
 
 test("For you list sorts by time only: a due card does not jump ahead of a newer ask", async () => {
@@ -757,9 +757,9 @@ test("For you list (brook 11-03): no header; under 24 h inline; older open rows 
  const { forYouLines } = await import("../plugins/foryou/for-you-list.ts");
  const now=Date.now(),r=(id,h)=>({id,kind:"card",who:"W"+id,gist:"G"+id,full:"F"+id,source:"WeChat",at:now-h*3600e3,urgent:false});
  assert.deepEqual(forYouLines([r("a",1)],undefined,false,false,now),["Wa  Ga"],"one row, no blank lines");
- assert.deepEqual(forYouLines([r("a",1),r("b",30),r("c",80)],undefined,false,false,now),["Wa  Ga","+2 older"]);
+ assert.deepEqual(forYouLines([r("a",1),r("b",30),r("c",80)],undefined,false,false,now),["Wa  Ga   +2 older"]);
  assert.deepEqual(forYouLines([r("b",30),r("c",80)],undefined,false,false,now),["+2 older"],"all old: one quiet line");
- assert.deepEqual(forYouLines([r("a",1),r("b",2),r("c",3),r("d",4),r("e",30)],undefined,false,false,now),["Wa  Ga","Wb  Gb","Wc  Gc","+1 more, 1 older"]);
+ assert.deepEqual(forYouLines([r("a",1),r("b",2),r("c",3),r("d",4),r("e",30)],undefined,false,false,now),["Wa  Ga","Wb  Gb","Wc  Gc   +1 more, 1 older"]);
  assert.deepEqual(forYouLines([r("a",23.9)],undefined,false,false,now+0.2*3600e3),["+1 older"],"ages out by itself at 24 h");
  assert.deepEqual(forYouLines([r("a",1),r("e",30)],"e",false,false,now),["Today","   Wa  Ga","Older","›  We  Ge","enter do  space mark  s show  d drop  u undo  esc"],"↓ popup reaches older rows");
  for (const l of forYouLines([r("a",1),r("b",30)],undefined,false,false,now)) assert.doesNotMatch(l,/·/);
@@ -798,7 +798,7 @@ test("For you list (brook 11-03): overdue rows lead and read 'overdue'; due toda
  const now=new Date(2026,10,3,12,0).getTime(),h=3600e3;
  const r=(id,ago,due)=>({id,kind:"card",who:"W"+id,gist:"G"+id,full:"F"+id,source:"WeChat",at:now-ago*h,urgent:false,...(due?{due}:{})});
  const late=r("late",40,"2026-11-02"), today=r("today",2,new Date(2026,10,3,18,0).toISOString()), fresh=r("fresh",1), dayOnly=r("day",3,"2026-11-03"), later=r("later",4,"2026-11-09");
- assert.deepEqual(forYouLines([fresh,today,dayOnly,later,late],undefined,false,false,now),["Wlate  Glate, overdue","Wfresh  Gfresh","Wtoday  Gtoday, due today 18:00","+2 more"],"overdue first, even when older than 24 h");
+ assert.deepEqual(forYouLines([fresh,today,dayOnly,later,late],undefined,false,false,now),["Wlate  Glate, overdue","Wfresh  Gfresh","Wtoday  Gtoday, due today 18:00   +2 more"],"overdue first, even when older than 24 h");
  assert.deepEqual(forYouLines([dayOnly,later],undefined,false,false,now),["Wday  Gday, due today","Wlater  Glater, due 2026-11-09"]);
 });
 
@@ -808,7 +808,7 @@ test("For you ↓ popup (brook 11-03): a card due later today sits under Today w
  const r=(id,ago,due)=>({id,kind:"card",who:"W"+id,gist:"G"+id,full:"F"+id,source:"WeChat",at:now-ago*h,urgent:false,...(due?{due}:{})});
  const old=r("old",50), dueToday=r("dt",50,"2026-11-03");
  assert.deepEqual(forYouLines([old,dueToday],"old",false,false,now),["Today","   Wdt  Gdt, due today","Older","›  Wold  Gold","enter do  space mark  s show  d drop  u undo  esc"]);
- assert.deepEqual(forYouLines([old,dueToday],undefined,false,false,now),["Wdt  Gdt, due today","+1 older"]);
+ assert.deepEqual(forYouLines([old,dueToday],undefined,false,false,now),["Wdt  Gdt, due today   +1 older"]);
 });
 
 test("For you strip (brook 11-03): For you's own cards show the text alone; other senders keep their name", async () => {

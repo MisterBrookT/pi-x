@@ -11,7 +11,7 @@ import { boardNameFor } from "../core/chat-board.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { Box, Text } from "@earendil-works/pi-tui";
+import { Box, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { LOOP_MESSAGE, loopMessage, loopPromptSummary, quietSummary } from "../core/loop-message.ts";
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -35,7 +35,7 @@ import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { isBrookText, markBrookActive } from "../core/foryou-queue.ts";
 import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
 import { PREFILL_MARK, type Prefill, prefillOutcome, prefillText } from "./card-prefill.ts";
-import { STRIP_RULE, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
+import { STRIP_RULE, stripRule, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
 import { paths } from "./proactive.ts";
 import { existsSync as foldExists, rmSync as foldRm, writeFileSync as foldWrite } from "node:fs";
 import { join as foldJoin } from "node:path";
@@ -353,7 +353,8 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		const body = detail ?? forYouLines(rows, selected, readFolded(deps.dir), !!pending, Date.now(), liveFocus.marked, liveFocus.confirming?.length), lines = body && [STRIP_RULE, ...body], key = JSON.stringify(lines ?? null);
 		if (key === liveShown || (!liveShown && !lines)) return;
 		liveShown = key;
-		ctx.ui.setWidget?.("foryou-live", lines);
+		// A component, so the rule spans the full pane width like the input box line (brook 11-05).
+		ctx.ui.setWidget?.("foryou-live", body ? () => ({ render: (w: number) => [stripRule(w), ...body.map(l => truncateToWidth(l, w))], invalidate() {} }) : undefined);
 	};
 	const actLive = (id: string, verb: LiveAction, ctx: ExtensionContext) => {
 		// Claim by id, exactly like the phone endpoint; a stale selection never replies twice.
