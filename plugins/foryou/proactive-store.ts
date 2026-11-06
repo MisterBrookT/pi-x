@@ -1,4 +1,4 @@
-import { emit as emitState } from "../../packages/statekit/index.ts";
+import { emit as emitState, mirror } from "../../packages/statekit/index.ts";
 import { clearLive } from "./live-strip.ts";
 import { boardNameFor, readBoard, sendChat } from "../core/chat-board.ts";
 import { sessionLabeler } from "../core/session-label.ts";
@@ -687,6 +687,7 @@ export function trackTurn(session: { id: string; name?: string; cwd?: string }, 
 	const status = turnStatus(lastText);
 	if (!status) return [];
 	logActivity({ at: now.toISOString(), session: session.name ?? session.id, ...(session.cwd ? { cwd: session.cwd } : {}), did: status }, dir);
+	mirror("session", session.id, "did", { did: status, name: session.name ?? null, cwd: session.cwd ?? null, at: now.toISOString() }, "foryou");
 	const mine = readAll(dir).filter(i => i.session === session.id && i.status === "onit");
 	for (const i of mine) {
 		const last = i.note?.split("\n").at(-1) ?? "";

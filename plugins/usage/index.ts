@@ -3,6 +3,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { classify, fromMessage, record, type Trigger } from "../../packages/usagekit/index.ts";
 import { sessionAccounts } from "../../packages/accountkit/index.ts";
+import { mirror } from "../../packages/statekit/index.ts";
 
 export default function usage(pi: ExtensionAPI, opts: { write?: typeof record } = {}) {
 	const write = opts.write ?? record;
@@ -19,6 +20,10 @@ export default function usage(pi: ExtensionAPI, opts: { write?: typeof record } 
 		const id = ctx?.sessionManager?.getSessionId?.();
 		const key = m.provider === "pix-codex" ? `codex:${id}` : id;
 		const account = m.provider === "pix-anthropic" || m.provider === "pix-codex" ? sessionAccounts()[key]?.active : undefined;
-		try { write(fromMessage(m, { session, trigger, turn: turn++, account })); } catch { /* recording must never break a turn */ }
+		try {
+			const r = fromMessage(m, { session, trigger, turn: turn++, account });
+			write(r);
+			if (!opts.write) { const { part, ...f } = r; mirror("session", id ?? session, "turn", { ...f, hop: part === "hop" }, "usage"); } // "part" is an envelope field
+		} catch { /* recording must never break a turn */ }
 	});
 }

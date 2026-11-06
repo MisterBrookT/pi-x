@@ -1,4 +1,4 @@
-import { emit as emitState } from "../statekit/index.ts";
+import { emit as emitState, mirror, read as readEvents } from "../statekit/index.ts";
 /**
  * accountkit: several Claude accounts, one active per request.
  *
@@ -62,7 +62,7 @@ export function setChoice(v: string, provider: Provider = "claude"): void { atom
 
 export const usage = (): Record<string, Usage> & { _active?: { id: string } } => read("accounts-usage.json", {});
 const activeOf = (p: Provider): string | undefined => ((usage() as Record<string, unknown>)[activeKey(p)] as { id?: string } | undefined)?.id;
-export function recordUsage(id: string, u: Usage): void { const all = usage(); all[id] = { ...all[id], ...u, checkedAt: Date.now() }; write("accounts-usage.json", all); accountEvent(id, "usage", { left: u.left ?? null, resetsAt: u.resetsAt ?? null }); }
+export function recordUsage(id: string, u: Usage): void { const at = Date.now(), all = usage(); all[id] = { ...all[id], ...u, checkedAt: at }; write("accounts-usage.json", all); accountEvent(id, "usage", { left: u.left ?? null, resetsAt: u.resetsAt ?? null, checkedAt: at }); }
 /** Mirror into the one event log (statekit kind=account). Never under a test without its own STATE_EVENTS root. */
 function accountEvent(id: string, event: "usage" | "limited", fields: Record<string, unknown>) {
 	if (process.env.NODE_TEST_CONTEXT && !process.env.STATE_EVENTS) return;
@@ -149,6 +149,7 @@ export function setSessionAccount(session: string, v: SessionAccount, provider: 
 	// Keep the file small: newest 300 sessions.
 	const keep = Object.entries(all).sort((x, y) => (y[1].at ?? 0) - (x[1].at ?? 0)).slice(0, 300);
 	write("session-accounts.json", Object.fromEntries(keep));
+	mirror("session", session, "account", { provider, pin: cur.pin ?? null, active: cur.active ?? null }, "accountkit");
 }
 /** The account a session's next request goes to (its pin, else auto's pick), without changing anything. */
 export function sessionAccount(session: string, now = Date.now(), provider: Provider = "claude"): { id?: string; pinned: boolean } {
@@ -192,6 +193,21 @@ function recordOutcome(id: string, response: Response, reason: AccountOutcome["r
 	const all = outcomes();
 	all[id] = { status: response.status, reason, at: Date.now(), ...(requestId && /^[A-Za-z0-9_-]{1,200}$/.test(requestId) ? { requestId } : {}) };
 	write("accounts-health.json", all);
+	mirror("account", id, "outcome", { status: all[id]!.status, reason, requestId: all[id]!.requestId ?? null }, "accountkit");
+}
+
+/** Kaji (Swift) writes accounts-usage.json directly. Mirror any reading newer than the last one in the log, once
+ * (idempotent by checkedAt), so the log has every reading whoever wrote it. Returns the ids mirrored. */
+export function mirrorUsageFile(): string[] {
+	const out: string[] = [];
+	for (const [id, u] of Object.entries(usage())) {
+		if (id.startsWith("_") || typeof (u as Usage)?.checkedAt !== "number") continue;
+		const at = (u as Usage).checkedAt!, seen = readEvents("account", id.replace(/[\/\\]/g, "_")).some(e => e.event === "usage" && (e.checkedAt === at || (e.checkedAt == null && Math.abs(e.ts * 1000 - at) < 5000)));
+		if (seen) continue;
+		mirror("account", id, "usage", { left: (u as Usage).left ?? null, resetsAt: (u as Usage).resetsAt ?? null, checkedAt: at, via: "file" }, "accountkit");
+		out.push(id);
+	}
+	return out;
 }
 
 /** Run the existing account order once, never retrying a denied account within this pass.

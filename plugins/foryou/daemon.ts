@@ -13,6 +13,7 @@
 //        node plugins/foryou/daemon.ts dismiss <id>  drop for good
 //        node plugins/foryou/daemon.ts list          print open loops (id, status, title) and exit
 import { knob, knobSet } from "../core/knobs.ts";
+import { mirrorUsageFile } from "../../packages/accountkit/index.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -174,6 +175,7 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 async function tick(cfg: Config, fast = false, only?: Source[]) {
 	const state = readJson<Record<string, string>>(P.state, {}), base = { ...state };
 	const tickStarted = new Date().toISOString();
+	try { mirrorUsageFile(); } catch { /* Kaji's readings reach the log on the next tick */ }
 	const work = await workSessions();
 	const failed: { source: string; error: string }[] = [], fine: string[] = [];
 	let sources = cfg.sources;

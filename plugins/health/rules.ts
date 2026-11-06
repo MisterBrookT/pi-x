@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { knob, knobSet } from "../core/knobs.ts";
+import { mirror } from "../../packages/statekit/index.ts";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -21,6 +22,7 @@ export function fileOverrides(path = overridePath()): OverrideStore {
       all[session] = { until, reason };
       mkdirSync(dirname(path), { recursive: true });
       const tmp = `${path}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify(all)); renameSync(tmp, path);
+      mirror("session", session, "rest", { until: new Date(until).toISOString(), reason }, "health");
     },
   };
 }

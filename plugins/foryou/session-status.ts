@@ -7,6 +7,7 @@ import { execFile } from "node:child_process";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { paths } from "./proactive.ts";
+import { mirror } from "../../packages/statekit/index.ts";
 
 export interface SessionStatus { session: string; name?: string; cwd?: string; at: string; line: string; needs?: boolean }
 
@@ -49,6 +50,7 @@ export function writeStatus(s: SessionStatus, dir?: string): void {
 	const tmp = `${f}.${process.pid}.tmp`;
 	writeFileSync(tmp, JSON.stringify(Object.fromEntries(keep.map(x => [x.session, x])), null, 1));
 	renameSync(tmp, f);
+	mirror("session", s.session, "status", { line: s.line, needs: !!s.needs, name: s.name ?? null, cwd: s.cwd ?? null, at: s.at }, "foryou");
 }
 
 /** The tracker as text: one line per session, newest first. */
