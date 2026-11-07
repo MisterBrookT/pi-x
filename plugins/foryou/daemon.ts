@@ -27,6 +27,7 @@ import { listCards, memoryAll, memoryDir, memoryForPrompt, migrateMemory, tidyPr
 import { proposeMemory } from "./memory-proposals.ts";
 import { loopEvent } from "./proactive-store.ts";
 import { reviewScheduled } from "./review-schedule.ts";
+import { askCard, markAsked, markReviewed, readSchedule, reviewDue, setScheduleAt, weekCard, weekSummary } from "./filter-review.ts";
 import { applyLineEdits, linesForPrompt, readLines, writeLines } from "./proactive-lines.ts";
 import { ensureUnlocked } from "./unlock.ts";
 import { readStatus, statusBoard } from "./session-status.ts";
@@ -44,7 +45,7 @@ import { checkGmailAuth, gmailProblem } from "./gmail-health.ts";
 import { whoFor } from "./who.ts";
 import { askWithFallback, FALLBACK_MODEL, quotaProblem } from "./model-call.ts";
 import { ackSeen } from "./feishu-ack.ts";
-import { actItem, finishedItem, startForYou, suggestItem, readOpen, dismissItem, doneItem, nextItem, noteItem, nowItem, openItem } from "./proactive-store.ts";
+import { actItem, createItem, finishedItem, startForYou, suggestItem, readOpen, dismissItem, doneItem, nextItem, noteItem, nowItem, openItem } from "./proactive-store.ts";
 
 const P = paths();
 const once = process.argv.includes("--once");
@@ -117,6 +118,11 @@ const DAY = 86_400_000;
  */
 async function housekeeping(cfg: Config, state: Record<string, string>, work: WorkSession[]) {
 	const now = Date.now();
+	// Weekly filter review (brook 11-08): ask once when; then one card per week at that time.
+	if (!dry) { const fr = readSchedule();
+		const open = readOpen().some(i => i.sourceKey === "foryou:filter-review");
+		if (!fr.at && !fr.asked && !open) { createItem(askCard()); markAsked(); log("filter review: asked brook when"); }
+		else if (reviewDue(fr, now) && !open) { const w = weekSummary(); createItem(weekCard(w)); markReviewed(); log(`filter review: ${w.length} chats`); } }
 	// Forward mode: no automatic review unless knob review.on (brook cancelled it). When on: once a day, at 00:00 Shanghai (brook 11-06; was hourly), with its full context.
 	if (cfg.mode === "forward") {
 		if (reviewScheduled(state["@review"], now) && !(await forYouThreadActive())) {
@@ -453,6 +459,12 @@ if (verb === "next") {
 }
 if (verb === "finished") {
 	if (!finishedItem(itemId, process.argv.slice(4).join(" "))) { console.error(`no open loop ${itemId} (or empty summary)`); process.exit(1); }
+	process.exit(0);
+}
+if (verb === "filter-review-at") {
+	const at = setScheduleAt(process.argv.slice(3).join(" "));
+	if (!at) { console.error('usage: filter-review-at "Mon 09:00" (Shanghai time)'); process.exit(1); }
+	console.log(`weekly filter review: ${at}`);
 	process.exit(0);
 }
 if (verb === "done" || verb === "now") {
