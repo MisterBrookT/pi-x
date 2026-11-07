@@ -3,7 +3,7 @@
 // Views (Mac For you list, Pix Remote "For you") read the list; this process never shows UI itself.
 // Usage: node plugins/foryou/daemon.ts [--once] [--dry-run]
 //        node plugins/foryou/daemon.ts act <id>      mark "on it", start a Pi session on the next step
-//        node plugins/foryou/daemon.ts later <id>    hide until near its due date (or tomorrow)
+//        node plugins/foryou/daemon.ts later <id>    same as dismiss (no Later state since 11-08)
 //        node plugins/foryou/daemon.ts note <id> "<progress>"  add a line to the loop's brief
 //        node plugins/foryou/daemon.ts next <id> "<button>" "<next step>" ["<what is done>"]  step done; next one is brook's
 //        node plugins/foryou/daemon.ts finished <id> "<what was done>"  whole loop done; brook checks and closes it
@@ -44,7 +44,7 @@ import { checkGmailAuth, gmailProblem } from "./gmail-health.ts";
 import { whoFor } from "./who.ts";
 import { askWithFallback, FALLBACK_MODEL, quotaProblem } from "./model-call.ts";
 import { ackSeen } from "./feishu-ack.ts";
-import { actItem, finishedItem, startForYou, suggestItem, readOpen, dismissItem, doneItem, laterItem, nextItem, noteItem, nowItem, openItem } from "./proactive-store.ts";
+import { actItem, finishedItem, startForYou, suggestItem, readOpen, dismissItem, doneItem, nextItem, noteItem, nowItem, openItem } from "./proactive-store.ts";
 
 const P = paths();
 const once = process.argv.includes("--once");
@@ -385,7 +385,8 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 	// "On it" loops untouched for 6 h come back to brook: no loop sits silently in "Pi is on it".
 	if (!dry) for (const it of staleOnit(parseInbox(existsSync(P.inbox) ? readFileSync(P.inbox, "utf8") : ""), Date.now())) {
 		// Silent: it goes back to the list (not a pushed card). The pile check closes it if the work is done.
-		{ const r = { id: it.id, status: "later", wakeAt: null, quiet: true, note: `${it.note ? `${it.note}\n` : ""}- ${new Date().toISOString().slice(0, 10)}: no progress for 6 h; parked` , at_status: new Date().toISOString() }; appendFileSync(P.inbox, JSON.stringify(r) + "\n"); loopEvent(r); }
+		// Back to needs-you, never "later" (brook 11-08: two states, Do or Close).
+		{ const r = { id: it.id, status: "pending", wakeAt: null, quiet: true, note: `${it.note ? `${it.note}\n` : ""}- ${new Date().toISOString().slice(0, 10)}: no progress for 6 h; parked` , at_status: new Date().toISOString() }; appendFileSync(P.inbox, JSON.stringify(r) + "\n"); loopEvent(r); }
 		judged({ kind: "stale", id: it.id, title: it.title, session: it.session });
 		log(`stale: ${it.id} back to brook`);
 	}
@@ -466,7 +467,7 @@ if (verb === "act" || verb === "dismiss" || verb === "later") {
 	const focus = process.argv.includes("--focus");
 	// Prefer the hub: it can hand the task to a live For you session. Without a hub, act directly.
 	const viaHub = verb === "act" ? await hubAct(itemId, focus) : undefined;
-	const ok = viaHub ?? (verb === "act" ? !!(await actItem(itemId, { focus })) : verb === "later" ? laterItem(itemId) : dismissItem(itemId));
+	const ok = viaHub ?? (verb === "act" ? !!(await actItem(itemId, { focus })) : dismissItem(itemId));
 	if (!ok) { console.error(`no open loop ${itemId}`); process.exit(1); }
 	process.exit(0);
 }

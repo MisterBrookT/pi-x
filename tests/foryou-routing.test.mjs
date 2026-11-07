@@ -294,7 +294,8 @@ test("a comment always goes to the For you chat, never opens or resumes the owne
 	assert.match(r.here, /s1 owns[\s\S]*use the other chart[\s\S]*forward it to that session over chat/);
 	assert.match(inbox(d).find(i => i.id === "a").note, /brook said: use the other chart/, "his comment shows on the post");
 	assert.match(answerCard("b", "else", { text: "draft only", dir: d }).here, /own instruction[\s\S]*draft only/, "no owner: For you does it");
-	assert.match(answerCard("c", "later", { dir: d }).note, /^\[decision\] brook chose Later/);
+	assert.match(answerCard("c", "later", { dir: d }).note, /removed it/, "no Later state: an old later closes it (brook 11-08)");
+	assert.equal(inbox(d).find(i => i.id === "c").status, "dismissed");
 	assert.match(answerCard("e", "no", { dir: d }).note, /removed it/);
 });
 
@@ -903,4 +904,19 @@ test("Mac ↓ popup: Enter on several marked rows answers them as ONE batch to t
  await sendEditor(f.pi,f.ctx,f.ctx.ui.editor+"\nboth by Friday");await new Promise(r=>setTimeout(r,10));
  assert.equal(batches.length,1,"one batch");assert.deepEqual(batches[0][0].map(i=>i.kind).sort(),["card","live"]);assert.equal(batches[0][1],"both by Friday");
  assert.deepEqual(f.pi.sent,[],"no per-row messages");assert.deepEqual(f.answers,[],"no per-card answers");
+});
+
+test("two states only, Do or Close (brook 11-08): × and an old 'later' close; the 6 h stale park goes back to needs-you, never 'later'", async () => {
+	const { readFileSync } = await import("node:fs");
+	const d = tmp(loop("x"));
+	assert.ok(answerCard("x", "later", { dir: d }));
+	assert.equal(inbox(d).find(i => i.id === "x").status, "dismissed");
+	const { CARD_NO } = await import("../plugins/foryou/index.ts");
+	assert.ok(CARD_NO);
+	const idx = await import("../plugins/foryou/index.ts");
+	assert.equal(idx.CARD_LATER, undefined, "no Later in the Mac picker");
+	const daemon = readFileSync(new URL("../plugins/foryou/daemon.ts", import.meta.url), "utf8");
+	assert.doesNotMatch(daemon, /status: "later"/, "the stale park never writes later");
+	const web = readFileSync(new URL("../plugins/remote/remote-web.ts", import.meta.url), "utf8");
+	assert.doesNotMatch(web, /data-strip-act="later"|data-live-act="later"|\['later','Later'\]/, "no Later on the phone strip, cards or filter");
 });

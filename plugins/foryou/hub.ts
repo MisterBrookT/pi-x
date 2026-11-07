@@ -9,7 +9,7 @@ import { avatarFile, readFileOrUndefined, sourceIconFile } from "../core/avatark
 import { paths as proactivePaths } from "./proactive.ts";
 import { editMemoryLine, markMemorySeen, memoryUnseen, memoryView, removeMemoryLine } from "./proactive-memory.ts";
 import { approveProposal, listProposals, rejectProposal } from "./memory-proposals.ts";
-import { restoreItem, setItemAutonomy, contextSections, coordinatorContext, actItem, answerCard, startForYou, currentCard, waitingCards, forYouSession, sessionLine, dismissItem, doneItem, forYouView, laterItem, nowItem, type Card, type CardAnswer } from "./proactive-store.ts";
+import { restoreItem, setItemAutonomy, contextSections, coordinatorContext, actItem, answerCard, startForYou, currentCard, waitingCards, forYouSession, sessionLine, dismissItem, doneItem, forYouView, nowItem, type Card, type CardAnswer } from "./proactive-store.ts";
 
 export interface ForYouHubOptions {
 	/** Proactive list folder; defaults to ~/.pix/proactive. Tests inject a temp dir and launcher. */
@@ -106,7 +106,8 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 			if (restoreMatch) { const ok = restoreItem(restoreMatch[1], dir); onProactive(); return ok ? { status: 200, body: { ok } } : { status: 404, body: { error: "not dropped" } }; }
 			const liveMatch = method === "POST" && path.match(/^\/api\/foryou\/live\/([A-Za-z0-9_-]{1,40})\/(reply|show|later)$/);
 			if (liveMatch) {
-				const a = takeLive(liveMatch[1], dir, liveMatch[2] === "later");
+				// "later" is Close now (brook 11-08: two states, Do or Close): an old phone page's × drops it, undoable.
+				const a = liveMatch[2] === "later" ? dropLive(liveMatch[1], dir) : takeLive(liveMatch[1], dir);
 				if (!a) return { status: 404, body: { error: "no such ask" } };
 				// His own words from the input (a pick he edited before sending) ride along as the instruction.
 				const own = liveMatch[2] === "reply" ? String((await body().catch(() => ({})) as any)?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 2000) : "";
@@ -224,7 +225,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 			const input = await body().catch(() => ({})) as any;
 			const [, id, verb] = m;
 			if (verb !== "act") {
-				const ok = ({ later: laterItem, dismiss: dismissItem, done: doneItem, now: nowItem } as const)[verb as "later"](id, dir);
+				const ok = ({ later: dismissItem, dismiss: dismissItem, done: doneItem, now: nowItem } as const)[verb as "later"](id, dir);
 				onProactive();
 				return ok ? { status: 200, body: { ok } } : { status: 404, body: { error: "already handled" } };
 			}

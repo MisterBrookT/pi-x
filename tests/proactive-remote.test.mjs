@@ -205,7 +205,7 @@ test("hub: a card decision reaches For you as a quiet note (no turn), a comment 
   assert.equal((await fetch(`${base}/api/foryou/a/card`, { method: "POST", headers: auth, body: JSON.stringify({ answer: "later" }) })).status, 200);
   const quiet = (await next).prompts;
   assert.equal(quiet[0].mode, "quiet");
-  assert.match(quiet[0].text, /\[decision\] brook chose Later/);
+  assert.match(quiet[0].text, /\[decision\] brook removed it/, "later = close (brook 11-08)");
   next = fetch(`${base}/agent/pix-foryou/next`, { headers: auth }).then(r => r.json());
   assert.equal((await fetch(`${base}/api/foryou/b/card`, { method: "POST", headers: auth, body: JSON.stringify({ answer: "else", text: "use v2" }) })).status, 200);
   const msg = JSON.stringify(await next);
@@ -685,10 +685,14 @@ test("phone: Do it on any post goes to For you, which decides how; the post stay
   await page.evaluate(() => document.getElementById("forYouRow").click());
   const post = page.locator('.tl-post[data-fy="a"]').first();
   await post.waitFor();
-  assert.deepEqual((await post.locator(".tl-acts button").allTextContents()).map(s => s.trim()), ["Do it", "Later", "Done", "Discuss"]);
+  assert.deepEqual((await post.locator(".tl-acts button").allTextContents()).map(s => s.trim()), ["Do it", "Done", "Discuss"]);
   await post.locator('[data-fy-do="do"]').click();
-  await page.locator('.tl-post[data-fy="a"] .tl-comment.tl-c-you', { hasText: "Do it" }).waitFor();
-  await page.locator('.tl-post[data-fy="a"] .tl-prog').waitFor();
+  // The tap fills the input (brook 11-03); sending it does it.
+  assert.match(await page.locator("#input").inputValue(), /^↳ Do it: /);
+  assert.equal(started.length, 0, "nothing sent until he sends it");
+  await page.locator("#form").evaluate(f => f.requestSubmit());
+  await page.waitForFunction(() => document.getElementById("input").value === "");
+  await new Promise(r => setTimeout(r, 300));
   assert.equal(started.length, 1); assert.match(started[0], /Decide how/);
   assert.match(readFileSync(join(dir, "inbox.jsonl"), "utf8"), /brook tapped: Do it/);
 });

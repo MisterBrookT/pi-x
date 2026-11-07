@@ -434,8 +434,8 @@ export function answerCard(id: string, answer: CardAnswer, o: { choice?: number;
 	const also = group.length ? `\n\nThe same card also covers these related asks (same line of work); handle them together and close each with its id:\n${group.map(g => `- id=${g.id} from ${g.source}: ${g.title} (${g.why})`).join("\n")}` : "";
 	// Every decision reaches For you as one quiet line it sees on its next turn (no turn is started for it).
 	const said = (what: string) => `[decision] brook ${what} on loop ${id} ("${it.title}").`;
-	if (answer === "later") { const wake = new Date(at.getTime() + cardLaterDays * 86_400_000); wake.setHours(9, 0, 0, 0); all({ status: "later", wakeAt: wake.toISOString() }); return { item: it, note: said(`chose Later (back ${wake.toISOString().slice(0, 10)})`) }; }
-	if (answer === "no") { all({ status: "dismissed" }); return { item: it, note: said("removed it") }; }
+	// Two states only, Do or Close (brook 11-08): "later" (an old × or typed word) closes it like "no".
+	if (answer === "no" || answer === "later") { all({ status: "dismissed" }); return { item: it, note: said("removed it") }; }
 	if (answer === "done") { all({ status: "done" }); return { item: it, note: said("marked it done") }; }
 	// Acting on the card acts on the whole group: the lead carries the related asks; the rest wait on it.
 	const take = () => { if (!group.length) return; write(o.dir, { id, note: addNote(it.note, `Same card, handle together: ${group.map(g => `${g.id} ${g.title}`).join("; ")}`) }); for (const g of group) write(o.dir, { id: g.id, status: "waiting", wakeAt: null, note: addNote(g.note, `Handled with ${id} (${it.title})`) }); };

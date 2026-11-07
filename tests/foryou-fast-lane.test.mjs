@@ -75,7 +75,7 @@ test("hub: live strip in /api/foryou; Reply now tells For you, Later only clears
 });
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-	test(`phone (${layout}): live strip in the For you chat only; one line each (who bold, gist, muted source); tap = Show, × = Later, reply arrow on hover/swipe; Do all`, async (t) => {
+	test(`phone (${layout}): live strip in the For you chat only; one line each (who bold, gist, muted source); tap = Show, × = Close, reply arrow on hover/swipe; Do all`, async (t) => {
 		const { chromium } = await import("playwright");
 		const d = mkdtempSync(join(tmpdir(), "fy-lvw-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
 		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:wxid_k", why: "Noel asks for the CSV" });
@@ -105,8 +105,8 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.ok(sb.y + sb.height <= ib.y + 2 && sb.x >= 0 && sb.x + sb.width <= viewport.width + 1, "above the input, fits");
 		assert.equal(await rows.first().locator(".lv-reply").isVisible(), false, "reply arrow hidden until hover/swipe");
 		await page.screenshot({ path: `.shots/live-${layout}.png` });
-		// × = Later; tap the row = Show; reply arrow (hover on a pointer, swipe on touch) = Reply now.
-		await rows.nth(2).locator('[aria-label="Later"]').click();
+		// × = Close; tap the row = Show; reply arrow (hover on a pointer, swipe on touch) = Reply now.
+		await rows.nth(2).locator('[aria-label="Close"]').click();
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 2);
 		await rows.nth(1).locator("p").click();
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 1);
@@ -117,7 +117,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.equal(posts.length, 2, "nothing sent until he sends it");
 		await page.locator("#form").evaluate(f => f.requestSubmit());
 		await page.waitForFunction(() => document.getElementById("liveStrip").hidden);
-		assert.deepEqual(posts.map(p => p.split("/").pop()), ["later", "show", "reply"]);
+		assert.deepEqual(posts.map(p => p.split("/").pop()), ["drop", "show", "reply"]);
 		const q = await (await fetch(`${base}/agent/pix-foryou/next`, { headers: h })).json();
 		assert.match(q.prompts.join("\n"), /Show\].*@brook review the deck[\s\S]*Reply now\].*Noel asks for the CSV/);
 		// Do all: one call on the header.

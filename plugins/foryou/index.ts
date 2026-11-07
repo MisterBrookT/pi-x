@@ -107,7 +107,7 @@ export function ottyBadge(waiting: boolean, run: (cmd: string, args: string[]) =
 	if (!pane) return;
 	run("otty", ["pane", "badge", pane.startsWith("p_") ? pane : `p_${pane}`, ...(waiting ? ["--kind", "awaiting-input"] : ["--clear"])]);
 }
-export const CARD_LATER = "Later", CARD_NO = "Not important, forget it", CARD_ELSE = "Something else…";
+export const CARD_NO = "Not important, forget it", CARD_ELSE = "Something else…";
 /** How a judge-written button reads in the Mac picker: where it runs, when that is another session. */
 export const choiceLabel = (c: { label: string; run: string; name?: string }) => ["here", "discuss", "later", "no"].includes(c.run) ? c.label : c.run === "new" ? `${c.label} (new session) ›` : `${c.label} (${c.name ?? c.run}) ›`;
 
@@ -358,7 +358,8 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	};
 	const actLive = (id: string, verb: LiveAction, ctx: ExtensionContext) => {
 		// Claim by id, exactly like the phone endpoint; a stale selection never replies twice.
-		const a = takeLive(id, deps.dir);
+		// "later" is Close (brook 11-08): it drops the ask (undoable), never parks it.
+		const a = verb === "later" ? dropLive(id, deps.dir) : takeLive(id, deps.dir);
 		liveWidget(ctx);
 		if (!a) { ctx.ui.notify("That ask was already handled.", "info"); return; }
 		if (verb !== "later") pi.sendUserMessage(livePrompt(a, verb), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
@@ -412,7 +413,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		if (readLive(deps.dir).some(a => a.id === id)) return actLive(id, verb, ctx);
 		const at = waitingHeads(deps.dir, Date.now()).findIndex(h => h.it.id === id);
 		if (at < 0) { ctx.ui.notify("That ask was already handled.", "info"); return; }
-		const run = verb === "later" ? (deps.answer ?? answerViaHub)(id, { answer: "later" }).then(() => check(ctx)) : answer(ctx, at);
+		const run = verb === "later" ? (deps.answer ?? answerViaHub)(id, { answer: "no" }).then(() => check(ctx)) : answer(ctx, at);
 		void run.catch(e => ctx.ui.notify(String(e), "error"));
 	};
 	const check = async (ctx: any) => {
@@ -468,7 +469,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			if (pick === CARD_ELSE && !text?.trim()) return;
 			const to = targets[sendLabels.indexOf(pick)]?.id;
 			const index = labels.indexOf(pick);
-			const kind: CardAnswer = index >= 0 ? "choice" : pick === CARD_LATER ? "later" : pick === CARD_NO ? "no" : to ? "send" : "else";
+			const kind: CardAnswer = index >= 0 ? "choice" : pick === CARD_NO ? "no" : to ? "send" : "else";
 			const choice = index >= 0 ? index : undefined;
 			if (kind === "choice" || kind === "send") {
 				// Into his input, not sent: he edits or presses Enter (brook 11-03).
@@ -536,10 +537,10 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	// Pix's own loop prompts (card answers, handoffs) fold to one line on screen; the model still gets all of it.
 	// Older loop prompts were stored as plain user messages: fold them the same way when drawn.
 	pi.registerCommand?.("live", {
-		description: "Act on a For you row: /live <n> reply|show|later (n as numbered in the list)",
+		description: "Act on a For you row: /live <n> reply|show|close (n as numbered in the list)",
 		handler: async (args: string, ctx: any) => {
-			const [n, verb = "reply"] = String(args ?? "").trim().split(/\s+/), a = forYouRows(deps.dir)[Number(n) - 1];
-			if (!a || !["reply", "show", "later"].includes(verb)) { ctx.ui.notify("Usage: /live <n> reply, show or later", "info"); return; }
+			const [n, v = "reply"] = String(args ?? "").trim().split(/\s+/), verb = v === "close" ? "later" : v, a = forYouRows(deps.dir)[Number(n) - 1];
+			if (!a || !["reply", "show", "later"].includes(verb)) { ctx.ui.notify("Usage: /live <n> reply, show or close", "info"); return; }
 			actRow(a.id, verb as LiveAction, ctx);
 		},
 	});
