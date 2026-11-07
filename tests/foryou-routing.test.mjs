@@ -920,3 +920,22 @@ test("two states only, Do or Close (brook 11-08): × and an old 'later' close; t
 	const web = readFileSync(new URL("../plugins/remote/remote-web.ts", import.meta.url), "utf8");
 	assert.doesNotMatch(web, /data-strip-act="later"|data-live-act="later"|\['later','Later'\]/, "no Later on the phone strip, cards or filter");
 });
+
+test("memory proposals reach brook (11-08): one 'N memory changes to decide' row; Enter walks each with Save / Don't save", async t => {
+ const { proposeMemory, listProposals } = await import("../plugins/foryou/memory-proposals.ts");
+ const d=tmp(loop("a"));
+ proposeMemory(d,{by:"news-infra",change:{type:"card-edit",card:"index",add:["likes tables"],remove:[]}});
+ proposeMemory(d,{by:"daemon",change:{type:"card-edit",card:"index",add:["skip"],remove:[]}});
+ const f=await liveKeyboard(t,d);
+ const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);
+ assert.ok(live().some(l=>/2 memory changes to decide/.test(l)),JSON.stringify(live()));
+ // Walk to the memory row and press Enter: a Save / Don't save picker per proposal.
+ const picks=["Save","Don't save"];f.ctx.ui.select=async(title,options)=>{f.notes.push({title,options});return picks.shift()};
+ f.key("\x1b[B");for(let i=0;i<5&&!live().find(l=>l.startsWith("›"))?.includes("memory");i++)f.key("\x1b[B");
+ f.key("\r");await new Promise(r=>setTimeout(r,20));
+ const asked=f.notes.filter(n=>n.options);assert.equal(asked.length,2);assert.deepEqual(asked[0].options,["Save","Don't save"]);assert.match(asked[0].title,/news-infra[\s\S]*\+ likes tables/);
+ assert.equal(listProposals(d).length,0);
+ assert.match(readFileSync(join(d,"memory","index.md"),"utf8"),/likes tables/);
+ assert.doesNotMatch(readFileSync(join(d,"memory","index.md"),"utf8"),/skip/);
+ assert.ok(!live()?.some(l=>/memory change/.test(l)),"row gone once decided");
+});

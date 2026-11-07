@@ -19,7 +19,8 @@ import { homedir } from "node:os";
 import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
 import { execFile } from "node:child_process";
 import { lineMemory } from "./proactive-memory.ts";
-import { proposeMemory, proposedText } from "./memory-proposals.ts";
+import { approveProposal, proposeMemory, proposedText, rejectProposal } from "./memory-proposals.ts";
+import { proposalRows } from "./memory-proposal-rows.ts";
 import { guardToolCall } from "./memory-guard.ts";
 import { FACE_NAMES } from "../core/job-faces.ts";
 import { readRules, rulesForPrompt } from "./autonomy.ts";
@@ -35,7 +36,7 @@ import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { isBrookText, markBrookActive } from "../core/foryou-queue.ts";
 import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
 import { PREFILL_MARK, type Prefill, prefillOutcome, prefillText } from "./card-prefill.ts";
-import { STRIP_RULE, stripRule, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
+import { MEMORY_ROW, STRIP_RULE, stripRule, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
 import { paths } from "./proactive.ts";
 import { existsSync as foldExists, rmSync as foldRm, writeFileSync as foldWrite } from "node:fs";
 import { join as foldJoin } from "node:path";
@@ -107,6 +108,7 @@ export function ottyBadge(waiting: boolean, run: (cmd: string, args: string[]) =
 	if (!pane) return;
 	run("otty", ["pane", "badge", pane.startsWith("p_") ? pane : `p_${pane}`, ...(waiting ? ["--kind", "awaiting-input"] : ["--clear"])]);
 }
+export const MEM_SAVE = "Save", MEM_SKIP = "Don't save";
 export const CARD_NO = "Not important, forget it", CARD_ELSE = "Something else…";
 /** How a judge-written button reads in the Mac picker: where it runs, when that is another session. */
 export const choiceLabel = (c: { label: string; run: string; name?: string }) => ["here", "discuss", "later", "no"].includes(c.run) ? c.label : c.run === "new" ? `${c.label} (new session) ›` : `${c.label} (${c.name ?? c.run}) ›`;
@@ -343,7 +345,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		const p = pending; if (!p) return;
 		clearTimeout(p.timer); pending = undefined;
 		// Dropped, never erased: a live ask goes to live-dropped.jsonl; a card is dismissed (logged, restoreItem brings it back).
-		for (const id of p.ids) if (!dropLive(id, deps.dir)) void (deps.answer ?? answerViaHub)(id, { answer: "no" }).catch(() => {});
+		for (const id of p.ids) if (id !== MEMORY_ROW && !dropLive(id, deps.dir)) void (deps.answer ?? answerViaHub)(id, { answer: "no" }).catch(() => {});
 		cardLog(deps.dir, "dropped", { ids: p.ids });
 		if (liveContext) liveWidget(liveContext);
 	};
@@ -378,7 +380,19 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	});
 	// A card row: Enter or s opens its picker, l puts it off (through the hub, like the phone).
 	// Enter with marks: every marked row into the input, one "↳" line each, for one instruction (brook 11-03).
+	// Memory changes (brook 11-08): Enter on the "N memory changes to decide" row walks each one, Save / Don't save.
+	const decideMemory = async (ctx: any) => {
+		const mdir = memoryDirOf(deps.dir);
+		for (const row of proposalRows(mdir)) {
+			const pick = await ctx.ui.select(`${row.by}: ${row.target}${row.why ? `\n${row.why}` : ""}\n\n${row.text}`, [MEM_SAVE, MEM_SKIP]);
+			if (!pick) break;  // Esc: the rest wait
+			if (pick === MEM_SAVE) { const r = approveProposal(mdir, row.id); if (r.note) ctx.ui.notify(r.note, r.ok ? "info" : "warning"); }
+			else rejectProposal(mdir, row.id);
+		}
+		liveWidget(ctx);
+	};
 	const actMany = (ids: string[], ctx: ExtensionContext) => {
+		ids = ids.filter(id => id !== MEMORY_ROW);
 		const asks = readLive(deps.dir), cards = waitingHeads(deps.dir, Date.now()).map(h => h.it);
 		const picks = ids.map(id => { const a = asks.find(x => x.id === id), c = cards.find(x => x.id === id); const who = a && (a.who ?? (a.source.split(":").slice(1).join(":").trim() || "")); return a ? { id, line: prefillText(a.verb === "do" ? "Do" : "Reply", `${who ? `${who}: ` : ""}${a.gist ?? a.why}`) } : c ? { id, line: prefillText(c.button || "Do it", c.title) } : undefined; }).filter(Boolean) as { id: string; line: string }[];
 		if (!picks.length) { ctx.ui.notify("Those were already handled.", "info"); return; }
@@ -394,6 +408,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		putInInput(ctx, text);
 	};
 	const actRow = (id: string, verb: LiveAction, ctx: ExtensionContext, prefillGo = false) => {
+		if (id === MEMORY_ROW) { void decideMemory(ctx).catch(e => ctx.ui.notify(String(e), "error")); return; }
 		// Enter on the Mac list: "do it". No picker; For you decides how (delegate, do it, new session).
 		if (verb === "do" && !prefillGo) {
 			const a = readLive(deps.dir).find(x => x.id === id), card = waitingHeads(deps.dir, Date.now()).find(h => h.it.id === id)?.it;

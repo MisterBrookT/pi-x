@@ -2,8 +2,14 @@
 // Both stores stay shared with the phone, so acting on any device clears the row everywhere.
 import { readLive } from "./live-strip.ts";
 import { waitingHeads } from "./proactive-store.ts";
+import { paths } from "./proactive.ts";
+import { listProposals } from "./memory-proposals.ts";
 
-export interface ForYouRow { id: string; kind: "ask" | "card"; who: string; gist: string; full: string; source: string; due?: string; at: number; urgent: boolean }
+/** The one row that stands for every pending memory proposal (brook 11-08: they never reached him). */
+export const MEMORY_ROW = "memory";
+export const memoryRowText = (n: number) => `${n} memory change${n === 1 ? "" : "s"} to decide`;
+
+export interface ForYouRow { id: string; kind: "ask" | "card" | "memory"; who: string; gist: string; full: string; source: string; due?: string; at: number; urgent: boolean }
 
 const DAY = 86_400_000;
 const short = (t: string, n: number) => { const s = t.replace(/\s+/g, " ").trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
@@ -18,8 +24,10 @@ export function forYouRows(dir?: string, now = Date.now()): ForYouRow[] {
 		const due = it.due ? Date.parse(it.due) : NaN;
 		return { id: it.id, kind: "card", who: whoOf(it.source), gist: it.title, full: it.why || it.title, source: sourceName(it.source), ...(it.due ? { due: it.due } : {}), at: Date.parse(it.at), urgent: !Number.isNaN(due) && due - now < DAY };
 	});
+	const props = listProposals(paths(dir).dir);
+	const memory: ForYouRow[] = props.length ? [{ id: MEMORY_ROW, kind: "memory", who: "For you", gist: memoryRowText(props.length), full: memoryRowText(props.length), source: "Memory", at: Math.max(...props.map(p => Date.parse(p.at) || 0)), urgent: false }] : [];
 	// Ties (same ms) keep the later-added row first.
-	return [...asks, ...cards].map((r, i) => ({ r, i })).sort((a, b) => b.r.at - a.r.at || b.i - a.i).map(x => x.r);
+	return [...asks, ...cards, ...memory].map((r, i) => ({ r, i })).sort((a, b) => b.r.at - a.r.at || b.i - a.i).map(x => x.r);
 }
 
 /**
