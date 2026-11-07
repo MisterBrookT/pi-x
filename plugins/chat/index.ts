@@ -14,7 +14,7 @@ import { Box, Markdown, Text } from "@earendil-works/pi-tui";
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { basename, resolve } from "node:path";
 import { Type } from "typebox";
-import { board, chatRoot, claimName, nameBase, nameFree, slug, find, KINDS, MAX_HOPS, owner, send, wakes, join_, type Kind, type Note, type Peer } from "./chat.ts";
+import { board, chatRoot, claimName, nameBase, nameFree, retireName, slug, find, KINDS, MAX_HOPS, owner, send, wakes, join_, type Kind, type Note, type Peer } from "./chat.ts";
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
 import { clock } from "../core/check-schedule.ts";
@@ -136,6 +136,8 @@ export default function (pi: ExtensionAPI) {
     if (named && named !== name) (pi as { setSessionName?: (n: string) => void }).setSessionName?.(name);
     const fam = new RegExp(`^${slug(base).replace(/[.]/g, "\\.")}(-\\d+)?$`);
     me = { name, cwd: ctx.cwd, pid: process.pid, session: ctx.sessionManager?.getSessionId?.(), at: Date.now(), status: "idle", doing: "", claims: [], ...(fam.test(name) ? {} : { chosen: true }) };
+    // The coordinator was "for-you" until 11-08: that name now forwards to "4u".
+    if (name === "4u") retireName("for-you", "4u", me.session);
     room = join_(me, receive);
     ui = ctx.hasUI ? ctx.ui : undefined;
     title(ctx);
@@ -151,7 +153,7 @@ export default function (pi: ExtensionAPI) {
     if (!me || !room) return "chat is not ready";
     const name = slug(wanted);
     if (name === me.name) return `Already "${name}".`;
-    if (name === "for-you" || !nameFree(name, me.session)) return `"${name}" is taken by another live session.`;
+    if (name === "for-you" || name === "4u" || !nameFree(name, me.session)) return `"${name}" is taken by another live session.`;
     const old = me.name;
     room = (room as any).rename(name);
     me = { ...me, name, chosen: true };

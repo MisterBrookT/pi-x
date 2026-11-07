@@ -1,12 +1,12 @@
 import { emit as emitState, mirror } from "../../state/index.ts";
 import { clearLive } from "./live-strip.ts";
-import { boardNameFor, readBoard, sendChat } from "../core/chat-board.ts";
+import { boardNameFor, FORYOU_BOARD, readBoard, sendChat } from "../core/chat-board.ts";
 import { sessionLabeler } from "../core/session-label.ts";
 import { isAutonomy, levelFor, risky, readRules, rulesForPrompt } from "./autonomy.ts";
 import { guessKind, type Line, lineFolder, linesForPrompt, liveLines, mergeLines, readLines, trackLine } from "./proactive-lines.ts";
 // The one list, with IO. Every view (Mac For you list, iPhone via the Remote hub)
 // reads and changes items only through here, so they always agree.
-import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { actPrompt, addNote, type Choice, cleanChoices, daemonScript, isOpen, needsYou, parseInbox, paths, pendingItems, publicItem as basePublic, wakeTime, type Item } from "./proactive.ts";
@@ -16,7 +16,7 @@ import { relayConfigPath } from "../core/hub-paths.ts";
 import { recentAutoClosed } from "../core/auto-close.ts";
 import { readStatus } from "./session-status.ts";
 import { whoFor } from "./who.ts";
-import { listCards, memoryDir, readForYouRules, readIndex, withCardList } from "./proactive-memory.ts";
+import { listCards, memoryDir, memoryHome, readForYouRules, readIndex, withCardList } from "./proactive-memory.ts";
 
 export function readPending(dir?: string): Item[] {
 	const { inbox } = paths(dir);
@@ -226,6 +226,7 @@ export async function openItem(id: string, options: { dir?: string; focusTab?: (
 	const coordinator = it.session === forYouSession.id;
 	const cwd = coordinator ? forYouFolder(options.home) : it.sessionCwd ?? (it.project ? expandHome(it.project, options.home) : forYouFolder(options.home));
 	const mode = options.mode ?? (existsSync(relayConfigPath) ? "relay" : "tailnet");
+	if (coordinator && !options.launch) moveForYouSession();
 	await (options.launch ?? launchPi)(cwd, mode, { sessionId: it.session, name, model: coordinator ? forYouSession.model : undefined, focus: true });
 	return true;
 }
@@ -451,10 +452,31 @@ export function answerCard(id: string, answer: CardAnswer, o: { choice?: number;
 }
 
 /** The coordinator: one Pi session that sees every loop, does small ones itself, and hands big ones to work sessions. */
-export const forYouSession = { id: "pix-foryou", name: "For you", model: "openai-codex/gpt-6.1-sol" };
+export const forYouSession = { id: "pix-foryou", name: "4u", model: "openai-codex/gpt-6.1-sol" };
 
-/** Where the coordinator runs: home, so it can reach every project by path. */
-export const forYouFolder = (home = homedir()) => home;
+/** Where the coordinator runs: ~/4u, whose AGENTS.md holds its rules (brook 11-08). It reaches projects by path. */
+export const forYouFolder = (home = homedir()) => join(home, "4u");
+const RULES_FILE = "AGENTS" + ".md";
+
+/**
+ * Before launching the coordinator in ~/4u: copy its Pi session file over from the old home-folder session dir
+ * (Pi finds a session by id only in the cwd's dir), so 4u keeps For you's history. Runs only when no 4u copy exists;
+ * the old file is renamed *.moved-to-4u, not deleted.
+ */
+export function moveForYouSession(home = homedir(), agentDir = join(home, ".pi", "agent")): string | undefined {
+	const enc = (cwd: string) => join(agentDir, "sessions", `--${cwd.replace(/^\//, "").replace(/[\/:]/g, "-")}--`);
+	const from = enc(home), to = enc(forYouFolder(home));
+	const mine = (d: string) => { try { return readdirSync(d).filter(f => f.endsWith(`_${forYouSession.id}.jsonl`)); } catch { return []; } };
+	if (mine(to).length || !mine(from).length) return undefined;
+	mkdirSync(to, { recursive: true }); mkdirSync(forYouFolder(home), { recursive: true });
+	for (const f of mine(from)) {
+		const text = readFileSync(join(from, f), "utf8"), nl = text.indexOf("\n");
+		const head = JSON.parse(nl < 0 ? text : text.slice(0, nl));
+		writeFileSync(join(to, f), JSON.stringify({ ...head, cwd: forYouFolder(home) }) + (nl < 0 ? "" : text.slice(nl)));
+		renameSync(join(from, f), join(from, `${f}.moved-to-4u`));
+	}
+	return to;
+}
 
 /** A Pi session connected to Remote, as the hub knows it. */
 export interface LiveSession { id: string; name: string; cwd: string; busy?: boolean }
@@ -510,9 +532,9 @@ export async function actItem(id: string, options: { dir?: string; mode?: Remote
 	// Do it on a loop whose line has a live owner session goes straight there, not through the coordinator.
 	const owner = options.into ? undefined : workOwner(before, options.live ?? [], options.dir);
 	const into = options.into ?? owner?.id;
-	const route = routeFor(before, options.live ?? [], into, options.cwd, options.home);
+	const route = routeFor(before, options.live ?? [], into, options.cwd, options.home, options.dir);
 	// For you stays in charge: it hears about every job that skipped it (a quiet note, read on its next turn).
-	const tellForYou = () => { if (into && !options.into) try { (options.chat ?? sendChat)("pix", "for-you", "note", `brook tapped Do it on loop ${id} "${before.title}" (line ${before.line}); it went straight to the ${owner?.role ?? "line"} owner ${route.name} (${route.session}). Track it; step in if it stalls.`); } catch { /* For you offline: the loop still shows who has it */ } };
+	const tellForYou = () => { if (into && !options.into) try { (options.chat ?? sendChat)("pix", FORYOU_BOARD, "note", `brook tapped Do it on loop ${id} "${before.title}" (line ${before.line}); it went straight to the ${owner?.role ?? "line"} owner ${route.name} (${route.session}). Track it; step in if it stalls.`); } catch { /* For you offline: the loop still shows who has it */ } };
 	const it: Item = { ...takeItem(id, route.session, options.dir, route.cwd)!, status: "onit", session: route.session, sessionCwd: route.cwd };
 	// "Picked up again" only when this same session already had the loop.
 	const prompt = route.coordinator ? coordinatorTask(before, options.dir) : actPrompt(before.session === route.session ? it : { ...it, session: undefined }, paths(options.dir).dir);
@@ -520,7 +542,7 @@ export async function actItem(id: string, options: { dir?: string; mode?: Remote
 	const target = route.coordinator ? undefined : (options.live ?? []).find(l => l.id === route.session);
 	const boardName = target && (options.boardName ?? boardNameFor)(target);
 	if (boardName) {
-		(options.chat ?? sendChat)("for-you", boardName, "handoff", prompt);
+		(options.chat ?? sendChat)(FORYOU_BOARD, boardName, "handoff", prompt);
 		write(options.dir, { id, note: addNote(it.note, `Handed to ${boardName} over chat`) });
 		tellForYou();
 		if (options.focus) await (options.focusTab ?? focusOttyTab)(route.name);
@@ -541,6 +563,7 @@ export async function startForYou(prompt: string, options: { mode?: RemoteMode; 
 	// Automatic: at most once per cooldown, and after a boot only if For you was registered before it.
 	if (!(options.allowed ?? autoLaunchAllowed)(forYouSession.id)) throw new Error("auto-launch held by launch guard");
 	const mode = options.mode ?? (existsSync(relayConfigPath) ? "relay" : "tailnet");
+	if (!options.launch) moveForYouSession();
 	await (options.launch ?? launchPi)(forYouFolder(options.home), mode, { prompt, sessionId: forYouSession.id, name: forYouSession.name, model: forYouSession.model, focus: false });
 }
 
@@ -586,7 +609,7 @@ Treat him with care and respect: his attention is the scarce thing you protect. 
 - Speak plainly, in his mix of Chinese and English when he uses it; recommend one next step when there is a clear best.
 
 ## Your notebook (read it when you need it; only the essentials are below)
-- ${memoryDir(P.dir)}/: memory cards. index.md is shown below; read people/<name>.md before acting on them. Each line's rules live in AGENTS.md in its folder (lines.json "folder").
+- ${memoryDir(P.dir)}/: memory cards (the hub about-me skill). index.md is shown below; read people/<name>.md before acting on them. Each line's rules live in AGENTS.md in its folder (lines.json "folder").
 - ${join(paths(dir).dir, "status.json")}: where every session stands now, one short line each (a cheap model writes it after each turn). Read this first.
 - ${activityFile(dir)}: what every Pi session did lately (one JSON line per turn end). Read the tail for "what's going on" or "what did I do today".
 - ${P.inbox}: every loop's full history (JSON lines; later lines update earlier ones by id).
@@ -646,8 +669,8 @@ ${rulesForPrompt(readRules(paths(dir).dir))}
 ### Lines of work (the map; ~/.pix/proactive/lines.json, edit it when brook asks)
 ${linesForPrompt(readLines(dir), open)}
 ${closed.length ? `\n### Auto-closed idle sessions (last 24h; still in Resume). Tell brook once, in one line: "closed ${closed.length} idle session${closed.length > 1 ? "s" : ""}"\n${closed.map(c => `- ${c.name} (${c.id}): ${c.summary}`).join("\n")}\n` : ""}
-### How you work with brook (memory/foryou.md: your operating rules; follow them, keep them current with loops "remember" card=foryou)
-${readForYouRules(P.dir).replace(/^# .*\n/, "").trim() || "(none yet)"}
+### How you work with brook
+${memoryHome(P.dir).foryou === join(forYouFolder(), RULES_FILE) ? `Your operating rules are ~/4u/${RULES_FILE} (Pi loads it as project instructions; follow it). Keep it current with loops "remember" card=foryou; each change lands after brook's Save.` : `Your operating rules (follow them; keep them current with loops "remember" card=foryou):\n${readForYouRules(P.dir).replace(/^# .*\n/, "").trim() || "(none yet)"}`}
 
 ### Memory (index: facts about brook, people, projects)
 ${memory}
@@ -663,7 +686,7 @@ Its buttons: ${c.choices.map(x => `"${x.label}" -> ${x.run}`).join(", ")}; plus 
 ${live.map(s => `- ${s.name} (${s.id}) in ${s.cwd}${s.busy ? ", busy" : ""}`).join("\n") || "(none known)"}
 
 ### Session board (chat): what each live session says it is doing
-${readBoard().filter(b => b.name !== "for-you").map(b => `- ${b.name}${b.session ? ` (${b.session})` : ""} in ${b.cwd}: ${b.doing || b.status || "(nothing posted)"}${b.claims?.length ? `; claims ${b.claims.slice(0, 4).join(", ")}` : ""}`).join("\n") || "(empty)"}`;
+${readBoard().filter(b => b.name !== FORYOU_BOARD && b.name !== "for-you").map(b => `- ${b.name}${b.session ? ` (${b.session})` : ""} in ${b.cwd}: ${b.doing || b.status || "(nothing posted)"}${b.claims?.length ? `; claims ${b.claims.slice(0, 4).join(", ")}` : ""}`).join("\n") || "(empty)"}`;
 }
 
 /** One line from a turn's last reply: its first sentence or line, plain. */

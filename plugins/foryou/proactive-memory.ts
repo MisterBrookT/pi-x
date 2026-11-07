@@ -12,7 +12,8 @@
 //   any other session           nothing; rules for every session live in AGENTS.md and skills, not here
 // Every change is a dated, sourced line, logged to memory.log; a weekly tidy rewrites long cards.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import type { Msg, Source } from "./proactive.ts";
 import { markMemorySeen, memorySeenAt, memoryUnseen } from "../core/memory-badge.ts";
 import { proposalRows } from "./memory-proposal-rows.ts";
@@ -33,12 +34,27 @@ export function cardName(raw: unknown): string | undefined {
 	return name ? `${m[1]}/${name}` : undefined;
 }
 
-export const memoryDir = (dir: string) => join(dir, "memory");
-const cardFile = (dir: string, name: string) => join(memoryDir(dir), `${name}.md`);
+/**
+ * Where the memory lives (brook 11-08). For the real proactive folder: facts about brook and the people cards are in
+ * the hub about-me skill (private/memory: index.md, people/), and For you's own rules are ~/4u/AGENTS.md (the 4u session's
+ * folder, so Pi loads them). Until brook has saved the move, the old ~/.pix/proactive/memory is read instead.
+ * Any other folder (tests, PIX_PROACTIVE_DIR) keeps everything under <dir>/memory.
+ */
+export function memoryHome(dir: string, home = homedir()) {
+	const legacy = join(dir, "memory");
+	if (resolve(dir) !== join(home, ".pix", "proactive")) return { root: legacy, foryou: join(legacy, "foryou.md") };
+	const hub = join(home, "workspace", "hub", "skills", "about-me", "private", "memory"), rules = join(home, "4u", "AGENTS.md");
+	return {
+		root: existsSync(join(hub, "index.md")) || !existsSync(legacy) ? hub : legacy,
+		foryou: existsSync(rules) || !existsSync(join(legacy, "foryou.md")) ? rules : join(legacy, "foryou.md"),
+	};
+}
+export const memoryDir = (dir: string) => memoryHome(dir).root;
+const cardFile = (dir: string, name: string) => name === "foryou" ? memoryHome(dir).foryou : join(memoryDir(dir), `${name}.md`);
 
 export function listCards(dir: string): Card[] {
 	const out: Card[] = [];
-	for (const kind of ["lines", "people", "projects"]) {
+	for (const kind of ["people", "projects"]) {
 		const d = join(memoryDir(dir), kind);
 		if (!existsSync(d)) continue;
 		for (const f of readdirSync(d).filter(f => f.endsWith(".md")).sort()) out.push({ name: `${kind}/${f.slice(0, -3)}`, text: readFileSync(join(d, f), "utf8") });

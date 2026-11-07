@@ -426,7 +426,7 @@ async function forYouThreadActive(): Promise<boolean> {
 		const res = await fetch(`http://127.0.0.1:${remoteDefaultPort}/api/sessions`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(2000) });
 		busy = !!((res.ok ? await res.json() as any[] : []).find(s => s.id === "pix-foryou")?.busy);
 	} catch { /* */ }
-	try { openWaits = (JSON.parse(readFileSync(join(homedir(), ".pi/agent/chat/for-you/waiting.json"), "utf8")).waits ?? []).filter((w: any) => w.live !== false).length; } catch { /* */ }
+	try { openWaits = (JSON.parse(readFileSync(join(homedir(), ".pi/agent/chat/4u/waiting.json"), "utf8")).waits ?? []).filter((w: any) => w.live !== false).length; } catch { /* */ }
 	return threadActive({ userAt, busy, openWaits });
 }
 
@@ -459,6 +459,13 @@ if (verb === "next") {
 }
 if (verb === "finished") {
 	if (!finishedItem(itemId, process.argv.slice(4).join(" "))) { console.error(`no open loop ${itemId} (or empty summary)`); process.exit(1); }
+	process.exit(0);
+}
+if (verb === "propose-memory-move") {
+	// brook 11-08: one Save moves the old memory folder to the hub about-me skill and ~/4u, then removes it.
+	const { proposeMemory } = await import("./memory-proposals.ts");
+	const p = proposeMemory(P.dir, { by: "pix", why: "brook 11-08: memory lives in the about-me skill and ~/4u; the old folder goes", change: { type: "memory-move", from: join(P.dir, "memory"), to: join(homedir(), "workspace/hub/skills/about-me/private/memory"), rules: join(homedir(), "4u", "AGENTS" + ".md") } });
+	console.log(`proposed ${p.id}`);
 	process.exit(0);
 }
 if (verb === "filter-review-at") {

@@ -93,7 +93,7 @@ test("routing: the main button goes to the coordinator; the loops tool can send 
 	const home = "/Users/b";
 	const live = [{ id: "pix-foryou", name: "For you", cwd: home }, { id: "s1", name: "newsapp", cwd: "/Users/b/work/nd" }];
 	const it = loop("a", { project: "~/work/nd" });
-	assert.deepEqual(routeFor(it, live, undefined, undefined, home), { session: "pix-foryou", name: "For you", cwd: home, coordinator: true }, "no hard rules: the coordinator decides");
+	assert.deepEqual(routeFor(it, live, undefined, undefined, home), { session: "pix-foryou", name: "4u", cwd: `${home}/4u`, coordinator: true }, "no hard rules: the coordinator decides");
 	assert.deepEqual(routeFor(it, live, "s1", undefined, home), { session: "s1", name: "newsapp", cwd: "/Users/b/work/nd", coordinator: false });
 	assert.deepEqual(routeFor(it, live, "new", undefined, home), { session: "loop-a", name: "nd", cwd: "/Users/b/work/nd", coordinator: false }, "a new session is named after its folder, not the task title");
 	assert.equal(routeFor(it, live, "new", "~/other", home).cwd, "/Users/b/other");
@@ -195,7 +195,7 @@ test("open: focuses the tab of the session on a loop, else resumes that session"
 	assert.equal(await openItem("o", { dir, mode: "relay", focusTab: async () => false, launch: async (...a) => launched.push(a) }), true);
 	assert.equal(launched[0][0], "/tmp/nd"); assert.equal(launched[0][2].sessionId, "loop-o"); assert.equal(launched[0][2].prompt, undefined, "no new task");
 	await openItem("f", { dir, mode: "relay", home: "/h", focusTab: async () => false, launch: async (...a) => launched.push(a) });
-	assert.equal(launched[1][0], "/h"); assert.equal(launched[1][2].name, "For you"); assert.equal(launched[1][2].model, "openai-codex/gpt-6.1-sol");
+	assert.equal(launched[1][0], "/h/4u"); assert.equal(launched[1][2].name, "4u"); assert.equal(launched[1][2].model, "openai-codex/gpt-6.1-sol");
 	assert.equal(await openItem("n", { dir }), false, "no session yet");
 });
 
@@ -235,7 +235,7 @@ test("regression (Do it went to For you): a loop on a line with a live owner ses
 	const it = await actItem("w1", { dir, live: [{ id: "s-2027", name: "2027", cwd: "/d/2027" }], send: (s, t) => (sent.push(s), true), boardName: () => undefined, chat: (...a) => told.push(a) });
 	assert.equal(it.session, "s-2027");
 	assert.equal(told.length, 1, "For you is told");
-	assert.deepEqual(told[0].slice(1, 3), ["for-you", "note"]);
+	assert.deepEqual(told[0].slice(1, 3), ["4u", "note"]);
 	assert.match(told[0][3], /w1.*Send paper link.*2027/s);
 	assert.deepEqual(sent, ["s-2027"]);
 	// Owner not running: For you decides, as before.

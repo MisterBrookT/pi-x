@@ -47,8 +47,8 @@ function entries(root: string): Array<Peer & { live: boolean }> {
 export const board = (root = chatRoot()): Peer[] =>
   entries(root).filter((p) => p.live).map(({ live: _, ...p }) => p).sort((a, b) => a.name.localeCompare(b.name));
 
-/** The board name base of a session: its folder name; the For you coordinator keeps "for-you". */
-export const nameBase = (cwd: string, sessionId?: string) => sessionId === "pix-foryou" ? "for-you" : (cwd.split("/").filter(Boolean).pop() || "pi");
+/** The board name base of a session: its folder name; the For you coordinator is "4u" (was "for-you", which forwards). */
+export const nameBase = (cwd: string, sessionId?: string) => sessionId === "pix-foryou" ? "4u" : (cwd.split("/").filter(Boolean).pop() || "pi");
 
 /** Pick a free name for a new session: base, base-2, ... (a dead holder's name can be taken over, with its mail). */
 export function claimName(base: string, pid: number, root = chatRoot(), session?: string): string {
@@ -88,6 +88,18 @@ export function owner(item: string, self: string, root = chatRoot()): Peer | und
 }
 
 /** Follow renames: an old name (mango-1) points at the new one (news-infra). */
+/**
+ * Point an old board name at a new one (brook 11-08: "for-you" became "4u"): mail and lookups for the old name
+ * go to the new one, and mail already waiting under it moves along. No-op when the old name is unused or forwards.
+ */
+export function retireName(old: string, now: string, session?: string, root = chatRoot()): boolean {
+  const p = readJson<Peer>(join(root, old, "me.json"));
+  if (!p || p.movedTo === now || alive(p.pid)) return false;
+  writeAtomic(join(root, old, "me.json"), { name: old, cwd: p.cwd, pid: 0, session: session ?? p.session, at: Date.now(), status: "gone", movedTo: now });
+  try { mkdirSync(join(root, now, "inbox"), { recursive: true }); for (const f of readdirSync(join(root, old, "inbox"))) renameSync(join(root, old, "inbox", f), join(root, now, "inbox", f)); } catch {}
+  return true;
+}
+
 export function forward(name: string, root = chatRoot()): string {
   for (let i = 0, n = name; i < 5; i++) { const m = readJson<Peer>(join(root, n, "me.json"))?.movedTo; if (!m) return n; n = m; }
   return name;

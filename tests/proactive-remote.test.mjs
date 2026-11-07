@@ -52,7 +52,7 @@ test("store: ✕ and the main button both leave needs-you; a loop without a proj
   appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("d")) + "\n");
   const focused = [];
   await actItem("d", { dir, focus: true, send: () => true, focusTab: async name => (focused.push(name), true) });
-  assert.deepEqual(focused, ["For you"]);
+  assert.deepEqual(focused, ["4u"]);
 });
 
 test("relay lets the phone use For you, and nothing broader", () => {

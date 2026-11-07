@@ -3,7 +3,7 @@
 // and agent file writes to memory, AGENTS.md or about-me) becomes a pending proposal here. Only brook's tap
 // on the phone or Mac For you applies one (approveProposal); no agent tool can approve. No expiry, no maximum.
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { addRule, removeRule, type Rule } from "./autonomy.ts";
 import { applyCardEdits, logCardChanges, writeCard } from "./proactive-memory.ts";
@@ -16,7 +16,10 @@ export type ProposalChange =
 	// An agent's write to a file outside For you's memory folder (AGENTS.md, about-me). Saving writes the new text as proposed.
 	| { type: "file-write"; path: string; text: string; tool: string; base?: string }
 	// An agent's shell command that would change such a file. Shown only; Save runs nothing (brook applies it himself).
-	| { type: "file-command"; path: string; command: string };
+	| { type: "file-command"; path: string; command: string }
+	// brook 11-08: move the old memory folder out. index + people/ go to `to` (hub about-me), foryou.md to `rules`
+	// (~/4u's rules file), then `from` is removed. Line cards are not moved (their rules went to folder rule files).
+	| { type: "memory-move"; from: string; to: string; rules: string };
 
 export interface Proposal { id: string; at: string; by: string; why?: string; change: ProposalChange }
 
@@ -62,6 +65,12 @@ export function approveProposal(dir: string, id: string, now = new Date()): { ok
 		const now_ = existsSync(c.path) ? readFileSync(c.path, "utf8") : "";
 		if (c.base && createHash("sha256").update(now_).digest("hex").slice(0, 16) !== c.base) return { ok: false, note: `${c.path} changed since this was proposed; not saved. Don't save it, and ask for a fresh proposal.` };
 		mkdirSync(dirname(c.path), { recursive: true }); const tmp = `${c.path}.${process.pid}.tmp`; writeFileSync(tmp, c.text); renameSync(tmp, c.path); }
+	else if (c.type === "memory-move") {
+		const blocking = listProposals(dir).filter(x => x.id !== id && x.change.type === "file-write" && /(^|\/)AGENTS\.md$/.test(x.change.path));
+		if (blocking.length) return { ok: false, note: `Save the rule-file proposals first (${blocking.map(x => x.id).join(", ")}); the move removes the old line cards.` };
+		const r = moveMemory(c.from, c.to, c.rules);
+		note = `Moved ${r.people} people cards and the index to ${c.to}${r.rules ? `, rules to ${c.rules}` : ""}; removed ${c.from}.`;
+	}
 	else note = "Shell command not run; apply it yourself if you still want it.";
 	decide(dir, id, "saved", now);
 	return { ok: true, ...(note ? { note } : {}) };
@@ -84,6 +93,19 @@ export function describeProposal(p: Proposal): string {
 		case "rule-remove": return `Remove rule "${c.match}"`;
 		case "file-write": return `Write ${c.path} (${c.tool})`;
 		case "file-command": return `Command on ${c.path}: ${c.command.slice(0, 200)}`;
+		case "memory-move": return `Move memory: index and people cards to ${c.to}, For you's rules to ${c.rules}, then remove ${c.from}`;
 	}
 }
-export const proposalTarget = (p: Proposal) => "card" in p.change ? p.change.card : "path" in p.change ? p.change.path : "autonomy rules";
+export const proposalTarget = (p: Proposal) => "card" in p.change ? p.change.card : "path" in p.change ? p.change.path : p.change.type === "memory-move" ? p.change.from : "autonomy rules";
+
+/** The memory move itself: copy (never overwrite what is already there), then remove the old folder. */
+export function moveMemory(from: string, to: string, rules: string): { people: number; rules: boolean } {
+	mkdirSync(join(to, "people"), { recursive: true });
+	const copy = (a: string, b: string) => { if (existsSync(a) && !existsSync(b)) { mkdirSync(dirname(b), { recursive: true }); writeFileSync(b, readFileSync(a)); return true; } return false; };
+	copy(join(from, "index.md"), join(to, "index.md"));
+	let people = 0;
+	for (const kind of ["people", "projects"]) { const d = join(from, kind); if (existsSync(d)) for (const f of readdirSync(d)) if (copy(join(d, f), join(to, kind, f))) people++; }
+	const ruled = copy(join(from, "foryou.md"), rules);
+	rmSync(from, { recursive: true, force: true });
+	return { people, rules: ruled };
+}

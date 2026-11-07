@@ -92,7 +92,7 @@ test("handoff: a live session on the chat board gets a chat handoff from for-you
   assert.deepEqual(queued, [], "hub queue not used");
   const [f] = readdirSync(join(chat, "mango-2", "inbox"));
   const note = JSON.parse(readFileSync(join(chat, "mango-2", "inbox", f), "utf8"));
-  assert.equal(note.from, "for-you"); assert.equal(note.kind, "handoff"); assert.match(note.text, /Run backtest/);
+  assert.equal(note.from, "4u"); assert.equal(note.kind, "handoff"); assert.match(note.text, /Run backtest/);
 });
 
 test("review: hourly prompt lists every open card and asks For you to check what changed, without acting outward", () => {
