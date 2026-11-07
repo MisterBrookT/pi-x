@@ -43,15 +43,15 @@ export function isRest(d: Date, c: HealthConfig): boolean {
   if (isWeekendNight(d, n, b)) return false;
   return a <= b ? n >= a && n < b : n >= a || n < b;
 }
-/** brook 11-08: weekends are free. Friday and Saturday nights (until the morning after) have no rest block; Sunday night does (Monday is work). */
+/** brook 11-08: weekends are free. Only Saturday night (until Sunday morning) has no rest block. */
 function isWeekendNight(d: Date, n: number, until: number): boolean {
   const day = n < until ? (d.getDay() + 6) % 7 : d.getDay(); // early hours belong to the night before
-  return day === 5 || day === 6;
+  return day === 6;
 }
 /** Warning time reached today, before rest starts. */
 export function isWarnTime(d: Date, c: HealthConfig): boolean {
   const n = nowMins(d);
-  if (d.getDay() === 5 || d.getDay() === 6) return false; // brook 11-08: no wrap-up warning Fri/Sat evening
+  if (d.getDay() === 6) return false; // brook 11-08: no wrap-up warning Saturday evening
   return n >= mins(c.warnAt) && !isRest(d, c);
 }
 export const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;

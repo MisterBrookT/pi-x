@@ -115,11 +115,12 @@ test("override survives a plugin reload until it expires (brook 11-05)", async (
 	other.h.session_shutdown();
 });
 
-test('weekends are free: Fri and Sat nights not blocked, Sun night blocked (brook 11-08)', () => {
+test('only Saturday night is free (brook 11-08)', () => {
 	const c = R.loadConfig ? { restFrom: "20:00", restUntil: "07:00", warnAt: "18:00" } : null;
 	const t = (y, mo, d, h) => new Date(y, mo - 1, d, h, 0);
-	assert.equal(R.isRest(t(2026, 11, 6, 22), c), false);  // Fri 22:00
-	assert.equal(R.isRest(t(2026, 11, 7, 0), c), false);   // Sat 00:00
+	assert.equal(R.isRest(t(2026, 11, 6, 22), c), true);   // Fri 22:00
+	assert.equal(R.isRest(t(2026, 11, 7, 0), c), true);    // Sat 00:00 (Friday night)
+	assert.equal(R.isRest(t(2026, 11, 8, 2), c), false);   // Sun 02:00 (Saturday night)
 	assert.equal(R.isRest(t(2026, 11, 7, 23), c), false);  // Sat 23:00
 	assert.equal(R.isRest(t(2026, 11, 8, 22), c), true);   // Sun 22:00
 	assert.equal(R.isRest(t(2026, 11, 9, 2), c), true);    // Mon 02:00
