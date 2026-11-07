@@ -77,8 +77,8 @@ const whoPart = (r: ForYouRow) => { const n = nameOf(r.who); return /^for you$/i
 const rowLine = (r: ForYouRow, now: number) => `${whoPart(r)}${short(r.gist, 48)}${r.due ? `, ${dueText(r.due, now)}` : r.kind === "ask" && r.urgent ? ", urgent" : ""}`;
 
 /**
- * No header (brook 11-03). Rows from the last 24 h show inline, one compact line each (who, what, due), newest first,
- * at most RECENT_MAX. Everything else (older open rows, overflow) folds into one quiet line: "+5 older", "+2 more, 5 older".
+ * No header (brook 11-03). Every open row gets its own line (brook 11-08: no "+N older" counter), in forYouOrder:
+ * overdue, today, older. Only Pi's widget room caps it: past STRIP_MAX rows the last line says "+N more".
  * Choosing (↓): the popup with every open card (forYouPopup). Folded: one quiet "For you N" line.
  */
 export function forYouLines(rows: ForYouRow[], selected?: string, folded = false, removed = false, now = Date.now(), marks: string[] = [], confirm?: number): string[] | undefined {
@@ -86,19 +86,14 @@ export function forYouLines(rows: ForYouRow[], selected?: string, folded = false
 	const at = rows.findIndex(r => r.id === selected), sel = rows[at];
 	if (sel) return forYouPopup(rows, sel.id, removed, now, marks, confirm);
 	if (folded) return [`For you ${rows.length}${removed ? `   ${REMOVED_NOTE}` : ""}`];
-	// Overdue rows lead and stay inline whatever their age; then the last 24 h, newest first.
-	const overdue = rows.filter(r => isOverdue(r, now));
-	const recent = [...overdue, ...rows.filter(r => isToday(r, now))], shown = recent.slice(0, RECENT_MAX);
-	const more = recent.length - shown.length, older = rows.length - recent.length;
-	const rest = [more ? `+${more} more` : "", older ? `${more ? "" : "+"}${older} older` : ""].filter(Boolean).join(", ");
-	const tail = [rest, removed ? REMOVED_NOTE : ""].filter(Boolean).join("   ");
-	// The count rides on the last row (brook 11-05), so the strip keeps its rows for real cards.
+	const order = forYouOrder(rows, now), shown = order.slice(0, STRIP_MAX), more = order.length - shown.length;
+	const tail = [more ? `+${more} more` : "", removed ? REMOVED_NOTE : ""].filter(Boolean).join("   ");
 	const lines = shown.map(r => cut(rowLine(r, now), W));
-	if (!tail) return lines;
-	if (!lines.length) return [tail];
-	lines[lines.length - 1] = `${cut(rowLine(shown[shown.length - 1], now), Math.max(16, W - tail.length - 3))}   ${tail}`;
+	if (tail) lines[lines.length - 1] = `${cut(rowLine(shown[shown.length - 1], now), Math.max(16, W - tail.length - 3))}   ${tail}`;
 	return lines;
 }
+/** Pi shows at most 10 widget lines: the two rules plus 8 rows. */
+export const STRIP_MAX = 8;
 
 /** Overdue, then the last 24 h (newest first), then older: the order ↓ walks and the popup groups. */
 export function forYouOrder(rows: ForYouRow[], now = Date.now()): ForYouRow[] {

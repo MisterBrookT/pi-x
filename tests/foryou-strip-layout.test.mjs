@@ -8,10 +8,13 @@ const now = Date.parse("2026-11-05T12:00:00Z");
 const r = (id, h) => ({ id, kind: "card", who: "W" + id, gist: "G" + id, full: "", source: "s", at: now - h * 3600e3, urgent: false });
 const plain = (s) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
-test("'+N older' goes at the end of the last card row, not its own line", () => {
-	assert.deepEqual(forYouLines([r("a", 1), r("b", 30)], undefined, false, false, now), ["Wa  Ga   +1 older"]);
-	assert.deepEqual(forYouLines([r("a", 1), r("b", 2), r("c", 3), r("d", 4), r("e", 30)], undefined, false, false, now), ["Wa  Ga", "Wb  Gb", "Wc  Gc   +1 more, 1 older"]);
-	assert.deepEqual(forYouLines([r("b", 30), r("c", 80)], undefined, false, false, now), ["+2 older"], "no recent rows: the count alone");
+test("every waiting card is its own row, no '+N older' counter (brook 11-08)", () => {
+	assert.deepEqual(forYouLines([r("a", 1), r("b", 30)], undefined, false, false, now), ["Wa  Ga", "Wb  Gb"]);
+	assert.deepEqual(forYouLines([r("b", 30), r("c", 80)], undefined, false, false, now), ["Wb  Gb", "Wc  Gc"]);
+	const ten = [..."abcdefghij"].map((k, i) => r(k, i + 1));
+	const v = forYouLines(ten, undefined, false, false, now);
+	assert.equal(v.length, 8, "Pi's widget room caps it");
+	assert.match(v[7], /   \+2 more$/);
 });
 
 test("strip rules span the full width given (like the input box line)", () => {
