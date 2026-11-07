@@ -6,6 +6,7 @@
  * - Claims are enforced: edit / write on a file another live session claims is blocked with "ask <owner> first".
  */
 import { singleInterval } from "../core/single-timer.ts";
+import { onTalkChange, setTalk, talkSend, talkText, TALK_STATUS } from "../core/talk.ts";
 import { HELPER_STUCK } from "../core/helper-stuck.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -94,7 +95,7 @@ export default function (pi: ExtensionAPI) {
     if (ui && me) (ui as { setTitle?: (t: string) => void }).setTitle?.(me.name);
     let wakes: string[] = [];
     setWaiting(w => { const r = tick(w, new Map(board().map(x => [x.name, x.status ?? ""]))); wakes = r.wakes; return { waits: r.waits, notices: r.notices }; });
-    for (const text of wakes) pi.sendMessage({ customType: MSG_CHECK, display: true, details: { text }, content: text }, { triggerTurn: true, deliverAs: "followUp" });
+    for (const text of wakes) talkSend(pi.sendMessage.bind(pi), { customType: MSG_CHECK, display: true, details: { text }, content: text }, { triggerTurn: true, deliverAs: "followUp" });
   };
 
   const receive = (n: Note) => {
@@ -108,12 +109,24 @@ export default function (pi: ExtensionAPI) {
     // A progress reply on work I handed out ("results later") does not end the wait either (brook 11-04: it did, and the goal woke 5 times).
     if (f && goalActive() && delegated(f, n.thread) && (n.hop >= MAX_HOPS || promisesMore(n.text)))
       setWaiting(w => keepDelegatedWait(w, n, n.hop >= MAX_HOPS && !promisesMore(n.text) ? "results (capped thread)" : "results promised"));
-    pi.sendMessage({ customType: MSG, display: true, details: n, content: format(n, answers) },
+    talkSend(pi.sendMessage.bind(pi), { customType: MSG, display: true, details: n, content: format(n, answers) },
       noteDelivery(wakeFor(n, open)));
   };
 
+  // /talk (brook 11-08): hold job reports and session replies while brook talks here; /talk again lets them in.
+  let talkUi: { setStatus(k: string, v: string | undefined): void } | undefined;
+  onTalkChange(() => talkUi?.setStatus?.(TALK_STATUS, talkText() || undefined));
+  pi.registerCommand?.("talk", {
+    description: "Talk without interruptions: job reports and session replies wait until /talk again",
+    handler: async (_args, ctx) => {
+      talkUi = ctx.ui;
+      const r = setTalk();
+      ctx.ui.notify(r.on ? "Talk on: reports and replies wait. /talk again lets them in." : `Talk off${r.delivered ? `: ${r.delivered} waiting message${r.delivered > 1 ? "s" : ""} delivered` : ""}`, "info");
+    },
+  });
   pi.on("session_start", (_e, ctx) => {
     room?.close(); room = undefined; me = undefined;
+    talkUi = ctx.ui; ctx.ui?.setStatus?.(TALK_STATUS, talkText() || undefined);
     // Names are the folder name only (kaji, mango-2), never a task title or a "π - " prefix.
     const base = nameBase(ctx.cwd, ctx.sessionManager?.getSessionId?.());
     if (OFF.has(slug(base)) || process.env.PIX_CHAT_OFF) return;  // brook's personal session stays out of project chat
