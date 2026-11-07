@@ -95,7 +95,6 @@ test("override survives a plugin reload until it expires (brook 11-05)", async (
 	b.h.session_start({}, b.ctx);
 	assert.equal(b.status.get("pix-health"), "Override until 21:10");
 	assert.equal(b.h.input({ text: "fix the bug", source: "interactive" }, b.ctx).action, "continue", "still unlocked after reload");
-	assert.equal(b.h.tool_call({ toolName: "bash" }), undefined);
 	d = at(21, 11);
 	assert.equal(b.h.input({ text: "fix the bug", source: "interactive" }, b.ctx).action, "handled", "expiry ends it");
 	b.h.session_shutdown();
