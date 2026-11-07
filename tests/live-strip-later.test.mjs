@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addLive, readLive, takeLive } from "../plugins/foryou/live-strip.ts";
+import { addLive, dropLive, readLive, restoreLive, takeLive } from "../plugins/foryou/live-strip.ts";
 import { forYouHub } from "../plugins/foryou/hub.ts";
 import { startRemoteHub } from "../plugins/remote/remote-hub.ts";
 
@@ -49,10 +49,19 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
     await page.evaluate(() => { const c = document.getElementById("chat"); c.scrollTop = 0; setFollow(false); });
     await page.waitForTimeout(200);
     await page.evaluate(() => setFollow(false));
-    const x = await page.locator('#liveStrip [aria-label="Later"]').boundingBox(), s = await page.locator("#liveStrip").boundingBox(), b = await page.locator("#toBottom").boundingBox();
+    const x = await page.locator('#liveStrip [aria-label="Close"]').boundingBox(), s = await page.locator("#liveStrip").boundingBox(), b = await page.locator("#toBottom").boundingBox();
     assert.ok(b.y + b.height <= s.y + 1, `↓ sits above the strip (↓ bottom ${b.y + b.height}, strip top ${s.y}, × at ${x.y})`);
     await page.screenshot({ path: `.shots/live-x-${layout}.png` });
-    await page.locator('#liveStrip [aria-label="Later"]').click();
+    await page.locator('#liveStrip [aria-label="Close"]').click();
     await page.waitForFunction(() => document.getElementById("liveStrip").hidden);
   });
 }
+
+test("× Close (brook 11-08) drops the ask (undoable) and holds its chat 3 h, like the old Later", () => {
+  const d = dir(), now = Date.now();
+  const a = addLive(d, { source: "X", sourceKey: "x", why: "a" }, now);
+  assert.ok(dropLive(a.id, d, now, true));
+  addLive(d, { source: "X", sourceKey: "x", why: "again" }, now + 60_000);
+  assert.deepEqual(readLive(d, now + 60_000), [], "held");
+  assert.ok(restoreLive(a.id, d), "undo brings it back");
+});

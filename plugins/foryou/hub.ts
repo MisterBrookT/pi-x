@@ -98,7 +98,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 			// Drop on brook's word (long-press select on the phone): logged in live-dropped.jsonl, restore brings it back.
 			const dropMatch = method === "POST" && path.match(/^\/api\/foryou\/live\/([A-Za-z0-9_-]{1,40})\/(drop|restore)$/);
 			if (dropMatch) {
-				const a = dropMatch[2] === "drop" ? dropLive(dropMatch[1], dir) : restoreLive(dropMatch[1], dir);
+				const a = dropMatch[2] === "drop" ? dropLive(dropMatch[1], dir, Date.now(), true) : restoreLive(dropMatch[1], dir);
 				hub.publish("foryou", forYou());
 				return a ? { status: 200, body: { ok: true } } : { status: 404, body: { error: "no such ask" } };
 			}
@@ -107,7 +107,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 			const liveMatch = method === "POST" && path.match(/^\/api\/foryou\/live\/([A-Za-z0-9_-]{1,40})\/(reply|show|later)$/);
 			if (liveMatch) {
 				// "later" is Close now (brook 11-08: two states, Do or Close): an old phone page's × drops it, undoable.
-				const a = liveMatch[2] === "later" ? dropLive(liveMatch[1], dir) : takeLive(liveMatch[1], dir);
+				const a = liveMatch[2] === "later" ? dropLive(liveMatch[1], dir, Date.now(), true) : takeLive(liveMatch[1], dir);
 				if (!a) return { status: 404, body: { error: "no such ask" } };
 				// His own words from the input (a pick he edited before sending) ride along as the instruction.
 				const own = liveMatch[2] === "reply" ? String((await body().catch(() => ({})) as any)?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 2000) : "";

@@ -101,8 +101,9 @@ export function clearClosed(sourceKey: string, open: (ref: string) => boolean, d
 export const commentPrint = (m: { id: string; text: string; resolved?: boolean }) => `${m.text.length}:${m.resolved ? 1 : 0}:${[...m.text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)}`;
 
 /** Drop a live ask on brook's word: off the strip, kept in live-dropped.jsonl so it can be brought back. */
-export function dropLive(id: string, dir?: string, now = Date.now()): LiveAsk | undefined {
-	const a = takeLive(id, dir);
+/** hold: also keep that chat off the strip for LATER_MS (the × Close), so a re-forward does not bring it straight back. */
+export function dropLive(id: string, dir?: string, now = Date.now(), hold = false): LiveAsk | undefined {
+	const a = takeLive(id, dir, hold, now);
 	if (a) appendFileSync(join(paths(dir).dir, "live-dropped.jsonl"), JSON.stringify({ droppedAt: new Date(now).toISOString(), ...a }) + "\n");
 	return a;
 }

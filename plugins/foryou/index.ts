@@ -361,7 +361,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	const actLive = (id: string, verb: LiveAction, ctx: ExtensionContext) => {
 		// Claim by id, exactly like the phone endpoint; a stale selection never replies twice.
 		// "later" is Close (brook 11-08): it drops the ask (undoable), never parks it.
-		const a = verb === "later" ? dropLive(id, deps.dir) : takeLive(id, deps.dir);
+		const a = verb === "later" ? dropLive(id, deps.dir, Date.now(), true) : takeLive(id, deps.dir);
 		liveWidget(ctx);
 		if (!a) { ctx.ui.notify("That ask was already handled.", "info"); return; }
 		if (verb !== "later") pi.sendUserMessage(livePrompt(a, verb), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
