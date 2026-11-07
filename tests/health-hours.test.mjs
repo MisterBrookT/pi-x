@@ -6,9 +6,9 @@ process.env.PIX_HOME = tmpHome("/tmp/health-home-"); // never touch the real ~/.
 const jiti = createJiti(import.meta.url);
 const R = await jiti.import("../plugins/health/rules.ts");
 const { default: health, healthStatus } = await jiti.import("../plugins/health/index.ts");
-const c = R.defaults, at = (h, m = 0) => new Date(2026, 10, 7, h, m); // a Saturday
+const c = R.defaults, at = (h, m = 0) => new Date(2026, 10, 4, h, m); // a Wednesday (weekends are free since 11-08)
 
-test("rest window crosses midnight, every day including weekends", () => {
+test("rest window crosses midnight, on weekdays", () => {
 	assert.equal(R.isRest(at(19, 59), c), false);
 	assert.equal(R.isRest(at(20), c), true);
 	assert.equal(R.isRest(at(2), c), true);
@@ -53,7 +53,7 @@ test("plugin: one 18:00 warning per day, refusal at night, override unlocks and 
 	d = at(18); tick(); d = at(18, 1); tick();
 	assert.equal(f.sent.length, 1); assert.match(f.sent[0], /wrap up/i);
 	assert.equal(f.status.get("pix-health"), "Wrap up, rest at 20:00");
-	d = new Date(2026, 10, 8, 18); tick(); assert.equal(f.sent.length, 2, "again the next day");
+	d = new Date(2026, 10, 5, 18); tick(); assert.equal(f.sent.length, 2, "again the next day");
 	f.h.session_shutdown();
 	const g = fakePi(); let e = at(17, 59);
 	health(g.pi, { now: () => e, config: () => c, log: x => logs.push(x) });
@@ -113,4 +113,15 @@ test("override survives a plugin reload until it expires (brook 11-05)", async (
 	other.h.session_start({}, other.ctx);
 	assert.equal(other.h.input({ text: "x", source: "interactive" }, other.ctx).action, "handled", "another session stays locked");
 	other.h.session_shutdown();
+});
+
+test('weekends are free: Fri and Sat nights not blocked, Sun night blocked (brook 11-08)', () => {
+	const c = R.loadConfig ? { restFrom: "20:00", restUntil: "07:00", warnAt: "18:00" } : null;
+	const t = (y, mo, d, h) => new Date(y, mo - 1, d, h, 0);
+	assert.equal(R.isRest(t(2026, 11, 6, 22), c), false);  // Fri 22:00
+	assert.equal(R.isRest(t(2026, 11, 7, 0), c), false);   // Sat 00:00
+	assert.equal(R.isRest(t(2026, 11, 7, 23), c), false);  // Sat 23:00
+	assert.equal(R.isRest(t(2026, 11, 8, 22), c), true);   // Sun 22:00
+	assert.equal(R.isRest(t(2026, 11, 9, 2), c), true);    // Mon 02:00
+	assert.equal(R.isRest(t(2026, 11, 10, 22), c), true);  // Tue 22:00
 });
