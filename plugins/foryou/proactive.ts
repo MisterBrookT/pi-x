@@ -59,8 +59,8 @@ export function cleanChoices(x: unknown): Choice[] | undefined {
 }
 /** One Pi session open right now, as the judge sees it: what brook is working on. */
 export interface WorkSession { id: string; name: string; cwd: string; busy?: boolean; todo?: string; preview?: string }
-/** Where a loop stands, as the judge sees it. needs = needs brook now; waiting = others owe him; later = he owes it, not yet due. */
-export type LoopState = "needs" | "waiting" | "later";
+/** Where a loop stands, as the judge sees it. needs = brook owes it; waiting = others owe him. No "later" (brook 11-08). */
+export type LoopState = "needs" | "waiting";
 /** A change to an existing loop (any source), e.g. after brook replied or a duplicate showed up elsewhere. */
 export interface LoopUpdate extends Partial<Omit<Alert, "refs">> { id: string; state?: LoopState }
 /** The judge's answer for one batch: new loops, updated loops, finished loops, and memory edits. */
@@ -222,13 +222,13 @@ ${o.fresh.map(fmt).join("\n")}
 Decide, in this order:
 1. Do the new messages move an existing loop (from any source)? Then put it in "update", never a new alert.
    Example: someone asked ${o.me} to test X; he replied "ok, by next week" -> update that loop:
-   {"id": "...", "state": "later", "title": "Test X for Y", "due": "2026-10-16", "action": "...", "button": "Start test"}.
+   {"id": "...", "state": "needs", "title": "Test X for Y", "due": "2026-10-16", "action": "...", "button": "Start test"}.
    A task card or mail about the same thing as an open loop is the same loop: update it.
    When a step is finished and the loop moves on, give the next step's "button" and "action"
    (e.g. the test is done -> "button": "Send results to Parker", "state": "needs").
    If ${o.me} already did it himself, close it. A message marked (me) that answers or delivers what a loop asks
    (e.g. he posted the list someone asked for) means it is done: close it, never alert it again.
-   state: "needs" = needs him now; "waiting" = he is waiting on someone else; "later" = he owes it, not due yet.
+   state: "needs" = he owes it (now or by its due date); "waiting" = he is waiting on someone else. There is no "later".
 2. Is a loop finished (done, answered, cancelled, no longer needed)? Put its id in "close".
 3. Only then, a truly new loop goes in "alerts" (usually none, never more than 3).
    Not new: the same ask again (a reminder, "再问一次") when a loop for it is open or was recently done/resolved
@@ -272,7 +272,7 @@ them: "Not important" (drop it), "Send to a session" (he picks any open session)
 Every alert needs "for" and "evidence": "me" = addressed to him, "project" = changes his project (memory), "promise" = he owes or is owed it.
 If you cannot fill "evidence", it is not his loop: leave it out.
 Reply with JSON only, no prose:
-{"alerts": [{"title": "<=60 chars, the loop", "who": "the one person who needs him (name as they appear, e.g. Oak, 谢琳); omit for group/system notices", "why": "<=120 chars, why it matters to ${o.me}", "action": "one concrete next step an agent could prepare", "button": "<outcome verb>", "state": "needs", "due": "YYYY-MM-DD", "project": "~/path or omit", "for": "me|project|promise", "evidence": "<=120 chars: the @mention, reply, name, or memory line showing it is his", "refs": ["message ids"], "to": "session id or omit", "choices": [{"label": "...", "run": "here|discuss|<session id>|new|later|no", "prompt": "optional"}], "line": "line id or omit"}], "update": [{"id": "open loop id", "line": "line id or omit", "state": "later", "title": "...", "why": "...", "action": "...", "button": "...", "due": "YYYY-MM-DD", "project": "...", "choices": [...]}], "close": ["open loop id"], "lines": [{"id": "line id", "state": "where it stands now", "next": "optional"}], ${o.cards ? `"cards": [{"card": "people/Noel", "add": ["..."], "remove": ["existing line text"]}]` : `"memory": {"add": ["- ..."], "remove": ["exact existing line"]}`}}`;
+{"alerts": [{"title": "<=60 chars, the loop", "who": "the one person who needs him (name as they appear, e.g. Oak, 谢琳); omit for group/system notices", "why": "<=120 chars, why it matters to ${o.me}", "action": "one concrete next step an agent could prepare", "button": "<outcome verb>", "state": "needs", "due": "YYYY-MM-DD", "project": "~/path or omit", "for": "me|project|promise", "evidence": "<=120 chars: the @mention, reply, name, or memory line showing it is his", "refs": ["message ids"], "to": "session id or omit", "choices": [{"label": "...", "run": "here|discuss|<session id>|new|no", "prompt": "optional"}], "line": "line id or omit"}], "update": [{"id": "open loop id", "line": "line id or omit", "state": "needs|waiting", "title": "...", "why": "...", "action": "...", "button": "...", "due": "YYYY-MM-DD", "project": "...", "choices": [...]}], "close": ["open loop id"], "lines": [{"id": "line id", "state": "where it stands now", "next": "optional"}], ${o.cards ? `"cards": [{"card": "people/Noel", "add": ["..."], "remove": ["existing line text"]}]` : `"memory": {"add": ["- ..."], "remove": ["exact existing line"]}`}}`;
 }
 
 export function parseVerdict(raw: string): Verdict | null {
@@ -285,7 +285,8 @@ export function parseVerdict(raw: string): Verdict | null {
 		const list = Array.isArray(v.alerts) ? v.alerts : typeof v.notify === "boolean" ? (v.notify ? [v] : []) : null;
 		if (!list) return null;
 		const str = (x: unknown, n: number) => (typeof x === "string" && x.trim() ? x.trim().slice(0, n) : undefined);
-		const state = (x: unknown): LoopState | undefined => (x === "needs" || x === "waiting" || x === "later" ? x : undefined);
+		// No "later" state (brook 11-08): a loop he owes stays needs-you; an old "later" from the judge is read as "needs".
+		const state = (x: unknown): LoopState | undefined => (x === "needs" || x === "waiting" ? x : x === "later" ? "needs" : undefined);
 		const project = (x: unknown) => { const p = str(x, 300); return p && /^(~\/|\/)/.test(p) ? p : undefined; };
 		const due = (x: unknown) => { const d = str(x, 10); return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : undefined; };
 		const clean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined)) as T;
@@ -357,7 +358,7 @@ export function updateLine(it: Item, u: LoopUpdate, now = Date.now()): Record<st
 	const line: Record<string, unknown> = { id, ...fields, at_status: new Date(now).toISOString() };
 	const due = u.due ?? it.due;
 	if (state === "needs") Object.assign(line, { status: "pending", wakeAt: null });
-	else if (state === "waiting" || state === "later") {
+	else if (state === "waiting") {
 		// A loop a Pi session already took stays "on it"; it just gets the new due time.
 		if (it.status !== "onit") line.status = state;
 		line.wakeAt = wakeTime(due, now, state === "waiting" ? 3 : 7);

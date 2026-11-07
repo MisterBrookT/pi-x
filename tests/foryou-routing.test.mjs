@@ -544,7 +544,7 @@ test("Mac: ⌘⇧Y with no card waiting lists everything unfinished; picking one
 	await cardCmd(pi, macCtx("pix-foryou", [opts => opts[1]], shown));
 	assert.equal(shown[0].title, "Unfinished, 2");
 	assert.match(shown[0].options[0], /^on it +Loop p$/);
-	assert.match(shown[0].options[1], /^later +Loop q, back /);
+	assert.match(shown[0].options[1], /^waiting +Loop q, back /);
 	assert.match(pi.sent[0], /^Let's look at loop q: Loop q, back .*\. Where does it stand\?$/);
 	// Nothing open: a short note, no list.
 	const pi2 = fakePi(), notes = [];

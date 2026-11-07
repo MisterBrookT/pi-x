@@ -230,16 +230,6 @@ export async function openItem(id: string, options: { dir?: string; focusTab?: (
 	return true;
 }
 
-/** Later: hide a loop until the day before it is due, or tomorrow morning. */
-export function laterItem(id: string, dir?: string, now = Date.now()): boolean {
-	const it = readAll(dir).find(i => i.id === id && isOpen(i));
-	if (!it) return false;
-	const morning = new Date(now + 86_400_000); morning.setHours(9, 0, 0, 0);
-	const due = it.due ? wakeTime(it.due, now, 1) : morning.toISOString();
-	write(dir, { id, status: it.status === "onit" ? "onit" : "later", wakeAt: due });
-	return true;
-}
-
 /**
  * A Pi session takes a loop ("@" in Pi, or Do it): the loop is "on it", not done. It closes when
  * the chat shows it is finished (the judge closes it) or brook drops it.
@@ -727,7 +717,8 @@ export function remindItem(id: string, at: string, text: string, dir?: string, n
 	const it = readAll(dir).find(i => i.id === id);
 	const t = Date.parse(at);
 	if (!it || !Number.isFinite(t) || t <= now.getTime()) return false;
-	write(dir, { id, status: "later", wakeAt: new Date(t).toISOString(), ...(text.trim() ? { action: text.trim().slice(0, 300) } : {}), note: addNote(it.note, `Reminder set for ${new Date(t).toISOString()}: ${text.trim()}`) });
+	// "waiting" until `at`, never a "later" state (brook 11-08).
+	write(dir, { id, status: "waiting", wakeAt: new Date(t).toISOString(), ...(text.trim() ? { action: text.trim().slice(0, 300) } : {}), note: addNote(it.note, `Reminder set for ${new Date(t).toISOString()}: ${text.trim()}`) });
 	return true;
 }
 

@@ -120,7 +120,7 @@ Bring brook's cards up to date. For each open card below, check what changed sin
 - the activity log (what sessions did), the owner session's latest state, the session board, and the source thread if cheap;
 - brook may have done it himself (a reply already sent, a file already submitted): then close it (loops "done") with a one-line note;
 - the task changed (new ask, new date, someone else took it): update it (loops "note", "next", "choices", or "remind");
-- a passed date or a stale wait: "later", or ask him once.
+- a passed date or a stale wait: "remind" at a new time, or ask him once.
 Also update lines of work and memory if you learn something lasting.
 Do not start work and do not send anything. When nothing changed, reply only "No change." (brook is not told).
 Otherwise reply with one short line per changed card.

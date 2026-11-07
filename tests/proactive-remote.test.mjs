@@ -564,7 +564,7 @@ test("Mac: ⌘⇧Y with no card waiting opens the whole unfinished list; picking
   assert.deepEqual(rows.map(r => r.id), ["a", "b", "c"]);
   assert.match(rows[0].label, /^needs you Reply Oak, due /);
   assert.match(rows[1].label, /^on it     Backtest$/);
-  assert.match(rows[2].label, /^later     ZIA prep, back /);
+  assert.match(rows[2].label, /^waiting   ZIA prep, back /);
 });
 
 test("judge prompt: a question @-addressed to someone else is theirs; already-tracked work updates its line instead of a new loop", async () => {

@@ -316,7 +316,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			for (const { state, to, ...a } of v.alerts) {
 				// Over the hourly limit an alert still enters the list, just without a push (quiet).
 				// A new loop that is already parked (e.g. waiting on someone) is quiet and comes back later.
-				const parked = state === "waiting" || state === "later";
+				const parked = state === "waiting";
 				const it: Item = { ...a, ...(a.who ? { who: whoFor(a.who.name, String(src.name), key) } : {}), id: randomUUID().slice(0, 8), at: stamp, source: src.name, sourceKey: key, project: src.project ?? a.project, howToRead: adapter.howToRead(src, a.refs), status: parked ? state : "pending", ...(parked ? { wakeAt: wakeTime(a.due, now, state === "waiting" ? 3 : 7), quiet: true } : underLimit(listed, cfg.maxPerHour) ? {} : { quiet: true }) };
 				listed.push(it);
 				appendFileSync(P.inbox, JSON.stringify(it) + "\n");

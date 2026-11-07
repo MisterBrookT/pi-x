@@ -2,6 +2,7 @@ import { setInjected } from "../core/injected-context.ts";
 import { singleInterval } from "../core/single-timer.ts";
 import { editorHasKeyboard } from "../core/editor-focus.ts";
 import { boardNameFor } from "../core/chat-board.ts";
+import { setOrderedWidget } from "../core/widget-order.ts";
 /**
  * The For you coordinator: one Pi session (id "pix-foryou") that looks after brook's open loops.
  * It gets a map of what is open each turn, plus one `loops` tool, and decides the rest itself:
@@ -27,7 +28,7 @@ import { readRules, rulesForPrompt } from "./autonomy.ts";
 import { AUTONOMY, KINDS, applyLineEdits, parseLineEdits, readLines, slug, writeLines } from "./proactive-lines.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import { summarizeTurn } from "./session-status.ts";
-import { forYouView, mergeJobLines, readOpen, actItem, preparedItem, finishedItem, answerCard, currentCard, stillWaiting, quickAnswer, coordinatorContext, dismissItem, doneItem, forYouSession, sessionLine, publishChoices, laterItem, nextItem, noteItem, trackTurn, createItem, remindItem, type LiveSession } from "./proactive-store.ts";
+import { forYouView, mergeJobLines, readOpen, actItem, preparedItem, finishedItem, answerCard, currentCard, stillWaiting, quickAnswer, coordinatorContext, dismissItem, doneItem, forYouSession, sessionLine, publishChoices, nextItem, noteItem, trackTurn, createItem, remindItem, type LiveSession } from "./proactive-store.ts";
 import type { CardAnswer } from "./proactive-store.ts";
 import { registerHubPlugin } from "../core/hub-plugin.ts";
 import { forYouHub, forYouRelayAllowed } from "./hub.ts";
@@ -117,8 +118,8 @@ export const choiceLabel = (c: { label: string; run: string; name?: string }) =>
 /** Every unfinished loop, one line each, for the list brook opens himself (⌘⇧Y when no card waits, or from the card). */
 export function unfinishedLines(v: { pending?: any[]; onit?: any[]; later?: any[]; lines?: { id: string; name: string }[] }): { id: string; label: string; tasks?: string[] }[] {
 	const day = (t: string) => t ? new Date(t).toLocaleDateString([], { month: "short", day: "numeric" }) : "";
-	const row = (i: any, tag: string) => ({ id: i.id, label: `${tag.padEnd(9)} ${i.title}${i.due ? `, due ${day(i.due)}` : ""}${tag === "later" && i.wakeAt ? `, back ${day(i.wakeAt)}` : ""}` });
-	const tagged = [...(v.pending ?? []).map(i => [i, "needs you"] as const), ...(v.onit ?? []).map(i => [i, "on it"] as const), ...(v.later ?? []).map(i => [i, "later"] as const)];
+	const row = (i: any, tag: string) => ({ id: i.id, label: `${tag.padEnd(9)} ${i.title}${i.due ? `, due ${day(i.due)}` : ""}${tag === "waiting" && i.wakeAt ? `, back ${day(i.wakeAt)}` : ""}` });
+	const tagged = [...(v.pending ?? []).map(i => [i, "needs you"] as const), ...(v.onit ?? []).map(i => [i, "on it"] as const), ...(v.later ?? []).map(i => [i, "waiting"] as const)];
 	// One row per job: a line with 2+ unfinished loops is one row ("Kestrel launch, 3 tasks, 2 need you"), at its first loop's place.
 	const jobs = new Map<string, (typeof tagged)[number][]>();
 	for (const t of tagged) if (t[0].line && v.lines?.some(l => l.id === t[0].line)) jobs.set(t[0].line, [...(jobs.get(t[0].line) ?? []), t]);
@@ -356,7 +357,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		if (key === liveShown || (!liveShown && !lines)) return;
 		liveShown = key;
 		// A component, so the rule spans the full pane width like the input box line (brook 11-05).
-		ctx.ui.setWidget?.("foryou-live", body ? () => ({ render: (w: number) => [stripRule(w), ...body.map(l => truncateToWidth(l, w))], invalidate() {} }) : undefined);
+		setOrderedWidget(ctx.ui, "foryou-live", body ? () => ({ render: (w: number) => [stripRule(w), ...body.map(l => truncateToWidth(l, w))], invalidate() {} }) : undefined);
 	};
 	const actLive = (id: string, verb: LiveAction, ctx: ExtensionContext) => {
 		// Claim by id, exactly like the phone endpoint; a stale selection never replies twice.

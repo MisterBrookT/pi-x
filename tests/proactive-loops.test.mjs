@@ -7,7 +7,7 @@ import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { judgePrompt, needsYou, parseInbox, parseVerdict, pendingItems, updateLine, wakeTime } from "../plugins/foryou/proactive.ts";
-import { actItem, answerCard, dismissItem, forYouView, laterItem, readOpen, takeItem } from "../plugins/foryou/proactive-store.ts";
+import { actItem, answerCard, dismissItem, forYouView, remindItem, readOpen, takeItem } from "../plugins/foryou/proactive-store.ts";
 import { relayAllowed } from "../plugins/remote/remote-relay-agent.ts";
 
 const DAY = 86_400_000;
@@ -15,25 +15,21 @@ const now = Date.parse("2026-10-09T10:00:00Z");
 const loop = (id, extra = {}) => ({ id, at: "2026-10-09T08:34:00Z", title: `Loop ${id}`, why: "W", action: "A", refs: [], source: "王梓萱", sourceKey: "feishu:a", howToRead: "", status: "pending", ...extra });
 const inbox = (...items) => { const d = mkdtempSync(join(tmpdir(), "pix-loops-")); writeFileSync(join(d, "inbox.jsonl"), items.map(i => JSON.stringify(i)).join("\n") + "\n"); return d; };
 
-test("regression: brook's reply moves the loop to 'later' with a due date; it leaves 'needs you' and comes back before it is due", () => {
-	// Before: the judge could only add or close, so "ok, I'll test it by next week" left "reply to her" pending.
+test("regression (brook 11-08, no later state): brook's reply 'by next week' keeps the loop needs-you with its due date; an old judge 'later' reads as needs", () => {
 	const v = parseVerdict(JSON.stringify({ alerts: [], update: [{ id: "65b5", state: "later", title: "Test Databento for 王梓萱", due: "2026-10-16", button: "Start test" }], close: [] }));
-	assert.deepEqual(v.update, [{ id: "65b5", state: "later", title: "Test Databento for 王梓萱", due: "2026-10-16", button: "Start test" }]);
+	assert.deepEqual(v.update, [{ id: "65b5", state: "needs", title: "Test Databento for 王梓萱", due: "2026-10-16", button: "Start test" }]);
 	const it = loop("65b5");
 	const text = JSON.stringify(it) + "\n" + JSON.stringify(updateLine(it, v.update[0], now)) + "\n";
-	assert.deepEqual(pendingItems(text, now), [], "not in needs-you after he replied");
 	const [moved] = parseInbox(text);
-	assert.equal(moved.status, "later"); assert.equal(moved.title, "Test Databento for 王梓萱"); assert.equal(moved.button, "Start test");
-	const wake = Date.parse(moved.wakeAt);
-	assert.ok(wake > now && wake < Date.parse("2026-10-16"), "wakes before the due date");
-	assert.equal(pendingItems(text, Date.parse("2026-10-15T12:00:00Z")).length, 1, "back in needs-you the day before");
+	assert.equal(moved.status, "pending"); assert.equal(moved.due, "2026-10-16"); assert.equal(moved.button, "Start test");
+	assert.equal(pendingItems(text, now).length, 1, "still needs-you");
 });
 
 test("update 'needs' brings a parked loop back now; a loop Pi is on stays on it", () => {
 	const parked = loop("p", { status: "waiting", wakeAt: "2026-10-20T00:00:00Z" });
 	const back = updateLine(parked, { id: "p", state: "needs" }, now);
 	assert.equal(back.status, "pending"); assert.equal(back.wakeAt, null);
-	const onit = updateLine(loop("o", { status: "onit" }), { id: "o", state: "later", due: "2026-10-16" }, now);
+	const onit = updateLine(loop("o", { status: "onit" }), { id: "o", state: "waiting", due: "2026-10-16" }, now);
 	assert.equal(onit.status, undefined, "keeps onit"); assert.ok(onit.wakeAt);
 	const [it] = parseInbox(JSON.stringify(parked) + "\n" + JSON.stringify(back));
 	assert.ok(needsYou(it, now));
@@ -68,10 +64,10 @@ test("judgePrompt shows open loops from every source with their state, so duplic
 	assert.match(p, /"button"/);
 });
 
-test("store: Later parks a loop, ✕ drops it, @ takes it 'on it'; the view splits needs-you / on it / later", () => {
+test("store: remind parks a loop as waiting, ✕ drops it, @ takes it 'on it'; the view splits needs-you / on it / parked", () => {
 	const dir = inbox(loop("a"), loop("b"), loop("c"), loop("d", { due: "2026-10-16" }));
-	assert.equal(laterItem("a", dir, now), true);
-	assert.equal(laterItem("d", dir, now), true);
+	assert.equal(remindItem("a", new Date(now + DAY).toISOString(), "", dir, new Date(now)), true);
+	assert.equal(remindItem("d", "2026-10-15T09:00:00", "", dir, new Date(now)), true);
 	assert.equal(dismissItem("b", dir), true);
 	assert.ok(takeItem("c", "sess-9", dir));
 	const v = forYouView(dir, now);
@@ -80,9 +76,9 @@ test("store: Later parks a loop, ✕ drops it, @ takes it 'on it'; the view spli
 	assert.deepEqual(v.later.map(i => i.id).sort(), ["a", "d"]);
 	assert.deepEqual(v.handled.map(i => i.id), ["b"]);
 	const [d] = v.later.filter(i => i.id === "d");
-	assert.equal(new Date(d.wakeAt).getDate(), 15, "Later on a loop with a due date: back the day before");
+	assert.equal(new Date(d.wakeAt).getDate(), 15, "reminder: back at the set day");
 	assert.deepEqual(readOpen(dir, now).map(i => i.id).sort(), ["a", "c", "d"], "@ offers every open loop");
-	assert.equal(forYouView(dir, now + 2 * DAY).pending.map(i => i.id).includes("a"), true, "Later without due: back next morning");
+	assert.equal(forYouView(dir, now + 2 * DAY).pending.map(i => i.id).includes("a"), true, "reminder: back after a day");
 	assert.equal(dismissItem("b", dir), false, "closed stays closed");
 	appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "c", status: "resolved" }) + "\n");
 	assert.equal(takeItem("c", "s", dir), undefined);

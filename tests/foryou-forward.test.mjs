@@ -49,7 +49,7 @@ test("remind: a done loop comes back as a card at the set time; past or bad time
   assert.equal(remindItem(it.id, "soon", "x", dir, now), false);
   assert.equal(remindItem(it.id, "2026-10-17T05:55:00Z", "Interview at 14:15", dir, now), true);
   const last = parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8")).find(i => i.id === it.id);
-  assert.equal(last.status, "later"); assert.equal(last.wakeAt, "2026-10-17T05:55:00.000Z"); assert.equal(last.action, "Interview at 14:15");
+  assert.equal(last.status, "waiting"); assert.equal(last.wakeAt, "2026-10-17T05:55:00.000Z"); assert.equal(last.action, "Interview at 14:15");
 });
 
 test("notebook: turn ends go to the activity page; the prompt carries only the memory index plus where to read more", async t => {
