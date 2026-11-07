@@ -5,3 +5,7 @@ export function reviewDue(last: string | undefined, now = Date.now(), at = knob(
 	const midnight = Math.floor((now + OFF) / DAY) * DAY - OFF;  // the latest review time (Shanghai) at or before now
 	return Date.parse(last ?? "0") < midnight;
 }
+/** The automatic review only runs when brook turns review.on true in knobs.json; off by default (brook cancelled it). */
+export function reviewScheduled(last: string | undefined, now = Date.now()): boolean {
+	return knob("review.on") === true && reviewDue(last, now);
+}

@@ -26,7 +26,7 @@ import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt,
 import { listCards, memoryAll, memoryDir, memoryForPrompt, migrateMemory, tidyPrompt } from "./proactive-memory.ts";
 import { proposeMemory } from "./memory-proposals.ts";
 import { loopEvent } from "./proactive-store.ts";
-import { reviewDue } from "./review-schedule.ts";
+import { reviewScheduled } from "./review-schedule.ts";
 import { applyLineEdits, linesForPrompt, readLines, writeLines } from "./proactive-lines.ts";
 import { ensureUnlocked } from "./unlock.ts";
 import { readStatus, statusBoard } from "./session-status.ts";
@@ -117,9 +117,9 @@ const DAY = 86_400_000;
  */
 async function housekeeping(cfg: Config, state: Record<string, string>, work: WorkSession[]) {
 	const now = Date.now();
-	// Forward mode: For you itself reviews its cards once a day, at 00:00 Shanghai (brook 11-06; was hourly), with its full context.
+	// Forward mode: no automatic review unless knob review.on (brook cancelled it). When on: once a day, at 00:00 Shanghai (brook 11-06; was hourly), with its full context.
 	if (cfg.mode === "forward") {
-		if (reviewDue(state["@review"], now) && !(await forYouThreadActive())) {
+		if (reviewScheduled(state["@review"], now) && !(await forYouThreadActive())) {
 			const open = parseInbox(existsSync(P.inbox) ? readFileSync(P.inbox, "utf8") : "").filter(isOpen);
 			if (open.length) {
 				const text = reviewPrompt({ open, since: state["@review"], board: statusBoard(readStatus()) });

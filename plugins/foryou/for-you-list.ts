@@ -22,6 +22,14 @@ export function forYouRows(dir?: string, now = Date.now()): ForYouRow[] {
 	return [...asks, ...cards].map((r, i) => ({ r, i })).sort((a, b) => b.r.at - a.r.at || b.i - a.i).map(x => x.r);
 }
 
+/**
+ * The For you strip's cards, the one source for the Mac strip and the phone strip (brook 11-07: iPad showed 19, Mac 3).
+ * Needs-you only (later/onit before wake, done, dismissed are out), one per line of work (waitingHeads), in Mac strip order.
+ */
+export function stripCards(dir?: string, now = Date.now()): { id: string; title: string }[] {
+	return forYouOrder(forYouRows(dir, now), now).filter(r => r.kind === "card").map(r => ({ id: r.id, title: r.gist }));
+}
+
 export const CHOOSE_HINT = "enter do  space mark  s show  d drop  u undo  esc";
 
 /** Plain full detail for s: title, source, the whole text, prepared draft, latest notes. Wrapped to 72, at most 10 lines. */
