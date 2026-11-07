@@ -2,11 +2,11 @@
 //   memory/index.md           who brook is and what to notify him about, then one line per card (kept up to date here)
 //   memory/foryou.md          For you's own operating rules (only the coordinator reads it)
 //   memory/people/<name>.md   one person: role, what they work on with brook, dated facts
-//   memory/lines/<line id>.md one line of work (same id as lines.json): goal, state, dated facts
+//   (lines of work have no card: a line is a folder, and its AGENTS.md is its memory; brook 11-08)
 //   memory/projects/<name>.md older project cards (still read; new facts go on the line card)
 // Who reads what, fresh on every turn:
 //   For you (coordinator)       everything (memoryAll + foryou.md)
-//   a session on a line         index "About me", its line card, the people that card names (lineMemory);
+//   a session on a line         index "About me" (lineMemory); its rules come from the folder's AGENTS.md, which Pi loads;
 //                               the line's owner and any session holding an open loop on it (sessionLine)
 //   the source-message judge    the whole index plus the cards the new messages mention (memoryForPrompt)
 //   any other session           nothing; rules for every session live in AGENTS.md and skills, not here
@@ -23,11 +23,11 @@ export interface Card { name: string; text: string }
 const norm = (l: string) => l.trim().replace(/^[-*]\s*/, "").replace(/^\d{4}-\d{2}-\d{2}:\s*/, "").replace(/\s*\(from [^)]*\)$/, "");
 const GENERATED = "## Cards";
 
-/** A safe card name: "index", "foryou" (For you's own operating rules), "people/<name>", "lines/<line id>" or "projects/<name>". */
+/** A safe card name: "index", "foryou" (For you's own operating rules), "people/<name>" or "projects/<name>". */
 export function cardName(raw: unknown): string | undefined {
 	const s = String(raw ?? "").trim().replace(/\.md$/, "");
 	if (s === "index" || s === "foryou") return s;
-	const m = s.match(/^(people|lines|projects)\/(.+)$/);
+	const m = s.match(/^(people|projects)\/(.+)$/);
 	if (!m) return undefined;
 	const name = m[2].replace(/[\/\\:*?"<>|\u0000-\u001f]/g, "").replace(/^\.+/, "").trim().slice(0, 60);
 	return name ? `${m[1]}/${name}` : undefined;
@@ -208,10 +208,7 @@ export function removeMemoryLine(dir: string, card: string, line: string, now = 
 	return ch.some(c => c.removed.length > 0);
 }
 
-/** What a line's owner session reads each turn: about brook, its own line card, and the people that card names. */
-export function lineMemory(dir: string, lineId: string): string {
-	const cards = listCards(dir), own = cards.find(c => c.name === `lines/${lineId}`);
-	const people = own ? cards.filter(c => c.name.startsWith("people/") && aliases(c).some(a => own.text.toLowerCase().includes(a.toLowerCase()))) : [];
-	const about = readIndex(dir).split(`\n${GENERATED}`)[0].trim();
-	return [about, own ? `### Card ${own.name}\n${own.text.trim()}` : `(no card yet: lines/${lineId})`, ...people.map(c => `### Card ${c.name}\n${c.text.trim()}`)].filter(Boolean).join("\n\n");
+/** What a line's owner session reads each turn: about brook. The line's own rules are its folder's AGENTS.md (Pi loads it). */
+export function lineMemory(dir: string, _lineId?: string): string {
+	return readIndex(dir).split(`\n${GENERATED}`)[0].trim();
 }

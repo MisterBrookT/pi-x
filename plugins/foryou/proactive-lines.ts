@@ -11,7 +11,9 @@ import { FACE_NAMES } from "../core/job-faces.ts";
 
 const PROACTIVE_DIR = process.env.PIX_PROACTIVE_DIR || join(homedir(), ".pix", "proactive");
 
-export interface Line { id: string; name: string; project?: string; state: string; next?: string; updated: string; hidden?: boolean;
+export interface Line { id: string; name: string; project?: string;
+	/** The line's folder (brook 11-08): its sessions start here and its AGENTS.md is the line's memory. */
+	folder?: string; state: string; next?: string; updated: string; hidden?: boolean;
 	/** The job's face on the phone: one emoji For you picks and may change as the job evolves. */
 	avatar?: string;
 	/** Broad category, one of KINDS: For you assigns it; the phone colours and filters by it. */
@@ -48,6 +50,8 @@ export function readLines(dir?: string): Line[] {
 	try { const v = JSON.parse(readFileSync(file(dir), "utf8")); return Array.isArray(v) ? v.filter(l => l && typeof l.id === "string" && typeof l.name === "string") : []; } catch { return []; }
 }
 export const liveLines = (dir?: string) => readLines(dir).filter(l => !l.hidden);
+/** Where a line's sessions start: its folder, else its project. */
+export const lineFolder = (l?: { folder?: string; project?: string }) => l?.folder ?? l?.project;
 export const writeLines = (lines: Line[], dir?: string) => writeFileSync(file(dir), JSON.stringify(lines, null, 2) + "\n");
 export const haveLines = (dir?: string) => existsSync(file(dir));
 

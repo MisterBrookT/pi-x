@@ -24,19 +24,23 @@ function fixture() {
   return d;
 }
 
-test("lines/<id> is a memory card, listed with the others", () => {
-  assert.equal(mem.cardName("lines/kestrel-launch"), "lines/kestrel-launch");
-  const d = fixture();
-  assert.deepEqual(mem.listCards(d).map(c => c.name).filter(n => n.startsWith("lines/")), ["lines/kestrel-launch", "lines/phd"]);
-});
-
-test("a line session reads about brook, its own line card and the people it names, not other lines", () => {
+test("no line cards (brook 11-08): lines/<id> is not a card name; a line session reads only about brook (its folder's AGENTS.md carries the line's rules)", () => {
+  assert.equal(mem.cardName("lines/kestrel-launch"), undefined);
+  assert.equal(mem.cardName("people/Oak"), "people/Oak");
   const text = mem.lineMemory(fixture(), "kestrel-launch");
   assert.match(text, /brook is a PhD student/);
-  assert.match(text, /Oak wants charts named Kestrel/);
-  assert.match(text, /runs the Kestrel launch/, "people named on the card come along");
-  assert.doesNotMatch(text, /AAAI rebuttal/, "another line's card stays out");
-  assert.doesNotMatch(text, /lab mentor/);
+  assert.doesNotMatch(text, /Oak wants charts named Kestrel|AAAI rebuttal/, "old line cards are not read");
+});
+
+test("a line's folder is where its new sessions start; without one, its project", async () => {
+  const { routeFor } = await jiti.import("../plugins/foryou/proactive-store.ts");
+  const { lineFolder } = await jiti.import("../plugins/foryou/proactive-lines.ts");
+  assert.equal(lineFolder({ folder: "~/workspace/mango", project: "~/workspace/mango/newsapp" }), "~/workspace/mango");
+  assert.equal(lineFolder({ project: "~/x" }), "~/x");
+  const d = fixture();
+  writeFileSync(join(d, "lines.json"), JSON.stringify([{ id: "kestrel-launch", name: "Kestrel launch", state: "", updated: "", folder: "~/workspace/mango" }]));
+  const r = routeFor({ id: "abc", title: "t", line: "kestrel-launch", project: "~/workspace/mango/newsapp" }, [], "new", undefined, "/H", d);
+  assert.equal(r.cwd, "/H/workspace/mango");
 });
 
 async function session(d, sessionId) {
@@ -58,14 +62,16 @@ test("the owner session of a line gets the shared memory and can propose to it; 
   const s = await session(d, "S-KESTREL");
   assert.ok(s.active().includes("memory"), "memory tool on for a line owner");
   assert.match(s.prompt, /Shared memory \(line "Kestrel launch", id kestrel-launch\)/);
-  assert.match(s.prompt, /Oak wants charts named Kestrel/);
-  const r = await s.tools.get("memory").execute("x", { card: "lines/kestrel-launch", add: ["First live trade on Monday"] }, undefined, undefined, s.ctx);
+  assert.match(s.prompt, /brook is a PhD student/);
+  assert.match(s.prompt, /Its rules live in AGENTS\.md in its folder/);
+  const old = await s.tools.get("memory").execute("x", { card: "lines/kestrel-launch", add: ["x"] }, undefined, undefined, s.ctx);
+  assert.match(old.content[0].text, /Nothing proposed.*AGENTS\.md in the line's folder/, "no lines/ option");
+  const r = await s.tools.get("memory").execute("x", { card: "people/Oak", add: ["First live trade on Monday"] }, undefined, undefined, s.ctx);
   assert.match(r.content[0].text, /^Proposed \(id \w+\); not saved/);
-  assert.doesNotMatch(readFileSync(join(d, "memory", "lines", "kestrel-launch.md"), "utf8"), /First live trade/, "not written before approval");
+  assert.doesNotMatch(readFileSync(join(d, "memory", "people", "Oak.md"), "utf8"), /First live trade/, "not written before approval");
   const { listProposals, approveProposal } = await jiti.import("../plugins/foryou/memory-proposals.ts");
   approveProposal(d, listProposals(d)[0].id);
-  assert.match(readFileSync(join(d, "memory", "lines", "kestrel-launch.md"), "utf8"), /First live trade on Monday \(from mango\)/);
-  assert.match(readFileSync(join(d, "memory.log"), "utf8"), /lines\/kestrel-launch \+ .*First live trade/);
+  assert.match(readFileSync(join(d, "memory", "people", "Oak.md"), "utf8"), /First live trade on Monday \(from mango\)/);
   const bad = await s.tools.get("memory").execute("x", { card: "foryou", add: ["x"] }, undefined, undefined, s.ctx);
   assert.match(bad.content[0].text, /Nothing proposed/, "a line session cannot edit For you's own rules");
 });

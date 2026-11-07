@@ -184,17 +184,17 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	pi.registerTool({
 		name: MEMORY_TOOL,
 		label: "Memory",
-		description: "Keep a lasting fact in brook's shared memory (the one For you and every line session read). Cards: lines/<your line id> for facts about your line of work, people/<name> for a person, index for facts about brook. Only lasting facts (decisions, roles, preferences, results); not progress, todos, or which session does what. Check the memory above first; do not repeat a fact already there.",
+		description: "Keep a lasting fact in brook's shared memory (the one For you and every line session read). Cards: people/<name> for a person, index for facts about brook. Rules for your line of work go in AGENTS.md in its folder (edit it; brook approves). Only lasting facts (decisions, roles, preferences, results); not progress, todos, or which session does what. Check the memory above first; do not repeat a fact already there.",
 		parameters: Type.Object({
-			card: Type.String({ description: "lines/<line id>, people/<name>, or index" }),
+			card: Type.String({ description: "people/<name> or index" }),
 			add: Type.Optional(Type.Array(Type.String(), { description: "short lasting facts to add" })),
 			remove: Type.Optional(Type.Array(Type.String(), { description: "exact lines no longer true" })),
 		}),
 		async execute(_id, p, _signal, _update, ctx: any) {
 			const who = ctx?.sessionManager?.getSessionName?.() || ownedLine(ctx)?.owner?.name || "a line session";
-			const ok = /^(lines|people)\/|^index$/.test(p.card) && ((p.add?.length ?? 0) + (p.remove?.length ?? 0)) > 0;
+			const ok = /^people\/|^index$/.test(p.card) && ((p.add?.length ?? 0) + (p.remove?.length ?? 0)) > 0;
 			// Never saved directly: brook approves each memory change in For you (brook 11-05).
-			const text = ok ? proposedText(proposeMemory(memoryDirOf(deps.dir), { by: who, change: { type: "card-edit", card: p.card, add: p.add ?? [], remove: p.remove ?? [], source: who } })) : "Nothing proposed (card must be lines/<id>, people/<name> or index; give lines to add or remove).";
+			const text = ok ? proposedText(proposeMemory(memoryDirOf(deps.dir), { by: who, change: { type: "card-edit", card: p.card, add: p.add ?? [], remove: p.remove ?? [], source: who } })) : "Nothing proposed (card must be people/<name> or index; give lines to add or remove). Line rules go in AGENTS.md in the line's folder.";
 			return { content: [{ type: "text" as const, text }], details: {} };
 		},
 	});
@@ -233,7 +233,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			action: StringEnum(["remind", "remember", "rule", "line", "create", "prepared", "handoff", "note", "next", "finished", "choices", "done", "drop"] as const),
 			id: Type.Optional(Type.String({ description: "Loop id (not for create)" })),
 			at: Type.Optional(Type.String({ description: "remind: ISO time with timezone, when the card comes back" })),
-			card: Type.Optional(Type.String({ description: "remember: the memory card: foryou (your own operating rules: how to work with brook, approvals, style, autonomy defaults), index (facts about brook), people/Noel, lines/<line id> (facts about one line of work)" })),
+			card: Type.Optional(Type.String({ description: "remember: the memory card: foryou (your own operating rules: how to work with brook, approvals, style, autonomy defaults), index (facts about brook), people/Noel. No line cards: line rules go in the line folder AGENTS file" })),
 			add: Type.Optional(Type.Array(Type.String(), { description: "remember: short lasting facts to add" })),
 			remove: Type.Optional(Type.Array(Type.String(), { description: "remember: exact lines no longer true" })),
 			name: Type.Optional(Type.String({ description: "line: 2-4 words (new line)" })),
@@ -645,7 +645,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		if (!isCoordinator(ctx)) {
 			const line = ownedLine(ctx);
 			if (!line) return undefined;
-			try { return { systemPrompt: `${event.systemPrompt}\n\n## Shared memory (line "${line.name}", id ${line.id})\nYou own this line of work. This is brook's shared memory for it; keep it true with the memory tool (lines/${line.id}). Keep your jobs' posts current with the job tool: when a draft is ready, use next with the draft so brook can just send it.\n\n${lineMemory(memoryDirOf(deps.dir), line.id)}` }; } catch { return undefined; }
+			try { return { systemPrompt: `${event.systemPrompt}\n\n## Shared memory (line "${line.name}", id ${line.id})\nYou own this line of work. Its rules live in AGENTS.md in its folder${line.folder ? ` (${line.folder})` : ""}; keep that true (edit it; brook approves). Facts about brook or people go to the memory tool. Keep your jobs' posts current with the job tool: when a draft is ready, use next with the draft so brook can just send it.\n\n${lineMemory(memoryDirOf(deps.dir), line.id)}` }; } catch { return undefined; }
 		}
 		try { return { systemPrompt: `${event.systemPrompt}\n\n${coordinatorContext(deps.dir, await sessions())}` }; } catch { return undefined; }
 	});

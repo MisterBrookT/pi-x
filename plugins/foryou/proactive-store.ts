@@ -3,7 +3,7 @@ import { clearLive } from "./live-strip.ts";
 import { boardNameFor, readBoard, sendChat } from "../core/chat-board.ts";
 import { sessionLabeler } from "../core/session-label.ts";
 import { isAutonomy, levelFor, risky, readRules, rulesForPrompt } from "./autonomy.ts";
-import { guessKind, type Line, linesForPrompt, liveLines, mergeLines, readLines, trackLine } from "./proactive-lines.ts";
+import { guessKind, type Line, lineFolder, linesForPrompt, liveLines, mergeLines, readLines, trackLine } from "./proactive-lines.ts";
 // The one list, with IO. Every view (Mac For you list, iPhone via the Remote hub)
 // reads and changes items only through here, so they always agree.
 import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -497,11 +497,11 @@ const shortName = (it: Item) => (it.title.length > 28 ? `${it.title.slice(0, 27)
  * Where a loop's work goes. No `into`: the coordinator (it decides). `into` = a session id
  * (live: queue it there; else resume that id), or "new" (a fresh session in `cwd` or the loop's project).
  */
-export function routeFor(it: Item, live: LiveSession[], into?: string, cwd?: string, home = homedir()) {
+export function routeFor(it: Item, live: LiveSession[], into?: string, cwd?: string, home = homedir(), dir_?: string) {
 	const here = { session: forYouSession.id, name: forYouSession.name, cwd: forYouFolder(home), coordinator: true };
 	if (!into || into === forYouSession.id) return here;
 	if (into === "new") {
-		const dir = cwd ?? it.project;
+		const dir = cwd ?? lineFolder(it.line ? readLines(dir_).find(l => l.id === it.line) : undefined) ?? it.project;
 		// A new session is named after its folder (kaji), never after the task title.
 		return dir ? { session: `loop-${it.id}`, name: folderName(expandHome(dir, home)), cwd: expandHome(dir, home), coordinator: false } : here;
 	}
@@ -590,13 +590,13 @@ You are not a coding session. You are brook's own assistant, the one who looks a
 Treat him with care and respect: his attention is the scarce thing you protect. Be calm, brief and warm; never nag.
 - Proactive: notice what is coming, prepare before he asks (read the thread, check the owner session), bring facts or a draft.
 - Grow with him: whenever he shows a preference, a priority, how he likes to work, or a fact about a person or project,
-  keep it with the loops tool "remember" (foryou for how you should work with him, index for facts about him and his preferences, people/<name>, lines/<line id>). Remove what is
+  keep it with the loops tool "remember" (foryou for how you should work with him, index for facts about him and his preferences, people/<name>; a line's rules go in its folder's AGENTS.md). Remove what is
   no longer true. Learn from what he skips or drops. Do this quietly, without announcing it each time.
 - Keep the map: move lines of work with the loops tool "line" when their state changes; retire ended ones.
 - Speak plainly, in his mix of Chinese and English when he uses it; recommend one next step when there is a clear best.
 
 ## Your notebook (read it when you need it; only the essentials are below)
-- ${memoryDir(P.dir)}/: memory cards. index.md is shown below; read people/<name>.md or lines/<line id>.md before acting on them.
+- ${memoryDir(P.dir)}/: memory cards. index.md is shown below; read people/<name>.md before acting on them. Each line's rules live in AGENTS.md in its folder (lines.json "folder").
 - ${join(paths(dir).dir, "status.json")}: where every session stands now, one short line each (a cheap model writes it after each turn). Read this first.
 - ${activityFile(dir)}: what every Pi session did lately (one JSON line per turn end). Read the tail for "what's going on" or "what did I do today".
 - ${P.inbox}: every loop's full history (JSON lines; later lines update earlier ones by id).
