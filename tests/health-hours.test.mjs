@@ -73,20 +73,11 @@ test("plugin: one 18:00 warning per day, refusal at night, override unlocks and 
 	g.h.session_shutdown();
 });
 
-test("hard block: tool calls of a brook turn stop at 20:00 and pass with override; agent-to-agent turns run", () => {
-	let d = at(19, 50); const f = fakePi();
+test("rest blocks only brook's messages: no tool calls are ever blocked (brook 11-08)", () => {
+	let d = at(22); const f = fakePi();
 	health(f.pi, { now: () => d, config: () => c, log: () => {} });
 	f.h.session_start({}, f.ctx);
-	assert.equal(f.h.input({ text: "fix the bug", source: "interactive" }, f.ctx).action, "continue");
-	assert.equal(f.h.tool_call({ toolName: "bash" }), undefined, "before 20:00 his turn works");
-	d = at(20, 1);
-	assert.equal(f.h.tool_call({ toolName: "bash" }).block, true, "his turn still running at 20:01 is stopped");
-	f.h.agent_end({});
-	assert.equal(f.h.tool_call({ toolName: "bash" }), undefined, "a turn woken by another session or a job runs");
-	assert.equal(f.h.input({ text: "override: deadline", source: "interactive" }, f.ctx).action, "handled");
-	assert.equal(f.h.input({ text: "fix the bug", source: "interactive" }, f.ctx).action, "continue");
-	assert.equal(f.h.tool_call({ toolName: "bash" }), undefined, "unblocked after override");
-	f.h.session_shutdown();
+	assert.equal(f.h.tool_call, undefined, "no tool_call hook");
 });
 
 test("override survives a plugin reload until it expires (brook 11-05)", async () => {

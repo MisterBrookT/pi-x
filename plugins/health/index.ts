@@ -51,10 +51,6 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     return { action: "handled" as const };
   });
   pi.on("agent_end", () => { turn = "agent"; });
-  pi.on("tool_call", () => {
-    const d = now(), c = config();
-    if (turn !== "brook" || !isRest(d, c) || overrideUntil > d.getTime()) return;
-    return { block: true, reason: `Blocked by brook's health hours: rest time (${c.restFrom} to ${c.restUntil}). Stop and tell him it's rest time; he can type "override: <reason>".` };
-  });
+  // brook 11-08: rest only blocks his own messages. Turns already running, background jobs and chat from other sessions run normally.
   return { tick };
 }
