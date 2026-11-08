@@ -162,7 +162,8 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 		}
 		state["@pile"] = new Date(now).toISOString();
 	}
-	if (existsSync(memoryDir(P.dir)) && now - Date.parse(state["@tidy"] ?? "0") > knob("4u.tidyDays") * DAY) {
+	// The memory tidy runs with the weekly review (brook 11-09: no separate tidy setting).
+	if (existsSync(memoryDir(P.dir)) && weeklyDue({ last: state["@tidy"] }, now)) {
 		for (const c of listCards(P.dir).filter(c => c.text.split("\n").length > 15)) {
 			try {
 				const out = (await judgeAsk(tidyPrompt(c.name, c.text, new Date().toDateString()), cfg)).trim().replace(/^```\w*\n|\n```$/g, "");
