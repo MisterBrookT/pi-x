@@ -201,12 +201,11 @@ test("hub: a card decision reaches 4u as a quiet note (no turn), a comment as a 
   const base = `http://127.0.0.1:${hub.port}`;
   const auth = { authorization: `Bearer ${token}`, "content-type": "application/json" };
   await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", cwd: dir, busy: false, messages: [] }) });
-  let next = fetch(`${base}/agent/pix-foryou/next`, { headers: auth }).then(r => r.json());
+  /* brook 11-09: x closes silently: nothing reaches the 4u chat. */
   assert.equal((await fetch(`${base}/api/foryou/a/card`, { method: "POST", headers: auth, body: JSON.stringify({ answer: "no" }) })).status, 200);
-  const quiet = (await next).prompts;
-  assert.equal(quiet[0].mode, "quiet");
-  assert.match(quiet[0].text, /\[decision\] brook removed it/, "Close removes it");
-  next = fetch(`${base}/agent/pix-foryou/next`, { headers: auth }).then(r => r.json());
+  const quiet = await (await fetch(`${base}/agent/pix-foryou/next?wait=0`, { headers: auth })).json();
+  assert.ok(!JSON.stringify(quiet).includes("[decision]"), "no message for x");
+  let next = fetch(`${base}/agent/pix-foryou/next`, { headers: auth }).then(r => r.json());
   assert.equal((await fetch(`${base}/api/foryou/b/card`, { method: "POST", headers: auth, body: JSON.stringify({ answer: "else", text: "use v2" }) })).status, 200);
   const msg = JSON.stringify(await next);
   assert.match(msg, /use v2/);

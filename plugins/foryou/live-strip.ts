@@ -100,11 +100,15 @@ export function clearClosed(sourceKey: string, open: (ref: string) => boolean, d
 /** What makes a docs comment "new" to 4u: its id plus status, note and text. Same fingerprint = already sent. */
 export const commentPrint = (m: { id: string; text: string; resolved?: boolean }) => `${m.text.length}:${m.resolved ? 1 : 0}:${[...m.text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)}`;
 
+/** brook 11-09: every x is logged, never said in the 4u chat. One line per close in decisions.jsonl; the weekly review reads it. */
+export function logDecision(e: { id: string; title: string; source: string; sourceKey?: string; action: string }, dir?: string, now = Date.now()): void {
+	try { appendFileSync(join(paths(dir).dir, "decisions.jsonl"), JSON.stringify({ at: new Date(now).toISOString(), ...e }) + "\n"); } catch {}
+}
 /** Drop a live ask on brook's word: off the strip, kept in live-dropped.jsonl so it can be brought back. */
 /** hold: also keep that chat off the strip for LATER_MS (the × Close), so a re-forward does not bring it straight back. */
 export function dropLive(id: string, dir?: string, now = Date.now(), hold = false): LiveAsk | undefined {
 	const a = takeLive(id, dir, hold, now);
-	if (a) appendFileSync(join(paths(dir).dir, "live-dropped.jsonl"), JSON.stringify({ droppedAt: new Date(now).toISOString(), ...a }) + "\n");
+	if (a) { appendFileSync(join(paths(dir).dir, "live-dropped.jsonl"), JSON.stringify({ droppedAt: new Date(now).toISOString(), ...a }) + "\n"); logDecision({ id: a.id, title: String((a as any).gist ?? a.why ?? ""), source: a.source, sourceKey: a.sourceKey, action: "close" }, dir, now); }
 	return a;
 }
 /** Bring a dropped live ask back (newest drop of that id). */

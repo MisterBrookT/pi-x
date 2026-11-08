@@ -293,7 +293,7 @@ test("a comment always goes to the 4u chat, never opens or resumes the owner's t
 	assert.match(answerCard("b", "else", { text: "draft only", dir: d }).here, /own instruction[\s\S]*draft only/, "no owner: 4u does it");
 	assert.equal(answerCard("c", "later", { dir: d }), undefined, "no Later answer (brook 11-09)");
 	assert.equal(inbox(d).find(i => i.id === "c").status, "pending");
-	assert.match(answerCard("e", "no", { dir: d }).note, /removed it/);
+	assert.equal(answerCard("e", "no", { dir: d }).note, undefined, "x is silent (brook 11-09), logged in decisions.jsonl instead");
 });
 
 test("coordinator prompt: prefer relevant sessions, publish choices instead of blocking, no unapproved risky work", async () => {

@@ -1,5 +1,5 @@
 import { emit as emitState, mirror } from "../../state/index.ts";
-import { clearLive } from "./live-strip.ts";
+import { clearLive, logDecision } from "./live-strip.ts";
 import { boardNameFor, FORYOU_BOARD, readBoard, sendChat } from "../core/chat-board.ts";
 import { sessionLabeler } from "../core/session-label.ts";
 import { isAutonomy, levelFor, risky, readRules, rulesForPrompt } from "./autonomy.ts";
@@ -417,7 +417,8 @@ export function answerCard(id: string, answer: CardAnswer, o: { choice?: number;
 	// Every decision reaches 4u as one quiet line it sees on its next turn (no turn is started for it).
 	const said = (what: string) => `[decision] brook ${what} on loop ${id} ("${it.title}").`;
 	// Two choices only, Do or Close (brook 11-09: "do it or delete it").
-	if (answer === "no") { all({ status: "dismissed" }); return { item: it, note: said("removed it") }; }
+	/* brook 11-09: x closes silently (no "[decision]" line in the 4u chat) and is logged for the weekly review. */
+	if (answer === "no") { all({ status: "dismissed" }); for (const g of [it, ...group]) logDecision({ id: g.id, title: g.title, source: g.source, sourceKey: g.sourceKey, action: "close" }, o.dir, at.getTime()); return { item: it }; }
 	if (answer === "done") { all({ status: "done" }); return { item: it, note: said("marked it done") }; }
 	// Acting on the card acts on the whole group: the lead carries the related asks; the rest wait on it.
 	const take = () => { if (!group.length) return; write(o.dir, { id, note: addNote(it.note, `Same card, handle together: ${group.map(g => `${g.id} ${g.title}`).join("; ")}`) }); for (const g of group) write(o.dir, { id: g.id, status: "onit", note: addNote(g.note, `Handled with ${id} (${it.title})`) }); };

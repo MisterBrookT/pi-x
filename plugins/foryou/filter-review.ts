@@ -58,6 +58,20 @@ export function weekText(w: ChatWeek[]): string {
 	return w.slice(0, 30).map(c => `${c.source}: ${c.passed} forwarded, ${c.dropped} dropped (${ruleName(c.rule)})`).join("\n") + (w.length > 30 ? `\n+${w.length - 30} more chats` : "");
 }
 
+export interface ChatClosed { source: string; sourceKey: string; closed: number }
+/** What brook closed with x in the last 7 days, per chat, most first (decisions.jsonl; brook 11-09: "he keeps dropping X from Y"). */
+export function weekClosed(dir?: string, now = Date.now()): ChatClosed[] {
+	const by = new Map<string, ChatClosed>();
+	let raw = ""; try { raw = readFileSync(join(paths(dir).dir, "decisions.jsonl"), "utf8"); } catch {}
+	for (const l of raw.split("\n")) { let e: any; try { e = JSON.parse(l); } catch { continue; }
+		if (e?.action !== "close" || now - Date.parse(e.at) > 7 * DAY) continue;
+		const k = String(e.sourceKey || e.source || "?"), c = by.get(k) ?? { source: String(e.source || k), sourceKey: k, closed: 0 }; c.closed++; by.set(k, c); }
+	return [...by.values()].sort((a, b) => b.closed - a.closed);
+}
+export function closedText(c: ChatClosed[]): string {
+	if (!c.length) return "Closed by brook: nothing this week.";
+	return ["Closed by brook this week (mute a chat he keeps closing):", ...c.slice(0, 20).map(x => `${x.source}: closed ${x.closed}`)].join("\n");
+}
 export const DEFAULT_AT = KNOBS["4u.weeklyAt"].def;
 export interface MemoryOpen { by: string; target: string; text: string }
 /** The memory part of the weekly card: every open proposal, decided with Save / Don't save on the memory row. */
@@ -66,13 +80,13 @@ export function memoryText(m: MemoryOpen[]): string {
 	return [`Memory: ${m.length} change${m.length === 1 ? "" : "s"} waiting (Save / Don't save on the memory row):`, ...m.slice(0, 20).map(p => `${p.by}: ${p.target}, ${p.text.split("\n")[0]}`)].join("\n");
 }
 /** The weekly card (brook 11-09): (a) the filter, chat by chat, keep or change each rule; (b) the open memory proposals. */
-export function weekCard(w: ChatWeek[], memory: MemoryOpen[] = []) {
+export function weekCard(w: ChatWeek[], memory: MemoryOpen[] = [], closed: ChatClosed[] = []) {
 	const total = w.reduce((a, c) => ({ p: a.p + c.passed, d: a.d + c.dropped }), { p: 0, d: 0 });
 	return {
 		title: `Weekly review: ${total.p} forwarded, ${total.d} dropped${memory.length ? `, ${memory.length} memory change${memory.length === 1 ? "" : "s"}` : ""}`,
 		why: `${w.length} chats. Keep or change each rule; Save or Don't save each memory change.`,
 		source: "4u", sourceKey: "foryou:filter-review",
-		prepared: `${weekText(w)}\n\n${memoryText(memory)}`,
+		prepared: `${weekText(w)}\n\n${closedText(closed)}\n\n${memoryText(memory)}`,
 		choices: [{ label: "Keep all rules", run: "here", prompt: "brook keeps every filter rule as it is. Close this loop." }, { label: "Change some", run: "discuss", prompt: "Go through the chats with brook one by one; for each, keep or set always show / always mute / filter decides (POST /api/foryou/filtered/rule or the Filtered page)." }],
 	};
 }
