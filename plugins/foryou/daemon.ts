@@ -30,6 +30,7 @@ import { describeProposal, listProposals, proposalTarget, proposeMemory } from "
 import { loopEvent } from "./proactive-store.ts";
 import { reviewDue , nightDue } from "./review-schedule.ts";
 import { nightPrompt } from "./forward.ts";
+import { readCacheLine } from "../core/cache-watch.ts";
 import { markReviewed, readSchedule, reviewDue as weeklyDue, setScheduleAt, weekCard, weekClosed, weekSummary } from "./filter-review.ts";
 import { applyLineEdits, linesForPrompt, readLines, writeLines } from "./proactive-lines.ts";
 import { ensureUnlocked } from "./unlock.ts";
@@ -123,7 +124,7 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 		const open = readOpen().some(i => i.sourceKey === "foryou:filter-review");
 		// brook 11-09: one weekly card with the filter and memory, Sunday 20:00 unless he picked a time.
 		if (weeklyDue(fr, now) && !open) { const w = weekSummary(), m = listProposals(P.dir).map(p => ({ by: p.by, target: proposalTarget(p), text: describeProposal(p) }));
-			createItem(weekCard(w, m, weekClosed(P.dir))); markReviewed(); log(`weekly review: ${w.length} chats, ${m.length} memory`); } }
+			createItem(weekCard(w, m, weekClosed(P.dir), readCacheLine())); markReviewed(); log(`weekly review: ${w.length} chats, ${m.length} memory`); } }
 	// brook 11-09: once a day at 4u.dailyAt (00:00) 4u takes the whole quiet pile at once: every held batch and every
 	// open card, prepares or handles each within the autonomy rules, and leaves a morning summary.
 	if (cfg.mode === "forward") {

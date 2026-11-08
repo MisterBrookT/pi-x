@@ -80,13 +80,13 @@ export function memoryText(m: MemoryOpen[]): string {
 	return [`Memory: ${m.length} change${m.length === 1 ? "" : "s"} waiting (Save / Don't save on the memory row):`, ...m.slice(0, 20).map(p => `${p.by}: ${p.target}, ${p.text.split("\n")[0]}`)].join("\n");
 }
 /** The weekly card (brook 11-09): (a) the filter, chat by chat, keep or change each rule; (b) the open memory proposals. */
-export function weekCard(w: ChatWeek[], memory: MemoryOpen[] = [], closed: ChatClosed[] = []) {
+export function weekCard(w: ChatWeek[], memory: MemoryOpen[] = [], closed: ChatClosed[] = [], cache = "") {
 	const total = w.reduce((a, c) => ({ p: a.p + c.passed, d: a.d + c.dropped }), { p: 0, d: 0 });
 	return {
 		title: `Weekly review: ${total.p} forwarded, ${total.d} dropped${memory.length ? `, ${memory.length} memory change${memory.length === 1 ? "" : "s"}` : ""}`,
 		why: `${w.length} chats. Keep or change each rule; Save or Don't save each memory change.`,
 		source: "4u", sourceKey: "foryou:filter-review",
-		prepared: `${weekText(w)}\n\n${closedText(closed)}\n\n${memoryText(memory)}`,
+		prepared: `${weekText(w)}\n\n${closedText(closed)}\n\n${memoryText(memory)}${cache ? `\n\n${cache}` : ""}`,
 		choices: [{ label: "Keep all rules", run: "here", prompt: "brook keeps every filter rule as it is. Close this loop." }, { label: "Change some", run: "discuss", prompt: "Go through the chats with brook one by one; for each, keep or set always show / always mute / filter decides (POST /api/foryou/filtered/rule or the Filtered page)." }],
 	};
 }

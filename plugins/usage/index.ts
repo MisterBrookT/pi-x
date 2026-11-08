@@ -4,9 +4,11 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { classify, fromMessage, record, type Trigger } from "../../packages/usagekit/index.ts";
 import { sessionAccounts } from "../../packages/accountkit/index.ts";
 import { mirror } from "../../state/index.ts";
+import { registerCacheWatch } from "../core/cache-watch.ts";
 
 export default function usage(pi: ExtensionAPI, opts: { write?: typeof record } = {}) {
 	const write = opts.write ?? record;
+	registerCacheWatch(pi);
 	let trigger: Trigger = "unknown", lastSource: string | undefined, turn = 0;
 	pi.on("input", e => { lastSource = e.source; return { action: "continue" as const }; });
 	pi.on("before_agent_start", (e: any) => {
