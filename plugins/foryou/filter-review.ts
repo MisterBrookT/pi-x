@@ -1,6 +1,7 @@
 // Weekly filter review (brook 11-08): at a weekday and time brook picks, one card shows what the message filter
 // forwarded or dropped that week, chat by chat, with each chat's rule, so he keeps or changes each one.
-// Schedule: filter-review.json { at: "Mon 09:00" (Shanghai), last?: ISO }. No schedule yet: one card asks him when.
+// Schedule: filter-review.json { at: "Sun 20:00" (Shanghai), last?: ISO }. No schedule yet: Sunday 20:00 (brook 11-09).
+// The same card carries the open memory proposals (brook 11-09: "weekly filter review, together with memory").
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { paths } from "./proactive.ts";
@@ -35,7 +36,6 @@ export function lastSlot(at: string, now: number): number {
 }
 export const reviewDue = (s: ReviewSchedule, now = Date.now()) => !!s.at && Date.parse(s.last ?? "0") < lastSlot(s.at, now) && now - lastSlot(s.at, now) < DAY;
 export const markReviewed = (dir?: string, now = Date.now()) => save({ ...readSchedule(dir), last: new Date(now).toISOString() }, dir);
-export const markAsked = (dir?: string, now = Date.now()) => save({ ...readSchedule(dir), asked: new Date(now).toISOString() }, dir);
 
 export interface ChatWeek { source: string; sourceKey: string; passed: number; dropped: number; rule?: ChatRule }
 /** Per chat over the last 7 days: batches forwarded (passed) and dropped, and its rule. Most dropped first. */
@@ -55,25 +55,21 @@ export function weekText(w: ChatWeek[]): string {
 	return w.slice(0, 30).map(c => `${c.source}: ${c.passed} forwarded, ${c.dropped} dropped (${ruleName(c.rule)})`).join("\n") + (w.length > 30 ? `\n+${w.length - 30} more chats` : "");
 }
 
-const daemon = () => new URL("./daemon.ts", import.meta.url).pathname;
-/** The card that asks brook when the weekly review should come. Each button tells For you the exact command. */
-export function askCard() {
-	const opt = (label: string, at: string) => ({ label, run: "here", prompt: `brook picked "${at}" for the weekly filter review. Run: node ${daemon()} filter-review-at "${at}" and close this loop.` });
-	return {
-		title: "When should the weekly filter review come?",
-		why: "Once a week one card shows what the filter forwarded or dropped, chat by chat, so you keep or change each rule. Pick a day and time, or type one (e.g. Sun 20:00).",
-		source: "For you", sourceKey: "foryou:filter-review",
-		choices: [opt("Monday 09:00", "Mon 09:00"), opt("Friday 17:00", "Fri 17:00"), opt("Sunday 20:00", "Sun 20:00")],
-	};
+export const DEFAULT_AT = "Sun 20:00";
+export interface MemoryOpen { by: string; target: string; text: string }
+/** The memory part of the weekly card: every open proposal, decided with Save / Don't save on the memory row. */
+export function memoryText(m: MemoryOpen[]): string {
+	if (!m.length) return "Memory: nothing waiting.";
+	return [`Memory: ${m.length} change${m.length === 1 ? "" : "s"} waiting (Save / Don't save on the memory row):`, ...m.slice(0, 20).map(p => `${p.by}: ${p.target}, ${p.text.split("\n")[0]}`)].join("\n");
 }
-/** The weekly card: one row per chat, with its rule; Do opens the talk with For you, the phone's Filtered page changes rules. */
-export function weekCard(w: ChatWeek[]) {
+/** The weekly card (brook 11-09): (a) the filter, chat by chat, keep or change each rule; (b) the open memory proposals. */
+export function weekCard(w: ChatWeek[], memory: MemoryOpen[] = []) {
 	const total = w.reduce((a, c) => ({ p: a.p + c.passed, d: a.d + c.dropped }), { p: 0, d: 0 });
 	return {
-		title: `Filter review: ${total.p} forwarded, ${total.d} dropped this week`,
-		why: `${w.length} chats. Keep them, or change any rule here or on the Filtered page.`,
+		title: `Weekly review: ${total.p} forwarded, ${total.d} dropped${memory.length ? `, ${memory.length} memory change${memory.length === 1 ? "" : "s"}` : ""}`,
+		why: `${w.length} chats. Keep or change each rule; Save or Don't save each memory change.`,
 		source: "For you", sourceKey: "foryou:filter-review",
-		prepared: weekText(w),
+		prepared: `${weekText(w)}\n\n${memoryText(memory)}`,
 		choices: [{ label: "Keep all rules", run: "here", prompt: "brook keeps every filter rule as it is. Close this loop." }, { label: "Change some", run: "discuss", prompt: "Go through the chats with brook one by one; for each, keep or set always show / always mute / filter decides (POST /api/foryou/filtered/rule or the Filtered page)." }],
 	};
 }

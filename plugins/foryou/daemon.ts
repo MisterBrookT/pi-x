@@ -24,10 +24,10 @@ import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, staleOnit, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, wakeTime, type Config, type Item, type WorkSession } from "./proactive.ts";
 import { listCards, memoryAll, memoryDir, memoryForPrompt, migrateMemory, tidyPrompt } from "./proactive-memory.ts";
-import { proposeMemory } from "./memory-proposals.ts";
+import { describeProposal, listProposals, proposalTarget, proposeMemory } from "./memory-proposals.ts";
 import { loopEvent } from "./proactive-store.ts";
 import { reviewScheduled } from "./review-schedule.ts";
-import { askCard, markAsked, markReviewed, readSchedule, reviewDue, setScheduleAt, weekCard, weekSummary } from "./filter-review.ts";
+import { DEFAULT_AT, markReviewed, readSchedule, reviewDue, setScheduleAt, weekCard, weekSummary } from "./filter-review.ts";
 import { applyLineEdits, linesForPrompt, readLines, writeLines } from "./proactive-lines.ts";
 import { ensureUnlocked } from "./unlock.ts";
 import { readStatus, statusBoard } from "./session-status.ts";
@@ -121,8 +121,10 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 	// Weekly filter review (brook 11-08): ask once when; then one card per week at that time.
 	if (!dry) { const fr = readSchedule();
 		const open = readOpen().some(i => i.sourceKey === "foryou:filter-review");
-		if (!fr.at && !fr.asked && !open) { createItem(askCard()); markAsked(); log("filter review: asked brook when"); }
-		else if (reviewDue(fr, now) && !open) { const w = weekSummary(); createItem(weekCard(w)); markReviewed(); log(`filter review: ${w.length} chats`); } }
+		// brook 11-09: one weekly card with the filter and memory, Sunday 20:00 unless he picked a time.
+		if (!fr.at) { setScheduleAt(DEFAULT_AT); for (const i of readOpen()) if (i.sourceKey === "foryou:filter-review") doneItem(i.id); log(`filter review: default ${DEFAULT_AT}`); }
+		else if (reviewDue(fr, now) && !open) { const w = weekSummary(), m = listProposals(P.dir).map(p => ({ by: p.by, target: proposalTarget(p), text: describeProposal(p) }));
+			createItem(weekCard(w, m)); markReviewed(); log(`weekly review: ${w.length} chats, ${m.length} memory`); } }
 	// Forward mode: no automatic review unless knob review.on (brook cancelled it). When on: once a day, at 00:00 Shanghai (brook 11-06; was hourly), with its full context.
 	if (cfg.mode === "forward") {
 		if (reviewScheduled(state["@review"], now) && !(await forYouThreadActive())) {

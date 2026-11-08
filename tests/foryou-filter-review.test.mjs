@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { askCard, lastSlot, parseAt, readSchedule, reviewDue, setScheduleAt, weekCard, weekSummary, markReviewed } from "../plugins/foryou/filter-review.ts";
+import { lastSlot, parseAt, readSchedule, reviewDue, setScheduleAt, weekCard, weekSummary, markReviewed } from "../plugins/foryou/filter-review.ts";
 import { setRule } from "../plugins/foryou/filtered.ts";
 
 const dir = () => mkdtempSync(join(tmpdir(), "fy-frev-"));
@@ -38,14 +38,8 @@ test("the week card lists each chat's forwarded/dropped count and rule", () => {
 	const w = weekSummary(d, now);
 	assert.deepEqual(w.map(c => [c.source, c.passed, c.dropped, c.rule]), [["Group A", 1, 2, undefined], ["Bob", 1, 0, "show"]], "older than 7 days left out");
 	const c = weekCard(w);
-	assert.match(c.title, /2 forwarded, 2 dropped this week/);
+	assert.match(c.title, /^Weekly review: 2 forwarded, 2 dropped$/);
 	assert.match(c.prepared, /Group A: 1 forwarded, 2 dropped \(filter decides\)\nBob: 1 forwarded, 0 dropped \(always show\)/);
 	assert.deepEqual(c.choices.map(x => x.label), ["Keep all rules", "Change some"]);
 });
 
-test("the ask card offers times, each telling For you the exact command", () => {
-	const c = askCard();
-	assert.equal(c.choices.length, 3);
-	for (const x of c.choices) assert.match(x.prompt, /daemon\.ts filter-review-at "\w{3} \d\d:\d\d"/);
-	assert.doesNotMatch(JSON.stringify(c), /later|·/i);
-});
