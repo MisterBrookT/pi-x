@@ -75,7 +75,7 @@ test("hub: live strip in /api/foryou; Reply now tells 4u, Close only clears; rel
 });
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-	test(`phone (${layout}): live strip in the 4u chat only; one line each (who bold, gist, muted source); tap = Show, × = Close, reply arrow on hover/swipe; Do all`, async (t) => {
+	test(`phone (${layout}): live strip in the 4u chat only; one line each (who bold, gist, muted source); tap = into the box, × = Close; Do all`, async (t) => {
 		const { chromium } = await import("playwright");
 		const d = mkdtempSync(join(tmpdir(), "fy-lvw-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
 		// Mac order is newest first (brook 11-09: the phone draws the Mac strip), so Noel, added last, leads.
@@ -98,29 +98,24 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const strip = page.locator("#liveStrip"), rows = strip.locator(".lv");
 		await rows.nth(2).waitFor();
 		assert.match((await strip.locator(".lv-h").textContent()).trim(), /^4u 3\s*Do all$/  /* brook 11-09: the Mac count */);
-		assert.equal(await rows.first().locator("p b").textContent(), "Noel");
+		assert.equal(await rows.first().locator("p b").count(), 0, "no bold name (brook 11-09: every row looks the same)");
 		assert.match(await rows.first().locator("p").textContent(), /^Noel\s+Noel asks for the CSV$/  /* the Mac line text (brook 11-09) */);
 		assert.equal(await strip.getByText(/Reply now|Show|Later/).count(), 0, "no text buttons");
 		for (const r of await rows.all()) assert.ok((await r.boundingBox()).height < 60, "one line");
 		const sb = await strip.boundingBox(), ib = await page.locator("#input").boundingBox();
 		assert.ok(sb.y + sb.height <= ib.y + 2 && sb.x >= 0 && sb.x + sb.width <= viewport.width + 1, "above the input, fits");
-		assert.equal(await rows.first().locator(".lv-reply").isVisible(), false, "reply arrow hidden until hover/swipe");
 		await page.screenshot({ path: `.shots/live-${layout}.png` });
-		// × = Close; tap the row = Show; reply arrow (hover on a pointer, swipe on touch) = Reply now.
+		// × = Close; tap the row = into the box (brook 11-09).
 		await rows.nth(2).locator('[aria-label="Close"]').click();
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 2);
-		await rows.nth(1).locator("p").click();
-		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 1);
-		if (layout === "monitor") await rows.first().hover();
-		else await rows.first().evaluate(el => { const T = (x) => [new Touch({ identifier: 1, target: el, clientX: x, clientY: 10 })]; el.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: T(300), changedTouches: T(300) })); el.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [], changedTouches: T(200) })); });
-		await rows.first().locator(".lv-reply").click();
+		await rows.first().locator("p").click(); /* brook 11-09: tapping the row puts it in the box */
 		assert.equal(await page.locator("#input").inputValue(), "↳ Reply: Noel: Noel asks for the CSV", "the pick lands in the input, editable");
-		assert.equal(posts.length, 2, "nothing sent until he sends it");
+		assert.equal(posts.length, 1, "only the × was sent; the tap sends nothing until he sends it");
 		await page.locator("#form").evaluate(f => f.requestSubmit());
-		await page.waitForFunction(() => document.getElementById("liveStrip").hidden);
-		assert.deepEqual(posts.map(p => p.split("/").pop()), ["drop", "show", "reply"]);
+		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 1);
+		assert.deepEqual(posts.map(p => p.split("/").pop()), ["drop", "reply"]);
 		const q = await (await fetch(`${base}/agent/pix-foryou/next`, { headers: h })).json();
-		assert.match(q.prompts.join("\n"), /Show\].*@brook review the deck[\s\S]*Reply now\].*Noel asks for the CSV/);
+		assert.match(q.prompts.join("\n"), /Reply now\].*Noel asks for the CSV/);
 		// Do all: one call on the header.
 		addLive(d, { source: "WeChat: A", sourceKey: "wechat:x", why: "x" }); addLive(d, { source: "WeChat: B", sourceKey: "wechat:y", why: "y" });
 		await strip.getByRole("button", { name: "Do all" }).waitFor({ timeout: 8000 });
@@ -230,7 +225,7 @@ test("Docs comments: a source with no filter; each new batch forwards (his own c
 });
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }]]) {
-	test(`phone (${layout}): a website review comment (verb do) shows a "Do" button that posts reply; other rows keep the arrow`, async t => {
+	test(`phone (${layout}): a website review comment (verb do): tapping the row puts "↳ Do:" in the box and posts reply; rows carry only × (brook 11-09 "only x is okay")`, async t => {
 		const { chromium } = await import("playwright");
 		const d = mkdtempSync(join(tmpdir(), "fy-lvdo-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
 		addLive(d, { source: "Docs: kestrel", sourceKey: "pinpoint:kestrel", why: "Make the hero shorter", verb: "do" });
@@ -248,12 +243,9 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const rows = page.locator("#liveStrip .lv");
 		await rows.nth(1).waitFor();
 		const doRow = rows.filter({ hasText: "Make the hero shorter" }), other = rows.filter({ hasText: "Noel" });
-		assert.equal((await doRow.locator(".lv-reply").textContent()).trim(), "Do");
-		assert.equal(await doRow.locator(".lv-reply").getAttribute("aria-label"), "Do");
-		assert.equal(await other.locator(".lv-reply").getAttribute("aria-label"), "Reply now");
-		assert.equal(await doRow.locator(".lv-reply").isVisible(), true, "Do is always visible");
+		for (const r of [doRow, other]) assert.deepEqual(await r.locator("button").evaluateAll(b => b.map(x => x.getAttribute("aria-label"))), ["Close"], "x only");
 		await page.screenshot({ path: `.shots/live-do-${layout}.png` });
-		await doRow.locator(".lv-reply").click();
+		await doRow.locator("p").click();
 		assert.match(await page.locator("#input").inputValue(), /^↳ Do: /);
 		await page.locator("#form").evaluate(f => f.requestSubmit());
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 1);
@@ -375,9 +367,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
 		await page.goto(`${base}/#token=${token}`);
 		const row = page.locator("#liveStrip .lv").first(); await row.waitFor();
-		if (layout === "monitor") await row.hover();
-		else await row.evaluate(el => { const T = x => [new Touch({ identifier: 1, target: el, clientX: x, clientY: 10 })]; el.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: T(300), changedTouches: T(300) })); el.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [], changedTouches: T(200) })); });
-		await row.locator(".lv-reply").click();
+		await row.locator("p").click();
 		const input = page.locator("#input");
 		assert.equal(await input.inputValue(), "↳ Reply: Noel: Noel asks for the CSV");
 		await page.screenshot({ path: `.shots/prefill-${layout}.png` });
@@ -460,7 +450,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.goto(`${base}/#token=${token}`);
 		await page.locator("#liveStrip .lv").nth(2).waitFor();
 		await page.locator("#input").focus();
-		const cur = () => page.locator("#liveStrip .lv-cur b").textContent(), bar = () => page.locator(".lv-bar span").first().textContent();
+		const cur = () => page.locator("#liveStrip .lv-cur p").textContent(), bar = () => page.locator(".lv-bar span").first().textContent();
 		await page.keyboard.press("Meta+Shift+Y"); assert.ok(await cur(), "⌘⇧Y enters the strip");
 		const first = await cur();
 		await page.keyboard.press("ArrowDown"); assert.notEqual(await cur(), first, "↓ moves");
