@@ -10,7 +10,8 @@ const { defaults } = await jiti.import("../plugins/health/rules.ts");
 
 // The phone/iPad path: plugins/remote delivers prompts with pi.sendUserMessage (idle, steer or followUp),
 // which Pi runs through the same "input" event with source "extension". Real Pi runtime, no mocks of it.
-const at = (h, m = 0) => new Date(2026, 10, 7, h, m);
+// A weekday: since 8de8040 (brook 11-09) rest has no rule on weekends, and 2026-11-07 is a Saturday.
+const at = (h, m = 0) => new Date(2026, 10, 9, h, m);
 const rest = (clock) => (pi) => health(pi, { now: () => clock.d, config: () => defaults, log: () => {} });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
