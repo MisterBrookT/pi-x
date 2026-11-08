@@ -440,7 +440,7 @@ test("relay allows the phone's drop/restore routes for live asks and cards", () 
 });
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-	test(`phone (${layout}) with a hardware keyboard: the strip takes the Mac keys (↓ in, ↑↓ move, Space mark, d asks y/n, u undo, Enter prefills the marked)`, async (t) => {
+	test(`phone (${layout}) with a hardware keyboard: the strip takes the Mac keys (⌘⇧Y in, ↑↓ move, Space mark, d asks y/n, u undo, Enter prefills the marked)`, async (t) => {
 		const { chromium } = await import("playwright");
 		const d = mkdtempSync(join(tmpdir(), "fy-key-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
 		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
@@ -460,7 +460,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.locator("#liveStrip .lv").nth(2).waitFor();
 		await page.locator("#input").focus();
 		const cur = () => page.locator("#liveStrip .lv-cur b").textContent(), bar = () => page.locator(".lv-bar span").first().textContent();
-		await page.keyboard.press("ArrowDown"); assert.ok(await cur(), "↓ on an empty input enters the strip");
+		await page.keyboard.press("Meta+Shift+Y"); assert.ok(await cur(), "⌘⇧Y enters the strip");
 		const first = await cur();
 		await page.keyboard.press("ArrowDown"); assert.notEqual(await cur(), first, "↓ moves");
 		await page.keyboard.press("ArrowUp"); assert.equal(await cur(), first, "↑ moves back");
@@ -480,7 +480,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const v = await page.locator("#input").inputValue();
 		assert.match(v, /^↳ Reply: .*\n↳ Reply: [^\n]*$/, "Enter puts the marked into the input, one ↳ line each");
 		assert.equal(await page.evaluate(() => document.activeElement.id), "input");
-		await page.locator("#input").fill(""); await page.keyboard.press("ArrowDown"); await page.keyboard.press("Escape");
+		await page.locator("#input").fill(""); await page.keyboard.press("Meta+Shift+Y"); await page.keyboard.press("Escape");
 		assert.equal(await page.locator("#liveStrip .lv-cur").count(), 0, "Esc leaves the strip");
 		assert.equal(readLive(d).length, 3, "Enter only prefills; nothing sent yet");
 		assert.deepEqual(errors, []);
@@ -488,7 +488,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 }
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-	test(`phone (${layout}) feed with a hardware keyboard: feed cards take the same keys (↓ in, Space mark, Enter prefills one ↳ line each, d asks y/n then drops, u undo)`, async (t) => {
+	test(`phone (${layout}) feed with a hardware keyboard: feed cards take the same keys (⌘⇧Y in, Space mark, Enter prefills one ↳ line each, d asks y/n then drops, u undo)`, async (t) => {
 		const { chromium } = await import("playwright");
 		const d = mkdtempSync(join(tmpdir(), "fy-feedkey-")); mkdirSync(join(d, "memory"));
 		const card = (id, title, mins) => JSON.stringify({ id, at: new Date(Date.now() - mins * 60e3).toISOString(), source: "WeChat: Noel", sourceKey: "wechat:" + id, title, why: "w", action: "a", refs: [], howToRead: "x", status: "pending" });
@@ -508,7 +508,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.locator("#input").focus();
 		const curId = () => page.evaluate(() => document.querySelector("[data-fy].lv-cur")?.dataset.fy);
 		const open = async () => { const r = await (await fetch(`${base}/api/foryou`, { headers: h })).json(); return (r.pending || []).map(i => i.id).sort(); };
-		await page.keyboard.press("ArrowDown"); assert.equal(await curId(), "c1", "↓ on an empty input selects the first card");
+		await page.keyboard.press("Meta+Shift+Y"); assert.equal(await curId(), "c1", "⌘⇧Y selects the first card");
 		await page.keyboard.press(" "); await page.keyboard.press("ArrowDown"); assert.equal(await curId(), "c2"); await page.keyboard.press(" ");
 		assert.match(await page.locator("#lvFeedBar .lv-bar span").first().textContent(), /2 selected/);
 		assert.equal(await page.locator("[data-fy].lv-on").count(), 2, "marked cards show ✓");

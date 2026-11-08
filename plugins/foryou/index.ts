@@ -522,9 +522,9 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	};
 	pi.registerShortcut(CARD_KEY, { description: "Choose a waiting For you card or live ask", handler: async ctx => {
 		if (!isCoordinator(ctx) || ctx.mode !== "tui" || showing) return;
-		// ⌘⇧Y goes straight to the first card's picker; ↓ on an empty input chooses from the whole list.
-		if (currentCard(deps.dir, [])) { liveFocus.reset(); await answer(ctx); }
-		else await focusForYou(ctx);
+		// ⌘⇧Y: into the For you list (the old ↓), or the card picker where there is no list (↓ is the subagent line's, brook 11-09).
+		if (removeLiveInput && forYouRows(deps.dir).length) { if (!liveFocus.selectedId) await focusForYou(ctx); }
+		else { liveFocus.reset(); await answer(ctx); }
 	} });
 	const installLiveInput = (ctx: ExtensionContext) => {
 		removeLiveInput?.(); removeLiveInput = undefined;
@@ -542,11 +542,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			}
 			// A picker, dialog or overlay owns the keys while open: arrows navigate it, never For you (brook 11-01).
 			if (!editorHasKeyboard() && !liveFocus.selectedId) return undefined;
-			// ↓ on an empty input opens the list (Tab stays completion; ↓ there does nothing in Pi).
-			if (!liveFocus.selectedId && matchesKey(data, "down") && editorHasKeyboard() && !ctx.ui.getEditorText() && forYouRows(deps.dir).length) {
-				if (!isKeyRelease(data)) void focusForYou(ctx).catch(e => ctx.ui.notify(String(e), "error"));
-				return { consume: true };
-			}
+			// ↓ on an empty input belongs to the subagent line right above the input; For you opens with ⌘⇧Y (brook 11-09).
 			return liveFocus.handleInput(data);
 		});
 	};
