@@ -10,6 +10,8 @@ const { format } = await jiti.import("../plugins/chat/index.ts");
 const wait = async (f) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 20)); };
 const peer = (name, extra = {}) => ({ name, cwd: "/x", pid: process.pid, at: 0, status: "idle", doing: "", claims: [], ...extra });
 
+// Rule (brook, AGENTS.md before 11-09): the chat tool has one kind: every message wakes the receiver (idle: new turn;
+// busy: after the current turn); answer on the same thread. Old kinds (note/ask/handoff/reply) are still accepted and map to chat.
 test("board, names, claims, kinds, hop limit, and mail that waits for a restart", async () => {
   const root = mkdtempSync(join(tmpdir(), "chat-"));
   const got = { bench: [], book: [] };

@@ -13,6 +13,7 @@ const registerChat = await jiti.import("../plugins/chat/index.ts", { default: tr
 const empty = { waits: [], notices: [] };
 const H = 3600_000;
 
+// Rule (brook, AGENTS.md before 11-09): wait=true marks that the sender expects an answer; the status row shows who it waits for.
 test("waiting: ask/handoff start a wait, a reply ends it; notes and replies expect nothing", () => {
   let w = W.sentNote(empty, { thread: "t1", to: "pix", kind: "ask", at: 0 }, true);
   w = W.sentNote(w, { thread: "t2", to: "bench", kind: "handoff", at: 0 }, true);

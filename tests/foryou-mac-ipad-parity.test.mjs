@@ -35,6 +35,8 @@ function state() {
 	return { d, macSub, sub: currentSubagentRows() };
 }
 
+// Rule (brook, AGENTS.md before 11-09): every user-visible change must reach the iPhone too: the phone page shows and does the same as the Mac,
+// through the relay, tested in the phone browser test. Proactive rule: one list, shown everywhere (Mac, iPhone, @ in Pi).
 test("11-09 brook 'we do have 3 4u items, it only showed 2 cards': one strip model, the Mac's count and rows", () => {
 	const { d, macSub, sub } = state();
 	const strip = forYouStrip(d), mac = forYouLines(forYouRows(d));
@@ -47,6 +49,8 @@ test("11-09 brook 'we do have 3 4u items, it only showed 2 cards': one strip mod
 });
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
+	// Rule (brook, AGENTS.md before 11-09): every phone-page change works in all three layouts brook uses: iPhone ~402px,
+	// iPad ~1180px, iPad with an external monitor 1920px+; one case per layout.
 	test(`11-09 brook 'the page structure, this detail, should aligned' (${layout}): same 4u rows open, same subagent lines, Mac order above the input`, async t => {
 		const { chromium } = await import("playwright");
 		const { d, macSub, sub } = state();
