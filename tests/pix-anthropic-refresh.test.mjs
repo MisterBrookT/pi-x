@@ -7,6 +7,10 @@ import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import registerPixAnthropic from "../plugins/pix-anthropic/index.ts";
 import { claudeKeychainService, readClaudeToken } from "../plugins/pix-anthropic/claude-auth.ts";
 
+// Own account inventory: never route through the real ~/.pix accounts (their default lists ~/.claude-mbench first).
+// One login that follows CLAUDE_CONFIG_DIR, as these tests set it.
+process.env.PIX_HOME = await mkdtemp(join(tmpdir(), "pix-anthropic-home-"));
+await writeFile(join(process.env.PIX_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }] }));
 const provider = "pix-anthropic";
 const legacy = { type: "oauth", access: "old", refresh: "old-refresh", expires: 0 };
 
