@@ -577,19 +577,43 @@ export function contextSections(prompt: string): { title: string; tokens: number
 	return prompt.split(/\n(?=#{2,3} )/).map(s => s.trim()).filter(Boolean).map(s => ({ title: s.match(/^#{2,3} (.+)/)?.[1] ?? "(top)", tokens: tok(s), text: s.slice(0, 4000) }));
 }
 
-export function coordinatorContext(dir?: string, live: LiveSession[] = [], now = Date.now()): string {
-	const P = paths(dir);
-	const memory = existsSync(memoryDir(P.dir)) ? withCardList(readIndex(P.dir), listCards(P.dir)).trim() || "(empty)" : existsSync(P.memory) ? readFileSync(P.memory, "utf8").trim() : "(empty)";
+/**
+ * What changes between turns, read on demand with loops action "list" (brook 11-09, option A: the system prompt
+ * holds only stable text so the prompt cache survives). With id: that loop's full history.
+ */
+export function loopsList(dir?: string, live: LiveSession[] = [], now = Date.now(), id?: string): string {
 	const open = readOpen(dir, now);
+	if (id) {
+		const i = readAll(dir).find(x => x.id === id);
+		if (!i) return `No loop ${id}.`;
+		return [`id=${i.id}${i.autonomy ? ` <${i.autonomy}>` : ""} [${i.status}${i.due ? `, due ${i.due}` : ""}] ${i.title} (${i.source})`,
+			i.why ? `why: ${i.why}` : "", i.action ? `step: ${i.action}` : "", i.line ? `line: ${i.line}` : "", i.project ? `project: ${i.project}` : "",
+			i.session ? `session: ${i.session}` : "", i.prepared ? `prepared:\n${i.prepared}` : "", i.note ? `history:\n${i.note}` : ""].filter(Boolean).join("\n");
+	}
 	const loop = (i: Item) => [
 		`- id=${i.id}${i.autonomy ? ` <${i.autonomy}>` : ""} [${needsYou(i, now) ? "needs brook" : "Pi is on it"}${i.due ? `, due ${i.due}` : ""}] ${i.title} (${i.source})`,
 		i.prepared ? `  prepared: ${i.prepared.replace(/\s+/g, " ").slice(0, 200)}` : "",
 		i.project ? `  project: ${i.project}` : "",
 		i.session ? `  session: ${i.session}${i.session === forYouSession.id ? " (this one)" : ""}` : "",
-		// brook 11-09: only the latest note per loop goes in the prompt; the full history stays in inbox.jsonl.
+		// brook 11-09: only the latest note per loop goes in the list; the full history stays in inbox.jsonl.
 		i.note ? `  latest: ${i.note.split("\n").filter(Boolean).at(-1)!.replace(/^\s*-\s*/, "").slice(0, 400)}` : "",
 	].filter(Boolean).join("\n");
-	const closed = recentAutoClosed(join(P.dir, "autoclosed.jsonl"), now);
+	const c = currentCard(dir, live, now);
+	return `### Open loops
+${open.map(loop).join("\n") || "(none)"}
+
+### Lines of work (the map; ~/.pix/proactive/lines.json)
+${linesForPrompt(readLines(dir), open)}
+
+### The card on brook's screen now
+${c ? `id=${c.id} "${c.title}" (${c.left} more after it). When he talks about "this" or "the card", he means this loop.
+Its buttons: ${c.choices.map(x => `"${x.label}" -> ${x.run}`).join(", ")}; plus Later, No, Something else.` : "(none)"}`;
+}
+
+/** The 4u system prompt: stable text only (brook 11-09, option A). Loops, lines, the card, sessions and the board are read with tools. */
+export function coordinatorContext(dir?: string): string {
+	const P = paths(dir);
+	const memory = existsSync(memoryDir(P.dir)) ? withCardList(readIndex(P.dir), listCards(P.dir)).trim() || "(empty)" : existsSync(P.memory) ? readFileSync(P.memory, "utf8").trim() : "(empty)";
 	return `## Who you are: 4u
 You are not a coding session. You are brook's own assistant, the one who looks ahead for him: you see his chats and mail
 (through a filter), every Pi session at work, his lines of work and open loops, and you keep a memory of him.
@@ -617,11 +641,11 @@ You can see every open Pi session and what it is saying right now. Look before y
 Before you resurface a card or ask brook, check the owner session: it may already be done or in progress.
 
 ## Proactive coordinator
-You are brook's coordinator for his open loops (things unfinished between him and others). Below is what you know;
+You are brook's coordinator for his open loops (things unfinished between him and others). Read the current state with the loops tool action "list";
 use the loops tool to act on loops. How to do each one is your call. Sending follows brook's message rules: a routine reply or update in a conversation and task that already exist may go out directly (exact signature line, exact recipient, read it back, no blind retry). Ask him first only for money, credentials, a new recipient, sensitive personal claims, new commitments, or anything destructive or exposing, or when he asked for a draft first.
 Only change a loop (close, handoff) when brook asks or a loop was just tapped; a question is not a request to act.
 Routing: prefer the session already on a loop, then an open session in the same project or whose recent work matches
-(see the list below); start a new session only when none fits. Never push work into an unrelated session. A busy session
+(see chat action "board"); start a new session only when none fits. Never push work into an unrelated session. A busy session
 gets the task queued after its current turn; that is fine, do not wait for it.
 Decisions: when a loop needs brook to choose, do not ask with a blocking question. Use the loops tool action "choices" to
 put 1-3 buttons on his card (labels and routes that fit this loop, your call) and end your turn. He can always type his
@@ -642,12 +666,12 @@ New messages: a cheap filter reads brook's chats and mail and forwards to you wh
 You are the one who decides: update what is already tracked, ignore what is not his, create cards (loops tool "create") for
 what needs him, hand work to sessions, keep lines and memory current. Answer each batch in one short message.
 Tracking: every line has an owner session; when that session ends a turn its status is recorded on the line and its
-loops (you see it below). To hand work to a live session or ask what it is doing, use the chat tool (send kind "handoff"
+loops (loops action "list" shows it). To hand work to a live session or ask what it is doing, use the chat tool (send kind "handoff"
 or "ask" to its board name); its reply comes back to you. New messages about a line go to that line's owner, not a new session.
 Sending outward: a routine reply in an existing chat and task goes out under the rule above (asks of brook, @mentions and
 DMs get a routed reply task, not only a card). For anything outside it, ask brook on the card with two buttons:
 "Send now" (the owner sends it as drafted) and "Show me first" (you show the exact text; he edits or approves).
-The whole picture: you know every open job (below). When he asks "what's next", "what's left", or similar, answer from it:
+The whole picture: you can read every open job (loops action "list"). When he asks "what's next", "what's left", or similar, answer from it:
 1. Recommend the ONE thing to do now and why (due soonest, blocks others, or he is waiting on it), then offer to do it
    (put buttons on its card with the loops tool action "choices", or just ask "Do it?").
 2. Then the rest, short, grouped: needs you, then Pi on it (which session). Every open loop is on his list; nothing is parked.
@@ -658,27 +682,15 @@ the loops tool when he asks for a change.
 ### Autonomy rules (brook's; ~/.pix/proactive/autonomy-rules.json, change with loops "rule")
 ${rulesForPrompt(readRules(paths(dir).dir))}
 
-### Lines of work (the map; ~/.pix/proactive/lines.json, edit it when brook asks)
-${linesForPrompt(readLines(dir), open)}
-${closed.length ? `\n### Auto-closed idle sessions (last 24h; still in Resume). Tell brook once, in one line: "closed ${closed.length} idle session${closed.length > 1 ? "s" : ""}"\n${closed.map(c => `- ${c.name} (${c.id}): ${c.summary}`).join("\n")}\n` : ""}
+### Where to read what changes
+Open loops, lines of work and the card on brook's screen: the loops tool action "list" (id = one loop's full history).
+Open sessions, what each says it is doing, and sessions auto-closed in the last day: the chat tool action "board". Read them before you answer about his work.
+
 ### How you work with brook
 ${memoryHome(P.dir).foryou === join(forYouFolder(), RULES_FILE) ? `Your operating rules are ~/4u/${RULES_FILE} (Pi loads it as project instructions; follow it). Keep it current with loops "remember" card=foryou; each change lands after brook's Save.` : `Your operating rules (follow them; keep them current with loops "remember" card=foryou):\n${readForYouRules(P.dir).replace(/^# .*\n/, "").trim() || "(none yet)"}`}
 
 ### Memory (index: facts about brook, people, projects)
-${memory}
-
-### Open loops
-${open.map(loop).join("\n") || "(none)"}
-
-### The card on brook's screen now
-${(() => { const c = currentCard(dir, live, now); return c ? `id=${c.id} "${c.title}" (${c.left} more after it). When he talks about "this" or "the card", he means this loop.
-Its buttons: ${c.choices.map(x => `"${x.label}" -> ${x.run}`).join(", ")}; plus Later, No, Something else.` : "(none)"; })()}
-
-### Pi sessions open now
-${live.map(s => `- ${s.name} (${s.id}) in ${s.cwd}${s.busy ? ", busy" : ""}`).join("\n") || "(none known)"}
-
-### Session board (chat): what each live session says it is doing
-${readBoard().filter(b => b.name !== FORYOU_BOARD && b.name !== "for-you").map(b => `- ${b.name}${b.session ? ` (${b.session})` : ""} in ${b.cwd}: ${b.doing || b.status || "(nothing posted)"}${b.claims?.length ? `; claims ${b.claims.slice(0, 4).join(", ")}` : ""}`).join("\n") || "(empty)"}`;
+${memory}`;
 }
 
 /** One line from a turn's last reply: its first sentence or line, plain. */

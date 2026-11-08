@@ -25,10 +25,10 @@ import { proposalRows } from "./memory-proposal-rows.ts";
 import { guardToolCall } from "./memory-guard.ts";
 import { FACE_NAMES } from "../core/job-faces.ts";
 import { readRules, rulesForPrompt } from "./autonomy.ts";
-import { AUTONOMY, KINDS, applyLineEdits, parseLineEdits, readLines, slug, writeLines } from "./proactive-lines.ts";
+import { AUTONOMY, KINDS, applyLineEdits, linesForPrompt, parseLineEdits, readLines, slug, writeLines } from "./proactive-lines.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import { summarizeTurn } from "./session-status.ts";
-import { forYouView, mergeJobLines, readOpen, actItem, preparedItem, finishedItem, answerCard, currentCard, stillWaiting, quickAnswer, coordinatorContext, dismissItem, doneItem, forYouSession, sessionLine, publishChoices, nextItem, noteItem, trackTurn, createItem, type LiveSession } from "./proactive-store.ts";
+import { forYouView, mergeJobLines, readOpen, actItem, preparedItem, finishedItem, answerCard, currentCard, stillWaiting, quickAnswer, coordinatorContext, dismissItem, doneItem, forYouSession, sessionLine, publishChoices, nextItem, noteItem, trackTurn, createItem, loopsList, type LiveSession } from "./proactive-store.ts";
 import type { CardAnswer } from "./proactive-store.ts";
 import { registerHubPlugin } from "../core/hub-plugin.ts";
 import { forYouHub, forYouRelayAllowed } from "./hub.ts";
@@ -201,24 +201,25 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	pi.registerTool({
 		name: JOB_TOOL,
 		label: "Job",
-		description: "Update a job (loop) on your line so brook's post shows where it stands. note: progress while you work. next: this step is done and brook decides next; give the button he taps (e.g. 'Send to Kai') and, if you prepared something to send, the exact draft text (shown as the newest comment). finished: the whole job is done. Only loops on your own line.",
+		description: "Read or update the jobs (loops) on your line. list: your line's state, its open jobs, and brook's shared memory (read it at the start of work). note: progress while you work. next: this step is done and brook decides next; give the button he taps (e.g. 'Send to Kai') and, if you prepared something to send, the exact draft text (shown as the newest comment). finished: the whole job is done. Only loops on your own line.",
 		parameters: Type.Object({
-			id: Type.String({ description: "loop id" }),
-			action: StringEnum(["note", "next", "finished"] as const),
-			text: Type.String({ description: "note: progress; next: what is done; finished: one-line summary" }),
+			id: Type.Optional(Type.String({ description: "loop id (not for list)" })),
+			action: StringEnum(["list", "note", "next", "finished"] as const),
+			text: Type.Optional(Type.String({ description: "note: progress; next: what is done; finished: one-line summary" })),
 			button: Type.Optional(Type.String({ description: "next: 1-3 word button for brook" })),
 			step: Type.Optional(Type.String({ description: "next: what happens when he taps it" })),
 			draft: Type.Optional(Type.String({ description: "next: exact text to send, if any" })),
 		}),
 		async execute(_id, p, _signal, _update, ctx: any) {
 			const line = ownedLine(ctx);
-			const it = readOpen(deps.dir).find(i => i.id === p.id);
 			const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
-			if (!line || !it) return say(`No open loop ${p.id}.`);
+			if (p.action === "list") return say(line ? lineRead(line) : "You own no line.");
+			const it = readOpen(deps.dir).find(i => i.id === p.id);
+			if (!line || !it || !p.text) return say(`No open loop ${p.id}${p.text ? "" : ", or empty text"}.`);
 			if (it.line !== line.id) return say(`Loop ${p.id} is on another line (${it.line ?? "none"}); ask 4u.`);
-			const ok = p.action === "note" ? noteItem(p.id, p.text, deps.dir)
-				: p.action === "finished" ? finishedItem(p.id, p.text, deps.dir)
-				: nextItem(p.id, { button: p.button ?? "", action: p.step ?? p.button ?? "", note: p.text, draft: p.draft }, deps.dir);
+			const ok = p.action === "note" ? noteItem(it.id, p.text, deps.dir)
+				: p.action === "finished" ? finishedItem(it.id, p.text, deps.dir)
+				: nextItem(it.id, { button: p.button ?? "", action: p.step ?? p.button ?? "", note: p.text, draft: p.draft }, deps.dir);
 			return say(ok ? `Updated ${p.id} (${p.action}).` : `Nothing changed (next needs a button).`);
 		},
 	});
@@ -226,9 +227,9 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	pi.registerTool({
 		name: TOOL,
 		label: "Loops",
-		description: "Act on brook's open loops (4u). remind: bring a loop back as a card at an exact time (at, text = what to remind). remember: keep a lasting fact about brook (preference, person, project) on a memory card. line: create, move or retire a line of work (id or name, state, step = next); merge = other line ids to fold into it (one job: their loops become its tasks, one card). A line is a job: file every loop of the same job under one line, so brook sees one card with tasks, not many cards. create: put a new card on brook's 4u (title, why, source, sourceKey, howToRead, refs, line, optional due, choices, text = what you prepared, step = the next step). prepared: the result of preparing a new loop under the hood (text = the draft or facts brook will see on the card). handoff: send a loop to another Pi session (an open one by id, the one already on it, or \"new\" in a folder). note: add a progress line to a loop's brief. finished: the whole loop is done (text = what was done); it goes back to brook once to check and close. next: a step is finished and the next one is brook's; give the new button (1-3 word outcome, e.g. \"Send results to Parker\") and next step, and it comes back to him. choices: brook must decide; put 1-3 buttons (label + run: here|discuss|<session id>|new|no, optional prompt) and an optional question on his card, then end your turn without waiting (he can also type his own answer). done: brook handled it. drop: not worth tracking.",
+		description: "Act on brook's open loops (4u). list: read the open loops (title, due, autonomy, prepared, latest note), the lines of work and the card on brook's screen; with id, that loop's full history. remind: bring a loop back as a card at an exact time (at, text = what to remind). remember: keep a lasting fact about brook (preference, person, project) on a memory card. line: create, move or retire a line of work (id or name, state, step = next); merge = other line ids to fold into it (one job: their loops become its tasks, one card). A line is a job: file every loop of the same job under one line, so brook sees one card with tasks, not many cards. create: put a new card on brook's 4u (title, why, source, sourceKey, howToRead, refs, line, optional due, choices, text = what you prepared, step = the next step). prepared: the result of preparing a new loop under the hood (text = the draft or facts brook will see on the card). handoff: send a loop to another Pi session (an open one by id, the one already on it, or \"new\" in a folder). note: add a progress line to a loop's brief. finished: the whole loop is done (text = what was done); it goes back to brook once to check and close. next: a step is finished and the next one is brook's; give the new button (1-3 word outcome, e.g. \"Send results to Parker\") and next step, and it comes back to him. choices: brook must decide; put 1-3 buttons (label + run: here|discuss|<session id>|new|no, optional prompt) and an optional question on his card, then end your turn without waiting (he can also type his own answer). done: brook handled it. drop: not worth tracking.",
 		parameters: Type.Object({
-			action: StringEnum(["remember", "rule", "line", "create", "prepared", "handoff", "note", "next", "finished", "choices", "done", "drop"] as const),
+			action: StringEnum(["list", "remember", "rule", "line", "create", "prepared", "handoff", "note", "next", "finished", "choices", "done", "drop"] as const),
 			id: Type.Optional(Type.String({ description: "Loop id (not for create)" })),
 			at: Type.Optional(Type.String({ description: "remind: ISO time with timezone, when the card comes back" })),
 			card: Type.Optional(Type.String({ description: "remember: the memory card: foryou (your own operating rules: how to work with brook, approvals, style, autonomy defaults), index (facts about brook), people/Noel. No line cards: line rules go in the line folder AGENTS file" })),
@@ -265,6 +266,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		}),
 		async execute(_id, p) {
 			const done = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
+			if (p.action === "list") return done(loopsList(deps.dir, await sessions(), Date.now(), p.id));
 			if (p.action === "remember") {
 				if (!p.card || !((p.add?.length ?? 0) + (p.remove?.length ?? 0))) return done("Nothing proposed (name a card, and lines to add or remove).");
 				return done(proposedText(proposeMemory(memoryDirOf(deps.dir), { by: "4u", change: { type: "card-edit", card: p.card, add: p.add ?? [], remove: p.remove ?? [], source: "4u" } })));
@@ -307,6 +309,11 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 
 	// The tool is only declared in the coordinator, so other sessions pay nothing for it.
 	// The line this session owns (lines.json owner), if any: it reads and writes the shared memory for that line.
+	// What a line owner reads with job action "list": everything about its line that changes between turns.
+	const lineRead = (line: { id: string; name: string }) => {
+		const mine = readOpen(deps.dir).filter(i => i.line === line.id);
+		return `### Line\n${linesForPrompt(readLines(deps.dir).filter(l => l.id === line.id), mine)}\n\n### Open jobs\n${mine.map(i => `- id=${i.id} [${i.status}${i.due ? `, due ${i.due}` : ""}] ${i.title}${i.note ? `; latest: ${i.note.split("\n").filter(Boolean).at(-1)!.replace(/^\s*-\s*/, "").slice(0, 400)}` : ""}`).join("\n") || "(none)"}\n\n### Shared memory (about brook)\n${lineMemory(memoryDirOf(deps.dir), line.id)}`;
+	};
 	const ownedLine = (ctx: any) => { const id = ctx?.sessionManager?.getSessionId?.(); return id && !isCoordinator(ctx) ? sessionLine(id, deps.dir) : undefined; };
 	const apply = (ctx: any) => {
 		const active = new Set(pi.getActiveTools());
@@ -600,15 +607,16 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		liveContext = undefined; liveFocus.reset();
 	});
 	// /context html shows this block as "4u memory"; Pi's own /export cannot see it.
-	setInjected("4u memory", async (ctx: any) => isCoordinator(ctx) ? coordinatorContext(deps.dir, await sessions()) : undefined);
+	setInjected("4u memory", async (ctx: any) => isCoordinator(ctx) ? coordinatorContext(deps.dir) : undefined);
 	pi.on("before_agent_start", async (event, ctx) => {
 		apply(ctx);
 		if (!isCoordinator(ctx)) {
 			const line = ownedLine(ctx);
 			if (!line) return undefined;
-			try { return { systemPrompt: `${event.systemPrompt}\n\n## Shared memory (line "${line.name}", id ${line.id})\nYou own this line of work. Its rules live in AGENTS.md in its folder${line.folder ? ` (${line.folder})` : ""}; keep that true (edit it; brook approves). Facts about brook or people go to the memory tool. Keep your jobs' posts current with the job tool: when a draft is ready, use next with the draft so brook can just send it.\n\n${lineMemory(memoryDirOf(deps.dir), line.id)}` }; } catch { return undefined; }
+			// brook 11-09 (option A): only stable text here; the line's state, jobs and shared memory are read with job action "list".
+			try { return { systemPrompt: `${event.systemPrompt}\n\n## Shared memory (line "${line.name}", id ${line.id})\nYou own this line of work. Its rules live in AGENTS.md in its folder${line.folder ? ` (${line.folder})` : ""}; keep that true (edit it; brook approves). Facts about brook or people go to the memory tool; read brook's shared memory, this line's state and its open jobs with the job tool action "list" before you rely on them. Keep your jobs' posts current with the job tool: when a draft is ready, use next with the draft so brook can just send it.` }; } catch { return undefined; }
 		}
-		try { return { systemPrompt: `${event.systemPrompt}\n\n${coordinatorContext(deps.dir, await sessions())}` }; } catch { return undefined; }
+		try { return { systemPrompt: `${event.systemPrompt}\n\n${coordinatorContext(deps.dir)}` }; } catch { return undefined; }
 	});
 	// "@foryou:<id>" in any session: completion in the input box, and the full loop on send.
 	pi.on("session_start", (_e, ctx) => { if (ctx.mode === "tui") ctx.ui.addAutocompleteProvider?.(current => withForYou(current, () => readOpen())); });

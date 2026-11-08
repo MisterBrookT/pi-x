@@ -8,6 +8,7 @@
 import { singleInterval } from "../core/single-timer.ts";
 import { onTalkChange, setTalk, talkSend, talkText, TALK_STATUS , loadTalk } from "../core/talk.ts";
 import { HELPER_STUCK } from "../core/helper-stuck.ts";
+import { recentAutoClosed } from "../core/auto-close.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Box, Markdown, Text } from "@earendil-works/pi-tui";
@@ -198,7 +199,7 @@ export default function (pi: ExtensionAPI) {
   pi.registerMessageRenderer(MSG_CHECK, (message, _o, theme) => new Text(theme.fg("dim", `${(message.details as { text: string }).text.split(":")[0]}`), 0, 0));
 
   const show = (ps: Peer[]) => ps.map((p) =>
-    `${p.name === me?.name ? "* " : "  "}${p.name} [${p.status}] ${p.cwd}\n    doing: ${p.doing || "-"}\n    claims: ${(p.claims ?? []).join(", ") || "-"}`).join("\n");
+    `${p.name === me?.name ? "* " : "  "}${p.name}${p.session ? ` (${p.session})` : ""} [${p.status}] ${p.cwd}\n    doing: ${p.doing || "-"}\n    claims: ${(p.claims ?? []).join(", ") || "-"}`).join("\n");
 
   pi.registerTool({
     name: "chat",
@@ -240,7 +241,8 @@ export default function (pi: ExtensionAPI) {
     async execute(_id, p, _signal, _update, ctx: ExtensionContext) {
       const text = ((): string => {
         if (!me || !room) return "chat is not ready";
-        if (p.action === "board") return `You are "${me.name}".\n${show(board())}`;
+        // brook 11-09: the board is where 4u reads open sessions and the last day's auto-closed ones (not its system prompt).
+        if (p.action === "board") { const closed = recentAutoClosed(); return `You are "${me.name}".\n${show(board())}${closed.length ? `\nAuto-closed idle sessions (last 24h; still in Resume):\n${closed.map(c => `  ${c.name} (${c.id}): ${c.summary}`).join("\n")}` : ""}`; }
         if (p.action === "close") {
           const which = p.thread ?? p.to; if (!which) return "close needs thread (or to, or thread=\"all\")";
           let closed: { what?: string; to: string }[] = [];

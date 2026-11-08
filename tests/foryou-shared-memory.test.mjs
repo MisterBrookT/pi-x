@@ -62,7 +62,7 @@ test("the owner session of a line gets the shared memory and can propose to it; 
   const s = await session(d, "S-KESTREL");
   assert.ok(s.active().includes("memory"), "memory tool on for a line owner");
   assert.match(s.prompt, /Shared memory \(line "Kestrel launch", id kestrel-launch\)/);
-  assert.match(s.prompt, /brook is a PhD student/);
+  assert.match((await s.tools.get("job").execute("x", { action: "list" }, undefined, undefined, s.ctx)).content[0].text, /brook is a PhD student/, "brook 11-09: memory is read with job list");
   assert.match(s.prompt, /Its rules live in AGENTS\.md in its folder/);
   const old = await s.tools.get("memory").execute("x", { card: "lines/kestrel-launch", add: ["x"] }, undefined, undefined, s.ctx);
   assert.match(old.content[0].text, /Nothing proposed.*AGENTS\.md in the line's folder/, "no lines/ option");

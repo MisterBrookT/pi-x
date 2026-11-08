@@ -147,7 +147,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 				return ok ? { status: 200, body: { ok: true } } : { status: 404, body: { error: "line not found" } };
 			}
 			// What 4u sees now: each section of its injected prompt and its size.
-			if (method === "GET" && path === "/api/foryou/context") return { status: 200, body: { sections: contextSections(coordinatorContext(dir, live())) } };
+			if (method === "GET" && path === "/api/foryou/context") return { status: 200, body: { sections: contextSections(coordinatorContext(dir)) } };
 			// brook's Save / Don't save on a memory proposal. Only the paired page calls this (hub token); no agent tool does.
 			const pm = method === "POST" && path.match(/^\/api\/foryou\/memory\/proposal\/([a-f0-9]{8})\/(save|reject)$/);
 			if (pm) {

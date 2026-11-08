@@ -39,13 +39,12 @@ test("coordinator: loops tool and context only in the 4u session", async () => {
 	assert.ok(pi.active.includes("loops"));
 	const { systemPrompt } = await before({ systemPrompt: "BASE" }, ctx("pix-foryou"));
 	assert.match(systemPrompt, /^BASE\n\n## Who you are: 4u[\s\S]*## Proactive coordinator/);
-	assert.match(systemPrompt, /id=a \[needs brook\] Test Databento[\s\S]*project: ~\/nd/);
+	// brook 11-09: loops and sessions are read with tools, not carried in the prompt.
+	assert.doesNotMatch(systemPrompt, /Test Databento/);
 	assert.match(systemPrompt, /nd = ~\/nd/);
-	assert.match(systemPrompt, /- nd \(s1\) in \/x/);
 	assert.doesNotMatch(systemPrompt, /Small loops|Real work in a project/, "no hard routing rules: it decides");
 
 	const run = p => pi.tools.get("loops").execute("c1", p).then(r => r.content[0].text);
-	assert.match(systemPrompt, /- mango-3 \(C3\) in \/w\/mango: Kestrel eval/, "4u sees each session's id next to its board name");
 	assert.match(await run({ action: "handoff", id: "a", into: "C3" }), /Handed a to mango-3 \(C3\)\. Its reply comes back here/, "and is told exactly who got it");
 	handed.length = 0;
 	assert.match(await run({ action: "handoff", id: "a", into: "new", cwd: "~/nd" }), /Handed a to a new session/);
@@ -63,7 +62,7 @@ test("coordinator: loops tool and context only in the 4u session", async () => {
 	assert.match(await run({ action: "line", id: "trading-arena", state: "Live" }), /updated/);
 	const { systemPrompt: sp2 } = await before({ systemPrompt: "B" }, ctx("pix-foryou"));
 	assert.match(sp2, /## Who you are: 4u[\s\S]*not a coding session[\s\S]*"remember"/);
-	assert.match(sp2, /line=trading-arena "Trading Arena"[^\n]*Live/);
+	assert.match(await run({ action: "list" }), /line=trading-arena "Trading Arena"[^\n]*Live/);
 	assert.match(await run({ action: "drop", id: "a" }), /No open loop/);
 	const [it] = parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8"));
 	assert.equal(it.status, "dismissed"); assert.match(it.note, /signed up/);

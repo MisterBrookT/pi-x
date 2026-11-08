@@ -117,16 +117,15 @@ test("the brief: notes stay on the loop, go into the task, and are capped", asyn
 	assert.equal(note.split("\n").length, 12); assert.match(note, /step 19$/);
 });
 
-test("coordinator context: memory, every open loop with project, session and brief, and live sessions", async () => {
-	const { coordinatorContext } = await import("../plugins/foryou/proactive-store.ts");
+test("coordinator context plus loops list: memory, every open loop with project, session and brief", async () => {
+	const { coordinatorContext, loopsList } = await import("../plugins/foryou/proactive-store.ts");
 	const dir = inbox(loop("a", { project: "~/nd", status: "onit", session: "loop-a", note: "- 2026-10-09: half done" }), loop("b"), loop("c", { status: "dismissed" }));
 	writeFileSync(join(dir, "memory.md"), "- newsapp lives in ~/nd\n");
-	const c = coordinatorContext(dir, [{ id: "s1", name: "nd", cwd: "/x", busy: true }]);
+	const c = coordinatorContext(dir) + "\n" + loopsList(dir);
 	assert.match(c, /newsapp lives in ~\/nd/);
 	assert.match(c, /id=a \[Pi is on it\] Loop a[\s\S]*project: ~\/nd[\s\S]*session: loop-a[\s\S]*half done/);
 	assert.match(c, /id=b \[needs brook\]/);
 	assert.doesNotMatch(c, /id=c/);
-	assert.match(c, /- nd \(s1\) in \/x, busy/);
 	assert.doesNotMatch(c, /Nothing outbound without his confirmation/); assert.match(c, /routine reply or update in a conversation and task that already exist may go out directly/); assert.match(c, /new recipient/);
 });
 

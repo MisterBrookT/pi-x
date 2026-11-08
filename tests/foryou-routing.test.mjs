@@ -226,9 +226,9 @@ test("Mac: without the hub the card answers directly; dismissing the picker chan
 });
 
 test("chat: the 4u session knows which card brook is looking at, so he can talk about 'this one'", async () => {
-	const { coordinatorContext } = await import("../plugins/foryou/proactive-store.ts");
+	const { coordinatorContext, loopsList } = await import("../plugins/foryou/proactive-store.ts");
 	const d = tmp(loop("a", { choices: [{ label: "Fix it", run: "s1" }] }));
-	const ctx = coordinatorContext(d, live);
+	const ctx = loopsList(d, live) + "\n" + coordinatorContext(d);
 	assert.match(ctx, /The card on brook's screen now\nid=a "Loop a" \(0 more after it\)/);
 	assert.match(ctx, /"Fix it" -> s1/);
 	assert.match(ctx, /chat with you about a card/);
@@ -527,7 +527,7 @@ test("regression: WeChat reads even while the Mac is locked, and a failed read r
 test("4u knows the whole picture: open jobs with due/back dates and prep, and it recommends what's next", async () => {
 	const { coordinatorContext } = await import("../plugins/foryou/proactive-store.ts");
 	const d = tmp(loop("a", { title: "Submit interview times", due: "2026-10-16", prepared: "Form link: x" }), loop("b", { title: "Benchmark run", status: "later", wakeAt: "2099-01-02T00:00:00Z" }), loop("e", { title: "Fix loader", status: "onit", session: "s1" }));
-	const c = coordinatorContext(d, []);
+	const c = (await import("../plugins/foryou/proactive-store.ts")).loopsList(d, []) + "\n" + coordinatorContext(d);
 	assert.match(c, /id=a \[needs brook, due 2026-10-16\] Submit interview times[\s\S]*prepared: Form link: x/);
 	assert.match(c, /id=b \[needs brook\] Benchmark run/, "an old later reads as pending, no back date");
 	assert.match(c, /id=e \[Pi is on it\] Fix loader/);
