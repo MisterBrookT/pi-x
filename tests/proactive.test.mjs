@@ -198,8 +198,9 @@ test("firstSeen: a chat first seen mid-run judges messages since the last check,
     { id: "921", time: "2026-10-28 11:44", sender: "Parker", text: "new 1" },
     { id: "923", time: "2026-10-28 11:44", sender: "Parker", text: "new 2" },
   ];
+  // A fixed clock, the morning it happened: the 1-day window would otherwise make this fail once 10-29 passed.
   // Daemon already ran before (it knows when it last checked): new messages since then are judged.
-  assert.deepEqual(firstSeen(msgs, "2026-10-28T03:38:06.322Z", 8).cursor, { id: "910", time: "2026-09-25 12:56" });
+  assert.deepEqual(firstSeen(msgs, "2026-10-28T03:38:06.322Z", 8, Date.parse("2026-10-28T04:00:00Z")).cursor, { id: "910", time: "2026-09-25 12:56" });
   // Very first daemon run (no last check): keep "don't flood", everything counts as seen.
   assert.deepEqual(firstSeen(msgs, undefined, 8).cursor, { id: "923", time: "2026-10-28 11:44" });
   // Nothing new since the last check: cursor at the end, nothing judged.
