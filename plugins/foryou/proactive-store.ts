@@ -9,7 +9,7 @@ import { guessKind, type Line, lineFolder, linesForPrompt, liveLines, mergeLines
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { actPrompt, addNote, type Choice, cleanChoices, daemonScript, isOpen, needsYou, parseInbox, paths, pendingItems, publicItem as basePublic, wakeTime, type Item } from "./proactive.ts";
+import { actPrompt, addNote, type Choice, cleanChoices, daemonScript, isOpen, needsYou, parseInbox, paths, pendingItems, publicItem as basePublic, type Item } from "./proactive.ts";
 import { autoLaunchAllowed } from "../core/launch-guard.ts";
 import { focusOttyTab, launchPi, type RemoteMode } from "../core/launch.ts";
 import { relayConfigPath } from "../core/hub-paths.ts";
@@ -41,8 +41,7 @@ export function readOpen(dir?: string, now = Date.now()): Item[] {
 }
 
 /**
- * What the phone's 4u page shows: loops that need brook now; loops Pi is on; loops parked for
- * later or waiting on others (with when they come back); what closed in the last day; how many sources are watched.
+ * What the phone's 4u page shows: loops that need brook; loops Pi is on; what closed in the last day; how many sources are watched.
  */
 /**
  * The loop's latest word, for its one comment: the owner session's status line (status.json) when it is newer
@@ -88,8 +87,8 @@ export function loopThread(i: Item, status: { session: string; name?: string; at
 	const s = i.session ? status.find(x => x.session === i.session) : undefined;
 	if (s?.line && !out.some(e => e.text === clip(s.line))) out.push({ by: s.name || "Session", at: s.at, text: clip(s.line), kind: "status" });
 	const a = i.suggest?.answer;
-	if (a) out.push({ by: "You", at: i.suggest!.answeredAt || i.suggest!.at, text: clip(a === "else" ? i.suggest!.text || "Replied" : { do: "Do it", discuss: "Discuss", later: "Later", no: "No", notnow: "Not now" }[a]), kind: "you" });
-	const closed = { done: "Done", dismissed: "Removed", later: "Later" }[i.status as string];
+	if (a) out.push({ by: "You", at: i.suggest!.answeredAt || i.suggest!.at, text: clip(a === "else" ? i.suggest!.text || "Replied" : { do: "Do it", discuss: "Discuss", no: "No", notnow: "Not now" }[a]), kind: "you" });
+	const closed = { done: "Done", dismissed: "Removed" }[i.status as string];
 	if (closed && i.at_status) out.push({ by: "You", at: i.at_status, text: closed, kind: "you" });
 	// A repeated tap ("Do it" three times) is one comment.
 	for (let k = out.length - 1; k > 0; k--) if (out[k].kind === "you" && out.slice(0, k).some(e => e.kind === "you" && e.text === out[k].text)) out.splice(k, 1);
@@ -98,16 +97,16 @@ export function loopThread(i: Item, status: { session: string; name?: string; at
 }
 
 /**
- * Every open loop, ungrouped: needs-you first (oldest first), then parked (onit/later, by wake time).
+ * Every open loop, ungrouped: needs-you first (oldest first), then the ones a session is on.
  * The single source for the strip and the line cards, so their totals always match.
  */
-export function openLoops(dir?: string, now = Date.now()): { id: string; title: string; line?: string; status: string; you: boolean; at: string; wakeAt?: string; session?: string }[] {
+export function openLoops(dir?: string, now = Date.now()): { id: string; title: string; line?: string; status: string; you: boolean; at: string; session?: string }[] {
 	const open = readAll(dir).filter(isOpen);
 	// Needs brook first, then the rest; each oldest first (brook 11-06).
 	const oldest = (a: Item, b: Item) => Date.parse(a.at) - Date.parse(b.at);
 	const you = open.filter(i => needsYou(i, now)).sort(oldest);
-	const parked = open.filter(i => !needsYou(i, now)).sort(oldest);
-	return [...you, ...parked].map(i => ({ id: i.id, title: i.title, ...(i.line ? { line: i.line } : {}), status: i.status, you: needsYou(i, now), at: i.at, ...(i.wakeAt ? { wakeAt: i.wakeAt } : {}), ...(i.session ? { session: i.session } : {}) }));
+	const onit = open.filter(i => !needsYou(i, now)).sort(oldest);
+	return [...you, ...onit].map(i => ({ id: i.id, title: i.title, ...(i.line ? { line: i.line } : {}), status: i.status, you: needsYou(i, now), at: i.at, ...(i.session ? { session: i.session } : {}) }));
 }
 
 export function forYouView(dir?: string, now = Date.now()) {
@@ -117,14 +116,13 @@ export function forYouView(dir?: string, now = Date.now()) {
 	const publicItem = (i: Item) => { const w = latestWord(i, status); return { ...basePublic(i), ...(w ? { latest: w } : {}), thread: loopThread(i, status) }; };
 	const newest = (a: Item, b: Item) => Date.parse(b.at) - Date.parse(a.at);
 	const handled = all.filter(i => !isOpen(i) && now - Date.parse(i.at_status ?? i.at) < 86_400_000).reverse().slice(0, 20);
-	const parked = all.filter(i => isOpen(i) && !needsYou(i, now));
+	const onit = all.filter(i => i.status === "onit");
 	let watching = 0, problems: { text: string; since: string }[] = [];
 	try { problems = JSON.parse(readFileSync(P.health, "utf8")).problems ?? []; } catch {}
 	try { watching = JSON.parse(readFileSync(P.config, "utf8")).sources?.length ?? 0; } catch {}
 	return {
 		pending: all.filter(i => needsYou(i, now)).sort(newest).map(publicItem),
-		onit: parked.filter(i => i.status === "onit").sort(newest).map(publicItem),
-		later: parked.filter(i => i.status !== "onit").sort((a, b) => Date.parse(a.wakeAt ?? "") - Date.parse(b.wakeAt ?? "")).map(publicItem),
+		onit: onit.sort(newest).map(publicItem),
 		handled: handled.map(publicItem),
 		lines: liveLines(dir).map(({ id, name, project, state, next, updated, owner, members, avatar, autonomy, kind }) => {
 			const open = all.filter(i => i.line === id && isOpen(i)); // same set as openLoops() for this line
@@ -148,7 +146,7 @@ export function loopEvent(line: Record<string, unknown>, event?: "created"): voi
 	const ev = event ?? (typeof line.status === "string" ? "status" : typeof line.line === "string" ? "line" : typeof line.note === "string" ? "note" : undefined);
 	if (!ev) return;
 	const f: Record<string, unknown> = {};
-	for (const k of ["status", "line", "title", "closedWhy", "wakeAt"]) if (line[k] !== undefined) f[k] = line[k];
+	for (const k of ["status", "line", "title", "closedWhy"]) if (line[k] !== undefined) f[k] = line[k];
 	try { emitState("loop", line.id, ev, { source: "foryou", fields: f }); } catch { /* the inbox is the record; the log is a mirror */ }
 }
 const write = (dir: string | undefined, line: Record<string, unknown>) => {
@@ -158,7 +156,7 @@ const write = (dir: string | undefined, line: Record<string, unknown>) => {
 	if (key) clearLive(key, dir);
 };
 
-/** ✕: drop a loop for good. Works on any open loop (the phone may show parked ones). */
+/** ✕: drop a loop for good. Works on any open loop. */
 export function dismissItem(id: string, dir?: string): boolean {
 	if (!readAll(dir).some(i => i.id === id && isOpen(i))) return false;
 	write(dir, { id, status: "dismissed" });
@@ -168,7 +166,7 @@ export function dismissItem(id: string, dir?: string): boolean {
 /** Undo a drop: a dismissed loop comes back as pending (the inbox is append-only, so nothing was erased). */
 export function restoreItem(id: string, dir?: string): boolean {
 	if (!readAll(dir).some(i => i.id === id && i.status === "dismissed")) return false;
-	write(dir, { id, status: "pending", wakeAt: null });
+	write(dir, { id, status: "pending" });
 	return true;
 }
 
@@ -187,14 +185,14 @@ export function finishedItem(id: string, summary: string, dir?: string): boolean
 	const text = summary.replace(/\s+/g, " ").trim();
 	const it = readAll(dir).find(i => i.id === id && isOpen(i));
 	if (!text || !it) return false;
-	write(dir, { id, status: "done", wakeAt: null, note: addNote(it.note, `Finished: ${text}`) });
+	write(dir, { id, status: "done", note: addNote(it.note, `Finished: ${text}`) });
 	return true;
 }
 
-/** Now: bring a parked or "on it" loop back to "needs you" at once. */
+/** Now: bring an "on it" loop back to "needs you" at once. */
 export function nowItem(id: string, dir?: string): boolean {
 	if (!readAll(dir).some(i => i.id === id && isOpen(i))) return false;
-	write(dir, { id, status: "pending", wakeAt: null });
+	write(dir, { id, status: "pending" });
 	return true;
 }
 
@@ -207,7 +205,7 @@ export function nextItem(id: string, step: { button: string; action: string; not
 	const button = step.button.replace(/\s+/g, " ").trim().slice(0, 40), action = step.action.replace(/\s+/g, " ").trim().slice(0, 200);
 	if (!it || !button || !action) return false;
 	const draft = step.draft?.trim().slice(0, 4000);
-	write(dir, { id, status: "pending", wakeAt: null, button, action, note: addNote(it.note, step.note?.trim() || `Step done; next: ${action}`), approved: null, ...(draft ? { prepared: draft, preparedAt: new Date().toISOString() } : {}) });
+	write(dir, { id, status: "pending", button, action, note: addNote(it.note, step.note?.trim() || `Step done; next: ${action}`), approved: null, ...(draft ? { prepared: draft, preparedAt: new Date().toISOString() } : {}) });
 	return true;
 }
 
@@ -238,7 +236,7 @@ export async function openItem(id: string, options: { dir?: string; focusTab?: (
 export function takeItem(id: string, session: string, dir?: string, cwd?: string): Item | undefined {
 	const it = readAll(dir).find(i => i.id === id && isOpen(i));
 	if (!it) return undefined;
-	write(dir, { id, status: "onit", session, wakeAt: null, ...(cwd ? { sessionCwd: cwd } : {}) });
+	write(dir, { id, status: "onit", session, ...(cwd ? { sessionCwd: cwd } : {}) });
 	return it;
 }
 
@@ -267,7 +265,7 @@ export function noteItem(id: string, text: string, dir?: string): boolean {
  *   send    = hand it to a session (`to`: a live session id, or "new" in the loop's project)
  *   discuss = 4u talks it through with him first, no changes
  *   else    = 4u does his own instruction instead
- *   later   = hidden, back in 2 days (morning);  no = he won't do it, the loop closes
+ *   no      = he won't do it, the loop closes (Close). Nothing is ever hidden or parked.
  */
 export function suggestItem(id: string, session: { id: string; name?: string }, dir?: string, now = new Date()): boolean {
 	const it = readAll(dir).find(i => i.id === id && isOpen(i));
@@ -285,31 +283,28 @@ export function publishChoices(id: string, choices: unknown, o: { question?: str
 	const clean = cleanChoices(choices);
 	if (!it || !clean) return false;
 	const action = o.question?.replace(/\s+/g, " ").trim().slice(0, 200);
-	write(o.dir, { id, status: "pending", wakeAt: null, choices: clean, ...(action ? { action } : {}) });
+	write(o.dir, { id, status: "pending", choices: clean, ...(action ? { action } : {}) });
 	return true;
 }
 
-export type CardAnswer = "choice" | "send" | "else" | "later" | "no" | "done" | "do" | "discuss";
+export type CardAnswer = "choice" | "send" | "else" | "no" | "done" | "do" | "discuss";
 
 /**
- * A typed answer that is really a button: "later", "no", "done" (and close typos/translations).
+ * A typed answer that is really a button: "no", "done" (and close typos/translations).
  * These act on the loop directly instead of becoming a task for the model.
  */
-// No "later" (brook 11-06): there is no Later button, so typing "later" is a normal answer to 4u.
 export function quickAnswer(text: string | undefined): "no" | "done" | undefined {
 	const t = (text ?? "").trim().toLowerCase().replace(/[.!。！\s]+$/u, "");
 	if (/^(no|nope|skip|drop|ignore|forget it|not important|不|不用|不要|算了|忽略|不重要)$/u.test(t)) return "no";
 	if (/^(done|did it|handled|finished|ok done|已完成|完成|搞定|做完了|好了|处理了)$/u.test(t)) return "done";
 	return undefined;
 }
-export const cardLaterDays = 2;
 /** A button as the card shows it: the judge's label, and where it runs (session name for display). */
 export interface CardChoice { label: string; run: string; name?: string;
-	/** What happens when tapped, in plain words: the task the session is given, or what Later/No/Discuss do. */
+	/** What happens when tapped, in plain words: the task the session is given, or what Close/Discuss do. */
 	task?: string }
 /** The plain-words outcome of a button, so brook sees what he is deciding, not only where it goes. */
 export function choiceTask(it: Item, c: { run: string; prompt?: string }): string {
-	if (c.run === "later") return `Hide it; back in ${cardLaterDays} days`;
 	if (c.run === "no") return "Close the loop; nothing is done";
 	if (c.run === "discuss") return "4u talks it through with you first; changes nothing";
 	return c.prompt || it.action;
@@ -340,8 +335,8 @@ export function sendTargets(it: Item, live: LiveSession[], home = homedir(), lab
  */
 export function cardChoices(it: Item, live: LiveSession[], label = sessionLabeler()): (CardChoice & { prompt?: string })[] {
 	const others = live.filter(s => s.id !== forYouSession.id);
-	const fix = (c: Choice) => ["here", "discuss", "new", "later", "no"].includes(c.run) ? c : others.some(s => s.id === c.run) ? { ...c, name: label(others.find(s => s.id === c.run)!).name } : { ...c, run: "new" };
-	const own = (it.choices ?? []).filter(c => c.run !== "later").map(fix).filter(c => c.run !== "new" || it.project);
+	const fix = (c: Choice) => ["here", "discuss", "new", "no"].includes(c.run) ? c : others.some(s => s.id === c.run) ? { ...c, name: label(others.find(s => s.id === c.run)!).name } : { ...c, run: "new" };
+	const own = (it.choices ?? []).map(fix).filter(c => c.run !== "new" || it.project);
 	if (own.length) return own;
 	return [{ label: "Do it here", run: "here" }, { label: "Discuss", run: "discuss" }];
 }
@@ -357,14 +352,9 @@ export function waitingCards(dir?: string, live: LiveSession[] = [], now = Date.
 export function stillWaiting(id: string, dir?: string, now = Date.now()) { return readAll(dir).some(i => i.id === id && needsYou(i, now)); }
 
 /** Waiting loops, one per line of work: related asks share a card (the oldest leads). */
-export function waitingHeads(dir: string | undefined, now: number): { it: Item; related: Item[] }[] {
-	const all = readAll(dir).filter(i => needsYou(i, now)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-	const out: { it: Item; related: Item[] }[] = [];
-	for (const i of all) {
-		const g = i.line ? out.find(h => h.it.line === i.line) : undefined;
-		if (g) g.related.push(i); else out.push({ it: i, related: [] });
-	}
-	return out;
+export function waitingHeads(dir: string | undefined, _now: number): { it: Item; related: Item[] }[] {
+	// One row per open loop, never grouped or hidden: the strip count equals the open loops (brook 11-09: "They should all seen by me").
+	return readAll(dir).filter(isOpen).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map(it => ({ it, related: [] }));
 }
 /** The other waiting loops that share this loop's card. */
 export const relatedWaiting = (id: string, dir?: string, now = Date.now()) => waitingHeads(dir, now).find(h => h.it.id === id)?.related ?? [];
@@ -386,22 +376,23 @@ export function currentCard(dir?: string, live: LiveSession[] = [], now = Date.n
  */
 export function answerCard(id: string, answer: CardAnswer, o: { choice?: number; to?: string; text?: string; by?: string; dir?: string; live?: LiveSession[]; now?: Date } = {}): { item: Item; here?: string; into?: string; note?: string } | undefined {
 	const at = o.now ?? new Date();
-	const it = readAll(o.dir).find(i => i.id === id && needsYou(i, at.getTime()));
+	const it = readAll(o.dir).find(i => i.id === id && isOpen(i));
 	const text = o.text?.replace(/\s+/g, " ").trim().slice(0, 2000);
 	if (answer === "else") answer = quickAnswer(text) ?? "else";
-	if (!it || !["choice", "send", "else", "later", "no", "done", "do", "discuss"].includes(answer) || (answer === "else" && !text)) return undefined;
+	if (!it || !["choice", "send", "else", "no", "done", "do", "discuss"].includes(answer) || (answer === "else" && !text)) return undefined;
 	let c = answer === "choice" ? cardChoices(it, o.live ?? []).at(o.choice ?? -1) : undefined;
 	// Nested pick: brook chose an action, then where to run it (here = 4u, new, or a session id).
-	if (c && o.to && !["later", "no", "discuss"].includes(c.run)) {
+	if (c && o.to && !["no", "discuss"].includes(c.run)) {
 		if (!/^[\w.-]{1,80}$/.test(o.to) || (o.to === "new" && !it.project)) return undefined;
 		c = { ...c, run: o.to === "here" ? "here" : o.to };
 	}
 	if (answer === "send" && !(o.to && /^[\w.-]{1,80}$/.test(o.to) && (o.to !== "new" || it.project))) return undefined;
 	if (answer === "choice" && (!c || !Number.isInteger(o.choice) || o.choice! < 0)) return undefined;
 	appendFileSync(paths(o.dir).judgments, JSON.stringify({ at: at.toISOString(), kind: "card", id, title: it.title, answer, ...(c ? { label: c.label, run: c.run } : {}), ...(answer === "send" ? { to: o.to } : {}), ...(text ? { text } : {}), by: o.by }) + "\n");
-	if (c?.run === "later" || c?.run === "no") answer = c.run;
+	if (c?.run === "no") answer = "no";
 	// The two fixed buttons on every post. Do it: 4u decides how (itself, or hands it to the right session). Discuss: talk first.
 	if (answer === "do" || answer === "discuss") {
+		if (it.status === "onit" && answer === "do") return { item: it, note: "already on it" }; // shown, but a second Do never sends twice
 		// The main button is the job's own next step ("Send to Kai"): his tap shows under the post with that label,
 		// and when it sits on a ready draft it is his approval of exactly that draft.
 		const label = answer === "do" ? (it.button || "Do it") : "Discuss";
@@ -418,18 +409,18 @@ export function answerCard(id: string, answer: CardAnswer, o: { choice?: number;
 			: `brook tapped "Discuss" on loop ${id}. Talk it through with him before doing anything: say briefly what you understand, the options with their tradeoffs, and ask what he wants. Change nothing and send nothing yet.\n\n${base}` };
 	}
 	// His tap is part of the item's story: it shows under the post as "You: <label>", then the work that follows.
-	if (c && !["later", "no"].includes(c.run)) write(o.dir, { id, note: addNote(it.note, `brook tapped: ${c.label}`) });
+	if (c && c.run !== "no") write(o.dir, { id, note: addNote(it.note, `brook tapped: ${c.label}`) });
 	else if (answer === "else" && text && !(it.session && it.session !== forYouSession.id)) write(o.dir, { id, note: addNote(it.note, `brook said: ${text}`) });
 	const group = relatedWaiting(id, o.dir, at.getTime());
 	const all = (patch: Partial<Item>) => { for (const g of [it, ...group]) write(o.dir, { id: g.id, ...patch }); };
 	const also = group.length ? `\n\nThe same card also covers these related asks (same line of work); handle them together and close each with its id:\n${group.map(g => `- id=${g.id} from ${g.source}: ${g.title} (${g.why})`).join("\n")}` : "";
 	// Every decision reaches 4u as one quiet line it sees on its next turn (no turn is started for it).
 	const said = (what: string) => `[decision] brook ${what} on loop ${id} ("${it.title}").`;
-	// Two states only, Do or Close (brook 11-08): "later" (an old × or typed word) closes it like "no".
-	if (answer === "no" || answer === "later") { all({ status: "dismissed" }); return { item: it, note: said("removed it") }; }
+	// Two choices only, Do or Close (brook 11-09: "do it or delete it").
+	if (answer === "no") { all({ status: "dismissed" }); return { item: it, note: said("removed it") }; }
 	if (answer === "done") { all({ status: "done" }); return { item: it, note: said("marked it done") }; }
 	// Acting on the card acts on the whole group: the lead carries the related asks; the rest wait on it.
-	const take = () => { if (!group.length) return; write(o.dir, { id, note: addNote(it.note, `Same card, handle together: ${group.map(g => `${g.id} ${g.title}`).join("; ")}`) }); for (const g of group) write(o.dir, { id: g.id, status: "waiting", wakeAt: null, note: addNote(g.note, `Handled with ${id} (${it.title})`) }); };
+	const take = () => { if (!group.length) return; write(o.dir, { id, note: addNote(it.note, `Same card, handle together: ${group.map(g => `${g.id} ${g.title}`).join("; ")}`) }); for (const g of group) write(o.dir, { id: g.id, status: "onit", note: addNote(g.note, `Handled with ${id} (${it.title})`) }); };
 	if (answer === "send") { take(); return { item: it, into: o.to, note: said(`sent it to ${o.to}`) }; }
 	// His own words always go to the 4u chat, like a normal message; 4u forwards to the owner over chat.
 	// A comment never opens or resumes a tab by itself.
@@ -437,7 +428,7 @@ export function answerCard(id: string, answer: CardAnswer, o: { choice?: number;
 		write(o.dir, { id, note: addNote(it.note, `brook said: ${text}`) });
 		return { item: it, here: `brook commented on loop ${id} ("${it.title}"), which ${it.session} owns:\n${text}\n\nAnswer him here. If the owner session must act, forward it to that session over chat (do not open a new tab).\n\n(The loop, for context:)\n${actPrompt(it, paths(o.dir).dir)}` };
 	}
-	if (c && c.run !== "here" && c.run !== "discuss" && c.run !== "later" && c.run !== "no") {
+	if (c && c.run !== "here" && c.run !== "discuss" && c.run !== "no") {
 		if (c.prompt) write(o.dir, { id, action: c.prompt });
 		take();
 		return { item: it, into: c.run, note: said(`tapped "${c.label}" (runs in ${c.run})`) };
@@ -590,7 +581,7 @@ export function coordinatorContext(dir?: string, live: LiveSession[] = [], now =
 	const memory = existsSync(memoryDir(P.dir)) ? withCardList(readIndex(P.dir), listCards(P.dir)).trim() || "(empty)" : existsSync(P.memory) ? readFileSync(P.memory, "utf8").trim() : "(empty)";
 	const open = readOpen(dir, now);
 	const loop = (i: Item) => [
-		`- id=${i.id}${i.autonomy ? ` <${i.autonomy}>` : ""} [${needsYou(i, now) ? "needs brook" : i.status === "onit" ? "Pi is on it" : i.status}${i.due ? `, due ${i.due}` : ""}${!needsYou(i, now) && i.wakeAt ? `, back ${i.wakeAt.slice(0, 10)}` : ""}] ${i.title} (${i.source})`,
+		`- id=${i.id}${i.autonomy ? ` <${i.autonomy}>` : ""} [${needsYou(i, now) ? "needs brook" : "Pi is on it"}${i.due ? `, due ${i.due}` : ""}] ${i.title} (${i.source})`,
 		i.prepared ? `  prepared: ${i.prepared.replace(/\s+/g, " ").slice(0, 200)}` : "",
 		i.project ? `  project: ${i.project}` : "",
 		i.session ? `  session: ${i.session}${i.session === forYouSession.id ? " (this one)" : ""}` : "",
@@ -626,7 +617,7 @@ Before you resurface a card or ask brook, check the owner session: it may alread
 ## Proactive coordinator
 You are brook's coordinator for his open loops (things unfinished between him and others). Below is what you know;
 use the loops tool to act on loops. How to do each one is your call. Sending follows brook's message rules: a routine reply or update in a conversation and task that already exist may go out directly (exact signature line, exact recipient, read it back, no blind retry). Ask him first only for money, credentials, a new recipient, sensitive personal claims, new commitments, or anything destructive or exposing, or when he asked for a draft first.
-Only change a loop (drop, later, handoff) when brook asks or a loop was just tapped; a question is not a request to act.
+Only change a loop (close, handoff) when brook asks or a loop was just tapped; a question is not a request to act.
 Routing: prefer the session already on a loop, then an open session in the same project or whose recent work matches
 (see the list below); start a new session only when none fits. Never push work into an unrelated session. A busy session
 gets the task queued after its current turn; that is fine, do not wait for it.
@@ -651,14 +642,13 @@ what needs him, hand work to sessions, keep lines and memory current. Answer eac
 Tracking: every line has an owner session; when that session ends a turn its status is recorded on the line and its
 loops (you see it below). To hand work to a live session or ask what it is doing, use the chat tool (send kind "handoff"
 or "ask" to its board name); its reply comes back to you. New messages about a line go to that line's owner, not a new session.
-Reminders: when brook asks to be reminded, use the loops tool "remind" with an exact time; a note alone never fires.
 Sending outward: a routine reply in an existing chat and task goes out under the rule above (asks of brook, @mentions and
 DMs get a routed reply task, not only a card). For anything outside it, ask brook on the card with two buttons:
 "Send now" (the owner sends it as drafted) and "Show me first" (you show the exact text; he edits or approves).
 The whole picture: you know every open job (below). When he asks "what's next", "what's left", or similar, answer from it:
 1. Recommend the ONE thing to do now and why (due soonest, blocks others, or he is waiting on it), then offer to do it
    (put buttons on its card with the loops tool action "choices", or just ask "Do it?").
-2. Then the rest, short, grouped: needs you · Pi on it (which session) · waiting / later (when it comes back).
+2. Then the rest, short, grouped: needs you, then Pi on it (which session). Every open loop is on his list; nothing is parked.
 Be proactive: when you finish a task or a thread ends, close with one line, "Next: <the next job> — do it?".
 He can also just chat with you about a card ("why this?", "send it to pix", "merge with the other one"): answer, and use
 the loops tool when he asks for a change.
@@ -735,15 +725,6 @@ export function createItem(a: { autonomy?: string; title: string; why: string; a
 	return it;
 }
 
-/** A real reminder: the loop comes back as a card at `at` (reopened if it was done). A note is not a reminder. */
-export function remindItem(id: string, at: string, text: string, dir?: string, now = new Date()): boolean {
-	const it = readAll(dir).find(i => i.id === id);
-	const t = Date.parse(at);
-	if (!it || !Number.isFinite(t) || t <= now.getTime()) return false;
-	// "waiting" until `at`, never a "later" state (brook 11-08).
-	write(dir, { id, status: "waiting", wakeAt: new Date(t).toISOString(), ...(text.trim() ? { action: text.trim().slice(0, 300) } : {}), note: addNote(it.note, `Reminder set for ${new Date(t).toISOString()}: ${text.trim()}`) });
-	return true;
-}
 
 /** The notebook's activity page: what every session did lately (one line per turn end), newest last; kept to 500 lines. */
 export const activityFile = (dir?: string) => join(paths(dir).dir, "activity.jsonl");

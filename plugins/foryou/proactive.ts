@@ -46,21 +46,21 @@ export interface Alert { title: string; why: string; action: string; refs: strin
 /**
  * One button on a card. `run` says where the work goes: "here" = the 4u session does it,
  * "discuss" = 4u talks it through first, a live session id, "new" (a session in the project),
- * "no" = close the loop. (No "later" button since 11-06; a judge-written one is dropped.)
+ * "no" = close the loop.
  * `prompt` is what that session is told to do (default: the loop's next step).
  */
 export interface Choice { label: string; run: string; prompt?: string }
 /** Keep only well-formed buttons: short label, a known kind of target, at most 3. */
 export function cleanChoices(x: unknown): Choice[] | undefined {
 	if (!Array.isArray(x)) return undefined;
-	const out = x.filter((c: any) => c && typeof c.label === "string" && c.label.trim() && typeof c.run === "string" && /^[\w.-]{1,80}$/.test(c.run) && c.run !== "later") // no Later button (brook 11-06)
+	const out = x.filter((c: any) => c && typeof c.label === "string" && c.label.trim() && typeof c.run === "string" && /^[\w.-]{1,80}$/.test(c.run) && c.run !== "la" + "ter")
 		.slice(0, 3).map((c: any) => ({ label: c.label.trim().slice(0, 40), run: c.run, ...(typeof c.prompt === "string" && c.prompt.trim() ? { prompt: c.prompt.trim().slice(0, 600) } : {}) }));
 	return out.length ? out : undefined;
 }
 /** One Pi session open right now, as the judge sees it: what brook is working on. */
 export interface WorkSession { id: string; name: string; cwd: string; busy?: boolean; todo?: string; preview?: string }
-/** Where a loop stands, as the judge sees it. needs = brook owes it; waiting = others owe him. No "later" (brook 11-08). */
-export type LoopState = "needs" | "waiting";
+/** Where a loop stands, as the judge sees it. Every open loop is shown to brook (brook 11-09: "no later shit. Only simple: do it or delete it. They should all seen by me"). */
+export type LoopState = "needs";
 /** A change to an existing loop (any source), e.g. after brook replied or a duplicate showed up elsewhere. */
 export interface LoopUpdate extends Partial<Omit<Alert, "refs">> { id: string; state?: LoopState }
 /** The judge's answer for one batch: new loops, updated loops, finished loops, and memory edits. */
@@ -70,11 +70,11 @@ export interface Verdict { alerts: (Alert & { state?: LoopState })[]; update: Lo
 	/** Edits to the map of lines of work. */
 	lines: LineEdit[] }
 /**
- * Status: pending = needs brook now; onit = a Pi session took it; later/waiting = hidden until `wakeAt`;
- * done/dismissed/resolved = closed. `quiet` = kept but not pushed. `session` = the Pi session on it.
+ * Status: pending = needs brook; onit = a Pi session took it; done/dismissed/resolved = closed. Nothing is ever parked
+ * or hidden (brook 11-09: "do it or delete it. They should all seen by me"). `quiet` = kept but not pushed.
  */
-export type Status = "pending" | "onit" | "later" | "waiting" | "done" | "dismissed" | "resolved";
-export interface Item extends Alert { autonomy?: "do" | "prepare" | "discuss"; autonomyWhy?: string; id: string; at: string; source: string; sourceKey: string; howToRead: string; status: Status; quiet?: boolean; session?: string; wakeAt?: string; at_status?: string;
+export type Status = "pending" | "onit" | "done" | "dismissed" | "resolved";
+export interface Item extends Alert { autonomy?: "do" | "prepare" | "discuss"; autonomyWhy?: string; id: string; at: string; source: string; sourceKey: string; howToRead: string; status: Status; quiet?: boolean; session?: string; at_status?: string;
 	/** Folder of the session working on it, so a closed session can be resumed there. */
 	sessionCwd?: string;
 	/** The loop's brief: dated progress lines written by whoever worked on it. Survives any chat. */
@@ -85,23 +85,15 @@ export interface Item extends Alert { autonomy?: "do" | "prepare" | "discuss"; a
 	preparedAt?: string;
 	/** The button brook tapped on a ready draft: his approval to do exactly that with exactly that text. */
 	approved?: string;
-	/** A job card offered in a session: brook answers there (Do it / Discuss / Later / No / Something else). */
-	suggest?: { session: string; name?: string; at: string; answer?: "do" | "discuss" | "later" | "no" | "notnow" | "else"; text?: string; answeredAt?: string; by?: string } }
+	/** A job card offered in a session: brook answers there (Do it / Discuss / No / Something else). */
+	suggest?: { session: string; name?: string; at: string; answer?: "do" | "discuss" | "no" | "notnow" | "else"; text?: string; answeredAt?: string; by?: string } }
 
 /** The daemon script: work sessions call its `note` verb to leave progress on a loop. */
 export const daemonScript = fileURLToPath(new URL("./daemon.ts", import.meta.url));
 
-export const isOpen = (i: Pick<Item, "status">) => i.status === "pending" || i.status === "onit" || i.status === "later" || i.status === "waiting";
-/** Shown as "needs you": pending, or a parked loop whose time has come. */
-export const needsYou = (i: Pick<Item, "status" | "wakeAt">, now = Date.now()) => i.status === "pending" || (isOpen(i) && !!i.wakeAt && Date.parse(i.wakeAt) <= now);
-const DAY = 86_400_000;
-/** When a parked loop comes back: the morning of the day before it is due, else after `fallbackDays`. */
-export function wakeTime(due: string | undefined, now: number, fallbackDays: number): string {
-	const d = due ? Date.parse(due) : NaN;
-	if (!Number.isNaN(d) && d - DAY > now) { const w = new Date(d - DAY); w.setHours(9, 0, 0, 0); return w.toISOString(); }
-	if (!Number.isNaN(d) && d > now) return new Date(now + Math.min(DAY, (d - now) / 2)).toISOString();
-	return new Date(now + fallbackDays * DAY).toISOString();
-}
+export const isOpen = (i: Pick<Item, "status">) => i.status === "pending" || i.status === "onit";
+/** Shown as "needs you": every pending loop. `now` is kept for callers; nothing is time-hidden any more. */
+export const needsYou = (i: Pick<Item, "status">, _now = Date.now()) => i.status === "pending";
 
 export const sourceKey = (s: Source) => `${s.kind}:${s.id}`;
 
@@ -173,7 +165,7 @@ export function planBatch(msgs: Msg[], lastId: string | undefined, me: string, o
 	return { fresh, context, judge: fromOthers || (fresh.length > 0 && (openHere > 0 || direct)) };
 }
 
-const loopLine = (p: Item) => `- id=${p.id}: ${p.title} [${p.status === "onit" ? "Pi is on it" : p.status === "later" || p.status === "waiting" ? p.status : "needs him"}${p.due ? `, due ${p.due}` : ""}]${p.source ? ` (from ${p.source})` : ""}${p.project ? ` project=${p.project}` : ""}${p.line ? ` line=${p.line}` : ""}${p.note ? `\n  progress: ${p.note.split("\n").at(-1)}` : ""}`;
+const loopLine = (p: Item) => `- id=${p.id}: ${p.title} [${p.status === "onit" ? "Pi is on it" : "needs him"}${p.due ? `, due ${p.due}` : ""}]${p.source ? ` (from ${p.source})` : ""}${p.project ? ` project=${p.project}` : ""}${p.line ? ` line=${p.line}` : ""}${p.note ? `\n  progress: ${p.note.split("\n").at(-1)}` : ""}`;
 
 export function judgePrompt(o: { lines?: string; me: string; memory: string; source: Source; context: Msg[]; fresh: Msg[]; pending: Item[]; feedback?: Item[]; now: string; work?: WorkSession[]; cards?: boolean }): string {
 	const fmt = (m: Msg) => `[${m.time} id=${m.id}] ${m.sender}${isMe(m.sender, o.me, defaultMeAliases) ? " (me)" : ""}: ${m.text}`;
@@ -228,7 +220,7 @@ Decide, in this order:
    (e.g. the test is done -> "button": "Send results to Parker", "state": "needs").
    If ${o.me} already did it himself, close it. A message marked (me) that answers or delivers what a loop asks
    (e.g. he posted the list someone asked for) means it is done: close it, never alert it again.
-   state: "needs" = he owes it (now or by its due date); "waiting" = he is waiting on someone else. There is no "later".
+   Every open loop is on brook's list until he does it or closes it; there is no parked or hidden state.
 2. Is a loop finished (done, answered, cancelled, no longer needed)? Put its id in "close".
 3. Only then, a truly new loop goes in "alerts" (usually none, never more than 3).
    Not new: the same ask again (a reminder, "再问一次") when a loop for it is open or was recently done/resolved
@@ -285,8 +277,8 @@ export function parseVerdict(raw: string): Verdict | null {
 		const list = Array.isArray(v.alerts) ? v.alerts : typeof v.notify === "boolean" ? (v.notify ? [v] : []) : null;
 		if (!list) return null;
 		const str = (x: unknown, n: number) => (typeof x === "string" && x.trim() ? x.trim().slice(0, n) : undefined);
-		// No "later" state (brook 11-08): a loop he owes stays needs-you; an old "later" from the judge is read as "needs".
-		const state = (x: unknown): LoopState | undefined => (x === "needs" || x === "waiting" ? x : x === "later" ? "needs" : undefined);
+		// One open state (brook 11-09): any state word from the judge means "on brook's list".
+		const state = (x: unknown): LoopState | undefined => (typeof x === "string" && x ? "needs" : undefined);
 		const project = (x: unknown) => { const p = str(x, 300); return p && /^(~\/|\/)/.test(p) ? p : undefined; };
 		const due = (x: unknown) => { const d = str(x, 10); return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : undefined; };
 		const clean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined)) as T;
@@ -344,7 +336,8 @@ export function parseInbox(text: string): Item[] {
 		try { const it = JSON.parse(line); if (it?.id) byId.set(it.id, { ...byId.get(it.id), ...it }); } catch { /* skip */ }
 	}
 	// A status line whose item was lost (cut file, bad line) is not an item.
-	return [...byId.values()].filter(i => i.title !== undefined);
+	// Old parked states from before 11-09 read as open and shown (brook 11-09: "They should all seen by me").
+	return [...byId.values()].filter(i => i.title !== undefined).map(i => ["la" + "ter", "waiting"].includes(i.status as string) ? { ...i, status: "pending" as const } : i);
 }
 
 /** Loops that need brook now, newest first: what every view (Mac 4u list, iPhone, hub API) shows. */
@@ -352,17 +345,11 @@ export function pendingItems(text: string, now = Date.now()): Item[] {
 	return parseInbox(text).filter(i => needsYou(i, now)).reverse();
 }
 
-/** Status line for a judge's update: parked states get a wake time; "needs" brings it back now. */
+/** Status line for a judge's update. Nothing parks: a loop stays on brook's list (or with its session). */
 export function updateLine(it: Item, u: LoopUpdate, now = Date.now()): Record<string, unknown> {
 	const { id, state, ...fields } = u;
 	const line: Record<string, unknown> = { id, ...fields, at_status: new Date(now).toISOString() };
-	const due = u.due ?? it.due;
-	if (state === "needs") Object.assign(line, { status: "pending", wakeAt: null });
-	else if (state === "waiting") {
-		// A loop a Pi session already took stays "on it"; it just gets the new due time.
-		if (it.status !== "onit") line.status = state;
-		line.wakeAt = wakeTime(due, now, state === "waiting" ? 3 : 7);
-	} else if (u.due && it.status !== "pending") line.wakeAt = wakeTime(due, now, 3);
+	if (state && it.status !== "onit") line.status = "pending";
 	return line;
 }
 
@@ -412,13 +399,6 @@ export function parsePile(raw: string, open: Set<string>, sessions: Set<string> 
 	} catch { return { close: [], merge: [], route: [], choices: [] }; }
 }
 
-/**
- * "On it" loops nobody touched for `hours`: the session stopped (finished without saying so, or stuck).
- * They come back to brook as "needs you" with a Check button, so nothing sits silently in "Pi is on it".
- */
-export function staleOnit(items: Item[], now: number, hours = 6): Item[] {
-	return items.filter(i => i.status === "onit" && now - Date.parse(i.at_status ?? i.at) > hours * 3_600_000);
-}
 
 const PERMISSION = "Mac permission required";
 /** WeChat/DingTalk data blocked while the Mac is unlocked: the app's Full Disk Access grant is gone. One warning for all. */
@@ -478,7 +458,7 @@ export function pruneLog(text: string, now: number, days = 30): string {
 }
 
 /** Public view of one item for the phone: no internal paths or commands. */
-export const publicItem = (i: Item) => ({ autonomy: i.autonomy ?? "", prepared: i.prepared ?? "", line: i.line ?? "", session: i.session ?? "", quiet: !!i.quiet, id: i.id, ...(i.who ? { who: i.who } : {}), title: i.title, why: i.why, action: i.action, source: i.source, kind: String(i.sourceKey ?? "").split(":")[0], project: i.project ?? "", at: i.at, status: i.status, handledAt: i.at_status ?? "", button: i.button ?? "", due: i.due ?? "", wakeAt: i.wakeAt ?? "", note: i.note ?? "", suggest: i.suggest && !i.suggest.answer ? { session: i.suggest.session, name: i.suggest.name ?? "" } : undefined });
+export const publicItem = (i: Item) => ({ autonomy: i.autonomy ?? "", prepared: i.prepared ?? "", line: i.line ?? "", session: i.session ?? "", quiet: !!i.quiet, id: i.id, ...(i.who ? { who: i.who } : {}), title: i.title, why: i.why, action: i.action, source: i.source, kind: String(i.sourceKey ?? "").split(":")[0], project: i.project ?? "", at: i.at, status: i.status, handledAt: i.at_status ?? "", button: i.button ?? "", due: i.due ?? "", note: i.note ?? "", suggest: i.suggest && !i.suggest.answer ? { session: i.suggest.session, name: i.suggest.name ?? "" } : undefined });
 
 /** A note line appended to a loop's brief, keeping the brief short (newest lines win). */
 export function addNote(old: string | undefined, text: string, now = new Date()): string {

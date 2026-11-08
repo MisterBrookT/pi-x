@@ -35,7 +35,7 @@ export const batchPrompt = (ids: string[], own: string, parts: string[]) =>
 	parts.map((p, i) => `--- ${i + 1}/${parts.length} ${ids[i]}\n${p}`).join("\n\n");
 
 export const forYouRelayAllowed = (path: string, method: string) =>
-	method === "POST" && (path === "/api/foryou/live/all/do" || path === "/api/foryou/fold" || path === "/api/foryou/batch" || /^\/api\/foryou\/live\/[A-Za-z0-9_-]{1,40}\/(reply|show|later|drop|restore)$/.test(path) || /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(dismiss|restore)$/.test(path)) ||
+	method === "POST" && (path === "/api/foryou/live/all/do" || path === "/api/foryou/fold" || path === "/api/foryou/batch" || /^\/api\/foryou\/live\/[A-Za-z0-9_-]{1,40}\/(reply|show|close|drop|restore)$/.test(path) || /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(dismiss|restore)$/.test(path)) ||
 	method === "GET" && path === "/api/foryou/filtered" || method === "POST" && (path === "/api/foryou/filtered/rule" || /^\/api\/foryou\/filtered\/[A-Za-z0-9_-]{1,300}\/back$/.test(path)) ||
 	method === "GET" && (path === "/api/foryou" || path === "/api/foryou/memory" || /^\/api\/foryou\/avatar\/[A-Za-z0-9_-]{1,400}$/.test(path)) || method === "POST" && (path === "/api/foryou/memory/seen" || path === "/api/foryou/memory/remove" || path === "/api/foryou/memory/edit" || /^\/api\/foryou\/memory\/proposal\/[a-f0-9]{8}\/(save|reject)$/.test(path)) || method === "POST" && path === "/api/foryou/chat" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(act|dismiss|later|done|now|card)$/.test(path) || method === "POST" && /^\/api\/foryou\/line\/[A-Za-z0-9_-]{1,60}\/(hide|autonomy)$/.test(path) || method === "GET" && path === "/api/foryou/context" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/autonomy$/.test(path);
 
@@ -87,7 +87,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 		close: () => { unwatchFile(inbox, onProactive); unwatchFile(health, onProactive); unwatchFile(memLog, onProactive); unwatchFile(liveFile, onProactive); unwatchFile(foldMark, onProactive); clearInterval(wake); if (g.__pixForYouWake === wake) g.__pixForYouWake = undefined; },
 		async route(method, path, body) {
 			if (method === "GET" && path === "/api/foryou") return { status: 200, body: forYou() };
-			// Live strip: asks that came in mid-thread. reply/show tell 4u; later only clears it.
+			// Live strip: asks that came in mid-thread. reply/show tell 4u; close drops it (undoable).
 			// Do all: one 4u turn for every waiting ask; rows clear as each is handled (loop made/closed, his reply).
 			if (method === "POST" && path === "/api/foryou/live/all/do") {
 				const list = readLive(dir);
@@ -105,14 +105,14 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 			}
 			const restoreMatch = method === "POST" && path.match(/^\/api\/foryou\/([A-Za-z0-9_-]{1,40})\/restore$/);
 			if (restoreMatch) { const ok = restoreItem(restoreMatch[1], dir); onProactive(); return ok ? { status: 200, body: { ok } } : { status: 404, body: { error: "not dropped" } }; }
-			const liveMatch = method === "POST" && path.match(/^\/api\/foryou\/live\/([A-Za-z0-9_-]{1,40})\/(reply|show|later)$/);
+			const liveMatch = method === "POST" && path.match(/^\/api\/foryou\/live\/([A-Za-z0-9_-]{1,40})\/(reply|show|close)$/);
 			if (liveMatch) {
-				// "later" is Close now (brook 11-08: two states, Do or Close): an old phone page's × drops it, undoable.
-				const a = liveMatch[2] === "later" ? dropLive(liveMatch[1], dir, Date.now(), true) : takeLive(liveMatch[1], dir);
+				// Close drops the ask (undoable); everything else acts (brook 11-09: "do it or delete it").
+				const a = liveMatch[2] === "close" ? dropLive(liveMatch[1], dir, Date.now(), true) : takeLive(liveMatch[1], dir);
 				if (!a) return { status: 404, body: { error: "no such ask" } };
 				// His own words from the input (a pick he edited before sending) ride along as the instruction.
 				const own = liveMatch[2] === "reply" ? String((await body().catch(() => ({})) as any)?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 2000) : "";
-				if (liveMatch[2] !== "later") { const text = livePrompt(a, liveMatch[2] as "reply" | "show") + (own ? `\nbrook's instruction: ${own}` : ""); if (!hub.queue(forYouSession.id, text)) await (options.start ?? startForYou)(text).catch(() => {}); }
+				if (liveMatch[2] !== "close") { const text = livePrompt(a, liveMatch[2] as "reply" | "show") + (own ? `\nbrook's instruction: ${own}` : ""); if (!hub.queue(forYouSession.id, text)) await (options.start ?? startForYou)(text).catch(() => {}); }
 				hub.publish("foryou", forYou());
 				return { status: 200, body: { ok: true } };
 			}
@@ -227,12 +227,12 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 				return { status: 200, body: { autonomy: r.level } };
 			}
 			if (lm) { const ok = hideLine(lm[1], dir); onProactive(); return ok ? { status: 200, body: { ok } } : { status: 404, body: { error: "no such line" } }; }
-			const m = path.match(/^\/api\/foryou\/([A-Za-z0-9_-]{1,40})\/(act|dismiss|later|done|now)$/);
+			const m = path.match(/^\/api\/foryou\/([A-Za-z0-9_-]{1,40})\/(act|dismiss|done|now)$/);
 			if (method !== "POST" || !m) return undefined;
 			const input = await body().catch(() => ({})) as any;
 			const [, id, verb] = m;
 			if (verb !== "act") {
-				const ok = ({ later: dismissItem, dismiss: dismissItem, done: doneItem, now: nowItem } as const)[verb as "later"](id, dir);
+				const ok = ({ dismiss: dismissItem, done: doneItem, now: nowItem } as const)[verb as "dismiss"](id, dir);
 				onProactive();
 				return ok ? { status: 200, body: { ok } } : { status: 404, body: { error: "already handled" } };
 			}

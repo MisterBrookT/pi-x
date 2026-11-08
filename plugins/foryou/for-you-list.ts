@@ -34,7 +34,7 @@ export function forYouRows(dir?: string, now = Date.now()): ForYouRow[] {
 
 /**
  * The 4u strip's cards, the one source for the Mac strip and the phone strip (brook 11-07: iPad showed 19, Mac 3).
- * Needs-you only (later/onit before wake, done, dismissed are out), one per line of work (waitingHeads), in Mac strip order.
+ * Every open loop, one row each (brook 11-09: all shown, count = open loops), in Mac strip order.
  */
 export function stripCards(dir?: string, now = Date.now()): { id: string; title: string }[] {
 	return forYouOrder(forYouRows(dir, now), now).filter(r => r.kind === "card").map(r => ({ id: r.id, title: r.gist }));

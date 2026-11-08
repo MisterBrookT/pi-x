@@ -1,13 +1,13 @@
-// Open loops: a reply moves a loop instead of leaving it stale; parked loops come back on time;
-// Later / ✕ / "on it" from every view.
+// Open loops: a reply moves a loop instead of leaving it stale; ✕ / done / "on it" from every view.
+// brook 11-09: no later/waiting state; old ones read as pending.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { forYouHub, forYouRelayAllowed } from "../plugins/foryou/hub.ts";
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { judgePrompt, needsYou, parseInbox, parseVerdict, pendingItems, updateLine, wakeTime } from "../plugins/foryou/proactive.ts";
-import { actItem, answerCard, dismissItem, forYouView, remindItem, readOpen, takeItem } from "../plugins/foryou/proactive-store.ts";
+import { judgePrompt, needsYou, parseInbox, parseVerdict, pendingItems, updateLine } from "../plugins/foryou/proactive.ts";
+import { actItem, answerCard, dismissItem, forYouView, readOpen, takeItem } from "../plugins/foryou/proactive-store.ts";
 import { relayAllowed } from "../plugins/remote/remote-relay-agent.ts";
 
 const DAY = 86_400_000;
@@ -25,21 +25,15 @@ test("regression (brook 11-08, no later state): brook's reply 'by next week' kee
 	assert.equal(pendingItems(text, now).length, 1, "still needs-you");
 });
 
-test("update 'needs' brings a parked loop back now; a loop Pi is on stays on it", () => {
+test("old 'waiting'/'later' loops read as pending; update 'needs' sets pending; a loop Pi is on stays on it", () => {
 	const parked = loop("p", { status: "waiting", wakeAt: "2026-10-20T00:00:00Z" });
+	const [old] = parseInbox(JSON.stringify(parked) + "\n");
+	assert.equal(old.status, "pending"); assert.ok(needsYou(old, now));
+	assert.equal(parseInbox(JSON.stringify(loop("l", { status: "later" })) + "\n")[0].status, "pending");
 	const back = updateLine(parked, { id: "p", state: "needs" }, now);
-	assert.equal(back.status, "pending"); assert.equal(back.wakeAt, null);
-	const onit = updateLine(loop("o", { status: "onit" }), { id: "o", state: "waiting", due: "2026-10-16" }, now);
-	assert.equal(onit.status, undefined, "keeps onit"); assert.ok(onit.wakeAt);
-	const [it] = parseInbox(JSON.stringify(parked) + "\n" + JSON.stringify(back));
-	assert.ok(needsYou(it, now));
-});
-
-test("wakeTime: morning before due, half-way when close, fallback days without a due", () => {
-	assert.equal(new Date(wakeTime("2026-10-16", now, 7)).getDate(), 15);
-	assert.ok(Date.parse(wakeTime("2026-10-09T20:00:00Z", now, 7)) < Date.parse("2026-10-09T20:00:00Z"));
-	assert.equal(Date.parse(wakeTime(undefined, now, 3)), now + 3 * DAY);
-	assert.equal(Date.parse(wakeTime("2026-10-01", now, 3)), now + 3 * DAY, "past due: fallback");
+	assert.equal(back.status, "pending");
+	const onit = updateLine(loop("o", { status: "onit" }), { id: "o", state: "needs", due: "2026-10-16" }, now);
+	assert.equal(onit.status, undefined, "keeps onit");
 });
 
 test("parseVerdict: 'no follow-up' alerts are dropped; fields are cleaned", () => {
@@ -49,43 +43,38 @@ test("parseVerdict: 'no follow-up' alerts are dropped; fields are cleaned", () =
 		{ title: "Real", action: "Draft reply", button: "  Draft reply ", due: "next week", state: "bogus" },
 	], update: [{ title: "no id" }, { id: "x", state: "waiting", due: "2026-10-16" }] }));
 	assert.deepEqual(v.alerts.map(a => a.title), ["Real"]);
-	assert.equal(v.alerts[0].button, "Draft reply"); assert.equal(v.alerts[0].due, undefined); assert.equal(v.alerts[0].state, undefined);
-	assert.deepEqual(v.update, [{ id: "x", state: "waiting", due: "2026-10-16" }]);
+	assert.equal(v.alerts[0].button, "Draft reply"); assert.equal(v.alerts[0].due, undefined); assert.equal(v.alerts[0].state, "needs");
+	assert.deepEqual(v.update, [{ id: "x", state: "needs", due: "2026-10-16" }], "any state word maps to needs");
 	assert.deepEqual(parseVerdict('{"alerts":[]}').update, []);
 });
 
 test("judgePrompt shows open loops from every source with their state, so duplicates merge", () => {
 	const p = judgePrompt({ me: "brook", memory: "", source: { kind: "feishu", id: "t", name: "吴燕" }, context: [], fresh: [], now: "n",
 		pending: [loop("65b5", { title: "Test Databento", status: "later", due: "2026-10-16" }), loop("ab", { status: "onit" })] });
-	assert.match(p, /id=65b5: Test Databento \[later, due 2026-10-16\] \(from 王梓萱\)/);
+	assert.match(p, /id=65b5: Test Databento \[needs him, due 2026-10-16\] \(from 王梓萱\)/);
 	assert.match(p, /id=ab: Loop ab \[Pi is on it\]/);
 	assert.match(p, /same thing as an open loop is the same loop: update it/);
 	assert.match(p, /"update": \[/);
 	assert.match(p, /"button"/);
 });
 
-test("store: remind parks a loop as waiting, ✕ drops it, @ takes it 'on it'; the view splits needs-you / on it / parked", () => {
+test("store: ✕ drops a loop, @ takes it 'on it'; the view splits needs-you / on it / handled", () => {
 	const dir = inbox(loop("a"), loop("b"), loop("c"), loop("d", { due: "2026-10-16" }));
-	assert.equal(remindItem("a", new Date(now + DAY).toISOString(), "", dir, new Date(now)), true);
-	assert.equal(remindItem("d", "2026-10-15T09:00:00", "", dir, new Date(now)), true);
 	assert.equal(dismissItem("b", dir), true);
 	assert.ok(takeItem("c", "sess-9", dir));
 	const v = forYouView(dir, now);
-	assert.deepEqual(v.pending, []);
+	assert.deepEqual(v.pending.map(i => i.id).sort(), ["a", "d"]);
 	assert.deepEqual(v.onit.map(i => [i.id, i.session]), [["c", "sess-9"]]);
-	assert.deepEqual(v.later.map(i => i.id).sort(), ["a", "d"]);
+	assert.equal("later" in v, false, "no later group");
 	assert.deepEqual(v.handled.map(i => i.id), ["b"]);
-	const [d] = v.later.filter(i => i.id === "d");
-	assert.equal(new Date(d.wakeAt).getDate(), 15, "reminder: back at the set day");
 	assert.deepEqual(readOpen(dir, now).map(i => i.id).sort(), ["a", "c", "d"], "@ offers every open loop");
-	assert.equal(forYouView(dir, now + 2 * DAY).pending.map(i => i.id).includes("a"), true, "reminder: back after a day");
 	assert.equal(dismissItem("b", dir), false, "closed stays closed");
 	appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "c", status: "resolved" }) + "\n");
 	assert.equal(takeItem("c", "s", dir), undefined);
 });
 
-test("relay allows Later from the phone", () => {
-	assert.ok(forYouRelayAllowed("/api/foryou/abc_1/later", "POST"));
+test("relay allows the 4u loop routes from the phone", () => {
+	for (const v of ["act", "dismiss", "done", "now"]) assert.ok(forYouRelayAllowed(`/api/foryou/abc_1/${v}`, "POST"), v);
 });
 
 test("routing: the main button goes to the coordinator; the loops tool can send it to a live, own, or new session", async () => {
@@ -110,7 +99,7 @@ test("routing: the main button goes to the coordinator; the loops tool can send 
 	await actItem("e", { dir, into: "new", send: (s, t) => (sent.push([s, t]), false), launch: async (...a) => { launched.push(a); } });
 	assert.equal(launched[1][0], "/tmp"); assert.equal(launched[1][2].sessionId, "loop-e"); assert.equal(launched[1][2].model, undefined);
 	assert.doesNotMatch(launched[1][2].prompt, /Decide where/, "a work session gets the task, not the choice");
-	assert.match(readFileSync(join(dir, "inbox.jsonl"), "utf8"), /"session":"loop-e","wakeAt":null,"sessionCwd":"\/tmp"/);
+	assert.match(readFileSync(join(dir, "inbox.jsonl"), "utf8"), /"session":"loop-e","sessionCwd":"\/tmp"/);
 });
 
 test("the brief: notes stay on the loop, go into the task, and are capped", async () => {
@@ -173,7 +162,7 @@ test("next: a finished step moves the loop on with the next button and brings it
 	assert.equal(nextItem("nope", { button: "b", action: "x" }, dir), false);
 });
 
-test("done is not dismissed; now brings a parked loop back", async () => {
+test("done is not dismissed; an old later loop is already needs-you; now keeps it there", async () => {
 	const { doneItem, nowItem } = await import("../plugins/foryou/proactive-store.ts");
 	const dir = inbox(loop("a"), loop("p", { status: "later", wakeAt: "2099-01-01T00:00:00Z" }));
 	assert.equal(doneItem("a", dir), true);

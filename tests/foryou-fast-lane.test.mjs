@@ -54,7 +54,7 @@ test("daemon: fast tick every ~1 min on shared cursors; asks mid-thread go onto 
 	assert.match(readFileSync(new URL("../plugins/foryou/forward.ts", import.meta.url), "utf8"), /strip: forwards\.filter\(f => !f\.own\)/, "his own reply is held but makes no strip row");
 });
 
-test("hub: live strip in /api/foryou; Reply now tells 4u, Later only clears; relay-allowed", async (t) => {
+test("hub: live strip in /api/foryou; Reply now tells 4u, Close only clears; relay-allowed", async (t) => {
 	const d = mkdtempSync(join(tmpdir(), "fy-live-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
 	const a = addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:wxid_k", why: "Noel asks for the CSV" });
 	addLive(d, { source: "Feishu: G", sourceKey: "feishu:oc_g", why: "@brook review" });
@@ -67,8 +67,8 @@ test("hub: live strip in /api/foryou; Reply now tells 4u, Later only clears; rel
 	assert.equal((await call(`/api/foryou/live/${a.id}/reply`, "POST")).status, 200);
 	assert.match(told.join("\n"), /Reply now\] WeChat: Noel .*Noel asks for the CSV/);
 	const b = readLive(d)[0];
-	assert.equal((await call(`/api/foryou/live/${b.id}/later`, "POST")).status, 200);
-	assert.equal(told.length, 1, "later does not wake 4u");
+	assert.equal((await call(`/api/foryou/live/${b.id}/close`, "POST")).status, 200);
+	assert.equal(told.length, 1, "close does not wake 4u");
 	assert.deepEqual(readLive(d), []);
 	assert.equal((await call(`/api/foryou/live/nope/show`, "POST")).status, 404);
 	assert.ok(relayAllowed(`/api/foryou/live/${a.id}/show`, "POST"));
@@ -555,7 +555,7 @@ test("batch (brook 11-03): several selected cards and asks answered at once reac
 	assert.match(sent[0], /brook selected 3 and answered them together\] loop c1, loop c2, live ask feishu:g/);
 	assert.equal(sent[0].match(/wait until Friday/g).length, 1, "his instruction once");
 	assert.deepEqual(readLive(d), [], "the ask left the strip");
-	assert.equal((await post([{ id: "c1", kind: "card" }])).status, 200); assert.equal(sent.length, 1, "already answered: nothing sent twice");
+	assert.equal((await post([{ id: a.id, kind: "live" }])).status, 200); assert.equal(sent.length, 1, "already answered: nothing sent twice");
 	registerHubPlugin("foryou", forYouHub({ dir: d }), forYouRelayAllowed);
 	assert.ok(forYouRelayAllowed("/api/foryou/batch", "POST") && relayAllowed("/api/foryou/batch", "POST"));
 });

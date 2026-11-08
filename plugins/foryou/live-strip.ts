@@ -38,7 +38,7 @@ export function takeLive(id: string, dir?: string, later = false, now = Date.now
 }
 export const liveExists = (dir?: string) => existsSync(file(dir));
 
-/** What 4u is told when brook taps a strip button. "later" only removes it from the strip. */
+/** What 4u is told when brook taps a strip button. Close only removes it from the strip. */
 export function livePrompt(a: LiveAsk, verb: "reply" | "show"): string {
 	if (verb === "reply" && a.verb === "do") return `[4u: brook tapped Do] ${a.source} (source key ${a.sourceKey}): ${a.gist ?? a.why}. Handle it now: hand each comment to the session that owns that work (website comments: news-docs) or do it, then tell him briefly.`;
 	return verb === "reply"

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { filterPrompt, parseFilter, forwardPrompt, reviewPrompt } from "../plugins/foryou/forward.ts";
-import { trackTurn, activityFile, remindItem, createItem, waitingCards, coordinatorContext } from "../plugins/foryou/proactive-store.ts";
+import { trackTurn, activityFile, createItem, waitingCards, coordinatorContext } from "../plugins/foryou/proactive-store.ts";
 import { parseInbox } from "../plugins/foryou/proactive.ts";
 
 const src = { name: "新闻群", kind: "feishu", chat: "group", project: "~/w/news" };
@@ -39,17 +39,6 @@ test("create: 4u puts a card on the list; it shows like any card; bad input is r
   const [card] = waitingCards(dir, [{ id: "s1", name: "mango", cwd: "/" }]);
   assert.equal(card.title, "回复 Oak 曲线"); assert.equal(card.prepared, "mango 已跑完"); assert.equal(card.choices[0].name, "mango");
   assert.match(coordinatorContext(dir), /cheap filter[\s\S]*You are the one who decides/);
-});
-
-test("remind: a done loop comes back as a card at the set time; past or bad times are refused", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "fy-rem-")); t.after(() => rm(dir, { recursive: true, force: true }));
-  const it = createItem({ title: "ZIA interview", why: "final round", source: "Gmail" }, dir);
-  const now = new Date("2026-10-17T03:00:00Z");
-  assert.equal(remindItem(it.id, "2026-10-17T02:00:00Z", "x", dir, now), false);
-  assert.equal(remindItem(it.id, "soon", "x", dir, now), false);
-  assert.equal(remindItem(it.id, "2026-10-17T05:55:00Z", "Interview at 14:15", dir, now), true);
-  const last = parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8")).find(i => i.id === it.id);
-  assert.equal(last.status, "waiting"); assert.equal(last.wakeAt, "2026-10-17T05:55:00.000Z"); assert.equal(last.action, "Interview at 14:15");
 });
 
 test("notebook: turn ends go to the activity page; the prompt carries only the memory index plus where to read more", async t => {

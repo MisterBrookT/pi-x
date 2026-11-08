@@ -11,7 +11,7 @@ const base = { id: "t1", at: "2026-10-19T08:00:00Z", source: "WeChat: 千羽", s
 test("loopThread: one oldest-first list of source, draft, notes, owner status, and brook's own moves", () => {
   const t = loopThread({ ...base, prepared: "EFC T9, 18:30", session: "s1", status: "done", at_status: "2026-10-22T09:00:00Z",
     note: "- 2026-10-21: mango: booked a table\n- 2026-10-20: brook said: ok go\n- Prepared: old draft\n- 2026-10-20: draft sent",
-    suggest: { session: "s1", at: "2026-10-21T10:00:00Z", answer: "later", answeredAt: "2026-10-21T10:00:00Z" } },
+    suggest: { session: "s1", at: "2026-10-21T10:00:00Z", answer: "no", answeredAt: "2026-10-21T10:00:00Z" } },
     [{ session: "s1", name: "mango", at: "2026-10-21T12:00:00Z", line: "Waiting for the restaurant" }]);
   assert.deepEqual(t.map(e => [e.kind, e.by, e.text]), [
     ["source", "千羽", "She waits for your OK"],
@@ -19,7 +19,7 @@ test("loopThread: one oldest-first list of source, draft, notes, owner status, a
     ["you", "You", "ok go"],
     ["note", "Pi", "draft sent"],
     ["note", "mango", "booked a table"],
-    ["you", "You", "Later"],
+    ["you", "You", "No"],
     ["status", "mango", "Waiting for the restaurant"],
     ["you", "You", "Done"],
   ]);

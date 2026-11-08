@@ -111,9 +111,9 @@ If nothing needs him, reply only "No change." (it is hidden from him).`;
  * The hourly review: 4u wakes by itself and brings every card up to date with what changed since
  * (brook did it, a session moved on, a date passed). Silent unless something needs him.
  */
-export function reviewPrompt(o: { board?: string; open: { id: string; title: string; status: string; at: string; due?: string; session?: string; wakeAt?: string }[]; since?: string; now?: Date }): string {
+export function reviewPrompt(o: { board?: string; open: { id: string; title: string; status: string; at: string; due?: string; session?: string }[]; since?: string; now?: Date }): string {
 	const now = o.now ?? new Date();
-	const list = o.open.map(i => `- id=${i.id} [${i.status}${i.due ? `, due ${i.due}` : ""}${i.wakeAt ? `, back ${i.wakeAt.slice(0, 16)}` : ""}${i.session ? `, ${i.session}` : ""}] ${i.title}`).join("\n");
+	const list = o.open.map(i => `- id=${i.id} [${i.status}${i.due ? `, due ${i.due}` : ""}${i.session ? `, ${i.session}` : ""}] ${i.title}`).join("\n");
 	return `[4u: hourly review, ${now.toISOString().slice(0, 16).replace("T", " ")}${o.since ? `; last review ${o.since.slice(0, 16).replace("T", " ")}` : ""}]
 
 Bring brook's cards up to date. For each open card below, check what changed since it was made:

@@ -8,7 +8,7 @@
 //        node plugins/foryou/daemon.ts next <id> "<button>" "<next step>" ["<what is done>"]  step done; next one is brook's
 //        node plugins/foryou/daemon.ts finished <id> "<what was done>"  whole loop done; brook checks and closes it
 //        node plugins/foryou/daemon.ts done <id>     brook handled it himself
-//        node plugins/foryou/daemon.ts now <id>      bring a parked loop back now
+//        node plugins/foryou/daemon.ts now <id>      bring an "on it" loop back to brook now
 //        node plugins/foryou/daemon.ts open <id>     show the session that is on it
 //        node plugins/foryou/daemon.ts dismiss <id>  drop for good
 //        node plugins/foryou/daemon.ts list          print open loops (id, status, title) and exit
@@ -22,7 +22,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
-import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, staleOnit, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, wakeTime, type Config, type Item, type WorkSession } from "./proactive.ts";
+import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, type Config, type Item, type WorkSession } from "./proactive.ts";
 import { listCards, memoryAll, memoryDir, memoryForPrompt, migrateMemory, tidyPrompt } from "./proactive-memory.ts";
 import { describeProposal, listProposals, proposalTarget, proposeMemory } from "./memory-proposals.ts";
 import { loopEvent } from "./proactive-store.ts";
@@ -319,16 +319,16 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			const listed = [...items];
 			for (const { state, to, ...a } of v.alerts) {
 				// Over the hourly limit an alert still enters the list, just without a push (quiet).
-				// A new loop that is already parked (e.g. waiting on someone) is quiet and comes back later.
-				const parked = state === "waiting";
-				const it: Item = { ...a, ...(a.who ? { who: whoFor(a.who.name, String(src.name), key) } : {}), id: randomUUID().slice(0, 8), at: stamp, source: src.name, sourceKey: key, project: src.project ?? a.project, howToRead: adapter.howToRead(src, a.refs), status: parked ? state : "pending", ...(parked ? { wakeAt: wakeTime(a.due, now, state === "waiting" ? 3 : 7), quiet: true } : underLimit(listed, cfg.maxPerHour) ? {} : { quiet: true }) };
+				// Every new loop is open and on brook's list (brook 11-09: nothing parked).
+				void state;
+				const it: Item = { ...a, ...(a.who ? { who: whoFor(a.who.name, String(src.name), key) } : {}), id: randomUUID().slice(0, 8), at: stamp, source: src.name, sourceKey: key, project: src.project ?? a.project, howToRead: adapter.howToRead(src, a.refs), status: "pending", ...(underLimit(listed, cfg.maxPerHour) ? {} : { quiet: true }) };
 				listed.push(it);
 				appendFileSync(P.inbox, JSON.stringify(it) + "\n");
 				loopEvent({ id: it.id, status: it.status ?? "pending", line: it.line, title: it.title }, "created");
 				clearLive(key, P.dir);
 				// The judge thinks a live session is already on this: offer a job card there (brook decides).
 				const target = to ? work.find(w => w.id === to) : undefined;
-				if (target && !parked) { suggestItem(it.id, { id: target.id, name: target.name }); log(`card: ${it.id} -> ${target.name}`); }
+				if (target) { suggestItem(it.id, { id: target.id, name: target.name }); log(`card: ${it.id} -> ${target.name}`); }
 				// Proactive: 4u prepares the next step now, so the card brings a draft, not only a notice.
 				// brook 11-09: nothing goes into the 4u chat during the day; the card waits in the pile, 4u prepares it at 4u.dailyAt.
 			}
@@ -383,14 +383,6 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 		for (const f of failed) if (/lost Full Disk Access/.test(f.error)) blockedApps.add(f.source.startsWith("WeChat") ? "wechat" : "dingtalk");
 		if (JSON.stringify(problems) !== JSON.stringify(readJson<{ problems?: unknown }>(P.health, {}).problems ?? [])) log(`health: ${problems.map(p => p.text).join("; ") || "all fine"}`);
 		writeFileSync(P.health, JSON.stringify({ state: next, problems, seen }, null, 2));
-	}
-	// "On it" loops untouched for 6 h come back to brook: no loop sits silently in "Pi is on it".
-	if (!dry) for (const it of staleOnit(parseInbox(existsSync(P.inbox) ? readFileSync(P.inbox, "utf8") : ""), Date.now())) {
-		// Silent: it goes back to the list (not a pushed card). The pile check closes it if the work is done.
-		// Back to needs-you, never "later" (brook 11-08: two states, Do or Close).
-		{ const r = { id: it.id, status: "pending", wakeAt: null, quiet: true, note: `${it.note ? `${it.note}\n` : ""}- ${new Date().toISOString().slice(0, 10)}: no progress for 6 h; parked` , at_status: new Date().toISOString() }; appendFileSync(P.inbox, JSON.stringify(r) + "\n"); loopEvent(r); }
-		judged({ kind: "stale", id: it.id, title: it.title, session: it.session });
-		log(`stale: ${it.id} back to brook`);
 	}
 	await housekeeping(cfg, state, work);
 	state["@tick"] = tickStarted;
@@ -478,7 +470,7 @@ if (verb === "open") {
 	if (!(await openItem(itemId))) { console.error(`no session for loop ${itemId}`); process.exit(1); }
 	process.exit(0);
 }
-if (verb === "act" || verb === "dismiss" || verb === "later") {
+if (verb === "act" || verb === "dismiss") {
 	const focus = process.argv.includes("--focus");
 	// Prefer the hub: it can hand the task to a live 4u session. Without a hub, act directly.
 	const viaHub = verb === "act" ? await hubAct(itemId, focus) : undefined;

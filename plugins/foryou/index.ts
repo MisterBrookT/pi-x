@@ -28,7 +28,7 @@ import { readRules, rulesForPrompt } from "./autonomy.ts";
 import { AUTONOMY, KINDS, applyLineEdits, parseLineEdits, readLines, slug, writeLines } from "./proactive-lines.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import { summarizeTurn } from "./session-status.ts";
-import { forYouView, mergeJobLines, readOpen, actItem, preparedItem, finishedItem, answerCard, currentCard, stillWaiting, quickAnswer, coordinatorContext, dismissItem, doneItem, forYouSession, sessionLine, publishChoices, nextItem, noteItem, trackTurn, createItem, remindItem, type LiveSession } from "./proactive-store.ts";
+import { forYouView, mergeJobLines, readOpen, actItem, preparedItem, finishedItem, answerCard, currentCard, stillWaiting, quickAnswer, coordinatorContext, dismissItem, doneItem, forYouSession, sessionLine, publishChoices, nextItem, noteItem, trackTurn, createItem, type LiveSession } from "./proactive-store.ts";
 import type { CardAnswer } from "./proactive-store.ts";
 import { registerHubPlugin } from "../core/hub-plugin.ts";
 import { forYouHub, forYouRelayAllowed } from "./hub.ts";
@@ -108,16 +108,16 @@ export function ottyBadge(waiting: boolean, run: (cmd: string, args: string[]) =
 	run("otty", ["pane", "badge", pane.startsWith("p_") ? pane : `p_${pane}`, ...(waiting ? ["--kind", "awaiting-input"] : ["--clear"])]);
 }
 export const MEM_SAVE = "Save", MEM_SKIP = "Don't save";
-export const CARD_NO = "Not important, forget it", CARD_ELSE = "Something else…";
+export const CARD_NO = "Close", CARD_ELSE = "Something else…";
 /** How a judge-written button reads in the Mac picker: where it runs, when that is another session. */
-export const choiceLabel = (c: { label: string; run: string; name?: string }) => ["here", "discuss", "later", "no"].includes(c.run) ? c.label : c.run === "new" ? `${c.label} (new session) ›` : `${c.label} (${c.name ?? c.run}) ›`;
+export const choiceLabel = (c: { label: string; run: string; name?: string }) => ["here", "discuss", "no"].includes(c.run) ? c.label : c.run === "new" ? `${c.label} (new session) ›` : `${c.label} (${c.name ?? c.run}) ›`;
 
 /** The waiting card as a few short lines above the editor. */
 /** Every unfinished loop, one line each, for the list brook opens himself (⌘⇧Y when no card waits, or from the card). */
-export function unfinishedLines(v: { pending?: any[]; onit?: any[]; later?: any[]; lines?: { id: string; name: string }[] }): { id: string; label: string; tasks?: string[] }[] {
+export function unfinishedLines(v: { pending?: any[]; onit?: any[]; lines?: { id: string; name: string }[] }): { id: string; label: string; tasks?: string[] }[] {
 	const day = (t: string) => t ? new Date(t).toLocaleDateString([], { month: "short", day: "numeric" }) : "";
-	const row = (i: any, tag: string) => ({ id: i.id, label: `${tag.padEnd(9)} ${i.title}${i.due ? `, due ${day(i.due)}` : ""}${tag === "waiting" && i.wakeAt ? `, back ${day(i.wakeAt)}` : ""}` });
-	const tagged = [...(v.pending ?? []).map(i => [i, "needs you"] as const), ...(v.onit ?? []).map(i => [i, "on it"] as const), ...(v.later ?? []).map(i => [i, "waiting"] as const)];
+	const row = (i: any, tag: string) => ({ id: i.id, label: `${tag.padEnd(9)} ${i.title}${i.due ? `, due ${day(i.due)}` : ""}` });
+	const tagged = [...(v.pending ?? []).map(i => [i, "needs you"] as const), ...(v.onit ?? []).map(i => [i, "on it"] as const)];
 	// One row per job: a line with 2+ unfinished loops is one row ("Kestrel launch, 3 tasks, 2 need you"), at its first loop's place.
 	const jobs = new Map<string, (typeof tagged)[number][]>();
 	for (const t of tagged) if (t[0].line && v.lines?.some(l => l.id === t[0].line)) jobs.set(t[0].line, [...(jobs.get(t[0].line) ?? []), t]);
@@ -150,7 +150,7 @@ export const cardTitle = (it: { autonomy?: string; line?: string; related?: { ti
 	...(it.task ?? it.action ? [`Plan: ${it.task ?? it.action}`] : []),
 ].join("\n");
 
-/** A short reply in the 4u editor that answers the waiting card: a button number or later/no/done. */
+/** A short reply in the 4u editor that answers the waiting card: a button number or no/done. */
 export function cardReply(text: string, buttons: number): { answer: CardAnswer; choice?: number; text?: string } | undefined {
 	const t = text.trim();
 	const n = /^\d$/.test(t) ? Number(t) : NaN;
@@ -229,7 +229,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		label: "Loops",
 		description: "Act on brook's open loops (4u). remind: bring a loop back as a card at an exact time (at, text = what to remind). remember: keep a lasting fact about brook (preference, person, project) on a memory card. line: create, move or retire a line of work (id or name, state, step = next); merge = other line ids to fold into it (one job: their loops become its tasks, one card). A line is a job: file every loop of the same job under one line, so brook sees one card with tasks, not many cards. create: put a new card on brook's 4u (title, why, source, sourceKey, howToRead, refs, line, optional due, choices, text = what you prepared, step = the next step). prepared: the result of preparing a new loop under the hood (text = the draft or facts brook will see on the card). handoff: send a loop to another Pi session (an open one by id, the one already on it, or \"new\" in a folder). note: add a progress line to a loop's brief. finished: the whole loop is done (text = what was done); it goes back to brook once to check and close. next: a step is finished and the next one is brook's; give the new button (1-3 word outcome, e.g. \"Send results to Parker\") and next step, and it comes back to him. choices: brook must decide; put 1-3 buttons (label + run: here|discuss|<session id>|new|no, optional prompt) and an optional question on his card, then end your turn without waiting (he can also type his own answer). done: brook handled it. drop: not worth tracking.",
 		parameters: Type.Object({
-			action: StringEnum(["remind", "remember", "rule", "line", "create", "prepared", "handoff", "note", "next", "finished", "choices", "done", "drop"] as const),
+			action: StringEnum(["remember", "rule", "line", "create", "prepared", "handoff", "note", "next", "finished", "choices", "done", "drop"] as const),
 			id: Type.Optional(Type.String({ description: "Loop id (not for create)" })),
 			at: Type.Optional(Type.String({ description: "remind: ISO time with timezone, when the card comes back" })),
 			card: Type.Optional(Type.String({ description: "remember: the memory card: foryou (your own operating rules: how to work with brook, approvals, style, autonomy defaults), index (facts about brook), people/Noel. No line cards: line rules go in the line folder AGENTS file" })),
@@ -293,7 +293,6 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 				return done(it ? `Card ${it.id} is on brook's 4u (${it.autonomy}: ${it.autonomyWhy}).` : "create needs title, why and source.");
 			}
 			if (!p.id) return done("This action needs id.");
-			if (p.action === "remind") return done(remindItem(p.id, p.at ?? "", p.text ?? "", deps.dir) ? `Reminder set; the card comes back at ${p.at}.` : `No loop ${p.id}, or the time is missing or past.`);
 			p = { ...p, id: p.id } as typeof p & { id: string };
 			if (p.action === "prepared") return done(preparedItem(p.id, p.text ?? "", deps.dir) ? "On brook's card. End your turn." : `No open loop ${p.id}, or empty text.`);
 			if (p.action === "note") return done(noteItem(p.id, p.text ?? "", deps.dir) ? "Noted." : `No loop ${p.id}, or empty note.`);
@@ -317,8 +316,8 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		pi.setActiveTools([...active]);
 	};
 	// Cards: in the 4u session only. A card never pops up by itself: it sits as a small widget above the
-	// editor (reply with a number, later, no or done) and on the phone, so the session keeps working. brook answers whenever he wants;
-	// the first answer (Mac or phone) wins. Typing "later"/"no"/"done" on the card acts directly.
+	// editor (reply with a number, no or done) and on the phone, so the session keeps working. brook answers whenever he wants;
+	// the first answer (Mac or phone) wins. Typing "no"/"done" on the card acts directly.
 	let timer: ReturnType<typeof setInterval> | undefined, showing: string | undefined, close: AbortController | undefined, shown: string | undefined, badged: boolean | undefined;
 	// A short reply answers the card only if the agent has not spoken since the card appeared; otherwise it answers the agent.
 	let agentSpokeSinceCard = false;
@@ -360,11 +359,11 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	};
 	const actLive = (id: string, verb: LiveAction, ctx: ExtensionContext) => {
 		// Claim by id, exactly like the phone endpoint; a stale selection never replies twice.
-		// "later" is Close (brook 11-08): it drops the ask (undoable), never parks it.
-		const a = verb === "later" ? dropLive(id, deps.dir, Date.now(), true) : takeLive(id, deps.dir);
+		// Close drops the ask (undoable), never parks it (brook 11-09: "do it or delete it").
+		const a = verb === "close" ? dropLive(id, deps.dir, Date.now(), true) : takeLive(id, deps.dir);
 		liveWidget(ctx);
 		if (!a) { ctx.ui.notify("That ask was already handled.", "info"); return; }
-		if (verb !== "later") pi.sendUserMessage(livePrompt(a, verb), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
+		if (verb !== "close") pi.sendUserMessage(livePrompt(a, verb), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
 	};
 	const liveFocus = createLiveFocus({
 		rows: visibleRows,
@@ -428,7 +427,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		if (readLive(deps.dir).some(a => a.id === id)) return actLive(id, verb, ctx);
 		const at = waitingHeads(deps.dir, Date.now()).findIndex(h => h.it.id === id);
 		if (at < 0) { ctx.ui.notify("That ask was already handled.", "info"); return; }
-		const run = verb === "later" ? (deps.answer ?? answerViaHub)(id, { answer: "no" }).then(() => check(ctx)) : answer(ctx, at);
+		const run = verb === "close" ? (deps.answer ?? answerViaHub)(id, { answer: "no" }).then(() => check(ctx)) : answer(ctx, at);
 		void run.catch(e => ctx.ui.notify(String(e), "error"));
 	};
 	const check = async (ctx: any) => {
@@ -460,7 +459,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			const labels = it.choices.map(choiceLabel);
 			// One flat list: no second picker. Only sessions that fit this loop (same project, or the suggested one) are offered; anything else, type it.
 			const taken = new Set(it.choices.map(c => c.run));
-			const named = it.choices.some(c => !["here", "discuss", "later", "no"].includes(c.run));
+			const named = it.choices.some(c => !["here", "discuss", "no"].includes(c.run));
 			const targets = named ? [] : it.sessions.filter(x => x.fits && !taken.has(x.id)).slice(0, 2);
 			const sendLabels = targets.map(sendLabel);
 			// ←/→ flip between waiting cards without leaving the picker.
@@ -474,7 +473,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 				return { consume: true };
 			}) : undefined;
 			let pick: string | undefined;
-			try { pick = await ctx.ui.select(title, [...labels, ...sendLabels, CARD_ELSE, CARD_NO, CARD_ALL], { signal: close.signal }); }
+			try { pick = await ctx.ui.select(title, [...labels, ...sendLabels, CARD_NO], { signal: close.signal }); /* Do or Close only (brook 11-09) */ }
 			finally { flip?.(); }
 			if (step) { showing = undefined; return void (await answer(ctx, skip + step + it.left + 1)); }
 			if (pick === CARD_ALL) { showing = undefined; return void (await listAll(ctx)); }
@@ -550,8 +549,8 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	pi.registerCommand?.("live", {
 		description: "Act on a 4u row: /live <n> reply|show|close (n as numbered in the list)",
 		handler: async (args: string, ctx: any) => {
-			const [n, v = "reply"] = String(args ?? "").trim().split(/\s+/), verb = v === "close" ? "later" : v, a = forYouRows(deps.dir)[Number(n) - 1];
-			if (!a || !["reply", "show", "later"].includes(verb)) { ctx.ui.notify("Usage: /live <n> reply, show or close", "info"); return; }
+			const [n, v = "reply"] = String(args ?? "").trim().split(/\s+/), verb = v, a = forYouRows(deps.dir)[Number(n) - 1];
+			if (!a || !["reply", "show", "close"].includes(verb)) { ctx.ui.notify("Usage: /live <n> reply, show or close", "info"); return; }
 			actRow(a.id, verb as LiveAction, ctx);
 		},
 	});

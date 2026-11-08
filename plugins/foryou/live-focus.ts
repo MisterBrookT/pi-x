@@ -1,6 +1,6 @@
 import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
 
-export type LiveAction = "reply" | "show" | "later" | "do";
+export type LiveAction = "reply" | "show" | "close" | "do";
 
 /** Input ownership for the existing strip, not a second editor or renderer. */
 export function createLiveFocus(options: {

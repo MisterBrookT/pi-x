@@ -102,12 +102,8 @@ test("judgment log: weekly prune keeps the last 30 days and unreadable lines", a
 });
 
 test("regression: a loop Pi finished does not sit silently in 'Pi is on it'", async () => {
-	const { staleOnit } = await import("../plugins/foryou/proactive.ts");
 	const { finishedItem } = await import("../plugins/foryou/proactive-store.ts");
-	const now = Date.parse("2026-10-12T20:00:00Z");
 	const old = loop("o", { status: "onit", session: "s", at_status: "2026-10-10T00:00:00Z" });
-	const fresh = loop("f", { status: "onit", session: "s", at_status: "2026-10-12T19:00:00Z" });
-	assert.deepEqual(staleOnit([old, fresh, loop("p")], now).map(i => i.id), ["o"], "untouched for 6 h comes back");
 	// A session that finishes says so: the loop closes quietly with the result in its brief (no new card).
 	const d = tmp(old);
 	assert.equal(finishedItem("o", "  ", d), false);
@@ -126,7 +122,7 @@ test("regression: the pile check sees each loop's latest progress, so it can clo
 
 test("regression: ✓ Done and Now work from the phone through the relay", async () => {
 	const { relayAllowed } = await import("../plugins/remote/remote-relay-agent.ts");
-	for (const verb of ["act", "dismiss", "later", "done", "now", "card"]) assert.ok(forYouRelayAllowed(`/api/foryou/abc123/${verb}`, "POST"), verb);
+	for (const verb of ["act", "dismiss", "done", "now", "card"]) assert.ok(forYouRelayAllowed(`/api/foryou/abc123/${verb}`, "POST"), verb);
 	assert.ok(!forYouRelayAllowed("/api/foryou/abc123/rm", "POST"));
 	assert.ok(forYouRelayAllowed("/api/foryou/line/bench/hide", "POST"), "swipe a line away from the phone");
 	assert.ok(!forYouRelayAllowed("/api/foryou/line/bench/hide", "GET"));
@@ -152,10 +148,11 @@ test("health: a source failing 3 checks in a row shows in 4u; one success clears
 const inbox = d => parseInbox(readFileSync(join(d, "inbox.jsonl"), "utf8"));
 const live = [{ id: "pix-foryou", name: "4u", cwd: "/h" }, { id: "s1", name: "backtest", cwd: "/w/nd" }, { id: "s2", name: "mango", cwd: "/w/other" }, { id: "s3", name: "pix", cwd: "/w/pix" }];
 
-test("card: 4u shows the oldest loop that needs brook, one at a time", () => {
-	const d = tmp(loop("new", { at: "2026-10-10T00:00:00Z" }), loop("old", { at: "2026-10-09T00:00:00Z" }), loop("parked", { at: "2026-10-01T00:00:00Z", status: "later", wakeAt: "2099-01-01" }));
+test("card: 4u shows every open loop, oldest first, one at a time; an old 'later' reads as pending (brook 11-09)", () => {
+	const d = tmp(loop("new", { at: "2026-10-10T00:00:00Z" }), loop("old", { at: "2026-10-09T00:00:00Z" }), loop("parked", { at: "2026-10-01T00:00:00Z", status: "later", wakeAt: "2099-01-01" }), loop("busy", { at: "2026-10-11T00:00:00Z", status: "onit", session: "s1" }));
 	const c = currentCard(d, live, Date.parse("2026-10-12T00:00:00Z"));
-	assert.equal(c.id, "old"); assert.equal(c.left, 1, "one more waits behind it");
+	assert.equal(c.id, "parked"); assert.equal(c.left, 3, "every open loop waits behind it, Pi's included");
+	assert.equal(inbox(d).find(i => i.id === "parked").status, "pending");
 	assert.equal(currentCard(tmp(), live), undefined);
 });
 
@@ -163,8 +160,8 @@ test("card buttons: the judge writes them; a closed session becomes a new one; n
 	const v = parseVerdict(JSON.stringify({ alerts: [{ title: "Fix wallet", for: "me", evidence: "x", choices: [{ label: "Fix in mango", run: "s2" }, { label: "Ask Oak", run: "here", prompt: "Ask Oak for steps" }, { label: "Bad", run: "../x" }, { label: "Not now", run: "later" }, { label: "Discuss", run: "discuss" }, { label: "Too many", run: "here" }] }] }));
 	assert.deepEqual(v.alerts[0].choices, [{ label: "Fix in mango", run: "s2" }, { label: "Ask Oak", run: "here", prompt: "Ask Oak for steps" }, { label: "Discuss", run: "discuss" }], "valid ones only, no Later (brook 11-06), at most 3");
 	assert.match(judgePrompt({ me: "b", memory: "", source: { kind: "feishu", id: "c", name: "G" }, context: [], fresh: [], pending: [], now: "n" }), /"choices" are the buttons on his card: the 1-3 moves/);
-	const it = loop("a", { project: "/w", choices: [...v.alerts[0].choices, { label: "Not now", run: "later" }] });
-	assert.deepEqual(cardChoices(it, live).map(c => [c.label, c.run, c.name]), [["Fix in mango", "s2", "mango"], ["Ask Oak", "here", undefined], ["Discuss", "discuss", undefined]], "an old stored Later button is not shown");
+	const it = loop("a", { project: "/w", choices: v.alerts[0].choices });
+	assert.deepEqual(cardChoices(it, live).map(c => [c.label, c.run, c.name]), [["Fix in mango", "s2", "mango"], ["Ask Oak", "here", undefined], ["Discuss", "discuss", undefined]]);
 	assert.deepEqual(cardChoices(it, []).map(c => c.run), ["new", "here", "discuss"], "session gone: a new session in the project");
 	assert.deepEqual(cardChoices(loop("b"), live).map(c => c.label), ["Do it here", "Discuss"]);
 });
@@ -211,7 +208,7 @@ test("Mac: the card shows only in the 4u session, with the judge's buttons, and 
 	assert.equal(list.length, 1, "no header, one quiet line"); assert.doesNotMatch(list[0], /^4u/);
 	assert.match(list[0], /Loop a/, "the card's own row, whatever its age (brook 11-08)");
 	await cardCmd(pi, fy);
-	assert.deepEqual(shown[0].options, ["Fix in backtest (backtest) ›", "Discuss", CARD_ELSE, CARD_NO, CARD_ALL]);
+	assert.deepEqual(shown[0].options, ["Fix in backtest (backtest) ›", "Discuss", CARD_NO]);
 	assert.deepEqual(answers, [], "a pick fills the input, nothing sent");
 	assert.match(fy.ui.editor, /^↳ Fix in backtest: /);
 	await sendEditor(pi, fy);
@@ -259,7 +256,7 @@ test("Mac: one flat list. Open sessions are options in it (no second picker); th
 	await cardCmd(pi, ctx); assert.match(ctx.ui.editor, /^↳ Do it in backtest: /); await sendEditor(pi, ctx);
 	assert.equal(shown.length, 1, "a single picker");
 	assert.match(shown[0].title, /Plan: Switch loader/);
-	assert.deepEqual(shown[0].options, ["Do it here", "Discuss", "Do it in backtest ›", CARD_ELSE, CARD_NO, CARD_ALL], "only the session that fits the loop, not every open one");
+	assert.deepEqual(shown[0].options, ["Do it here", "Discuss", "Do it in backtest ›", CARD_NO], "only the session that fits the loop, not every open one");
 	assert.deepEqual(answers, [["a", { answer: "send", choice: undefined, to: "s1", text: undefined }]]);
 });
 
@@ -294,8 +291,8 @@ test("a comment always goes to the 4u chat, never opens or resumes the owner's t
 	assert.match(r.here, /s1 owns[\s\S]*use the other chart[\s\S]*forward it to that session over chat/);
 	assert.match(inbox(d).find(i => i.id === "a").note, /brook said: use the other chart/, "his comment shows on the post");
 	assert.match(answerCard("b", "else", { text: "draft only", dir: d }).here, /own instruction[\s\S]*draft only/, "no owner: 4u does it");
-	assert.match(answerCard("c", "later", { dir: d }).note, /removed it/, "no Later state: an old later closes it (brook 11-08)");
-	assert.equal(inbox(d).find(i => i.id === "c").status, "dismissed");
+	assert.equal(answerCard("c", "later", { dir: d }), undefined, "no Later answer (brook 11-09)");
+	assert.equal(inbox(d).find(i => i.id === "c").status, "pending");
 	assert.match(answerCard("e", "no", { dir: d }).note, /removed it/);
 });
 
@@ -529,23 +526,22 @@ test("regression: WeChat reads even while the Mac is locked, and a failed read r
 
 test("4u knows the whole picture: open jobs with due/back dates and prep, and it recommends what's next", async () => {
 	const { coordinatorContext } = await import("../plugins/foryou/proactive-store.ts");
-	const d = tmp(loop("a", { title: "Submit interview times", due: "2026-10-16", prepared: "Form link: x" }), loop("b", { title: "Benchmark run", status: "later", wakeAt: "2099-01-02T00:00:00Z" }));
+	const d = tmp(loop("a", { title: "Submit interview times", due: "2026-10-16", prepared: "Form link: x" }), loop("b", { title: "Benchmark run", status: "later", wakeAt: "2099-01-02T00:00:00Z" }), loop("e", { title: "Fix loader", status: "onit", session: "s1" }));
 	const c = coordinatorContext(d, []);
 	assert.match(c, /id=a \[needs brook, due 2026-10-16\] Submit interview times[\s\S]*prepared: Form link: x/);
-	assert.match(c, /id=b \[later, back 2099-01-02\] Benchmark run/);
+	assert.match(c, /id=b \[needs brook\] Benchmark run/, "an old later reads as pending, no back date");
+	assert.match(c, /id=e \[Pi is on it\] Fix loader/);
+	assert.doesNotMatch(c, /back 2099|\[later/);
 	assert.match(c, /"what's next"[\s\S]*Recommend the ONE thing to do now and why/);
 	assert.match(c, /Next: <the next job> — do it\?/);
 });
 
-test("Mac: ⌘⇧Y with no card waiting lists everything unfinished; picking one talks it through in 4u", async () => {
+test("Mac: ⌘⇧Y shows every open loop as a card (Pi's and old 'later' ones too); nothing open says so", async () => {
 	const d = tmp(loop("p", { status: "onit", session: "s1" }), loop("q", { status: "later", wakeAt: "2099-01-01T09:00:00Z" }));
 	const pi = fakePi(), shown = [];
 	register(pi, { dir: d, sessions: async () => live, cardPollMs: 60_000 });
-	await cardCmd(pi, macCtx("pix-foryou", [opts => opts[1]], shown));
-	assert.equal(shown[0].title, "Unfinished, 2");
-	assert.match(shown[0].options[0], /^on it +Loop p$/);
-	assert.match(shown[0].options[1], /^waiting +Loop q, back /);
-	assert.match(pi.sent[0], /^Let's look at loop q: Loop q, back .*\. Where does it stand\?$/);
+	await cardCmd(pi, macCtx("pix-foryou", [undefined], shown));
+	assert.match(shown[0].title, /^Loop p\n.*1 of 2/, "the onit loop is a card too, with the old later one behind it");
 	// Nothing open: a short note, no list.
 	const pi2 = fakePi(), notes = [];
 	register(pi2, { dir: tmp(), sessions: async () => live, cardPollMs: 60_000 });
@@ -624,7 +620,7 @@ test("regression: DingTalk is started when closed (its local DB only updates whi
 	assert.equal(src.dingNewest.at, "2026-10-19T02:00:00Z");
 });
 
-test("Mac: live asks show as a quiet widget in the 4u session; /live <n> reply|later acts like the phone", async () => {
+test("Mac: live asks show as a quiet widget in the 4u session; /live <n> reply|close acts like the phone", async () => {
 	const { addLive, readLive } = await import("../plugins/foryou/live-strip.ts");
 	const d = tmp();
 	addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
@@ -638,8 +634,8 @@ test("Mac: live asks show as a quiet widget in the 4u session; /live <n> reply|l
 	assert.deepEqual(w[1], ["G  @brook review", "Noel  Noel asks for the CSV"], "no header; recent asks inline, newest first");
 	await pi.commands["/live"].handler("2 reply", fy);
 	assert.match(pi.sent.at(-1), /Reply now\].*Noel asks for the CSV/);
-	await pi.commands["/live"].handler("1 later", fy);
-	assert.equal(pi.sent.length, 1, "later does not wake 4u");
+	await pi.commands["/live"].handler("1 close", fy);
+	assert.equal(pi.sent.length, 1, "close does not wake 4u");
 	assert.deepEqual(readLive(d), []);
 	assert.equal(widgets.at(-1)[0], "foryou-live"); assert.equal(widgets.at(-1)[1], undefined, "strip gone");
 });
@@ -906,17 +902,18 @@ test("Mac ↓ popup: Enter on several marked rows answers them as ONE batch to t
  assert.deepEqual(f.pi.sent,[],"no per-row messages");assert.deepEqual(f.answers,[],"no per-card answers");
 });
 
-test("two states only, Do or Close (brook 11-08): × and an old 'later' close; the 6 h stale park goes back to needs-you, never 'later'", async () => {
+test("two states only, Do or Close (brook 11-09): no later answer, no stale park", async () => {
 	const { readFileSync } = await import("node:fs");
 	const d = tmp(loop("x"));
-	assert.ok(answerCard("x", "later", { dir: d }));
+	assert.equal(answerCard("x", "later", { dir: d }), undefined, "'later' is not an answer");
+	assert.ok(answerCard("x", "no", { dir: d }));
 	assert.equal(inbox(d).find(i => i.id === "x").status, "dismissed");
 	const { CARD_NO } = await import("../plugins/foryou/index.ts");
 	assert.ok(CARD_NO);
 	const idx = await import("../plugins/foryou/index.ts");
 	assert.equal(idx.CARD_LATER, undefined, "no Later in the Mac picker");
 	const daemon = readFileSync(new URL("../plugins/foryou/daemon.ts", import.meta.url), "utf8");
-	assert.doesNotMatch(daemon, /status: "later"/, "the stale park never writes later");
+	assert.doesNotMatch(daemon, /status: "later"|staleOnit/, "no stale park");
 	const web = readFileSync(new URL("../plugins/remote/remote-web.ts", import.meta.url), "utf8");
 	assert.doesNotMatch(web, /data-strip-act="later"|data-live-act="later"|\['later','Later'\]/, "no Later on the phone strip, cards or filter");
 });

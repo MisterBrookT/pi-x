@@ -10,7 +10,7 @@ const loop = (id, extra = {}) => ({ id, at: "2026-10-27T08:00:00Z", title: `Loop
 
 test("openLoops is every open loop ungrouped, needs-you first, and totals match the line cards", () => {
 	const d = mkdtempSync(join(tmpdir(), "pix-open-"));
-	const items = [loop("a"), loop("b", { at: "2026-10-27T07:00:00Z" }), loop("c", { status: "later", wakeAt: "2099-01-01T00:00:00Z" }), loop("d", { line: "phd", status: "later", wakeAt: "2099-01-01T00:00:00Z" }), loop("e", { status: "done" })];
+	const items = [loop("a"), loop("b", { at: "2026-10-27T07:00:00Z" }), loop("c", { status: "onit" }), loop("d", { line: "phd", status: "onit" }), loop("e", { status: "done" })];
 	writeFileSync(join(d, "inbox.jsonl"), items.map(i => JSON.stringify(i)).join("\n") + "\n");
 	writeFileSync(join(d, "lines.json"), JSON.stringify([{ id: "kestrel", name: "K", state: "", updated: "2026-10-27T08:00:00Z" }, { id: "phd", name: "P", state: "", updated: "2026-10-27T08:00:00Z" }]));
 	const o = openLoops(d, Date.parse("2026-10-28T00:00:00Z"));
@@ -20,7 +20,7 @@ test("openLoops is every open loop ungrouped, needs-you first, and totals match 
 	assert.equal(v.openLoops.length, v.lines.reduce((n, l) => n + l.open, 0), "strip total == line-card total");
 });
 
-test("order (brook 11-06): needs brook first, then the rest, each oldest first (not by wake time)", () => {
+test("order (brook 11-06): needs brook first, then the rest, each oldest first; old later/waiting read as needs (brook 11-09)", () => {
 	const d = mkdtempSync(join(tmpdir(), "pix-open-"));
 	const items = [
 		loop("late-wake-old", { at: "2026-10-01T00:00:00Z", status: "later", wakeAt: "2099-06-01T00:00:00Z" }),
@@ -29,5 +29,5 @@ test("order (brook 11-06): needs brook first, then the rest, each oldest first (
 		loop("you-new", { at: "2026-10-26T00:00:00Z" }), loop("you-old", { at: "2026-10-02T00:00:00Z" }),
 	];
 	writeFileSync(join(d, "inbox.jsonl"), items.map(i => JSON.stringify(i)).join("\n") + "\n");
-	assert.deepEqual(openLoops(d, Date.parse("2026-10-28T00:00:00Z")).map(l => l.id), ["you-old", "you-new", "late-wake-old", "onit-mid", "soon-wake-new"]);
+	assert.deepEqual(openLoops(d, Date.parse("2026-10-28T00:00:00Z")).map(l => l.id), ["late-wake-old", "you-old", "soon-wake-new", "you-new", "onit-mid"]);
 });

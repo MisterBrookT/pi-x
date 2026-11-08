@@ -202,10 +202,10 @@ test("hub: a card decision reaches 4u as a quiet note (no turn), a comment as a 
   const auth = { authorization: `Bearer ${token}`, "content-type": "application/json" };
   await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", cwd: dir, busy: false, messages: [] }) });
   let next = fetch(`${base}/agent/pix-foryou/next`, { headers: auth }).then(r => r.json());
-  assert.equal((await fetch(`${base}/api/foryou/a/card`, { method: "POST", headers: auth, body: JSON.stringify({ answer: "later" }) })).status, 200);
+  assert.equal((await fetch(`${base}/api/foryou/a/card`, { method: "POST", headers: auth, body: JSON.stringify({ answer: "no" }) })).status, 200);
   const quiet = (await next).prompts;
   assert.equal(quiet[0].mode, "quiet");
-  assert.match(quiet[0].text, /\[decision\] brook removed it/, "later = close (brook 11-08)");
+  assert.match(quiet[0].text, /\[decision\] brook removed it/, "Close removes it");
   next = fetch(`${base}/agent/pix-foryou/next`, { headers: auth }).then(r => r.json());
   assert.equal((await fetch(`${base}/api/foryou/b/card`, { method: "POST", headers: auth, body: JSON.stringify({ answer: "else", text: "use v2" }) })).status, 200);
   const msg = JSON.stringify(await next);
@@ -298,7 +298,7 @@ test.skip("(superseded: fixed Do it · Later · Done · Discuss on every post) 4
   assert.deepEqual(errors, []);
 });
 
-test("posts in the 4u chat: Reply sends brook's words; no Later button (brook 11-06), Done closes; while 4u works the posts stay and one status line shows", async t => {
+test("posts in the 4u chat: Reply sends brook's words; only Do and Close (brook 11-09), Close drops it; while 4u works the posts stay and one status line shows", async t => {
   const dir = await folder(t);
   writeFileSync(join(dir, "inbox.jsonl"), [item("k1", { at: "2026-10-01T00:00:00Z" }), item("k2", { at: "2026-10-02T00:00:00Z", due: "2099-01-20" })].map(x => JSON.stringify(x)).join("\n") + "\n");
   const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
@@ -332,9 +332,12 @@ test("posts in the 4u chat: Reply sends brook's words; no Later button (brook 11
   const q2 = await openPost(page.locator("#messages"), "k2");
   assert.equal(await q2.locator('[data-fy-act="later"]').count(), 0, "no Later on a post");
   assert.equal(await page.locator('#messages [data-fy-act="later"], #messages [data-card="later"]').count(), 0);
-  await q2.locator('[data-fy-act="done"]').first().click();
+  assert.equal(await page.locator('#messages [data-fy-act="done"], #messages [data-fy-do="discuss"]').count(), 0, "no Done or Discuss (brook 11-09)");
+  const close = q2.locator('[data-fy-act="dismiss"]').first();
+  assert.equal((await close.textContent()).trim(), "Close");
+  await close.click();
   await p2.waitFor({ state: "detached", timeout: 8000 });
-  assert.equal(parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8")).find(i => i.id === "k2").status, "done");
+  assert.equal(parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8")).find(i => i.id === "k2").status, "dismissed");
 });
 
 test("bell page: every card has Something else; brook's words go to 4u", async t => {
@@ -560,11 +563,10 @@ test("phone: a card a session handed back shows where it stands now, not the ori
 
 test("Mac: ⌘⇧Y with no card waiting opens the whole unfinished list; picking one talks it through", async () => {
   const { unfinishedLines } = await import("../plugins/foryou/index.ts");
-  const rows = unfinishedLines({ pending: [{ id: "a", title: "Reply Oak", due: "2026-10-20" }], onit: [{ id: "b", title: "Backtest" }], later: [{ id: "c", title: "ZIA prep", wakeAt: "2026-10-17T05:55:00Z" }] });
-  assert.deepEqual(rows.map(r => r.id), ["a", "b", "c"]);
+  const rows = unfinishedLines({ pending: [{ id: "a", title: "Reply Oak", due: "2026-10-20" }], onit: [{ id: "b", title: "Backtest" }] });
+  assert.deepEqual(rows.map(r => r.id), ["a", "b"]);
   assert.match(rows[0].label, /^needs you Reply Oak, due /);
   assert.match(rows[1].label, /^on it     Backtest$/);
-  assert.match(rows[2].label, /^waiting   ZIA prep, back /);
 });
 
 test("judge prompt: a question @-addressed to someone else is theirs; already-tracked work updates its line instead of a new loop", async () => {
@@ -685,7 +687,7 @@ test("phone: Do it on any post goes to 4u, which decides how; the post stays wit
   await page.evaluate(() => document.getElementById("forYouRow").click());
   const post = page.locator('.tl-post[data-fy="a"]').first();
   await post.waitFor();
-  assert.deepEqual((await post.locator(".tl-acts button").allTextContents()).map(s => s.trim()), ["Do it", "Done", "Discuss"]);
+  assert.deepEqual((await post.locator(".tl-acts button").allTextContents()).map(s => s.trim()), ["Do it", "Close"]);
   await post.locator('[data-fy-do="do"]').click();
   // The tap fills the input (brook 11-03); sending it does it.
   assert.match(await page.locator("#input").inputValue(), /^↳ Do it: /);
@@ -763,9 +765,9 @@ test("post: main button is the job's next step, a draft is labelled as a draft, 
   assert.equal(await b.locator('[data-fy-do="do"]').count(), 0, "no second Do it");
 });
 
-// Regression (brook 11-03): the count showed 12 while the list showed 3; it counted raw loops, but loops of one
-// line fold into one card. The sidebar count now counts the rows the list shows.
-test("4u count matches the rows the list shows, not raw loops", async t => {
+// Regression (brook 11-03): the count showed 12 while the list showed 3. brook 11-09: every open loop is its own
+// row ("They should all seen by me"), so the count equals the open loops, same-line ones included.
+test("4u count matches the rows the list shows: one per open loop", async t => {
   const dir = await folder(t);
   writeFileSync(join(dir, "inbox.jsonl"), ["a", "b", "c"].map(id => JSON.stringify(item(id, { line: "kestrel" }))).join("\n") + "\n" + JSON.stringify(item("d")) + "\n");
   const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
@@ -775,5 +777,5 @@ test("4u count matches the rows the list shows, not raw loops", async t => {
   const page = await browser.newPage({ ...devices["iPhone 13"] });
   await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
   await page.locator("#forYouCount:not([hidden])").waitFor({ state: "attached" });
-  assert.equal(await page.locator("#forYouCount").textContent(), "2");
+  assert.equal(await page.locator("#forYouCount").textContent(), "4");
 });
