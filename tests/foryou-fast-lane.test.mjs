@@ -75,62 +75,6 @@ test("hub: live strip in /api/foryou; Reply now tells 4u, Close only clears; rel
 });
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-	test(`phone (${layout}): live strip in the 4u chat only; one line each (who bold, gist, muted source); tap = into the box, × = Close; Do all`, async (t) => {
-		const { chromium } = await import("playwright");
-		const d = mkdtempSync(join(tmpdir(), "fy-lvw-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
-		// Mac order is newest first (brook 11-09: the phone draws the Mac strip), so Noel, added last, leads.
-		addLive(d, { source: "WeChat: Parker", sourceKey: "wechat:a", why: "Parker asks about Friday" }, Date.now() - 2000);
-		addLive(d, { source: "Feishu: G", sourceKey: "feishu:oc_g", why: "@brook review the deck" }, Date.now() - 1000);
-		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:wxid_k", why: "Noel asks for the CSV" });
-		const token = "l".repeat(32);
-		const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
-		const browser = await chromium.launch();
-		t.after(async () => { await browser.close(); await hub.close(); });
-		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
-		await fetch(`${base}/agent/s1`, { method: "PUT", headers: h, body: JSON.stringify({ name: "work", named: true, cwd: d, busy: false, messages: [{ id: "w", role: "user", text: "work chat" }] }) });
-		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
-		const errors = []; page.on("pageerror", e => errors.push(e.message));
-		const posts = []; page.on("request", r => { if (r.method() === "POST" && r.url().includes("/api/foryou/live/")) posts.push(new URL(r.url()).pathname); });
-		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
-		await page.goto(`${base}/#token=${token}`);
-		await page.getByText("Morning chat").waitFor();
-		const strip = page.locator("#liveStrip"), rows = strip.locator(".lv");
-		await rows.nth(2).waitFor();
-		assert.match((await strip.locator(".lv-h").textContent()).trim(), /^4u 3\s*Do all$/  /* brook 11-09: the Mac count */);
-		assert.equal(await rows.first().locator("p b").count(), 0, "no bold name (brook 11-09: every row looks the same)");
-		assert.match(await rows.first().locator("p").textContent(), /^Noel\s+Noel asks for the CSV$/  /* the Mac line text (brook 11-09) */);
-		assert.equal(await strip.getByText(/Reply now|Show|Later/).count(), 0, "no text buttons");
-		for (const r of await rows.all()) assert.ok((await r.boundingBox()).height < 60, "one line");
-		const sb = await strip.boundingBox(), ib = await page.locator("#input").boundingBox();
-		assert.ok(sb.y + sb.height <= ib.y + 2 && sb.x >= 0 && sb.x + sb.width <= viewport.width + 1, "above the input, fits");
-		await page.screenshot({ path: `.shots/live-${layout}.png` });
-		// × = Close; tap the row = into the box (brook 11-09).
-		await rows.nth(2).locator('[aria-label="Close"]').click();
-		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 2);
-		await rows.first().locator("p").click(); /* brook 11-09: tapping the row puts it in the box */
-		assert.equal(await page.locator("#input").inputValue(), "↳ Reply: Noel: Noel asks for the CSV", "the pick lands in the input, editable");
-		assert.equal(posts.length, 1, "only the × was sent; the tap sends nothing until he sends it");
-		await page.locator("#form").evaluate(f => f.requestSubmit());
-		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 1);
-		assert.deepEqual(posts.map(p => p.split("/").pop()), ["drop", "reply"]);
-		const q = await (await fetch(`${base}/agent/pix-foryou/next`, { headers: h })).json();
-		assert.match(q.prompts.join("\n"), /Reply now\].*Noel asks for the CSV/);
-		// Do all: one call on the header.
-		addLive(d, { source: "WeChat: A", sourceKey: "wechat:x", why: "x" }); addLive(d, { source: "WeChat: B", sourceKey: "wechat:y", why: "y" });
-		await strip.getByRole("button", { name: "Do all" }).waitFor({ timeout: 8000 });
-		await strip.getByRole("button", { name: "Do all" }).click();
-		await page.waitForFunction(() => /4u is on it|not on the Mac yet/.test(document.getElementById("composerStatus").textContent));
-		assert.equal(posts.at(-1), "/api/foryou/live/all/do");
-		// Not in the feed or other sessions.
-		await page.locator("#fyDog").click();
-		await page.waitForFunction(() => document.getElementById("liveStrip").hidden);
-		await page.locator("#fyDog").click();
-		await page.evaluate(() => open("s1"));
-		await page.getByText("work chat").waitFor();
-		assert.equal(await strip.isHidden(), true, "only in the 4u chat");
-		assert.deepEqual(errors, []);
-	});
 }
 
 test("live strip clears when handled: a loop made or closed for that chat; who/gist stored; Do all queues one turn", async (t) => {
@@ -225,32 +169,6 @@ test("Docs comments: a source with no filter; each new batch forwards (his own c
 });
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }]]) {
-	test(`phone (${layout}): a website review comment (verb do): tapping the row puts "↳ Do:" in the box and posts reply; rows carry only × (brook 11-09 "only x is okay")`, async t => {
-		const { chromium } = await import("playwright");
-		const d = mkdtempSync(join(tmpdir(), "fy-lvdo-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
-		addLive(d, { source: "Docs: kestrel", sourceKey: "pinpoint:kestrel", why: "Make the hero shorter", verb: "do" });
-		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:wxid_k", why: "Noel asks for the CSV" });
-		const token = "l".repeat(32);
-		const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
-		const browser = await chromium.launch();
-		t.after(async () => { await browser.close(); await hub.close(); });
-		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
-		const page = await browser.newPage({ viewport, hasTouch: true });
-		const posts = []; page.on("request", r => { if (r.method() === "POST" && r.url().includes("/api/foryou/live/")) posts.push(new URL(r.url()).pathname); });
-		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
-		await page.goto(`${base}/#token=${token}`);
-		const rows = page.locator("#liveStrip .lv");
-		await rows.nth(1).waitFor();
-		const doRow = rows.filter({ hasText: "Make the hero shorter" }), other = rows.filter({ hasText: "Noel" });
-		for (const r of [doRow, other]) assert.deepEqual(await r.locator("button").evaluateAll(b => b.map(x => x.getAttribute("aria-label"))), ["Close"], "x only");
-		await page.screenshot({ path: `.shots/live-do-${layout}.png` });
-		await doRow.locator("p").click();
-		assert.match(await page.locator("#input").inputValue(), /^↳ Do: /);
-		await page.locator("#form").evaluate(f => f.requestSubmit());
-		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 1);
-		assert.ok(posts.some(p => /\/live\/[^/]+\/reply$/.test(p)), posts.join(","));
-	});
 }
 
 test("docs watch: an append runs that source within ~300 ms, debounced, never overlapping; works before the file exists", async () => {
@@ -352,37 +270,10 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 }
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-	test(`phone (${layout}): a picked ask fills the input; edited text goes to 4u as his instruction; no '↳' is a normal message`, async (t) => {
-		const { chromium } = await import("playwright");
-		const d = mkdtempSync(join(tmpdir(), "fy-pre-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
-		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
-		const token = "p".repeat(32);
-		const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
-		const browser = await chromium.launch();
-		t.after(async () => { await browser.close(); await hub.close(); });
-		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
-		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
-		const errors = []; page.on("pageerror", e => errors.push(e.message));
-		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
-		await page.goto(`${base}/#token=${token}`);
-		const row = page.locator("#liveStrip .lv").first(); await row.waitFor();
-		await row.locator("p").click();
-		const input = page.locator("#input");
-		assert.equal(await input.inputValue(), "↳ Reply: Noel: Noel asks for the CSV");
-		await page.screenshot({ path: `.shots/prefill-${layout}.png` });
-		await input.fill("↳ send the September CSV, say sorry for the delay");
-		await page.locator("#form").evaluate(f => f.requestSubmit());
-		await page.waitForFunction(() => document.getElementById("liveStrip").hidden);
-		const q = await (await fetch(`${base}/agent/pix-foryou/next`, { headers: h })).json();
-		assert.match(q.prompts.join("\n"), /Reply now\].*Noel asks for the CSV[\s\S]*brook's instruction: send the September CSV, say sorry for the delay/);
-		assert.equal(await input.inputValue(), "");
-		assert.deepEqual(errors, []);
-	});
 }
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-	test(`phone (${layout}): long-press selects strip rows; the bar's Do puts all into the input; Drop asks first, then drops (logged, Undo brings them back)`, async (t) => {
+	test(`phone (${layout}): long-press selects strip rows; the bar has Drop only (brook 11-09 'items just be same', no Do); Drop asks first, then drops (logged, Undo brings them back)`, async (t) => {
 		const { chromium } = await import("playwright");
 		const d = mkdtempSync(join(tmpdir(), "fy-sel-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
 		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
@@ -402,7 +293,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const rows = page.locator("#liveStrip .lv"); await rows.nth(2).waitFor();
 		const longPress = async loc => { const b = await loc.locator("p").boundingBox(); await page.mouse.move(b.x + 20, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(600); await page.mouse.up(); };
 		await longPress(rows.nth(0));
-		assert.match(await page.locator(".lv-bar").textContent(), /1 selected.*Cancel.*Drop.*Do/);
+		assert.match(await page.locator(".lv-bar").textContent(), /1 selected.*Cancel.*Drop/); assert.doesNotMatch(await page.locator(".lv-bar").textContent(), /Do\b/); assert.equal(await page.locator("[data-live-all]").count(), 0, "no Do all");
 		await rows.nth(1).locator("p").click();
 		assert.match(await page.locator(".lv-bar span").first().textContent(), /2 selected/);
 		await page.screenshot({ path: `.shots/select-${layout}.png` });
@@ -416,10 +307,6 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.equal(readLive(d).length, 1); assert.match(readFileSync(join(d, "live-dropped.jsonl"), "utf8"), /G wants the deck/);
 		await page.locator("[data-lv-undo]").click();
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 3);
-		await longPress(rows.nth(0)); await rows.nth(1).locator("p").click();
-		await page.locator('[data-lv-bar="do"]').click();
-		assert.equal((await page.locator("#input").inputValue()).split("\n").length, 2, "one ↳ line per selected ask");
-		assert.match(await page.locator("#input").inputValue(), /^↳ Reply: .*\n↳ Reply: /);
 		assert.deepEqual(errors, []);
 	});
 }

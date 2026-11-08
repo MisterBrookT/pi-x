@@ -107,7 +107,6 @@ export function ottyBadge(waiting: boolean, run: (cmd: string, args: string[]) =
 	if (!pane) return;
 	run("otty", ["pane", "badge", pane.startsWith("p_") ? pane : `p_${pane}`, ...(waiting ? ["--kind", "awaiting-input"] : ["--clear"])]);
 }
-export const MEM_SAVE = "Save", MEM_SKIP = "Don't save";
 export const CARD_NO = "Close", CARD_ELSE = "Something else…";
 /** How a judge-written button reads in the Mac picker: where it runs, when that is another session. */
 export const choiceLabel = (c: { label: string; run: string; name?: string }) => ["here", "discuss", "no"].includes(c.run) ? c.label : c.run === "new" ? `${c.label} (new session) ›` : `${c.label} (${c.name ?? c.run}) ›`;
@@ -379,56 +378,23 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	});
 	// A card row: Enter or s opens its picker, l puts it off (through the hub, like the phone).
 	// Enter with marks: every marked row into the input, one "↳" line each, for one instruction (brook 11-03).
-	// Memory changes (brook 11-08): Enter on the "N memory changes to decide" row walks each one, Save / Don't save.
-	const decideMemory = async (ctx: any) => {
-		const mdir = memoryDirOf(deps.dir);
-		for (const row of proposalRows(mdir)) {
-			const pick = await ctx.ui.select(`${row.by}: ${row.target}${row.why ? `\n${row.why}` : ""}\n\n${row.text}`, [MEM_SAVE, MEM_SKIP]);
-			if (!pick) break;  // Esc: the rest wait
-			if (pick === MEM_SAVE) { const r = approveProposal(mdir, row.id); if (r.note) ctx.ui.notify(r.note, r.ok ? "info" : "warning"); }
-			else rejectProposal(mdir, row.id);
-		}
-		liveWidget(ctx);
-	};
+	// brook 11-09: "items just be same. I enter, it comes into the input box, that is enough, so we can discuss and decide one by one."
+	// One item kind: Enter (one row or marked rows) puts the plain text into the input, nothing else; × (close) drops it.
+	const rowText = (id: string) => forYouRows(deps.dir).find(r => r.id === id)?.gist;
 	const actMany = (ids: string[], ctx: ExtensionContext) => {
-		ids = ids.filter(id => id !== MEMORY_ROW);
-		const asks = readLive(deps.dir), cards = waitingHeads(deps.dir, Date.now()).map(h => h.it);
-		const picks = ids.map(id => { const a = asks.find(x => x.id === id), c = cards.find(x => x.id === id); const who = a && (a.who ?? (a.source.split(":").slice(1).join(":").trim() || "")); return a ? { id, line: prefillText(a.verb === "do" ? "Do" : "Reply", `${who ? `${who}: ` : ""}${a.gist ?? a.why}`) } : c ? { id, line: prefillText(c.button || "Do it", c.title) } : undefined; }).filter(Boolean) as { id: string; line: string }[];
-		if (!picks.length) { ctx.ui.notify("Those were already handled.", "info"); return; }
-		const text = picks.map(p => p.line).join("\n");
-		const batch = async (own?: string) => {
-			const items = picks.map(p => ({ id: p.id, kind: asks.some(x => x.id === p.id) ? "live" as const : "card" as const }));
-			cardLog(deps.dir, "batch", { ids: items.map(i => i.id), own: !!own });
-			if (await (deps.batch ?? batchViaHub)(items, own) === "ok") { liveWidget(ctx); return; }
-			each(own);
-		};
-		const each = (own?: string) => { for (const p of picks) { const a = asks.find(x => x.id === p.id); if (a) { if (takeLive(p.id, deps.dir)) pi.sendUserMessage(own ? `${livePrompt(a, "reply")}\nbrook's instruction: ${own}` : `[do] live ask ${a.sourceKey}: ${a.who ? `${a.who}: ` : ""}${a.gist ?? a.why} (${a.source})`, ctx.isIdle() ? undefined : { deliverAs: "followUp" }); } else void (deps.answer ?? answerViaHub)(p.id, own ? { answer: "else", text: own } : { answer: "do" }).catch(() => {}); } liveWidget(ctx); };
-		prefill = { id: picks.map(p => p.id).join(","), text, run: () => void batch(), own: own => void batch(own) };
+		const text = ids.map(rowText).filter(Boolean).join("\n");
+		if (!text) { ctx.ui.notify("Those were already handled.", "info"); return; }
 		putInInput(ctx, text);
 	};
-	const actRow = (id: string, verb: LiveAction, ctx: ExtensionContext, prefillGo = false) => {
-		if (id === MEMORY_ROW) { void decideMemory(ctx).catch(e => ctx.ui.notify(String(e), "error")); return; }
-		// Enter on the Mac list: "do it". No picker; 4u decides how (delegate, do it, new session).
-		if (verb === "do" && !prefillGo) {
-			const a = readLive(deps.dir).find(x => x.id === id), card = waitingHeads(deps.dir, Date.now()).find(h => h.it.id === id)?.it;
-			if (!a && !card) { ctx.ui.notify("That ask was already handled.", "info"); return; }
-			const text = prefillText(a ? (a.verb === "do" ? "Do" : "Reply") : (card!.button || "Do it"), a ? `${a.who ? `${a.who}: ` : ""}${a.gist ?? a.why}` : card!.title);
-			prefill = { id, text, run: () => actRow(id, "do", ctx, true), own: own => a ? (takeLive(id, deps.dir), liveWidget(ctx), pi.sendUserMessage(`${livePrompt(a, "reply")}\nbrook's instruction: ${own}`, ctx.isIdle() ? undefined : { deliverAs: "followUp" })) : void (deps.answer ?? answerViaHub)(id, { answer: "else", text: own }).then(() => check(ctx)) };
-			putInInput(ctx, text);
+	const actRow = (id: string, verb: LiveAction, ctx: ExtensionContext) => {
+		if (verb === "close") {
+			if (readLive(deps.dir).some(a => a.id === id)) return actLive(id, verb, ctx);
+			if (waitingHeads(deps.dir, Date.now()).some(h => h.it.id === id)) void (deps.answer ?? answerViaHub)(id, { answer: "no" }).then(() => check(ctx)).catch(e => ctx.ui.notify(String(e), "error"));
 			return;
 		}
-		if (verb === "do") {
-			const a = takeLive(id, deps.dir);
-			if (a) { liveWidget(ctx); pi.sendUserMessage(`[do] live ask ${a.sourceKey}: ${a.who ? `${a.who}: ` : ""}${a.gist ?? a.why} (${a.source})`, ctx.isIdle() ? undefined : { deliverAs: "followUp" }); return; }
-			// Card: the hub's "do" answer, the phone's route to 4u; it leaves the waiting list.
-			if (waitingHeads(deps.dir, Date.now()).some(h => h.it.id === id)) { void (deps.answer ?? answerViaHub)(id, { answer: "do" }).then(() => check(ctx)).catch(e => ctx.ui.notify(String(e), "error")); return; }
-			ctx.ui.notify("That ask was already handled.", "info"); return;
-		}
-		if (readLive(deps.dir).some(a => a.id === id)) return actLive(id, verb, ctx);
-		const at = waitingHeads(deps.dir, Date.now()).findIndex(h => h.it.id === id);
-		if (at < 0) { ctx.ui.notify("That ask was already handled.", "info"); return; }
-		const run = verb === "close" ? (deps.answer ?? answerViaHub)(id, { answer: "no" }).then(() => check(ctx)) : answer(ctx, at);
-		void run.catch(e => ctx.ui.notify(String(e), "error"));
+		const text = rowText(id);
+		if (!text) { ctx.ui.notify("That ask was already handled.", "info"); return; }
+		putInInput(ctx, text);
 	};
 	const check = async (ctx: any) => {
 		if (!isCoordinator(ctx) || !ctx.hasUI) return;

@@ -620,25 +620,6 @@ test("regression: DingTalk is started when closed (its local DB only updates whi
 	assert.equal(src.dingNewest.at, "2026-10-19T02:00:00Z");
 });
 
-test("Mac: live asks show as a quiet widget in the 4u session; /live <n> reply|close acts like the phone", async () => {
-	const { addLive, readLive } = await import("../plugins/foryou/live-strip.ts");
-	const d = tmp();
-	addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
-	addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "@brook review" });
-	const pi = fakePi(), widgets = [], notes = [];
-	register(pi, { dir: d, sessions: async () => [], cardPollMs: 60_000 });
-	const fy = macCtx("pix-foryou", [], notes, widgets);
-	pi.handlers.agent_end[0]({}, fy);
-	await new Promise(r => setTimeout(r, 20));
-	const w = widgets.find(x => x[0] === "foryou-live"); assert.match(w[1][0], /^\x1b\[2m─+\x1b\[22m$/, "thin dim rule above the rows, apart from the todo list"); w[1] = w[1].slice(1);
-	assert.deepEqual(w[1], ["G  @brook review", "Noel  Noel asks for the CSV"], "no header; recent asks inline, newest first");
-	await pi.commands["/live"].handler("2 reply", fy);
-	assert.match(pi.sent.at(-1), /Reply now\].*Noel asks for the CSV/);
-	await pi.commands["/live"].handler("1 close", fy);
-	assert.equal(pi.sent.length, 1, "close does not wake 4u");
-	assert.deepEqual(readLive(d), []);
-	assert.equal(widgets.at(-1)[0], "foryou-live"); assert.equal(widgets.at(-1)[1], undefined, "strip gone");
-});
 
 async function liveKeyboard(t, dir, draft = "", batchHub = async () => "nohub") {
  const pi = fakePi(), widgets = [], notes = [];
@@ -654,18 +635,6 @@ async function liveKeyboard(t, dir, draft = "", batchHub = async () => "nohub") 
  return { pi, ctx, widgets, notes, answers, key: data => input?.(data), open: () => cardCmd(pi, ctx), installed: () => typeof input === "function", removed: () => removed };
 }
 
-test("Mac ↓ on an empty input focuses the list without a dialog; Enter puts the ask into his input (nothing sent); Enter there sends the [do] prompt and drops the row", async t => {
- const { addLive, readLive } = await import("../plugins/foryou/live-strip.ts");
- const d = tmp();addLive(d,{source:"WeChat: A",sourceKey:"wechat:a",why:"First ask"});addLive(d,{source:"WeChat: B",sourceKey:"wechat:b",why:"Second ask"});
- const f=await liveKeyboard(t,d);
- assert.equal(f.installed(),true);
- await f.open();f.key("\x1b[B");f.key("\r");
- assert.equal(f.ctx.ui.editor,"↳ Reply: First ask","in the input, editable");assert.deepEqual(f.pi.sent,[],"nothing sent yet");assert.equal(readLive(d).length,2);
- assert.equal((await sendEditor(f.pi,f.ctx))?.action,"handled");
- assert.match(f.pi.sent[0],/^\[do\] live ask wechat:a: First ask/, "newest first, ↓ moves to the older one");
- assert.equal(readLive(d).length,1);assert.equal(f.notes.length,0,"no modal or redesign");
- assert.equal(f.key("s"),undefined,"typing resumes outside focus");
-});
 
 test("Mac ↓ opens a popup with every open card grouped (Overdue, Today, Older); arrows move the ›; Esc closes; every line fits 72, no '·'", async t => {
  const { addLive } = await import("../plugins/foryou/live-strip.ts");
@@ -684,15 +653,6 @@ test("Mac ↓ opens a popup with every open card grouped (Overdue, Today, Older)
  f.key("\x1b");assert.deepEqual(live(),before,"Esc closes back to the strip");
 });
 
-test("Mac list with a draft: ↓ stays with the editor; the shortcut focuses and Enter does it, the draft kept", async t => {
- const { addLive, readLive } = await import("../plugins/foryou/live-strip.ts");
- const d=tmp();addLive(d,{source:"A",sourceKey:"wechat:a",why:"Do this"});
- const f=await liveKeyboard(t,d,"unfinished draft");
- assert.equal(f.key("\x1b[B"),undefined,"normal draft completion remains available");
- await cardCmd(f.pi,f.ctx);f.key("\r");assert.equal(f.ctx.ui.editor,"↳ Reply: Do this");
- await sendEditor(f.pi,f.ctx);assert.match(f.pi.sent[0],/^\[do\].*Do this/);assert.deepEqual(readLive(d),[]);
- f.ctx.ui.getEditorText=()=>f.ctx.ui.editor;await new Promise(r=>setTimeout(r,5));assert.equal(f.ctx.ui.editor,"unfinished draft","the draft comes back");
-});
 
 test("Mac stale strip selection never replies to another row; shutdown releases the terminal hook", async t => {
  const { addLive, takeLive } = await import("../plugins/foryou/live-strip.ts");
@@ -702,24 +662,7 @@ test("Mac stale strip selection never replies to another row; shutdown releases 
  f.pi.handlers.session_shutdown.forEach(fn=>fn({},f.ctx));assert.equal(f.removed(),1);
 });
 
-test("Mac cards and live asks are one list: Enter on a card row does it through the hub, never the picker", async t => {
- const {addLive}=await import("../plugins/foryou/live-strip.ts");
- const d=tmp(loop("a"));addLive(d,{source:"A",sourceKey:"wechat:a",why:"Waiting too"});
- const f=await liveKeyboard(t,d);
- assert.equal(f.widgets.find(([key])=>key==="foryou-card")?.[1],undefined,"no second card widget");
- const list=f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);assert.equal(list.length,2,"every card is its own row (brook 11-08)");assert.doesNotMatch(list.join("\n"),/older/);
- await f.open();f.key("\x1b[C");f.key("\r");assert.equal(f.ctx.ui.editor,"↳ Do it: Loop a");assert.deepEqual(f.answers,[]);
- await sendEditor(f.pi,f.ctx);await new Promise(r=>setTimeout(r,10));
- assert.equal(f.notes.find(n=>n.title),undefined,"no picker page");assert.deepEqual(f.answers,[["a",{answer:"do"}]]);
- assert.equal(f.key("\x1b[121;10u"),undefined,"⌘⇧Y still reaches Pi's dispatcher");
- assert.deepEqual(f.pi.sent,[]);
-});
 
-test("Mac live reply while busy queues a follow-up, never steering or sending externally", async t => {
- const {addLive}=await import("../plugins/foryou/live-strip.ts");const d=tmp();addLive(d,{source:"A",sourceKey:"wechat:a",why:"Waiting"});
- const f=await liveKeyboard(t,d);f.ctx.isIdle=()=>false;await f.open();f.key("\r");await sendEditor(f.pi,f.ctx);
- assert.deepEqual(f.pi.deliveries,[{deliverAs:"followUp"}]);
-});
 
 test("switching to RPC or another session removes terminal input ownership", async t => {
  const d=tmp(),f=await liveKeyboard(t,d);
@@ -820,16 +763,6 @@ test("4u strip (pix 3829e64): an urgent live ask leads and reads 'urgent'; the �
  assert.deepEqual(forYouLines(rows,"new",false,false,now).slice(0,4),["Urgent","   Whot  Ghot, urgent","   Wold  Gold, urgent","Today"]);
 });
 
-test("Mac card pick (brook 11-03): edited text in the input becomes his own answer; deleting the ↳ makes it a normal message and the card stays", async t => {
- const d=tmp(loop("a"));
- const f=await liveKeyboard(t,d);
- await f.open();f.key("\r");assert.equal(f.ctx.ui.editor,"↳ Do it: Loop a");
- await sendEditor(f.pi,f.ctx,"↳ Do it, but ask Chen Kai first");await new Promise(r=>setTimeout(r,10));
- assert.deepEqual(f.answers,[["a",{answer:"else",text:"Do it, but ask Chen Kai first"}]]);
- await f.open();f.key("\r");
- assert.equal(await sendEditor(f.pi,f.ctx,"just chatting"),undefined,"a normal message");
- assert.equal(f.answers.length,1,"the card stays");
-});
 
 test("card prefill outcome: unchanged sends the pick, edited sends his words, no mark is a normal message", async () => {
  const { prefillOutcome, prefillText } = await import("../plugins/foryou/card-prefill.ts");
@@ -842,20 +775,6 @@ test("card prefill outcome: unchanged sends the pick, edited sends his words, no
  assert.deepEqual(prefillOutcome(p.text,undefined),{kind:"none"});
 });
 
-test("Mac ↓ popup (brook 11-03): Space marks rows (✓); Enter puts every marked one into the input, one '↳' line each; his one instruction goes to all", async t => {
- const { addLive, readLive } = await import("../plugins/foryou/live-strip.ts");
- const d=tmp(loop("c"));addLive(d,{source:"WeChat: A",sourceKey:"wechat:a",why:"Ask a"});addLive(d,{source:"WeChat: B",sourceKey:"wechat:b",why:"Ask b"});
- const f=await liveKeyboard(t,d);
- const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);
- await f.open();f.key(" ");f.key("\x1b[B");f.key("\x1b[B");f.key(" ");
- const v=live();assert.deepEqual(v.filter(l=>l[1]==="✓").map(l=>l.slice(3)),["B  Ask b","Noel  Loop c"]);assert.match(v.at(-1),/^2 marked   enter do all/);
- f.key(" ");f.key(" ");f.key("\r");
- assert.equal(f.ctx.ui.editor,"↳ Reply: B: Ask b\n↳ Do it: Loop c","one line per marked card");assert.deepEqual(f.pi.sent,[]);assert.deepEqual(f.answers,[]);
- await sendEditor(f.pi,f.ctx,"↳ Reply: B: Ask b\n↳ Do it: Loop c\nwait until Friday for both");await new Promise(r=>setTimeout(r,10));
- assert.match(f.pi.sent[0],/Ask b[\s\S]*brook's instruction: wait until Friday for both/);
- assert.deepEqual(f.answers,[["c",{answer:"else",text:"wait until Friday for both"}]]);
- assert.deepEqual(readLive(d).map(a=>a.why),["Ask a"],"unmarked untouched");
-});
 
 test("Mac ↓ popup: d asks 'Drop N? y/n' for all marked rows; anything but y keeps them; y drops them, logged and reversible", async t => {
  const { addLive, readLive, restoreLive } = await import("../plugins/foryou/live-strip.ts");
@@ -892,15 +811,6 @@ test("pass list (11-03): brook's own message is never forced (his WeChat name ha
 	assert.doesNotMatch(row.gist, /pass list/);
 });
 
-test("Mac ↓ popup: Enter on several marked rows answers them as ONE batch to the hub (one message to 4u), his instruction once", async t => {
- const { addLive } = await import("../plugins/foryou/live-strip.ts");
- const d=tmp(loop("c"));addLive(d,{source:"WeChat: B",sourceKey:"wechat:b",why:"Ask b"});
- const batches=[];const f=await liveKeyboard(t,d,"",async (items,text)=>(batches.push([items,text]),"ok"));
- await f.open();f.key(" ");f.key("\x1b[B");f.key(" ");f.key("\r");
- await sendEditor(f.pi,f.ctx,f.ctx.ui.editor+"\nboth by Friday");await new Promise(r=>setTimeout(r,10));
- assert.equal(batches.length,1,"one batch");assert.deepEqual(batches[0][0].map(i=>i.kind).sort(),["card","live"]);assert.equal(batches[0][1],"both by Friday");
- assert.deepEqual(f.pi.sent,[],"no per-row messages");assert.deepEqual(f.answers,[],"no per-card answers");
-});
 
 test("two states only, Do or Close (brook 11-09): no later answer, no stale park", async () => {
 	const { readFileSync } = await import("node:fs");
@@ -918,21 +828,22 @@ test("two states only, Do or Close (brook 11-09): no later answer, no stale park
 	assert.doesNotMatch(web, /data-strip-act="later"|data-live-act="later"|\['later','Later'\]/, "no Later on the phone strip, cards or filter");
 });
 
-test("memory proposals reach brook (11-08): one 'N memory changes to decide' row; Enter walks each with Save / Don't save", async t => {
+
+// brook 11-09: "items just be same. I enter, it comes into the input box, that is enough, so we can discuss and decide one by one."
+// One item kind: ask, card, memory row, weekly review are all title + ×. Enter only puts the item's text into the input: no popup,
+// no Save / Don't save, no Do flow; sending it is a normal message to 4u.
+test("11-09 brook 'items just be same. I enter, it comes into the input box': Mac Enter on any row only fills the input", async t => {
+ const { addLive, readLive } = await import("../plugins/foryou/live-strip.ts");
  const { proposeMemory, listProposals } = await import("../plugins/foryou/memory-proposals.ts");
- const d=tmp(loop("a"));
- proposeMemory(d,{by:"news-infra",change:{type:"card-edit",card:"index",add:["likes tables"],remove:[]}});
- proposeMemory(d,{by:"daemon",change:{type:"card-edit",card:"index",add:["skip"],remove:[]}});
- const f=await liveKeyboard(t,d);
+ const d=tmp(loop("c"));addLive(d,{source:"WeChat: A",sourceKey:"wechat:a",why:"First ask"});
+ proposeMemory(d,{by:"daemon",change:{type:"card-edit",card:"index",add:["x"],remove:[]}});
+ const f=await liveKeyboard(t,d);const selects=[];f.ctx.ui.select=async(...a)=>(selects.push(a),undefined);
  const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);
- assert.ok(live().some(l=>/2 memory changes to decide/.test(l)),JSON.stringify(live()));
- // Walk to the memory row and press Enter: a Save / Don't save picker per proposal.
- const picks=["Save","Don't save"];f.ctx.ui.select=async(title,options)=>{f.notes.push({title,options});return picks.shift()};
- await f.open();for(let i=0;i<5&&!live().find(l=>l.startsWith("›"))?.includes("memory");i++)f.key("\x1b[B");
- f.key("\r");await new Promise(r=>setTimeout(r,20));
- const asked=f.notes.filter(n=>n.options);assert.equal(asked.length,2);assert.deepEqual(asked[0].options,["Save","Don't save"]);assert.match(asked[0].title,/news-infra[\s\S]*\+ likes tables/);
- assert.equal(listProposals(d).length,0);
- assert.match(readFileSync(join(d,"memory","index.md"),"utf8"),/likes tables/);
- assert.doesNotMatch(readFileSync(join(d,"memory","index.md"),"utf8"),/skip/);
- assert.ok(!live()?.some(l=>/memory change/.test(l)),"row gone once decided");
+ const got=[];
+ for(let i=0;i<3;i++){await f.open();for(let j=0;j<i;j++)f.key("\x1b[B");const row=live().find(l=>l.startsWith("›"));f.key("\r");await new Promise(r=>setTimeout(r,20));got.push([row,f.ctx.ui.editor]);}
+ for(const [row,ed] of got){assert.doesNotMatch(ed,/↳|Do it:|Reply:|Do:/,`plain text for ${row}: ${ed}`);assert.ok(ed&&row.includes(ed.slice(0,12)),`${row} -> ${ed}`);}
+ assert.ok(got.some(([,e])=>/memory change/.test(e)),"memory row too");
+ assert.deepEqual(selects,[],"no popup");
+ const r=await sendEditor(f.pi,f.ctx);assert.notEqual(r?.action,"handled","a normal message to 4u");
+ assert.deepEqual(f.answers,[]);assert.equal(readLive(d).length,1);assert.equal(listProposals(d).length,1,"nothing decided");
 });
