@@ -115,7 +115,7 @@ test("task names: a session renamed to news-infra keeps it across restarts, and 
 test("chat delivery is a steer: busy receiver gets it before its turn ends; idle gets a turn; talk on queues", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "chat-steer-"));
   process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
-  process.env.PIX_HOME = root; t.after(() => { delete process.env.PIX_HOME; });
+  process.env.PIX_HOME = root;  // talk state file stays in the temp dir
   const { setTalk } = await jiti.import("../plugins/core/talk.ts");
   setTalk(false);
   const registerChat = await jiti.import("../plugins/chat/index.ts", { default: true });
@@ -129,7 +129,7 @@ test("chat delivery is a steer: busy receiver gets it before its turn ends; idle
   registerChat({ events: { on() {}, emit() {} }, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool() {}, registerMessageRenderer() {}, sendMessage, getSessionName: () => "steerer" });
   const ctx = { cwd: "/w/steerer", hasUI: false, sessionManager: { getSessionId: () => "STEER1" } };
   for (const f of handlers.session_start) f({}, ctx);
-  t.after(() => { setTalk(false); for (const f of handlers.session_shutdown) f({}, ctx); });
+  t.after(() => { setTalk(false); for (const f of handlers.session_shutdown) f({}, ctx); delete process.env.PIX_HOME; });
   const me = chat.board(root).find((p) => p.session === "STEER1").name;
   const all = () => rx.steps.length + rx.turns.length + rx.after.length;
 
