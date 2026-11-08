@@ -39,15 +39,11 @@ import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
 import { PREFILL_MARK, type Prefill, prefillOutcome, prefillText } from "./card-prefill.ts";
 import { MEMORY_ROW, STRIP_RULE, stripRule, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
 import { paths } from "./proactive.ts";
-import { existsSync as foldExists, rmSync as foldRm, writeFileSync as foldWrite } from "node:fs";
-import { join as foldJoin } from "node:path";
-/** ctrl+\\ folds the Mac For you list to its header; a marker file keeps it across renders and reloads. */
 /** How long "removed, u undo" stays before the removal is written. */
 export const UNDO_MS = 5_000;
 export const FOLD_KEY = "ctrl+\\";
-const foldFile = (dir?: string) => foldJoin(paths(dir).dir, "list-folded");
-export const readFolded = (dir?: string) => foldExists(foldFile(dir));
-export const toggleFolded = (dir?: string) => { if (readFolded(dir)) foldRm(foldFile(dir), { force: true }); else foldWrite(foldFile(dir), ""); };
+export { readFolded, toggleFolded } from "./for-you-list.ts";
+import { readFolded, toggleFolded } from "./for-you-list.ts";
 import { waitingHeads } from "./proactive-store.ts";
 import { createLiveFocus, type LiveAction } from "./live-focus.ts";
 

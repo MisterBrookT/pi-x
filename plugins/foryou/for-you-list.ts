@@ -4,6 +4,8 @@ import { readLive } from "./live-strip.ts";
 import { waitingHeads } from "./proactive-store.ts";
 import { paths } from "./proactive.ts";
 import { listProposals } from "./memory-proposals.ts";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 /** The one row that stands for every pending memory proposal (brook 11-08: they never reached him). */
 export const MEMORY_ROW = "memory";
@@ -137,4 +139,21 @@ export function forYouPopup(rows: ForYouRow[], selected: string, removed = false
 	const pick = [cut(`${at + 1}/${rows.length}  ${sel.full.replace(/\s+/g, " ").trim()}`, W), removed ? REMOVED_NOTE : CHOOSE_HINT];
 	// Same height as at rest: the pick replaces the first lines; the rest stay as they were (no blank lines).
 	return folded ? pick : rest_.length <= pick.length ? pick : [...pick, ...rest_.slice(pick.length)];
+}
+
+/** ctrl+\\ (Mac) or the fold chevron (phone) folds the For you strip; one marker file, so both fold together. */
+const foldFile = (dir?: string) => join(paths(dir).dir, "list-folded");
+export const readFolded = (dir?: string) => existsSync(foldFile(dir));
+export const setFolded = (on: boolean, dir?: string) => { if (on) writeFileSync(foldFile(dir), ""); else rmSync(foldFile(dir), { force: true }); };
+export const toggleFolded = (dir?: string) => setFolded(!readFolded(dir), dir);
+
+/**
+ * The For you strip as both screens draw it (brook 11-09: "we do have 3 4u items ... it only showed 2 cards"):
+ * every open row (asks, cards, the memory row) in Mac order, each with the Mac's own line text; folded is shared.
+ */
+export interface StripRow { id: string; kind: ForYouRow["kind"]; text: string; /** The sender part of text (drawn bold), "" for For you's own rows. */ who: string; urgent?: boolean; verb?: "do" }
+export function forYouStrip(dir?: string, now = Date.now()): { count: number; folded: boolean; rows: StripRow[] } {
+	const live = new Map(readLive(dir, now).map(a => [a.id, a]));
+	const rows = forYouOrder(forYouRows(dir, now), now).map(r => ({ id: r.id, kind: r.kind, text: rowLine(r, now), who: whoPart(r).trim(), ...(r.urgent ? { urgent: true } : {}), ...(live.get(r.id)?.verb ? { verb: live.get(r.id)!.verb } : {}) }));
+	return { count: rows.length, folded: readFolded(dir), rows };
 }

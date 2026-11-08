@@ -78,9 +78,10 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 	test(`phone (${layout}): live strip in the For you chat only; one line each (who bold, gist, muted source); tap = Show, × = Close, reply arrow on hover/swipe; Do all`, async (t) => {
 		const { chromium } = await import("playwright");
 		const d = mkdtempSync(join(tmpdir(), "fy-lvw-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
+		// Mac order is newest first (brook 11-09: the phone draws the Mac strip), so Noel, added last, leads.
+		addLive(d, { source: "WeChat: Parker", sourceKey: "wechat:a", why: "Parker asks about Friday" }, Date.now() - 2000);
+		addLive(d, { source: "Feishu: G", sourceKey: "feishu:oc_g", why: "@brook review the deck" }, Date.now() - 1000);
 		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:wxid_k", why: "Noel asks for the CSV" });
-		addLive(d, { source: "Feishu: G", sourceKey: "feishu:oc_g", why: "@brook review the deck" });
-		addLive(d, { source: "WeChat: Parker", sourceKey: "wechat:a", why: "Parker asks about Friday" });
 		const token = "l".repeat(32);
 		const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
 		const browser = await chromium.launch();
@@ -96,9 +97,9 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.getByText("Morning chat").waitFor();
 		const strip = page.locator("#liveStrip"), rows = strip.locator(".lv");
 		await rows.nth(2).waitFor();
-		assert.match((await strip.locator(".lv-h").textContent()).trim(), /^3 waiting\s*Do all$/);
+		assert.match((await strip.locator(".lv-h").textContent()).trim(), /^For you 3\s*Do all$/  /* brook 11-09: the Mac count */);
 		assert.equal(await rows.first().locator("p b").textContent(), "Noel");
-		assert.match(await rows.first().locator("p").textContent(), /^Noel Noel asks for the CSV WeChat$/);
+		assert.match(await rows.first().locator("p").textContent(), /^Noel\s+Noel asks for the CSV$/  /* the Mac line text (brook 11-09) */);
 		assert.equal(await strip.getByText(/Reply now|Show|Later/).count(), 0, "no text buttons");
 		for (const r of await rows.all()) assert.ok((await r.boundingBox()).height < 60, "one line");
 		const sb = await strip.boundingBox(), ib = await page.locator("#input").boundingBox();
@@ -347,7 +348,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.goto(`${base}/#token=${token}`);
 		const rows = page.locator("#liveStrip .lv");
 		await rows.nth(2).waitFor();
-		assert.match(await rows.first().locator("p").textContent(), /^G G is blocked on the deck urgent Feishu$/);
+		assert.match(await rows.first().locator("p").textContent(), /^G\s+G is blocked on the deck, urgent$/  /* the Mac line text (brook 11-09) */);
 		assert.equal(await page.locator("#liveStrip .lv-urgent").count(), 1);
 		const st = await rows.first().locator(".lv-urgent").evaluate(e => { const c = getComputedStyle(e); return { color: c.color, bg: c.backgroundColor, border: c.borderStyle }; });
 		assert.match(st.color, /rgb\((194, 65, 12|240, 163, 94)\)/, "the 'you' colour, overdue only");

@@ -1,10 +1,12 @@
 // brook 11-04: the "N waiting" strip took most of the iPhone screen. Its header now folds the rows away.
+// brook 11-09: the header is the Mac's "For you N" and the fold is the Mac's (ctrl+\\), so it is remembered on the Mac.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addLive, readLive } from "../plugins/foryou/live-strip.ts";
+import { readFolded } from "../plugins/foryou/for-you-list.ts";
 import { forYouHub } from "../plugins/foryou/hub.ts";
 import { startRemoteHub } from "../plugins/remote/remote-hub.ts";
 
@@ -32,11 +34,12 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await head.click();
 		await page.waitForFunction(() => !document.querySelector("#liveStrip .lv"));
 		assert.equal(await head.getAttribute("aria-expanded"), "false");
-		assert.match((await head.textContent()).trim(), /^8 waiting/);
+		assert.match((await head.textContent()).trim(), /^For you 8/);
 		const shut = (await strip.boundingBox()).height;
 		assert.ok(shut < 50 && shut < open / 4, `one compact row (${shut}px vs ${open}px)`);
 		assert.equal(readLive(d).length, 8, "folding drops nothing");
-		assert.equal(posts.length, 0, "folding calls nothing on the Mac");
+		assert.deepEqual(posts.map(u => u.split("/api/foryou/")[1]), ["fold"], "folding only sets the shared fold");
+		assert.equal(readFolded(d), true, "the Mac strip folds too");
 		await page.screenshot({ path: `.shots/live-fold-shut-${layout}.png` });
 
 		// Remembered across a reload; a new arrival bumps the count but does not unfold.
@@ -44,7 +47,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await head.waitFor();
 		assert.equal(await head.getAttribute("aria-expanded"), "false");
 		addLive(d, { source: "WeChat: New", sourceKey: "wechat:new", why: "New asks now" });
-		await page.waitForFunction(() => /^9 waiting/.test(document.querySelector("[data-lv-fold]")?.textContent.trim() || ""), null, { timeout: 12000 });
+		await page.waitForFunction(() => /^For you 9/.test(document.querySelector("[data-lv-fold]")?.textContent.trim() || ""), null, { timeout: 12000 });
 		assert.equal(await rows.count(), 0, "a new arrival does not unfold the strip");
 
 		// Keyboard: the header is a real button; Enter unfolds and shows every row again.
@@ -52,7 +55,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.keyboard.press("Enter");
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 9);
 		assert.equal(await head.getAttribute("aria-expanded"), "true");
-		assert.equal(await page.evaluate(() => localStorage.pixLiveFold), "0");
+		assert.equal(readFolded(d), false, "unfolded on the Mac too");
 		assert.deepEqual(errors, []);
 	});
 }
