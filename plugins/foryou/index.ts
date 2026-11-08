@@ -37,6 +37,8 @@ import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { isBrookText, markBrookActive } from "../core/foryou-queue.ts";
 import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
 import { PREFILL_MARK, type Prefill, prefillOutcome, prefillText } from "./card-prefill.ts";
+import { forYouStrip } from "./for-you-list.ts";
+import { setScreenPart } from "../core/screen-state.ts";
 import { MEMORY_ROW, STRIP_RULE, stripRule, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
 import { paths } from "./proactive.ts";
 /** How long "removed, u undo" stays before the removal is written. */
@@ -348,6 +350,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	};
 	const liveWidget = (ctx: any) => {
 		const rows = visibleRows(), selected = liveFocus.selectedId;
+		{ const m = forYouStrip(deps.dir), hide = new Set(pending?.ids ?? []); const r = m.rows.filter(x => !hide.has(x.id)); setScreenPart("foryou", { ...m, count: r.length, rows: r }); }
 		const detail = liveFocus.detailId ? forYouDetail(liveFocus.detailId, deps.dir) : undefined;
 		const body = detail ?? forYouLines(rows, selected, readFolded(deps.dir), !!pending, Date.now(), liveFocus.marked, liveFocus.confirming?.length), lines = body && [STRIP_RULE, ...body], key = JSON.stringify(lines ?? null);
 		if (key === liveShown || (!liveShown && !lines)) return;
