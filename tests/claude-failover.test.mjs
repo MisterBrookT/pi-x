@@ -9,7 +9,7 @@ const jiti = createJiti(import.meta.url);
 const home = mkdtempSync(join(tmpdir(), "pixh-"));
 process.env.PIX_HOME = home;
 delete process.env.PIX_CLAUDE_ROUTE;
-const k = await jiti.import("../plugins/pix-anthropic/accountkit.ts");
+const k = await jiti.import("../packages/accountkit/index.ts");
 const ids = () => k.plan().map(a => a.id);
 
 test("quota and 429 switch accounts; overload and fast-mode rejections do not", () => {

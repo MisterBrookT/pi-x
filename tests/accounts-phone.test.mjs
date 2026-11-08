@@ -17,7 +17,7 @@ const now = Date.now(), soon = new Date(now + 3 * 3600_000).toISOString();
 writeFileSync(join(home, "accounts-usage.json"), JSON.stringify({ own: { left: 30, resetsAt: soon, checkedAt: now }, mbench: { left: 80, checkedAt: now }, apple: {left:99,checkedAt:now,resetsAt:soon}, crew:{left:90,checkedAt:now}, _active: { id: "own" } }));
 writeFileSync(join(helm, "claude-limits-cache.json"), JSON.stringify({ five_hour_used_percent: 70, five_hour_resets_at: soon, seven_day_used_percent: 20 }));
 writeFileSync(join(helm, "codex-limits-cache.json"), JSON.stringify({ seven_day_used_percent: 1, seven_day_resets_at: Math.round(now / 1000) + 86400 }));
-const k = await jiti.import("../plugins/pix-anthropic/accountkit.ts");
+const k = await jiti.import("../packages/accountkit/index.ts");
 const { accountRows, accountsHub, accountsRelayAllowed } = await jiti.import("../plugins/pix-anthropic/accounts-hub.ts");
 const { relayAllowed } = await jiti.import("../plugins/remote/remote-relay-agent.ts");
 const { registerHubPlugin } = await jiti.import("../plugins/core/hub-plugin.ts");

@@ -21,4 +21,4 @@ State remains in `~/.pix` for compatibility with Kaji: account inventory, route,
 
 Pix resolves authentication and polls subscription usage for every logged-in account (`refreshUsage`), at most once per 4 minutes each; one failure does not stop the others, and a reading with room left ends a stale cooldown. The current account may renew its token; others use their stored token only. Tokens with 120 seconds or less remaining are renewed through the existing bounded official Claude CLI flow. A per-account `claude-renew-<id>.lock` under `PIX_HOME` serializes renewal across processes, with a 60-second stale-lock threshold. Waiting callers reread credentials. CLI renewal can consume quota; this is not a new refresh-token implementation or a billing guarantee.
 
-Pix's `plugins/pix-anthropic/accountkit.ts` is a compatibility export. This package has no Pix imports or dependencies. Codex account rotation is not implemented here yet.
+This package has no Pix imports or dependencies. Codex account rotation is not implemented here yet.

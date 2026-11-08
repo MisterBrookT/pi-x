@@ -3,7 +3,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { setChoice, choice, recordUsage, usage } from '../plugins/pix-anthropic/accountkit.ts';
+import { setChoice, choice, recordUsage, usage } from '../packages/accountkit/index.ts';
 
 test('route and usage writes replace whole files without leftover temporary files', async t => {
   const home = await mkdtemp(join(tmpdir(), 'pix-accountkit-'));

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
-const k = await jiti.import("../plugins/pix-anthropic/accountkit.ts");
+const k = await jiti.import("../packages/accountkit/index.ts");
 const { createPixAnthropicStream } = await jiti.import("../plugins/pix-anthropic/stream.ts");
 const { accountsHub, accountsRelayAllowed } = await jiti.import("../plugins/pix-anthropic/accounts-hub.ts");
 const marker = "routing-fixture-ok";
