@@ -4,7 +4,7 @@ import { mirror } from "../../state/index.ts";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-/** Health hours (brook 11-04). The values live only in ~/.pix/knobs.json (health.warnAt, health.rest, health.overrideMinutes; brook 11-09). */
+/** Health hours (brook 11-04). The values live only in ~/.pix/knobs.json (health.warnAt, health.rest, health.lateWorkMinutes; brook 11-09: 'override' is now 'work late'). */
 export type HealthConfig = { warnAt: string; restFrom: string; restUntil: string; overrideMinutes: number };
 export const logPath = join(homedir(), ".pix/health-log.jsonl");
 export const overridePath = () => join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "health-override.json");
@@ -27,7 +27,7 @@ export function fileOverrides(path = overridePath()): OverrideStore {
 
 export function loadConfig(): HealthConfig {
   const [restFrom, restUntil] = restHours();
-  return { warnAt: knob("health.warnAt"), restFrom, restUntil, overrideMinutes: knob("health.overrideMinutes") };
+  return { warnAt: knob("health.warnAt"), restFrom, restUntil, overrideMinutes: knob("health.lateWorkMinutes") };
 }
 const mins = (hhmm: string) => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
 const nowMins = (d: Date) => d.getHours() * 60 + d.getMinutes();
@@ -51,9 +51,9 @@ export function isWarnTime(d: Date, c: HealthConfig): boolean {
 }
 export const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 
-/** "override: <reason>" unlocks this session. Reason required. */
+/** "work late: <reason>" unlocks this session (brook 11-09; "override:" still accepted). Reason required. */
 export function parseOverride(text: string): string | undefined {
-  const m = /^\s*override:\s*(.+)$/is.exec(text);
+  const m = /^\s*(?:work late|override):\s*(.+)$/is.exec(text);
   return m?.[1].trim() || undefined;
 }
 
@@ -65,7 +65,7 @@ export function isBlockedText(text: string): boolean {
 }
 
 export function restReply(c: HealthConfig): string {
-  return `It's rest time (${c.restFrom} to ${c.restUntil}). Nothing runs until morning; running jobs keep going. To work anyway, type "override: <reason>".`;
+  return `It's rest time (${c.restFrom} to ${c.restUntil}). Nothing runs until morning; running jobs keep going. To work anyway, type "work late: <reason>".`;
 }
 
 export function logOverride(entry: Record<string, unknown>, path = logPath) {

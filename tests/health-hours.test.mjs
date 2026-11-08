@@ -18,8 +18,8 @@ test("rest window crosses midnight, on weekdays", () => {
 });
 test("brook 11-09 'these all should be in one place': health hours come only from knobs.json", async () => {
 	const { setKnobs } = await import("./helpers/knobs-file.mjs");
-	assert.deepEqual(R.loadConfig(), { warnAt: "18:00", restFrom: "20:00", restUntil: "07:00", overrideMinutes: 60 });
-	setKnobs({ "health.rest": "22:00-06:30", "health.overrideMinutes": 30 });
+	assert.deepEqual(R.loadConfig(), { warnAt: "18:00", restFrom: "20:00", restUntil: "07:00", overrideMinutes: 30 });
+	setKnobs({ "health.rest": "22:00-06:30", "health.lateWorkMinutes": 30 });
 	assert.deepEqual(R.loadConfig(), { warnAt: "18:00", restFrom: "22:00", restUntil: "06:30", overrideMinutes: 30 });
 	setKnobs(undefined);
 });
@@ -35,7 +35,7 @@ test("status row text: warning, rest, override", () => {
 	assert.equal(healthStatus(at(12), c), "");
 	assert.equal(healthStatus(at(18, 30), c), "Wrap up, rest at 20:00");
 	assert.equal(healthStatus(at(23), c), "Rest time until 07:00");
-	assert.equal(healthStatus(at(23), c, at(23, 45).getTime()), "Override until 23:45");
+	assert.equal(healthStatus(at(23), c, at(23, 45).getTime()), "Working late until 23:45");
 });
 
 let fakeN = 0;
@@ -65,11 +65,11 @@ test("plugin: one 18:00 warning per day, refusal at night, override unlocks and 
 	assert.match(g.sent.at(-1), /rest time/);
 	assert.equal(g.h.input({ text: "how are you", source: "interactive" }, g.ctx).action, "handled");
 	assert.equal(g.h.input({ text: "[chat from for-you] job done", source: "extension" }, g.ctx).action, "continue");
-	assert.equal(g.h.input({ text: "override: deadline", source: "extension" }, g.ctx).action, "handled");
-	assert.deepEqual(logs[0], { session: "s1", reason: "deadline", minutes: 60, source: "extension" });
-	assert.equal(g.status.get("pix-health"), "Override until 21:01");
+	assert.equal(g.h.input({ text: "work late: deadline", source: "extension" }, g.ctx).action, "handled");
+	assert.deepEqual(logs[0], { session: "s1", reason: "deadline", minutes: 30, source: "extension" });
+	assert.equal(g.status.get("pix-health"), "Working late until 20:31");
 	assert.equal(g.h.input({ text: "fix the bug", source: "interactive" }, g.ctx).action, "continue");
-	e = at(21, 2);
+	e = at(20, 32);
 	assert.equal(g.h.input({ text: "fix the bug", source: "interactive" }, g.ctx).action, "handled");
 	g.h.session_shutdown();
 });
@@ -90,13 +90,13 @@ test("override survives a plugin reload until it expires (brook 11-05)", async (
 	assert.equal(a.h.input({ text: "override: paper", source: "interactive" }, a.ctx).action, "handled");
 	a.h.session_shutdown();
 	// Reload: a brand-new plugin instance in the same session.
-	d = at(20, 40);
+	d = at(20, 30);
 	const b = fakePi(); b.ctx.sessionManager.getSessionId = a.ctx.sessionManager.getSessionId; // same session, new plugin
 	health(b.pi, { now: () => d, config: () => c, log: () => {}, overrides: store });
 	b.h.session_start({}, b.ctx);
-	assert.equal(b.status.get("pix-health"), "Override until 21:10");
+	assert.equal(b.status.get("pix-health"), "Working late until 20:40");
 	assert.equal(b.h.input({ text: "fix the bug", source: "interactive" }, b.ctx).action, "continue", "still unlocked after reload");
-	d = at(21, 11);
+	d = at(20, 41);
 	assert.equal(b.h.input({ text: "fix the bug", source: "interactive" }, b.ctx).action, "handled", "expiry ends it");
 	b.h.session_shutdown();
 	const other = fakePi(); other.ctx.sessionManager.getSessionId = () => "other";

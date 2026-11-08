@@ -6,7 +6,7 @@ const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.g
 
 /** Status row text (the row above the input, Mac and phone). Empty outside the evening. */
 export function healthStatus(d: Date, c: HealthConfig, overrideUntil = 0): string {
-  if (overrideUntil > d.getTime()) return `Override until ${hhmm(new Date(overrideUntil))}`;
+  if (overrideUntil > d.getTime()) return `Working late until ${hhmm(new Date(overrideUntil))}`;
   if (isRest(d, c)) return `Rest time until ${c.restUntil}`;
   if (isWarnTime(d, c)) return `Wrap up, rest at ${c.restFrom}`;
   return "";
@@ -42,7 +42,7 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
       try { overrides.save(sid(ctx), overrideUntil, reason); } catch {}
       log({ session: pi.getSessionName?.() ?? ctx.sessionManager?.getSessionId?.(), reason, minutes: c.overrideMinutes, source: event.source });
       ctx.ui.setStatus(MSG, healthStatus(d, c, overrideUntil));
-      say(`Override on for ${c.overrideMinutes} min (until ${hhmm(new Date(overrideUntil))}). Logged.`);
+      say(`Working late for ${c.overrideMinutes} min (until ${hhmm(new Date(overrideUntil))}). Logged.`);
       return { action: "handled" as const };
     }
     if (!isBlockedText(event.text)) return { action: "continue" as const };
