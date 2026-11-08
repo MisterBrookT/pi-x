@@ -5,7 +5,10 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lastSlot, parseAt, readSchedule, reviewDue, setScheduleAt, weekCard, weekSummary, markReviewed } from "../plugins/foryou/filter-review.ts";
+import { tempKnobsHome } from "./helpers/knobs-file.mjs";
+tempKnobsHome(); // never write brook's real ~/.pix/knobs.json (a test set his weekly review to Mon 09:00)
+const { lastSlot, parseAt, readSchedule, reviewDue, setScheduleAt, weekCard, weekSummary, markReviewed } = await import("../plugins/foryou/filter-review.ts");
+// , readSchedule, reviewDue, setScheduleAt, weekCard, weekSummary, markReviewed } from "../plugins/foryou/filter-review.ts";
 import { setRule } from "../plugins/foryou/filtered.ts";
 
 const dir = () => mkdtempSync(join(tmpdir(), "fy-frev-"));
