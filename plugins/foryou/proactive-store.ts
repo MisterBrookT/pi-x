@@ -586,7 +586,8 @@ export function coordinatorContext(dir?: string, live: LiveSession[] = [], now =
 		i.prepared ? `  prepared: ${i.prepared.replace(/\s+/g, " ").slice(0, 200)}` : "",
 		i.project ? `  project: ${i.project}` : "",
 		i.session ? `  session: ${i.session}${i.session === forYouSession.id ? " (this one)" : ""}` : "",
-		i.note ? i.note.split("\n").map(l => `  ${l}`).join("\n") : "",
+		// brook 11-09: only the latest note per loop goes in the prompt; the full history stays in inbox.jsonl.
+		i.note ? `  latest: ${i.note.split("\n").filter(Boolean).at(-1)!.replace(/^\s*-\s*/, "").slice(0, 400)}` : "",
 	].filter(Boolean).join("\n");
 	const closed = recentAutoClosed(join(P.dir, "autoclosed.jsonl"), now);
 	return `## Who you are: 4u
