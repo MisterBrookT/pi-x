@@ -43,6 +43,7 @@ test("parseInbox: later status lines override", () => {
 	assert.equal(it.title, "x");
 });
 
+// Rule (docs/proactive.md before 11-09): nothing is sent without brook; anything outbound is drafted for his approval first.
 test("prompts carry memory, pending, and a no-send guard", () => {
 	const p = judgePrompt({ me: "brook", memory: "MEM", source: { kind: "feishu", id: "c", name: "G" }, context: [], fresh: parseFeishu(raw), pending: [{ title: "OLD" }], now: "now" });
 	assert.match(p, /MEM/); assert.match(p, /OLD/); assert.match(p, /id=m3\] Noel: doc ready/);
@@ -116,6 +117,7 @@ test("feishu-all expands to every chat; explicit entries keep their project; no 
   } finally { adapters["feishu-all"].expand = real; }
 });
 
+// Rule (docs/proactive.md before 11-09): the agent keeps the books, not brook: when a chat moves on, the loop changes with it.
 test("regression: the user's own reply re-judges a chat with pending alerts so it can close them", async () => {
 	const { planBatch, judgePrompt } = await import("../plugins/foryou/proactive.ts");
 	const msgs = [{ id: "a", sender: "Noel", time: "", text: "q?" }, { id: "b", sender: "brook", time: "", text: "收到" }, { id: "c", sender: "brook", time: "", text: "checking" }];
