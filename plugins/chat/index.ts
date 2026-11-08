@@ -6,6 +6,7 @@
  * - Claims are enforced: edit / write on a file another live session claims is blocked with "ask <owner> first".
  */
 import { singleInterval } from "../core/single-timer.ts";
+import { injector } from "../core/inject.ts";
 import { onTalkChange, setTalk, talkSend, talkText, TALK_STATUS , loadTalk } from "../core/talk.ts";
 import { HELPER_STUCK } from "../core/helper-stuck.ts";
 import { recentAutoClosed } from "../core/auto-close.ts";
@@ -83,12 +84,13 @@ export default function (pi: ExtensionAPI) {
   // While this session works, due checks wait: a follow-up queued mid-turn arrives after the turn, often after the
   // reply already closed the wait, and several pile up (brook 11-04: four stale "no reply for N min" in a row).
   let working = false;
+  const injectCheck = injector(pi, MSG_CHECK, (m, o) => talkSend(pi.sendMessage.bind(pi), m, o));
   const check = () => {
     if (working) return;
     if (ui && me) (ui as { setTitle?: (t: string) => void }).setTitle?.(me.name);
     let wakes: string[] = [];
     setWaiting(w => { const r = tick(w, new Map(board().map(x => [x.name, x.status ?? ""]))); wakes = r.wakes; return { waits: r.waits, notices: r.notices }; });
-    for (const text of wakes) talkSend(pi.sendMessage.bind(pi), { customType: MSG_CHECK, display: true, details: { text }, content: text }, { triggerTurn: true, deliverAs: "followUp" });
+    for (const text of wakes) injectCheck({ kind: "chat wake", summary: text.replace(/\s+/g, " ").split(". ")[0].slice(0, 160), text, details: { text } }, { triggerTurn: true, deliverAs: "followUp" });
   };
 
   const receive = (n: Note) => {
@@ -196,7 +198,6 @@ export default function (pi: ExtensionAPI) {
     return box;
   });
 
-  pi.registerMessageRenderer(MSG_CHECK, (message, _o, theme) => new Text(theme.fg("dim", `${(message.details as { text: string }).text.split(":")[0]}`), 0, 0));
 
   const show = (ps: Peer[]) => ps.map((p) =>
     `${p.name === me?.name ? "* " : "  "}${p.name}${p.session ? ` (${p.session})` : ""} [${p.status}] ${p.cwd}\n    doing: ${p.doing || "-"}\n    claims: ${(p.claims ?? []).join(", ") || "-"}`).join("\n");
