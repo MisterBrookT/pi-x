@@ -205,7 +205,7 @@ export default function (pi: ExtensionAPI) {
     label: "Chat",
     description: "Chat with other Pi sessions on this Mac, instead of asking brook to relay. " +
       "send: a message to=session; it always reaches them (wakes them if idle). To answer, send on the same thread. " +
-      "wait: a new message (no thread) waits by default (waiting row; batched checks after 15 min, then 30 min, then you choose; checkMinutes overrides, check=off stops); a reply on a thread does not; pass wait=false for an FYI. " +
+      "wait: a new message (no thread) waits by default (waiting row; batched checks after 15 min, then 30 min, then you choose; checkMinutes overrides, check=off stops); a reply on a thread does not; an FYI with no work must start with \"FYI\" (no wait). " +
       "grant=[path]: let them edit a file you claim. " +
       "board: who is doing what and who claims which files / machines / services. " +
       "set: publish what I am doing and what I claim (absolute file paths, or names like a800c, nd-fresh); other sessions cannot edit my claimed files. " +
@@ -215,7 +215,7 @@ export default function (pi: ExtensionAPI) {
       action: StringEnum(["board", "set", "send", "close", "check"]),
       to: Type.Optional(Type.String({ description: "Session name (unique prefix works)" })),
       kind: Type.Optional(StringEnum([...KINDS], { description: "Old field, ignored: every message is chat" })),
-      wait: Type.Optional(Type.Boolean({ description: "send: you expect an answer (shows as waiting; check= can wake you). Default true for a new message (batched checks after 15 min then 30 min, then choose the next interval), false for a reply on a thread, except with a goal on a reply on a thread you started keeps waiting (pass wait=false when it needs no answer)" })),
+      wait: Type.Optional(Type.Boolean({ description: "send: you expect an answer (shows as waiting; check= can wake you). Default true for a new message (batched checks after 15 min then 30 min, then choose the next interval), false for a reply on a thread, except with a goal on a reply on a thread you started keeps waiting (a new thread always waits unless the message starts with \"FYI\")" })),
       message: Type.Optional(Type.String()),
       label: Type.Optional(Type.String({ maxLength: 60, description: "wait: a short task summary (≤40 chars) shown in your footer while you wait, e.g. 'restyle leaderboard'" })),
       thread: Type.Optional(Type.String({ description: "Thread id when replying; close: the wait to stop (or to= a session to close all waits on it, or thread=\"all\")" })),
@@ -282,7 +282,10 @@ export default function (pi: ExtensionAPI) {
         // With a goal on, a reply on a thread I started (work I handed out) keeps waiting for its result (brook 11-04:
         // "results to this thread" replies left the goal with 0 waits, so it woke itself to say "still waiting").
         const f0 = waitFile();
-        const waits = (p as any).wait ?? (p.kind === "ask" || p.kind === "handoff" || !p.thread || (!!f0 && delegated(f0, p.thread) && goalActive()) || asksBack(p.message));
+        // A new thread hands off work: it always waits until the reply (brook 11-09: "no 'Waiting on pix' row... the ui
+        // should be stable"); wait=false only skips it for an FYI (no work) or a reply on a thread.
+        const fyi = /^\s*FYI\b/i.test(p.message);
+        const waits = (!p.thread && !fyi) || ((p as any).wait ?? (p.kind === "ask" || p.kind === "handoff" || (!!f0 && !!p.thread && delegated(f0, p.thread) && goalActive()) || asksBack(p.message)));
         const newWait = waits && (p as any).wait === undefined && !p.thread && p.kind !== "handoff" && p.kind !== "ask";
         const hop = p.thread ? (hops.get(p.thread) ?? 0) + 1 : 0;
         const grant = p.grant?.map((g) => resolve(ctx.cwd, g));

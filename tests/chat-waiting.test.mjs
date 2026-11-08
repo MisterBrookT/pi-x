@@ -249,8 +249,8 @@ test("chat is chat: one kind, every message wakes; wait=true keeps the sender wa
   const send = (p) => tools.chat.execute("1", { action: "send", to: "news-docs", message: "please deploy", ...p }, undefined, undefined, ctx);
   assert.match((await send({})).content[0].text, /^Sent to news-docs/);
   assert.equal(W.loadWaiting(W.waitingPath(root, "for-you")).waits.length, 1, "a new message waits by default");
-  await send({ wait: false });
-  assert.equal(W.loadWaiting(W.waitingPath(root, "for-you")).waits.length, 1, "wait=false (FYI) adds no wait");
+  await send({ message: "FYI: deployed", wait: false });
+  assert.equal(W.loadWaiting(W.waitingPath(root, "for-you")).waits.length, 1, "an FYI adds no wait");
   const r = await send({ kind: "note" });
   assert.equal(r.details.sent.kind, "chat", "old kind maps to chat");
 });
@@ -281,8 +281,8 @@ test("send defaults (brook 11-04): a new message waits on the one shared 15-min 
   assert.equal(new Set(waits().map(x => x.check.next)).size, 1, "one check time for every wait");
   const two = waits().filter(x => x.to === "pix-bell"); W.saveWaiting(W.waitingPath(root, "for-you"), { waits: waits().filter(x => x.to !== "pix-bell"), notices: [] });
   assert.equal(two.length, 1);
-  await tools.chat.execute("2", { action: "send", to: "pix", message: "fyi", wait: false }, undefined, undefined, ctx);
-  assert.equal(waits().length, 1, "wait=false opts out");
+  await tools.chat.execute("2", { action: "send", to: "pix", message: "FYI: shipped", wait: false }, undefined, undefined, ctx);
+  assert.equal(waits().length, 1, "an FYI does not wait");
   await tools.chat.execute("3", { action: "send", to: "pix", message: "answer", thread: "other-thread" }, undefined, undefined, ctx);
   assert.equal(waits().length, 1, "a thread reply does not wait");
   assert.match(tools.chat.description, /new message.*waits by default/);
@@ -392,7 +392,8 @@ test("goal on: a reply on a thread I started keeps a wait; a capped reply on it 
   const run = (p) => tools.chat.execute("1", { action: "send", to: "news-running", ...p }, undefined, undefined, ctx);
   const first = await run({ message: "Run the eval; results to this thread.", wait: false });
   const thread = first.details.sent.thread;
-  assert.equal(waits().length, 0);
+  assert.equal(waits().length, 1, "handed-off work waits even with wait=false (brook 11-09)");
+  W.saveWaiting(file, { waits: [], notices: [] });
   await run({ message: "Also add the Jan 1 numbers.", thread });
   assert.deepEqual(waits().map(x => x.thread), [thread], "goal on: replying on my delegated thread keeps a wait");
   assert.equal(backgroundState(pi).waits, 1, "the goal sees it as pending work");
@@ -537,4 +538,25 @@ test("chat plugin: a reply that asks for a report back shows 'Waiting on X', and
   assert.match(status.get("pix-chat-waits") ?? "", /^dashkit\b/, "the row is back after reload");
   for (const s of ["Start them now, same rules.", "Go ahead and report back.", "做完回我"]) assert.ok(W.asksBack(s), s);
   for (const s of ["Thanks, looks good.", "Step 1 noted, thanks.", "Here is the report from pix."]) assert.ok(!W.asksBack(s), s);
+});
+
+// brook 11-09: "no 'Waiting on pix' row... the ui should be stable". Work handed off (a new thread) shows a wait row
+// until the reply comes, whatever the sender's wait flag; only an FYI (no work) does not.
+test("brook 11-09: handed-off work always shows 'Waiting on X' until the reply, even with wait=false; an FYI does not", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "chat-handoff-"));
+  process.env.PIX_CHAT_DIR = root;
+  t.after(() => { delete process.env.PIX_CHAT_DIR; });
+  const peer = chat.join_({ name: "pix", cwd: "/x", pid: process.pid, at: 0, status: "idle", doing: "", claims: [] }, () => {}, root);
+  t.after(() => peer.close());
+  const handlers = {}, tools = {}, status = new Map();
+  registerChat({ events: { on() {}, emit() {} }, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool: (x) => { tools[x.name] = x; }, registerMessageRenderer() {}, sendMessage() {}, getSessionName: () => "4u" });
+  const ctx = { cwd: "/4u", hasUI: true, ui: { setStatus: (k, v) => v === undefined ? status.delete(k) : status.set(k, v) } };
+  for (const f of handlers.session_start) f({}, ctx);
+  t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
+  const waits = () => W.loadWaiting(W.waitingPath(root, "4u")).waits;
+  await tools.chat.execute("1", { action: "send", to: "pix", message: "Fix the /talk bubble and deploy.", wait: false }, undefined, undefined, ctx);
+  assert.deepEqual(waits().map(w => w.to), ["pix"], "wait=false on handed-off work still waits");
+  assert.ok([...status.values()].some(v => /pix/.test(String(v))), "a 'Waiting on pix' status shows");
+  await tools.chat.execute("2", { action: "send", to: "pix", message: "FYI: brook is on the iPad now.", wait: false }, undefined, undefined, ctx);
+  assert.equal(waits().length, 1, "an FYI adds no wait");
 });
