@@ -63,7 +63,7 @@ test("relay lets the phone use 4u, and nothing broader", () => {
   assert.ok(!forYouRelayAllowed("/api/foryou/../x/act", "POST"));
 });
 
-test.skip("(superseded: fixed Do it · Later · Done · Discuss on every post) hub: 4u shows the same list, pushes new items, and Do it / Not now work from the phone", async t => {
+test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) hub: 4u shows the same list, pushes new items, and Do it / Not now work from the phone", async t => {
   const dir = await folder(t);
   writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("a")) + "\n");
   const pushes = [];
@@ -245,7 +245,7 @@ test("phone composer: typing @ suggests 4u items and a tap inserts the mention t
 
 const launch = async () => chromium.launch({ headless: true, ...(process.env.PIX_TEST_BROWSER_PATH ? { executablePath: process.env.PIX_TEST_BROWSER_PATH } : {}) });
 
-test.skip("(superseded: fixed Do it · Later · Done · Discuss on every post) 4u is a feed of posts; the chat sits behind the Shiba button; the main move says where and runs there", async t => {
+test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) 4u is a feed of posts; the chat sits behind the Shiba button; the main move says where and runs there", async t => {
   const dir = await folder(t);
   writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("j1", { title: "Send the data", action: "Package it", prepared: "Found tracks.json\nMango has the snapshot\nline 3", choices: [{ label: "Ask Mango", run: "s1", prompt: "Package the newest data" }, { label: "Discuss", run: "discuss" }] })) + "\n");
   const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
@@ -438,7 +438,7 @@ test("tracking: a session that owns a loop records where it stands on each turn 
   if (process.env.PIX_SHOT) await page.screenshot({ path: process.env.PIX_SHOT });
 });
 
-test("4u at work: one steady status line (doing · waiting on · cards); no tool rows, no lines box", async t => {
+test("4u at work: one steady status line (doing, waiting on, cards); no tool rows, no lines box", async t => {
   const dir = await folder(t);
   writeFileSync(join(dir, "lines.json"), JSON.stringify([{ id: "bench", name: "News bench", state: "s", updated: "x" }]));
   writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("q1")) + "\n");
@@ -466,7 +466,7 @@ test("4u at work: one steady status line (doing · waiting on · cards); no tool
   if (process.env.PIX_SHOT) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.PIX_SHOT }); }
 });
 
-test.skip("(superseded: fixed Do it · Later · Done · Discuss on every post) feed in the 4u chat: posts like a social timeline; Reply is a comment to 4u; Working tab", async t => {
+test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) feed in the 4u chat: posts like a social timeline; Reply is a comment to 4u; Working tab", async t => {
   const dir = await folder(t);
   writeFileSync(join(dir, "lines.json"), JSON.stringify([{ id: "bench", name: "News bench", state: "s", updated: "x" }]));
   writeFileSync(join(dir, "inbox.jsonl"), [
@@ -517,7 +517,7 @@ test.skip("(superseded: fixed Do it · Later · Done · Discuss on every post) f
   assert.deepEqual(errors, []);
 });
 
-test.skip("(superseded: fixed Do it · Later · Done · Discuss on every post) phone: session buttons use unique board names with a short hint; a card naming a session offers only that one", async t => {
+test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) phone: session buttons use unique board names with a short hint; a card naming a session offers only that one", async t => {
   const dir = await folder(t);
   const chat = join(dir, "chat"); process.env.PIX_CHAT_DIR = chat; process.env.PIX_PROACTIVE_DIR = dir;
   t.after(() => { delete process.env.PIX_CHAT_DIR; delete process.env.PIX_PROACTIVE_DIR; });
@@ -722,7 +722,7 @@ test("phone sidebar lists a line's owner session by the line name, with the fold
   await page.waitForFunction(() => document.getElementById("title").textContent === "Kestrel launch");
 });
 
-test("regression (status row did nothing): in the 4u feed, tapping a job's 'for-you · Working' row opens the 4u chat", async t => {
+test("regression (status row did nothing): in the 4u feed, tapping a job's 'for-you, Working' row opens the 4u chat", async t => {
   const dir = await folder(t);
   writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("a", { status: "onit", session: "pix-foryou", note: "- 2026-10-26: checking" })) + "\n");
   const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });

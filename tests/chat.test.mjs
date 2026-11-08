@@ -50,7 +50,7 @@ test("board, names, claims, kinds, hop limit, and mail that waits for a restart"
   // An unlogged message from an old sender is logged on receipt.
   writeFileSync(join(root, "bench", "inbox", "1-old.json"), JSON.stringify({ id: "old", from: "legacy", kind: "reply", text: "from old code", thread: "t", hop: 1, at: Date.now() }));
   await wait(() => again.length > 1);
-  assert.match(readFileSync(join(root, "log.md"), "utf8"), /legacy → bench · reply[\s\S]*from old code/);
+  assert.match(readFileSync(join(root, "log.md"), "utf8"), /legacy → bench, reply[\s\S]*from old code/);
   rb2.close(); rk.close();
 });
 

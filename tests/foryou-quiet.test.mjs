@@ -13,7 +13,7 @@ const review = reviewPrompt({ open: [], now: new Date("2026-10-17T07:00:00Z") })
 const chat = '[chat reply from session "mango", thread ab12]\n\nDone, chart updated.\n\nReply with chat send…';
 
 test("quiet: automatic inputs to 4u fold to one line; brook's own words never do", () => {
-  assert.equal(quietSummary(batch), "New messages · 新闻群 · 1 marked");
+  assert.equal(quietSummary(batch), "New messages, 新闻群, 1 marked");
   assert.equal(quietSummary(review), "Hourly review of open cards");
   assert.equal(quietSummary(chat), "Reply from mango");
   assert.equal(quietSummary("[chat] what do you think about this?"), undefined);
@@ -51,6 +51,6 @@ test("4u's prompt says in plain words how to see what other sessions are doing n
 test("held batches and urgent lines fold into one quiet line too (phone showed the raw batch)", async () => {
   const { heldPrompt, urgentLine } = await import("../plugins/core/foryou-queue.ts");
   const batch = "[4u: new messages, 2026-10-19 11:49] ▸ marks what the filter thinks matters.\n\n### WeChat: 萧然老师 (source key wechat:x)\nFilter: …";
-  assert.equal(quietSummary(heldPrompt([{ at: "2026-10-19T11:49:00Z", text: batch }])), "Held while you talked · 1 batch · WeChat: 萧然老师");
-  assert.equal(quietSummary(urgentLine("WeChat 许晴", "needs receipt today")), "Urgent · WeChat 许晴");
+  assert.equal(quietSummary(heldPrompt([{ at: "2026-10-19T11:49:00Z", text: batch }])), "Held while you talked, 1 batch, WeChat: 萧然老师");
+  assert.equal(quietSummary(urgentLine("WeChat 许晴", "needs receipt today")), "Urgent, WeChat 许晴");
 });

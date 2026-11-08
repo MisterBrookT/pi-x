@@ -127,7 +127,7 @@ export function send(from: string, to: string, kind: Kind, text: string, opts: {
 /** One shared transcript of every message (~/.pi/agent/chat/log.md), so brook can read all session talk in one place. */
 export const logPath = (root = chatRoot()) => join(root, "log.md");
 function logLine(root: string, n: Note, to: string) {
-  try { appendFileSync(logPath(root), `\n### ${new Date(n.at).toLocaleString("sv-SE")} · ${n.from} → ${to} · ${n.kind} · thread ${n.thread}\n\n${n.text}\n`); } catch {}
+  try { appendFileSync(logPath(root), `\n### ${new Date(n.at).toLocaleString("sv-SE")}, ${n.from} → ${to}, ${n.kind}, thread ${n.thread}\n\n${n.text}\n`); } catch {}
 }
 
 /** Does this message wake the receiver? Notes never; anything past the hop limit never. */

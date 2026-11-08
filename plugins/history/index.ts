@@ -27,7 +27,7 @@ export default function registerHistory(pi: ExtensionAPI) {
 			else { indexAll(); if (p.session !== "all") files = filesFor(p.session); }
 			if (files && !files.length) return { content: [{ type: "text", text: `No session matches "${p.session}".` }], details: { hits: [] } };
 			const hits = search({ query: p.query, files, since: p.since, until: p.until, limit: p.limit });
-			const text = hits.length ? hits.map(h => `${h.at.slice(0, 16).replace("T", " ")} · ${h.session} · ${h.role} · id ${h.id}\n${h.snippet}`).join("\n\n") : `No match for "${p.query}"${p.session ? "" : " in this session (try session=\"all\")"}.`;
+			const text = hits.length ? hits.map(h => `${h.at.slice(0, 16).replace("T", " ")}, ${h.session}, ${h.role}, id ${h.id}\n${h.snippet}`).join("\n\n") : `No match for "${p.query}"${p.session ? "" : " in this session (try session=\"all\")"}.`;
 			return { content: [{ type: "text", text }], details: { hits: hits.map(({ snippet: _, ...h }) => h) } };
 		},
 	});
@@ -42,7 +42,7 @@ export default function registerHistory(pi: ExtensionAPI) {
 		}),
 		async execute(_id, p) {
 			const r = readEntry(p.id, p.offset ?? 0);
-			return { content: [{ type: "text", text: r ? `${r.at.slice(0, 16).replace("T", " ")} · ${r.session} · ${r.role}\n${r.text}` : `No message ${p.id}.` }], details: r ? { id: r.id, total: r.total } : {} };
+			return { content: [{ type: "text", text: r ? `${r.at.slice(0, 16).replace("T", " ")}, ${r.session}, ${r.role}\n${r.text}` : `No message ${p.id}.` }], details: r ? { id: r.id, total: r.total } : {} };
 		},
 	});
 }

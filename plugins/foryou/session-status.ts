@@ -57,7 +57,7 @@ export function writeStatus(s: SessionStatus, dir?: string): void {
 export function statusBoard(list: SessionStatus[], now = Date.now()): string {
 	const ago = (at: string) => { const m = Math.max(0, Math.round((now - Date.parse(at)) / 60000)); return m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`; };
 	return [...list].sort((a, b) => b.at.localeCompare(a.at))
-		.map(s => `${(s.name || s.session).slice(0, 16).padEnd(16)} · ${s.needs ? "needs you: " : ""}${s.line} · ${ago(s.at)} ago`).join("\n");
+		.map(s => `${(s.name || s.session).slice(0, 16).padEnd(16)}, ${s.needs ? "needs you: " : ""}${s.line}, ${ago(s.at)} ago`).join("\n");
 }
 
 export type Ask = (prompt: string, model: string) => Promise<string>;
