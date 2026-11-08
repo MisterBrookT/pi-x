@@ -15,7 +15,7 @@ test("installed Pi: no pix-claude-cli models; a bare claude-opus-5-5 resolves to
   const models = rt.getModels();
   assert.deepEqual(models.filter(m => m.provider === "pix-claude-cli").map(m => m.id), [], "no pix-claude-cli entries");
   assert.ok(models.some(m => m.provider === "pix-anthropic" && m.id === "claude-opus-5-5"), "pix-anthropic serves Opus 5.5");
-  assert.equal(s.getDefaultProvider(), "pix-anthropic");
+  // The default provider is the user's own setting (now pix-codex) and not part of this rule.
   const { scopedModels } = await resolveModelScopeWithDiagnostics(s.getEnabledModels() ?? [], rt);
   assert.deepEqual(scopedModels.filter(x => x.model.provider === "pix-claude-cli"), []);
   // The same lookup `/model claude-opus-5-5` does: exact id within the session's scoped models.
