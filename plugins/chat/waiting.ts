@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 
 export const NOTICE_MS = 10 * 60_000;      // how long "X left" / "No reply from X" stays
 
-import { advance, CHECK_DEFAULT_MIN, CHECK_MAX_MS, checkDelay, clock, makeCheck, NO_CHECK, pickNext, type Check } from "../core/check-schedule.ts";
+import { advance, WAIT_CHECKS, CHECK_DEFAULT_MIN, CHECK_MAX_MS, checkDelay, clock, makeCheck, NO_CHECK, pickNext, type Check } from "../core/check-schedule.ts";
 export { CHECK_DEFAULT_MIN, CHECK_MAX_MS, checkDelay, NO_CHECK, type Check };
 export type Wait = { thread: string; to: string; kind: string; at: number; live: boolean; what?: string; check?: Check;
 	/** The receiver was seen busy after the send, and since when it is idle again (no reply yet). */
@@ -19,7 +19,7 @@ export type Wait = { thread: string; to: string; kind: string; at: number; live:
 	goneSince?: number;
 	/** Held by the sender ("wait until final"): replies on the thread do not end it; only chat close or the timeout. */
 	hold?: boolean };
-const pickLine = (thread: string) => ` The default checks (${knob("wait.checks").filter(x => x !== "auto").join(", ")} min) are used up: pick the next one with chat action=check thread=${thread} checkMinutes=N, or check=off to stop checking.`;
+const pickLine = (thread: string) => ` The default checks (${WAIT_CHECKS.join(", ")} min) are used up: pick the next one with chat action=check thread=${thread} checkMinutes=N, or check=off to stop checking.`;
 /** The agent's pick after the default steps: the next check in `minutes` (fixed from then on), or "off" (keeps waiting, no checks). */
 export function setCheck(w: Waiting, thread: string, pick: number | "off", now = Date.now()): { w: Waiting; found: boolean } {
 	const x = w.waits.find(y => y.thread === thread);

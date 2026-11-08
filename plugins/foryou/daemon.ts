@@ -13,6 +13,8 @@
 //        node plugins/foryou/daemon.ts dismiss <id>  drop for good
 //        node plugins/foryou/daemon.ts list          print open loops (id, status, title) and exit
 import { knob } from "../core/knobs.ts";
+/** 4u reads every source into the quiet pile this often (brook 11-09: hardcoded, the knob was never tuned). */
+const SWEEP_MIN = 10;
 import { mirrorUsageFile } from "../../packages/accountkit/index.ts";
 import { runParity } from "../../state/parity.ts";
 import { execFile } from "node:child_process";
@@ -507,7 +509,7 @@ do {
 	let nextFast = Date.now() + fastSec() * 1000;
 	// While WeChat/DingTalk is blocked, look again every 30 s (one cheap folder listing), so a fix in
 	// System Settings takes effect within a minute, with no restart.
-	const until = Date.now() + knob("4u.sweepMin") * 60 * 1000;
+	const until = Date.now() + SWEEP_MIN * 60 * 1000;
 	while (Date.now() < until) {
 		await new Promise(r => setTimeout(r, Math.min(30_000, Math.max(0, until - Date.now(), 0), Math.max(1000, nextFast - Date.now()))));
 		if (fastSec() > 0 && Date.now() >= nextFast && until - Date.now() > 20_000) { await serial(() => tick(cfg, true)); nextFast = Date.now() + fastSec() * 1000; }

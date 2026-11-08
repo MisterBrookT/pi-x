@@ -271,7 +271,7 @@ test("send defaults (brook 11-04): a new message waits on the one shared 15-min 
   const waits = () => W.loadWaiting(W.waitingPath(root, "for-you")).waits;
   const out = await tools.chat.execute("1", { action: "send", to: "pix", message: "please do X" }, undefined, undefined, ctx);
   assert.equal(waits().length, 1, "new message waits");
-  assert.deepEqual([waits()[0].check.mode, waits()[0].check.every], ["steps", 30 * 60_000], "30 then 60 minutes, then the model chooses (knobs.json wait.checks)");
+  assert.deepEqual([waits()[0].check.mode, waits()[0].check.every], ["steps", 30 * 60_000], "30 then 60 minutes, then the model chooses (hardcoded, brook 11-09)");
   assert.equal(waits()[0].check.next - waits()[0].at, 30 * 60_000);
   assert.match(out.content[0].text, /one shared tick, next \d\d:\d\d/);
   // A second wait to another session joins the same next check, even when sent later.
@@ -331,7 +331,7 @@ test("waits in one session share one check schedule: new checks snap to the pend
   assert.deepEqual(new Set(r.waits.map(x => x.check.next)), new Set([15 * M]), "one shared next time (the shortest backoff: 10 min)");
 });
 
-test("default checks for a new message: 30, 60 min (knobs.json wait.checks), then the agent picks the next (or off); shared time and batching still apply", async () => {
+test("default checks for a new message: 30, 60 min (hardcoded, brook 11-09), then the agent picks the next (or off); shared time and batching still apply", async () => {
   const M = 60_000, peers = new Map([["a", "busy"], ["b", "busy"]]);
   const S = await import("../plugins/core/check-schedule.ts");
   const c = S.makeCheck("steps", undefined, 0);

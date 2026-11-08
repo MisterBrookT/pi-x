@@ -2,12 +2,12 @@
  * Check schedules for delegated work (chat handoffs, subagent runs), like a background job's reminder:
  * fixed = every N min; exponential = N, 2N, 4N… capped at 1 h.
  */
-import { knob } from "./knobs.ts";
 export type CheckMode = "fixed" | "exponential" | "steps";
 /** steps: the default for chat waits: 15, 30 min, then the agent picks (`ask`: no next check until it does). */
 export type Check = { mode: CheckMode; every: number; n: number; next: number; ask?: boolean };
-/** The minutes in knobs.json wait.checks before "auto" (auto = the agent picks the next check). Read live. */
-const steps = (): number[] => knob("wait.checks").filter((x): x is number => typeof x === "number");
+/** Default wait checks: 30, then 60 min, then the agent picks (brook 11-09: hardcoded, the knob was never tuned). */
+export const WAIT_CHECKS = [30, 60] as const;
+const steps = (): number[] => [...WAIT_CHECKS];
 /** "No check scheduled": the agent must pick. Larger than any real time, so min() and due checks skip it. */
 export const NO_CHECK = Number.MAX_SAFE_INTEGER;
 export const CHECK_DEFAULT_MIN = 15;
