@@ -36,7 +36,8 @@ export function lastSlot(at: string, now: number): number {
 	return t - SH;
 }
 /** The time is knobs.json 4u.weeklyAt (brook 11-09); this file keeps only when it last ran. */
-export const reviewDue = (s: ReviewSchedule, now = Date.now(), at = knob("4u.weeklyAt")) => Date.parse(s.last ?? "0") < lastSlot(at, now) && now - lastSlot(at, now) < DAY;
+/** Due within 3 h after the slot only, so a restart never catches up a missed week late (brook 11-09: "never on restart"). */
+export const reviewDue = (s: ReviewSchedule, now = Date.now(), at = knob("4u.weeklyAt")) => Date.parse(s.last ?? "0") < lastSlot(at, now) && now - lastSlot(at, now) < 3 * 3_600_000;
 export const markReviewed = (dir?: string, now = Date.now()) => save({ ...readSchedule(dir), last: new Date(now).toISOString() }, dir);
 
 export interface ChatWeek { source: string; sourceKey: string; passed: number; dropped: number; rule?: ChatRule }
