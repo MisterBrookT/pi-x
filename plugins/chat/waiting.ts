@@ -161,7 +161,14 @@ const ago = (ms: number) => ms < 60_000 ? "now" : ms < 3_600_000 ? `${Math.floor
 /** The waits in one short form, shared by the idle and the Working row (brook 11-04): distinct sessions, then the one
  * shared check time: "pix, pix-bell, news-infra, next check 14:30". The footer adds "Waiting on". */
 export function waitingLines(w: Waiting, _now = Date.now()): string | undefined {
-	const names = [...new Set(w.waits.map(x => x.to))];
+	// brook 11-09: say what for; "(3)" confused him. Labels, newest first, cut to fit: "pix (spinner fix, one screen state +1)".
+	const names = [...new Set(w.waits.map(x => x.to))].map(n => {
+		const labels = w.waits.filter(x => x.to === n).sort((a, b) => b.at - a.at).map(x => x.what).filter(Boolean) as string[];
+		if (!labels.length) return n;
+		const shown: string[] = []; for (const l of labels) { if (shown.length && [...shown, l].join(", ").length > 40) break; shown.push(l); }
+		const more = labels.length - shown.length;
+		return `${n} (${shown.join(", ")}${more ? ` +${more}` : ""})`;
+	});
 	if (!names.length) return undefined;
 	const next = Math.min(...w.waits.filter(x => x.check && !x.check.ask).map(x => x.check!.next));
 	return `${names.join(", ")}${next < NO_CHECK ? `, next check ${clock(next)}` : ""}`;
