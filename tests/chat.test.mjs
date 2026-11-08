@@ -109,3 +109,45 @@ test("task names: a session renamed to news-infra keeps it across restarts, and 
   assert.equal(chat.claimName("mango", 4243, root, "S7"), "mango", "the folder family is untouched");
   back.close(); other.close();
 });
+
+// brook 11-09: "only steer is needed, that is much more simple". Every chat message to a live session arrives like a
+// user steer: busy, at its next step mid-job (not after the turn); idle, it starts a turn; /talk on still queues it.
+test("chat delivery is a steer: busy receiver gets it before its turn ends; idle gets a turn; talk on queues", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "chat-steer-"));
+  process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
+  process.env.PIX_HOME = root; t.after(() => { delete process.env.PIX_HOME; });
+  const { setTalk } = await jiti.import("../plugins/core/talk.ts");
+  setTalk(false);
+  const registerChat = await jiti.import("../plugins/chat/index.ts", { default: true });
+  // A receiver shaped like Pi's sendCustomMessage: streaming + steer -> next step; streaming + followUp -> after the turn.
+  const rx = { streaming: false, steps: [], turns: [], after: [] };
+  const sendMessage = (m, o) => {
+    if (rx.streaming && o?.triggerTurn !== false) (o?.deliverAs === "followUp" ? rx.after : rx.steps).push(m.details.text);
+    else if (o?.triggerTurn) rx.turns.push(m.details.text);
+  };
+  const handlers = {};
+  registerChat({ events: { on() {}, emit() {} }, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool() {}, registerMessageRenderer() {}, sendMessage, getSessionName: () => "steerer" });
+  const ctx = { cwd: "/w/steerer", hasUI: false, sessionManager: { getSessionId: () => "STEER1" } };
+  for (const f of handlers.session_start) f({}, ctx);
+  t.after(() => { setTalk(false); for (const f of handlers.session_shutdown) f({}, ctx); });
+  const me = chat.board(root).find((p) => p.session === "STEER1").name;
+  const all = () => rx.steps.length + rx.turns.length + rx.after.length;
+
+  rx.streaming = true;  // busy: mid-job
+  chat.send("4u", me, "chat", "stop, use the new path", {}, root);
+  await wait(() => all() >= 1);
+  assert.deepEqual(rx.steps, ["stop, use the new path"], "busy: steered into the running turn");
+  assert.deepEqual(rx.after, [], "not held until the turn ends");
+
+  rx.streaming = false;  // idle
+  chat.send("4u", me, "chat", "new task", {}, root);
+  await wait(() => all() >= 2);
+  assert.deepEqual(rx.turns, ["new task"], "idle: starts a turn");
+
+  setTalk(true);  // talk mode: queued, not delivered
+  chat.send("4u", me, "chat", "later please", {}, root);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(all(), 2, "talk on: queued");
+  assert.equal(setTalk(false).delivered, 1);
+  assert.deepEqual(rx.turns, ["new task", "later please"], "talk off: the queue comes in");
+});

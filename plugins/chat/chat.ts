@@ -6,7 +6,7 @@
  *
  * - Address = session name, so a restart keeps it and queued mail waits for the name to come back.
  * - Board: what each live session is doing and which files / machines / services it claims.
- * - One kind: chat. Every message wakes the receiver (idle: starts a turn; busy: after the current turn).
+ * - One kind: chat. Every message wakes the receiver like a user steer (idle: starts a turn; busy: at its next step).
  *   Old kinds (note, ask, handoff, reply) are still read and mapped to chat, so older sessions keep working.
  * - Loop stop: every automatic reply in a thread raises hop; at MAX_HOPS mail stops waking anyone.
  */

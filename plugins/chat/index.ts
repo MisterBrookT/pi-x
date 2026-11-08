@@ -21,10 +21,9 @@ import { clock } from "../core/check-schedule.ts";
 import { asksBack, delegated, holdWait, receivedProgress, keepDelegatedWait, promisesMore, startedThread, checkFor, closeWaits, setCheck, loadWaiting, noticeText, receivedNote, sameWaiting, saveWaiting, sentNote, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
 
 const WAIT_STATUS = "pix-chat";
-/** A waking note starts a turn. Any other note shows at once, at its real time, without a turn (Pi appends it when
- *  idle, after the current turn when busy) and still reaches the model as context; "nextTurn" hid it until
- *  brook's next message, so it looked like a reply to him. */
-export const noteDelivery = (wake: boolean) => wake ? { triggerTurn: true, deliverAs: "followUp" as const } : { triggerTurn: false };
+/** Every chat message to a live session arrives like a user steer (brook 11-09: "only steer is needed, that is much
+ *  more simple"): busy, at its next step mid-job; idle, it starts a turn. A capped note (no wake) shows without a turn. */
+export const noteDelivery = (wake: boolean) => wake ? { triggerTurn: true, deliverAs: "steer" as const } : { triggerTurn: false };
 const WAITS_STATUS = "pix-chat-waits";  // the footer shows this on its own line
 const TICK_MS = 30_000;
 
@@ -33,14 +32,7 @@ const MSG_CHECK = "pix-chat-check";
 /** Sessions that never join chat. (4u joins: it hands work out and gets replies back here.) */
 const OFF = new Set<string>();
 
-const REPLY = `Reply with chat send to="{from}" thread="{thread}" if you need to; settle it yourselves and involve brook only for things that leave this machine, deletions, or a conflict you cannot resolve.`;
-const HOW = {
-  chat: REPLY,
-  note: REPLY,
-  ask: `Answer with chat send to="{from}" thread="{thread}" (add grant=[path] to let them edit a file you claim). Settle it yourselves; involve brook only for things that leave this machine, deletions, or a conflict you cannot resolve.`,
-  handoff: `This task is now yours. When done (or if you cannot do it), send to="{from}" thread="{thread}" with the result.`,
-  reply: "This answers your earlier message; continue your work with it. Reply again only if something is still open.{grant}",
-};
+const REPLY = `Reply with chat send to="{from}" thread="{thread}" if you need to (add grant=[path] to let them edit a file you claim); settle it yourselves and involve brook only for things that leave this machine, deletions, or a conflict you cannot resolve.{grant}`;
 
 /**
  * Wake on this message? Past the hop cap only the loop is stopped: a capped message that answers a wait the
@@ -49,7 +41,7 @@ const HOW = {
 export const wakeFor = (n: Note, waits: { thread: string }[]) => wakes(n) || waits.some(x => x.thread === n.thread);
 
 export function format(n: Note, answersWait = false): string {
-  const how = (HOW[n.kind as keyof typeof HOW] ?? HOW.chat).replaceAll("{from}", n.from).replaceAll("{thread}", n.thread)
+  const how = REPLY.replaceAll("{from}", n.from).replaceAll("{thread}", n.thread)
     .replace("{grant}", n.grant?.length ? ` You may now edit: ${n.grant.join(", ")}.` : "");
   const stop = n.hop < MAX_HOPS ? "" : answersWait
     ? `\n\nThis answers the wait you had open, so it woke you. The thread hit the ${MAX_HOPS}-reply limit: do not reply on it; use the answer, and if something is still open start a new thread or tell brook.`

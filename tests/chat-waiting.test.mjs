@@ -229,7 +229,7 @@ test("regression: a non-waking note shows when it arrives (no turn), not after b
   const { noteDelivery } = await import("../plugins/chat/index.ts");
   assert.deepEqual(noteDelivery(false), { triggerTurn: false });
   assert.notEqual(noteDelivery(false).deliverAs, "nextTurn");
-  assert.deepEqual(noteDelivery(true), { triggerTurn: true, deliverAs: "followUp" });
+  assert.deepEqual(noteDelivery(true), { triggerTurn: true, deliverAs: "steer" });
 });
 
 test("chat is chat: one kind, every message wakes; wait=true keeps the sender waiting; old kinds still map", async (t) => {
@@ -362,7 +362,7 @@ test("hop cap: a capped reply that answers an open wait still wakes the waiter; 
   const capped = { kind: "chat", from: "pix", thread: "t1", hop: MAX_HOPS, text: "done" };
   const open = [{ thread: "t1", to: "pix" }];
   assert.equal(wakeFor(capped, open), true, "capped thread + open wait -> wake");
-  assert.deepEqual(noteDelivery(wakeFor(capped, open)), { triggerTurn: true, deliverAs: "followUp" });
+  assert.deepEqual(noteDelivery(wakeFor(capped, open)), { triggerTurn: true, deliverAs: "steer" });
   assert.equal(wakeFor(capped, []), false, "capped thread, no wait -> no wake (loop guard)");
   assert.equal(wakeFor(capped, [{ thread: "other" }]), false, "a wait on another thread does not count");
   assert.equal(wakeFor({ ...capped, hop: 0 }, []), true, "under the cap every message wakes");
