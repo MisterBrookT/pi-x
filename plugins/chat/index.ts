@@ -6,7 +6,7 @@
  * - Claims are enforced: edit / write on a file another live session claims is blocked with "ask <owner> first".
  */
 import { singleInterval } from "../core/single-timer.ts";
-import { onTalkChange, setTalk, talkSend, talkText, TALK_STATUS } from "../core/talk.ts";
+import { onTalkChange, setTalk, talkSend, talkText, TALK_STATUS , loadTalk } from "../core/talk.ts";
 import { HELPER_STUCK } from "../core/helper-stuck.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -126,7 +126,9 @@ export default function (pi: ExtensionAPI) {
   });
   pi.on("session_start", (_e, ctx) => {
     room?.close(); room = undefined; me = undefined;
-    talkUi = ctx.ui; ctx.ui?.setStatus?.(TALK_STATUS, talkText() || undefined);
+    talkUi = ctx.ui;
+    { const sid = ctx.sessionManager?.getSessionId?.(); if (sid) loadTalk(sid, pi.sendMessage.bind(pi) as never); }
+    ctx.ui?.setStatus?.(TALK_STATUS, talkText() || undefined);
     // Names are the folder name only (kaji, mango-2), never a task title or a "π - " prefix.
     const base = nameBase(ctx.cwd, ctx.sessionManager?.getSessionId?.());
     if (OFF.has(slug(base)) || process.env.PIX_CHAT_OFF) return;  // brook's personal session stays out of project chat
