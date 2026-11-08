@@ -1,11 +1,11 @@
 import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { knob, restHours } from "../core/knobs.ts";
+import { dayList, knob, restHours } from "../core/knobs.ts";
 import { mirror } from "../../state/index.ts";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 /** Health hours (brook 11-04). The values live only in ~/.pix/knobs.json (health.warnAt, health.rest, health.lateWorkMinutes; brook 11-09: 'override' is now 'work late'). */
-export type HealthConfig = { warnAt: string; restFrom: string; restUntil: string; overrideMinutes: number };
+export type HealthConfig = { warnAt: string; restFrom: string; restUntil: string; overrideMinutes: number; restDays?: number[] };
 export const logPath = join(homedir(), ".pix/health-log.jsonl");
 export const overridePath = () => join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "health-override.json");
 
@@ -27,26 +27,24 @@ export function fileOverrides(path = overridePath()): OverrideStore {
 
 export function loadConfig(): HealthConfig {
   const [restFrom, restUntil] = restHours();
-  return { warnAt: knob("health.warnAt"), restFrom, restUntil, overrideMinutes: knob("health.lateWorkMinutes") };
+  return { warnAt: knob("health.warnAt"), restFrom, restUntil, overrideMinutes: knob("health.lateWorkMinutes"), restDays: dayList(knob("health.restDays")) };
 }
 const mins = (hhmm: string) => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
 const nowMins = (d: Date) => d.getHours() * 60 + d.getMinutes();
 
-/** Rest window may cross midnight (20:00 to 07:00). Every day, weekends too. */
+/** brook 11-09: "no rest rule on weekends". Rest only on health.restDays (default Mon-Fri); a night belongs to the evening it starts. */
+const restDay = (day: number, c: HealthConfig) => (c.restDays ?? [1, 2, 3, 4, 5]).includes(day);
+/** Rest window may cross midnight (20:00 to 07:00). */
 export function isRest(d: Date, c: HealthConfig): boolean {
   const n = nowMins(d), a = mins(c.restFrom), b = mins(c.restUntil);
-  if (isWeekendNight(d, n, b)) return false;
+  const evening = a > b && n < b ? (d.getDay() + 6) % 7 : d.getDay(); // early hours belong to the night before
+  if (!restDay(evening, c)) return false;
   return a <= b ? n >= a && n < b : n >= a || n < b;
 }
-/** brook 11-08: weekends are free. Only Saturday night (until Sunday morning) has no rest block. */
-function isWeekendNight(d: Date, n: number, until: number): boolean {
-  const day = n < until ? (d.getDay() + 6) % 7 : d.getDay(); // early hours belong to the night before
-  return day === 6;
-}
-/** Warning time reached today, before rest starts. */
+/** Warning time reached today, before rest starts, on a rest day only. */
 export function isWarnTime(d: Date, c: HealthConfig): boolean {
   const n = nowMins(d);
-  if (d.getDay() === 6) return false; // brook 11-08: no wrap-up warning Saturday evening
+  if (!restDay(d.getDay(), c)) return false;
   return n >= mins(c.warnAt) && !isRest(d, c);
 }
 export const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;

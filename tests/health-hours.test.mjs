@@ -18,9 +18,9 @@ test("rest window crosses midnight, on weekdays", () => {
 });
 test("brook 11-09 'these all should be in one place': health hours come only from knobs.json", async () => {
 	const { setKnobs } = await import("./helpers/knobs-file.mjs");
-	assert.deepEqual(R.loadConfig(), { warnAt: "18:00", restFrom: "20:00", restUntil: "07:00", overrideMinutes: 30 });
+	assert.deepEqual(R.loadConfig(), { warnAt: "18:00", restFrom: "20:00", restUntil: "07:00", overrideMinutes: 30, restDays: [1, 2, 3, 4, 5] });
 	setKnobs({ "health.rest": "22:00-06:30", "health.lateWorkMinutes": 30 });
-	assert.deepEqual(R.loadConfig(), { warnAt: "18:00", restFrom: "22:00", restUntil: "06:30", overrideMinutes: 30 });
+	assert.deepEqual(R.loadConfig(), { warnAt: "18:00", restFrom: "22:00", restUntil: "06:30", overrideMinutes: 30, restDays: [1, 2, 3, 4, 5] });
 	setKnobs(undefined);
 });
 test("rest blocks all of brook's text; only slash commands and agent-to-agent text pass", () => {
@@ -106,14 +106,14 @@ test("override survives a plugin reload until it expires (brook 11-05)", async (
 	other.h.session_shutdown();
 });
 
-test('only Saturday night is free (brook 11-08)', () => {
-	const c = R.loadConfig ? { restFrom: "20:00", restUntil: "07:00", warnAt: "18:00" } : null;
+test('weekend nights are free, weekday nights rest (brook 11-09 "no rest rule on weekends")', () => {
+	const c = { restFrom: "20:00", restUntil: "07:00", warnAt: "18:00" };
 	const t = (y, mo, d, h) => new Date(y, mo - 1, d, h, 0);
 	assert.equal(R.isRest(t(2026, 11, 6, 22), c), true);   // Fri 22:00
 	assert.equal(R.isRest(t(2026, 11, 7, 0), c), true);    // Sat 00:00 (Friday night)
 	assert.equal(R.isRest(t(2026, 11, 8, 2), c), false);   // Sun 02:00 (Saturday night)
 	assert.equal(R.isRest(t(2026, 11, 7, 23), c), false);  // Sat 23:00
-	assert.equal(R.isRest(t(2026, 11, 8, 22), c), true);   // Sun 22:00
-	assert.equal(R.isRest(t(2026, 11, 9, 2), c), true);    // Mon 02:00
+	assert.equal(R.isRest(t(2026, 11, 8, 22), c), false);  // Sun 22:00
+	assert.equal(R.isRest(t(2026, 11, 9, 2), c), false);   // Mon 02:00 (Sunday night)
 	assert.equal(R.isRest(t(2026, 11, 10, 22), c), true);  // Tue 22:00
 });
