@@ -6,8 +6,8 @@ import { knob } from "./knobs.ts";
 export type CheckMode = "fixed" | "exponential" | "steps";
 /** steps: the default for chat waits: 15, 30 min, then the agent picks (`ask`: no next check until it does). */
 export type Check = { mode: CheckMode; every: number; n: number; next: number; ask?: boolean };
-export const STEP_MIN = [15, 30];  // default; ~/.pix/knobs.json wait.checksMin overrides, read live
-const steps = () => knob("wait.checksMin");
+/** The minutes in knobs.json wait.checks before "auto" (auto = the agent picks the next check). Read live. */
+const steps = (): number[] => knob("wait.checks").filter((x): x is number => typeof x === "number");
 /** "No check scheduled": the agent must pick. Larger than any real time, so min() and due checks skip it. */
 export const NO_CHECK = Number.MAX_SAFE_INTEGER;
 export const CHECK_DEFAULT_MIN = 15;

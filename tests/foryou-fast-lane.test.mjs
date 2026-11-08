@@ -54,7 +54,7 @@ test("daemon: fast tick every ~1 min on shared cursors; asks mid-thread go onto 
 	assert.match(readFileSync(new URL("../plugins/foryou/forward.ts", import.meta.url), "utf8"), /strip: forwards\.filter\(f => !f\.own\)/, "his own reply is held but makes no strip row");
 });
 
-test("hub: live strip in /api/foryou; Reply now tells For you, Later only clears; relay-allowed", async (t) => {
+test("hub: live strip in /api/foryou; Reply now tells 4u, Later only clears; relay-allowed", async (t) => {
 	const d = mkdtempSync(join(tmpdir(), "fy-live-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
 	const a = addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:wxid_k", why: "Noel asks for the CSV" });
 	addLive(d, { source: "Feishu: G", sourceKey: "feishu:oc_g", why: "@brook review" });
@@ -68,14 +68,14 @@ test("hub: live strip in /api/foryou; Reply now tells For you, Later only clears
 	assert.match(told.join("\n"), /Reply now\] WeChat: Noel .*Noel asks for the CSV/);
 	const b = readLive(d)[0];
 	assert.equal((await call(`/api/foryou/live/${b.id}/later`, "POST")).status, 200);
-	assert.equal(told.length, 1, "later does not wake For you");
+	assert.equal(told.length, 1, "later does not wake 4u");
 	assert.deepEqual(readLive(d), []);
 	assert.equal((await call(`/api/foryou/live/nope/show`, "POST")).status, 404);
 	assert.ok(relayAllowed(`/api/foryou/live/${a.id}/show`, "POST"));
 });
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-	test(`phone (${layout}): live strip in the For you chat only; one line each (who bold, gist, muted source); tap = Show, × = Close, reply arrow on hover/swipe; Do all`, async (t) => {
+	test(`phone (${layout}): live strip in the 4u chat only; one line each (who bold, gist, muted source); tap = Show, × = Close, reply arrow on hover/swipe; Do all`, async (t) => {
 		const { chromium } = await import("playwright");
 		const d = mkdtempSync(join(tmpdir(), "fy-lvw-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
 		// Mac order is newest first (brook 11-09: the phone draws the Mac strip), so Noel, added last, leads.
@@ -87,7 +87,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "For you", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
 		await fetch(`${base}/agent/s1`, { method: "PUT", headers: h, body: JSON.stringify({ name: "work", named: true, cwd: d, busy: false, messages: [{ id: "w", role: "user", text: "work chat" }] }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
@@ -97,7 +97,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.getByText("Morning chat").waitFor();
 		const strip = page.locator("#liveStrip"), rows = strip.locator(".lv");
 		await rows.nth(2).waitFor();
-		assert.match((await strip.locator(".lv-h").textContent()).trim(), /^For you 3\s*Do all$/  /* brook 11-09: the Mac count */);
+		assert.match((await strip.locator(".lv-h").textContent()).trim(), /^4u 3\s*Do all$/  /* brook 11-09: the Mac count */);
 		assert.equal(await rows.first().locator("p b").textContent(), "Noel");
 		assert.match(await rows.first().locator("p").textContent(), /^Noel\s+Noel asks for the CSV$/  /* the Mac line text (brook 11-09) */);
 		assert.equal(await strip.getByText(/Reply now|Show|Later/).count(), 0, "no text buttons");
@@ -125,7 +125,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		addLive(d, { source: "WeChat: A", sourceKey: "wechat:x", why: "x" }); addLive(d, { source: "WeChat: B", sourceKey: "wechat:y", why: "y" });
 		await strip.getByRole("button", { name: "Do all" }).waitFor({ timeout: 8000 });
 		await strip.getByRole("button", { name: "Do all" }).click();
-		await page.waitForFunction(() => /For you is on it|not on the Mac yet/.test(document.getElementById("composerStatus").textContent));
+		await page.waitForFunction(() => /4u is on it|not on the Mac yet/.test(document.getElementById("composerStatus").textContent));
 		assert.equal(posts.at(-1), "/api/foryou/live/all/do");
 		// Not in the feed or other sessions.
 		await page.locator("#fyDog").click();
@@ -133,7 +133,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.locator("#fyDog").click();
 		await page.evaluate(() => open("s1"));
 		await page.getByText("work chat").waitFor();
-		assert.equal(await strip.isHidden(), true, "only in the For you chat");
+		assert.equal(await strip.isHidden(), true, "only in the 4u chat");
 		assert.deepEqual(errors, []);
 	});
 }
@@ -218,7 +218,7 @@ test("Docs comments: a source with no filter; each new batch forwards (his own c
 	assert.match(msgs[1].text, /\[resolved\]$/);
 	assert.deepEqual(await adapters["docs-comments"].fetch({ ...src, file: join(d, "missing.jsonl") }), [], "no file yet: nothing, no error");
 	const a = addLive(d, { source: "Docs comments", sourceKey: "docs-comments:kdocs", why: "1 new docs comments", who: "Oak", gist: "/docs/use-cases (h2#hero): Hide the 27B model here", verb: "do" });
-	assert.match(livePrompt(a, "reply"), /^\[For you: brook tapped Do\][\s\S]*news-docs/);
+	assert.match(livePrompt(a, "reply"), /^\[4u: brook tapped Do\][\s\S]*news-docs/);
 	assert.ok((await fastSources({ sources: [src] }, {}, () => {})).some(s => s.kind === "docs-comments"), "read every fast tick");
 	const daemon = readFileSync(new URL("../plugins/foryou/daemon.ts", import.meta.url), "utf8");
 	assert.match(daemon, /if \(!state\[key\] && !src\.always\)/, "first comments are sent, not marked seen");
@@ -240,7 +240,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "For you", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
 		const page = await browser.newPage({ viewport, hasTouch: true });
 		const posts = []; page.on("request", r => { if (r.method() === "POST" && r.url().includes("/api/foryou/live/")) posts.push(new URL(r.url()).pathname); });
 		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
@@ -341,7 +341,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "For you", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
@@ -360,7 +360,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 }
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-	test(`phone (${layout}): a picked ask fills the input; edited text goes to For you as his instruction; no '↳' is a normal message`, async (t) => {
+	test(`phone (${layout}): a picked ask fills the input; edited text goes to 4u as his instruction; no '↳' is a normal message`, async (t) => {
 		const { chromium } = await import("playwright");
 		const d = mkdtempSync(join(tmpdir(), "fy-pre-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
 		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
@@ -369,7 +369,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "For you", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
@@ -404,7 +404,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "For you", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
@@ -453,7 +453,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "For you", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
@@ -500,7 +500,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "For you", named: true, cwd: d, busy: false, messages: [] }) });
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [] }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "feed"; });
@@ -532,14 +532,14 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.route("**/api/foryou/**", route => { const u = new URL(route.request().url()).pathname; if (route.request().method() === "POST") { calls.push([u, route.request().postData()]); return route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }); } return route.continue(); });
 		await page.locator("#input").fill("↳ Do it: Send Noel the CSV\n↳ Do it: Review the deck\nboth by Friday");
 		await page.evaluate(() => document.getElementById("form").requestSubmit());
-		await page.waitForFunction(() => /sent to For you/.test(document.querySelector("#composerStatus")?.textContent || ""));
+		await page.waitForFunction(() => /sent to 4u/.test(document.querySelector("#composerStatus")?.textContent || ""));
 		assert.deepEqual(calls.map(c => c[0]), ["/api/foryou/batch"], "one request for all, not one per card");
 		assert.deepEqual(JSON.parse(calls[0][1]), { items: [{ id: "c1", kind: "card" }, { id: "c2", kind: "card" }], text: "both by Friday" });
 		assert.deepEqual(errors, []);
 	});
 }
 
-test("batch (brook 11-03): several selected cards and asks answered at once reach For you as ONE message with every id and his instruction once", async (t) => {
+test("batch (brook 11-03): several selected cards and asks answered at once reach 4u as ONE message with every id and his instruction once", async (t) => {
 	const d = mkdtempSync(join(tmpdir(), "fy-batch-")); mkdirSync(join(d, "memory"));
 	const card = (id, title) => JSON.stringify({ id, at: new Date().toISOString(), source: "WeChat: Noel", sourceKey: "wechat:" + id, title, why: "w", action: "a", refs: [], howToRead: "x", status: "pending" });
 	writeFileSync(join(d, "inbox.jsonl"), [card("c1", "Send Noel the CSV"), card("c2", "Review the deck")].join("\n") + "\n");

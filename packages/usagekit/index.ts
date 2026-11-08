@@ -29,13 +29,13 @@ const CUSTOM: Record<string, Trigger> = {
 	"pix-background": "background-job", "pix-background-health": "background-job", "pix-goal-wake": "goal-wake", "pix-loop": "loop", "pix-foryou-note": "foryou-note",
 };
 
-/** What started a run: a custom message type, or a user prompt (text prefixes mark For you's automated prompts). */
+/** What started a run: a custom message type, or a user prompt (text prefixes mark 4u's automated prompts). */
 export function classify(start: { messageType: "user"; prompt: string; source?: string } | { messageType: "custom"; customType: string }): Trigger {
 	if (start.messageType === "custom") return CUSTOM[start.customType] ?? `custom:${start.customType}`;
 	const p = start.prompt.trimStart();
-	if (p.startsWith("[For you: hourly review")) return "hourly-review";
-	if (p.startsWith("[For you: new messages")) return "filter-batch";
-	if (p.startsWith("[For you:") || p.startsWith("[do] live ask")) return "foryou-note";
+	if (p.startsWith("[4u: hourly review")) return "hourly-review";
+	if (p.startsWith("[4u: new messages")) return "filter-batch";
+	if (p.startsWith("[4u:") || p.startsWith("[do] live ask")) return "foryou-note";
 	// Only typed text (interactive, or the phone composer over rpc) counts as brook; extension-sent prompts stay unknown.
 	return start.source === "interactive" || start.source === "rpc" ? "user" : "unknown";
 }
@@ -128,7 +128,7 @@ export function quotas(pixHome = process.env.PIX_HOME ?? join(homedir(), ".pix")
 /**
  * Backfill from a Pi session log (jsonl entries). Each assistant message is charged to the last thing that woke the run:
  * a custom_message type, or a user message. Logs do not keep the input source, so a plain user message is
- * "user-or-extension" here (honest: typed by brook or sent by an extension; prefixed For you prompts are still exact).
+ * "user-or-extension" here (honest: typed by brook or sent by an extension; prefixed 4u prompts are still exact).
  */
 export function fromSessionLog(lines: string[], session: string): TurnRecord[] {
 	const out: TurnRecord[] = [];

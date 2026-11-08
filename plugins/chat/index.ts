@@ -30,7 +30,7 @@ const TICK_MS = 30_000;
 
 const MSG = "pix-chat";
 const MSG_CHECK = "pix-chat-check";
-/** Sessions that never join chat. (For you joins: it hands work out and gets replies back here.) */
+/** Sessions that never join chat. (4u joins: it hands work out and gets replies back here.) */
 const OFF = new Set<string>();
 
 const REPLY = `Reply with chat send to="{from}" thread="{thread}" if you need to; settle it yourselves and involve brook only for things that leave this machine, deletions, or a conflict you cannot resolve.`;

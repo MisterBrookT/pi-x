@@ -8,7 +8,7 @@ export function whoFor(name: string, kind: string, sourceKey = ""): Who {
 	return { name: name.trim().slice(0, 40), source, ...(id ? { id } : {}) };
 }
 
-const ROLE = /^(Website|Kestrel|X|Pi|For you|Review|Fix|Add|Test|Run)$/i;
+const ROLE = /^(Website|Kestrel|X|Pi|4u|Review|Fix|Add|Test|Run)$/i;
 /** Backfill for loops made before `who`: "谢琳: …" at the start of the title, else a known person named in title/why. */
 export function guessWho(it: { title?: string; why?: string; prepared?: string; source?: string; sourceKey?: string; kind?: string }, people: string[]): Who | undefined {
 	const t = String(it.title ?? ""), body = `${it.why ?? ""} ${it.prepared ?? ""}`;

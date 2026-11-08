@@ -65,7 +65,7 @@ test("bash: changes to protected files are proposed (not run); reads and other f
 	assert.equal(guardToolCall({ toolName: "read", input: { path: join(s.hub, "AGENTS.md") } }, s.o()), undefined);
 });
 
-test("the For you plugin installs the guard on tool_call in every session", async () => {
+test("the 4u plugin installs the guard on tool_call in every session", async () => {
 	const { createJiti } = await import("jiti"); const jiti = createJiti(import.meta.url);
 	const forYou = (await jiti.import("../plugins/foryou/index.ts")).default;
 	const s = setup(), h = {};

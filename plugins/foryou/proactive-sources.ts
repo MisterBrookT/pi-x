@@ -100,7 +100,7 @@ const command: Adapter = {
 
 /**
  * Website review comments (news-docs writes one JSON line each: id, author, page, selector, text, note, status).
- * A source in the generic model: no filter (`always`), every new batch goes to For you; ones already resolved are not sent.
+ * A source in the generic model: no filter (`always`), every new batch goes to 4u; ones already resolved are not sent.
  */
 export const docsCommentsFile = (src: Source) => String(src.file ?? join(homedir(), "workspace/tools/kdocs/comments.jsonl"));
 export const docsComments: Adapter = {
@@ -321,7 +321,7 @@ export function dingSyncedAt(root = dingRoot): number {
 	} catch { return 0; }
 }
 /**
- * Apps that MagicQuit is set to quit after idling. A quit DingTalk/WeChat/Feishu stops syncing, so For you misses
+ * Apps that MagicQuit is set to quit after idling. A quit DingTalk/WeChat/Feishu stops syncing, so 4u misses
  * messages: DingTalk was on that list and got quit every hour. Returns the watched apps on the list.
  */
 export function autoQuitApps(json: string | undefined, watched = ["DingTalk", "WeChat", "微信", "Feishu", "Lark", "飞书"]): string[] {
@@ -370,7 +370,7 @@ export function meetingNoteText(content: string): string {
 	const title = content.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
 	const people = content.match(/参会人：([\s\S]*?)<\/p>/)?.[1] ?? "";
 	const sec = (h: string) => content.match(new RegExp(`<h1>${h}</h1>([\\s\\S]*?)(?=<h1>|$)`))?.[1] ?? "";
-	// Todos that name brook get a ⭐ so For you sees at once what is his.
+	// Todos that name brook get a ⭐ so 4u sees at once what is his.
 	const todos = [...sec("待办").matchAll(/<checkbox done="(\w+)">([\s\S]*?)<\/checkbox>/g)].map(m => `- [${m[1] === "true" ? "x" : " "}] ${mine(m[2]) ? "⭐ " : ""}${strip(m[2])}`);
 	return [title, people && `参会人：${strip(people)}`, sec("总结") && `总结：\n${strip(sec("总结"))}`, todos.length ? `待办：\n${todos.join("\n")}` : ""].filter(Boolean).join("\n\n");
 }

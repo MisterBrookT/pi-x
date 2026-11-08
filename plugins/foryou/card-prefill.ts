@@ -1,4 +1,4 @@
-// Picking a For you card fills brook's input instead of sending (brook 11-03): he edits, or presses Enter.
+// Picking a 4u card fills brook's input instead of sending (brook 11-03): he edits, or presses Enter.
 // The line starts with "↳ ". Unchanged, it sends the picked answer. Edited, his text becomes the answer.
 // With the "↳ " deleted, it is a normal message and the card stays.
 export const PREFILL_MARK = "↳ ";

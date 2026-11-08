@@ -4,7 +4,7 @@ import { boardNameFor, FORYOU_BOARD, readBoard, sendChat } from "../core/chat-bo
 import { sessionLabeler } from "../core/session-label.ts";
 import { isAutonomy, levelFor, risky, readRules, rulesForPrompt } from "./autonomy.ts";
 import { guessKind, type Line, lineFolder, linesForPrompt, liveLines, mergeLines, readLines, trackLine } from "./proactive-lines.ts";
-// The one list, with IO. Every view (Mac For you list, iPhone via the Remote hub)
+// The one list, with IO. Every view (Mac 4u list, iPhone via the Remote hub)
 // reads and changes items only through here, so they always agree.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -23,7 +23,7 @@ export function readPending(dir?: string): Item[] {
 	return existsSync(inbox) ? pendingItems(readFileSync(inbox, "utf8")) : [];
 }
 
-// The hub rebuilds the For you view many times a minute; re-reading and re-parsing the 1.5 MB inbox each time kept the hub
+// The hub rebuilds the 4u view many times a minute; re-reading and re-parsing the 1.5 MB inbox each time kept the hub
 // session busy (brook 11-03, loud fan). Parse once per file version (size + mtime); callers get fresh item copies.
 let inboxCache: { path: string; key: string; items: Item[] } | undefined;
 const readAll = (dir?: string): Item[] => {
@@ -41,7 +41,7 @@ export function readOpen(dir?: string, now = Date.now()): Item[] {
 }
 
 /**
- * What the phone's For you page shows: loops that need brook now; loops Pi is on; loops parked for
+ * What the phone's 4u page shows: loops that need brook now; loops Pi is on; loops parked for
  * later or waiting on others (with when they come back); what closed in the last day; how many sources are watched.
  */
 /**
@@ -243,7 +243,7 @@ export function takeItem(id: string, session: string, dir?: string, cwd?: string
 }
 
 /** Leave a progress line on a loop's brief (work sessions and the coordinator call this). */
-/** For you prepared the next step under the hood: the result goes on the card. */
+/** 4u prepared the next step under the hood: the result goes on the card. */
 export function preparedItem(id: string, text: string, dir?: string): boolean {
 	const it = readAll(dir).find(i => i.id === id && isOpen(i));
 	const t = text.trim().slice(0, 2000);
@@ -260,13 +260,13 @@ export function noteItem(id: string, text: string, dir?: string): boolean {
 }
 
 /**
- * Cards. Every loop that needs brook shows as a card in the one For you session (Mac and phone),
+ * Cards. Every loop that needs brook shows as a card in the one 4u session (Mac and phone),
  * oldest first, one at a time. Nothing runs until he answers; the first answer wins (the loop leaves
  * "needs you"). The judge may suggest a session for the work (`suggest`); the card offers it as a button.
- *   do      = For you does the next step itself
+ *   do      = 4u does the next step itself
  *   send    = hand it to a session (`to`: a live session id, or "new" in the loop's project)
- *   discuss = For you talks it through with him first, no changes
- *   else    = For you does his own instruction instead
+ *   discuss = 4u talks it through with him first, no changes
+ *   else    = 4u does his own instruction instead
  *   later   = hidden, back in 2 days (morning);  no = he won't do it, the loop closes
  */
 export function suggestItem(id: string, session: { id: string; name?: string }, dir?: string, now = new Date()): boolean {
@@ -295,7 +295,7 @@ export type CardAnswer = "choice" | "send" | "else" | "later" | "no" | "done" | 
  * A typed answer that is really a button: "later", "no", "done" (and close typos/translations).
  * These act on the loop directly instead of becoming a task for the model.
  */
-// No "later" (brook 11-06): there is no Later button, so typing "later" is a normal answer to For you.
+// No "later" (brook 11-06): there is no Later button, so typing "later" is a normal answer to 4u.
 export function quickAnswer(text: string | undefined): "no" | "done" | undefined {
 	const t = (text ?? "").trim().toLowerCase().replace(/[.!。！\s]+$/u, "");
 	if (/^(no|nope|skip|drop|ignore|forget it|not important|不|不用|不要|算了|忽略|不重要)$/u.test(t)) return "no";
@@ -311,7 +311,7 @@ export interface CardChoice { label: string; run: string; name?: string;
 export function choiceTask(it: Item, c: { run: string; prompt?: string }): string {
 	if (c.run === "later") return `Hide it; back in ${cardLaterDays} days`;
 	if (c.run === "no") return "Close the loop; nothing is done";
-	if (c.run === "discuss") return "For you talks it through with you first; changes nothing";
+	if (c.run === "discuss") return "4u talks it through with you first; changes nothing";
 	return c.prompt || it.action;
 }
 export interface Card {
@@ -346,7 +346,7 @@ export function cardChoices(it: Item, live: LiveSession[], label = sessionLabele
 	return [{ label: "Do it here", run: "here" }, { label: "Discuss", run: "discuss" }];
 }
 
-/** The card For you shows now: the oldest loop that needs brook (undefined when none). */
+/** The card 4u shows now: the oldest loop that needs brook (undefined when none). */
 /** All waiting cards, oldest first (the phone flips through them like the Mac's ← →). */
 export function waitingCards(dir?: string, live: LiveSession[] = [], now = Date.now(), max = 12): Card[] {
 	const n = waitingHeads(dir, now).length;
@@ -381,7 +381,7 @@ export function currentCard(dir?: string, live: LiveSession[] = [], now = Date.n
 
 /**
  * Record brook's answer and change the loop. `choice` is the index of the button he tapped.
- * Returns what to tell the For you session (`here`), or where to hand the loop (`into`, with
+ * Returns what to tell the 4u session (`here`), or where to hand the loop (`into`, with
  * `prompt`); undefined when the card is gone or the answer is bad. Every answer is logged.
  */
 export function answerCard(id: string, answer: CardAnswer, o: { choice?: number; to?: string; text?: string; by?: string; dir?: string; live?: LiveSession[]; now?: Date } = {}): { item: Item; here?: string; into?: string; note?: string } | undefined {
@@ -391,7 +391,7 @@ export function answerCard(id: string, answer: CardAnswer, o: { choice?: number;
 	if (answer === "else") answer = quickAnswer(text) ?? "else";
 	if (!it || !["choice", "send", "else", "later", "no", "done", "do", "discuss"].includes(answer) || (answer === "else" && !text)) return undefined;
 	let c = answer === "choice" ? cardChoices(it, o.live ?? []).at(o.choice ?? -1) : undefined;
-	// Nested pick: brook chose an action, then where to run it (here = For you, new, or a session id).
+	// Nested pick: brook chose an action, then where to run it (here = 4u, new, or a session id).
 	if (c && o.to && !["later", "no", "discuss"].includes(c.run)) {
 		if (!/^[\w.-]{1,80}$/.test(o.to) || (o.to === "new" && !it.project)) return undefined;
 		c = { ...c, run: o.to === "here" ? "here" : o.to };
@@ -400,14 +400,14 @@ export function answerCard(id: string, answer: CardAnswer, o: { choice?: number;
 	if (answer === "choice" && (!c || !Number.isInteger(o.choice) || o.choice! < 0)) return undefined;
 	appendFileSync(paths(o.dir).judgments, JSON.stringify({ at: at.toISOString(), kind: "card", id, title: it.title, answer, ...(c ? { label: c.label, run: c.run } : {}), ...(answer === "send" ? { to: o.to } : {}), ...(text ? { text } : {}), by: o.by }) + "\n");
 	if (c?.run === "later" || c?.run === "no") answer = c.run;
-	// The two fixed buttons on every post. Do it: For you decides how (itself, or hands it to the right session). Discuss: talk first.
+	// The two fixed buttons on every post. Do it: 4u decides how (itself, or hands it to the right session). Discuss: talk first.
 	if (answer === "do" || answer === "discuss") {
 		// The main button is the job's own next step ("Send to Kai"): his tap shows under the post with that label,
 		// and when it sits on a ready draft it is his approval of exactly that draft.
 		const label = answer === "do" ? (it.button || "Do it") : "Discuss";
 		const approved = answer === "do" && it.button && it.prepared && it.preparedAt ? it.button : undefined;
 		write(o.dir, { id, note: addNote(it.note, `brook tapped: ${label}`), ...(approved ? { approved } : {}) });
-		// Do it on a loop whose line has a live owner session: straight to that owner; For you gets a quiet note and keeps tracking.
+		// Do it on a loop whose line has a live owner session: straight to that owner; 4u gets a quiet note and keeps tracking.
 		const owner = answer === "do" ? workOwner(it, o.live ?? [], o.dir) : undefined;
 		if (owner)
 			return { item: it, into: owner.id, note: `[decision] brook tapped Do it on loop ${id} ("${it.title}"); it went straight to the ${owner.role} owner ${owner.name} (${owner.id}). Track it; step in if it stalls.` };
@@ -423,7 +423,7 @@ export function answerCard(id: string, answer: CardAnswer, o: { choice?: number;
 	const group = relatedWaiting(id, o.dir, at.getTime());
 	const all = (patch: Partial<Item>) => { for (const g of [it, ...group]) write(o.dir, { id: g.id, ...patch }); };
 	const also = group.length ? `\n\nThe same card also covers these related asks (same line of work); handle them together and close each with its id:\n${group.map(g => `- id=${g.id} from ${g.source}: ${g.title} (${g.why})`).join("\n")}` : "";
-	// Every decision reaches For you as one quiet line it sees on its next turn (no turn is started for it).
+	// Every decision reaches 4u as one quiet line it sees on its next turn (no turn is started for it).
 	const said = (what: string) => `[decision] brook ${what} on loop ${id} ("${it.title}").`;
 	// Two states only, Do or Close (brook 11-08): "later" (an old × or typed word) closes it like "no".
 	if (answer === "no" || answer === "later") { all({ status: "dismissed" }); return { item: it, note: said("removed it") }; }
@@ -431,7 +431,7 @@ export function answerCard(id: string, answer: CardAnswer, o: { choice?: number;
 	// Acting on the card acts on the whole group: the lead carries the related asks; the rest wait on it.
 	const take = () => { if (!group.length) return; write(o.dir, { id, note: addNote(it.note, `Same card, handle together: ${group.map(g => `${g.id} ${g.title}`).join("; ")}`) }); for (const g of group) write(o.dir, { id: g.id, status: "waiting", wakeAt: null, note: addNote(g.note, `Handled with ${id} (${it.title})`) }); };
 	if (answer === "send") { take(); return { item: it, into: o.to, note: said(`sent it to ${o.to}`) }; }
-	// His own words always go to the For you chat, like a normal message; For you forwards to the owner over chat.
+	// His own words always go to the 4u chat, like a normal message; 4u forwards to the owner over chat.
 	// A comment never opens or resumes a tab by itself.
 	if (answer === "else" && it.session && it.session !== forYouSession.id) {
 		write(o.dir, { id, note: addNote(it.note, `brook said: ${text}`) });
@@ -460,7 +460,7 @@ const RULES_FILE = "AGENTS" + ".md";
 
 /**
  * Before launching the coordinator in ~/4u: copy its Pi session file over from the old home-folder session dir
- * (Pi finds a session by id only in the cwd's dir), so 4u keeps For you's history. Runs only when no 4u copy exists;
+ * (Pi finds a session by id only in the cwd's dir), so 4u keeps 4u's history. Runs only when no 4u copy exists;
  * the old file is renamed *.moved-to-4u, not deleted.
  */
 export function moveForYouSession(home = homedir(), agentDir = join(home, ".pi", "agent")): string | undefined {
@@ -484,7 +484,7 @@ export interface LiveSession { id: string; name: string; cwd: string; busy?: boo
 /**
  * Who should do a loop's next step without asking the coordinator. One line can hold several loops, each
  * worked by its own session: the loop's own live session comes first, then the line's owner, else none
- * (For you coordinates).
+ * (4u coordinates).
  */
 export function workOwner(it: Item, live: LiveSession[], dir?: string): { id: string; name: string; role: "loop" | "line" } | undefined {
 	const isLive = (id?: string) => !!id && id !== forYouSession.id && live.some(l => l.id === id);
@@ -533,12 +533,12 @@ export async function actItem(id: string, options: { dir?: string; mode?: Remote
 	const owner = options.into ? undefined : workOwner(before, options.live ?? [], options.dir);
 	const into = options.into ?? owner?.id;
 	const route = routeFor(before, options.live ?? [], into, options.cwd, options.home, options.dir);
-	// For you stays in charge: it hears about every job that skipped it (a quiet note, read on its next turn).
-	const tellForYou = () => { if (into && !options.into) try { (options.chat ?? sendChat)("pix", FORYOU_BOARD, "note", `brook tapped Do it on loop ${id} "${before.title}" (line ${before.line}); it went straight to the ${owner?.role ?? "line"} owner ${route.name} (${route.session}). Track it; step in if it stalls.`); } catch { /* For you offline: the loop still shows who has it */ } };
+	// 4u stays in charge: it hears about every job that skipped it (a quiet note, read on its next turn).
+	const tellForYou = () => { if (into && !options.into) try { (options.chat ?? sendChat)("pix", FORYOU_BOARD, "note", `brook tapped Do it on loop ${id} "${before.title}" (line ${before.line}); it went straight to the ${owner?.role ?? "line"} owner ${route.name} (${route.session}). Track it; step in if it stalls.`); } catch { /* 4u offline: the loop still shows who has it */ } };
 	const it: Item = { ...takeItem(id, route.session, options.dir, route.cwd)!, status: "onit", session: route.session, sessionCwd: route.cwd };
 	// "Picked up again" only when this same session already had the loop.
 	const prompt = route.coordinator ? coordinatorTask(before, options.dir) : actPrompt(before.session === route.session ? it : { ...it, session: undefined }, paths(options.dir).dir);
-	// A live session on the chat board gets a chat handoff from For you; its reply comes back to For you.
+	// A live session on the chat board gets a chat handoff from 4u; its reply comes back to 4u.
 	const target = route.coordinator ? undefined : (options.live ?? []).find(l => l.id === route.session);
 	const boardName = target && (options.boardName ?? boardNameFor)(target);
 	if (boardName) {
@@ -558,9 +558,9 @@ export async function actItem(id: string, options: { dir?: string; mode?: Remote
 	return it;
 }
 
-/** Start (or resume) the For you session with a prompt, when it is not open. */
+/** Start (or resume) the 4u session with a prompt, when it is not open. */
 export async function startForYou(prompt: string, options: { mode?: RemoteMode; launch?: typeof launchPi; home?: string; allowed?: (id: string) => boolean } = {}) {
-	// Automatic: at most once per cooldown, and after a boot only if For you was registered before it.
+	// Automatic: at most once per cooldown, and after a boot only if 4u was registered before it.
 	if (!(options.allowed ?? autoLaunchAllowed)(forYouSession.id)) throw new Error("auto-launch held by launch guard");
 	const mode = options.mode ?? (existsSync(relayConfigPath) ? "relay" : "tailnet");
 	if (!options.launch) moveForYouSession();
@@ -575,7 +575,7 @@ ${actPrompt({ ...it, session: undefined }, paths(dir).dir)}
 Decide where this is best done: here, in a session already open or already on this loop, or a new session in the project. Use the loops tool to hand it off.`;
 
 /**
- * What the coordinator ("For you" session) knows at the start of each turn, rebuilt from files,
+ * What the coordinator ("4u" session) knows at the start of each turn, rebuilt from files,
  * so its own chat can stay short: memory (projects and folders), every open loop with its brief,
  * and the Pi sessions open right now. Work stays in per-loop sessions; this is the map.
  */
@@ -597,7 +597,7 @@ export function coordinatorContext(dir?: string, live: LiveSession[] = [], now =
 		i.note ? i.note.split("\n").map(l => `  ${l}`).join("\n") : "",
 	].filter(Boolean).join("\n");
 	const closed = recentAutoClosed(join(P.dir, "autoclosed.jsonl"), now);
-	return `## Who you are: For you
+	return `## Who you are: 4u
 You are not a coding session. You are brook's own assistant, the one who looks ahead for him: you see his chats and mail
 (through a filter), every Pi session at work, his lines of work and open loops, and you keep a memory of him.
 Treat him with care and respect: his attention is the scarce thing you protect. Be calm, brief and warm; never nag.
@@ -645,7 +645,7 @@ about the same thing, fold it in quietly ("also, Oak just asked about the same c
 current thing, end with one line: "<n> new waiting — next: <the most urgent one>. Show it?" Only something due today, or
 someone blocked on him right now, may break in, and then as one line, not a full card.
 Related loops: loops in the same line of work are one card for brook and one decision; handle them together.
-New messages: a cheap filter reads brook's chats and mail and forwards to you what may matter ("[For you: new messages …]").
+New messages: a cheap filter reads brook's chats and mail and forwards to you what may matter ("[4u: new messages …]").
 You are the one who decides: update what is already tracked, ignore what is not his, create cards (loops tool "create") for
 what needs him, hand work to sessions, keep lines and memory current. Answer each batch in one short message.
 Tracking: every line has an owner session; when that session ends a turn its status is recorded on the line and its
@@ -714,7 +714,7 @@ export function trackTurn(session: { id: string; name?: string; cwd?: string }, 
 	return mine.map(i => i.id);
 }
 
-/** For you creates a loop itself (the new flow: the filter forwards, For you decides). */
+/** 4u creates a loop itself (the new flow: the filter forwards, 4u decides). */
 export function createItem(a: { autonomy?: string; title: string; why: string; action?: string; source: string; sourceKey?: string; howToRead?: string; refs?: string[]; line?: string; project?: string; due?: string; choices?: Choice[]; prepared?: string; quiet?: boolean; who?: string }, dir?: string, now = new Date()): Item | undefined {
 	const title = a.title?.trim(), why = a.why?.trim();
 	if (!title || !why || !a.source?.trim()) return undefined;

@@ -2,7 +2,7 @@
  * history: full-text search over past Pi conversation, including what compaction dropped.
  * Index (~/.pix/history.db, SQLite FTS5 trigram): only user text, assistant text and compaction summaries,
  * redacted. Tool calls, tool results, thinking, images, system prompts and custom messages are never stored;
- * a "[For you]" batch dump is kept as a one-line stub. Incremental per file by byte offset: only new complete
+ * a "[4u]" batch dump is kept as a one-line stub. Incremental per file by byte offset: only new complete
  * lines are read, so a 300 MB session is parsed once.
  */
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readSync, statSync } from "node:fs";
@@ -53,8 +53,8 @@ export function entryText(e: any): { role: string; text: string } | undefined {
 	const parts = typeof m.content === "string" ? [m.content] : Array.isArray(m.content) ? m.content.filter((p: any) => p?.type === "text" && typeof p.text === "string").map((p: any) => p.text) : [];
 	let text = parts.join("\n").trim();
 	if (!text) return;
-	// For you batch dumps (mail, loops, inbox) are long machine text: keep only their first line as a pointer.
-	if (role === "user" && /^\[For you\]/.test(text)) text = text.split("\n")[0]!.slice(0, 200) + " …[batch]";
+	// 4u batch dumps (mail, loops, inbox) are long machine text: keep only their first line as a pointer.
+	if (role === "user" && /^\[4u\]/.test(text)) text = text.split("\n")[0]!.slice(0, 200) + " …[batch]";
 	return { role, text };
 }
 

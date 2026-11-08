@@ -6,7 +6,7 @@ process.env.PIX_HOME = tmpHome("/tmp/health-home-"); // never touch the real ~/.
 const jiti = createJiti(import.meta.url);
 const R = await jiti.import("../plugins/health/rules.ts");
 const { default: health, healthStatus } = await jiti.import("../plugins/health/index.ts");
-const c = R.defaults, at = (h, m = 0) => new Date(2026, 10, 4, h, m); // a Wednesday (weekends are free since 11-08)
+const c = R.loadConfig(), at = (h, m = 0) => new Date(2026, 10, 4, h, m); // a Wednesday (weekends are free since 11-08)
 
 test("rest window crosses midnight, on weekdays", () => {
 	assert.equal(R.isRest(at(19, 59), c), false);
@@ -16,16 +16,17 @@ test("rest window crosses midnight, on weekdays", () => {
 	assert.equal(R.isRest(at(7), c), false);
 	assert.equal(R.isWarnTime(at(18), c) && !R.isWarnTime(at(17, 59), c) && !R.isWarnTime(at(21), c), true);
 });
-test("config file overrides defaults", async t => {
-	const { writeFileSync, mkdtempSync } = await import("node:fs"), dir = mkdtempSync("/tmp/health-");
-	writeFileSync(dir + "/h.json", JSON.stringify({ restFrom: "22:00", overrideMinutes: 30 }));
-	assert.deepEqual(R.loadConfig(dir + "/h.json"), { ...c, restFrom: "22:00", overrideMinutes: 30 });
-	assert.deepEqual(R.loadConfig(dir + "/missing.json"), c);
+test("brook 11-09 'these all should be in one place': health hours come only from knobs.json", async () => {
+	const { setKnobs } = await import("./helpers/knobs-file.mjs");
+	assert.deepEqual(R.loadConfig(), { warnAt: "18:00", restFrom: "20:00", restUntil: "07:00", overrideMinutes: 60 });
+	setKnobs({ "health.rest": "22:00-06:30", "health.overrideMinutes": 30 });
+	assert.deepEqual(R.loadConfig(), { warnAt: "18:00", restFrom: "22:00", restUntil: "06:30", overrideMinutes: 30 });
+	setKnobs(undefined);
 });
 test("rest blocks all of brook's text; only slash commands and agent-to-agent text pass", () => {
 	for (const t of ["please fix the relay bug", "good night, how was your day?", "帮我改一下论文", "ok"]) assert.equal(R.isBlockedText(t), true, t);
 	assert.equal(R.isBlockedText("/jobs"), false);
-	assert.equal(R.isBlockedText("[For you: brook tapped Do] fix the deploy"), false);
+	assert.equal(R.isBlockedText("[4u: brook tapped Do] fix the deploy"), false);
 	assert.equal(R.isBlockedText("[chat from pix-bell] deploy done"), false);
 	assert.equal(R.parseOverride("override: paper deadline"), "paper deadline");
 	assert.equal(R.parseOverride("override:"), undefined);

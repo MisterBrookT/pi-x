@@ -3,6 +3,7 @@
 // Schedule: filter-review.json { at: "Sun 20:00" (Shanghai), last?: ISO }. No schedule yet: Sunday 20:00 (brook 11-09).
 // The same card carries the open memory proposals (brook 11-09: "weekly filter review, together with memory").
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { knob, KNOBS, setKnob } from "../core/knobs.ts";
 import { join } from "node:path";
 import { paths } from "./proactive.ts";
 import { filteredView, type ChatRule } from "./filtered.ts";
@@ -19,9 +20,9 @@ export function parseAt(s: string): string | undefined {
 	const d = m && DAYS.find(x => x.toLowerCase() === m[1].toLowerCase());
 	return d ? `${d} ${m![2].padStart(2, "0")}:${m![3]}` : undefined;
 }
-export function setScheduleAt(at: string, dir?: string): string | undefined {
+export function setScheduleAt(at: string, _dir?: string): string | undefined {
 	const n = parseAt(at); if (!n) return undefined;
-	save({ ...readSchedule(dir), at: n }, dir);
+	setKnob("4u.weeklyAt", n);
 	return n;
 }
 
@@ -34,7 +35,8 @@ export function lastSlot(at: string, now: number): number {
 	if (t > local) t -= 7 * DAY;
 	return t - SH;
 }
-export const reviewDue = (s: ReviewSchedule, now = Date.now()) => !!s.at && Date.parse(s.last ?? "0") < lastSlot(s.at, now) && now - lastSlot(s.at, now) < DAY;
+/** The time is knobs.json 4u.weeklyAt (brook 11-09); this file keeps only when it last ran. */
+export const reviewDue = (s: ReviewSchedule, now = Date.now(), at = knob("4u.weeklyAt")) => Date.parse(s.last ?? "0") < lastSlot(at, now) && now - lastSlot(at, now) < DAY;
 export const markReviewed = (dir?: string, now = Date.now()) => save({ ...readSchedule(dir), last: new Date(now).toISOString() }, dir);
 
 export interface ChatWeek { source: string; sourceKey: string; passed: number; dropped: number; rule?: ChatRule }
@@ -55,7 +57,7 @@ export function weekText(w: ChatWeek[]): string {
 	return w.slice(0, 30).map(c => `${c.source}: ${c.passed} forwarded, ${c.dropped} dropped (${ruleName(c.rule)})`).join("\n") + (w.length > 30 ? `\n+${w.length - 30} more chats` : "");
 }
 
-export const DEFAULT_AT = "Sun 20:00";
+export const DEFAULT_AT = KNOBS["4u.weeklyAt"].def;
 export interface MemoryOpen { by: string; target: string; text: string }
 /** The memory part of the weekly card: every open proposal, decided with Save / Don't save on the memory row. */
 export function memoryText(m: MemoryOpen[]): string {
@@ -68,9 +70,9 @@ export function weekCard(w: ChatWeek[], memory: MemoryOpen[] = []) {
 	return {
 		title: `Weekly review: ${total.p} forwarded, ${total.d} dropped${memory.length ? `, ${memory.length} memory change${memory.length === 1 ? "" : "s"}` : ""}`,
 		why: `${w.length} chats. Keep or change each rule; Save or Don't save each memory change.`,
-		source: "For you", sourceKey: "foryou:filter-review",
+		source: "4u", sourceKey: "foryou:filter-review",
 		prepared: `${weekText(w)}\n\n${memoryText(memory)}`,
 		choices: [{ label: "Keep all rules", run: "here", prompt: "brook keeps every filter rule as it is. Close this loop." }, { label: "Change some", run: "discuss", prompt: "Go through the chats with brook one by one; for each, keep or set always show / always mute / filter decides (POST /api/foryou/filtered/rule or the Filtered page)." }],
 	};
 }
-export const hasSchedule = (dir?: string) => existsSync(file(dir)) && !!readSchedule(dir).at;
+export const hasSchedule = (_dir?: string) => true;

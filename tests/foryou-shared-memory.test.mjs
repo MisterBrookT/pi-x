@@ -73,7 +73,7 @@ test("the owner session of a line gets the shared memory and can propose to it; 
   approveProposal(d, listProposals(d)[0].id);
   assert.match(readFileSync(join(d, "memory", "people", "Oak.md"), "utf8"), /First live trade on Monday \(from mango\)/);
   const bad = await s.tools.get("memory").execute("x", { card: "foryou", add: ["x"] }, undefined, undefined, s.ctx);
-  assert.match(bad.content[0].text, /Nothing proposed/, "a line session cannot edit For you's own rules");
+  assert.match(bad.content[0].text, /Nothing proposed/, "a line session cannot edit 4u's own rules");
 });
 
 test("a session that owns no line is untouched: no memory tool, no injected memory", async () => {

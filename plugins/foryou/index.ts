@@ -4,7 +4,7 @@ import { editorHasKeyboard } from "../core/editor-focus.ts";
 import { boardNameFor } from "../core/chat-board.ts";
 import { setOrderedWidget } from "../core/widget-order.ts";
 /**
- * The For you coordinator: one Pi session (id "pix-foryou") that looks after brook's open loops.
+ * The 4u coordinator: one Pi session (id "pix-foryou") that looks after brook's open loops.
  * It gets a map of what is open each turn, plus one `loops` tool, and decides the rest itself:
  * do a loop here, hand it to a session already open or already on it, or start one in a project.
  * In every other session this extension does nothing.
@@ -84,7 +84,7 @@ async function answerViaHub(id: string, body: { answer: CardAnswer; choice?: num
 	} catch { return "nohub"; }
 }
 
-/** Several picks answered at once: one batch through the hub, so For you gets ONE message (brook 11-03). */
+/** Several picks answered at once: one batch through the hub, so 4u gets ONE message (brook 11-03). */
 async function batchViaHub(items: { id: string; kind: "card" | "live" }[], text?: string): Promise<"ok" | "nohub"> {
 	try {
 		const token = readFileSync(remoteTokenPath, "utf8").trim();
@@ -97,7 +97,7 @@ async function batchViaHub(items: { id: string; kind: "card" | "live" }[], text?
 export const CARD_KEY = "super+shift+y";
 export const CARD_ALL = "All unfinished ›";
 
-/** The hand icon on the For you tab in Otty's sidebar while a card waits (like the phone). */
+/** The hand icon on the 4u tab in Otty's sidebar while a card waits (like the phone). */
 /** One line per card UI event in ~/.pix/proactive/card-ui.log, so a misbehaving card can be traced later. */
 export function cardLog(dir: string | undefined, event: string, data: Record<string, unknown> = {}) {
 	try { appendFileSync(join(dir ?? join(homedir(), ".pix", "proactive"), "card-ui.log"), JSON.stringify({ at: new Date().toISOString(), pid: process.pid, event, ...data }) + "\n"); } catch { /* logging never breaks the card */ }
@@ -150,7 +150,7 @@ export const cardTitle = (it: { autonomy?: string; line?: string; related?: { ti
 	...(it.task ?? it.action ? [`Plan: ${it.task ?? it.action}`] : []),
 ].join("\n");
 
-/** A short reply in the For you editor that answers the waiting card: a button number or later/no/done. */
+/** A short reply in the 4u editor that answers the waiting card: a button number or later/no/done. */
 export function cardReply(text: string, buttons: number): { answer: CardAnswer; choice?: number; text?: string } | undefined {
 	const t = text.trim();
 	const n = /^\d$/.test(t) ? Number(t) : NaN;
@@ -166,24 +166,24 @@ function statusModel(dir?: string): string | undefined {
 }
 
 export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
-	// The phone side: the bell page, cards on the For you session, and its /api/foryou routes.
+	// The phone side: the bell page, cards on the 4u session, and its /api/foryou routes.
 	registerHubPlugin("foryou", forYouHub(), forYouRelayAllowed);
 	const isCoordinator = (ctx: any) => ctx?.sessionManager?.getSessionId?.() === forYouSession.id;
 	let isForYouProcess = false;
 	const sessions = deps.sessions ?? hubSessions;
 
 	// Memory gate, guard D (brook 11-05): in every session, an agent's write to memory, rules, AGENTS.md or about-me
-	// is not done; it becomes a Save / Don't save proposal in For you and the agent carries on.
+	// is not done; it becomes a Save / Don't save proposal in 4u and the agent carries on.
 	pi.on("tool_call", (event: any, ctx: any) => {
 		try { return guardToolCall(event, { dir: memoryDirOf(deps.dir), cwd: ctx?.cwd ?? process.cwd(), by: ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "a session" }); }
 		catch { return { block: true, reason: "Not written: this targets brook's memory or rule files, and the approval gate failed to record a proposal. Tell brook; do not retry." }; }
 	});
 
-	// Line sessions share For you's memory: the same cards, the same log, saved with this session's name as source.
+	// Line sessions share 4u's memory: the same cards, the same log, saved with this session's name as source.
 	pi.registerTool({
 		name: MEMORY_TOOL,
 		label: "Memory",
-		description: "Keep a lasting fact in brook's shared memory (the one For you and every line session read). Cards: people/<name> for a person, index for facts about brook. Rules for your line of work go in AGENTS.md in its folder (edit it; brook approves). Only lasting facts (decisions, roles, preferences, results); not progress, todos, or which session does what. Check the memory above first; do not repeat a fact already there.",
+		description: "Keep a lasting fact in brook's shared memory (the one 4u and every line session read). Cards: people/<name> for a person, index for facts about brook. Rules for your line of work go in AGENTS.md in its folder (edit it; brook approves). Only lasting facts (decisions, roles, preferences, results); not progress, todos, or which session does what. Check the memory above first; do not repeat a fact already there.",
 		parameters: Type.Object({
 			card: Type.String({ description: "people/<name> or index" }),
 			add: Type.Optional(Type.Array(Type.String(), { description: "short lasting facts to add" })),
@@ -192,13 +192,13 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		async execute(_id, p, _signal, _update, ctx: any) {
 			const who = ctx?.sessionManager?.getSessionName?.() || ownedLine(ctx)?.owner?.name || "a line session";
 			const ok = /^people\/|^index$/.test(p.card) && ((p.add?.length ?? 0) + (p.remove?.length ?? 0)) > 0;
-			// Never saved directly: brook approves each memory change in For you (brook 11-05).
+			// Never saved directly: brook approves each memory change in 4u (brook 11-05).
 			const text = ok ? proposedText(proposeMemory(memoryDirOf(deps.dir), { by: who, change: { type: "card-edit", card: p.card, add: p.add ?? [], remove: p.remove ?? [], source: who } })) : "Nothing proposed (card must be people/<name> or index; give lines to add or remove). Line rules go in AGENTS.md in the line's folder.";
 			return { content: [{ type: "text" as const, text }], details: {} };
 		},
 	});
 
-	// A line session updates its own jobs' posts (the loops on its line), like For you does: progress, a draft back to brook, done.
+	// A line session updates its own jobs' posts (the loops on its line), like 4u does: progress, a draft back to brook, done.
 	pi.registerTool({
 		name: JOB_TOOL,
 		label: "Job",
@@ -216,7 +216,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			const it = readOpen(deps.dir).find(i => i.id === p.id);
 			const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 			if (!line || !it) return say(`No open loop ${p.id}.`);
-			if (it.line !== line.id) return say(`Loop ${p.id} is on another line (${it.line ?? "none"}); ask For you.`);
+			if (it.line !== line.id) return say(`Loop ${p.id} is on another line (${it.line ?? "none"}); ask 4u.`);
 			const ok = p.action === "note" ? noteItem(p.id, p.text, deps.dir)
 				: p.action === "finished" ? finishedItem(p.id, p.text, deps.dir)
 				: nextItem(p.id, { button: p.button ?? "", action: p.step ?? p.button ?? "", note: p.text, draft: p.draft }, deps.dir);
@@ -227,7 +227,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	pi.registerTool({
 		name: TOOL,
 		label: "Loops",
-		description: "Act on brook's open loops (For you). remind: bring a loop back as a card at an exact time (at, text = what to remind). remember: keep a lasting fact about brook (preference, person, project) on a memory card. line: create, move or retire a line of work (id or name, state, step = next); merge = other line ids to fold into it (one job: their loops become its tasks, one card). A line is a job: file every loop of the same job under one line, so brook sees one card with tasks, not many cards. create: put a new card on brook's For you (title, why, source, sourceKey, howToRead, refs, line, optional due, choices, text = what you prepared, step = the next step). prepared: the result of preparing a new loop under the hood (text = the draft or facts brook will see on the card). handoff: send a loop to another Pi session (an open one by id, the one already on it, or \"new\" in a folder). note: add a progress line to a loop's brief. finished: the whole loop is done (text = what was done); it goes back to brook once to check and close. next: a step is finished and the next one is brook's; give the new button (1-3 word outcome, e.g. \"Send results to Parker\") and next step, and it comes back to him. choices: brook must decide; put 1-3 buttons (label + run: here|discuss|<session id>|new|no, optional prompt) and an optional question on his card, then end your turn without waiting (he can also type his own answer). done: brook handled it. drop: not worth tracking.",
+		description: "Act on brook's open loops (4u). remind: bring a loop back as a card at an exact time (at, text = what to remind). remember: keep a lasting fact about brook (preference, person, project) on a memory card. line: create, move or retire a line of work (id or name, state, step = next); merge = other line ids to fold into it (one job: their loops become its tasks, one card). A line is a job: file every loop of the same job under one line, so brook sees one card with tasks, not many cards. create: put a new card on brook's 4u (title, why, source, sourceKey, howToRead, refs, line, optional due, choices, text = what you prepared, step = the next step). prepared: the result of preparing a new loop under the hood (text = the draft or facts brook will see on the card). handoff: send a loop to another Pi session (an open one by id, the one already on it, or \"new\" in a folder). note: add a progress line to a loop's brief. finished: the whole loop is done (text = what was done); it goes back to brook once to check and close. next: a step is finished and the next one is brook's; give the new button (1-3 word outcome, e.g. \"Send results to Parker\") and next step, and it comes back to him. choices: brook must decide; put 1-3 buttons (label + run: here|discuss|<session id>|new|no, optional prompt) and an optional question on his card, then end your turn without waiting (he can also type his own answer). done: brook handled it. drop: not worth tracking.",
 		parameters: Type.Object({
 			action: StringEnum(["remind", "remember", "rule", "line", "create", "prepared", "handoff", "note", "next", "finished", "choices", "done", "drop"] as const),
 			id: Type.Optional(Type.String({ description: "Loop id (not for create)" })),
@@ -268,14 +268,14 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			const done = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 			if (p.action === "remember") {
 				if (!p.card || !((p.add?.length ?? 0) + (p.remove?.length ?? 0))) return done("Nothing proposed (name a card, and lines to add or remove).");
-				return done(proposedText(proposeMemory(memoryDirOf(deps.dir), { by: "For you", change: { type: "card-edit", card: p.card, add: p.add ?? [], remove: p.remove ?? [], source: "For you" } })));
+				return done(proposedText(proposeMemory(memoryDirOf(deps.dir), { by: "4u", change: { type: "card-edit", card: p.card, add: p.add ?? [], remove: p.remove ?? [], source: "4u" } })));
 			}
 			if (p.action === "rule") {
 				const pd = proactivePaths(deps.dir).dir;
 				// Rules are brook's preferences: proposed, applied only when he taps Save.
-				if (p.retire) return done(p.match ? proposedText(proposeMemory(pd, { by: "For you", change: { type: "rule-remove", match: p.match, ...(p.scope ? { scope: p.scope } : {}) } })) : "No such rule.");
+				if (p.retire) return done(p.match ? proposedText(proposeMemory(pd, { by: "4u", change: { type: "rule-remove", match: p.match, ...(p.scope ? { scope: p.scope } : {}) } })) : "No such rule.");
 				if (!p.match || !p.scope || !p.autonomy) return done("rule needs scope (line|person|type), match and autonomy.");
-				return done(`${proposedText(proposeMemory(pd, { by: "For you", change: { type: "rule-add", scope: p.scope, match: p.match, level: p.autonomy } }))} Rules now:\n${rulesForPrompt(readRules(pd))}`);
+				return done(`${proposedText(proposeMemory(pd, { by: "4u", change: { type: "rule-add", scope: p.scope, match: p.match, level: p.autonomy } }))} Rules now:\n${rulesForPrompt(readRules(pd))}`);
 			}
 			if (p.action === "line" && p.merge?.length) {
 				const id = p.id ?? (p.name ? slug(p.name) : "");
@@ -290,7 +290,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			}
 			if (p.action === "create") {
 				const it = createItem({ title: p.title ?? "", why: p.why ?? "", action: p.step, source: p.source ?? "", sourceKey: p.sourceKey, howToRead: p.howToRead, refs: p.refs, autonomy: p.autonomy, line: p.line, project: p.project, due: p.due, choices: p.choices, prepared: p.text, who: p.who }, deps.dir);
-				return done(it ? `Card ${it.id} is on brook's For you (${it.autonomy}: ${it.autonomyWhy}).` : "create needs title, why and source.");
+				return done(it ? `Card ${it.id} is on brook's 4u (${it.autonomy}: ${it.autonomyWhy}).` : "create needs title, why and source.");
 			}
 			if (!p.id) return done("This action needs id.");
 			if (p.action === "remind") return done(remindItem(p.id, p.at ?? "", p.text ?? "", deps.dir) ? `Reminder set; the card comes back at ${p.at}.` : `No loop ${p.id}, or the time is missing or past.`);
@@ -316,7 +316,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		for (const t of [MEMORY_TOOL, JOB_TOOL]) if (ownedLine(ctx)) active.add(t); else active.delete(t);
 		pi.setActiveTools([...active]);
 	};
-	// Cards: in the For you session only. A card never pops up by itself: it sits as a small widget above the
+	// Cards: in the 4u session only. A card never pops up by itself: it sits as a small widget above the
 	// editor (reply with a number, later, no or done) and on the phone, so the session keeps working. brook answers whenever he wants;
 	// the first answer (Mac or phone) wins. Typing "later"/"no"/"done" on the card acts directly.
 	let timer: ReturnType<typeof setInterval> | undefined, showing: string | undefined, close: AbortController | undefined, shown: string | undefined, badged: boolean | undefined;
@@ -409,7 +409,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	};
 	const actRow = (id: string, verb: LiveAction, ctx: ExtensionContext, prefillGo = false) => {
 		if (id === MEMORY_ROW) { void decideMemory(ctx).catch(e => ctx.ui.notify(String(e), "error")); return; }
-		// Enter on the Mac list: "do it". No picker; For you decides how (delegate, do it, new session).
+		// Enter on the Mac list: "do it". No picker; 4u decides how (delegate, do it, new session).
 		if (verb === "do" && !prefillGo) {
 			const a = readLive(deps.dir).find(x => x.id === id), card = waitingHeads(deps.dir, Date.now()).find(h => h.it.id === id)?.it;
 			if (!a && !card) { ctx.ui.notify("That ask was already handled.", "info"); return; }
@@ -421,7 +421,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		if (verb === "do") {
 			const a = takeLive(id, deps.dir);
 			if (a) { liveWidget(ctx); pi.sendUserMessage(`[do] live ask ${a.sourceKey}: ${a.who ? `${a.who}: ` : ""}${a.gist ?? a.why} (${a.source})`, ctx.isIdle() ? undefined : { deliverAs: "followUp" }); return; }
-			// Card: the hub's "do" answer, the phone's route to For you; it leaves the waiting list.
+			// Card: the hub's "do" answer, the phone's route to 4u; it leaves the waiting list.
 			if (waitingHeads(deps.dir, Date.now()).some(h => h.it.id === id)) { void (deps.answer ?? answerViaHub)(id, { answer: "do" }).then(() => check(ctx)).catch(e => ctx.ui.notify(String(e), "error")); return; }
 			ctx.ui.notify("That ask was already handled.", "info"); return;
 		}
@@ -519,9 +519,9 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		liveContext = ctx;
 		if (!liveFocus.focus()) await answer(ctx);
 	};
-	pi.registerShortcut(CARD_KEY, { description: "Choose a waiting For you card or live ask", handler: async ctx => {
+	pi.registerShortcut(CARD_KEY, { description: "Choose a waiting 4u card or live ask", handler: async ctx => {
 		if (!isCoordinator(ctx) || ctx.mode !== "tui" || showing) return;
-		// ⌘⇧Y: into the For you list (the old ↓), or the card picker where there is no list (↓ is the subagent line's, brook 11-09).
+		// ⌘⇧Y: into the 4u list (the old ↓), or the card picker where there is no list (↓ is the subagent line's, brook 11-09).
 		if (removeLiveInput && forYouRows(deps.dir).length) { if (!liveFocus.selectedId) await focusForYou(ctx); }
 		else { liveFocus.reset(); await answer(ctx); }
 	} });
@@ -539,16 +539,16 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 				if (!isKeyRelease(data)) { toggleFolded(deps.dir); liveWidget(ctx); }
 				return { consume: true };
 			}
-			// A picker, dialog or overlay owns the keys while open: arrows navigate it, never For you (brook 11-01).
+			// A picker, dialog or overlay owns the keys while open: arrows navigate it, never 4u (brook 11-01).
 			if (!editorHasKeyboard() && !liveFocus.selectedId) return undefined;
-			// ↓ on an empty input belongs to the subagent line right above the input; For you opens with ⌘⇧Y (brook 11-09).
+			// ↓ on an empty input belongs to the subagent line right above the input; 4u opens with ⌘⇧Y (brook 11-09).
 			return liveFocus.handleInput(data);
 		});
 	};
 	// Pix's own loop prompts (card answers, handoffs) fold to one line on screen; the model still gets all of it.
 	// Older loop prompts were stored as plain user messages: fold them the same way when drawn.
 	pi.registerCommand?.("live", {
-		description: "Act on a For you row: /live <n> reply|show|close (n as numbered in the list)",
+		description: "Act on a 4u row: /live <n> reply|show|close (n as numbered in the list)",
 		handler: async (args: string, ctx: any) => {
 			const [n, v = "reply"] = String(args ?? "").trim().split(/\s+/), verb = v === "close" ? "later" : v, a = forYouRows(deps.dir)[Number(n) - 1];
 			if (!a || !["reply", "show", "later"].includes(verb)) { ctx.ui.notify("Usage: /live <n> reply, show or close", "info"); return; }
@@ -571,7 +571,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		return box;
 	});
 	pi.on("input", async (event, ctx) => {
-		// brook talking to For you opens a "thread": the daemon holds new batches until it goes quiet.
+		// brook talking to 4u opens a "thread": the daemon holds new batches until it goes quiet.
 		if (isCoordinator(ctx) && isBrookText(event.text)) markBrookActive(deps.dir); // Mac or phone (the hub)
 		// A picked card in his input: unchanged = the picked answer; edited = his words as the answer; "↳ " removed = a normal message.
 		if (prefill && event.source === "interactive" && isCoordinator(ctx)) {
@@ -580,7 +580,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			if (o.kind === "same") { p.run(); return { action: "handled" as const }; }
 			if (o.kind === "edited") { p.own(o.text); return { action: "handled" as const }; }
 		}
-		// brook's own short reply answers the waiting card; anything longer is a normal chat with For you.
+		// brook's own short reply answers the waiting card; anything longer is a normal chat with 4u.
 		if (event.source === "interactive" && !event.images?.length && isCoordinator(ctx) && event.text.trim().length <= 20 && !agentSpokeSinceCard) {
 			const it = currentCard(deps.dir, await sessions().catch(() => []));
 			const r = it && cardReply(event.text, it.choices.length);
@@ -634,8 +634,8 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		removeLiveInput?.(); removeLiveInput = undefined;
 		liveContext = undefined; liveFocus.reset();
 	});
-	// /context html shows this block as "For you memory"; Pi's own /export cannot see it.
-	setInjected("For you memory", async (ctx: any) => isCoordinator(ctx) ? coordinatorContext(deps.dir, await sessions()) : undefined);
+	// /context html shows this block as "4u memory"; Pi's own /export cannot see it.
+	setInjected("4u memory", async (ctx: any) => isCoordinator(ctx) ? coordinatorContext(deps.dir, await sessions()) : undefined);
 	pi.on("before_agent_start", async (event, ctx) => {
 		apply(ctx);
 		if (!isCoordinator(ctx)) {

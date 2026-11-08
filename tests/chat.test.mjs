@@ -78,7 +78,7 @@ test("title: the terminal tab shows the board name, '<name>' with no prefix, and
   assert.deepEqual(titles, ["mango"]);
 });
 
-test("names: folder name only; an old task-title name is replaced; For you is \"4u\" (11-08)", () => {
+test("names: folder name only; an old task-title name is replaced; 4u is \"4u\" (11-08)", () => {
   const root = mkdtempSync(join(tmpdir(), "chat-names2-"));
   assert.equal(chat.nameBase("/Users/x/workspace/tools/kaji", "loop-a48c0460"), "kaji");
   assert.equal(chat.nameBase("/Users/x/4u", "pix-foryou"), "4u");

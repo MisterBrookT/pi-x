@@ -1,6 +1,6 @@
 // Proactive loop core: receive -> judge -> notify -> act.
 // Pure helpers only. Channels live in proactive-sources.ts; IO in plugins/foryou/daemon.ts,
-// the one list in proactive-store.ts (shared by the Mac For you list and Pix Remote "For you").
+// the one list in proactive-store.ts (shared by the Mac 4u list and Pix Remote "4u").
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +23,7 @@ export const paths = (dir = PROACTIVE_DIR) => ({
 /** One watched channel. `kind` picks the adapter in proactive-sources.ts; extra keys are adapter-specific. */
 export interface Source { kind: string; id: string; name: string; project?: string; chat?: "group" | "private"; [key: string]: unknown }
 export interface Config { me: string; sources: Source[]; intervalSec: number; model: string; maxPerHour: number;
-	/** "forward": the cheap model only filters and For you decides (default: the old judge). */
+	/** "forward": the cheap model only filters and 4u decides (default: the old judge). */
 	mode?: "judge" | "forward" }
 export const defaultConfig: Config = { me: "", sources: [], intervalSec: 600, model: "openai-codex/gpt-6-luna", maxPerHour: 4 };
 
@@ -44,8 +44,8 @@ export interface Alert { title: string; why: string; action: string; refs: strin
 	/** The person who needs brook (their avatar on the card); source = the app they wrote in, id = their id there if known. */
 	who?: { name: string; source?: string; id?: string } }
 /**
- * One button on a card. `run` says where the work goes: "here" = the For you session does it,
- * "discuss" = For you talks it through first, a live session id, "new" (a session in the project),
+ * One button on a card. `run` says where the work goes: "here" = the 4u session does it,
+ * "discuss" = 4u talks it through first, a live session id, "new" (a session in the project),
  * "no" = close the loop. (No "later" button since 11-06; a judge-written one is dropped.)
  * `prompt` is what that session is told to do (default: the loop's next step).
  */
@@ -79,7 +79,7 @@ export interface Item extends Alert { autonomy?: "do" | "prepare" | "discuss"; a
 	sessionCwd?: string;
 	/** The loop's brief: dated progress lines written by whoever worked on it. Survives any chat. */
 	note?: string;
-	/** What For you already prepared under the hood (a draft, the facts found), shown on the card. */
+	/** What 4u already prepared under the hood (a draft, the facts found), shown on the card. */
 	prepared?: string;
 	/** When `prepared` was last written (a draft ready later than the loop), so it sorts as the newest comment. */
 	preparedAt?: string;
@@ -106,7 +106,7 @@ export function wakeTime(due: string | undefined, now: number, fallbackDays: num
 export const sourceKey = (s: Source) => `${s.kind}:${s.id}`;
 
 /** Messages after the last seen id. If the cursor is gone, treat everything as new. */
-/** How far back the daemon pages to reach a chat's cursor; beyond it, For you gets a gap warning. */
+/** How far back the daemon pages to reach a chat's cursor; beyond it, 4u gets a gap warning. */
 export const PAGE_CAP = 300;
 export interface Gap { count: number; more: boolean; from: string; to: string }
 /**
@@ -121,7 +121,7 @@ export async function pageBack(msgs: Msg[], lastId: string | undefined, lastTime
 	for (const n of [100, cap].filter(n => n > msgs.length && n <= cap)) { got = await fetchN(n); if (reached(got)) return { msgs: got }; if (got.length < n) return { msgs: got }; }
 	return { msgs: got, gap: { count: got.length, more: true, from: lastTime!, to: got[0]?.time ?? "" } };
 }
-/** The one line For you gets when a backlog was deeper than the cap. */
+/** The one line 4u gets when a backlog was deeper than the cap. */
 export const gapLine = (source: string, g: Gap, howToRead: string) => `Gap warning: ${source} had more than ${g.count} new messages since ${g.from}; the ones from ${g.from} to ${g.to} were not judged. Read them if they may matter: ${howToRead}`;
 
 export function newSince(msgs: Msg[], lastId?: string, lastTime?: string): Msg[] {
@@ -241,7 +241,7 @@ Decide, in this order:
    A new lasting thread of his work (not a one-off ask) may become a new line: {"id": "short-id", "name": "2-4 words", "state": "...", "next": "...", "project": "~/path"}.
    Retire a line that has ended: {"id": "...", "retire": true}. Most batches change no line. Keep the map short (about 3-8 lines).
 5. Who should do the next step? If one open Pi session above is clearly already working on this exact thing
-   (same project folder and its "doing"/"last" matches), set "to" to that session id: his card in For you will offer
+   (same project folder and its "doing"/"last" matches), set "to" to that session id: his card in 4u will offer
    "Send to <that session>". Otherwise omit "to".
 
 ${o.cards ? `You also keep the memory, as cards: "index" (about ${o.me}, what to notify), one card per person
@@ -260,7 +260,7 @@ Most of the time, change nothing.`}
 "button" is 1-3 words: the outcome ${o.me} wants, as a verb, in the language of the loop. Name the result, not the preparation;
 never start with "Draft" or "Prepare". Good: "Reply to 彭博", "Send wallet address", "Start Databento test", "Check backtest", "Ask 薛凯".
 "choices" are the buttons on his card: the 1-3 moves that fit THIS loop best, best first (as many as make sense).
-Each has "label" (<=4 words, in the loop's language), "run" (what happens: "here" = his For you assistant does it,
+Each has "label" (<=4 words, in the loop's language), "run" (what happens: "here" = his 4u assistant does it,
 "discuss" = talk it through with him first, an open Pi session id from above when that session is the right place,
 "new" = a fresh session in the project), and optionally "prompt"
 (one plain line brook reads under the button: the outcome, e.g. "Mango checks the curve, then you send the reply";
@@ -347,7 +347,7 @@ export function parseInbox(text: string): Item[] {
 	return [...byId.values()].filter(i => i.title !== undefined);
 }
 
-/** Loops that need brook now, newest first: what every view (Mac For you list, iPhone, hub API) shows. */
+/** Loops that need brook now, newest first: what every view (Mac 4u list, iPhone, hub API) shows. */
 export function pendingItems(text: string, now = Date.now()): Item[] {
 	return parseInbox(text).filter(i => needsYou(i, now)).reverse();
 }
@@ -378,11 +378,11 @@ Look at every loop below and decide which ones should leave the list:
 - a loop whose latest progress line says the work is finished, submitted, or confirmed: close it
 Leave a loop when unsure. Do not close a loop that is still in progress or due today or later.
 Also, for loops that need ${o.me} now: if one open Pi session below works in that loop's project (same folder or
-clearly the same work), put it in "route": his card in For you will offer "Send to <that session>".
+clearly the same work), put it in "route": his card in 4u will offer "Send to <that session>".
 When several sessions share a folder, pick the one he is actively using (it has "doing", or the most recent "last").
 Finally, for every loop marked "needs him" that has no buttons yet (no "choices:" in its line), or whose buttons no longer fit,
 write its "choices": the 1-3 moves that fit THIS loop best, best first, specific to it (never a generic set like
-"Do it here / Discuss"). Each: "label" (<=4 words, the loop's language), "run" ("here" = his For you assistant does it,
+"Do it here / Discuss"). Each: "label" (<=4 words, the loop's language), "run" ("here" = his 4u assistant does it,
 "discuss" = talk it through first, an open session id from above, "new" = a fresh session in the project),
 optional "prompt" (one line). "Not important", "Send to a session", and
 "Something else" are always added; do not repeat them.
@@ -457,7 +457,7 @@ export function healthSummary(state: Record<string, Problem>, after = 3): { text
 	const out: { text: string; since: string }[] = [];
 	// One line, whatever the number of chats or apps: the fix is one switch in System Settings.
 	if (fda.length) out.push({ text: `${FDA}: ${[...new Set(fda.map(p => p.source.startsWith("WeChat") ? "WeChat" : "DingTalk"))].join(", ")} paused`, since: fda.map(p => p.since).sort()[0] });
-	for (const p of Object.values(state)) if (p.error !== FDA && p.times >= (p.error === PERMISSION ? 1 : after)) { const kind = p.source.startsWith("WeChat") ? "WeChat" : p.source.startsWith("DingTalk") ? "DingTalk" : p.source === "Gmail" ? "Gmail" : /model|pile|tidy/.test(p.source) ? "For you" : "Feishu"; const k = `${kind}: ${p.error}`; groups.set(k, [...(groups.get(k) ?? []), p]); }
+	for (const p of Object.values(state)) if (p.error !== FDA && p.times >= (p.error === PERMISSION ? 1 : after)) { const kind = p.source.startsWith("WeChat") ? "WeChat" : p.source.startsWith("DingTalk") ? "DingTalk" : p.source === "Gmail" ? "Gmail" : /model|pile|tidy/.test(p.source) ? "4u" : "Feishu"; const k = `${kind}: ${p.error}`; groups.set(k, [...(groups.get(k) ?? []), p]); }
 	return [...out, ...[...groups].map(([k, ps]) => ({ text: `${k} (${ps.length === 1 ? ps[0].source.replace(/^(WeChat|DingTalk): /, "") : `${ps.length} chats`})`, since: ps.map(p => p.since).sort()[0] }))];
 }
 
@@ -488,7 +488,7 @@ export function addNote(old: string | undefined, text: string, now = new Date())
 
 /** The task a session gets for a loop: the loop, its brief so far, and how to leave progress behind. */
 /**
- * Proactive, not only a notice: when a new loop arrives, For you prepares the next step read-only
+ * Proactive, not only a notice: when a new loop arrives, 4u prepares the next step read-only
  * (reads the messages and files, drafts the reply, finds the facts) and puts the result on the card.
  */
 export function preparePrompt(it: Item): string {

@@ -31,7 +31,7 @@ export async function probeApp(app: keyof typeof appData | string, d: ProbeDeps 
 	return r === "ok" ? "ok" : r === "timeout" ? "sealed" : "missing";
 }
 
-/** The reason shown in the log and on For you's health line. */
+/** The reason shown in the log and on 4u's health line. */
 export function sealedReason(app: string, locked: boolean): string {
 	const name = app === "wechat" ? "WeChat" : app === "dingtalk" ? "DingTalk" : app;
 	return locked

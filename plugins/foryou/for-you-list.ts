@@ -1,4 +1,4 @@
-// One For you list on the Mac: live asks (live.json) and waiting cards (loops) as one list of small rows.
+// One 4u list on the Mac: live asks (live.json) and waiting cards (loops) as one list of small rows.
 // Both stores stay shared with the phone, so acting on any device clears the row everywhere.
 import { readLive } from "./live-strip.ts";
 import { waitingHeads } from "./proactive-store.ts";
@@ -27,13 +27,13 @@ export function forYouRows(dir?: string, now = Date.now()): ForYouRow[] {
 		return { id: it.id, kind: "card", who: whoOf(it.source), gist: it.title, full: it.why || it.title, source: sourceName(it.source), ...(it.due ? { due: it.due } : {}), at: Date.parse(it.at), urgent: !Number.isNaN(due) && due - now < DAY };
 	});
 	const props = listProposals(paths(dir).dir);
-	const memory: ForYouRow[] = props.length ? [{ id: MEMORY_ROW, kind: "memory", who: "For you", gist: memoryRowText(props.length), full: memoryRowText(props.length), source: "Memory", at: Math.max(...props.map(p => Date.parse(p.at) || 0)), urgent: false }] : [];
+	const memory: ForYouRow[] = props.length ? [{ id: MEMORY_ROW, kind: "memory", who: "4u", gist: memoryRowText(props.length), full: memoryRowText(props.length), source: "Memory", at: Math.max(...props.map(p => Date.parse(p.at) || 0)), urgent: false }] : [];
 	// Ties (same ms) keep the later-added row first.
 	return [...asks, ...cards, ...memory].map((r, i) => ({ r, i })).sort((a, b) => b.r.at - a.r.at || b.i - a.i).map(x => x.r);
 }
 
 /**
- * The For you strip's cards, the one source for the Mac strip and the phone strip (brook 11-07: iPad showed 19, Mac 3).
+ * The 4u strip's cards, the one source for the Mac strip and the phone strip (brook 11-07: iPad showed 19, Mac 3).
  * Needs-you only (later/onit before wake, done, dismissed are out), one per line of work (waitingHeads), in Mac strip order.
  */
 export function stripCards(dir?: string, now = Date.now()): { id: string; title: string }[] {
@@ -82,20 +82,20 @@ export function dueText(due: string, now: number): string {
 	if (ymd(new Date(at)) === ymd(new Date(now))) { const t = new Date(at); return dateOnly(due) ? "due today" : `due today ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`; }
 	return `due ${short(due, 16)}`;
 }
-// For you's own cards carry no sender: the text alone (brook 11-03).
-const whoPart = (r: ForYouRow) => { const n = nameOf(r.who); return /^for you$/i.test(n) ? "" : `${short(n, 12)}  `; };
+// 4u's own cards carry no sender: the text alone (brook 11-03).
+const whoPart = (r: ForYouRow) => { const n = nameOf(r.who); return /^(for you|4u)$/i.test(n) ? "" : `${short(n, 12)}  `; };
 const rowLine = (r: ForYouRow, now: number) => `${whoPart(r)}${short(r.gist, 48)}${r.due ? `, ${dueText(r.due, now)}` : r.kind === "ask" && r.urgent ? ", urgent" : ""}`;
 
 /**
  * No header (brook 11-03). Every open row gets its own line (brook 11-08: no "+N older" counter), in forYouOrder:
  * overdue, today, older. Only Pi's widget room caps it: past STRIP_MAX rows the last line says "+N more".
- * Choosing (↓): the popup with every open card (forYouPopup). Folded: one quiet "For you N" line.
+ * Choosing (↓): the popup with every open card (forYouPopup). Folded: one quiet "4u N" line.
  */
 export function forYouLines(rows: ForYouRow[], selected?: string, folded = false, removed = false, now = Date.now(), marks: string[] = [], confirm?: number): string[] | undefined {
 	if (!rows.length) return removed ? [REMOVED_NOTE] : undefined;
 	const at = rows.findIndex(r => r.id === selected), sel = rows[at];
 	if (sel) return forYouPopup(rows, sel.id, removed, now, marks, confirm);
-	if (folded) return [`For you ${rows.length}${removed ? `   ${REMOVED_NOTE}` : ""}`];
+	if (folded) return [`4u ${rows.length}${removed ? `   ${REMOVED_NOTE}` : ""}`];
 	const order = forYouOrder(rows, now), shown = order.slice(0, STRIP_MAX), more = order.length - shown.length;
 	const tail = [more ? `+${more} more` : "", removed ? REMOVED_NOTE : ""].filter(Boolean).join("   ");
 	const lines = shown.map(r => cut(rowLine(r, now), W));
@@ -141,17 +141,17 @@ export function forYouPopup(rows: ForYouRow[], selected: string, removed = false
 	return folded ? pick : rest_.length <= pick.length ? pick : [...pick, ...rest_.slice(pick.length)];
 }
 
-/** ctrl+\\ (Mac) or the fold chevron (phone) folds the For you strip; one marker file, so both fold together. */
+/** ctrl+\\ (Mac) or the fold chevron (phone) folds the 4u strip; one marker file, so both fold together. */
 const foldFile = (dir?: string) => join(paths(dir).dir, "list-folded");
 export const readFolded = (dir?: string) => existsSync(foldFile(dir));
 export const setFolded = (on: boolean, dir?: string) => { if (on) writeFileSync(foldFile(dir), ""); else rmSync(foldFile(dir), { force: true }); };
 export const toggleFolded = (dir?: string) => setFolded(!readFolded(dir), dir);
 
 /**
- * The For you strip as both screens draw it (brook 11-09: "we do have 3 4u items ... it only showed 2 cards"):
+ * The 4u strip as both screens draw it (brook 11-09: "we do have 3 4u items ... it only showed 2 cards"):
  * every open row (asks, cards, the memory row) in Mac order, each with the Mac's own line text; folded is shared.
  */
-export interface StripRow { id: string; kind: ForYouRow["kind"]; text: string; /** The sender part of text (drawn bold), "" for For you's own rows. */ who: string; urgent?: boolean; verb?: "do" }
+export interface StripRow { id: string; kind: ForYouRow["kind"]; text: string; /** The sender part of text (drawn bold), "" for 4u's own rows. */ who: string; urgent?: boolean; verb?: "do" }
 export function forYouStrip(dir?: string, now = Date.now()): { count: number; folded: boolean; rows: StripRow[] } {
 	const live = new Map(readLive(dir, now).map(a => [a.id, a]));
 	const rows = forYouOrder(forYouRows(dir, now), now).map(r => ({ id: r.id, kind: r.kind, text: rowLine(r, now), who: whoPart(r).trim(), ...(r.urgent ? { urgent: true } : {}), ...(live.get(r.id)?.verb ? { verb: live.get(r.id)!.verb } : {}) }));

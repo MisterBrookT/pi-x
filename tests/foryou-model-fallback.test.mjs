@@ -28,11 +28,11 @@ test("while cooling down the main model is skipped; healthy main never touches t
   assert.deepEqual(calls, [FALLBACK_MODEL, "main/m"]);
 });
 
-test("quota shows as a blocker on For you, not a vague 'model call failed'", () => {
+test("quota shows as a blocker on 4u, not a vague 'model call failed'", () => {
   assert.ok(isQuota(quotaErr) && !isQuota("pi exited 1"));
   assert.equal(problemText(quotaErr), "model out of quota");
   let h = {}; for (let i = 0; i < 3; i++) h = trackHealth(h, [{ source: "model", error: quotaErr }], [], "2026-11-03T00:00:00Z");
-  assert.deepEqual(healthSummary(h).map(p => p.text), ["For you: model out of quota (model)"]);
+  assert.deepEqual(healthSummary(h).map(p => p.text), ["4u: model out of quota (model)"]);
   assert.match(quotaProblem({ model: "openai-codex/gpt-6-luna", since: "t", fallbackOk: true })[0].text, /^Quota: openai-codex\/gpt-6-luna reached its usage limit; messages are filtered by pix-anthropic/);
   assert.match(quotaProblem({ model: "m", since: "t", fallbackOk: false })[0].text, /not being filtered/);
   assert.deepEqual(quotaProblem(undefined), []);

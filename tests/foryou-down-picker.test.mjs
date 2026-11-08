@@ -1,4 +1,4 @@
-// brook 11-01: ↓ on an empty input opens For you, but while a picker/question/dialog is open the arrows belong to it.
+// brook 11-01: ↓ on an empty input opens 4u, but while a picker/question/dialog is open the arrows belong to it.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { TuiMainScreen as TUI, SelectList } from "@earendil-works/pi-tui";
@@ -15,7 +15,7 @@ test("editor focus is shared: a picker taking focus (real TUI setFocus) turns �
 	const theme = { borderColor: s => s, selectList: { selectedPrefix: s => s, selectedText: s => s, description: s => s, scrollInfo: s => s, noMatch: s => s } };
 	const editor = factory(tui, theme, undefined);
 	tui.setFocus(editor);
-	assert.equal(editorHasKeyboard(), true, "plain editor: ↓ may open For you");
+	assert.equal(editorHasKeyboard(), true, "plain editor: ↓ may open 4u");
 	const picker = new SelectList([{ value: "a", label: "A" }, { value: "b", label: "B" }], 5, theme.selectList);
 	tui.setFocus(picker);
 	assert.equal(editorHasKeyboard(), false, "picker open: arrows are the picker's");

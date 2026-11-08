@@ -1,9 +1,9 @@
 /**
  * Autonomy ("preferences"): how much may happen on a loop without brook.
- *   do       For you or the owner does it and reports after
+ *   do       4u or the owner does it and reports after
  *   prepare  does the work, puts the result on the card, waits for OK
  *   discuss  asks brook before any work
- * Each new loop gets a level (For you guesses; rules and the safety floor apply). brook's rules live in
+ * Each new loop gets a level (4u guesses; rules and the safety floor apply). brook's rules live in
  * ~/.pix/proactive/autonomy-rules.json, scoped by line, person, or work type.
  */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -36,7 +36,7 @@ const RISKY = /(pay|payment|transfer|invoice|refund|purchase|buy|subscri|\$\d|¥
 export const risky = (text: string) => RISKY.test(text);
 
 /**
- * The level a loop gets: the most specific matching rule (line > person > type), else For you's guess,
+ * The level a loop gets: the most specific matching rule (line > person > type), else 4u's guess,
  * else discuss. Risky loops are capped at prepare.
  */
 export function levelFor(loop: { title: string; why?: string; action?: string; line?: string; source?: string; people?: string[] }, guess: Autonomy | undefined, rules: Rule[]): { level: Autonomy; why: string } {
@@ -45,7 +45,7 @@ export function levelFor(loop: { title: string; why?: string; action?: string; l
 	const hit = rules.find(r => r.scope === "line" && loop.line && norm(r.match) === norm(loop.line))
 		?? rules.find(r => r.scope === "person" && who.includes(norm(r.match)))
 		?? rules.find(r => r.scope === "type" && norm(text).includes(norm(r.match)));
-	let level: Autonomy = hit?.level ?? guess ?? "discuss", why = hit ? `rule: ${hit.scope} "${hit.match}"` : guess ? "For you's guess" : "default";
+	let level: Autonomy = hit?.level ?? guess ?? "discuss", why = hit ? `rule: ${hit.scope} "${hit.match}"` : guess ? "4u's guess" : "default";
 	if (level === "do" && risky(text)) { level = "prepare"; why += "; capped (money/outbound/credentials/new contact)"; }
 	return { level, why };
 }

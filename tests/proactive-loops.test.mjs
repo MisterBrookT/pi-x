@@ -91,7 +91,7 @@ test("relay allows Later from the phone", () => {
 test("routing: the main button goes to the coordinator; the loops tool can send it to a live, own, or new session", async () => {
 	const { routeFor, actItem } = await import("../plugins/foryou/proactive-store.ts");
 	const home = "/Users/b";
-	const live = [{ id: "pix-foryou", name: "For you", cwd: home }, { id: "s1", name: "newsapp", cwd: "/Users/b/work/nd" }];
+	const live = [{ id: "pix-foryou", name: "4u", cwd: home }, { id: "s1", name: "newsapp", cwd: "/Users/b/work/nd" }];
 	const it = loop("a", { project: "~/work/nd" });
 	assert.deepEqual(routeFor(it, live, undefined, undefined, home), { session: "pix-foryou", name: "4u", cwd: `${home}/4u`, coordinator: true }, "no hard rules: the coordinator decides");
 	assert.deepEqual(routeFor(it, live, "s1", undefined, home), { session: "s1", name: "newsapp", cwd: "/Users/b/work/nd", coordinator: false });
@@ -226,7 +226,7 @@ test("judgePrompt: group chats demand recipient evidence; questions after someon
 	assert.match(p, /deadlines, and promises that matter to his projects/);
 });
 
-test("regression (Do it went to For you): a loop on a line with a live owner session goes straight to that owner", async () => {
+test("regression (Do it went to 4u): a loop on a line with a live owner session goes straight to that owner", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "fy-owner-"));
 	writeFileSync(join(dir, "lines.json"), JSON.stringify([{ id: "phd", name: "PhD", state: "", updated: "", owner: { id: "s-2027", name: "2027", status: "", at: "" } }]));
 	appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "w1", at: new Date().toISOString(), title: "Send paper link", why: "师兄 asks", source: "WeChat", status: "pending", line: "phd", refs: [] }) + "\n");
@@ -234,26 +234,26 @@ test("regression (Do it went to For you): a loop on a line with a live owner ses
 	const told = [];
 	const it = await actItem("w1", { dir, live: [{ id: "s-2027", name: "2027", cwd: "/d/2027" }], send: (s, t) => (sent.push(s), true), boardName: () => undefined, chat: (...a) => told.push(a) });
 	assert.equal(it.session, "s-2027");
-	assert.equal(told.length, 1, "For you is told");
+	assert.equal(told.length, 1, "4u is told");
 	assert.deepEqual(told[0].slice(1, 3), ["4u", "note"]);
 	assert.match(told[0][3], /w1.*Send paper link.*2027/s);
 	assert.deepEqual(sent, ["s-2027"]);
-	// Owner not running: For you decides, as before.
+	// Owner not running: 4u decides, as before.
 	appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "w2", at: new Date().toISOString(), title: "x", why: "y", source: "WeChat", status: "pending", line: "phd", refs: [] }) + "\n");
 	const it2 = await actItem("w2", { dir, live: [], send: () => true, launch: async () => {} });
 	assert.equal(it2.session, "pix-foryou");
 });
 
-test("regression (phone Do it went to For you): the card's Do it routes to the line's live owner and leaves For you a note", () => {
+test("regression (phone Do it went to 4u): the card's Do it routes to the line's live owner and leaves 4u a note", () => {
 	const dir = mkdtempSync(join(tmpdir(), "fy-card-owner-"));
 	writeFileSync(join(dir, "lines.json"), JSON.stringify([{ id: "phd", name: "PhD", state: "", updated: "", owner: { id: "s-2027", name: "2027", status: "", at: "" } }]));
 	appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "c1", at: new Date().toISOString(), title: "Send paper link", why: "师兄 asks", source: "WeChat", status: "pending", line: "phd", refs: [] }) + "\n");
 	const r = answerCard("c1", "do", { dir, live: [{ id: "s-2027", name: "2027", cwd: "/d" }] });
 	assert.equal(r.into, "s-2027");
-	assert.equal(r.here, undefined, "For you is not asked to do it");
+	assert.equal(r.here, undefined, "4u is not asked to do it");
 	assert.match(r.note, /c1.*2027/s);
 	appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "c2", at: new Date().toISOString(), title: "x", why: "y", source: "WeChat", status: "pending", line: "phd", refs: [] }) + "\n");
-	assert.match(answerCard("c2", "do", { dir, live: [] }).here, /Do it/, "owner offline: For you decides");
+	assert.match(answerCard("c2", "do", { dir, live: [] }).here, /Do it/, "owner offline: 4u decides");
 });
 
 test("a draft handed back with `next` becomes the newest comment on the post, ready to send", async () => {

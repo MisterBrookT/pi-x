@@ -1,5 +1,5 @@
 // brook 11-04: the "N waiting" strip took most of the iPhone screen. Its header now folds the rows away.
-// brook 11-09: the header is the Mac's "For you N" and the fold is the Mac's (ctrl+\\), so it is remembered on the Mac.
+// brook 11-09: the header is the Mac's "4u N" and the fold is the Mac's (ctrl+\\), so it is remembered on the Mac.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
@@ -19,7 +19,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "For you", named: true, cwd: d, busy: true, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: true, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		const posts = []; page.on("request", r => { if (r.method() === "POST" && r.url().includes("/api/foryou/")) posts.push(r.url()); });
@@ -34,7 +34,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await head.click();
 		await page.waitForFunction(() => !document.querySelector("#liveStrip .lv"));
 		assert.equal(await head.getAttribute("aria-expanded"), "false");
-		assert.match((await head.textContent()).trim(), /^For you 8/);
+		assert.match((await head.textContent()).trim(), /^4u 8/);
 		const shut = (await strip.boundingBox()).height;
 		assert.ok(shut < 50 && shut < open / 4, `one compact row (${shut}px vs ${open}px)`);
 		assert.equal(readLive(d).length, 8, "folding drops nothing");
@@ -47,7 +47,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await head.waitFor();
 		assert.equal(await head.getAttribute("aria-expanded"), "false");
 		addLive(d, { source: "WeChat: New", sourceKey: "wechat:new", why: "New asks now" });
-		await page.waitForFunction(() => /^For you 9/.test(document.querySelector("[data-lv-fold]")?.textContent.trim() || ""), null, { timeout: 12000 });
+		await page.waitForFunction(() => /^4u 9/.test(document.querySelector("[data-lv-fold]")?.textContent.trim() || ""), null, { timeout: 12000 });
 		assert.equal(await rows.count(), 0, "a new arrival does not unfold the strip");
 
 		// Keyboard: the header is a real button; Enter unfolds and shows every row again.

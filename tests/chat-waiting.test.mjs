@@ -4,6 +4,7 @@ import { mkdtempSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
+process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "chat-knobs-")); // defaults, never brook's ~/.pix/knobs.json
 const jiti = createJiti(import.meta.url);
 const W = await jiti.import("../plugins/chat/waiting.ts");
 const chat = await jiti.import("../plugins/chat/chat.ts");
@@ -34,15 +35,10 @@ test("waiting: a running peer that exits shows 'X left' briefly, then clears", (
   assert.equal(W.waitingText(W.tick(w, new Set(), 120_000 + W.GONE_GRACE_MS + W.NOTICE_MS)), undefined);
 });
 
-test("waiting: after ~2h without a reply it says 'No reply from X' instead of vanishing", () => {
-  // Peer not running when sent: its mail waits, so it is not "left".
+test("brook 11-09 'make our whole mechanism more simple': a wait has no time limit; it ends on a reply, close, or the receiver leaving", () => {
   let w = W.sentNote(empty, { thread: "t", to: "pix", kind: "ask", at: 0 }, false);
-  w = W.tick(w, new Set(), H);
-  assert.equal(W.waitingText(w), "Waiting for pix");
-  w = W.tick(w, new Set(), 2 * H);
-  assert.equal(W.waitingText(w), "No reply from pix");
-  assert.equal(W.waitingText(W.tick(w, new Set(), 2 * H + W.NOTICE_MS)), undefined);
-  // A late reply also clears the notice.
+  w = W.tick(w, new Set(), 30 * 24 * H);
+  assert.equal(W.waitingText(w), "Waiting for pix", "still waiting after a month (wait.noReplyMin and giveUpMin are gone)");
   assert.equal(W.waitingText(W.receivedNote(w, { thread: "t" })), undefined);
 });
 
@@ -83,7 +79,7 @@ test("phone: a session waiting on another shows the same quiet 'Waiting for pix'
   const hub = await startRemoteHub({ token, port: 0, home });
   t.after(() => hub.close());
   const base = `http://127.0.0.1:${hub.port}`;
-  await fetch(`${base}/agent/s1`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "For you", named: true, cwd: "/y", busy: false, peerWait: "Waiting for pix", messages: [{ role: "user", text: "hi" }] }) });
+  await fetch(`${base}/agent/s1`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: "/y", busy: false, peerWait: "Waiting for pix", messages: [{ role: "user", text: "hi" }] }) });
   const list = await (await fetch(`${base}/api/sessions`, { headers: { authorization: `Bearer ${token}` } })).json();
   assert.equal(list.find((s) => s.id === "s1").peerWait, "Waiting for pix");
   const browser = await chromium.launch({ headless: true, ...(process.env.PIX_TEST_BROWSER_PATH ? { executablePath: process.env.PIX_TEST_BROWSER_PATH } : {}) });
@@ -142,7 +138,7 @@ test("real Pi session: an ask sent with the chat tool reaches the phone as peerW
 
 test("footer: each pending ask/handoff on its own line with what was asked and how long; gone when the reply arrives", () => {
   let w = { waits: [], notices: [] };
-  w = W.sentNote(w, { thread: "t1", to: "mango-3", kind: "handoff", at: 0, message: "[For you] Please restyle leaderboard (Crew blue)\nmore detail" }, true);
+  w = W.sentNote(w, { thread: "t1", to: "mango-3", kind: "handoff", at: 0, message: "[4u] Please restyle leaderboard (Crew blue)\nmore detail" }, true);
   w = W.sentNote(w, { thread: "t2", to: "mango-2", kind: "ask", at: 60 * 60_000 }, true);
   assert.equal(W.waitingLines(w, 72 * 60_000), "mango-3, mango-2", "distinct sessions, one short form (brook 11-04)");
   assert.equal(W.noticeText(w), undefined, "waits are not squeezed beside remote/memory");
@@ -274,8 +270,8 @@ test("send defaults (brook 11-04): a new message waits on the one shared 15-min 
   const waits = () => W.loadWaiting(W.waitingPath(root, "for-you")).waits;
   const out = await tools.chat.execute("1", { action: "send", to: "pix", message: "please do X" }, undefined, undefined, ctx);
   assert.equal(waits().length, 1, "new message waits");
-  assert.deepEqual([waits()[0].check.mode, waits()[0].check.every], ["steps", 15 * 60_000], "15 then 30 minutes, then the model chooses");
-  assert.equal(waits()[0].check.next - waits()[0].at, 15 * 60_000);
+  assert.deepEqual([waits()[0].check.mode, waits()[0].check.every], ["steps", 30 * 60_000], "30 then 60 minutes, then the model chooses (knobs.json wait.checks)");
+  assert.equal(waits()[0].check.next - waits()[0].at, 30 * 60_000);
   assert.match(out.content[0].text, /one shared tick, next \d\d:\d\d/);
   // A second wait to another session joins the same next check, even when sent later.
   const peer2 = chat.join_({ name: "pix-bell", cwd: "/x", pid: process.pid, at: 0, status: "idle", doing: "", claims: [] }, () => {}, root);
@@ -334,22 +330,22 @@ test("waits in one session share one check schedule: new checks snap to the pend
   assert.deepEqual(new Set(r.waits.map(x => x.check.next)), new Set([15 * M]), "one shared next time (the shortest backoff: 10 min)");
 });
 
-test("default checks for a new message: 15, 30 min, then the agent picks the next (or off); shared time and batching still apply", async () => {
+test("default checks for a new message: 30, 60 min (knobs.json wait.checks), then the agent picks the next (or off); shared time and batching still apply", async () => {
   const M = 60_000, peers = new Map([["a", "busy"], ["b", "busy"]]);
   const S = await import("../plugins/core/check-schedule.ts");
   const c = S.makeCheck("steps", undefined, 0);
-  assert.equal(c.next, 15 * M);
+  assert.equal(c.next, 30 * M);
   let w = W.sentNote(empty, { thread: "ta", to: "a", kind: "ask", at: 0, label: "A", check: c }, true);
-  let r = W.tick(w, peers, 15 * M); assert.equal(r.wakes.length, 1); assert.equal(r.waits[0].check.next, 45 * M, "then 30 min");
+  let r = W.tick(w, peers, 30 * M); assert.equal(r.wakes.length, 1); assert.equal(r.waits[0].check.next, 90 * M, "then 60 min");
   assert.doesNotMatch(r.wakes[0], /pick the next/);
-  r = W.tick(r, peers, 45 * M);
+  r = W.tick(r, peers, 90 * M);
   assert.match(r.wakes[0], /pick the next one with chat action=check thread=ta checkMinutes=N, or check=off/);
   assert.equal(r.waits[0].check.ask, true, "no next check until the agent picks");
   assert.deepEqual(W.tick(r, peers, 600 * M).wakes.filter(x => /no reply/.test(x)), [], "no more automatic checks");
   assert.equal(W.waitingLines(r), "a", "no check time when none is scheduled");
   // A new wait does not snap to a wait with no check time.
-  let w2 = W.sentNote(r, { thread: "tb", to: "b", kind: "ask", at: 36 * M, label: "B", check: S.makeCheck("steps", undefined, 36 * M) }, true);
-  assert.equal(w2.waits.find(x => x.thread === "tb").check.next, 51 * M);
+  let w2 = W.sentNote(r, { thread: "tb", to: "b", kind: "ask", at: 96 * M, label: "B", check: S.makeCheck("steps", undefined, 96 * M) }, true);
+  assert.equal(w2.waits.find(x => x.thread === "tb").check.next, 126 * M);
   // The agent picks 30 min: fixed every 30 from then on.
   const picked = W.setCheck(r, "ta", 30, 40 * M);
   assert.equal(picked.found, true); assert.deepEqual([picked.w.waits[0].check.next, picked.w.waits[0].check.mode], [70 * M, "fixed"]);
@@ -374,7 +370,7 @@ test("hop cap: a capped reply that answers an open wait still wakes the waiter; 
   assert.match(format(capped, false), /did not wake you/);
 });
 
-// brook 11-04: For you handed work out, then talked on the same threads ("results to this thread"). Replies default to
+// brook 11-04: 4u handed work out, then talked on the same threads ("results to this thread"). Replies default to
 // wait=false and the thread hit the reply cap, so waiting.json had 0 waits and the goal woke itself to say "still waiting".
 test("goal on: a reply on a thread I started keeps a wait; a capped reply on it keeps the wait open; goal off: unchanged", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "chat-deleg-"));
@@ -421,7 +417,7 @@ test("goal on: a reply on a thread I started keeps a wait; a capped reply on it 
   assert.equal(waits().length, 0);
 });
 
-// brook 11-04 (after 265a020): news-running's progress reply "(b) starts after (a), results later" settled For you's wait,
+// brook 11-04 (after 265a020): news-running's progress reply "(b) starts after (a), results later" settled 4u's wait,
 // so the goal saw nothing pending and woke 5 times.
 test("goal on: a progress reply on my delegated thread keeps the wait; the final answer ends it; keep=true holds through anything", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "chat-prog-"));
@@ -494,12 +490,7 @@ test("chat plugin: due checks wait while this session works; a reply during the 
   assert.equal(checks(), 1);
 });
 
-test("brook 11-04: 'No reply from X' never reaches the footer; a timed-out wait wakes the waiting session instead", async () => {
-  const w = { waits: [{ thread: "t", to: "pix", kind: "ask", at: 0, what: "x", check: { mode: "fixed", every: 900e3, n: 0, next: 1e15 } }], notices: [] };
-  const r = W.tick(w, new Set(["pix"]), 365 * 24 * 3600e3);
-  assert.equal(r.waits.length, 0, "the wait closes");
-  assert.equal(r.wakes.length, 1, "the coordinator is told");
-  assert.match(r.wakes[0], /no reply after \d+ min/);
+test("brook 11-04: 'No reply from X' never reaches the footer", async () => {
   const src = (await import("node:fs")).readFileSync(new URL("../plugins/chat/index.ts", import.meta.url), "utf8");
   assert.doesNotMatch(src, /setStatus\?\.\(WAIT_STATUS, noticeText/, "the chat plugin no longer puts notices in the footer");
 });
@@ -525,7 +516,7 @@ test("a progress or ack reply keeps the wait row; the real answer ends it (brook
   assert.equal(W.receivedProgress({ waits: [], notices: [] }, { thread: "t1", text: "Taking both." }), undefined, "no wait, nothing to keep");
 });
 
-// brook 11-06 (regression): For you replied "Approved, go now. Report sha…" on old threads to pix, dashkit and
+// brook 11-06 (regression): 4u replied "Approved, go now. Report sha…" on old threads to pix, dashkit and
 // news-infra, and after a reload showed no "Waiting on" row. A reply that asks for work back waits; the row survives reload.
 test("chat plugin: a reply that asks for a report back shows 'Waiting on X', and the row is back after a reload", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "chat-askback-"));

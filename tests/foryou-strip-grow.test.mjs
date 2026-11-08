@@ -1,4 +1,4 @@
-// brook 11-02 (iPad, For you chat): with the card strip showing, a several-line draft hid the end of the last reply.
+// brook 11-02 (iPad, 4u chat): with the card strip showing, a several-line draft hid the end of the last reply.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync } from "node:fs";
@@ -13,15 +13,15 @@ const lastBottom = () => { const w = document.createTreeWalker(document.getEleme
 const stackTop = () => Math.min(...["#liveStrip", "#phoneWaits", "#input", "#form"].map(s => document.querySelector(s)).filter(e => e && e.getBoundingClientRect().height > 0).map(e => e.getBoundingClientRect().top));
 
 for (const [layout, viewport] of [["iPad", { width: 1180, height: 820 }], ["iPad 820", { width: 820, height: 1180 }]]) {
-  test(`For you chat (${layout}): with the card strip, a 4-line draft keeps the last line of the last reply visible`, async t => {
+  test(`4u chat (${layout}): with the card strip, a 4-line draft keeps the last line of the last reply visible`, async t => {
     const d = mkdtempSync(join(tmpdir(), "fy-grow-")), token = "grow-token-1234567890abcdef";
-    createItem({ title: "WISE: missed Day 1 talk, email organizers", why: "x", source: "For you" }, d);
+    createItem({ title: "WISE: missed Day 1 talk, email organizers", why: "x", source: "4u" }, d);
     const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, start: async () => {} })] });
     const browser = await chromium.launch();
     t.after(async () => { await browser.close(); await hub.close(); });
     const messages = Array.from({ length: 30 }, (_, i) => ({ id: "m" + i, role: i % 2 ? "assistant" : "user", text: `msg ${i} ` + "word ".repeat(60) }));
     messages.push({ id: "last", role: "assistant", text: "Summary:\n\n- one\n- two\n- LASTLINE" });
-    await fetch(`http://127.0.0.1:${hub.port}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "For you", named: true, cwd: d, busy: false, messages, footer: { waits: "news-running: Kestrel docs" } }) });
+    await fetch(`http://127.0.0.1:${hub.port}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages, footer: { waits: "news-running: Kestrel docs" } }) });
     const page = await browser.newPage({ viewport, hasTouch: true });
     await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
     await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Proactive daemon: receive (any source adapter) -> judge (one model call) -> the one list.
-// Views (Mac For you list, Pix Remote "For you") read the list; this process never shows UI itself.
+// Views (Mac 4u list, Pix Remote "4u") read the list; this process never shows UI itself.
 // Usage: node plugins/foryou/daemon.ts [--once] [--dry-run]
 //        node plugins/foryou/daemon.ts act <id>      mark "on it", start a Pi session on the next step
 //        node plugins/foryou/daemon.ts later <id>    same as dismiss (no Later state since 11-08)
@@ -12,7 +12,7 @@
 //        node plugins/foryou/daemon.ts open <id>     show the session that is on it
 //        node plugins/foryou/daemon.ts dismiss <id>  drop for good
 //        node plugins/foryou/daemon.ts list          print open loops (id, status, title) and exit
-import { knob, knobSet } from "../core/knobs.ts";
+import { knob } from "../core/knobs.ts";
 import { mirrorUsageFile } from "../../packages/accountkit/index.ts";
 import { runParity } from "../../state/parity.ts";
 import { execFile } from "node:child_process";
@@ -26,8 +26,9 @@ import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt,
 import { listCards, memoryAll, memoryDir, memoryForPrompt, migrateMemory, tidyPrompt } from "./proactive-memory.ts";
 import { describeProposal, listProposals, proposalTarget, proposeMemory } from "./memory-proposals.ts";
 import { loopEvent } from "./proactive-store.ts";
-import { reviewScheduled } from "./review-schedule.ts";
-import { DEFAULT_AT, markReviewed, readSchedule, reviewDue, setScheduleAt, weekCard, weekSummary } from "./filter-review.ts";
+import { reviewDue } from "./review-schedule.ts";
+import { nightPrompt } from "./forward.ts";
+import { markReviewed, readSchedule, reviewDue as weeklyDue, setScheduleAt, weekCard, weekSummary } from "./filter-review.ts";
 import { applyLineEdits, linesForPrompt, readLines, writeLines } from "./proactive-lines.ts";
 import { ensureUnlocked } from "./unlock.ts";
 import { readStatus, statusBoard } from "./session-status.ts";
@@ -35,7 +36,6 @@ import { clearQueue, heldPrompt, holdBatch, readQueue, threadActive, brookActive
 import { filterPrompt, forcedRow, forwardPrompt, midThreadPlan, mineClosing, mustPass, parseFilter, personalQuiet, reviewPrompt, type Forward } from "./forward.ts";
 import { readRules, ruleVerdict } from "./filtered.ts";
 import { fastSources, fromKnown, knownPeople, underBudget } from "./fast-lane.ts";
-import { behavior } from "../core/behavior.ts";
 import { watchDocs } from "./docs-watch.ts";
 import { docsCommentsFile } from "./proactive-sources.ts";
 import { addLive, clearClosed, clearLive, commentPrint, liveSourcesToCheck, readLive, repliedSince } from "./live-strip.ts";
@@ -56,9 +56,7 @@ const lastErr = new Map<string, string>();
 /** Apps whose data was blocked last round (lost Full Disk Access); rechecked every 30 s until readable. */
 // Gmail login: checked at most hourly; a failure is one stable health entry.
 let gmail = { at: 0, state: "ok" as Awaited<ReturnType<typeof checkGmailAuth>>, since: "" };
-/** Fast-lane judge budget: batches per rolling hour (PIX_FAST_BUDGET). */
-// Read per use from Settings (~/.pix/behavior.json), else PIX_FAST_BUDGET, else 20.
-const fastBudget = () => behavior("fastBudget");
+const fastBudget = () => 20; // fast-lane judge batches per hour (internal; brook 11-09 kept only knobs a person changes)
 const fastJudged: number[] = [];
 const blockedApps = new Set<"wechat" | "dingtalk">();
 const accessBack = async () => { for (const a of blockedApps) if (await probeApp(a) !== "ok") return false; return true; };
@@ -122,24 +120,26 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 	if (!dry) { const fr = readSchedule();
 		const open = readOpen().some(i => i.sourceKey === "foryou:filter-review");
 		// brook 11-09: one weekly card with the filter and memory, Sunday 20:00 unless he picked a time.
-		if (!fr.at) { setScheduleAt(DEFAULT_AT); for (const i of readOpen()) if (i.sourceKey === "foryou:filter-review") doneItem(i.id); log(`filter review: default ${DEFAULT_AT}`); }
-		else if (reviewDue(fr, now) && !open) { const w = weekSummary(), m = listProposals(P.dir).map(p => ({ by: p.by, target: proposalTarget(p), text: describeProposal(p) }));
+		if (weeklyDue(fr, now) && !open) { const w = weekSummary(), m = listProposals(P.dir).map(p => ({ by: p.by, target: proposalTarget(p), text: describeProposal(p) }));
 			createItem(weekCard(w, m)); markReviewed(); log(`weekly review: ${w.length} chats, ${m.length} memory`); } }
-	// Forward mode: no automatic review unless knob review.on (brook cancelled it). When on: once a day, at 00:00 Shanghai (brook 11-06; was hourly), with its full context.
+	// brook 11-09: once a day at 4u.dailyAt (00:00) 4u takes the whole quiet pile at once: every held batch and every
+	// open card, prepares or handles each within the autonomy rules, and leaves a morning summary.
 	if (cfg.mode === "forward") {
-		if (reviewScheduled(state["@review"], now) && !(await forYouThreadActive())) {
-			const open = parseInbox(existsSync(P.inbox) ? readFileSync(P.inbox, "utf8") : "").filter(isOpen);
-			if (open.length) {
-				const text = reviewPrompt({ open, since: state["@review"], board: statusBoard(readStatus()) });
+		if (reviewDue(state["@night"] ?? state["@review"], now, knob("4u.dailyAt"))) {
+			const held = readQueue(P.dir), open = parseInbox(existsSync(P.inbox) ? readFileSync(P.inbox, "utf8") : "").filter(isOpen);
+			if (held.length || open.length) {
+				const text = nightPrompt({ held: held.length ? heldPrompt(held) : "", review: reviewPrompt({ open, since: state["@night"] ?? state["@review"], board: statusBoard(readStatus()) }) });
 				const ok = await hubPrepare(text) || await startForYou(text).then(() => true, () => false);
-				log(`review: ${open.length} open -> ${ok ? "For you" : "For you not open; next run"}`);
+				if (ok) clearQueue(P.dir);
+				log(`night: ${held.length} held, ${open.length} open -> ${ok ? "4u" : "4u not open; next run"}`);
+				if (!ok) return;
 			}
-			state["@review"] = new Date(now).toISOString();
+			state["@night"] = new Date(now).toISOString();
 		}
 		return;
 	}
 	// Hourly: close finished loops and offer job cards for loops that match a session open now.
-	if (now - Date.parse(state["@pile"] ?? "0") > knob("foryou.pileMin") * 60_000) {
+	if (now - Date.parse(state["@pile"] ?? "0") > 60 * 60_000) {
 		const items = parseInbox(existsSync(P.inbox) ? readFileSync(P.inbox, "utf8") : "");
 		const open = items.filter(isOpen);
 		if (open.length) {
@@ -162,13 +162,13 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 		}
 		state["@pile"] = new Date(now).toISOString();
 	}
-	if (existsSync(memoryDir(P.dir)) && now - Date.parse(state["@tidy"] ?? "0") > knob("foryou.tidyDays") * DAY) {
+	if (existsSync(memoryDir(P.dir)) && now - Date.parse(state["@tidy"] ?? "0") > knob("4u.tidyDays") * DAY) {
 		for (const c of listCards(P.dir).filter(c => c.text.split("\n").length > 15)) {
 			try {
 				const out = (await judgeAsk(tidyPrompt(c.name, c.text, new Date().toDateString()), cfg)).trim().replace(/^```\w*\n|\n```$/g, "");
 				if (!out.startsWith("#") || out.length < 20) continue;
 				// The tidy is a proposal too: brook sees the rewrite and saves it or not.
-				if (!dry) { proposeMemory(P.dir, { by: "For you tidy", why: `${c.text.split("\n").length} -> ${out.split("\n").length} lines`, change: { type: "card-rewrite", card: c.name, text: out, before: c.text } }); log(`tidy ${c.name}: proposed`); }
+				if (!dry) { proposeMemory(P.dir, { by: "4u tidy", why: `${c.text.split("\n").length} -> ${out.split("\n").length} lines`, change: { type: "card-rewrite", card: c.name, text: out, before: c.text } }); log(`tidy ${c.name}: proposed`); }
 				judged({ kind: "tidy", card: c.name, before: c.text, after: out });
 			} catch (e) { log(`tidy ${c.name}: error ${(e as Error).message}`); judged({ kind: "error", source: `tidy ${c.name}`, error: (e as Error).message }); }
 		}
@@ -211,14 +211,14 @@ async function tick(cfg: Config, fast = false, only?: Source[]) {
 		try {
 			const adapter = adapterFor(src);
 			let msgs = await adapter.fetch(src);
-			// More than one window piled up since the cursor: page back to it (cap 300); deeper than that, tell For you.
+			// More than one window piled up since the cursor: page back to it (cap 300); deeper than that, tell 4u.
 			if (state[sourceKey(src)] && !src.always) {
 				const r = await pageBack(msgs, state[sourceKey(src)], state[`${sourceKey(src)}@t`], adapter.fetchN && (n => adapter.fetchN!(src, n)));
 				if (r.msgs !== msgs) log(`${src.name}: paged back to ${r.msgs.length} msgs to reach the cursor`);
 				msgs = r.msgs;
-				if (r.gap && !dry) { const line = gapLine(src.name, r.gap, adapter.howToRead(src, [])); const mid = await forYouThreadActive(); if (mid) holdBatch(line, P.dir); log(`${src.name}: gap ${r.gap.from} to ${r.gap.to} -> ${mid ? "held (brook is in a thread with For you)" : (await hubPrepare(line)) ? "For you" : "For you not open"}`); judged({ kind: "gap", source: src.name, sourceKey: sourceKey(src), ...r.gap }); }
+				if (r.gap && !dry) { const line = gapLine(src.name, r.gap, adapter.howToRead(src, [])); holdBatch(line, P.dir); log(`${src.name}: gap ${r.gap.from} to ${r.gap.to} -> quiet pile`); judged({ kind: "gap", source: src.name, sourceKey: sourceKey(src), ...r.gap }); }
 			}
-			// Fast lane: Gmail only from people For you knows; the rest waits for the full sweep (cursor not moved).
+			// Fast lane: Gmail only from people 4u knows; the rest waits for the full sweep (cursor not moved).
 			if (fast && src.fastKnownOnly) { const known = fromKnown(newSince(msgs, state[sourceKey(src)], state[`${sourceKey(src)}@t`]), knownPeople(memoryDir(P.dir))); if (!known.length) continue; }
 			if (fast && !underBudget(fastJudged, Date.now(), fastBudget())) { if (logOnce("fast: budget")) log(`fast: judge budget (${fastBudget()}/h) used; the rest waits for the full sweep`); break; }
 			fine.push(src.name);
@@ -247,12 +247,12 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			if (!dry && repliedSince(msgs, key, String(src.me ?? cfg.me), P.dir)) log(`live: ${src.name} cleared (brook replied)`);
 			// Advance the cursor only once the batch is judged; a failed model call retries next tick.
 			if (!judge) { if (fresh.length) judged({ kind: "skip", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh: fresh.map(m => ({ id: m.id, sender: m.sender })), why: "only his own messages and no open loop here" }); mark(); continue; }
-			// New flow: the cheap model only filters; what passes goes to For you, which decides.
+			// New flow: the cheap model only filters; what passes goes to 4u, which decides.
 			if (cfg.mode === "forward") {
 				const memory = existsSync(memoryDir(P.dir)) ? memoryForPrompt(P.dir, { msgs: [...ctx, ...fresh], source: src }) : existsSync(P.memory) ? readFileSync(P.memory, "utf8") : "";
 				const prompt = filterPrompt({ me: String(src.me ?? cfg.me), source: src, context: ctx, fresh, memory, lines: linesForPrompt(readLines(P.dir)) });
 				let raw = "";
-				// Meeting notes brook attended always go to For you: the summary and 待办 are his to sort, not the cheap filter's.
+				// Meeting notes brook attended always go to 4u: the summary and 待办 are his to sort, not the cheap filter's.
 				const forced = fresh.filter(m => mustPass(m, (cfg as { passList?: string[] }).passList, { me: String(src.me ?? cfg.me), mail: /gmail|mail/i.test(src.kind) }));
 				// brook's per-chat rule from the Filtered view: always show / always mute, before the model.
 				const rule = ruleVerdict(readRules(P.dir)[key], fresh.map(m => m.id));
@@ -293,10 +293,10 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			fine.push("model");
 			const v = parseVerdict(raw);
 			// The judge's memory edits are only proposed (brook 11-05): nothing is saved without his Save tap.
-			const changes = v && cards && !dry ? v.cards.filter(e => e.add.length || e.remove.length).map(e => proposeMemory(P.dir, { by: `For you (${src.name})`, change: { type: "card-edit", card: e.card, add: e.add, remove: e.remove, source: src.name } })) : [];
+			const changes = v && cards && !dry ? v.cards.filter(e => e.add.length || e.remove.length).map(e => proposeMemory(P.dir, { by: `4u (${src.name})`, change: { type: "card-edit", card: e.card, add: e.add, remove: e.remove, source: src.name } })) : [];
 			if (changes.length) log(`memory: proposed ${changes.length}`);
 			if (v && !cards && (v.memory.add.length || v.memory.remove.length) && !dry) {
-				proposeMemory(P.dir, { by: `For you (${src.name})`, change: { type: "card-edit", card: "index", add: v.memory.add, remove: v.memory.remove, source: src.name } });
+				proposeMemory(P.dir, { by: `4u (${src.name})`, change: { type: "card-edit", card: "index", add: v.memory.add, remove: v.memory.remove, source: src.name } });
 				log(`memory: proposed +${v.memory.add.length} -${v.memory.remove.length}`);
 			}
 			mark();
@@ -327,41 +327,33 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 				// The judge thinks a live session is already on this: offer a job card there (brook decides).
 				const target = to ? work.find(w => w.id === to) : undefined;
 				if (target && !parked) { suggestItem(it.id, { id: target.id, name: target.name }); log(`card: ${it.id} -> ${target.name}`); }
-				// Proactive: For you prepares the next step now, so the card brings a draft, not only a notice.
-				if (!parked) log(`prepare: ${it.id} ${(await hubPrepare(preparePrompt(it))) ? "queued in For you" : "For you not open; skipped"}`);
+				// Proactive: 4u prepares the next step now, so the card brings a draft, not only a notice.
+				// brook 11-09: nothing goes into the 4u chat during the day; the card waits in the pile, 4u prepares it at 4u.dailyAt.
 			}
 		} catch (e) { failed.push({ source: src.name, error: (e as Error).message }); log(`${src.name}: error ${(e as Error).message}`); judged({ kind: "error", source: src.name, sourceKey: sourceKey(src), error: (e as Error).message.slice(0, 2000) }); }
 	}
-	// Everything that passed goes to For you as one message; cursors move only once it is delivered.
-	// While brook is mid-thread with For you, batches wait in a queue (urgent ones still get one line);
+	// Everything that passed goes to 4u as one message; cursors move only once it is delivered.
+	// While brook is mid-thread with 4u, batches wait in a queue (urgent ones still get one line);
 	// once the thread goes quiet, everything held goes over as one message.
-	const active = !dry && await forYouThreadActive();
+	// brook 11-09: the sweep only fills the quiet pile (strip rows + held batch); it never writes into the 4u chat.
+	const active = !dry;
 	if (forwards.length && !dry) {
 		const text = forwardPrompt(forwards, new Date(), cfg.me);
-		// brook's rule (11-03): while he is mid-thread with For you, the daemon never writes into that chat. Asks show
+		// brook's rule (11-03): while he is mid-thread with 4u, the daemon never writes into that chat. Asks show
 		// as strip rows (urgent marked), the batch is held and goes over as one message once he is quiet.
 		// Friends' WeChat (10-31, 曹阳) gets its strip row but stays out of the held batch too.
 		const plan = midThreadPlan(forwards, active, personalQuiet);
 		for (const { f, urgent } of plan.strip) addLive(P.dir, { source: f.source.name, sourceKey: f.sourceKey, why: f.why, ...(f.source.always ? { verb: "do" as const, refs: f.ids } : {}), ...(f.who ? { who: f.who } : {}), ...(f.gist ? { gist: f.gist } : {}), ...(urgent ? { urgent: true } : {}) });
-		if (active) {
-			if (plan.hold.length) holdBatch(forwardPrompt(plan.hold, new Date(), cfg.me), P.dir);
-			for (const m of pendingMarks) m();
-			log(`forward: ${plan.hold.map(f => f.source.name).join(", ")} -> strip ${plan.strip.length}${plan.strip.some(s => s.urgent) ? ` (${plan.strip.filter(s => s.urgent).length} urgent)` : ""}, batch held (brook is in a thread with For you)`);
-		} else {
-			const sent = await hubPrepare(text) || await startForYou(text).then(() => true, () => false);
-			log(`forward: ${forwards.map(f => f.source.name).join(", ")} -> ${sent ? "For you" : "not delivered; retry next round"}`);
-			if (sent) for (const m of pendingMarks) m();
-		}
-	}
-	if (!dry && !active) {
-		const held = readQueue(P.dir);
-		if (held.length && await hubPrepare(heldPrompt(held))) { clearQueue(P.dir); log(`held: ${held.length} batches delivered`); }
+		void text;
+		if (plan.hold.length) holdBatch(forwardPrompt(plan.hold, new Date(), cfg.me), P.dir);
+		for (const m of pendingMarks) m();
+		log(`forward: ${plan.hold.map(f => f.source.name).join(", ")} -> strip ${plan.strip.length}${plan.strip.some(s => s.urgent) ? ` (${plan.strip.filter(s => s.urgent).length} urgent)` : ""}, quiet pile (4u takes it at ${knob("4u.dailyAt")})`);
 	}
 	// The fast lane stops here: health, housekeeping and the WeChat screen check belong to the full sweep
 	// (its source list is partial, so health would wrongly drop chats).
 	if (fast) { if (!dry) saveState(P.state, state, base); return; }
 	// WeChat screen read (the path replies go out on): a read-only capture + OCR sanity check every 30 min, so a blind
-	// capture (privacy cover, wrong window: 10-28) shows on For you instead of every send being refused. Never types.
+	// capture (privacy cover, wrong window: 10-28) shows on 4u instead of every send being refused. Never types.
 	// Off by default: from the launchd app, the capture needs Automation access to System Events, and asking for it
 	// pops a macOS permission dialog on brook's screen (10-28 16:02). Sessions run `wechat.ts check` before sending.
 	if (!dry && process.env.PIX_WX_SCREEN_CHECK === "1" && cfg.sources.some(x => /wechat/i.test(x.kind)) && Date.now() - Date.parse(state["@wxscreen"] ?? "0") > 30 * 60_000) {
@@ -369,7 +361,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 		const r = await wechatScreenCheck();
 		if (r.ok) fine.push("WeChat screen"); else { failed.push({ source: "WeChat screen", error: r.why }); if (logOnce(`WeChat screen: ${r.why}`)) log(`WeChat screen: ${r.why}`); }
 	}
-	// Sources that keep failing show at the top of For you (phone and Mac) until they work again.
+	// Sources that keep failing show at the top of 4u (phone and Mac) until they work again.
 	if (!dry) {
 		const old = readJson<{ state?: Record<string, Problem> }>(P.health, {}).state ?? {};
 		const next = trackHealth(old, failed.filter((f, i, a) => a.findIndex(x => x.source === f.source) === i), fine, new Date().toISOString(), sources.map(s => s.name));
@@ -383,7 +375,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 		const dingStale = dingLooksStale(dingNewest.at, dingSyncedAt()) ? [{ text: `DingTalk: newest message is ${Math.round((Date.now() - Date.parse(dingNewest.at)) / 3_600_000)} h old (app closed or not syncing?)`, since: dingNewest.at }] : [];
 		if (dingNewest.launched) { log("DingTalk was not running: started it (open -ga DingTalk)"); dingNewest.launched = false; }
 		if (Date.now() - gmail.at > 3_600_000) { const st = await checkGmailAuth(); gmail = { at: Date.now(), state: st === "unknown" ? gmail.state : st, since: st === "ok" ? "" : gmail.since || at }; }
-		const quitters = autoQuitApps(await magicQuitList()).map(a => ({ text: `MagicQuit quits ${a} after idling; For you misses its messages. Turn it off for ${a} in MagicQuit.`, since: at }));
+		const quitters = autoQuitApps(await magicQuitList()).map(a => ({ text: `MagicQuit quits ${a} after idling; 4u misses its messages. Turn it off for ${a} in MagicQuit.`, since: at }));
 		const problems = [...healthSummary(next), ...silentSources(seen, kinds, Date.now(), Number(process.env.PIX_SILENT_HOURS ?? 6)), ...dingStale, ...quitters, ...gmailProblem(gmail.state, gmail.since), ...quotaProblem(quota)];
 		blockedApps.clear();
 		for (const f of failed) if (/lost Full Disk Access/.test(f.error)) blockedApps.add(f.source.startsWith("WeChat") ? "wechat" : "dingtalk");
@@ -418,7 +410,7 @@ const wechatScreenCheck = (): Promise<{ ok: boolean; why: string }> => new Promi
 	});
 });
 
-/** brook is talking with For you (last 10 min), or For you is still busy / waiting on a handoff for him. */
+/** brook is talking with 4u (last 10 min), or 4u is still busy / waiting on a handoff for him. */
 async function forYouThreadActive(): Promise<boolean> {
 	const userAt = brookActiveAt(P.dir);
 	if (!userAt) return false;
@@ -486,7 +478,7 @@ if (verb === "open") {
 }
 if (verb === "act" || verb === "dismiss" || verb === "later") {
 	const focus = process.argv.includes("--focus");
-	// Prefer the hub: it can hand the task to a live For you session. Without a hub, act directly.
+	// Prefer the hub: it can hand the task to a live 4u session. Without a hub, act directly.
 	const viaHub = verb === "act" ? await hubAct(itemId, focus) : undefined;
 	const ok = viaHub ?? (verb === "act" ? !!(await actItem(itemId, { focus })) : dismissItem(itemId));
 	if (!ok) { console.error(`no open loop ${itemId}`); process.exit(1); }
@@ -502,7 +494,7 @@ if (verb && !verb.startsWith("--")) { console.error(`unknown command: ${verb} (s
 
 const cfg = setup();
 if (!cfg.sources.length) { log(`no sources; edit ${P.config}`); process.exit(once ? 0 : 1); }
-const fastSec = () => knobSet("foryou.fastSec") ? knob("foryou.fastSec") : Number((cfg as { fastSec?: number }).fastSec ?? 60);
+const fastSec = () => 60; // fast lane: asks to brook land in the quiet pile within a minute (not a setting, brook 11-09)
 // --fast --once: one fast-lane tick (measure it: node daemon.ts --fast --once --dry-run).
 if (process.argv.includes("--fast")) { const t = Date.now(); await tick(cfg, true); log(`fast tick: ${Date.now() - t} ms`); process.exit(0); }
 // Loop ticks run one at a time. The docs-comments watch runs alongside (a sweep can take minutes); saveState
@@ -510,7 +502,7 @@ if (process.argv.includes("--fast")) { const t = Date.now(); await tick(cfg, tru
 let chain: Promise<unknown> = Promise.resolve();
 const serial = (f: () => Promise<unknown>) => (chain = chain.then(f, f).catch(e => log(`tick: ${(e as Error).message}`)));
 // Docs comments: a new line in the file runs that source at once (no model), so a Pinpoint comment reaches
-// For you within seconds; the 60 s fast tick stays as the backup.
+// 4u within seconds; the 60 s fast tick stays as the backup.
 if (!once && !dry) for (const src of cfg.sources.filter(s => s.kind === "docs-comments")) {
 	const file = docsCommentsFile(src);
 	watchDocs(file, () => { log(`docs-comments: watch -> forward (${src.name})`); return tick(cfg, true, [src]).catch(e => log(`docs-comments: ${(e as Error).message}`)); });
@@ -521,7 +513,7 @@ do {
 	let nextFast = Date.now() + fastSec() * 1000;
 	// While WeChat/DingTalk is blocked, look again every 30 s (one cheap folder listing), so a fix in
 	// System Settings takes effect within a minute, with no restart.
-	const until = Date.now() + (knobSet("foryou.sweepMin") ? knob("foryou.sweepMin") * 60 : cfg.intervalSec) * 1000;
+	const until = Date.now() + knob("4u.sweepMin") * 60 * 1000;
 	while (Date.now() < until) {
 		await new Promise(r => setTimeout(r, Math.min(30_000, Math.max(0, until - Date.now(), 0), Math.max(1000, nextFast - Date.now()))));
 		if (fastSec() > 0 && Date.now() >= nextFast && until - Date.now() > 20_000) { await serial(() => tick(cfg, true)); nextFast = Date.now() + fastSec() * 1000; }

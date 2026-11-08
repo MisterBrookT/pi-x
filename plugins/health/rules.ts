@@ -1,13 +1,11 @@
 import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { knob, knobSet } from "../core/knobs.ts";
+import { knob, restHours } from "../core/knobs.ts";
 import { mirror } from "../../state/index.ts";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-/** Health hours (brook 11-04). Defaults here; ~/.pix/health.json overrides any field. */
+/** Health hours (brook 11-04). The values live only in ~/.pix/knobs.json (health.warnAt, health.rest, health.overrideMinutes; brook 11-09). */
 export type HealthConfig = { warnAt: string; restFrom: string; restUntil: string; overrideMinutes: number };
-export const defaults: HealthConfig = { warnAt: "18:00", restFrom: "20:00", restUntil: "07:00", overrideMinutes: 60 };
-export const configPath = join(homedir(), ".pix/health.json");
 export const logPath = join(homedir(), ".pix/health-log.jsonl");
 export const overridePath = () => join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "health-override.json");
 
@@ -27,12 +25,9 @@ export function fileOverrides(path = overridePath()): OverrideStore {
   };
 }
 
-export function loadConfig(path = configPath): HealthConfig {
-  let c: HealthConfig;
-  try { c = { ...defaults, ...JSON.parse(readFileSync(path, "utf8")) }; } catch { c = { ...defaults }; }
-  // ~/.pix/knobs.json wins where it sets a valid value (one file for brook's timers, 11-06); health.json still works.
-  for (const k of ["warnAt", "restFrom", "restUntil", "overrideMinutes"] as const) if (knobSet(`health.${k}`)) (c as any)[k] = knob(`health.${k}`);
-  return c;
+export function loadConfig(): HealthConfig {
+  const [restFrom, restUntil] = restHours();
+  return { warnAt: knob("health.warnAt"), restFrom, restUntil, overrideMinutes: knob("health.overrideMinutes") };
 }
 const mins = (hhmm: string) => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
 const nowMins = (d: Date) => d.getHours() * 60 + d.getMinutes();
@@ -63,10 +58,10 @@ export function parseOverride(text: string): string | undefined {
 }
 
 /** Hard rule (brook 11-04): during rest ALL of brook's text is blocked, no keyword guess.
- * Passes only: slash commands and agent-to-agent text ([For you ...], [chat ...]). Override is handled before this. */
+ * Passes only: slash commands and agent-to-agent text ([4u ...], [chat ...]). Override is handled before this. */
 export function isBlockedText(text: string): boolean {
   const t = text.trim();
-  return !(t.startsWith("/") || /^\[(For you|chat )/i.test(t));
+  return !(t.startsWith("/") || /^\[(4u|chat )/i.test(t));
 }
 
 export function restReply(c: HealthConfig): string {

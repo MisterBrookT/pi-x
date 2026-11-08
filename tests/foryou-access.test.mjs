@@ -34,7 +34,7 @@ test("expand: a sealed app is skipped once per round with its reason; other sour
   } finally { adapters["dingtalk-all"].expand = orig; }
 });
 
-test("health: lost Full Disk Access is ONE line on For you, at once, whatever the number of chats; it clears on the next good read", async () => {
+test("health: lost Full Disk Access is ONE line on 4u, at once, whatever the number of chats; it clears on the next good read", async () => {
   const { trackHealth, healthSummary, FDA } = await import("../plugins/foryou/proactive.ts");
   const fails = ["WeChat: a", "WeChat: b", "DingTalk: c"].map(source => ({ source, error: sealedReason(/Ding/.test(source) ? "dingtalk" : "wechat", false) }));
   const st = trackHealth({}, fails, [], "t0");

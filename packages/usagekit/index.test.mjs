@@ -7,8 +7,8 @@ import { classify, fromMessage, quotas, read, record, summarize } from "./index.
 
 test("classify tags each coordination trigger and keeps unknown unknown", () => {
 	assert.equal(classify({ messageType: "user", prompt: "fix it", source: "interactive" }), "user");
-	assert.equal(classify({ messageType: "user", prompt: "[For you: hourly review, 2026-11-05 10:00]" }), "hourly-review");
-	assert.equal(classify({ messageType: "user", prompt: "[For you: new messages, x]" }), "filter-batch");
+	assert.equal(classify({ messageType: "user", prompt: "[4u: hourly review, 2026-11-05 10:00]" }), "hourly-review");
+	assert.equal(classify({ messageType: "user", prompt: "[4u: new messages, x]" }), "filter-batch");
 	assert.equal(classify({ messageType: "user", prompt: "hello", source: "extension" }), "unknown");
 	assert.equal(classify({ messageType: "custom", customType: "pix-chat-check" }), "wait-check");
 	assert.equal(classify({ messageType: "custom", customType: "pix-chat" }), "chat-note");
@@ -52,7 +52,7 @@ test("backfill charges each assistant message to the last wake, plain user text 
 	const a = n => JSON.stringify({ type: "message", timestamp: "2026-11-05T10:00:00Z", message: { role: "assistant", provider: "p", model: "m", usage: { input: n, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: n } } });
 	const rs = fromSessionLog([
 		JSON.stringify({ type: "custom_message", customType: "pix-chat-check" }), a(5), a(6),
-		JSON.stringify({ type: "message", message: { role: "user", content: [{ type: "text", text: "[For you: hourly review, x]" }] } }), a(7),
+		JSON.stringify({ type: "message", message: { role: "user", content: [{ type: "text", text: "[4u: hourly review, x]" }] } }), a(7),
 		JSON.stringify({ type: "message", message: { role: "user", content: "hi" } }), a(8), "garbage",
 	], "s");
 	assert.deepEqual(rs.map(r => [r.trigger, r.turn, r.total]), [["wait-check", 0, 5], ["wait-check", 1, 6], ["hourly-review", 0, 7], ["user-or-extension", 0, 8]]);

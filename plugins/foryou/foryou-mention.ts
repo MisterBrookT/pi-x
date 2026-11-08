@@ -1,4 +1,4 @@
-// "@" a For you item inside any Pi session: the editor suggests pending items next to files,
+// "@" a 4u item inside any Pi session: the editor suggests pending items next to files,
 // and on submit the mention expands into the item's task and the loop is marked "on it" by this session.
 import type { AutocompleteItem, AutocompleteProvider } from "@earendil-works/pi-tui";
 import { actPrompt, type Item } from "./proactive.ts";
@@ -17,7 +17,7 @@ export function forYouSuggestions(prefix: string, items: Item[]): AutocompleteIt
 		.map(i => ({ value: `${TOKEN}${i.id}`, label: i.title, description: i.source }));
 }
 
-/** Put For you items above the normal "@file" list. */
+/** Put 4u items above the normal "@file" list. */
 export function withForYou(current: AutocompleteProvider, pending: () => Item[]): AutocompleteProvider {
 	return {
 		...current,

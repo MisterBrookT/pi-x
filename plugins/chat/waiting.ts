@@ -7,11 +7,10 @@ import { knob } from "../core/knobs.ts";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-export const WAIT_MS = 2 * 60 * 60_000;   // after this, say "No reply from X"
 export const NOTICE_MS = 10 * 60_000;      // how long "X left" / "No reply from X" stays
 
-import { advance, CHECK_DEFAULT_MIN, CHECK_MAX_MS, checkDelay, clock, makeCheck, NO_CHECK, pickNext, STEP_MIN, type Check } from "../core/check-schedule.ts";
-export { CHECK_DEFAULT_MIN, CHECK_MAX_MS, checkDelay, NO_CHECK, STEP_MIN, type Check };
+import { advance, CHECK_DEFAULT_MIN, CHECK_MAX_MS, checkDelay, clock, makeCheck, NO_CHECK, pickNext, type Check } from "../core/check-schedule.ts";
+export { CHECK_DEFAULT_MIN, CHECK_MAX_MS, checkDelay, NO_CHECK, type Check };
 export type Wait = { thread: string; to: string; kind: string; at: number; live: boolean; what?: string; check?: Check;
 	/** The receiver was seen busy after the send, and since when it is idle again (no reply yet). */
 	busySeen?: boolean; idleSince?: number;
@@ -20,8 +19,7 @@ export type Wait = { thread: string; to: string; kind: string; at: number; live:
 	goneSince?: number;
 	/** Held by the sender ("wait until final"): replies on the thread do not end it; only chat close or the timeout. */
 	hold?: boolean };
-export const CHECK_GIVE_UP_MS = 6 * 60 * 60_000;
-const pickLine = (thread: string) => ` The default checks (${knob("wait.checksMin").join(", ")} min) are used up: pick the next one with chat action=check thread=${thread} checkMinutes=N, or check=off to stop checking.`;
+const pickLine = (thread: string) => ` The default checks (${knob("wait.checks").filter(x => x !== "auto").join(", ")} min) are used up: pick the next one with chat action=check thread=${thread} checkMinutes=N, or check=off to stop checking.`;
 /** The agent's pick after the default steps: the next check in `minutes` (fixed from then on), or "off" (keeps waiting, no checks). */
 export function setCheck(w: Waiting, thread: string, pick: number | "off", now = Date.now()): { w: Waiting; found: boolean } {
 	const x = w.waits.find(y => y.thread === thread);
@@ -104,7 +102,7 @@ export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = 
 			if (x.check) wakes.push(`${head}: ${x.to} left without replying (${mins} min after the ${x.kind}). Decide: resend, take it over, or tell brook.`);
 			continue;
 		}
-		if (now - x.at >= (x.check ? knob("wait.giveUpMin") * 60_000 : knob("wait.noReplyMin") * 60_000)) { notices.push({ thread: x.thread, text: `No reply from ${x.to}`, at: now }); if (x.check && !x.check.ask) wakes.push(`${head}: no reply after ${mins} min; the wait is closed. Decide: resend, take it over, or tell brook.`); continue; }
+		// No time limit (brook 11-09 removed wait.noReplyMin and giveUpMin): a wait ends on a reply, chat close, or the receiver leaving.
 		const y: Wait = { ...x, live: x.live || on }; delete y.goneSince;
 		if (x.check) {
 			if (st === "busy") { y.busySeen = true; delete y.idleSince; }
@@ -193,7 +191,7 @@ export const delegated = (waitingFile: string, thread: string) => readStarted(wa
 /** A progress reply ("(b) starts after (a), results later"): more is coming on this thread, so it does not end the wait. */
 export const promisesMore = (text: string) => /\b(?:results?|numbers?|report|update|answer)s?\b[^.\n]{0,40}\b(?:later|soon|when|once|after|to follow|to this thread|next)\b|\b(?:still|now)\s+(?:running|working|going|in progress)\b|\b(?:in progress|will (?:report|send|reply|post|update|follow up)|starts? after|after (?:it|that|this) (?:finishes|is done)|eta\b|pending|not done yet|queued)\b|稍后|跑完|进行中|完成后/i.test(text);
 /** A reply that hands out work and expects it back ("Approved, go now. Report sha…", "Start them now"): it waits like a new
- *  message (brook 11-06: For you approved work on old threads and showed no "Waiting on" row). */
+ *  message (brook 11-06: 4u approved work on old threads and showed no "Waiting on" row). */
 export const asksBack = (text: string) => /\b(?:report(?:s|ing)?\b(?! from)|let me know|tell me (?:when|how|if|what)|send (?:me )?(?:the )?(?:results?|sha|numbers?)|reply (?:when|with)|ping me|get back to me|when (?:it'?s |you'?re )?done|go now|start (?:it|them|now|on it)|go ahead)|回我|告诉我|做完/i.test(text);
 /** A short reply that only takes the job ("Taking both.", "On it", "收到"), never one that carries a result. */
 export const isAck = (text: string) => text.trim().length <= 160 && !/\b(?:done|fixed|finished|committed|merged|deployed|result|answer is|here(?:'s| is| are))\b|完成|搞定/i.test(text)

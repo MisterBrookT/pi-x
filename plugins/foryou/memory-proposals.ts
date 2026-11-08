@@ -1,7 +1,7 @@
 // Memory approval gate (brook 11-05): nothing an agent or the daemon learns is saved until brook taps Save.
 // Every preference write (loops remember, the memory tool, autonomy rules, daemon memory edits and tidies,
 // and agent file writes to memory, AGENTS.md or about-me) becomes a pending proposal here. Only brook's tap
-// on the phone or Mac For you applies one (approveProposal); no agent tool can approve. No expiry, no maximum.
+// on the phone or Mac 4u applies one (approveProposal); no agent tool can approve. No expiry, no maximum.
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -13,7 +13,7 @@ export type ProposalChange =
 	| { type: "card-rewrite"; card: string; text: string; before?: string }
 	| { type: "rule-add"; scope: Rule["scope"]; match: string; level: Rule["level"] }
 	| { type: "rule-remove"; match: string; scope?: string }
-	// An agent's write to a file outside For you's memory folder (AGENTS.md, about-me). Saving writes the new text as proposed.
+	// An agent's write to a file outside 4u's memory folder (AGENTS.md, about-me). Saving writes the new text as proposed.
 	| { type: "file-write"; path: string; text: string; tool: string; base?: string }
 	// An agent's shell command that would change such a file. Shown only; Save runs nothing (brook applies it himself).
 	| { type: "file-command"; path: string; command: string }
@@ -46,7 +46,7 @@ export function proposeMemory(dir: string, p: { by: string; why?: string; change
 }
 
 /** One line for an agent's tool result, so its turn continues without waiting. */
-export const proposedText = (p: Proposal) => `Proposed (id ${p.id}); not saved. brook decides in For you (Save / Don't save). Continue your work; do not wait for it.`;
+export const proposedText = (p: Proposal) => `Proposed (id ${p.id}); not saved. brook decides in 4u (Save / Don't save). Continue your work; do not wait for it.`;
 
 const decide = (dir: string, id: string, decided: "saved" | "rejected", now: Date) => appendFileSync(file(dir), JSON.stringify({ id, decided, at: now.toISOString() }) + "\n");
 
@@ -93,7 +93,7 @@ export function describeProposal(p: Proposal): string {
 		case "rule-remove": return `Remove rule "${c.match}"`;
 		case "file-write": return `Write ${c.path} (${c.tool})`;
 		case "file-command": return `Command on ${c.path}: ${c.command.slice(0, 200)}`;
-		case "memory-move": return `Move memory: index and people cards to ${c.to}, For you's rules to ${c.rules}, then remove ${c.from}`;
+		case "memory-move": return `Move memory: index and people cards to ${c.to}, 4u's rules to ${c.rules}, then remove ${c.from}`;
 	}
 }
 export const proposalTarget = (p: Proposal) => "card" in p.change ? p.change.card : "path" in p.change ? p.change.path : p.change.type === "memory-move" ? p.change.from : "autonomy rules";

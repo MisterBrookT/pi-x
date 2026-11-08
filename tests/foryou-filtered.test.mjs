@@ -32,7 +32,7 @@ test("chat rules: show passes before the model, mute drops, none = model decides
 	assert.equal(ruleVerdict(undefined, ["1"]), undefined);
 });
 
-test("hub: GET filtered, bring a dropped batch back to For you, set a chat rule; all allowed through the relay", async (t) => {
+test("hub: GET filtered, bring a dropped batch back to 4u, set a chat rule; all allowed through the relay", async (t) => {
 	const d = tmp(), token = "t".repeat(32), told = [];
 	const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, start: async m => { told.push(m); } })] });
 	t.after(() => hub.close());

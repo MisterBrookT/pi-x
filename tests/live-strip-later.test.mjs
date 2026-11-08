@@ -40,7 +40,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
     t.after(async () => { await browser.close(); await hub.close(); });
     const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
     const messages = Array.from({ length: 60 }, (_, i) => ({ id: "m" + i, role: i % 2 ? "assistant" : "user", text: "line " + i + " ".repeat(3) + "words ".repeat(30) }));
-    await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "For you", named: true, cwd: d, busy: false, messages }) });
+    await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages }) });
     const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
     await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
     await page.goto(`${base}/#token=${token}`);

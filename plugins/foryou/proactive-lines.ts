@@ -1,5 +1,5 @@
 /**
- * Lines of work: brook's few ongoing threads (e.g. "Jev training", "Benchmark"), the map For you thinks in.
+ * Lines of work: brook's few ongoing threads (e.g. "Jev training", "Benchmark"), the map 4u thinks in.
  * Each loop belongs to at most one line; a line has a short state ("where it stands, what's next").
  * The judge reads the map first, moves a line's state on progress (often with no card), and files loops under lines.
  * Stored in ~/.pix/proactive/lines.json; brook can edit it by hand.
@@ -14,11 +14,11 @@ const PROACTIVE_DIR = process.env.PIX_PROACTIVE_DIR || join(homedir(), ".pix", "
 export interface Line { id: string; name: string; project?: string;
 	/** The line's folder (brook 11-08): its sessions start here and its AGENTS.md is the line's memory. */
 	folder?: string; state: string; next?: string; updated: string; hidden?: boolean;
-	/** The job's face on the phone: one emoji For you picks and may change as the job evolves. */
+	/** The job's face on the phone: one emoji 4u picks and may change as the job evolves. */
 	avatar?: string;
-	/** Broad category, one of KINDS: For you assigns it; the phone colours and filters by it. */
+	/** Broad category, one of KINDS: 4u assigns it; the phone colours and filters by it. */
 	kind?: Kind;
-	/** How much For you and the owner may do alone: do (act, report after), prepare (do read-only/draft work, put it on the card), discuss (talk first). */
+	/** How much 4u and the owner may do alone: do (act, report after), prepare (do read-only/draft work, put it on the card), discuss (talk first). */
 	autonomy?: Autonomy;
 	/** The Pi session working on this line, and what it last said (tracked on every turn end). */
 	owner?: { id: string; name?: string; status: string; at: string; busy?: boolean };
@@ -29,7 +29,7 @@ export interface Line { id: string; name: string; project?: string;
 export const KINDS = ["research", "launch", "phd", "personal", "admin"] as const;
 export type Kind = typeof KINDS[number];
 export const isKind = (x: unknown): x is Kind => KINDS.includes(x as Kind);
-/** Best guess when For you has not set a kind yet (old lines). */
+/** Best guess when 4u has not set a kind yet (old lines). */
 export function guessKind(l: { id: string; name: string; project?: string }): Kind {
 	const t = `${l.id} ${l.name} ${l.project ?? ""}`.toLowerCase();
 	return /phd|school|某大|school|course|thesis|advisor|review|iclr|paper/.test(t) ? "phd"
@@ -96,7 +96,7 @@ export function applyLineEdits(lines: Line[], edits: LineEdit[], now = new Date(
 	return { lines: out, changed };
 }
 
-/** The map, as the judge and the For you session read it. */
+/** The map, as the judge and the 4u session read it. */
 export function linesForPrompt(lines: Line[], loops: { id: string; title: string; line?: string }[] = []): string {
 	const live = lines.filter(l => !l.hidden);
 	if (!live.length) return "(none yet)";

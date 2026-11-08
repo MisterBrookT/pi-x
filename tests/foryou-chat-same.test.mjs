@@ -1,4 +1,4 @@
-// For you's chat renders like any session: tool calls show, busy shows the Thinking bubble,
+// 4u's chat renders like any session: tool calls show, busy shows the Thinking bubble,
 // and a steer sent while it works sits below the in-progress reply.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
 		const msgs = [{ id: "u", role: "user", text: "check the build" }, { id: "a", role: "assistant", text: "Looking.", tools: [{ id: "t1", name: "bash", label: "npm test", input: "npm test", output: "ok" }] }];
-		const put = b => fetch(`${base}/agent/${id}`, { method: "PUT", headers: h, body: JSON.stringify({ name: id === "pix-foryou" ? "For you" : "work", named: true, cwd: "/tmp", messages: msgs, ...b }) });
+		const put = b => fetch(`${base}/agent/${id}`, { method: "PUT", headers: h, body: JSON.stringify({ name: id === "pix-foryou" ? "4u" : "work", named: true, cwd: "/tmp", messages: msgs, ...b }) });
 		await put({ busy: true });
 		const page = await browser.newPage({ viewport, hasTouch: true });
 		await page.addInitScript(id => { localStorage.pixRemoteSession = id; localStorage.pixFyView = "chat"; }, id);

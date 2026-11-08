@@ -1,5 +1,5 @@
 import { hideLine, isAutonomy, readLines, setLineAutonomy } from "./proactive-lines.ts";
-// For you's side of the phone hub: its list event, card fields on the For you session, and /api/foryou routes.
+// 4u's side of the phone hub: its list event, card fields on the 4u session, and /api/foryou routes.
 import { doAllPrompt, dropLive, livePrompt, readLive, restoreLive, takeLive } from "./live-strip.ts";
 import { bringBack, filteredView, isRule, setRule } from "./filtered.ts";
 import { watchFile, unwatchFile } from "node:fs";
@@ -26,10 +26,10 @@ export function avatarRoute(path: string): { status: number; body: unknown } {
 	return b && b.length < 900_000 ? { status: 200, body: { mimeType: f!.endsWith(".png") ? "image/png" : "image/jpeg", data: b.toString("base64") } } : { status: 404, body: { error: "no picture" } };
 }
 
-/** Phone requests the relay may forward for For you. */
+/** Phone requests the relay may forward for 4u. */
 /** One message for a multi-select answer: every loop id up top, his instruction once, then each loop's own context. */
 export const batchPrompt = (ids: string[], own: string, parts: string[]) =>
-	`[For you: brook selected ${ids.length} and answered them together] ${ids.join(", ")}.\n` +
+	`[4u: brook selected ${ids.length} and answered them together] ${ids.join(", ")}.\n` +
 	(own ? `brook's instruction (once, for all of them): ${own}\n` : "brook tapped Do on all of them.\n") +
 	`Handle them as one batch: one plan, one short report. Close each loop with its own id.\n\n` +
 	parts.map((p, i) => `--- ${i + 1}/${parts.length} ${ids[i]}\n${p}`).join("\n\n");
@@ -45,20 +45,20 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 	// The page shows each loop with its real buttons and where each one goes (same as the card).
 	const pdir = proactivePaths(dir).dir;
 	const forYou = () => ({ ...forYouView(dir), live: readLive(dir), cards: waitingCards(dir, live(), Date.now(), 50), order: forYouRows(dir).map(r => r.id), strip: stripCards(dir), macStrip: forYouStrip(dir), memoryNew: memoryUnseen(pdir), memoryProposals: listProposals(pdir).length });
-	// The card: the oldest loop that needs brook, shown in the For you session (one at a time).
+	// The card: the oldest loop that needs brook, shown in the 4u session (one at a time).
 	let card: Card | undefined = currentCard(dir, live());
 	let cards: Card[] = waitingCards(dir, live());
 	let knownItems = new Set(forYou().pending.map(i => i.id));
 	const onProactive = () => {
 		const view = forYou(), list = view.pending;
 		hub.publish("foryou", view);
-		for (const it of list) if (!knownItems.has(it.id) && !it.quiet) hub.notify({ title: "For you", body: it.title, session: forYouSession.id, tag: `foryou-${it.id}`, foryou: true });
+		for (const it of list) if (!knownItems.has(it.id) && !it.quiet) hub.notify({ title: "4u", body: it.title, session: forYouSession.id, tag: `foryou-${it.id}`, foryou: true });
 		knownItems = new Set(list.map(i => i.id));
 		const before = JSON.stringify(cards); card = currentCard(dir, live()); cards = waitingCards(dir, live());
 		if (before !== JSON.stringify(cards)) hub.refreshSession(forYouSession.id);
 	};
 	const inbox = proactivePaths(dir).inbox, health = proactivePaths(dir).health, memLog = proactivePaths(dir).memoryLog;
-	// One For you hub per process: drop watchers leaked by earlier instances (a hub start that lost the port race, before ac9bca3).
+	// One 4u hub per process: drop watchers leaked by earlier instances (a hub start that lost the port race, before ac9bca3).
 	for (const f of [inbox, health, memLog, `${pdir}/live.json`]) unwatchFile(f);
 	watchFile(inbox, { interval: 2000 }, onProactive);
 	watchFile(health, { interval: 5000 }, onProactive);
@@ -87,8 +87,8 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 		close: () => { unwatchFile(inbox, onProactive); unwatchFile(health, onProactive); unwatchFile(memLog, onProactive); unwatchFile(liveFile, onProactive); unwatchFile(foldMark, onProactive); clearInterval(wake); if (g.__pixForYouWake === wake) g.__pixForYouWake = undefined; },
 		async route(method, path, body) {
 			if (method === "GET" && path === "/api/foryou") return { status: 200, body: forYou() };
-			// Live strip: asks that came in mid-thread. reply/show tell For you; later only clears it.
-			// Do all: one For you turn for every waiting ask; rows clear as each is handled (loop made/closed, his reply).
+			// Live strip: asks that came in mid-thread. reply/show tell 4u; later only clears it.
+			// Do all: one 4u turn for every waiting ask; rows clear as each is handled (loop made/closed, his reply).
 			if (method === "POST" && path === "/api/foryou/live/all/do") {
 				const list = readLive(dir);
 				if (!list.length) return { status: 200, body: { ok: true, count: 0 } };
@@ -116,14 +116,14 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 				hub.publish("foryou", forYou());
 				return { status: 200, body: { ok: true } };
 			}
-			// Filtered: every judged batch, bring one back to For you, per-chat always show / always mute.
+			// Filtered: every judged batch, bring one back to 4u, per-chat always show / always mute.
 			if (method === "GET" && path === "/api/foryou/filtered") return { status: 200, body: filteredView(dir) };
 			const backMatch = method === "POST" && path.match(/^\/api\/foryou\/filtered\/([A-Za-z0-9_-]{1,300})\/back$/);
 			if (backMatch) {
 				const r = bringBack(backMatch[1], dir);
 				if (!r) return { status: 404, body: { error: "no such batch" } };
 				const sent = hub.queue(forYouSession.id, r.prompt) || await (options.start ?? startForYou)(r.prompt).then(() => true, () => false);
-				return sent ? { status: 200, body: { ok: true } } : { status: 503, body: { error: "For you is not running" } };
+				return sent ? { status: 200, body: { ok: true } } : { status: 503, body: { error: "4u is not running" } };
 			}
 			// The fold is shared with the Mac (ctrl+\\): fold on one, folded on both (brook 11-09).
 			if (method === "POST" && path === "/api/foryou/fold") {
@@ -138,7 +138,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 			}
 			// A post's person photo or app badge, as JSON so it passes the relay. 404 = initials / no badge.
 			if (method === "GET" && /^\/api\/foryou\/avatar\/[A-Za-z0-9_-]{1,400}$/.test(path)) return avatarRoute(path);
-			// Memory: what For you learned, readable and removable by brook. Only the memory folder.
+			// Memory: what 4u learned, readable and removable by brook. Only the memory folder.
 			if (method === "GET" && path === "/api/foryou/memory") return { status: 200, body: memoryView(pdir) };
 			if (method === "POST" && path === "/api/foryou/memory/edit") {
 				const input = await body().catch(() => ({})) as any;
@@ -146,7 +146,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 				onProactive();
 				return ok ? { status: 200, body: { ok: true } } : { status: 404, body: { error: "line not found" } };
 			}
-			// What For you sees now: each section of its injected prompt and its size.
+			// What 4u sees now: each section of its injected prompt and its size.
 			if (method === "GET" && path === "/api/foryou/context") return { status: 200, body: { sections: contextSections(coordinatorContext(dir, live())) } };
 			// brook's Save / Don't save on a memory proposal. Only the paired page calls this (hub token); no agent tool does.
 			const pm = method === "POST" && path.match(/^\/api\/foryou\/memory\/proposal\/([a-f0-9]{8})\/(save|reject)$/);
@@ -162,14 +162,14 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 				onProactive();
 				return ok ? { status: 200, body: { ok: true } } : { status: 404, body: { error: "line not found" } };
 			}
-			// The bell page's chat box: talk to For you (queued if it is open, else it starts with this message).
+			// The bell page's chat box: talk to 4u (queued if it is open, else it starts with this message).
 			if (method === "POST" && path === "/api/foryou/chat") {
 				const text = String((await body().catch(() => ({})) as any)?.text ?? "").trim().slice(0, 8000);
 				if (!text) return { status: 400, body: { error: "empty" } };
 				try { if (!hub.queue(forYouSession.id, text)) await (options.start ?? startForYou)(text); } catch (error) { return failed(error); }
 				return { status: 200, body: { ok: true } };
 			}
-			// Multi-select (brook 11-03): one answer for several cards and asks = ONE message to For you, listing every loop id
+			// Multi-select (brook 11-03): one answer for several cards and asks = ONE message to 4u, listing every loop id
 			// and his instruction once. Cards handed to a live owner still go to that owner (a different session).
 			if (method === "POST" && path === "/api/foryou/batch") {
 				const input = await body().catch(() => ({})) as any;
@@ -195,7 +195,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 				onProactive(); hub.publish("foryou", forYou());
 				return { status: 200, body: { ok: true, sent: ids.length, gone } };
 			}
-			// A card answer (phone or Mac): first answer wins. Do it / Discuss / Something else run in For you;
+			// A card answer (phone or Mac): first answer wins. Do it / Discuss / Something else run in 4u;
 			// a session button hands the loop to that session (live: queued there; "new": a session in its project).
 			const cardMatch = path.match(/^\/api\/foryou\/([A-Za-z0-9_-]{1,40})\/card$/);
 			if (method === "POST" && cardMatch) {
@@ -215,14 +215,14 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 			const lm = method === "POST" && path.match(/^\/api\/foryou\/line\/([A-Za-z0-9_-]{1,60})\/hide$/);
 			const am = method === "POST" && path.match(/^\/api\/foryou\/line\/([A-Za-z0-9_-]{1,60})\/autonomy$/);
 			if (am) { const want = (await body().catch(() => ({})) as any)?.level; const v = setLineAutonomy(am[1], isAutonomy(want) ? want : undefined, dir); onProactive(); return v ? { status: 200, body: { autonomy: v } } : { status: 404, body: { error: "no such line" } }; }
-			// The card's chip: brook changes a loop's level; For you hears it and re-routes.
+			// The card's chip: brook changes a loop's level; 4u hears it and re-routes.
 			const im = method === "POST" && path.match(/^\/api\/foryou\/([A-Za-z0-9_-]{1,40})\/autonomy$/);
 			if (im && im[1] !== "line") {
 				const want = (await body().catch(() => ({})) as any)?.level;
 				const r = setItemAutonomy(im[1], want, dir);
 				if (!r) return { status: 404, body: { error: "no such loop" } };
 				const msg = `[autonomy] brook set loop ${im[1]} to ${r.level}. Re-route it: do = start it now (or hand it to the owner) and report after; prepare = do the work, put the result on the card, wait for OK; discuss = stop any work on it and ask him first.`;
-				try { if (!hub.queue(forYouSession.id, msg)) await (options.start ?? startForYou)(msg); } catch { /* For you will see it on its next turn */ }
+				try { if (!hub.queue(forYouSession.id, msg)) await (options.start ?? startForYou)(msg); } catch { /* 4u will see it on its next turn */ }
 				onProactive();
 				return { status: 200, body: { autonomy: r.level } };
 			}

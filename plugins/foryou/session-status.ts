@@ -1,6 +1,6 @@
 // Session status: after each turn a cheap model writes one very short line about where that session stands.
 // It runs beside the session (a separate `pi -p` call, detached), so it costs the session no context and no time.
-// The result lands in two places in For you's notebook:
+// The result lands in two places in 4u's notebook:
 //   status.json   one line per session, overwritten each turn (the tracker: "where is everyone now")
 //   activity.jsonl one line per turn, newest last (the history)
 import { execFile } from "node:child_process";

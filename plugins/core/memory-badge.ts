@@ -1,5 +1,5 @@
-// For you's memory, as the footer and phone see it: how many lines were added since brook last looked.
-// Shared so the footer can show "Memory +1" without importing the For you plugin.
+// 4u's memory, as the footer and phone see it: how many lines were added since brook last looked.
+// Shared so the footer can show "Memory +1" without importing the 4u plugin.
 import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";

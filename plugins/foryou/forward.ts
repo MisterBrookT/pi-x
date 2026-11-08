@@ -1,7 +1,7 @@
 /**
- * The new flow: a cheap filter, then For you.
+ * The new flow: a cheap filter, then 4u.
  * The daemon fetches new messages; one cheap model call per batch only says pass or drop (with a reason).
- * What passes goes to the For you session as one chat message; For you decides, makes cards, hands work out, tracks.
+ * What passes goes to the 4u session as one chat message; 4u decides, makes cards, hands work out, tracks.
  */
 import { defaultMeAliases, isMe, type Msg, type Source } from "./proactive.ts";
 
@@ -9,7 +9,7 @@ export interface FilterVerdict { pass: boolean; why: string; ids: string[]; urge
 
 /** The cheap model's only question: does any of this involve brook? */
 /**
- * Senders/subjects that always reach For you, whatever the cheap model thinks: his advisor and lab, his school's
+ * Senders/subjects that always reach 4u, whatever the cheap model thinks: his advisor and lab, his school's
  * offices, and his reviewer/PC duties. brook missed a PacificVis reviewer discussion and an advisor funding notice
  * because the filter read "not addressed to him by name" as noise. Extra patterns: config "passList" (regex strings).
  */
@@ -75,7 +75,7 @@ export function parseFilter(raw: string): FilterVerdict | undefined {
 
 export interface Forward { source: Source; sourceKey: string; fresh: Msg[]; context: Msg[]; why: string; ids: string[]; howToRead: string; urgent?: boolean; who?: string; gist?: string; /** Passed only because brook replied here (may close a loop); not an ask. */ own?: boolean }
 
-/** One chat message to For you for everything that passed this round. */
+/** One chat message to 4u for everything that passed this round. */
 export function forwardPrompt(batches: Forward[], now = new Date(), me = ""): string {
 	const fmt = (m: Msg, hot: Set<string>) => `${hot.has(m.id) ? "▸ " : "  "}[${m.id}] ${m.time} ${m.sender}${isMe(m.sender, me, defaultMeAliases) ? " (me = brook)" : ""}: ${m.text.replace(/\s+/g, " ").slice(0, 1200)}`;
 	const parts = batches.map(b => {
@@ -86,7 +86,7 @@ ${b.context.length ? `Before:\n${b.context.slice(-6).map(m => fmt(m, hot)).join(
 ${b.fresh.map(m => fmt(m, hot)).join("\n")}
 Read more: ${b.howToRead}`;
 	});
-	return `[For you: new messages, ${now.toISOString().slice(0, 16).replace("T", " ")}] ▸ marks what the filter thinks matters.
+	return `[4u: new messages, ${now.toISOString().slice(0, 16).replace("T", " ")}] ▸ marks what the filter thinks matters.
 
 ${parts.join("\n\n")}
 
@@ -99,7 +99,7 @@ Decide with everything you know (memory, lines, open loops, the session board):
   it is cheap and read-only (read the thread, check the owner session or project), so the card brings facts or a draft.
 - Work for a session? Hand it over with the chat tool (handoff to the line's owner); its reply comes back to you.
 - Someone asks brook (an @mention of him, a DM to him, a direct question): do not stop at a card. Route a reply task
-  (chat handoff to the line's owner, or the session that knows the answer; For you itself when none fits) with: the
+  (chat handoff to the line's owner, or the session that knows the answer; 4u itself when none fits) with: the
   chat, the exact message, what to answer. A routine answer in that existing chat and task goes out under brook's
   message rules (exact signature line, exact recipient, read it back, no blind retry). Only money, credentials, a new
   recipient, sensitive personal claims, new commitments, or anything destructive or exposing wait for him on the card.
@@ -108,13 +108,13 @@ If nothing needs him, reply only "No change." (it is hidden from him).`;
 }
 
 /**
- * The hourly review: For you wakes by itself and brings every card up to date with what changed since
+ * The hourly review: 4u wakes by itself and brings every card up to date with what changed since
  * (brook did it, a session moved on, a date passed). Silent unless something needs him.
  */
 export function reviewPrompt(o: { board?: string; open: { id: string; title: string; status: string; at: string; due?: string; session?: string; wakeAt?: string }[]; since?: string; now?: Date }): string {
 	const now = o.now ?? new Date();
 	const list = o.open.map(i => `- id=${i.id} [${i.status}${i.due ? `, due ${i.due}` : ""}${i.wakeAt ? `, back ${i.wakeAt.slice(0, 16)}` : ""}${i.session ? `, ${i.session}` : ""}] ${i.title}`).join("\n");
-	return `[For you: hourly review, ${now.toISOString().slice(0, 16).replace("T", " ")}${o.since ? `; last review ${o.since.slice(0, 16).replace("T", " ")}` : ""}]
+	return `[4u: hourly review, ${now.toISOString().slice(0, 16).replace("T", " ")}${o.since ? `; last review ${o.since.slice(0, 16).replace("T", " ")}` : ""}]
 
 Bring brook's cards up to date. For each open card below, check what changed since it was made:
 - the activity log (what sessions did), the owner session's latest state, the session board, and the source thread if cheap;
@@ -135,7 +135,7 @@ ${o.board}` : ""}`;
 /** Work/school WeChat chats (Mango, lab): not "personal" even though they come through WeChat. */
 export const WORK_WECHAT = new Set(["yyh951102", "10000000007@chatroom", "10000000005@chatroom", "zwh277092075"]);
 /**
- * Friends' WeChat (not work, school or money): while brook is chatting with For you it must not land in that chat.
+ * Friends' WeChat (not work, school or money): while brook is chatting with 4u it must not land in that chat.
  * Its card is made quietly; only urgent ones (due today, someone blocked on him now) get one line.
  */
 export function personalQuiet(f: Forward): boolean {
@@ -144,14 +144,27 @@ export function personalQuiet(f: Forward): boolean {
 	return !WORK_WECHAT.has(id) && !/(工作|实验室|lab|学校|课题|mango|kestrel|报销|付款|转账)/i.test(f.source.name);
 }
 /** The one line an urgent personal message gets mid-thread, instead of the full batch. */
-export const quietLine = (f: Forward) => `[For you: one line] ${f.who || f.source.name}: ${(f.gist || f.why).replace(/\s+/g, " ").slice(0, 160)} (card in For you; source key ${f.sourceKey})`;
+export const quietLine = (f: Forward) => `[4u: one line] ${f.who || f.source.name}: ${(f.gist || f.why).replace(/\s+/g, " ").slice(0, 160)} (card in 4u; source key ${f.sourceKey})`;
 
 /**
- * brook is mid-thread with For you (10-min rule, or a turn in progress): nothing goes into the chat. Every ask
+ * brook is mid-thread with 4u (10-min rule, or a turn in progress): nothing goes into the chat. Every ask
  * becomes a strip row (urgent ones marked: due today or someone blocked on him now); the whole batch, his own
- * replies included, is held and goes to For you once he is quiet. Not active: everything goes now.
+ * replies included, is held and goes to 4u once he is quiet. Not active: everything goes now.
  */
 export function midThreadPlan(forwards: Forward[], active: boolean, stripOnly: (f: Forward) => boolean = () => false): { send: Forward[]; hold: Forward[]; strip: { f: Forward; urgent: boolean }[] } {
 	if (!active) return { send: forwards, hold: [], strip: [] };
 	return { send: [], hold: forwards.filter(f => !stripOnly(f)), strip: forwards.filter(f => !f.own).map(f => ({ f, urgent: !!f.urgent })) };
+}
+
+/** brook 11-09: the one nightly message. 4u works through the whole pile (held batches + open cards) and leaves a morning summary. */
+export function nightPrompt(o: { held: string; review: string }): string {
+	return `[4u: nightly pile run]
+
+brook is asleep. Work through everything that piled up today, item by item: prepare the next step (a draft, a file, a plan) or handle it
+yourself where the autonomy rules allow (routine replies with the signature; never money, credentials, new recipients, new commitments,
+or anything destructive). Do not ask brook anything now.
+When done, end with a short "Morning summary" for brook: what you handled, what is prepared for him to send or decide, what is still open.
+${o.held ? `\n## Held today\n${o.held}\n` : ""}
+## Open cards
+${o.review}`;
 }

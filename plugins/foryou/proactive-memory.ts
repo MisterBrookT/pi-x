@@ -1,11 +1,11 @@
 // Shared memory: a small folder of cards (~/.pix/proactive/memory).
 //   memory/index.md           who brook is and what to notify him about, then one line per card (kept up to date here)
-//   memory/foryou.md          For you's own operating rules (only the coordinator reads it)
+//   memory/foryou.md          4u's own operating rules (only the coordinator reads it)
 //   memory/people/<name>.md   one person: role, what they work on with brook, dated facts
 //   (lines of work have no card: a line is a folder, and its AGENTS.md is its memory; brook 11-08)
 //   memory/projects/<name>.md older project cards (still read; new facts go on the line card)
 // Who reads what, fresh on every turn:
-//   For you (coordinator)       everything (memoryAll + foryou.md)
+//   4u (coordinator)       everything (memoryAll + foryou.md)
 //   a session on a line         index "About me" (lineMemory); its rules come from the folder's AGENTS.md, which Pi loads;
 //                               the line's owner and any session holding an open loop on it (sessionLine)
 //   the source-message judge    the whole index plus the cards the new messages mention (memoryForPrompt)
@@ -24,7 +24,7 @@ export interface Card { name: string; text: string }
 const norm = (l: string) => l.trim().replace(/^[-*]\s*/, "").replace(/^\d{4}-\d{2}-\d{2}:\s*/, "").replace(/\s*\(from [^)]*\)$/, "");
 const GENERATED = "## Cards";
 
-/** A safe card name: "index", "foryou" (For you's own operating rules), "people/<name>" or "projects/<name>". */
+/** A safe card name: "index", "foryou" (4u's own operating rules), "people/<name>" or "projects/<name>". */
 export function cardName(raw: unknown): string | undefined {
 	const s = String(raw ?? "").trim().replace(/\.md$/, "");
 	if (s === "index" || s === "foryou") return s;
@@ -36,7 +36,7 @@ export function cardName(raw: unknown): string | undefined {
 
 /**
  * Where the memory lives (brook 11-08). For the real proactive folder: facts about brook and the people cards are in
- * the hub about-me skill (private/memory: index.md, people/), and For you's own rules are ~/4u/AGENTS.md (the 4u session's
+ * the hub about-me skill (private/memory: index.md, people/), and 4u's own rules are ~/4u/AGENTS.md (the 4u session's
  * folder, so Pi loads them). Until brook has saved the move, the old ~/.pix/proactive/memory is read instead.
  * Any other folder (tests, PIX_PROACTIVE_DIR) keeps everything under <dir>/memory.
  */
@@ -62,7 +62,7 @@ export function listCards(dir: string): Card[] {
 	return out;
 }
 
-/** For you's own operating rules and preferences (how to work with brook), apart from facts about him and others. */
+/** 4u's own operating rules and preferences (how to work with brook), apart from facts about him and others. */
 export const readForYouRules = (dir: string) => { const f = cardFile(dir, "foryou"); return existsSync(f) ? readFileSync(f, "utf8") : ""; };
 export const readIndex = (dir: string) => { const f = cardFile(dir, "index"); return existsSync(f) ? readFileSync(f, "utf8") : ""; };
 
@@ -98,7 +98,7 @@ export function memoryForPrompt(dir: string, o: { msgs: Msg[]; source?: Source; 
 	return [index || "(empty)", ...hits.map(c => `### Card ${c.name}\n${c.text.trim()}`)].join("\n\n");
 }
 
-/** Everything (index + every card): for the For you coordinator, which may work on any loop. */
+/** Everything (index + every card): for the 4u coordinator, which may work on any loop. */
 export function memoryAll(dir: string): string {
 	const cards = listCards(dir);
 	return [withCardList(readIndex(dir), cards).trim(), ...cards.map(c => `### Card ${c.name}\n${c.text.trim()}`)].filter(Boolean).join("\n\n");
@@ -112,7 +112,7 @@ export function applyCardEdits(dir: string, edits: CardEdit[], o: { source?: str
 		const name = cardName(e.card);
 		if (!name) continue;
 		const file = cardFile(dir, name);
-		const old = existsSync(file) ? readFileSync(file, "utf8") : name === "index" ? "# For you memory\n" : name === "foryou" ? "# How For you works with brook\n" : `# ${name.split("/")[1]}\n`;
+		const old = existsSync(file) ? readFileSync(file, "utf8") : name === "index" ? "# 4u memory\n" : name === "foryou" ? "# How 4u works with brook\n" : `# ${name.split("/")[1]}\n`;
 		const drop = new Set(e.remove.map(norm));
 		const removed: string[] = [];
 		const lines = old.split("\n").filter(l => { if (l.trim() && !l.startsWith("#") && drop.has(norm(l))) { removed.push(l.trim()); return false; } return true; });
@@ -132,7 +132,7 @@ export function applyCardEdits(dir: string, edits: CardEdit[], o: { source?: str
 	return changes;
 }
 
-export const refreshIndex = (dir: string) => { const f = cardFile(dir, "index"); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, withCardList(readIndex(dir) || "# For you memory\n", listCards(dir))); };
+export const refreshIndex = (dir: string) => { const f = cardFile(dir, "index"); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, withCardList(readIndex(dir) || "# 4u memory\n", listCards(dir))); };
 
 export function logCardChanges(file: string, changes: { card: string; added: string[]; removed: string[] }[], now = new Date()) {
 	const stamp = now.toISOString();

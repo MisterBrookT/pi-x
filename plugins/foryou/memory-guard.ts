@@ -1,5 +1,5 @@
 // Guard D of the memory gate (brook 11-05): an agent's write to brook's memory or rule files is not written
-// and not a dead end. It becomes a proposal in For you (Save / Don't save) and the agent is told to carry on.
+// and not a dead end. It becomes a proposal in 4u (Save / Don't save) and the agent is told to carry on.
 // Covers the write and edit tools exactly, and shell commands by pattern (a command that changes such a file
 // in a way the pattern misses is not caught; that limit is documented, not hidden).
 import { createHash } from "node:crypto";
@@ -53,7 +53,7 @@ export function applyEdits(text: string, edits: { oldText: string; newText: stri
 	return out;
 }
 
-const told = (p: Proposal) => `Not written: changes to brook's memory, rules, AGENTS.md or about-me need his approval. Proposed for him as ${p.id} (he taps Save or Don't save in For you, later). Do not retry or work around this; continue your work.`;
+const told = (p: Proposal) => `Not written: changes to brook's memory, rules, AGENTS.md or about-me need his approval. Proposed for him as ${p.id} (he taps Save or Don't save in 4u, later). Do not retry or work around this; continue your work.`;
 
 /** The tool_call handler. Returns a block result (with the proposal made) for protected writes, else undefined. */
 export function guardToolCall(event: { toolName: string; input: any }, o: { dir: string; cwd: string; by: string; roots?: ReturnType<typeof protectedRoots> }): { block: true; reason: string } | undefined {

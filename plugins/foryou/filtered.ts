@@ -1,4 +1,4 @@
-// Filtered: every batch the cheap filter judged, so brook can see what was dropped, bring one back to For you,
+// Filtered: every batch the cheap filter judged, so brook can see what was dropped, bring one back to 4u,
 // and set a per-chat rule (always show / always mute). Data: judgments.jsonl (kind "filter") + rules.json.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -41,7 +41,7 @@ export function filteredView(dir?: string, limit = 200): { batches: (FilteredBat
 	return { batches: out, rules };
 }
 
-/** The text sent to For you when brook brings a dropped batch back (For you then decides, as for any pass). */
+/** The text sent to 4u when brook brings a dropped batch back (4u then decides, as for any pass). */
 export function bringBackPrompt(b: FilteredBatch): string {
 	const msgs = b.msgs.map(m => `  [${m.id}] ${m.time ?? ""} ${m.sender}: ${(m.text ?? "(text not kept; read it from the source)").replace(/\s+/g, " ")}`).join("\n");
 	return `brook brought back a batch the filter dropped. Treat it as passed: decide what, if anything, he should see or do.

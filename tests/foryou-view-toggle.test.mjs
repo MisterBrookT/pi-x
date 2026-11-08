@@ -1,4 +1,4 @@
-// For you: chat is the main view; a text toggle top right ("Feed" in chat, "Chat" in the feed) flips it.
+// 4u: chat is the main view; a text toggle top right ("Feed" in chat, "Chat" in the feed) flips it.
 // The choice survives reloads (localStorage). No floating Shiba button. ⌘; opens Settings (⌘, is iPadOS's own).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,12 +10,12 @@ import { startRemoteHub } from "../plugins/remote/remote-hub.ts";
 import { forYouHub } from "../plugins/foryou/hub.ts";
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-	test(`For you (${layout}): chat first, Feed/Chat text toggle, view kept across reload, no Shiba button, ⌘; settings`, async t => {
+	test(`4u (${layout}): chat first, Feed/Chat text toggle, view kept across reload, no Shiba button, ⌘; settings`, async t => {
 		const d = mkdtempSync(join(tmpdir(), "fyv-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
 		const token = "v".repeat(32), hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] }), browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`;
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "For you", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; });

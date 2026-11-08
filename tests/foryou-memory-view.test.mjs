@@ -11,7 +11,7 @@ import { relayAllowed } from "../plugins/remote/remote-relay-agent.ts";
 import { registerHubPlugin } from "../plugins/core/hub-plugin.ts";
 
 const tmp = () => { const d = mkdtempSync(join(tmpdir(), "fy-mem-")); mkdirSync(join(d, "memory"), { recursive: true }); return d; };
-const remember = (d, card, add, at) => logCardChanges(join(d, "memory.log"), applyCardEdits(d, [{ card, add, remove: [] }], { source: "For you", now: at }), at);
+const remember = (d, card, add, at) => logCardChanges(join(d, "memory.log"), applyCardEdits(d, [{ card, add, remove: [] }], { source: "4u", now: at }), at);
 
 test("memory view: cards (index first), recent changes newest first, +N until seen", () => {
   const d = tmp();
@@ -19,7 +19,7 @@ test("memory view: cards (index first), recent changes newest first, +N until se
   remember(d, "index", ["Dislikes em dashes"], new Date("2026-10-18T09:00:00Z"));
   const v = memoryView(d);
   assert.deepEqual(v.cards.map(c => c.name), ["index", "people/Oak"]);
-  assert.match(v.changes[0].line, /Dislikes em dashes \(from For you\)/);
+  assert.match(v.changes[0].line, /Dislikes em dashes \(from 4u\)/);
   assert.equal(v.changes[0].card, "index");
   assert.equal(memoryUnseen(d), 2);
   markMemorySeen(d, new Date("2026-10-18T09:30:00Z"));
@@ -70,7 +70,7 @@ test("phone: Memory link shows +N, opens the view with recent changes, Remove wo
   remember(d, "foryou", ["Finish the current thread first"], new Date());
   await page.evaluate(() => openMemory());
   await page.locator(".mem-fy .mem-ln").first().waitFor();
-  assert.match(await page.locator(".mem-fy").textContent(), /Finish the current thread first/, "For you's own rules show in their own section, editable");
+  assert.match(await page.locator(".mem-fy").textContent(), /Finish the current thread first/, "4u's own rules show in their own section, editable");
   assert.equal(await page.locator(".mem-fy [data-mem-ed]").count(), 1);
   if (process.env.PIX_SHOT) { await page.waitForTimeout(600); await page.screenshot({ path: process.env.PIX_SHOT }); }
   await page.locator("[data-mem-rm=index]").first().click();
@@ -79,7 +79,7 @@ test("phone: Memory link shows +N, opens the view with recent changes, Remove wo
   assert.equal(memoryUnseen(d), 0, "opening the view marks it seen");
 });
 
-test("For you card: its own operating rules, first on the Memory page, editable, injected into the prompt apart from facts", async () => {
+test("4u card: its own operating rules, first on the Memory page, editable, injected into the prompt apart from facts", async () => {
   const { coordinatorContext } = await import("../plugins/foryou/proactive-store.ts");
   const { editMemoryLine } = await import("../plugins/foryou/proactive-memory.ts");
   const d = tmp(); writeFileSync(join(d, "inbox.jsonl"), "");
@@ -102,7 +102,7 @@ for (const [layout, viewport, touch] of [["iPhone", { width: 402, height: 874 },
     const d = tmp(), token = "mem-token-1234567890abcdef", agents = join(d, "AGENTS.md");
     writeFileSync(agents, "old\n");
     proposeMemory(d, { by: "news-infra", change: { type: "card-edit", card: "index", add: ["Prefers tables over prose"], remove: [], source: "news-infra" } });
-    proposeMemory(d, { by: "For you (WeChat: 群)", change: { type: "card-edit", card: "people/Oak", add: ["Wants a very long rule that wraps across lines on the narrow phone and must never overflow the sheet width at all"], remove: [] } });
+    proposeMemory(d, { by: "4u (WeChat: 群)", change: { type: "card-edit", card: "people/Oak", add: ["Wants a very long rule that wraps across lines on the narrow phone and must never overflow the sheet width at all"], remove: [] } });
     const stale = proposeMemory(d, { by: "pix", change: { type: "file-write", path: agents, text: "agent\n", tool: "write", base: "0000000000000000" } });
     const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
     t.after(() => hub.close());

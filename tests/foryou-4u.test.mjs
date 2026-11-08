@@ -1,4 +1,4 @@
-// brook 11-08: For you becomes "4u", runs in ~/4u (its rules file there), and the memory moves to the hub about-me
+// brook 11-08: 4u becomes "4u", runs in ~/4u (its rules file there), and the memory moves to the hub about-me
 // skill with one Save; "for-you" mail still arrives.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -19,7 +19,7 @@ test("4u: name, folder ~/4u, board name 4u", () => {
   assert.equal(chat.nameBase("/h/4u", "pix-foryou"), "4u");
 });
 
-test("4u keeps For you's history: the session file moves from the home dir to ~/4u's, cwd rewritten, old file kept", () => {
+test("4u keeps 4u's history: the session file moves from the home dir to ~/4u's, cwd rewritten, old file kept", () => {
   const home = mkdtempSync(join(tmpdir(), "4u-home-")), agent = join(home, ".pi", "agent");
   const enc = cwd => join(agent, "sessions", `--${cwd.replace(/^\//, "").replace(/[/:]/g, "-")}--`);
   mkdirSync(enc(home), { recursive: true });

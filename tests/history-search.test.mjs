@@ -39,14 +39,14 @@ test("only user text, assistant text and compaction summaries are searchable; to
     line({ type: "custom_message", customType: "pix-chat", content: "custommarker dev branch rule", display: true }),
     line({ type: "message", message: { role: "user", content: [{ type: "image", data: "iVBORimagemarker" }] } }),
     line({ type: "compaction", summary: "Summary: summarymarker; brook set the dev branch rule." }),
-    user("[For you] 12 new items\nbatchbodymarker long mail dump"),
+    user("[4u] 12 new items\nbatchbodymarker long mail dump"),
   ].join(""));
   const { t } = tools();
   const all = (q) => t.history_search.execute("1", { query: q }, undefined, undefined, ctx(f)).then(text);
   assert.match(await all("dev branch rule"), /merge to dev only/);
   assert.match(await all("summarymarker"), /summary/);
   for (const q of ["toolcallmarker", "toolresultmarker", "zebracorn", "systemmarker", "custommarker", "imagemarker", "batchbodymarker"]) assert.match(await all(q), /No match/, q);
-  assert.match(await all("12 new items"), /\[batch\]/, "a For you batch is a one-line stub");
+  assert.match(await all("12 new items"), /\[batch\]/, "a 4u batch is a one-line stub");
 });
 
 test("snippets are ~300 chars, total output ≤ ~3k, history_read caps one message at 4k and pages", async () => {

@@ -1,4 +1,4 @@
-// The For you coordinator gets one tool and a map of open loops, only in its own session.
+// The 4u coordinator gets one tool and a map of open loops, only in its own session.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -18,11 +18,11 @@ function fakePi() {
 	};
 }
 process.env.PIX_CHAT_DIR ??= mkdtempSync(join(tmpdir(), "pix-chat-empty-"));
-// Two sessions in one folder share a name; For you must see which is which (board name + session id).
+// Two sessions in one folder share a name; 4u must see which is which (board name + session id).
 for (const [n, sid] of [["mango", "A1"], ["mango-3", "C3"]]) { mkdirSync(join(process.env.PIX_CHAT_DIR, n), { recursive: true }); writeFileSync(join(process.env.PIX_CHAT_DIR, n, "me.json"), JSON.stringify({ name: n, cwd: "/w/mango", pid: process.pid, session: sid, doing: n === "mango-3" ? "Kestrel eval" : "", at: 1 })); }
 const ctx = id => ({ sessionManager: { getSessionId: () => id } });
 
-test("coordinator: loops tool and context only in the For you session", async () => {
+test("coordinator: loops tool and context only in the 4u session", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "pix-coord-"));
 	writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "a", at: "2026-10-09T00:00:00Z", title: "Test Databento", why: "w", action: "x", refs: [], source: "王梓萱", sourceKey: "f:a", howToRead: "", status: "pending", project: "~/nd" }) + "\n");
 	writeFileSync(join(dir, "memory.md"), "- nd = ~/nd\n");
@@ -38,14 +38,14 @@ test("coordinator: loops tool and context only in the For you session", async ()
 	start({}, ctx("pix-foryou"));
 	assert.ok(pi.active.includes("loops"));
 	const { systemPrompt } = await before({ systemPrompt: "BASE" }, ctx("pix-foryou"));
-	assert.match(systemPrompt, /^BASE\n\n## Who you are: For you[\s\S]*## Proactive coordinator/);
+	assert.match(systemPrompt, /^BASE\n\n## Who you are: 4u[\s\S]*## Proactive coordinator/);
 	assert.match(systemPrompt, /id=a \[needs brook\] Test Databento[\s\S]*project: ~\/nd/);
 	assert.match(systemPrompt, /nd = ~\/nd/);
 	assert.match(systemPrompt, /- nd \(s1\) in \/x/);
 	assert.doesNotMatch(systemPrompt, /Small loops|Real work in a project/, "no hard routing rules: it decides");
 
 	const run = p => pi.tools.get("loops").execute("c1", p).then(r => r.content[0].text);
-	assert.match(systemPrompt, /- mango-3 \(C3\) in \/w\/mango: Kestrel eval/, "For you sees each session's id next to its board name");
+	assert.match(systemPrompt, /- mango-3 \(C3\) in \/w\/mango: Kestrel eval/, "4u sees each session's id next to its board name");
 	assert.match(await run({ action: "handoff", id: "a", into: "C3" }), /Handed a to mango-3 \(C3\)\. Its reply comes back here/, "and is told exactly who got it");
 	handed.length = 0;
 	assert.match(await run({ action: "handoff", id: "a", into: "new", cwd: "~/nd" }), /Handed a to a new session/);
@@ -53,7 +53,7 @@ test("coordinator: loops tool and context only in the For you session", async ()
 	assert.match(await run({ action: "handoff", id: "a" }), /to do it here, just do it/);
 	assert.equal(await run({ action: "note", id: "a", text: "signed up" }), "Noted.");
 	assert.equal(await run({ action: "drop", id: "a" }), "Dropped.");
-	assert.match(await run({ action: "create", title: "Reply to Oak", why: "He asks for the curve", source: "群", refs: ["m1"], line: "bench" }), /^Card \w+ is on brook's For you \(discuss: default\)\.$/);
+	assert.match(await run({ action: "create", title: "Reply to Oak", why: "He asks for the curve", source: "群", refs: ["m1"], line: "bench" }), /^Card \w+ is on brook's 4u \(discuss: default\)\.$/);
 	assert.equal(await run({ action: "create", title: "x" }), "create needs title, why and source.");
 	assert.equal(await run({ action: "note", text: "x" }), "This action needs id.");
 	assert.match(await run({ action: "remember", card: "index", add: ["Prefers Cmd shortcuts, never Option"] }), /^Proposed \(id \w+\); not saved/);
@@ -62,7 +62,7 @@ test("coordinator: loops tool and context only in the For you session", async ()
 	assert.match(await run({ action: "line", name: "Trading Arena", state: "Landing page draft", step: "Wire waitlist" }), /^Line trading-arena updated\.$/);
 	assert.match(await run({ action: "line", id: "trading-arena", state: "Live" }), /updated/);
 	const { systemPrompt: sp2 } = await before({ systemPrompt: "B" }, ctx("pix-foryou"));
-	assert.match(sp2, /## Who you are: For you[\s\S]*not a coding session[\s\S]*"remember"/);
+	assert.match(sp2, /## Who you are: 4u[\s\S]*not a coding session[\s\S]*"remember"/);
 	assert.match(sp2, /line=trading-arena "Trading Arena"[^\n]*Live/);
 	assert.match(await run({ action: "drop", id: "a" }), /No open loop/);
 	const [it] = parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8"));

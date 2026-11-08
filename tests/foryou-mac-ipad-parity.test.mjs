@@ -2,7 +2,7 @@
 // while not showing them default. they fold into '2 cards' right now, that is bad. also, the worker in the ipad not same on
 // mac... the page structure, this detail, should aligned. add tests".
 // One state, rendered by the Mac code (forYouLines, the pi-subagents widget) and by the phone page at each layout:
-// same For you count, rows and text, open by default, same subagent lines, same order around the input.
+// same 4u count, rows and text, open by default, same subagent lines, same order around the input.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
@@ -47,14 +47,14 @@ test("11-09 brook 'we do have 3 4u items, it only showed 2 cards': one strip mod
 });
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-	test(`11-09 brook 'the page structure, this detail, should aligned' (${layout}): same For you rows open, same subagent lines, Mac order above the input`, async t => {
+	test(`11-09 brook 'the page structure, this detail, should aligned' (${layout}): same 4u rows open, same subagent lines, Mac order above the input`, async t => {
 		const { chromium } = await import("playwright");
 		const { d, macSub, sub } = state();
 		const token = "p".repeat(32), hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, start: async () => {} })] });
 		const browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`;
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "For you", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning" }], todos: [{ id: "1", text: "ship parity", status: "active" }], subagents: sub }) });
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning" }], todos: [{ id: "1", text: "ship parity", status: "active" }], subagents: sub }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; localStorage.pixLiveFold = "1"; });
@@ -62,13 +62,13 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const rows = page.locator("#liveStrip .fy-row");
 		await rows.nth(2).waitFor({ timeout: 12000 });
 		const head = page.locator("#liveStrip [data-lv-fold]");
-		assert.match((await head.textContent()).trim(), /^For you 3$/, "the Mac count, not '2 cards'");
+		assert.match((await head.textContent()).trim(), /^4u 3$/, "the Mac count, not '2 cards'");
 		assert.equal(await head.getAttribute("aria-expanded"), "true", "open by default (an old phone-only fold no longer hides it)");
 		assert.deepEqual((await rows.allTextContents()).map(s => s.replace(/(Do|×|Decide)+$/, "").trim()), forYouLines(forYouRows(d)));
 		await page.locator("#helpers .sa-row").nth(1).waitFor();
 		const saText = (await page.locator("#helpers .sa-row").allTextContents()).map(s => s.replace(/\s+/g, " ").trim());
 		assert.deepEqual(saText.map(s => s.replace(/\d+m\d+s|\d+s/, "T")), macSub.map(s => s.replace(/\s+/g, " ").replace(/\d+m\d+s|\d+s/, "T")));
-		// Order: todo, For you, status, subagents, input.
+		// Order: todo, 4u, status, subagents, input.
 		const ys = await page.evaluate(() => ["todoBar", "liveStrip", "phoneWaits", "helpers", "input"].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return [id, r.top, r.height]; }));
 		const shown = ys.filter(([, , h]) => h > 0);
 		assert.deepEqual(shown.map(x => x[0]), [...shown].sort((a, b) => a[1] - b[1]).map(x => x[0]), JSON.stringify(ys));
