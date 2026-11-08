@@ -22,7 +22,7 @@ test("parseAt takes a weekday and HH:MM", () => {
 
 test("due once at the picked weekday and time (Shanghai), not again until next week", () => {
 	const d = dir();
-	assert.equal(reviewDue(readSchedule(d)), false, "no schedule: never due");
+	assert.equal(reviewDue(readSchedule(d), Date.parse("2026-11-07T12:01:00Z")), true, "no schedule: the default Sat 20:00 applies (brook 11-09)");
 	setScheduleAt("Mon 09:00", d);
 	const mon9 = Date.parse("2026-11-09T01:00:00Z"); // Mon 09:00 Shanghai
 	assert.equal(lastSlot("Mon 09:00", mon9 + 60_000), mon9);

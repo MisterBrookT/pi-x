@@ -1,6 +1,6 @@
 // Weekly filter review (brook 11-08): at a weekday and time brook picks, one card shows what the message filter
 // forwarded or dropped that week, chat by chat, with each chat's rule, so he keeps or changes each one.
-// Schedule: filter-review.json { at: "Sun 20:00" (Shanghai), last?: ISO }. No schedule yet: Sunday 20:00 (brook 11-09).
+// Schedule: knobs.json 4u.weeklyAt (default Sat 20:00, Shanghai; brook 11-09); filter-review.json keeps only last.
 // The same card carries the open memory proposals (brook 11-09: "weekly filter review, together with memory").
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { knob, KNOBS, setKnob } from "../core/knobs.ts";
