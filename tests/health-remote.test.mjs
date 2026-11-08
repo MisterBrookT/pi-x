@@ -6,7 +6,8 @@ process.env.PIX_HOME = mkdtempSync("/tmp/health-remote-home-"); // never touch t
 import { goalSession, say } from "./helpers/goal-session.mjs";
 const jiti = createJiti(import.meta.url);
 const { default: health } = await jiti.import("../plugins/health/index.ts");
-const { defaults } = await jiti.import("../plugins/health/rules.ts");
+// Fixed hours, not the user's knobs.json (rules.ts lost its `defaults` export when settings moved to knobs, b175e43).
+const defaults = { warnAt: "18:00", restFrom: "20:00", restUntil: "07:00", overrideMinutes: 30 };
 
 // The phone/iPad path: plugins/remote delivers prompts with pi.sendUserMessage (idle, steer or followUp),
 // which Pi runs through the same "input" event with source "extension". Real Pi runtime, no mocks of it.
