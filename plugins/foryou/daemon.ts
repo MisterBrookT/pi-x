@@ -26,7 +26,7 @@ import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt,
 import { listCards, memoryAll, memoryDir, memoryForPrompt, migrateMemory, tidyPrompt } from "./proactive-memory.ts";
 import { describeProposal, listProposals, proposalTarget, proposeMemory } from "./memory-proposals.ts";
 import { loopEvent } from "./proactive-store.ts";
-import { reviewDue } from "./review-schedule.ts";
+import { reviewDue , nightDue } from "./review-schedule.ts";
 import { nightPrompt } from "./forward.ts";
 import { markReviewed, readSchedule, reviewDue as weeklyDue, setScheduleAt, weekCard, weekSummary } from "./filter-review.ts";
 import { applyLineEdits, linesForPrompt, readLines, writeLines } from "./proactive-lines.ts";
@@ -125,10 +125,11 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 	// brook 11-09: once a day at 4u.dailyAt (00:00) 4u takes the whole quiet pile at once: every held batch and every
 	// open card, prepares or handles each within the autonomy rules, and leaves a morning summary.
 	if (cfg.mode === "forward") {
-		if (reviewDue(state["@night"] ?? state["@review"], now, knob("4u.dailyAt"))) {
+		if (!state["@night"]) state["@night"] = new Date(now).toISOString(); // first start: wait for the next 4u.dailyAt
+		if (nightDue(state["@night"], now, knob("4u.dailyAt"))) {
 			const held = readQueue(P.dir), open = parseInbox(existsSync(P.inbox) ? readFileSync(P.inbox, "utf8") : "").filter(isOpen);
 			if (held.length || open.length) {
-				const text = nightPrompt({ held: held.length ? heldPrompt(held) : "", review: reviewPrompt({ open, since: state["@night"] ?? state["@review"], board: statusBoard(readStatus()) }) });
+				const text = nightPrompt({ held: held.length ? heldPrompt(held) : "", review: reviewPrompt({ open, since: state["@night"], board: statusBoard(readStatus()) }) });
 				const ok = await hubPrepare(text) || await startForYou(text).then(() => true, () => false);
 				if (ok) clearQueue(P.dir);
 				log(`night: ${held.length} held, ${open.length} open -> ${ok ? "4u" : "4u not open; next run"}`);
