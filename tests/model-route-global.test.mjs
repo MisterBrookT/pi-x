@@ -1,3 +1,4 @@
+// @area models @speed fast
 // brook 11-09: "the model should be stable. If opus has quota, every time it should be opus, robust. opus -> gpt -> deepseek,
 // one account at a time. So every snapshot, the model and provider are the same and stable across all sessions. Within one
 // account's quota, the account should also be the same, to prevent cache misses."

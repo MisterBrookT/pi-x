@@ -1,3 +1,4 @@
+// @area 4u @speed fast
 // brook 11-09: "tapping x on a 4u row must NOT send a '[decision] brook removed it...' message into the 4u chat". It closes
 // silently and adds one line to ~/.pix/proactive/decisions.jsonl (time, loop id, title, source, action). The Saturday weekly
 // review reads that log to tune the filter ("he keeps dropping X from Y, so stop forwarding it").

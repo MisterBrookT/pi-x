@@ -1,3 +1,4 @@
+// @area 4u @speed fast
 // Guard D: an agent's write/edit/bash to memory, AGENTS.md or about-me becomes a proposal, never a write.
 import test from "node:test";
 import assert from "node:assert/strict";

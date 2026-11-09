@@ -1,3 +1,4 @@
+// @area models @speed slow
 // Exercise the real Pix adapter, transport and phone hub, not a second routing implementation.
 import test from "node:test";
 import assert from "node:assert/strict";

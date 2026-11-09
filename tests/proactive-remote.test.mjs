@@ -1,3 +1,4 @@
+// @area 4u @speed slow
 import test from "node:test";
 import { forYouHub, forYouRelayAllowed } from "../plugins/foryou/hub.ts";
 import assert from "node:assert/strict";

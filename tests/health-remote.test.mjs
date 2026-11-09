@@ -1,3 +1,4 @@
+// @area health @speed fast
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createJiti } from "jiti";

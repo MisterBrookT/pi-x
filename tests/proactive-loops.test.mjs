@@ -1,3 +1,4 @@
+// @area 4u @speed fast
 // Open loops: a reply moves a loop instead of leaving it stale; ✕ / done / "on it" from every view.
 // brook 11-09: no later/waiting state; old ones read as pending.
 import assert from "node:assert/strict";

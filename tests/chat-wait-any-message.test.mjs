@@ -1,3 +1,4 @@
+// @area chat @speed fast
 // brook 11-09 20:05: false "X stopped without replying". A wait closes on ANY message from its receiver to me after
 // the ask (same thread, a new thread, an FYI); "stopped" fires only when its turn ended and nothing came from it since.
 import assert from "node:assert/strict";

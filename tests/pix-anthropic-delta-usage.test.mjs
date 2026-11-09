@@ -1,3 +1,4 @@
+// @area models @speed fast
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createPixAnthropicStream } from "../plugins/pix-anthropic/stream.ts";

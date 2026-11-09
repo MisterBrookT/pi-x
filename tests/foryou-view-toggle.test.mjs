@@ -1,3 +1,4 @@
+// @area 4u @speed slow
 // 4u: chat is the main view; a text toggle top right ("Feed" in chat, "Chat" in the feed) flips it.
 // The choice survives reloads (localStorage). No floating Shiba button. ⌘; opens Settings (⌘, is iPadOS's own).
 import test from "node:test";

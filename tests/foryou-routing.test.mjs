@@ -1,3 +1,4 @@
+// @area 4u @speed fast
 // 4u redesign: memory cards, work context + "to" routing, job cards (nothing runs without brook's tap),
 // the daily pile check, and the judgment log.
 import assert from "node:assert/strict";

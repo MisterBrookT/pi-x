@@ -1,3 +1,4 @@
+// @area 4u @speed slow
 // brook 11-04: the "N waiting" strip took most of the iPhone screen. Its header now folds the rows away.
 // brook 11-09: the header is the Mac's "4u N" and the fold is the Mac's (ctrl+\\), so it is remembered on the Mac.
 import test from "node:test";

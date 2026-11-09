@@ -1,3 +1,4 @@
+// @area 4u @speed fast
 // brook 11-05 (Mac TUI strip): "+N older" sits on the last card row, not its own line; the rules above and below the
 // strip span the full pane width like the input box line; a rule separates the strip from the todo list.
 import assert from "node:assert/strict";

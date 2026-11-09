@@ -1,3 +1,4 @@
+// @area tools @speed fast
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync, existsSync } from "node:fs";

@@ -1,3 +1,4 @@
+// @area 4u @speed fast
 import test from "node:test";
 import assert from "node:assert/strict";
 import { pageBack, gapLine, newSince, PAGE_CAP } from "../plugins/foryou/proactive.ts";

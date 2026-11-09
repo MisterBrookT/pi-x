@@ -1,3 +1,4 @@
+// @area chat @speed fast
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";

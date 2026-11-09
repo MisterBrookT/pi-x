@@ -1,3 +1,4 @@
+// @area 4u @speed fast
 import test from "node:test";
 import assert from "node:assert/strict";
 import { probeApp, reapWxDaemons, sealedReason } from "../plugins/foryou/access.ts";

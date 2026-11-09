@@ -1,3 +1,4 @@
+// @area 4u @speed fast
 // brook 11-08: 4u becomes "4u", runs in ~/4u (its rules file there), and the memory moves to the hub about-me
 // skill with one Save; "for-you" mail still arrives.
 import test from "node:test";

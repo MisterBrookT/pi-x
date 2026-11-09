@@ -1,3 +1,4 @@
+// @area models @speed fast
 // pix-codex: several local ChatGPT (Codex CLI) logins routed like Claude's. No real network or real credentials.
 import test from "node:test";
 import assert from "node:assert/strict";

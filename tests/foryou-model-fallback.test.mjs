@@ -1,3 +1,4 @@
+// @area 4u @speed fast
 import test from "node:test";
 import assert from "node:assert/strict";
 import { askWithFallback, isQuota, quotaProblem, FALLBACK_MODEL } from "../plugins/foryou/model-call.ts";

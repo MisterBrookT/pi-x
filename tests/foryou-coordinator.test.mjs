@@ -1,3 +1,4 @@
+// @area 4u @speed fast
 // The 4u coordinator gets one tool and a map of open loops, only in its own session.
 import assert from "node:assert/strict";
 import test from "node:test";

@@ -1,3 +1,4 @@
+// @area 4u @speed slow
 // brook 11-02 (iPad, 4u chat): with the card strip showing, a several-line draft hid the end of the last reply.
 import assert from "node:assert/strict";
 import test from "node:test";

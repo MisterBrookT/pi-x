@@ -1,3 +1,4 @@
+// @area 4u @speed fast
 // brook 11-08: weekly filter review. Ask once when (a card); then at that weekday+time one card with what the filter
 // forwarded or dropped that week, per chat, with its rule, so he keeps or changes each.
 import test from "node:test";

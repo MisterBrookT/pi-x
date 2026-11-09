@@ -1,3 +1,4 @@
+// @area tools @speed fast
 import assert from "node:assert/strict";
 import test from "node:test";
 import { checkPermissions, parseAuthRows, renderReport } from "../plugins/computer/computer-permissions.ts";
