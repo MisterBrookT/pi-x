@@ -400,12 +400,13 @@ test("goal on: a reply on a thread I started keeps a wait; a capped reply on it 
   assert.equal(backgroundState(pi).waits, 1, "the goal sees it as pending work");
   // Their capped reply ("still running, results later") settles the normal wait; the delegated wait stays open.
   chat.send("news-running", "for-you", "chat", "Still running, results later.", { thread, hop: 3 }, root);
-  for (let i = 0; i < 100 && !sent.length; i++) await new Promise(r => setTimeout(r, 20));
+  // fs.watch can miss an event under load; chat.ts then drains on its 5s poll, so wait past one poll.
+  for (let i = 0; i < 300 && !sent.length; i++) await new Promise(r => setTimeout(r, 20));
   assert.equal(sent.length, 1);
   assert.deepEqual(waits().map(x => [x.thread, x.to]), [[thread, "news-running"]], "capped reply keeps the wait");
   // A further message on the thread is their final answer: it wakes me and ends the wait.
   chat.send("news-running", "for-you", "chat", "Done: 82.1.", { thread, hop: 4 }, root);
-  for (let i = 0; i < 100 && sent.length < 2; i++) await new Promise(r => setTimeout(r, 20));
+  for (let i = 0; i < 300 && sent.length < 2; i++) await new Promise(r => setTimeout(r, 20));
   assert.equal(sent.length, 2); assert.equal(sent[1].o.triggerTurn, true);
   // Each capped message still re-arms the wait: the goal keeps holding until I close it (chat close) or it times out.
   W.saveWaiting(file, { waits: [], notices: [] });
