@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { feishuAskChats, wechatAskChats, toUnix, underBudget, fromKnown } from "../plugins/foryou/fast-lane.ts";
 import { addLive, readLive } from "../plugins/foryou/live-strip.ts";
+import { forYouStrip } from "../plugins/foryou/for-you-list.ts";
 import { forYouHub, forYouRelayAllowed } from "../plugins/foryou/hub.ts";
 import { startRemoteHub } from "../plugins/remote/remote-hub.ts";
 import { relayAllowed } from "../plugins/remote/remote-relay-agent.ts";
@@ -272,6 +273,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 }
 
+const liveCount = async (d, n) => { for (let i = 0; i < 100 && readLive(d).length !== n; i++) await new Promise(r => setTimeout(r, 50)); };
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	test(`phone (${layout}): long-press selects strip rows; the bar has Drop only (brook 11-09 'items just be same', no Do); Drop asks first, then drops (logged, Undo brings them back)`, async (t) => {
 		const { chromium } = await import("playwright");
@@ -301,11 +303,14 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.match(await page.locator(".lv-bar").textContent(), /Drop 2\?.*Cancel.*Drop/);
 		await page.locator('[data-lv-bar="no"]').click();
 		assert.equal(readLive(d).length, 3, "no drop without the confirm");
+		// The Mac's 4u session re-sends its snapshot with the core-built foryou screen part after each change.
+		const macSends = () => fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }], screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
 		await page.locator('[data-lv-bar="drop"]').click(); await page.locator('[data-lv-bar="yes"]').click();
+		await liveCount(d, 1); await macSends();
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 1);
 		await page.waitForFunction(() => document.querySelector("[data-lv-undo]"));
 		assert.equal(readLive(d).length, 1); assert.match(readFileSync(join(d, "live-dropped.jsonl"), "utf8"), /G wants the deck/);
-		await page.locator("[data-lv-undo]").click();
+		await page.locator("[data-lv-undo]").click(); await liveCount(d, 3); await macSends();
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 3);
 		assert.deepEqual(errors, []);
 	});
@@ -348,11 +353,14 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.equal(await page.locator("#input").inputValue(), "", "keys never type into the input");
 		await page.keyboard.press("d"); assert.match(await bar(), /Drop 2\?/);
 		await page.keyboard.press("n"); assert.equal(readLive(d).length, 3, "anything but y keeps them"); assert.match(await bar(), /2 selected/);
+		// The Mac's 4u session re-sends its snapshot with the core-built foryou screen part after each change.
+		const macSends = () => fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }], screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
 		await page.keyboard.press("Backspace"); await page.keyboard.press("y");
+		await liveCount(d, 1); await macSends();
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 1);
 		assert.equal(readLive(d).length, 1, "y drops");
 		await page.waitForFunction(() => document.querySelector("[data-lv-undo]"));
-		await page.keyboard.press("u");
+		await page.keyboard.press("u"); await liveCount(d, 3); await macSends();
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 3);
 		await page.keyboard.press(" "); await page.keyboard.press("ArrowDown"); await page.keyboard.press(" "); await page.keyboard.press("Enter");
 		const v = await page.locator("#input").inputValue();
