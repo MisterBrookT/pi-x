@@ -5,6 +5,7 @@
  * - Every message wakes the receiver (until the hop limit). wait=true keeps the sender waiting for an answer.
  * - Claims are enforced: edit / write on a file another live session claims is blocked with "ask <owner> first".
  */
+import { toolSummary } from "../core/tool-summary.ts";
 import { singleInterval } from "../core/single-timer.ts";
 import { statusOnce } from "../core/status-once.ts";
 import { injector } from "../core/inject.ts";
@@ -235,8 +236,7 @@ export default function (pi: ExtensionAPI) {
       checkMinutes: Type.Optional(Type.Number({ minimum: 1, maximum: 1440, description: "send: first check after this many minutes (default 15); fixed repeats it, exponential doubles it up to 1 h. check action: the next check in this many minutes (then every N), required unless check=off" })),
     }),
     renderCall(args, theme) {
-      if (args.action !== "send") return new Text(theme.fg("muted", `chat ${args.action}`), 0, 0);
-      return new Text(theme.fg("muted", `chat → ${args.to ?? "?"}`), 0, 0);
+      return new Text(theme.fg("muted", `chat ${toolSummary("chat", args).detail}`), 0, 0);
     },
     renderResult(r, _o, theme, context) {
       const n = (r.details as { sent?: Note & { to: string } } | undefined)?.sent;
