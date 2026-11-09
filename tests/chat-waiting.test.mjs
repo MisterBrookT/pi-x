@@ -94,7 +94,8 @@ test("phone: a session waiting on another shows the same quiet 'Waiting for pix'
   assert.equal(await page.locator(".peer-wait-line").count(), 0);
   if (process.env.PIX_SHOT) await page.screenshot({ path: process.env.PIX_SHOT });
   await page.locator("#menu").click();
-  assert.match(await page.locator(".peer-wait").first().textContent(), /Waiting for pix/);
+  // brook 11-09 later ("not text, just simple symbols"): the list row shows the spinner symbol for the wait.
+  assert.equal(await page.locator('#sessions .row[data-id="s1"] .state.working').count(), 1);
 });
 
 test("real Pi session: an ask sent with the chat tool reaches the phone as peerWait; the reply clears it", async (t) => {
