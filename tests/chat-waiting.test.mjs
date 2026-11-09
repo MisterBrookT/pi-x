@@ -212,14 +212,14 @@ test("chat plugin: a handoff carries a check schedule; when the receiver leaves 
   assert.equal(wake.o.triggerTurn, true);
 });
 
-test("stale waits: a reply from the same peer on another thread closes its older waits; close by hand; no duplicate 'No reply' notice", () => {
+// Updated brook 11-09 20:05: ANY message from the peer after the ask closes its waits (no 30-min / reply-kind limit).
+test("stale waits: a message from the same peer on another thread closes its waits sent before it; close by hand; no duplicate 'No reply' notice", () => {
   const M = 60_000;
   let w = W.sentNote(empty, { thread: "a", to: "mango-2", kind: "handoff", at: 0, label: "model-server watchdog" }, true);
   w = W.sentNote(w, { thread: "b", to: "mango-2", kind: "handoff", at: 50 * M, label: "fresh" }, true);
   w = W.sentNote(w, { thread: "c", to: "pix", kind: "ask", at: 0 }, true);
-  w = W.receivedNote(w, { thread: "z", from: "mango-2", kind: "reply", at: 60 * M });
-  assert.deepEqual(w.waits.map(x => x.thread), ["b", "c"], "the old mango-2 wait closes; the 10-min-old one stays");
-  assert.deepEqual(W.receivedNote(w, { thread: "z", from: "mango-2", kind: "note", at: 90 * M }).waits.map(x => x.thread), ["b", "c"], "a note does not settle anything");
+  w = W.receivedNote(w, { thread: "z", from: "mango-2", kind: "chat", at: 40 * M });
+  assert.deepEqual(w.waits.map(x => x.thread), ["b", "c"], "the mango-2 wait sent before it closes; the later one stays");
   assert.deepEqual(W.closeWaits(w, "b").w.waits.map(x => x.thread), ["c"]);
   assert.deepEqual(W.closeWaits(w, "pix").w.waits.map(x => x.thread), ["b"]);
   assert.deepEqual(W.closeWaits(w, "all").w.waits, []);

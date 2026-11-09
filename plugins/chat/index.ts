@@ -22,7 +22,7 @@ import { board, chatRoot, claimName, nameBase, nameFree, retireName, slug, find,
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
 import { clock } from "../core/check-schedule.ts";
-import { asksBack, delegated, holdWait, receivedProgress, keepDelegatedWait, promisesMore, startedThread, checkFor, closeWaits, setCheck, loadWaiting, noticeText, receivedNote, sameWaiting, saveWaiting, sentNote, stoppedText, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
+import { inboxHeard, asksBack, delegated, holdWait, receivedProgress, keepDelegatedWait, promisesMore, startedThread, checkFor, closeWaits, setCheck, loadWaiting, noticeText, receivedNote, sameWaiting, saveWaiting, sentNote, stoppedText, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
 
 const WAIT_STATUS = "pix-chat";
 /** Every chat message to a live session arrives like a user steer (brook 11-09: "only steer is needed, that is much
@@ -94,7 +94,7 @@ export default function (pi: ExtensionAPI) {
     if (working) return;
     if (ui && me) (ui as { setTitle?: (t: string) => void }).setTitle?.(me.name);
     let wakes: string[] = [];
-    setWaiting(w => { const r = tick(w, new Map(board().map(x => [x.name, x.status ?? ""]))); wakes = r.wakes; return { waits: r.waits, notices: r.notices }; });
+    setWaiting(w => { const r = tick(w, new Map(board().map(x => [x.name, x.status ?? ""])), Date.now(), me ? inboxHeard(chatRoot(), me.name) : undefined); wakes = r.wakes; return { waits: r.waits, notices: r.notices }; });
     for (const text of wakes) injectCheck({ kind: "chat wake", summary: text.replace(/\s+/g, " ").split(". ")[0].slice(0, 160), text, details: { text } }, { triggerTurn: true, deliverAs: "followUp" });
   };
 

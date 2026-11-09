@@ -4,7 +4,7 @@
  * Kept in ~/.pi/agent/chat/<me>/waiting.json so it survives /reload.
  */
 import { knob } from "../core/knobs.ts";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 export const NOTICE_MS = 10 * 60_000;      // how long "X left" / "No reply from X" stays
@@ -21,7 +21,9 @@ export type Wait = { thread: string; to: string; kind: string; at: number; live:
 	hold?: boolean;
 	/** The receiver ended its turn without replying (brook 11-09 "can we solve this inconsistency?"): no longer
 	 * "Waiting on X" but the notice "X stopped without replying". A reply or the receiver exiting closes it; busy again resumes it. */
-	stopped?: boolean };
+	stopped?: boolean;
+	/** The receiver sent me something since the ask (a progress reply or a held wait): it never "stopped without replying". */
+	heardAt?: number };
 const pickLine = (thread: string) => ` The default checks (${WAIT_CHECKS.join(", ")} min) are used up: pick the next one with chat action=check thread=${thread} checkMinutes=N, or check=off to stop checking.`;
 /** The agent's pick after the default steps: the next check in `minutes` (fixed from then on), or "off" (keeps waiting, no checks). */
 export function setCheck(w: Waiting, thread: string, pick: number | "off", now = Date.now()): { w: Waiting; found: boolean } {
@@ -71,13 +73,20 @@ export function sentNote(w: Waiting, n: { thread: string; to: string; kind: stri
 	return { waits: [...w.waits.filter(x => x.thread !== n.thread), { thread: n.thread, to: n.to, kind: n.kind, at: n.at ?? Date.now(), live, ...((n.message || n.label) ? { what: gist(n.message ?? "", n.label) } : {}), ...(n.check ? { check: n.check } : {}) }], notices: w.notices.filter(x => x.thread !== n.thread) };
 }
 
-export const SETTLE_MS = 30 * 60_000;  // a reply from X on any thread also closes my waits on X older than this
-/** A message back on the thread ends the wait. A reply from the same peer on another thread also ends
- * that peer's waits older than 30 min: it answered, just not on the formal thread. */
+/** brook 11-09 20:05 (false "X stopped without replying"): ANY message from the receiver to me after the ask ends the wait:
+ * the same thread, a new thread (the 3-reply cap forces one), or an FYI. Held waits stay open until closed by hand. */
 export function receivedNote(w: Waiting, n: { thread: string; from?: string; kind?: string; at?: number }, now = n.at ?? Date.now()): Waiting {
-	const settled = (x: Wait) => x.thread === n.thread || (!!n.from && n.kind === "reply" && x.to === n.from && now - x.at >= SETTLE_MS);
+	const settled = (x: Wait) => x.thread === n.thread || (!!n.from && x.to === n.from && now >= x.at);
 	const gone = new Set(w.waits.filter(x => settled(x) && !x.hold).map(x => x.thread));
-	return { waits: w.waits.filter(x => !gone.has(x.thread)), notices: w.notices.filter(x => !gone.has(x.thread) && x.thread !== n.thread) };
+	const waits = w.waits.filter(x => !gone.has(x.thread)).map(x => settled(x) ? { ...x, heardAt: now, stopped: undefined } : x);
+	return { waits, notices: w.notices.filter(x => !gone.has(x.thread) && x.thread !== n.thread) };
+}
+
+/** Messages already in my inbox but not yet read (the race: a reply written just before its turn ended): sender -> newest time. */
+export function inboxHeard(root: string, me: string): Map<string, number> {
+	const out = new Map<string, number>(), dir = join(root, me, "inbox");
+	try { for (const f of readdirSync(dir)) { if (!f.endsWith(".json")) continue; try { const n = JSON.parse(readFileSync(join(dir, f), "utf8")); if (n?.from && n.at >= (out.get(n.from) ?? -Infinity)) out.set(n.from, n.at); } catch {} } } catch {}
+	return out;
 }
 
 /** Close waits by hand: one thread, or every wait on a session (name), or "all". */
@@ -92,7 +101,7 @@ export function closeWaits(w: Waiting, which: string): { w: Waiting; closed: Wai
  * Waits with a check schedule also return wake-ups for the sender: a due check, the receiver gone, or the
  * receiver back to idle after working without replying. `peers` maps live session name -> status (busy/idle).
  */
-export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = Date.now()): Waiting & { wakes: string[] } {
+export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = Date.now(), heard: Map<string, number> = new Map()): Waiting & { wakes: string[] } {
 	const status = live instanceof Map ? live : new Map([...live].map(n => [n, ""]));
 	const waits: Wait[] = [], notices = w.notices.filter(x => now - x.at < NOTICE_MS), wakes: string[] = [];
 	const early: [Wait, Wait, number, boolean, string | undefined][] = [];
@@ -111,7 +120,10 @@ export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = 
 		if (st === "busy") { y.busySeen = true; delete y.idleSince; delete y.stopped; }
 		else if (st === "idle" && y.busySeen) {
 			y.idleSince ??= now;
-			if (now - y.idleSince >= IDLE_GRACE_MS) {
+			// Re-checked when it fires: a message from it since the ask (even one still in my inbox) means it replied.
+			const replied = y.heardAt !== undefined || (heard.get(x.to) ?? -Infinity) >= x.at;
+			if (replied) { y.busySeen = false; delete y.idleSince; }
+			else if (now - y.idleSince >= IDLE_GRACE_MS) {
 				if (x.check) wakes.push(`${head}: ${x.to} stopped working without replying (${mins} min after the ${x.kind}). Look at its status and last output on the board, then decide.`);
 				y.busySeen = false; y.stopped = true; delete y.idleSince;
 			}
@@ -216,9 +228,10 @@ export const isAck = (text: string) => text.trim().length <= 160 && !/\b(?:done|
 	&& /^\W*(?:ok(?:ay)?|sure|got it|ack(?:ed)?|yes)?[\s,.!]*(?:taking (?:it|both|them|this|that|all|these|over)|on it|i'?ll (?:take|do|handle|look)|looking (?:into|at)|working on|will do|starting(?: now| on)?|got it|收到|好的|在做)/i.test(text);
 /** A reply on a thread I'm waiting on that only acknowledges or promises more ("taking both", "results later") does not end the
  *  wait: the row stays until the real answer (brook 11-06: "Waiting on news-running" vanished on "taking both"). It is marked live. */
-export function receivedProgress(w: Waiting, n: { thread: string; text: string }): Waiting | undefined {
+export function receivedProgress(w: Waiting, n: { thread: string; text: string; at?: number }): Waiting | undefined {
 	if (!w.waits.some(x => x.thread === n.thread) || !(promisesMore(n.text) || isAck(n.text))) return undefined;
-	return { waits: w.waits.map(x => x.thread === n.thread ? { ...x, live: true, what: x.what ?? "the answer" } : x), notices: w.notices.filter(x => x.thread !== n.thread) };
+	const at = n.at ?? Date.now();
+	return { waits: w.waits.map(x => x.thread === n.thread ? { ...x, live: true, what: x.what ?? "the answer", heardAt: at, stopped: undefined } : x), notices: w.notices.filter(x => x.thread !== n.thread) };
 }
 /** Held waits stay open on any reply until closed by hand (chat close) or the usual timeout. */
 export function holdWait(w: Waiting, thread: string): { w: Waiting; found: boolean } {
