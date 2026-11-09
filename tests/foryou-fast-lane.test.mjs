@@ -409,7 +409,9 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.deepEqual(await open(), ["c3"], "dropped (dismissed in the append-only inbox)");
 		assert.match(readFileSync(join(d, "inbox.jsonl"), "utf8"), /"id":"c1","status":"dismissed"/, "logged, not erased");
 		await page.keyboard.press("u");
-		await page.waitForFunction(() => document.querySelector('#messages [data-fy="c1"]'));
+		// Undo restores c1 and c2 as two inbox writes; under load a snapshot can show c1 before c2, and ArrowDown then
+		// lands on c3 (full check 11-09). Wait until both are back on screen before moving.
+		await page.waitForFunction(() => document.querySelector('#messages [data-fy="c1"]') && document.querySelector('#messages [data-fy="c2"]'));
 		assert.deepEqual(await open(), ["c1", "c2", "c3"], "u brings them back");
 		await page.keyboard.press(" "); await page.keyboard.press("ArrowDown"); await page.keyboard.press(" "); await page.keyboard.press("Enter");
 		assert.equal(await page.locator("#input").inputValue(), "↳ Do it: Send Noel the CSV\n↳ Do it: Review the deck");
