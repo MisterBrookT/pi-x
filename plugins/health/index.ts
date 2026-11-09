@@ -1,5 +1,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { Text } from "@earendil-works/pi-tui";
 import { statusOnce } from "../core/status-once.ts";
+import { dropDisplayOnly, ONLY_YOU } from "../core/display-only.ts";
 import { dayKey, fileOverrides, isRest, isWarnTime, isBlockedText, loadConfig, logOverride, parseOverride, restReply, type HealthConfig, type OverrideStore } from "./rules.ts";
 
 export const MSG = "pix-health";
@@ -56,10 +58,10 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     return { action: "handled" as const };
   });
   // brook 11-09: health text is for brook only; no request to the model carries it.
-  pi.on("context", (event: any) => {
-    const messages = event.messages.filter((m: any) => m?.customType !== MSG);
-    return messages.length === event.messages.length ? undefined : { messages };
-  });
+  // brook 11-10: every display-only type (core/display-only.ts) is filtered, not just health.
+  pi.on("context", (event: any) => dropDisplayOnly(event.messages));
+  // brook 11-10: on the Mac, an "only you" tag and a muted colour set it apart from text the agent sees.
+  pi.registerMessageRenderer?.(MSG, (m: any, _o: any, theme: any) => new Text(`${theme.bg("selectedBg", theme.fg("muted", ` ${ONLY_YOU} `))} ${theme.fg("dim", String(m.content ?? ""))}`, 0, 0));
   pi.on("agent_end", () => { turn = "agent"; });
   // brook 11-08: rest only blocks his own messages. Turns already running, background jobs and chat from other sessions run normally.
   return { tick };
