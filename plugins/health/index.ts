@@ -9,7 +9,7 @@ const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.g
 export function healthStatus(d: Date, c: HealthConfig, overrideUntil = 0): string {
   if (overrideUntil > d.getTime()) return `Working late until ${hhmm(new Date(overrideUntil))}`;
   if (isRest(d, c)) return `Rest time until ${c.restUntil}`;
-  if (isWarnTime(d, c)) return `Wrap up, rest at ${c.restFrom}`;
+  if (isWarnTime(d, c)) { const [h, m] = c.restFrom.split(":").map(Number), left = Math.max(0, h * 60 + m - d.getHours() * 60 - d.getMinutes()); return `rest in ${left >= 60 ? `${Math.floor(left / 60)}h` : ""}${left % 60}m`; }
   return "";
 }
 

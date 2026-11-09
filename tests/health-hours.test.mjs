@@ -33,7 +33,9 @@ test("rest blocks all of brook's text; only slash commands and agent-to-agent te
 });
 test("status row text: warning, rest, override", () => {
 	assert.equal(healthStatus(at(12), c), "");
-	assert.equal(healthStatus(at(18, 30), c), "Wrap up, rest at 20:00");
+	// brook 11-09: "too complicated, like wrap up, rest at 20:00 ... should be simple, only 'rest in 1h25m'".
+	assert.equal(healthStatus(at(18, 35), c), "rest in 1h25m");
+	assert.equal(healthStatus(at(19, 35), c), "rest in 25m");
 	assert.equal(healthStatus(at(23), c), "Rest time until 07:00");
 	assert.equal(healthStatus(at(23), c, at(23, 45).getTime()), "Working late until 23:45");
 });
@@ -53,7 +55,7 @@ test("plugin: one 18:00 warning per day, refusal at night, override unlocks and 
 	assert.equal(f.sent.length, 0);
 	d = at(18); tick(); d = at(18, 1); tick();
 	assert.equal(f.sent.length, 1); assert.match(f.sent[0], /wrap up/i);
-	assert.equal(f.status.get("pix-health"), "Wrap up, rest at 20:00");
+	assert.equal(f.status.get("pix-health"), "rest in 1h59m");
 	d = new Date(2026, 10, 5, 18); tick(); assert.equal(f.sent.length, 2, "again the next day");
 	f.h.session_shutdown();
 	const g = fakePi(); let e = at(17, 59);
