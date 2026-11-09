@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addLive, dropLive, readLive, restoreLive, takeLive } from "../plugins/foryou/live-strip.ts";
+import { forYouStrip } from "../plugins/foryou/for-you-list.ts";
 import { forYouHub } from "../plugins/foryou/hub.ts";
 import { startRemoteHub } from "../plugins/remote/remote-hub.ts";
 
@@ -52,7 +53,11 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
     const x = await page.locator('#liveStrip [aria-label="Close"]').boundingBox(), s = await page.locator("#liveStrip").boundingBox(), b = await page.locator("#toBottom").boundingBox();
     assert.ok(b.y + b.height <= s.y + 1, `↓ sits above the strip (↓ bottom ${b.y + b.height}, strip top ${s.y}, × at ${x.y})`);
     await page.screenshot({ path: `.shots/live-x-${layout}.png` });
+    const closed = page.waitForResponse(r => r.url().includes("/api/foryou/live/") && r.request().method() === "POST");
     await page.locator('#liveStrip [aria-label="Close"]').click();
+    await closed;
+    // The Mac's 4u session re-sends its snapshot with the core-built foryou screen part (now empty) after the change.
+    await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages, screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
     await page.waitForFunction(() => document.getElementById("liveStrip").hidden);
   });
 }
