@@ -81,7 +81,15 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 			const line = id === forYouSession.id ? undefined : sessionLine(id, dir);
 			return { ...(id === forYouSession.id && card ? { card: true } : {}), ...(line ? { line: line.name } : {}) };
 		},
-		session: id => id === forYouSession.id && card ? { card, cards } : undefined,
+		session: (id, snap) => {
+			if (id !== forYouSession.id) return undefined;
+			// One screen state (11-10): the 4u strip is the Mac-built foryou part. A 4u snapshot that came without it (no TUI,
+			// an older plugin) gets it here, still on the Mac, so the page never builds its own strip.
+			const screen: any[] = Array.isArray(snap?.screen) ? snap.screen : [];
+			const strip = screen.some(r => r?.kind === "foryou") ? undefined : forYouStrip(dir);
+			const extra = strip && strip.count ? { screen: [...screen, { kind: "foryou", foryou: strip }] } : {};
+			return card ? { ...extra, card, cards } : Object.keys(extra).length ? extra : undefined;
+		},
 		// A session joining can add a "Send to" button to the card.
 		sessionJoined: id => { if (id !== forYouSession.id) onProactive(); },
 		close: () => { unwatchFile(inbox, onProactive); unwatchFile(health, onProactive); unwatchFile(memLog, onProactive); unwatchFile(liveFile, onProactive); unwatchFile(foldMark, onProactive); clearInterval(wake); if (g.__pixForYouWake === wake) g.__pixForYouWake = undefined; },
