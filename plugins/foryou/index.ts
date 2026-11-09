@@ -519,14 +519,6 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	};
 	// Pix's own loop prompts (card answers, handoffs) fold to one line on screen; the model still gets all of it.
 	// Older loop prompts were stored as plain user messages: fold them the same way when drawn.
-	pi.registerCommand?.("live", {
-		description: "Act on a 4u row: /live <n> reply|show|close (n as numbered in the list)",
-		handler: async (args: string, ctx: any) => {
-			const [n, v = "reply"] = String(args ?? "").trim().split(/\s+/), verb = v, a = forYouRows(deps.dir)[Number(n) - 1];
-			if (!a || !["reply", "show", "close"].includes(verb)) { ctx.ui.notify("Usage: /live <n> reply, show or close", "info"); return; }
-			actRow(a.id, verb as LiveAction, ctx);
-		},
-	});
 	pi.registerMarkdownTransformer?.((md, c) => {
 		if (c.messageType === "assistant" && isForYouProcess && /^\s*No change\.?\s*$/i.test(md)) return "";
 		if (c.messageType !== "user") return md;
