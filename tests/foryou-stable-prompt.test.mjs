@@ -31,7 +31,7 @@ const prompt = async (pi, id) => { let p; for (const f of pi.handlers.before_age
 
 test("brook 11-09: 4u's system prompt is byte-identical when loops, lines, sessions, the board, the screen card and auto-closed change", async () => {
 	const dir = tmp("fy-stable-"); process.env.PIX_PROACTIVE_DIR = dir; process.env.PIX_CHAT_DIR = tmp("fy-stable-chat-");
-	mkdirSync(join(dir, "memory"), { recursive: true }); writeFileSync(join(dir, "memory", "index.md"), "# brook\n- likes short answers\n");
+	mkdirSync(join(dir, "memory"), { recursive: true }); writeFileSync(join(dir, "memory", "SKILL.md"), "# brook\n- likes short answers\n");
 	let live = [];
 	const pi = fakePi(); register(pi, { dir, sessions: async () => live, cardPollMs: 60_000 });
 	const before = await prompt(pi, "pix-foryou");
@@ -81,13 +81,13 @@ test("brook 11-09: chat action=board returns the open sessions (with session id)
 
 test("brook 11-09: a line owner's system prompt is byte-identical when its line, jobs and shared memory change; job action=list reads them", async () => {
 	const dir = tmp("fy-line-"); process.env.PIX_PROACTIVE_DIR = dir;
-	mkdirSync(join(dir, "memory"), { recursive: true }); writeFileSync(join(dir, "memory", "index.md"), "# brook\n- MEM-ONE\n");
+	mkdirSync(join(dir, "memory"), { recursive: true }); writeFileSync(join(dir, "memory", "SKILL.md"), "# brook\n- MEM-ONE\n");
 	writeFileSync(join(dir, "lines.json"), JSON.stringify([{ id: "kestrel", name: "Kestrel", state: "STATE-ONE", updated: "", owner: { id: "S-K", name: "mango", status: "", at: "" } }]));
 	const pi = fakePi(); register(pi, { dir, sessions: async () => [], cardPollMs: 60_000, summarize: async () => {} });
 	const before = await prompt(pi, "S-K");
 	assert.match(before, /Shared memory \(line "Kestrel", id kestrel\)/);
 	assert.match(before, /job tool action "list"/);
-	writeFileSync(join(dir, "memory", "index.md"), "# brook\n- MEM-TWO\n");
+	writeFileSync(join(dir, "memory", "SKILL.md"), "# brook\n- MEM-TWO\n");
 	writeFileSync(join(dir, "lines.json"), JSON.stringify([{ id: "kestrel", name: "Kestrel", state: "STATE-TWO", updated: "", owner: { id: "S-K", name: "mango", status: "eval done", at: "" } }]));
 	writeFileSync(join(dir, "inbox.jsonl"), loop("k1", { line: "kestrel", status: "onit", session: "S-K", note: "- 2026-11-09: JOB-NOTE" }));
 	assert.equal(await prompt(pi, "S-K"), before);

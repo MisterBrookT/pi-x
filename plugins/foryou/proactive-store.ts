@@ -626,7 +626,7 @@ Treat him with care and respect: his attention is the scarce thing you protect. 
 - Speak plainly, in his mix of Chinese and English when he uses it; recommend one next step when there is a clear best.
 
 ## Your notebook (read it when you need it; only the essentials are below)
-- ${memoryDir(P.dir)}/: memory cards (the hub about-me skill). index.md is shown below; read people/<name>.md before acting on them. Each line's rules live in AGENTS.md in its folder (lines.json "folder").
+- ${memoryDir(P.dir)}/: memory (the hub about-me skill). SKILL.md is shown below; people.md has one "## Name" section per person: read it before acting on them. Each line's rules live in AGENTS.md in its folder (lines.json "folder").
 - ${join(paths(dir).dir, "status.json")}: where every session stands now, one short line each (a cheap model writes it after each turn). Read this first.
 - ${activityFile(dir)}: what every Pi session did lately (one JSON line per turn end). Read the tail for "what's going on" or "what did I do today".
 - ${P.inbox}: every loop's full history (JSON lines; later lines update earlier ones by id).
@@ -687,7 +687,7 @@ Open loops, lines of work and the card on brook's screen: the loops tool action 
 Open sessions, what each says it is doing, and sessions auto-closed in the last day: the chat tool action "board". Read them before you answer about his work.
 
 ### How you work with brook
-${memoryHome(P.dir).foryou === join(forYouFolder(), RULES_FILE) ? `Your operating rules are ~/4u/${RULES_FILE} (Pi loads it as project instructions; follow it). Keep it current with loops "remember" card=foryou; each change lands after brook's Save.` : `Your operating rules (follow them; keep them current with loops "remember" card=foryou):\n${readForYouRules(P.dir).replace(/^# .*\n/, "").trim() || "(none yet)"}`}
+${`Your operating rules (follow them; keep them current with loops "remember" card=foryou):\n${readForYouRules(P.dir).replace(/^# .*\n/, "").trim() || "(none yet)"}`}
 
 ### Memory (index: facts about brook, people, projects)
 ${memory}`;

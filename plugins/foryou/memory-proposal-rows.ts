@@ -16,7 +16,6 @@ const text = (p: Proposal) => {
 	const c = p.change;
 	if (c.type === "file-write") return lineDiff(existsSync(c.path) ? readFileSync(c.path, "utf8") : "", c.text);
 	if (c.type === "file-command") return `$ ${c.command.slice(0, 600)}\nSave will not run it.`;
-	if (c.type === "card-rewrite") return lineDiff(c.before ?? "", c.text);
 	return describeProposal(p);
 };
 

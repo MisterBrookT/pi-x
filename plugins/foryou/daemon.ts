@@ -25,8 +25,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, type Config, type Item, type WorkSession } from "./proactive.ts";
-import { listCards, memoryAll, memoryDir, memoryForPrompt, migrateMemory, tidyPrompt } from "./proactive-memory.ts";
-import { describeProposal, listProposals, proposalTarget, proposeMemory } from "./memory-proposals.ts";
+import { listCards, memoryAll, memoryDir, memoryForPrompt, remember, tidyPrompt, writeCard } from "./proactive-memory.ts";
+import { describeProposal, listProposals, proposalTarget } from "./memory-proposals.ts";
 import { loopEvent } from "./proactive-store.ts";
 import { reviewDue , nightDue } from "./review-schedule.ts";
 import { nightPrompt } from "./forward.ts";
@@ -70,8 +70,6 @@ const readJson = <T>(f: string, d: T): T => { try { return JSON.parse(readFileSy
 function setup(): Config {
 	mkdirSync(P.dir, { recursive: true });
 	if (!existsSync(P.config)) writeFileSync(P.config, JSON.stringify(defaultConfig, null, 2));
-	if (!existsSync(P.memory) && !existsSync(memoryDir(P.dir))) writeFileSync(P.memory, "# Proactive memory\n\nWhat I care about, open promises, project state. Edit freely.\n");
-	if (migrateMemory(P.dir)) log("memory: moved memory.md into memory/ cards");
 	return { ...defaultConfig, ...readJson(P.config, {}) };
 }
 
@@ -172,8 +170,8 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 			try {
 				const out = (await judgeAsk(tidyPrompt(c.name, c.text, new Date().toDateString()), cfg)).trim().replace(/^```\w*\n|\n```$/g, "");
 				if (!out.startsWith("#") || out.length < 20) continue;
-				// The tidy is a proposal too: brook sees the rewrite and saves it or not.
-				if (!dry) { proposeMemory(P.dir, { by: "4u tidy", why: `${c.text.split("\n").length} -> ${out.split("\n").length} lines`, change: { type: "card-rewrite", card: c.name, text: out, before: c.text } }); log(`tidy ${c.name}: proposed`); }
+				// brook 11-10: memory is written directly; the tidy is logged to memory.log.
+				if (!dry) { writeCard(P.dir, c.name, out); log(`tidy ${c.name}: ${c.text.split("\n").length} -> ${out.split("\n").length} lines`); }
 				judged({ kind: "tidy", card: c.name, before: c.text, after: out });
 			} catch (e) { log(`tidy ${c.name}: error ${(e as Error).message}`); judged({ kind: "error", source: `tidy ${c.name}`, error: (e as Error).message }); }
 		}
@@ -297,12 +295,12 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			try { raw = await judgeAsk(prompt, cfg); } catch (e) { failed.push({ source: "model", error: (e as Error).message }); judged({ kind: "judge", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh, context: ctx, prompt, error: (e as Error).message }); throw e; }
 			fine.push("model");
 			const v = parseVerdict(raw);
-			// The judge's memory edits are only proposed (brook 11-05): nothing is saved without his Save tap.
-			const changes = v && cards && !dry ? v.cards.filter(e => e.add.length || e.remove.length).map(e => proposeMemory(P.dir, { by: `4u (${src.name})`, change: { type: "card-edit", card: e.card, add: e.add, remove: e.remove, source: src.name } })) : [];
-			if (changes.length) log(`memory: proposed ${changes.length}`);
+			// The judge's memory edits are written directly and logged (brook 11-10).
+			const changes = v && cards && !dry ? v.cards.filter(e => e.add.length || e.remove.length).flatMap(e => remember(P.dir, e.card, e.add, e.remove, src.name)) : [];
+			if (changes.length) log(`memory: ${changes.length} card(s) changed`);
 			if (v && !cards && (v.memory.add.length || v.memory.remove.length) && !dry) {
-				proposeMemory(P.dir, { by: `4u (${src.name})`, change: { type: "card-edit", card: "index", add: v.memory.add, remove: v.memory.remove, source: src.name } });
-				log(`memory: proposed +${v.memory.add.length} -${v.memory.remove.length}`);
+				remember(P.dir, "index", v.memory.add, v.memory.remove, src.name);
+				log(`memory: +${v.memory.add.length} -${v.memory.remove.length}`);
 			}
 			mark();
 			judged({ kind: "judge", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh, context: ctx, pending: pending.map(p => p.id), work: work.map(w => w.id), memoryChars: memory.length, prompt, raw, verdict: v, cardChanges: changes, dry });
@@ -450,13 +448,6 @@ if (verb === "next") {
 }
 if (verb === "finished") {
 	if (!finishedItem(itemId, process.argv.slice(4).join(" "))) { console.error(`no open loop ${itemId} (or empty summary)`); process.exit(1); }
-	process.exit(0);
-}
-if (verb === "propose-memory-move") {
-	// brook 11-08: one Save moves the old memory folder to the hub about-me skill and ~/4u, then removes it.
-	const { proposeMemory } = await import("./memory-proposals.ts");
-	const p = proposeMemory(P.dir, { by: "pix", why: "brook 11-08: memory lives in the about-me skill and ~/4u; the old folder goes", change: { type: "memory-move", from: join(P.dir, "memory"), to: join(homedir(), "workspace/hub/skills/about-me/private/memory"), rules: join(homedir(), "4u", "AGENTS" + ".md") } });
-	console.log(`proposed ${p.id}`);
 	process.exit(0);
 }
 if (verb === "filter-review-at") {

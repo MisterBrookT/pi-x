@@ -45,9 +45,9 @@ test("create: 4u puts a card on the list; it shows like any card; bad input is r
 test("notebook: turn ends go to the activity page; the prompt carries only the memory index plus where to read more", async t => {
   const dir = await mkdtemp(join(tmpdir(), "fy-nb-")); t.after(() => rm(dir, { recursive: true, force: true }));
   const { writeFileSync, mkdirSync } = await import("node:fs");
-  mkdirSync(join(dir, "memory", "people"), { recursive: true });
-  writeFileSync(join(dir, "memory", "index.md"), "# brook\n- Prefers Cmd shortcuts\n");
-  writeFileSync(join(dir, "memory", "people", "Noel.md"), "# Noel\n- Works on Kestrel\n- SECRET-DETAIL prefers mornings\n");
+  mkdirSync(join(dir, "memory"), { recursive: true });
+  writeFileSync(join(dir, "memory", "SKILL.md"), "# brook\n- Prefers Cmd shortcuts\n");
+  writeFileSync(join(dir, "memory", "people.md"), "# People\n\n## Noel\n- Works on Kestrel\n- SECRET-DETAIL prefers mornings\n");
   trackTurn({ id: "s1", name: "mango", cwd: "/w/mango" }, "Backtest finished. More text.", dir, new Date("2026-10-17T05:00:00Z"));
   const [e] = readFileSync(activityFile(dir), "utf8").trim().split("\n").map(JSON.parse);
   assert.deepEqual(e, { at: "2026-10-17T05:00:00.000Z", session: "mango", cwd: "/w/mango", did: "Backtest finished." });

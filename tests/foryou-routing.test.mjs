@@ -8,26 +8,12 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { judgePrompt, parseInbox, parsePile, parseVerdict, pilePrompt, publicItem } from "../plugins/foryou/proactive.ts";
-import { applyCardEdits, cardName, listCards, memoryForPrompt, migrateMemory, readIndex, relevantCards } from "../plugins/foryou/proactive-memory.ts";
+import { applyCardEdits, cardName, listCards, memoryForPrompt, readIndex, relevantCards } from "../plugins/foryou/proactive-memory.ts";
 import { answerCard, cardChoices, currentCard, sendTargets, suggestItem } from "../plugins/foryou/proactive-store.ts";
 import register, { CARD_ALL, CARD_ELSE, CARD_NO, choiceLabel } from "../plugins/foryou/index.ts";
 
 const loop = (id, extra = {}) => ({ id, at: "2026-10-09T08:34:00Z", title: `Loop ${id}`, why: "W", action: "Switch loader", refs: [], source: "Noel", sourceKey: "feishu:a", howToRead: "", status: "pending", ...extra });
 const tmp = (...items) => { const d = mkdtempSync(join(tmpdir(), "pix-fy-")); writeFileSync(join(d, "inbox.jsonl"), items.map(i => JSON.stringify(i)).join("\n") + (items.length ? "\n" : "")); return d; };
-
-test("memory: old memory.md moves into person/project cards; index keeps the rest and lists cards", () => {
-	const d = tmp();
-	writeFileSync(join(d, "memory.md"), "# Proactive memory\n\n## About me\n- I am brook.\n\n## People\n- Noel: teammate on newsapp.\n- 彭博: most active member.\n\n## Projects\n- newsapp (~/workspace/mango/newsapp): a decision model.\n  Order: data, then backtest.\n\n## Learned\n- something learned\n");
-	assert.equal(migrateMemory(d), true);
-	assert.equal(migrateMemory(d), false, "only once");
-	assert.deepEqual(listCards(d).map(c => c.name), ["people/Noel", "people/彭博", "projects/newsapp"]);
-	assert.match(listCards(d)[2].text, /^# newsapp \(~\/workspace\/mango\/newsapp\)\n- a decision model.\n- Order: data, then backtest.\n$/);
-	const index = readIndex(d);
-	assert.match(index, /- I am brook\./);
-	assert.match(index, /- something learned/);
-	assert.doesNotMatch(index, /## People/, "people moved out to cards");
-	assert.match(index, /## Cards[\s\S]*- people\/Noel: teammate on newsapp\./);
-});
 
 test("memory: the judge gets the index plus only the cards the messages touch", () => {
 	const d = tmp();
@@ -43,11 +29,11 @@ test("memory: the judge gets the index plus only the cards the messages touch", 
 test("memory: card edits are dated and sourced, dedupe, remove by text, and reject unsafe names", () => {
 	const d = tmp();
 	const now = new Date("2026-10-12T10:00:00Z");
-	let ch = applyCardEdits(d, [{ card: "projects/newsapp", add: ["Live Arena demo is the goal", "Live Arena demo is the goal"], remove: [] }], { source: "新闻群", now });
+	let ch = applyCardEdits(d, [{ card: "people/newsapp", add: ["Live Arena demo is the goal", "Live Arena demo is the goal"], remove: [] }], { source: "新闻群", now });
 	assert.deepEqual(ch[0].added, ["- 2026-10-12: Live Arena demo is the goal (from 新闻群)"]);
-	ch = applyCardEdits(d, [{ card: "projects/newsapp", add: ["Live Arena demo is the goal"], remove: [] }]);
+	ch = applyCardEdits(d, [{ card: "people/newsapp", add: ["Live Arena demo is the goal"], remove: [] }]);
 	assert.equal(ch.length, 0, "same fact again is not added");
-	ch = applyCardEdits(d, [{ card: "projects/newsapp", add: [], remove: ["Live Arena demo is the goal"] }]);
+	ch = applyCardEdits(d, [{ card: "people/newsapp", add: [], remove: ["Live Arena demo is the goal"] }]);
 	assert.equal(ch[0].removed.length, 1);
 	assert.equal(cardName("../etc/passwd"), undefined);
 	assert.equal(cardName("people/../../x"), "people/x");
@@ -837,7 +823,7 @@ test("11-09 brook 'items just be same. I enter, it comes into the input box': Ma
  const { addLive, readLive } = await import("../plugins/foryou/live-strip.ts");
  const { proposeMemory, listProposals } = await import("../plugins/foryou/memory-proposals.ts");
  const d=tmp(loop("c"));addLive(d,{source:"WeChat: A",sourceKey:"wechat:a",why:"First ask"});
- proposeMemory(d,{by:"daemon",change:{type:"card-edit",card:"index",add:["x"],remove:[]}});
+ proposeMemory(d,{by:"daemon",change:{type:"rule-remove",match:"x"}});
  const f=await liveKeyboard(t,d);const selects=[];f.ctx.ui.select=async(...a)=>(selects.push(a),undefined);
  const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);
  const got=[];

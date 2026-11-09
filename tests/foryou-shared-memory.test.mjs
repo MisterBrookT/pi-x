@@ -11,13 +11,9 @@ const forYou = (await jiti.import("../plugins/foryou/index.ts")).default;
 
 function fixture() {
   const d = mkdtempSync(join(tmpdir(), "mem-"));
-  mkdirSync(join(d, "memory", "lines"), { recursive: true });
-  mkdirSync(join(d, "memory", "people"), { recursive: true });
-  writeFileSync(join(d, "memory", "index.md"), "# Proactive memory\n\n## About me\n- brook is a PhD student\n");
-  writeFileSync(join(d, "memory", "lines", "kestrel-launch.md"), "# Kestrel launch\n- Oak wants charts named Kestrel\n");
-  writeFileSync(join(d, "memory", "lines", "phd.md"), "# PhD\n- AAAI rebuttal due Nov 3\n");
-  writeFileSync(join(d, "memory", "people", "Oak.md"), "# Oak\n- runs the Kestrel launch\n");
-  writeFileSync(join(d, "memory", "people", "萧然.md"), "# 萧然\n- lab mentor\n");
+  mkdirSync(join(d, "memory"), { recursive: true });
+  writeFileSync(join(d, "memory", "SKILL.md"), "# Proactive memory\n\n## About me\n- brook is a PhD student\n");
+  writeFileSync(join(d, "memory", "people.md"), "# People\n\n## Oak\n- runs the Kestrel launch\n\n## 萧然\n- lab mentor\n");
   writeFileSync(join(d, "lines.json"), JSON.stringify([
     { id: "kestrel-launch", name: "Kestrel launch", state: "", updated: "", owner: { id: "S-KESTREL", name: "mango", status: "", at: "" } },
     { id: "phd", name: "PhD", state: "", updated: "" },
@@ -58,7 +54,7 @@ async function session(d, sessionId) {
   return { tools, active: () => active, prompt, ctx };
 }
 
-test("the owner session of a line gets the shared memory and can propose to it; saved under its name only after brook's Save", async () => {
+test("the owner session of a line gets the shared memory and writes to it directly under its name (brook 11-10), logged", async () => {
   const d = fixture();
   const s = await session(d, "S-KESTREL");
   assert.ok(s.active().includes("memory"), "memory tool on for a line owner");
@@ -66,15 +62,13 @@ test("the owner session of a line gets the shared memory and can propose to it; 
   assert.match((await s.tools.get("job").execute("x", { action: "list" }, undefined, undefined, s.ctx)).content[0].text, /brook is a PhD student/, "brook 11-09: memory is read with job list");
   assert.match(s.prompt, /Its rules live in AGENTS\.md in its folder/);
   const old = await s.tools.get("memory").execute("x", { card: "lines/kestrel-launch", add: ["x"] }, undefined, undefined, s.ctx);
-  assert.match(old.content[0].text, /Nothing proposed.*AGENTS\.md in the line's folder/, "no lines/ option");
+  assert.match(old.content[0].text, /Nothing saved.*AGENTS\.md in the line's folder/, "no lines/ option");
   const r = await s.tools.get("memory").execute("x", { card: "people/Oak", add: ["First live trade on Monday"] }, undefined, undefined, s.ctx);
-  assert.match(r.content[0].text, /^Proposed \(id \w+\); not saved/);
-  assert.doesNotMatch(readFileSync(join(d, "memory", "people", "Oak.md"), "utf8"), /First live trade/, "not written before approval");
-  const { listProposals, approveProposal } = await jiti.import("../plugins/foryou/memory-proposals.ts");
-  approveProposal(d, listProposals(d)[0].id);
-  assert.match(readFileSync(join(d, "memory", "people", "Oak.md"), "utf8"), /First live trade on Monday \(from mango\)/);
+  assert.match(r.content[0].text, /^Saved to people\/Oak/);
+  assert.match(readFileSync(join(d, "memory", "people.md"), "utf8"), /## Oak\n- runs the Kestrel launch\n- \d{4}-\d\d-\d\d: First live trade on Monday \(from mango\)/);
+  assert.match(readFileSync(join(d, "memory.log"), "utf8"), /people\/Oak \+ .*First live trade/);
   const bad = await s.tools.get("memory").execute("x", { card: "foryou", add: ["x"] }, undefined, undefined, s.ctx);
-  assert.match(bad.content[0].text, /Nothing proposed/, "a line session cannot edit 4u's own rules");
+  assert.match(bad.content[0].text, /Nothing saved/, "a line session cannot edit 4u's own rules");
 });
 
 test("a session that owns no line is untouched: no memory tool, no injected memory", async () => {

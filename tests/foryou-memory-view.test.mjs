@@ -34,7 +34,7 @@ test("memory view: brook removes one line; it leaves the card and is logged", ()
   remember(d, "index", ["Dislikes em dashes"], new Date("2026-10-18T09:00:00Z"));
   const line = memoryView(d).changes[0].line;
   assert.equal(removeMemoryLine(d, "index", line), true);
-  assert.doesNotMatch(readFileSync(join(d, "memory", "index.md"), "utf8"), /em dashes/);
+  assert.doesNotMatch(readFileSync(join(d, "memory", "SKILL.md"), "utf8"), /em dashes/);
   assert.equal(memoryView(d).changes[0].op, "-");
   assert.equal(removeMemoryLine(d, "index", line), false, "already gone");
   assert.equal(removeMemoryLine(d, "../about-me/private", "x"), false, "only memory cards");
@@ -76,7 +76,7 @@ test("phone: Memory link shows +N, opens the view with recent changes, Remove wo
   if (process.env.PIX_SHOT) { await page.waitForTimeout(600); await page.screenshot({ path: process.env.PIX_SHOT }); }
   await page.locator("[data-mem-rm=index]").first().click();
   await page.locator(".mem-ch p.gone").first().waitFor();
-  assert.doesNotMatch(readFileSync(join(d, "memory", "index.md"), "utf8"), /em dashes/);
+  assert.doesNotMatch(readFileSync(join(d, "memory", "SKILL.md"), "utf8"), /em dashes/);
   assert.equal(memoryUnseen(d), 0, "opening the view marks it seen");
 });
 
@@ -102,8 +102,8 @@ for (const [layout, viewport, touch] of [["iPhone", { width: 402, height: 874 },
     const { proposeMemory, listProposals } = await import("../plugins/foryou/memory-proposals.ts");
     const d = tmp(), token = "mem-token-1234567890abcdef", agents = join(d, "AGENTS.md");
     writeFileSync(agents, "old\n");
-    proposeMemory(d, { by: "news-infra", change: { type: "card-edit", card: "index", add: ["Prefers tables over prose"], remove: [], source: "news-infra" } });
-    proposeMemory(d, { by: "4u (WeChat: 群)", change: { type: "card-edit", card: "people/Oak", add: ["Wants a very long rule that wraps across lines on the narrow phone and must never overflow the sheet width at all"], remove: [] } });
+    proposeMemory(d, { by: "news-infra", change: { type: "rule-add", scope: "line", match: "Prefers tables", level: "do" } });
+    proposeMemory(d, { by: "4u (WeChat: 群)", change: { type: "rule-add", scope: "person", match: "Oak wants a very long rule that wraps across lines on the narrow phone and must never overflow the sheet width at all", level: "prepare" } });
     const stale = proposeMemory(d, { by: "pix", change: { type: "file-write", path: agents, text: "agent\n", tool: "write", base: "0000000000000000" } });
     const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
     t.after(() => hub.close());
@@ -125,7 +125,7 @@ for (const [layout, viewport, touch] of [["iPhone", { width: 402, height: 874 },
     if (process.env.PIX_SHOT_DIR) await page.screenshot({ path: join(process.env.PIX_SHOT_DIR, `memory-proposals-${layout}.png`) });
     await page.locator(".mem-prop", { hasText: "Prefers tables" }).locator("[data-prop-save]").click();
     await page.waitForFunction(() => document.querySelectorAll(".mem-prop").length === 2);
-    assert.match(readFileSync(join(d, "memory", "index.md"), "utf8"), /Prefers tables over prose \(from news-infra\)/);
+    assert.equal((await import("../plugins/foryou/autonomy.ts")).readRules(d)[0].match, "Prefers tables");
     await page.locator(".mem-prop", { hasText: "Oak" }).locator("[data-prop-reject]").click();
     await page.waitForFunction(() => document.querySelectorAll(".mem-prop").length === 1);
     await page.locator("[data-prop-save]").click();

@@ -19,8 +19,9 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
 import { execFile } from "node:child_process";
-import { lineMemory } from "./proactive-memory.ts";
+import { lineMemory, remember } from "./proactive-memory.ts";
 import { approveProposal, proposeMemory, proposedText, rejectProposal } from "./memory-proposals.ts";
+const saved = (card: string, n: number) => n ? `Saved to ${card} (logged in memory.log).` : "Nothing changed (already there, or the lines to remove were not found).";
 import { proposalRows } from "./memory-proposal-rows.ts";
 import { guardToolCall } from "./memory-guard.ts";
 import { FACE_NAMES } from "../core/job-faces.ts";
@@ -191,8 +192,8 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		async execute(_id, p, _signal, _update, ctx: any) {
 			const who = ctx?.sessionManager?.getSessionName?.() || ownedLine(ctx)?.owner?.name || "a line session";
 			const ok = /^people\/|^index$/.test(p.card) && ((p.add?.length ?? 0) + (p.remove?.length ?? 0)) > 0;
-			// Never saved directly: brook approves each memory change in 4u (brook 11-05).
-			const text = ok ? proposedText(proposeMemory(memoryDirOf(deps.dir), { by: who, change: { type: "card-edit", card: p.card, add: p.add ?? [], remove: p.remove ?? [], source: who } })) : "Nothing proposed (card must be people/<name> or index; give lines to add or remove). Line rules go in AGENTS.md in the line's folder.";
+			// brook 11-10: memory is written directly (people/<name> -> people.md, index -> SKILL.md) and logged.
+			const text = ok ? saved(p.card, remember(memoryDirOf(deps.dir), p.card, p.add ?? [], p.remove ?? [], who).length) : "Nothing saved (card must be people/<name> or index; give lines to add or remove). Line rules go in AGENTS.md in the line's folder.";
 			return { content: [{ type: "text" as const, text }], details: {} };
 		},
 	});
@@ -268,8 +269,8 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			const done = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 			if (p.action === "list") return done(loopsList(deps.dir, await sessions(), Date.now(), p.id));
 			if (p.action === "remember") {
-				if (!p.card || !((p.add?.length ?? 0) + (p.remove?.length ?? 0))) return done("Nothing proposed (name a card, and lines to add or remove).");
-				return done(proposedText(proposeMemory(memoryDirOf(deps.dir), { by: "4u", change: { type: "card-edit", card: p.card, add: p.add ?? [], remove: p.remove ?? [], source: "4u" } })));
+				if (!p.card || !((p.add?.length ?? 0) + (p.remove?.length ?? 0))) return done("Nothing saved (name a card, and lines to add or remove).");
+				return done(saved(p.card, remember(memoryDirOf(deps.dir), p.card, p.add ?? [], p.remove ?? [], "4u").length));
 			}
 			if (p.action === "rule") {
 				const pd = proactivePaths(deps.dir).dir;
