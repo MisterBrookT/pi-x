@@ -14,6 +14,7 @@ import { createItem } from "../plugins/foryou/proactive-store.ts";
 import { proposeMemory } from "../plugins/foryou/memory-proposals.ts";
 import { forYouLines, forYouRows, forYouStrip, readFolded } from "../plugins/foryou/for-you-list.ts";
 import { forYouHub } from "../plugins/foryou/hub.ts";
+import { screenRows, todoPart } from "../plugins/core/screen-state.ts";
 import { startRemoteHub } from "../plugins/remote/remote-hub.ts";
 import { currentSubagentRows, subagentLine } from "../plugins/core/subagent-line.ts";
 
@@ -58,7 +59,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`;
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning" }], todos: [{ id: "1", text: "ship parity", status: "active" }], subagents: sub }) });
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning" }], screen: screenRows({ todo: todoPart([{ id: "1", text: "ship parity", status: "active" }]), foryou: forYouStrip(d), subagents: sub }) }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; localStorage.pixLiveFold = "1"; });
