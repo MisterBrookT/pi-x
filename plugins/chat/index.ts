@@ -21,13 +21,14 @@ import { board, chatRoot, claimName, nameBase, nameFree, retireName, slug, find,
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
 import { clock } from "../core/check-schedule.ts";
-import { asksBack, delegated, holdWait, receivedProgress, keepDelegatedWait, promisesMore, startedThread, checkFor, closeWaits, setCheck, loadWaiting, noticeText, receivedNote, sameWaiting, saveWaiting, sentNote, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
+import { asksBack, delegated, holdWait, receivedProgress, keepDelegatedWait, promisesMore, startedThread, checkFor, closeWaits, setCheck, loadWaiting, noticeText, receivedNote, sameWaiting, saveWaiting, sentNote, stoppedText, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
 
 const WAIT_STATUS = "pix-chat";
 /** Every chat message to a live session arrives like a user steer (brook 11-09: "only steer is needed, that is much
  *  more simple"): busy, at its next step mid-job; idle, it starts a turn. A capped note (no wake) shows without a turn. */
 export const noteDelivery = (wake: boolean) => wake ? { triggerTurn: true, deliverAs: "steer" as const } : { triggerTurn: false };
 const WAITS_STATUS = "pix-chat-waits";  // the footer shows this on its own line
+const STOPPED_STATUS = "pix-chat-stopped";  // "pix stopped without replying": the status row, never "Waiting on"
 const TICK_MS = 30_000;
 
 const MSG = "pix-chat";
@@ -73,13 +74,14 @@ export default function (pi: ExtensionAPI) {
     // brook 11-04: no "No reply from X" / "X left" in the footer; the waiting session gets a wake-up instead (tick).
     statusSet.set(ui, WAIT_STATUS, undefined);
     statusSet.set(ui, WAITS_STATUS, waitingLines(w));
+    statusSet.set(ui, STOPPED_STATUS, stoppedText(w));
     if (text !== shown) { shown = text; pi.events?.emit?.(CHAT_WAITING, { text }); }
   };
   // A reply I wait for is background work another session does: it counts like a running job (goal, phone),
   // and its health check is a next check time like a job's. It is not a local process, so autoreload ignores it.
   pi.events?.on?.(BACKGROUND_STATE_QUERY, (data: unknown) => {
     const f = waitFile(); if (!f || !data || typeof data !== "object") return;
-    const w = loadWaiting(f).waits, q = data as BackgroundState;
+    const w = loadWaiting(f).waits.filter(x => !x.stopped), q = data as BackgroundState;
     q.waits = (q.waits ?? 0) + w.length;
     for (const x of w) if (x.check && (q.nextLook === undefined || x.check.next < q.nextLook)) q.nextLook = x.check.next;
   });

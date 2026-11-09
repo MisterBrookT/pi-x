@@ -18,7 +18,10 @@ export type Wait = { thread: string; to: string; kind: string; at: number; live:
 	 * few seconds; only an absence longer than GONE_GRACE_MS means it left (11-05: a reload wiped every wait). */
 	goneSince?: number;
 	/** Held by the sender ("wait until final"): replies on the thread do not end it; only chat close or the timeout. */
-	hold?: boolean };
+	hold?: boolean;
+	/** The receiver ended its turn without replying (brook 11-09 "can we solve this inconsistency?"): no longer
+	 * "Waiting on X" but the notice "X stopped without replying". A reply or the receiver exiting closes it; busy again resumes it. */
+	stopped?: boolean };
 const pickLine = (thread: string) => ` The default checks (${WAIT_CHECKS.join(", ")} min) are used up: pick the next one with chat action=check thread=${thread} checkMinutes=N, or check=off to stop checking.`;
 /** The agent's pick after the default steps: the next check in `minutes` (fixed from then on), or "off" (keeps waiting, no checks). */
 export function setCheck(w: Waiting, thread: string, pick: number | "off", now = Date.now()): { w: Waiting; found: boolean } {
@@ -97,6 +100,7 @@ export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = 
 		const on = status.has(x.to), st = status.get(x.to), mins = Math.round((now - x.at) / 60_000);
 		const head = `Check on ${x.what || x.kind} (thread ${x.thread}, to ${x.to})`;
 		if (x.live && !on && now - (x.goneSince ?? now) < GONE_GRACE_MS) { waits.push({ ...x, goneSince: x.goneSince ?? now }); continue; }
+		if (x.live && !on && x.stopped) continue;  // it stopped without replying, then exited: the wait closes
 		if (x.live && !on) {
 			notices.push({ thread: x.thread, text: `${x.to} left`, at: now });
 			if (x.check) wakes.push(`${head}: ${x.to} left without replying (${mins} min after the ${x.kind}). Decide: resend, take it over, or tell brook.`);
@@ -104,15 +108,15 @@ export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = 
 		}
 		// No time limit (brook 11-09 removed wait.noReplyMin and giveUpMin): a wait ends on a reply, chat close, or the receiver leaving.
 		const y: Wait = { ...x, live: x.live || on }; delete y.goneSince;
-		if (x.check) {
-			if (st === "busy") { y.busySeen = true; delete y.idleSince; }
-			else if (st === "idle" && y.busySeen) {
-				y.idleSince ??= now;
-				if (now - y.idleSince >= IDLE_GRACE_MS) {
-					wakes.push(`${head}: ${x.to} stopped working without replying (${mins} min after the ${x.kind}). Look at its status and last output on the board, then decide.`);
-					y.busySeen = false; delete y.idleSince;
-				}
+		if (st === "busy") { y.busySeen = true; delete y.idleSince; delete y.stopped; }
+		else if (st === "idle" && y.busySeen) {
+			y.idleSince ??= now;
+			if (now - y.idleSince >= IDLE_GRACE_MS) {
+				if (x.check) wakes.push(`${head}: ${x.to} stopped working without replying (${mins} min after the ${x.kind}). Look at its status and last output on the board, then decide.`);
+				y.busySeen = false; y.stopped = true; delete y.idleSince;
 			}
+		}
+		if (x.check) {
 			if (now < x.check.next && x.check.next - now <= BATCH_MS) early.push([y, x, mins, on, st]);
 			else if (now >= x.check.next) {
 				const state = !on ? "not running" : st || "running";
@@ -160,7 +164,8 @@ export function gist(message: string, label?: string): string {
 const ago = (ms: number) => ms < 60_000 ? "now" : ms < 3_600_000 ? `${Math.floor(ms / 60_000)}m` : `${Math.floor(ms / 3_600_000)}h${Math.floor(ms % 3_600_000 / 60_000) ? Math.floor(ms % 3_600_000 / 60_000) + "m" : ""}`;
 /** The waits in one short form, shared by the idle and the Working row (brook 11-04): distinct sessions, then the one
  * shared check time: "pix, pix-bell, news-infra, next check 14:30". The footer adds "Waiting on". */
-export function waitingLines(w: Waiting, _now = Date.now()): string | undefined {
+export function waitingLines(all: Waiting, _now = Date.now()): string | undefined {
+	const w = { ...all, waits: all.waits.filter(x => !x.stopped) };
 	// brook 11-09: say what for; "(3)" confused him. Labels, newest first, cut to fit: "pix (spinner fix, one screen state +1)".
 	const names = [...new Set(w.waits.map(x => x.to))].map(n => {
 		const labels = w.waits.filter(x => x.to === n).sort((a, b) => b.at - a.at).map(x => x.what).filter(Boolean) as string[];
@@ -174,6 +179,12 @@ export function waitingLines(w: Waiting, _now = Date.now()): string | undefined 
 	return `${names.join(", ")}${next < NO_CHECK ? `, next check ${clock(next)}` : ""}`;
 }
 
+/** One notice for waits whose receiver ended its turn without replying: "pix stopped without replying". */
+export function stoppedText(w: Waiting): string | undefined {
+	const names = [...new Set(w.waits.filter(x => x.stopped && !w.waits.some(y => y.to === x.to && !y.stopped)).map(x => x.to))];
+	return names.length ? `${names.join(", ")} stopped without replying` : undefined;
+}
+
 /** The short status beside remote/memory: only notices ("pix left", "No reply from pix"); waits have their own line. */
 export function noticeText(w: Waiting): string | undefined {
 	// "No reply from X" is redundant while the waits line still lists X.
@@ -183,8 +194,8 @@ export function noticeText(w: Waiting): string | undefined {
 
 /** The footer text, or undefined when there is nothing to say. */
 export function waitingText(w: Waiting): string | undefined {
-	const names = [...new Set(w.waits.map(x => x.to))];
-	const parts = [names.length ? `Waiting for ${names.join(", ")}` : "", ...new Set(w.notices.map(x => x.text))].filter(Boolean);
+	const names = [...new Set(w.waits.filter(x => !x.stopped).map(x => x.to))];
+	const parts = [names.length ? `Waiting for ${names.join(", ")}` : "", stoppedText(w) ?? "", ...new Set(w.notices.map(x => x.text))].filter(Boolean);
 	return parts.length ? parts.join(", ") : undefined;
 }
 
