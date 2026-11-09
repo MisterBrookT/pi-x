@@ -49,7 +49,9 @@ test("memory view: only the memory folder; other files and odd log lines never s
   assert.doesNotMatch(v, /secret/);
 });
 
-test("phone: Memory link shows +N, opens the view with recent changes, Remove works, and the count clears", async t => {
+// brook 11-10 (via 4u): remove the "Memory +69" count; sessions write directly and every change is logged. The phone shows
+// plain "Memory", with no count and no "to approve".
+test("phone: Memory link is plain (no +N), opens the view with recent changes, Remove works, and the count clears", async t => {
   const d = tmp(), token = "mem-token-1234567890abcdef";
   remember(d, "index", ["Dislikes em dashes"], new Date());
   const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
@@ -62,8 +64,8 @@ test("phone: Memory link shows +N, opens the view with recent changes, Remove wo
   const page = await browser.newPage({ ...devices["iPhone 13"] });
   await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
   await page.locator("#filesButton").click();
-  await page.locator("#memoryLink small").waitFor();
-  assert.equal(await page.locator("#memoryLink").textContent(), "Memory+1");
+  await page.locator("#memoryLink").waitFor();
+  assert.equal(await page.locator("#memoryLink").textContent(), "Memory");
   await page.locator("#memoryLink").evaluate(el => el.scrollIntoView());
   await page.locator("#memoryLink").click();
   await page.locator(".mem-ch.new").waitFor();

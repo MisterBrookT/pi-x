@@ -44,7 +44,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 	const live = () => hub.liveSessions();
 	// The page shows each loop with its real buttons and where each one goes (same as the card).
 	const pdir = proactivePaths(dir).dir;
-	const forYou = () => ({ ...forYouView(dir), live: readLive(dir), cards: waitingCards(dir, live(), Date.now(), 50), order: forYouRows(dir).map(r => r.id), strip: stripCards(dir), macStrip: forYouStrip(dir), memoryNew: memoryUnseen(pdir), memoryProposals: listProposals(pdir).length });
+	const forYou = () => ({ ...forYouView(dir), live: readLive(dir), cards: waitingCards(dir, live(), Date.now(), 50), order: forYouRows(dir).map(r => r.id), strip: stripCards(dir), macStrip: forYouStrip(dir), memoryProposals: listProposals(pdir).length });
 	// The card: the oldest loop that needs brook, shown in the 4u session (one at a time).
 	let card: Card | undefined = currentCard(dir, live());
 	let cards: Card[] = waitingCards(dir, live());
