@@ -3,7 +3,7 @@
 // the judge, the tidy) is no longer proposed: it is written directly and logged to memory.log (proactive-memory.ts). Only brook's tap
 // on the phone or Mac 4u applies one (approveProposal); no agent tool can approve. No expiry, no maximum.
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { addRule, removeRule, type Rule } from "./autonomy.ts";
 
@@ -13,7 +13,9 @@ export type ProposalChange =
 	// An agent's write to a file outside 4u's memory folder (AGENTS.md, about-me). Saving writes the new text as proposed.
 	| { type: "file-write"; path: string; text: string; tool: string; base?: string }
 	// An agent's shell command that would change such a file. Shown only; Save runs nothing (brook applies it himself).
-	| { type: "file-command"; path: string; command: string };
+	| { type: "file-command"; path: string; command: string }
+	// Writes a shell process made to such files, undone by the guard (brook 11-10). Save sets each file (null = delete).
+	| { type: "file-set"; path: string; command: string; files: { path: string; text: string | null }[] };
 
 export interface Proposal { id: string; at: string; by: string; why?: string; change: ProposalChange }
 
@@ -57,6 +59,12 @@ export function approveProposal(dir: string, id: string, now = new Date()): { ok
 		const now_ = existsSync(c.path) ? readFileSync(c.path, "utf8") : "";
 		if (c.base && createHash("sha256").update(now_).digest("hex").slice(0, 16) !== c.base) return { ok: false, note: `${c.path} changed since this was proposed; not saved. Don't save it, and ask for a fresh proposal.` };
 		mkdirSync(dirname(c.path), { recursive: true }); const tmp = `${c.path}.${process.pid}.tmp`; writeFileSync(tmp, c.text); renameSync(tmp, c.path); }
+	else if (c.type === "file-set") {
+		for (const f of c.files) {
+			if (f.text === null) { rmSync(f.path, { force: true }); continue; }
+			mkdirSync(dirname(f.path), { recursive: true }); const tmp = `${f.path}.${process.pid}.tmp`; writeFileSync(tmp, f.text); renameSync(tmp, f.path);
+		}
+	}
 	else note = "Shell command not run; apply it yourself if you still want it.";
 	decide(dir, id, "saved", now);
 	return { ok: true, ...(note ? { note } : {}) };
@@ -76,6 +84,7 @@ export function describeProposal(p: Proposal): string {
 		case "rule-add": return `Rule: ${c.scope} "${c.match}" -> ${c.level}`;
 		case "rule-remove": return `Remove rule "${c.match}"`;
 		case "file-write": return `Write ${c.path} (${c.tool})`;
+		case "file-set": return `Set ${c.files.map(f => f.path).join(", ")} (from: ${c.command.slice(0, 200)})`;
 		case "file-command": return `Command on ${c.path}: ${c.command.slice(0, 200)}`;
 	}
 }

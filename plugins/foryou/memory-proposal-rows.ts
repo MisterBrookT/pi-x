@@ -15,6 +15,7 @@ export function lineDiff(before: string, after: string): string {
 const text = (p: Proposal) => {
 	const c = p.change;
 	if (c.type === "file-write") return lineDiff(existsSync(c.path) ? readFileSync(c.path, "utf8") : "", c.text);
+	if (c.type === "file-set") return c.files.map(f => `${f.path}\n${f.text === null ? "(delete)" : lineDiff(existsSync(f.path) ? readFileSync(f.path, "utf8") : "", f.text)}`).join("\n\n");
 	if (c.type === "file-command") return `$ ${c.command.slice(0, 600)}\nSave will not run it.`;
 	return describeProposal(p);
 };

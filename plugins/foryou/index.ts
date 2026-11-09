@@ -23,7 +23,7 @@ import { lineMemory, remember } from "./proactive-memory.ts";
 import { approveProposal, proposeMemory, proposedText, rejectProposal } from "./memory-proposals.ts";
 const saved = (card: string, n: number) => n ? `Saved to ${card} (logged in memory.log).` : "Nothing changed (already there, or the lines to remove were not found).";
 import { proposalRows } from "./memory-proposal-rows.ts";
-import { guardToolCall } from "./memory-guard.ts";
+import { guardBashResult, guardToolCall } from "./memory-guard.ts";
 import { FACE_NAMES } from "../core/job-faces.ts";
 import { readRules, rulesForPrompt } from "./autonomy.ts";
 import { AUTONOMY, KINDS, applyLineEdits, linesForPrompt, parseLineEdits, readLines, slug, writeLines } from "./proactive-lines.ts";
@@ -177,6 +177,11 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	pi.on("tool_call", (event: any, ctx: any) => {
 		try { return guardToolCall(event, { dir: memoryDirOf(deps.dir), cwd: ctx?.cwd ?? process.cwd(), by: ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "a session" }); }
 		catch { return { block: true, reason: "Not written: this targets brook's memory or rule files, and the approval gate failed to record a proposal. Tell brook; do not retry." }; }
+	});
+	// brook 11-10: any process a bash call runs (node, python…) that wrote those files is undone and proposed.
+	pi.on("tool_result", (event: any, ctx: any) => {
+		try { return guardBashResult(event, { dir: memoryDirOf(deps.dir), by: ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "a session" }); }
+		catch { return undefined; }
 	});
 
 	// Line sessions share 4u's memory: the same cards, the same log, saved with this session's name as source.
