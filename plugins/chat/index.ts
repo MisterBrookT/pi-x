@@ -6,6 +6,7 @@
  * - Claims are enforced: edit / write on a file another live session claims is blocked with "ask <owner> first".
  */
 import { singleInterval } from "../core/single-timer.ts";
+import { statusOnce } from "../core/status-once.ts";
 import { injector } from "../core/inject.ts";
 import { onTalkChange, setTalk, talkSend, talkText, TALK_STATUS , loadTalk } from "../core/talk.ts";
 import { HELPER_STUCK } from "../core/helper-stuck.ts";
@@ -60,6 +61,7 @@ export default function (pi: ExtensionAPI) {
 
   // Who I wait on (asks/handoffs without a reply), shown quietly in the footer and kept across /reload.
   let ui: { setStatus?: (key: string, text?: string) => void } | undefined;
+  const statusSet = statusOnce();
   let timer: ReturnType<typeof setInterval> | undefined, shown: string | undefined;
   const waitFile = () => me && waitingPath(chatRoot(), me.name);
   const goalActive = () => { let on = false; try { on = !!backgroundState(pi).goal?.active; } catch {} return on; };
@@ -69,8 +71,8 @@ export default function (pi: ExtensionAPI) {
     if (!sameWaiting(old, w)) saveWaiting(f, w);
     const text = waitingText(w);
     // brook 11-04: no "No reply from X" / "X left" in the footer; the waiting session gets a wake-up instead (tick).
-    ui?.setStatus?.(WAIT_STATUS, undefined);
-    ui?.setStatus?.(WAITS_STATUS, waitingLines(w));
+    statusSet.set(ui, WAIT_STATUS, undefined);
+    statusSet.set(ui, WAITS_STATUS, waitingLines(w));
     if (text !== shown) { shown = text; pi.events?.emit?.(CHAT_WAITING, { text }); }
   };
   // A reply I wait for is background work another session does: it counts like a running job (goal, phone),
@@ -137,6 +139,7 @@ export default function (pi: ExtensionAPI) {
     if (name === "4u") retireName("for-you", "4u", me.session);
     room = join_(me, receive);
     ui = ctx.hasUI ? ctx.ui : undefined;
+    statusSet.forget();
     title(ctx);
     check();
     clearInterval(timer); timer = singleInterval("chat-waits", check, TICK_MS);

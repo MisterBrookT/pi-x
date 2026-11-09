@@ -1,4 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { statusOnce } from "../core/status-once.ts";
 import { dayKey, fileOverrides, isRest, isWarnTime, isBlockedText, loadConfig, logOverride, parseOverride, restReply, type HealthConfig, type OverrideStore } from "./rules.ts";
 
 export const MSG = "pix-health";
@@ -18,15 +19,17 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
   // "brook" while a turn started from his text runs; tool calls in such a turn are blocked once rest begins.
   // Turns woken by other sessions or background jobs (custom messages, never "input") stay "agent" and run.
   let turn: "brook" | "agent" = "agent";
+  const statusSet = statusOnce();
   let overrideUntil = 0, warned = "", timer: ReturnType<typeof setInterval> | undefined, ui: ExtensionContext | undefined;
   const say = (text: string) => pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
   const tick = () => {
     const d = now(), c = config();
-    ui?.ui.setStatus(MSG, healthStatus(d, c, overrideUntil) || undefined);
+    statusSet.set(ui?.ui, MSG, healthStatus(d, c, overrideUntil) || undefined);
     if (isWarnTime(d, c) && warned !== dayKey(d)) { warned = dayKey(d); say(`It's ${c.warnAt}. Time to wrap up: rest starts at ${c.restFrom}.`); }
   };
   pi.on("session_start", (_e, ctx) => {
     ui = ctx;
+    statusSet.forget();
     const d = now(), c = config();
     // A reload starts a fresh plugin: pick the session's unexpired override back up.
     try { overrideUntil = Math.max(overrideUntil, overrides.load(sid(ctx))); } catch {}
@@ -41,7 +44,7 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
       overrideUntil = d.getTime() + c.overrideMinutes * 60_000;
       try { overrides.save(sid(ctx), overrideUntil, reason); } catch {}
       log({ session: pi.getSessionName?.() ?? ctx.sessionManager?.getSessionId?.(), reason, minutes: c.overrideMinutes, source: event.source });
-      ctx.ui.setStatus(MSG, healthStatus(d, c, overrideUntil));
+      statusSet.set(ctx.ui, MSG, healthStatus(d, c, overrideUntil) || undefined);
       say(`Working late for ${c.overrideMinutes} min (until ${hhmm(new Date(overrideUntil))}). Logged.`);
       return { action: "handled" as const };
     }
