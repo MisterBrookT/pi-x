@@ -7,7 +7,9 @@ import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
 const chat = await jiti.import("../plugins/chat/chat.ts");
 const { format } = await jiti.import("../plugins/chat/index.ts");
-const wait = async (f) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 20)); };
+// Waits past chat.ts's 5 s drain poll: fs.watch can miss an event under full-suite load, and a 2 s cap failed then
+// (1 in 3 on main, 11-10; 4u: no flaky tests, fix the cause).
+const wait = async (f) => { for (let i = 0; i < 350 && !f(); i++) await new Promise((r) => setTimeout(r, 20)); };
 const peer = (name, extra = {}) => ({ name, cwd: "/x", pid: process.pid, at: 0, status: "idle", doing: "", claims: [], ...extra });
 
 // Rule (brook, AGENTS.md before 11-09): the chat tool has one kind: every message wakes the receiver (idle: new turn;
