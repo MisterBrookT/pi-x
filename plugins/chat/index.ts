@@ -20,7 +20,7 @@ import { basename, resolve } from "node:path";
 import { Type } from "typebox";
 import { board, chatRoot, claimName, nameBase, nameFree, retireName, slug, find, KINDS, MAX_HOPS, owner, send, wakes, join_, type Kind, type Note, type Peer } from "./chat.ts";
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
-import { BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
+import { BACKGROUND_CHANGED, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
 import { clock } from "../core/check-schedule.ts";
 import { inboxHeard, asksBack, delegated, holdWait, receivedProgress, keepDelegatedWait, promisesMore, startedThread, checkFor, closeWaits, setCheck, loadWaiting, noticeText, receivedNote, sameWaiting, saveWaiting, sentNote, stoppedText, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
 
@@ -177,8 +177,16 @@ export default function (pi: ExtensionAPI) {
     if (t) { if (!cur?.startsWith("stuck: ")) doingBefore = cur; room?.update({ doing: `stuck: ${t}` }); }
     else if (cur?.startsWith("stuck: ")) room?.update({ doing: doingBefore ?? "" });
   });
+  // brook 11-09: running background jobs or subagents keep the board status busy after the turn ends, so a waiter
+  // does not see "stopped without replying" while this session still works for it.
+  const subs = new Set<string>();
+  const bgBusy = () => subs.size > 0 || backgroundState(pi).running > 0;
+  const publish = () => { const s = working || bgBusy() ? "busy" : "idle"; if (room && board().find(x => x.name === me?.name)?.status !== s) room.update({ status: s }); };
+  pi.events?.on?.(BACKGROUND_CHANGED, () => publish());
+  pi.events?.on?.("subagent:async-started", (d: unknown) => { const r = d as { id?: unknown; sessionId?: unknown } | undefined; if (typeof r?.id === "string" && r.sessionId === me?.session) { subs.add(r.id); publish(); } });
+  pi.events?.on?.("subagent:async-complete", (d: unknown) => { const r = d as { id?: unknown } | undefined; if (typeof r?.id === "string" && subs.delete(r.id)) publish(); });
   pi.on("agent_start", (_e, ctx) => { working = true; room?.update({ status: "busy" }); title(ctx); });
-  pi.on("agent_end", () => { working = false; room?.update({ status: "idle" }); check(); });
+  pi.on("agent_end", () => { working = false; publish(); check(); });
   pi.on("session_shutdown", () => { clearInterval(timer); timer = undefined; room?.close(); room = undefined; });
 
   // Enforce claims on file edits.
