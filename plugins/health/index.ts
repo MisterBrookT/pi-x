@@ -55,6 +55,11 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     say(restReply(c));
     return { action: "handled" as const };
   });
+  // brook 11-09: health text is for brook only; no request to the model carries it.
+  pi.on("context", (event: any) => {
+    const messages = event.messages.filter((m: any) => m?.customType !== MSG);
+    return messages.length === event.messages.length ? undefined : { messages };
+  });
   pi.on("agent_end", () => { turn = "agent"; });
   // brook 11-08: rest only blocks his own messages. Turns already running, background jobs and chat from other sessions run normally.
   return { tick };
