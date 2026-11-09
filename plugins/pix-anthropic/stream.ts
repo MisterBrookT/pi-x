@@ -195,6 +195,9 @@ function repairOrphanedToolCalls(messages: Message[]): Message[] {
 }
 
 /** Ported from omp's convertAnthropicMessages (tool naming differs from pi). */
+/** Text the context hooks add fresh to every request (not kept in the transcript): never a cache breakpoint. */
+export const VOLATILE_TAIL = /^\[ACTIVE BACKGROUND WORK\]/;
+
 function convertMessages(messages: Message[], model: Model<any>, isOAuth: boolean, cacheEnabled: boolean): unknown[] {
 	const params: any[] = [];
 	const nameFor = (name: string) => (isOAuth ? applyClaudeToolPrefix(name) : name);
@@ -282,13 +285,26 @@ function convertMessages(messages: Message[], model: Model<any>, isOAuth: boolea
 		}
 	}
 
-	// Cache the tail of the conversation, including the common string form.
+	// Cache the tail of the conversation, including the common string form. brook 11-09 ("check if cache is still bad"):
+	// the breakpoint goes on the last REAL transcript block, before any per-request tail (the background status the
+	// context hook appends to every request). A breakpoint on that tail made every next request miss the whole
+	// conversation, because the tail is replaced, not kept, so no earlier cache entry was a prefix.
 	if (cacheEnabled && params.length > 0) {
-		const last = params[params.length - 1];
-		if (typeof last.content === "string") {
-			last.content = [{ type: "text", text: last.content, cache_control: { type: "ephemeral" } }];
-		} else if (Array.isArray(last.content) && last.content.length > 0) {
-			last.content[last.content.length - 1].cache_control = { type: "ephemeral" };
+		const text = (b: any) => typeof b === "string" ? b : b?.type === "text" ? b.text : undefined;
+		const isTail = (b: any) => VOLATILE_TAIL.test(text(b) ?? "");
+		outer: for (let i = params.length - 1; i >= 0; i--) {
+			const m = params[i];
+			if (typeof m.content === "string") {
+				if (isTail(m.content)) continue;
+				m.content = [{ type: "text", text: m.content, cache_control: { type: "ephemeral" } }];
+				break;
+			}
+			if (!Array.isArray(m.content)) continue;
+			for (let k = m.content.length - 1; k >= 0; k--) {
+				if (isTail(m.content[k])) continue;
+				m.content[k].cache_control = { type: "ephemeral" };
+				break outer;
+			}
 		}
 	}
 
