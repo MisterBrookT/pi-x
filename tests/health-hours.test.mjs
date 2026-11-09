@@ -119,3 +119,18 @@ test('weekend nights are free, weekday nights rest (brook 11-09 "no rest rule on
 	assert.equal(R.isRest(t(2026, 11, 9, 2), c), false);   // Mon 02:00 (Sunday night)
 	assert.equal(R.isRest(t(2026, 11, 10, 22), c), true);  // Tue 22:00
 });
+
+// brook 11-09 20:2x: "The reminder coming from the outer part, you shouldn't be influenced by it." The rest guard
+// blocked a subagent worker because it read the worker's task prompt as brook typing. A child session (spawned by a
+// session) is never brook: it runs during rest.
+test("rest never blocks a subagent child session's task prompt", () => {
+	const old = process.env.PI_SUBAGENT_CHILD; process.env.PI_SUBAGENT_CHILD = "1";
+	try {
+		const f = fakePi();
+		health(f.pi, { now: () => at(22), config: () => c, log: () => {} });
+		f.h.session_start({}, f.ctx);
+		const r = f.h.input({ text: "Repo /x. Fix the dog.", source: "rpc" }, f.ctx);
+		assert.equal(r.action, "continue");
+		assert.equal(f.sent.length, 0, "no rest reply");
+	} finally { if (old === undefined) delete process.env.PI_SUBAGENT_CHILD; else process.env.PI_SUBAGENT_CHILD = old; }
+});
