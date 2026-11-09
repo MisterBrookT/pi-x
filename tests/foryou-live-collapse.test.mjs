@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addLive, readLive } from "../plugins/foryou/live-strip.ts";
-import { readFolded } from "../plugins/foryou/for-you-list.ts";
+import { readFolded, forYouStrip } from "../plugins/foryou/for-you-list.ts";
 import { forYouHub } from "../plugins/foryou/hub.ts";
 import { startRemoteHub } from "../plugins/remote/remote-hub.ts";
 
@@ -47,6 +47,8 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await head.waitFor();
 		assert.equal(await head.getAttribute("aria-expanded"), "false");
 		addLive(d, { source: "WeChat: New", sourceKey: "wechat:new", why: "New asks now" });
+		// The Mac's 4u session re-sends its snapshot with the core-built foryou screen part when the strip changes.
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: true, messages: [{ id: "m", role: "assistant", text: "Morning chat" }], screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
 		await page.waitForFunction(() => /^4u 9/.test(document.querySelector("[data-lv-fold]")?.textContent.trim() || ""), null, { timeout: 12000 });
 		assert.equal(await rows.count(), 0, "a new arrival does not unfold the strip");
 
