@@ -68,7 +68,8 @@ test("chat plugin: sending an ask shows 'Waiting for pix', survives reload, clea
   assert.match(s.status.get("pix-chat-waits"), /^pix\b/);
   const thread = W.loadWaiting(file).waits[0].thread;
   chat.send("pix", "for-you", "reply", "all good", { thread, hop: 1 }, root);
-  for (let i = 0; i < 100 && s.status.has("pix-chat-waits"); i++) await new Promise((r) => setTimeout(r, 20));
+  // 11-09 check-8: fs.watch can miss the event under load; the 5 s drain poll (chat.ts) is the promise, so wait 6 s, not 2.
+  for (let i = 0; i < 300 && s.status.has("pix-chat-waits"); i++) await new Promise((r) => setTimeout(r, 20));
   assert.equal(s.status.get("pix-chat-waits"), undefined);
 });
 
