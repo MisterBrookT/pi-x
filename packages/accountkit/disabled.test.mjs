@@ -26,10 +26,9 @@ test("stale global and session pins to disabled accounts are pruned", () => {
   // A global pin fails closed (README): no silent switch, the route is kept.
   kit.setChoice("blocked");
   assert.deepEqual(kit.plan().map(a => a.id), []); assert.equal(kit.choice(), "blocked");
-  kit.setChoice("auto"); kit.setSessionAccount("s", { pin: "blocked", active: "blocked" }); kit.setActive("blocked");
-  assert.equal(kit.sessionAccount("s").id, undefined);
+  kit.setChoice("auto"); kit.recordAccountUsed("s", "blocked"); kit.setActive("blocked");
+  assert.equal(kit.lastAccountUsed("s"), undefined);
   assert.deepEqual(kit.plan(Date.now(), "s").map(a => a.id), ["ok"]);
-  assert.deepEqual(kit.sessionAccount("s"), { id: "ok", pinned: false });
   assert.equal(kit.sessionAccounts().s.pin, undefined, "do not resurrect a disabled session pin after re-enable");
 });
 

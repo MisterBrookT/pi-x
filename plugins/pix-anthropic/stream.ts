@@ -35,7 +35,7 @@ import {
 	type ToolResultMessage,
 } from "@earendil-works/pi-ai";
 import { fastModeActiveFor, recordFastModeFallback } from "../core/fast-mode.ts";
-import { type Account, attemptAccounts, choice, isQuota, plan, setActive, setSessionAccount } from "../../packages/accountkit/index.ts";
+import { type Account, attemptAccounts, choice, isQuota, plan, recordAccountUsed, setActive } from "../../packages/accountkit/index.ts";
 import { readClaudeToken } from "./claude-auth.ts";
 import {
 	claudeCodeSystemInstruction,
@@ -654,7 +654,7 @@ export function createPixAnthropicStream(config: PixAnthropicStreamConfig = {}) 
 				const unavailable = new Set<string>();
 				const sendAll = () => attemptAccounts(order, send, {
 					oauth, signal: options?.signal, unavailable,
-					onSuccess: account => { if (options?.sessionId) setSessionAccount(options.sessionId, { active: account.id }); else setActive(account.id); },
+					onSuccess: account => { setActive(account.id); if (options?.sessionId) recordAccountUsed(options.sessionId, account.id); },
 					onRotate: (from, to, status) => { if (config.debug) process.stderr.write(`[pix-anthropic] ${from} ${status}; trying ${to}\n`); },
 				});
 				let response = await sendAll();

@@ -6,7 +6,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { type Account, coolDown, leftFromCodexUsage, plan, recordUsage, setActive, setSessionAccount, usage } from "../../packages/accountkit/index.ts";
+import { type Account, coolDown, leftFromCodexUsage, plan, recordUsage, recordAccountUsed, setActive, usage } from "../../packages/accountkit/index.ts";
 import { accountIdOf, codexToken } from "./codex-auth.ts";
 
 export const PROVIDER_ID = "pix-codex";
@@ -53,7 +53,7 @@ export function createPixCodexStream(deps: Partial<Deps> = {}) {
 					}
 					forwarded = true;
 					out.push(relabel(ev, model.provider));
-					if (ev.type === "done") session ? setSessionAccount(session, { active: account.id }, "codex") : setActive(account.id, "codex");
+					if (ev.type === "done") { setActive(account.id, "codex"); if (session) recordAccountUsed(session, account.id, "codex"); };
 				}
 				if (!rotate) { out.end(); return; }
 			}

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import crypto from "node:crypto";
-import { inventory, choice, outcomes, ready, refreshUsage, sessionAccount, usage, type Account } from "./index.ts";
+import { inventory, choice, outcomes, ready, refreshUsage, lastAccountUsed, usage, type Account } from "./index.ts";
 
 const USAGE = "Usage: accountkit list [session-id] | usage [--json] [--force] | add <id> [--label <label>] | remove <id> | disable <id> | enable <id>\n";
 const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
@@ -42,7 +42,7 @@ const known = (list: Entry[], id: string) => list.find(a => a.id === id) ?? fail
 if (command === "list") {
   if (rest.length > 1) fail(USAGE);
   const session = rest[0], readings = usage();
-  console.log(JSON.stringify({ route: choice(), ...(session ? { session: sessionAccount(session) } : {}), accounts: inventory().map(a => ({ id: a.id, label: a.label, provider: a.provider ?? "claude", ready: ready(a), ...((a as { disabled?: boolean }).disabled ? { disabled: true } : {}), credentialSource: a.configDir ? "profile" : "default", usage: readings[a.id] ?? {}, lastResponse: outcomes()[a.id] })) }, null, 2));
+  console.log(JSON.stringify({ route: choice(), ...(session ? { session: { lastAccountUsed: lastAccountUsed(session) ?? null } } : {}), accounts: inventory().map(a => ({ id: a.id, label: a.label, provider: a.provider ?? "claude", ready: ready(a), ...((a as { disabled?: boolean }).disabled ? { disabled: true } : {}), credentialSource: a.configDir ? "profile" : "default", usage: readings[a.id] ?? {}, lastResponse: outcomes()[a.id] })) }, null, 2));
 } else if (command === "add") {
   const id = needId();
   let label = id;

@@ -1,5 +1,5 @@
 // Accounts on the phone (Kaji's numbers): binding-window % left and reset, the account each session runs on,
-// moving a session (next request only), auto = most room for a new session. No tokens ever reach the page.
+// (a record of the account last used; no per-session pick, brook 11-09). No tokens ever reach the page.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
@@ -22,20 +22,13 @@ const { accountRows, accountsHub, accountsRelayAllowed } = await jiti.import("..
 const { relayAllowed } = await jiti.import("../plugins/remote/remote-relay-agent.ts");
 const { registerHubPlugin } = await jiti.import("../plugins/core/hub-plugin.ts");
 
-test("auto: a new session starts on the account with the most room, keeps it; sessions spread instead of all on one", () => {
-	assert.equal(k.plan(now, "s-new")[0].id, "mbench", "80% beats 30% for a new session");
+// brook 11-09: "one route, one account": every session gets the same shared pick; no per-session pin.
+test("auto: one shared pick for every session (higher band moves it); a global pin wins", () => {
+	assert.equal(k.plan(now, "s-new")[0].id, "mbench", "80% beats 30%");
 	k.recordUsage("mbench", { left: 40 }); k.recordUsage("own", { left: 45 });
 	assert.equal(k.plan(now, "s-new")[0].id, "mbench", "same band: stays (warm cache)");
-	assert.equal(k.plan(now, "s-two")[0].id, "own", "another new session goes to the one with most room now");
-	assert.equal(k.plan(now)[0].id, "own", "no session id: shared current account as before");
-});
-
-test("moving a session pins it there first, others stay as quota fallback; auto clears it; a global pin still wins", () => {
-	k.setSessionAccount("s-new", { pin: "own", active: "own" });
-	assert.deepEqual(k.plan(now, "s-new").map(a => a.id), ["own", "mbench"]);
-	assert.deepEqual(k.sessionAccount("s-new"), { id: "own", pinned: true });
-	k.setSessionAccount("s-new", { pin: undefined });
-	assert.equal(k.sessionAccount("s-new").pinned, false);
+	assert.equal(k.plan(now, "s-two")[0].id, "mbench", "another session gets the same account");
+	assert.equal(k.plan(now)[0].id, "mbench");
 	process.env.PIX_CLAUDE_ROUTE = "mbench";
 	assert.deepEqual(k.plan(now, "s-new").map(a => a.id), ["mbench"]);
 	delete process.env.PIX_CLAUDE_ROUTE;
@@ -51,29 +44,28 @@ test("rows: Kaji's meaning (tighter window, its reset), Codex shown but not swit
 	assert.doesNotMatch(JSON.stringify(rows), /token|secret|configDir|credential|claude-mb/i);
 });
 
-test("hub: GET /api/accounts, POST a session's account (unknown refused), session rows carry the account; relay allows both", async () => {
+test("hub: GET /api/accounts; no session account endpoint (brook 11-09); session rows carry the account last used", async () => {
 	const calls = [];
 	const inst = accountsHub()({ refreshSession: id => calls.push(id) });
 	const list = await inst.route("GET", "/api/accounts", async () => ({}));
 	assert.equal(list.status, 200); assert.equal(list.body.route, "auto");
-	assert.equal((await inst.route("POST", "/api/sessions/abc/account", async () => ({ account: "nope" }))).status, 400);
-	const r = await inst.route("POST", "/api/sessions/abc/account", async () => ({ account: "mbench" }));
-	assert.deepEqual(r.body.account, { id: "mbench", pinned: true });
-	assert.deepEqual(calls, ["abc"]);
-	assert.deepEqual(inst.summary("abc"), { account: "mbench", accountPinned: true });
+	assert.equal(inst.route("POST", "/api/sessions/abc/account", async () => ({ account: "mbench" })), undefined);
+	assert.deepEqual(calls, []);
+	k.recordAccountUsed("abc", "mbench");
+	assert.deepEqual(inst.summary("abc"), { account: "mbench" });
 	registerHubPlugin("accounts", accountsHub(), accountsRelayAllowed);
-	assert.ok(relayAllowed("/api/accounts", "GET")); assert.ok(relayAllowed("/api/sessions/abc/account", "POST"));
+	assert.ok(relayAllowed("/api/accounts", "GET")); assert.ok(!relayAllowed("/api/sessions/abc/account", "POST"));
 	assert.ok(!relayAllowed("/api/accounts", "POST"));
 });
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-	test(`phone (${layout}): Settings shows each account's ring and % left; the model sheet moves this session; footer keeps model and context only`, async t => {
+	test(`phone (${layout}): Settings shows each account's ring and % left; the model sheet has no account pick (brook 11-09); footer keeps model and context only`, async t => {
 		const { chromium } = await import("playwright");
 		const { startRemoteHub } = await jiti.import("../plugins/remote/remote-hub.ts");
 		const tk = "a".repeat(32), hub = await startRemoteHub({ token: tk, port: 0, plugins: [accountsHub()] }), browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`, headers = { authorization: `Bearer ${tk}`, "content-type": "application/json" };
-		k.setSessionAccount("s1", { pin: undefined, active: "own" });
+		k.recordAccountUsed("s1", "own");
 		await fetch(`${base}/agent/s1`, { method: "PUT", headers, body: JSON.stringify({ name: "s", cwd: "/tmp", busy: false, model: { id: "pix-anthropic/claude-opus-5-5", name: "Opus" }, models: [{ id: "pix-anthropic/claude-opus-5-5", name: "Opus" }], thinkingLevels: ["off"], thinking: "off", messages: [{ id: "u", role: "user", text: "hi" }] }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
@@ -81,13 +73,9 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.waitForSelector("#messages .msg");
 		await page.waitForFunction(() => /Opus/.test(document.getElementById("piFooter")?.textContent || ""));
 		await page.evaluate(() => document.querySelector("[data-pf-model]").click());
-		await page.locator("#accountList [data-account=mbench]").waitFor();
-		assert.equal(await page.locator("#accountList [data-account=auto]").getAttribute("aria-checked"), "true");
-		assert.equal(await page.locator("#accountList [data-account=codex]").count(), 0, "Codex is not a Claude session account");
-		await page.locator("#accountList [data-account=mbench]").click();
-		await page.waitForFunction(() => document.querySelector("#accountList [data-account=mbench]")?.getAttribute("aria-checked") === "true");
-		assert.equal(k.sessionAccounts().s1.pin, "mbench");
-		await page.waitForFunction(() => document.querySelector("#accountList [data-account=mbench]")?.getAttribute("aria-checked") === "true");
+		await page.locator("#modelSheet").waitFor();
+		assert.equal(await page.locator("#accountList [data-account]").count(), 0, "no per-session account pick (brook 11-09)");
+		assert.equal(await page.locator("#accountHead").isHidden(), true);
 		await page.keyboard.press("Escape");
 		await page.evaluate(() => { document.getElementById("modelShade").click(); showAppearance(); });
 		await page.evaluate(() => document.querySelector('[data-set-nav="accounts"]').click());

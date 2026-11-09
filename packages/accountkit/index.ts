@@ -93,10 +93,9 @@ function pruneSkippedPointers(eligible: Set<string>, provider: Provider): void {
 	let changed = false;
 	for (const [k, entry] of Object.entries(sessions)) {
 		if (!isProviderKey(provider, k)) continue;
-		for (const key of ["pin", "active"] as const) {
-			const id = entry[key];
-			if (id && !eligible.has(id)) { delete entry[key]; changed = true; }
-		}
+		const e = entry as SessionAccount & { pin?: string };
+		if (e.pin !== undefined) { delete e.pin; changed = true; } // legacy session pin: no longer a choice
+		if (e.active && !eligible.has(e.active)) { delete e.active; changed = true; }
 	}
 	if (changed) write("session-accounts.json", sessions);
 }
@@ -104,16 +103,15 @@ function pruneSkippedPointers(eligible: Set<string>, provider: Provider): void {
 const resting = (a: Account, now: number) => { const u = usage()[a.id]; return !!(u?.coolUntil && now < u.coolUntil); };
 
 /**
- * Accounts to try for one request, best first. A pinned account is tried alone.
+ * Accounts to try for one request, best first. One route, one account (brook 11-09): the session id never picks
+ * an account; it only names whose record (`recordAccountUsed`) to update elsewhere.
  * Band rule (auto): keep the current account unless another ready, not-resting one is in a strictly
  * higher band of % left; ties stay. Resting (after quota/429) accounts go last.
  */
-export function plan(now = Date.now(), session?: string, provider: Provider = "claude"): Account[] {
+export function plan(now = Date.now(), _session?: string, provider: Provider = "claude"): Account[] {
 	const all = accounts(provider).filter(a => routable(a, now)), c = choice(provider);
-	// Session pins and the shared/auto pointers name only usable accounts: cooled ones are dropped too, so a pin to an
-	// exhausted account does not outlive its cooldown as a stale preference (brook 11-04).
+	// The shared auto pointer names only usable accounts: cooled ones are dropped too (brook 11-04).
 	pruneSkippedPointers(new Set(all.filter(a => !resting(a, now)).map(a => a.id)), provider);
-	const key = session === undefined ? undefined : sessionKey(provider, session);
 	if (c !== "auto") return all.filter(a => a.id === c);
 	const u = usage(), b = (a: Account) => band(u[a.id]?.left);
 	// Global route (brook 11-09): $PIX_HOME/route.json names the one Claude account every session uses while it has quota.
@@ -124,47 +122,38 @@ export function plan(now = Date.now(), session?: string, provider: Provider = "c
 	if (provider === "claude" && read<{ routing?: string }>("accounts.json", {}).routing === "sticky") {
 		const eligible = all.filter(a => !resting(a, now) && u[a.id]?.left !== 0);
 		const active = eligible.find(a => a.id === activeOf(provider)) ?? eligible[0];
-		if (active) { recordActive(active.id, provider); if (session) setSessionAccount(session, { active: active.id, pin: undefined }, provider); }
+		if (active) recordActive(active.id, provider);
 		return active ? [active, ...eligible.filter(a => a !== active)] : [];
 	}
 	const awake = all.filter(a => !resting(a, now)), tired = all.filter(a => resting(a, now));
-	// A session brook moved to an account runs there first (others stay as quota fallback).
-	const mine = key ? sessionAccounts()[key] : undefined;
-	const pinned = mine?.pin ? awake.find(a => a.id === mine.pin) : undefined;
-	if (pinned) return [pinned, ...awake.filter(a => a !== pinned).sort((x, y) => b(y) - b(x)), ...tired];
-	// Auto, per session: a new session starts on the account with the most % left, then keeps it (warm cache)
-	// unless another is in a strictly higher band. Without a session id: the shared current account, as before.
-	const current = session ? mine?.active : activeOf(provider);
-	let pick = current ? awake.find(a => a.id === current) : session ? [...awake].sort((x, y) => (u[y.id]?.left ?? -1) - (u[x.id]?.left ?? -1))[0] : undefined;
+	// Auto: the shared current account, moved only when another is in a strictly higher band.
+	const current = activeOf(provider);
+	let pick = current ? awake.find(a => a.id === current) : undefined;
 	pick ??= awake[0];
 	for (const a of awake) if (pick && b(a) > b(pick)) pick = a;
-	if (pick && pick.id !== current) key ? setSessionAccount(session!, { active: pick.id }, provider) : recordActive(pick.id, provider);
+	if (pick && pick.id !== current) recordActive(pick.id, provider);
 	const rest = awake.filter(a => a !== pick).sort((x, y) => b(y) - b(x));
 	return [...(pick ? [pick] : []), ...rest, ...tired];
 }
 
-/** Per-session account: pin = brook moved this session there; active = what auto picked for it. ~/.pix/session-accounts.json */
-export interface SessionAccount { pin?: string; active?: string; at?: number }
+/** A record, not a choice (brook 11-09): `active` = the account a session's last request actually ran on.
+ * A legacy `pin` field is ignored and dropped on the next write. ~/.pix/session-accounts.json */
+export interface SessionAccount { active?: string; at?: number }
 export const sessionAccounts = (): Record<string, SessionAccount> => read("session-accounts.json", {});
-export function setSessionAccount(session: string, v: SessionAccount, provider: Provider = "claude"): void {
-	const k = sessionKey(provider, session), all = sessionAccounts(), cur = { ...all[k], ...v, at: Date.now() };
-	if (!cur.pin) delete cur.pin;
+export function recordAccountUsed(session: string, id: string, provider: Provider = "claude"): void {
+	const k = sessionKey(provider, session), all = sessionAccounts() as Record<string, SessionAccount & { pin?: string }>;
+	const { pin: _legacy, ...prev } = all[k] ?? {};
+	const cur = { ...prev, active: id, at: Date.now() };
 	all[k] = cur;
 	// Keep the file small: newest 300 sessions.
 	const keep = Object.entries(all).sort((x, y) => (y[1].at ?? 0) - (x[1].at ?? 0)).slice(0, 300);
 	write("session-accounts.json", Object.fromEntries(keep));
-	mirror("session", session, "account", { provider, pin: cur.pin ?? null, active: cur.active ?? null }, "accountkit");
+	mirror("session", session, "account", { provider, active: id }, "accountkit");
 }
-/** The account a session's next request goes to (its pin, else auto's pick), without changing anything. */
-export function sessionAccount(session: string, now = Date.now(), provider: Provider = "claude"): { id?: string; pinned: boolean } {
-	const c = choice(provider);
-	const available = accounts(provider).filter(a => routable(a, now)), awake = available.filter(a => !resting(a, now));
-	if (c !== "auto") return { id: available.some(a => a.id === c) ? c : undefined, pinned: true };
-	const eligible = (id?: string) => awake.some(a => a.id === id);
-	const m = sessionAccounts()[sessionKey(provider, session)];
-	if (m?.pin && eligible(m.pin)) return { id: m.pin, pinned: true };
-	const id = eligible(m?.active) ? m?.active : activeOf(provider);
-	return { id: eligible(id) ? id : undefined, pinned: false };
+/** The account a session's last request actually ran on, if that account is still usable. */
+export function lastAccountUsed(session: string, provider: Provider = "claude", now = Date.now()): string | undefined {
+	const id = sessionAccounts()[sessionKey(provider, session)]?.active;
+	return id && accounts(provider).some(a => a.id === id && routable(a, now)) ? id : undefined;
 }
 
 /** Make an account the current one in auto mode (it stays until another is in a strictly higher band). */

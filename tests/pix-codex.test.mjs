@@ -30,16 +30,14 @@ test("Claude and Codex logins never mix; Claude's existing calls are unchanged",
   assert.deepEqual(kit.accounts().map(a => a.id), ["claude-a"]);
   assert.deepEqual(kit.accounts("codex").map(a => a.id), ["apple", "crew"]);
   assert.deepEqual(kit.plan(Date.now(), "s1").map(a => a.id), ["claude-a"]);
-  kit.plan(Date.now(), "s1", "codex");
-  const sessions = JSON.parse(readFileSync(join(H, "session-accounts.json"), "utf8"));
-  assert.ok(sessions.s1 && sessions["codex:s1"], "separate per-session entries");
-  assert.notEqual(sessions.s1.active, sessions["codex:s1"].active);
+  kit.recordAccountUsed("s1", "claude-a"); kit.recordAccountUsed("s1", "apple", "codex");
+  assert.equal(kit.lastAccountUsed("s1"), "claude-a"); assert.equal(kit.lastAccountUsed("s1", "codex"), "apple", "separate records per provider");
 });
 
-test("Codex auto routing: most left first, sticky per session, switch only on a strictly higher 25% band, pin wins", () => {
+test("Codex auto routing: one shared pick (brook 11-09: no per-session pick), switch only on a strictly higher 25% band, pin wins", () => {
   reset();
   kit.recordUsage("apple", { left: 60 }); kit.recordUsage("crew", { left: 80 });
-  assert.equal(kit.plan(Date.now(), "s", "codex")[0].id, "crew");
+  assert.equal(kit.plan(Date.now(), "s", "codex")[0].id, "crew", "crew a band higher than the first account");
   kit.recordUsage("crew", { left: 55 });
   assert.equal(kit.plan(Date.now(), "s", "codex")[0].id, "crew", "same band (50-74): stays, warm cache");
   kit.recordUsage("crew", { left: 40 });

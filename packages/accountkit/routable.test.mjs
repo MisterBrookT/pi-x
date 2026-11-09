@@ -86,25 +86,18 @@ test("plan persists removal of all skipped global/session pointers, preserving u
 	assert.equal(k.plan(now, "one")[0].id, "good");
 	const sessions = f.get("session-accounts.json");
 	assert.equal(sessions.one.pin, undefined);
-	assert.equal(sessions.one.active, "good");
+	assert.equal(sessions.one.active, undefined, "plan records nothing per session (brook 11-09)");
 	assert.equal(sessions.one.extra, "keep");
 	assert.equal(sessions.two.pin, undefined);
 	assert.equal(sessions.two.active, undefined);
-	assert.equal(sessions.three.pin, "good");
-	assert.equal(f.get("accounts-usage.json")._active, undefined);
+	assert.equal(sessions.three.pin, undefined, "legacy session pins are dropped (brook 11-09)");
+	assert.equal(sessions.three.active, "good");
+	assert.deepEqual(f.get("accounts-usage.json")._active, { id: "good" }, "the stale shared pointer is replaced by the shared pick");
 });
 test("read-only session summaries do not advertise unavailable accounts", (t) => {
 	const f = fixture(t);
 	f.put("session-accounts.json", { one: { pin: "denied", active: "unready" } });
-	assert.deepEqual(k.sessionAccount("one", now), {
-		id: undefined,
-		pinned: false,
-	});
-	process.env.PIX_CLAUDE_ROUTE = "denied";
-	assert.deepEqual(k.sessionAccount("one", now), {
-		id: undefined,
-		pinned: true,
-	});
+	assert.equal(k.lastAccountUsed("one", "claude", now), undefined);
 });
 test("stale supplied orders cannot send unready or health-denied accounts", async (t) => {
 	fixture(t);
@@ -127,12 +120,12 @@ test("a session pin or shared pointer to a cooled account is cleared on read; it
 	const f = fixture(t);
 	f.put("accounts-usage.json", { _active: { id: "cool" }, good: { left: 40 }, cool: { left: 0, coolUntil: now + 60_000 } });
 	f.put("session-accounts.json", { s: { pin: "cool", active: "cool", at: 1 } });
-	assert.deepEqual(k.sessionAccount("s", now), { id: undefined, pinned: false }, "read-only view does not name the cooled account");
+	assert.equal(k.lastAccountUsed("s", "claude", now), "cool", "the record names the account actually used");
 	assert.equal(k.plan(now, "s")[0].id, "good");
 	const s = f.get("session-accounts.json").s;
 	assert.equal(s.pin, undefined);
-	assert.equal(s.active, "good");
-	assert.equal(f.get("accounts-usage.json")._active, undefined);
+	assert.equal(s.active, undefined);
+	assert.deepEqual(f.get("accounts-usage.json")._active, { id: "good" }, "the stale shared pointer is replaced by the shared pick");
 	assert.deepEqual(k.plan(now).map(a => a.id), ["good", "cool"], "the cooled account stays as last-resort fallback");
 });
 test("a profile with only Claude Code's first-launch .claude.json is not ready; one with oauthAccount is", (t) => {

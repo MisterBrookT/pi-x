@@ -49,7 +49,8 @@ async function stream() {
 }
 
 test("real Pix transport excludes disabled high-quota accounts and prunes skipped session pin/active", async () => {
-  k.setSessionAccount("s1", { pin: "own", active: "mbench" }); k.setActive("mbench");
+  // A legacy pin left in the file (brook 11-09: no per-session pick any more).
+  writeFileSync(join(process.env.PIX_HOME, "session-accounts.json"), JSON.stringify({ s1: { pin: "own", active: "mbench" } })); k.setActive("mbench");
   const { calls, last } = await stream();
   assert.equal(last.type, "done"); assert.deepEqual(calls, ["fetch"]);
   assert.equal(k.sessionAccounts().s1.active, "acme-me");
@@ -66,16 +67,16 @@ test("real Pix transport fails closed on disabled global pin before any network 
 });
 
 test("same phone/Mac hub refuses disabled selection and never advertises old active accounts", async () => {
-  k.setSessionAccount("s1", { pin: "own", active: "mbench" }); k.setActive("mbench");
+  k.recordAccountUsed("s1", "mbench"); k.setActive("mbench");
   const refreshes = [], plugin = accountsHub()({ refreshSession: id => refreshes.push(id) });
   const list = await plugin.route("GET", "/api/accounts", async () => ({}));
   for (const id of ["mbench", "own"]) {
     assert.equal(list.body.accounts.find(a => a.id === id), undefined, "retired registrations are absent");
-    assert.equal((await plugin.route("POST", "/api/sessions/s1/account", async () => ({ account: id }))).status, 400);
+    assert.equal(plugin.route("POST", "/api/sessions/s1/account", async () => ({ account: id })), undefined, "no session account endpoint (brook 11-09)");
   }
   assert.equal(plugin.summary("s1"), undefined); assert.deepEqual(refreshes, []);
   assert.equal(accountsRelayAllowed("/api/accounts", "GET"), true);
-  assert.equal(accountsRelayAllowed("/api/sessions/s1/account", "POST"), true);
+  assert.equal(accountsRelayAllowed("/api/sessions/s1/account", "POST"), false);
 });
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
@@ -92,7 +93,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
     await page.evaluate(() => document.querySelector("[data-pf-model]").click());
     assert.equal(await page.locator("#accountList [data-account=own], #accountList [data-account=mbench]").count(), 0);
     const rejected = await fetch(`${base}/api/sessions/s1/account`, { method: "POST", headers, body: JSON.stringify({ account: "own" }) });
-    assert.equal(rejected.status, 400, "not merely hidden: shared hub rejects disabled selection");
+    assert.notEqual(rejected.status, 200, "no session account endpoint (brook 11-09)");
     await page.evaluate(() => { document.getElementById("modelShade").click(); showAppearance(); });
     await page.evaluate(() => document.querySelector('[data-set-nav="accounts"]').click());
     await page.locator("#accountsRows .acct-row").first().waitFor();

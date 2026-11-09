@@ -2,7 +2,7 @@
 // Recording only. Read it with `packages/usagekit/cli.ts`.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { classify, fromMessage, record, type Trigger } from "../../packages/usagekit/index.ts";
-import { sessionAccounts } from "../../packages/accountkit/index.ts";
+import { lastAccountUsed } from "../../packages/accountkit/index.ts";
 import { mirror } from "../../state/index.ts";
 import { registerCacheWatch } from "../core/cache-watch.ts";
 
@@ -20,8 +20,7 @@ export default function usage(pi: ExtensionAPI, opts: { write?: typeof record } 
 		if (m?.role !== "assistant") return;
 		const session = String(pi.getSessionName?.() ?? ctx?.sessionManager?.getSessionId?.() ?? "unknown");
 		const id = ctx?.sessionManager?.getSessionId?.();
-		const key = m.provider === "pix-codex" ? `codex:${id}` : id;
-		const account = m.provider === "pix-anthropic" || m.provider === "pix-codex" ? sessionAccounts()[key]?.active : undefined;
+		const account = id && (m.provider === "pix-anthropic" || m.provider === "pix-codex") ? lastAccountUsed(id, m.provider === "pix-codex" ? "codex" : "claude") : undefined;
 		try {
 			const r = fromMessage(m, { session, trigger, turn: turn++, account });
 			write(r);
