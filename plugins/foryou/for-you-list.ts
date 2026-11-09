@@ -102,6 +102,17 @@ export function forYouLines(rows: ForYouRow[], selected?: string, folded = false
 	if (tail) lines[lines.length - 1] = `${cut(rowLine(shown[shown.length - 1], now), Math.max(16, W - tail.length - 3))}   ${tail}`;
 	return lines;
 }
+/** The Mac strip drawn from the one screen part (core/screen-state.ts ForYouPart), the same rows every screen gets:
+ * folded is "4u N"; open, each row's text in part order, capped at STRIP_MAX with "+N more". Choosing uses forYouPopup. */
+export function stripPartLines(part: { count: number; folded: boolean; rows: { text: string }[] } | undefined, removed = false): string[] | undefined {
+	if (!part?.rows.length) return removed ? [REMOVED_NOTE] : undefined;
+	if (part.folded) return [`4u ${part.rows.length}${removed ? `   ${REMOVED_NOTE}` : ""}`];
+	const shown = part.rows.slice(0, STRIP_MAX), more = part.rows.length - shown.length;
+	const tail = [more ? `+${more} more` : "", removed ? REMOVED_NOTE : ""].filter(Boolean).join("   ");
+	const lines = shown.map(r => cut(r.text, W));
+	if (tail) lines[lines.length - 1] = `${cut(shown[shown.length - 1].text, Math.max(16, W - tail.length - 3))}   ${tail}`;
+	return lines;
+}
 /** Pi shows at most 10 widget lines: the two rules plus 8 rows. */
 export const STRIP_MAX = 8;
 
