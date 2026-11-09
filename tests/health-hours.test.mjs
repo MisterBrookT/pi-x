@@ -25,7 +25,7 @@ test("brook 11-09 'these all should be in one place': health hours come only fro
 });
 test("rest blocks all of brook's text; only slash commands and agent-to-agent text pass", () => {
 	for (const t of ["please fix the relay bug", "good night, how was your day?", "帮我改一下论文", "ok"]) assert.equal(R.isBlockedText(t), true, t);
-	assert.equal(R.isBlockedText("/jobs"), false);
+	assert.equal(R.isBlockedText("/goal"), false);
 	assert.equal(R.isBlockedText("[4u: brook tapped Do] fix the deploy"), false);
 	assert.equal(R.isBlockedText("[chat from pix-bell] deploy done"), false);
 	assert.equal(R.parseOverride("override: paper deadline"), "paper deadline");
