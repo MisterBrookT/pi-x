@@ -60,3 +60,28 @@ test('3 sessions share one route; 5xx/timeouts never switch account or model; qu
   assert.equal(readRoute().since, back.since, 'route written once on recovery');
   assert.ok(!('preferClaudeGeneration' in JSON.parse(readFileSync(join(home, 'route.json'), 'utf8'))));
 });
+
+// brook via 4u 11-09: "No bouncing." Move back up only when accountkit's usage reading shows the first account really
+// has quota: remaining > 0, or the reset time has passed AND a usage check confirms it. Never on a timer alone.
+test('no bouncing: cooldown ending alone never moves the route up; a usage reading with quota does, once', async () => {
+  const top = `${DEFAULT_CHAIN[0]}@a1`;
+  assert.equal(snap(), top);
+  ak.coolDown('a2', { 'retry-after': '3600' }); // still cooled from the first test
+  ak.coolDown('a1', { 'retry-after': '3600' }); await S[0].fail('429 rate_limit_error');
+  assert.ok(snap().startsWith(DEFAULT_CHAIN[1]));
+  const down = readRoute();
+  const expire = () => { const p = join(home, 'accounts-usage.json'), u = JSON.parse(readFileSync(p, 'utf8')); for (const id of ['a1', 'a2']) u[id].coolUntil = Date.now() - 1000; writeFileSync(p, JSON.stringify(u)); };
+  // cooldown over, only the stale pre-limit reading (80%) exists: stay down
+  expire();
+  for (let i = 0; i < 5; i++) assert.ok(snap().startsWith(DEFAULT_CHAIN[1]), 'timer alone moved the route up');
+  // a fresh usage check still says 0: stay down
+  ak.recordUsage('a1', { left: 0 });
+  for (let i = 0; i < 5; i++) assert.ok(snap().startsWith(DEFAULT_CHAIN[1]), 'usage 0 moved the route up');
+  assert.equal(readRoute().since, down.since);
+  // usage shows quota: up exactly once
+  ak.recordUsage('a1', { left: 40 });
+  assert.equal(snap(), top);
+  const back = readRoute(); assert.match(back.reason, /recover/);
+  for (let i = 0; i < 10; i++) assert.equal(snap(), top);
+  assert.equal(readRoute().since, back.since);
+});
