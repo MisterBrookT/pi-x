@@ -116,6 +116,10 @@ export function plan(now = Date.now(), session?: string, provider: Provider = "c
 	const key = session === undefined ? undefined : sessionKey(provider, session);
 	if (c !== "auto") return all.filter(a => a.id === c);
 	const u = usage(), b = (a: Account) => band(u[a.id]?.left);
+	// Global route (brook 11-09): $PIX_HOME/route.json names the one Claude account every session uses while it has quota.
+	const routed = provider === "claude" ? read<{ account?: string | null }>("route.json", {}).account : undefined;
+	const lead = routed ? all.find(a => a.id === routed && !resting(a, now) && u[a.id]?.left !== 0) : undefined;
+	if (lead) { const rest = all.filter(a => a !== lead && !resting(a, now)); return [lead, ...rest, ...all.filter(a => a !== lead && resting(a, now))]; }
 	// Optional global sticky Claude policy: one account until a known window is exhausted or a real limit cools it.
 	if (provider === "claude" && read<{ routing?: string }>("accounts.json", {}).routing === "sticky") {
 		const eligible = all.filter(a => !resting(a, now) && u[a.id]?.left !== 0);

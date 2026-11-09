@@ -1,7 +1,9 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 process.env.PIX_HOME=mkdtempSync(join(tmpdir(),'pix-chain-isolated-'));
+// brook 11-09: one Claude account here, so a quota error on it moves the global route to the next model.
+writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'}]}));
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import register, { config, limited, DEFAULT_CHAIN, capContext } from '../plugins/model-chain/index.ts';
@@ -50,6 +52,8 @@ test('real runtime retries existing user and completed tool result, no double to
  const chain=['anthropic/claude-opus-4-6','openai-codex/gpt-5.3-codex','deepseek-official/test'];
  process.env.PIX_MODEL_CHAIN=chain.join(','); t.after(()=>delete process.env.PIX_MODEL_CHAIN);
  let calls=0;
+ // Fresh quota state: the previous test cooled the only Claude account.
+ writeFileSync(join(process.env.PIX_HOME,'accounts-usage.json'),'{}');
  const setup=pi=>{
   pi.registerProvider('openai-codex',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'gpt-5.3-codex',name:'codex test',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:500000,maxTokens:1000}]});
   pi.registerProvider('deepseek-official',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'test',name:'test',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:1000000,maxTokens:1000}]});
@@ -102,6 +106,6 @@ test('real runtime retries existing user and completed tool result, no double to
  await h.session.setModel(h.session.modelRuntime.getModel('openai-codex','gpt-5.3-codex'));
  await h.until(()=>h.session.model.provider==='pix-auto');
  assert.equal(`${h.session.model.provider}/${h.session.model.id}`,'pix-auto/auto','physical pick returns to Auto');
- assert.equal(route.exhausted.length,2);
+ assert.equal(route.route.provider,'deepseek-official','global route.json moved down twice');
  assert.equal(h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='pix-model-chain').length,2,'later turns/reload never switch back');
 });
