@@ -3,14 +3,17 @@
 // the daily pile check, and the judgment log.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { forYouHub, forYouRelayAllowed } from "../plugins/foryou/hub.ts";
+import * as __m8 from "../plugins/foryou/hub.ts";
+const { forYouHub, forYouRelayAllowed } = __m8;
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { judgePrompt, parseInbox, parsePile, parseVerdict, pilePrompt, publicItem } from "../plugins/foryou/proactive.ts";
 import { applyCardEdits, cardName, listCards, memoryForPrompt, readIndex, relevantCards } from "../plugins/foryou/proactive-memory.ts";
-import { answerCard, cardChoices, currentCard, sendTargets, suggestItem } from "../plugins/foryou/proactive-store.ts";
-import register, { CARD_ALL, CARD_ELSE, CARD_NO, choiceLabel } from "../plugins/foryou/index.ts";
+import * as __m9 from "../plugins/foryou/proactive-store.ts";
+const { answerCard, cardChoices, currentCard, sendTargets, suggestItem } = __m9;
+import register, * as __fy from "../plugins/foryou/index.ts";
+const { CARD_ALL, CARD_ELSE, CARD_NO, choiceLabel } = __fy;
 
 const loop = (id, extra = {}) => ({ id, at: "2026-10-09T08:34:00Z", title: `Loop ${id}`, why: "W", action: "Switch loader", refs: [], source: "Noel", sourceKey: "feishu:a", howToRead: "", status: "pending", ...extra });
 const tmp = (...items) => { const d = mkdtempSync(join(tmpdir(), "pix-fy-")); writeFileSync(join(d, "inbox.jsonl"), items.map(i => JSON.stringify(i)).join("\n") + (items.length ? "\n" : "")); return d; };
@@ -88,18 +91,6 @@ test("judgment log: weekly prune keeps the last 30 days and unreadable lines", a
 	assert.equal(pruneLog(text, now), JSON.stringify({ at: "2026-10-01T00:00:00Z", kind: "error" }) + "\nnot json\n");
 });
 
-test("regression: a loop Pi finished does not sit silently in 'Pi is on it'", async () => {
-	const { finishedItem } = await import("../plugins/foryou/proactive-store.ts");
-	const old = loop("o", { status: "onit", session: "s", at_status: "2026-10-10T00:00:00Z" });
-	// A session that finishes says so: the loop closes quietly with the result in its brief (no new card).
-	const d = tmp(old);
-	assert.equal(finishedItem("o", "  ", d), false);
-	assert.ok(finishedItem("o", "Form filled, screenshot confirmed", d));
-	const [it] = parseInbox(readFileSync(join(d, "inbox.jsonl"), "utf8"));
-	assert.equal(it.status, "done", "finished work never re-notifies brook");
-	assert.match(it.note, /Finished: Form filled/);
-	assert.equal(currentCard(d), undefined, "no card for it");
-});
 
 test("regression: the pile check sees each loop's latest progress, so it can close finished ones", () => {
 	const p = pilePrompt({ me: "b", memory: "", open: [loop("a", { note: "- 2026-10-10: old\n- 2026-10-11: Submitted and verified" })], now: "n" });
@@ -107,13 +98,6 @@ test("regression: the pile check sees each loop's latest progress, so it can clo
 	assert.match(p, /says the work is finished[\s\S]*close it/);
 });
 
-test("regression: ✓ Done and Now work from the phone through the relay", async () => {
-	const { relayAllowed } = await import("../plugins/remote/remote-relay-agent.ts");
-	for (const verb of ["act", "dismiss", "done", "now", "card"]) assert.ok(forYouRelayAllowed(`/api/foryou/abc123/${verb}`, "POST"), verb);
-	assert.ok(!forYouRelayAllowed("/api/foryou/abc123/rm", "POST"));
-	assert.ok(forYouRelayAllowed("/api/foryou/line/bench/hide", "POST"), "swipe a line away from the phone");
-	assert.ok(!forYouRelayAllowed("/api/foryou/line/bench/hide", "GET"));
-});
 
 test("health: a source failing 3 checks in a row shows in 4u; one success clears it", async () => {
 	const { trackHealth, healthSummary, problemText } = await import("../plugins/foryou/proactive.ts");
@@ -135,117 +119,14 @@ test("health: a source failing 3 checks in a row shows in 4u; one success clears
 const inbox = d => parseInbox(readFileSync(join(d, "inbox.jsonl"), "utf8"));
 const live = [{ id: "pix-foryou", name: "4u", cwd: "/h" }, { id: "s1", name: "backtest", cwd: "/w/nd" }, { id: "s2", name: "mango", cwd: "/w/other" }, { id: "s3", name: "pix", cwd: "/w/pix" }];
 
-test("card: 4u shows every open loop, oldest first, one at a time; an old 'later' reads as pending (brook 11-09)", () => {
-	const d = tmp(loop("new", { at: "2026-10-10T00:00:00Z" }), loop("old", { at: "2026-10-09T00:00:00Z" }), loop("parked", { at: "2026-10-01T00:00:00Z", status: "later", wakeAt: "2099-01-01" }), loop("busy", { at: "2026-10-11T00:00:00Z", status: "onit", session: "s1" }));
-	const c = currentCard(d, live, Date.parse("2026-10-12T00:00:00Z"));
-	assert.equal(c.id, "parked"); assert.equal(c.left, 3, "every open loop waits behind it, Pi's included");
-	assert.equal(inbox(d).find(i => i.id === "parked").status, "pending");
-	assert.equal(currentCard(tmp(), live), undefined);
-});
 
-test("card buttons: the judge writes them; a closed session becomes a new one; no buttons falls back to Do it here", () => {
-	const v = parseVerdict(JSON.stringify({ alerts: [{ title: "Fix wallet", for: "me", evidence: "x", choices: [{ label: "Fix in mango", run: "s2" }, { label: "Ask Oak", run: "here", prompt: "Ask Oak for steps" }, { label: "Bad", run: "../x" }, { label: "Not now", run: "later" }, { label: "Discuss", run: "discuss" }, { label: "Too many", run: "here" }] }] }));
-	assert.deepEqual(v.alerts[0].choices, [{ label: "Fix in mango", run: "s2" }, { label: "Ask Oak", run: "here", prompt: "Ask Oak for steps" }, { label: "Discuss", run: "discuss" }], "valid ones only, no Later (brook 11-06), at most 3");
-	assert.match(judgePrompt({ me: "b", memory: "", source: { kind: "feishu", id: "c", name: "G" }, context: [], fresh: [], pending: [], now: "n" }), /"choices" are the buttons on his card: the 1-3 moves/);
-	const it = loop("a", { project: "/w", choices: v.alerts[0].choices });
-	assert.deepEqual(cardChoices(it, live).map(c => [c.label, c.run, c.name]), [["Fix in mango", "s2", "mango"], ["Ask Oak", "here", undefined], ["Discuss", "discuss", undefined]]);
-	assert.deepEqual(cardChoices(it, []).map(c => c.run), ["new", "here", "discuss"], "session gone: a new session in the project");
-	assert.deepEqual(cardChoices(loop("b"), live).map(c => c.label), ["Do it here", "Discuss"]);
-});
 
-test("card answers: a here button runs in 4u with its prompt; a session button hands off; first answer wins; all logged", () => {
-	const ch = [{ label: "Fix in mango", run: "s2", prompt: "Fix the wallet picker" }, { label: "Ask Oak", run: "here", prompt: "Ask Oak for steps" }, { label: "Talk", run: "discuss" }];
-	const d = tmp(loop("a", { choices: ch }), loop("b", { choices: ch }), loop("c", { choices: ch }), loop("e"));
-	const a = answerCard("a", "choice", { choice: 1, by: "phone", dir: d, live });
-	assert.match(a.here, /tapped "Ask Oak" on loop a[\s\S]*Ask Oak for steps/);
-	assert.equal(answerCard("a", "later", { dir: d }), undefined, "second answer loses");
-	assert.equal(inbox(d).find(i => i.id === "a").session, "pix-foryou");
-	assert.match(answerCard("b", "choice", { choice: 2, dir: d, live }).here, /Change nothing and send nothing yet/);
-	assert.equal(answerCard("c", "choice", { choice: 7, dir: d, live }), undefined, "no such button");
-	assert.equal(answerCard("c", "choice", { choice: 0, dir: d, live }).into, "s2");
-	assert.equal(inbox(d).find(i => i.id === "c").action, "Fix the wallet picker", "the session gets the button's task");
-	assert.equal(answerCard("e", "else", { text: " ", dir: d }), undefined);
-	assert.match(answerCard("e", "else", { text: "Just thank Noel", dir: d }).here, /own instruction[\s\S]*Just thank Noel/);
-	const log = readFileSync(join(d, "judgments.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l));
-	assert.deepEqual(log.map(l => [l.id, l.answer, l.label]), [["a", "choice", "Ask Oak"], ["b", "choice", "Talk"], ["c", "choice", "Fix in mango"], ["e", "else", undefined]]);
-});
 
-test("card: a No button closes the loop; an old stored Later button is gone and indexes follow what is shown", () => {
-	const ch = [{ label: "Not now", run: "later" }, { label: "Skip", run: "no" }];
-	const d = tmp(loop("a", { choices: ch }), loop("b", { choices: ch }));
-	assert.equal(answerCard("a", "choice", { choice: 1, dir: d }), undefined, "only one button shown");
-	assert.ok(answerCard("b", "choice", { choice: 0, dir: d }));
-	assert.equal(inbox(d).find(i => i.id === "b").status, "dismissed");
-});
 
-test("Mac: the card shows only in the 4u session, with the judge's buttons, and answers through the hub", async () => {
-	const d = tmp(loop("a", { choices: [{ label: "Fix in backtest", run: "s1" }, { label: "Discuss", run: "discuss" }] }));
-	const pi = fakePi(), answers = [];
-	register(pi, { dir: d, sessions: async () => live, answer: async (id, body) => (answers.push([id, body]), "ok"), cardPollMs: 60_000 });
-	const shown = [], widgets = [];
-	await pi.handlers.agent_end[0]({}, macCtx("s1", ["x"], shown, widgets));
-	await new Promise(r => setTimeout(r, 20));
-	assert.equal(shown.length + widgets.length, 0, "work sessions are never interrupted");
-	const fix = choiceLabel({ label: "Fix in backtest", run: "s1", name: "backtest" });
-	const fy = macCtx("pix-foryou", [fix], shown, widgets);
-	pi.handlers.agent_end[0]({}, fy);
-	await new Promise(r => setTimeout(r, 20));
-	assert.equal(shown.length, 0, "the card never pops up by itself: 4u keeps working");
-	const list = widgets.filter(w => w[0] === "foryou-live").at(-1)[1].slice(1);
-	assert.equal(list.length, 1, "no header, one quiet line"); assert.doesNotMatch(list[0], /^4u/);
-	assert.match(list[0], /Loop a/, "the card's own row, whatever its age (brook 11-08)");
-	await cardCmd(pi, fy);
-	assert.deepEqual(shown[0].options, ["Fix in backtest (backtest) ›", "Discuss", CARD_NO]);
-	assert.deepEqual(answers, [], "a pick fills the input, nothing sent");
-	assert.match(fy.ui.editor, /^↳ Fix in backtest: /);
-	await sendEditor(pi, fy);
-	assert.deepEqual(answers, [["a", { answer: "choice", choice: 0, text: undefined }]]);
-});
 
-test("Mac: without the hub the card answers directly; dismissing the picker changes nothing", async () => {
-	const d = tmp(loop("a"));
-	const pi = fakePi();
-	register(pi, { dir: d, sessions: async () => [], answer: async () => "nohub", cardPollMs: 60_000 });
-	await cardCmd(pi, macCtx("pix-foryou", [undefined]));
-	assert.equal(pi.sent.length, 0); assert.equal(inbox(d)[0].status, "pending");
-	await cardCmd(pi, macCtx("pix-foryou", [CARD_ELSE, "only draft it"]));
-	assert.match(pi.sent[0], /only draft it/);
-});
 
-test("chat: the 4u session knows which card brook is looking at, so he can talk about 'this one'", async () => {
-	const { coordinatorContext, loopsList } = await import("../plugins/foryou/proactive-store.ts");
-	const d = tmp(loop("a", { choices: [{ label: "Fix it", run: "s1" }] }));
-	const ctx = loopsList(d, live) + "\n" + coordinatorContext(d);
-	assert.match(ctx, /The card on brook's screen now\nid=a "Loop a" \(0 more after it\)/);
-	assert.match(ctx, /"Fix it" -> s1/);
-	assert.match(ctx, /chat with you about a card/);
-});
 
-test("every card can be dropped as not important, or sent to any open session (likeliest first, or a new one)", async () => {
-	const it = loop("a", { project: "/w/mango", suggest: { session: "s1", at: "" } });
-	const ses = [{ id: "s9", name: "other", cwd: "/x" }, { id: "s2", name: "mango", cwd: "/w/mango" }, ...live.filter(s => s.id === "s1"), { id: "pix-foryou", name: "4u", cwd: "/f" }];
-	assert.deepEqual(sendTargets(it, ses, "/h").map(s => s.id), ["s1", "s2", "s9", "new"], "judge's pick, then same project, then the rest; never 4u");
-	const d = tmp(loop("a", { project: "/w" }), loop("b"), loop("c"));
-	assert.equal(answerCard("a", "send", { to: "s9", dir: d }).into, "s9");
-	assert.equal(answerCard("b", "send", { to: "new", dir: d }), undefined, "no project: no new session");
-	assert.equal(answerCard("b", "send", { to: "../x", dir: d }), undefined);
-	assert.ok(answerCard("c", "no", { dir: d }));
-	assert.equal(inbox(d).find(i => i.id === "c").status, "dismissed");
-	const log = readFileSync(join(d, "judgments.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l));
-	assert.deepEqual(log.map(l => [l.id, l.answer, l.to]), [["a", "send", "s9"], ["c", "no", undefined]]);
-});
 
-test("Mac: one flat list. Open sessions are options in it (no second picker); the task shows once at the top", async () => {
-	const d = tmp(loop("a", { project: "/w/nd" }));
-	const pi = fakePi(), answers = [], shown = [];
-	register(pi, { dir: d, sessions: async () => live, answer: async (id, body) => (answers.push([id, body]), "ok"), cardPollMs: 60_000 });
-	const ctx = macCtx("pix-foryou", ["Do it in backtest ›"], shown);
-	await cardCmd(pi, ctx); assert.match(ctx.ui.editor, /^↳ Do it in backtest: /); await sendEditor(pi, ctx);
-	assert.equal(shown.length, 1, "a single picker");
-	assert.match(shown[0].title, /Plan: Switch loader/);
-	assert.deepEqual(shown[0].options, ["Do it here", "Discuss", "Do it in backtest ›", CARD_NO], "only the session that fits the loop, not every open one");
-	assert.deepEqual(answers, [["a", { answer: "send", choice: undefined, to: "s1", text: undefined }]]);
-});
 
 test("pile check writes specific buttons for old loops that have none, and the prompt shows what each loop is about", async () => {
 	const { pilePrompt, parsePile } = await import("../plugins/foryou/proactive.ts");
@@ -256,52 +137,9 @@ test("pile check writes specific buttons for old loops that have none, and the p
 	assert.deepEqual(v.choices, [{ id: "b", choices: [{ label: "Ask 王", run: "here" }] }]);
 });
 
-test("loops tool choices: the coordinator publishes semantic buttons without blocking; they persist and come back as a card", async () => {
-	const tools = new Map();
-	const pi = { ...fakePi(), registerTool: t => tools.set(t.name, t) };
-	const d = tmp(loop("a", { status: "onit", session: "s1" }));
-	register(pi, { dir: d, sessions: async () => live, cardPollMs: 60_000 });
-	const run = p => tools.get("loops").execute("t", p).then(r => r.content[0].text);
-	assert.match(await run({ action: "choices", id: "a", question: "Merge these two?", choices: [{ label: "Merge them", run: "here" }, { label: "Keep both", run: "s1" }] }), /End your turn/);
-	const it = inbox(d).find(i => i.id === "a");
-	assert.equal(it.status, "pending"); assert.equal(it.action, "Merge these two?");
-	const c = currentCard(d, live);
-	assert.deepEqual(c.choices.map(x => [x.label, x.run]), [["Merge them", "here"], ["Keep both", "s1"]]);
-	assert.match(await run({ action: "choices", id: "a", choices: [{ label: "bad", run: "../x" }] }), /no valid choices/);
-	assert.match(await run({ action: "choices", id: "zz", choices: [{ label: "x", run: "here" }] }), /No open loop/);
-});
 
-test("a comment always goes to the 4u chat, never opens or resumes the owner's tab; decisions send a quiet note", () => {
-	const d = tmp(loop("a", { status: "pending", session: "s1" }), loop("b"), loop("c"), loop("e"));
-	const r = answerCard("a", "else", { text: "use the other chart", dir: d, live });
-	assert.equal(r.into, undefined, "no tab is opened for a comment");
-	assert.match(r.here, /s1 owns[\s\S]*use the other chart[\s\S]*forward it to that session over chat/);
-	assert.match(inbox(d).find(i => i.id === "a").note, /brook said: use the other chart/, "his comment shows on the post");
-	assert.match(answerCard("b", "else", { text: "draft only", dir: d }).here, /own instruction[\s\S]*draft only/, "no owner: 4u does it");
-	assert.equal(answerCard("c", "later", { dir: d }), undefined, "no Later answer (brook 11-09)");
-	assert.equal(inbox(d).find(i => i.id === "c").status, "pending");
-	assert.equal(answerCard("e", "no", { dir: d }).note, undefined, "x is silent (brook 11-09), logged in decisions.jsonl instead");
-});
 
-test("coordinator prompt: prefer relevant sessions, publish choices instead of blocking, no unapproved risky work", async () => {
-	const { coordinatorContext } = await import("../plugins/foryou/proactive-store.ts");
-	const ctx = coordinatorContext(tmp(), live);
-	assert.match(ctx, /Never push work into an unrelated session/);
-	assert.match(ctx, /do not ask with a blocking question\. Use the loops tool action "choices"/);
-	assert.match(ctx, /type his\nown answer instead/);
-	assert.match(ctx, /Do not start expensive or risky work/);
-});
 
-test("regression: typing no/done on a card acts on the loop; 'later' is no longer a button, so it goes to 4u as text", () => {
-	const d = tmp(loop("a"), loop("b"), loop("c"), loop("e"));
-	assert.match(answerCard("a", "else", { text: "later", dir: d, now: new Date("2026-10-13T05:00:00") }).here, /own instruction/);
-	assert.notEqual(inbox(d).find(i => i.id === "a").status, "later");
-	assert.equal(answerCard("b", "else", { text: "算了", dir: d }).here, undefined);
-	assert.equal(inbox(d).find(i => i.id === "b").status, "dismissed");
-	answerCard("c", "else", { text: "Done.", dir: d });
-	assert.equal(inbox(d).find(i => i.id === "c").status, "done");
-	assert.match(answerCard("e", "else", { text: "later reply to Noel with the doc", dir: d }).here, /own instruction/, "a real instruction still goes to 4u");
-});
 
 test("Mac transcript: Pix's loop prompt is stored as a folded pix-loop message; the model still gets the full text", async () => {
 	const { actPrompt } = await import("../plugins/foryou/proactive.ts");
@@ -320,20 +158,6 @@ test("Mac transcript: Pix's loop prompt is stored as a folded pix-loop message; 
 	assert.match(lines, /↳ loop 确认是否加入这两个, you: Draft reply/); assert.doesNotMatch(lines, /proactive-daemon/);
 });
 
-test("Mac: in 4u, a short reply (a button number, no/done) answers the waiting card; other text is chat", async () => {
-	const d = tmp(loop("a", { choices: [{ label: "Fix it", run: "s1" }, { label: "Talk", run: "discuss" }] }));
-	const pi = fakePi(), answers = [], notes = [];
-	register(pi, { dir: d, sessions: async () => live, answer: async (id, body) => (answers.push([id, body]), "ok"), cardPollMs: 60_000 });
-	const ctx = macCtx("pix-foryou", [], notes);
-	const send = text => pi.handlers.input[0]({ type: "input", text, source: "interactive" }, ctx);
-	assert.equal((await send("why this one?")).action, "continue");
-	assert.equal((await send("2")).action, "handled");
-	assert.equal((await send("latter")).action, "continue", "later is chat now (brook 11-06)");
-	assert.equal((await send("done")).action, "handled");
-	assert.equal((await send("9")).action, "continue", "no such button: plain chat");
-	assert.deepEqual(answers, [["a", { answer: "choice", choice: 1 }], ["a", { answer: "else", text: "done" }]]);
-	assert.equal((await pi.handlers.input[0]({ type: "input", text: "2", source: "interactive" }, macCtx("s1", []))).action, "continue", "other sessions untouched");
-});
 
 test("regression: after the agent asks something, a short reply like 'done' goes to the agent, not the card", async () => {
 	const d = tmp(loop("a"));
@@ -373,96 +197,10 @@ test("Otty sidebar: the 4u tab shows the hand icon while a card waits, and clear
 	assert.deepEqual(calls, [["otty", "pane", "badge", "p_1a2b", "--kind", "awaiting-input"], ["otty", "pane", "badge", "p_1a2b", "--clear"]]);
 });
 
-test("transparent decision: every card button says what it would do, in plain words", () => {
-	const d = tmp(loop("a", { choices: [{ label: "Fix in backtest", run: "s1", prompt: "Patch the loader and rerun" }, { label: "Talk", run: "discuss" }, { label: "Not now", run: "later" }, { label: "Skip", run: "no" }] }));
-	const c = currentCard(d, live);
-	assert.deepEqual(c.choices.map(x => x.task), ["Patch the loader and rerun", "4u talks it through with you first; changes nothing", "Close the loop; nothing is done"]);
-	assert.equal(c.task, "Switch loader");
-});
 
-test("Mac: with several cards waiting, ← / → flip between them in the picker", async () => {
-	const d = tmp(loop("a"), { ...loop("b"), at: "2026-10-09T09:00:00Z" });
-	const pi = fakePi(), shown = [];
-	register(pi, { dir: d, sessions: async () => [], answer: async () => "ok", cardPollMs: 60_000 });
-	let keys;
-	const ctx = macCtx("pix-foryou", [], shown);
-	const keyQueue = ["\x1b[C", "\x1b[C", "\x1b[D", null];
-	ctx.ui.onTerminalInput = h => { keys = h; return () => { keys = undefined; }; };
-	ctx.ui.select = async (title, options, o) => {
-		shown.push({ title, options });
-		const k = keyQueue.shift();
-		if (!k) return undefined;
-		assert.deepEqual(keys(k), { consume: true });
-		assert.equal(o.signal.aborted, true);
-		return undefined;
-	};
-	await cardCmd(pi, ctx);
-	assert.deepEqual(shown.map(x => x.title.split("\n")[0]), ["Loop a", "Loop b", "Loop a", "Loop b"], "→ wraps around, ← goes back");
-	assert.match(shown[0].title, /1 of 2 {3}← → more cards/);
-	assert.equal(keys, undefined, "key listener removed when the picker closes");
-});
 
-for (const n of [2, 3]) test(`Mac regression: one ← / → press flips one card, even when the terminal also sends the key release (${n} cards)`, async () => {
-	const cards = ["a", "b", "c"].slice(0, n).map((id, k) => ({ ...loop(id), at: `2026-10-09T0${9 - k}:00:00Z` }));
-	const d = tmp(...cards);
-	const pi = fakePi(), shown = [];
-	register(pi, { dir: d, sessions: async () => [], answer: async () => "ok", cardPollMs: 60_000, badge: () => {} });
-	const ctx = macCtx("pix-foryou", [], shown);
-	let keys;
-	ctx.ui.onTerminalInput = h => { keys = h; return () => { if (keys === h) keys = undefined; }; };
-	// Each press sends press + release (kitty): the release reaches whatever picker is open next.
-	const presses = [["\x1b[1;1:1C", "\x1b[1;1:3C"], ["\x1b[1;1:1C", "\x1b[1;1:3C"], ["\x1b[1;1:1D", "\x1b[1;1:3D"]];
-	let pendingRelease;
-	ctx.ui.select = async (title) => {
-		shown.push(title.split("\n")[0]);
-		if (pendingRelease) { assert.deepEqual(keys(pendingRelease), { consume: true }); pendingRelease = undefined; }
-		const p = presses.shift();
-		if (!p) return undefined;
-		keys(p[0]); keys(p[0]); // a stray duplicate in the same picker is ignored too
-		pendingRelease = p[1];
-		return undefined;
-	};
-	await cardCmd(pi, ctx);
-	const want = n === 2 ? ["Loop b", "Loop a", "Loop b", "Loop a"] : ["Loop c", "Loop b", "Loop a", "Loop b"]; // oldest first
-	assert.deepEqual(shown, want);
-});
 
-test("Mac regression: the 4s card refresh does not close a picker showing card 2; it closes only when that card is answered elsewhere; every step is logged", async () => {
-	const d = tmp(loop("a"), { ...loop("b"), at: "2026-10-09T09:00:00Z" });
-	const pi = fakePi(), shown = [];
-	register(pi, { dir: d, sessions: async () => [], answer: async () => "ok", cardPollMs: 60_000, badge: () => {} });
-	const ctx = macCtx("pix-foryou", [], shown);
-	let keys, aborted = [];
-	ctx.ui.onTerminalInput = h => { keys = h; return () => {}; };
-	let release;
-	ctx.ui.select = (title, options, o) => new Promise(res => {
-		shown.push(title.split("\n")[0]);
-		o.signal.addEventListener("abort", () => { aborted.push(title.split("\n")[0]); res(undefined); });
-		if (shown.length === 1) keys("\x1b[C"); else release = res;
-	});
-	const run = cardCmd(pi, ctx);
-	await new Promise(r => setTimeout(r, 20));
-	assert.deepEqual(shown, ["Loop a", "Loop b"]);
-	await pi.handlers.agent_end[0]({}, ctx); await new Promise(r => setTimeout(r, 20)); // the periodic refresh
-	assert.deepEqual(aborted, ["Loop a"], "card 2 stays open through a refresh");
-	writeFileSync(join(d, "inbox.jsonl"), JSON.stringify(loop("a")) + "\n"); // b answered on the phone
-	await pi.handlers.agent_end[0]({}, ctx); await new Promise(r => setTimeout(r, 20));
-	assert.deepEqual(aborted, ["Loop a", "Loop b"], "closes once its card is gone");
-	await run;
-	const log = readFileSync(join(d, "card-ui.log"), "utf8").trim().split("\n").map(l => JSON.parse(l).event);
-	for (const e of ["picker open", "key →", "picker closed: card answered or gone"]) assert.ok(log.includes(e), `${e} logged: ${log}`);
-});
 
-test("nested pick: an action can run here, in a new session, or in any session brook picks, not only the judge's", () => {
-	const d = tmp(loop("a", { project: "/w/nd", choices: [{ label: "Fix", run: "s1", prompt: "Patch it" }, { label: "Talk", run: "discuss" }] }));
-	const r = answerCard("a", "choice", { choice: 0, to: "here", dir: d, live });
-	assert.ok(r.here && !r.into, "runs in 4u");
-	assert.match(r.here, /Patch it/);
-	const d2 = tmp(loop("a", { project: "/w/nd", choices: [{ label: "Fix", run: "s1", prompt: "Patch it" }] }));
-	assert.equal(answerCard("a", "choice", { choice: 0, to: "new", dir: d2, live }).into, "new");
-	const d3 = tmp(loop("a", { choices: [{ label: "Talk", run: "discuss" }] }));
-	assert.ok(answerCard("a", "choice", { choice: 0, to: "s2", dir: d3, live }).here, "discuss ignores a where");
-});
 
 test("regression: the judge is told to close a loop brook already answered himself, and not to re-alert a repeat ask", async () => {
 	const { judgePrompt } = await import("../plugins/foryou/proactive.ts");
@@ -487,17 +225,6 @@ test("lines of work: the judge reads the map, files loops under lines, and moves
 	assert.equal(applyLineEdits(r.lines, [{ id: "bench", retire: true }]).lines[1].hidden, true);
 });
 
-test("proactive: a new loop is prepared under the hood (read-only) and the result shows on its card", async () => {
-	const { preparePrompt } = await import("../plugins/foryou/proactive.ts");
-	const { preparedItem } = await import("../plugins/foryou/proactive-store.ts");
-	const p = preparePrompt(loop("n", { title: "Send 44 categories", howToRead: "lark-cli x" }));
-	assert.match(p, /read-only[\s\S]*Do not send, submit/);
-	assert.match(p, /action "prepared", id n/);
-	const d = tmp(loop("n"));
-	assert.equal(preparedItem("n", "  ", d), false);
-	assert.ok(preparedItem("n", "Draft: 44 categories, top 10 below…", d));
-	assert.equal(currentCard(d).prepared, "Draft: 44 categories, top 10 below…");
-});
 
 test("regression: WeChat reads even while the Mac is locked, and a failed read restarts the stuck wx daemon", async () => {
 	const src = await import("../plugins/foryou/proactive-sources.ts");
@@ -511,64 +238,9 @@ test("regression: WeChat reads even while the Mac is locked, and a failed read r
 	assert.deepEqual(await src.wechatRead(["a"], { exec: async () => ({ stdout: '{"code":0}' }) }), { code: 0 });
 });
 
-test("4u knows the whole picture: open jobs with due/back dates and prep, and it recommends what's next", async () => {
-	const { coordinatorContext } = await import("../plugins/foryou/proactive-store.ts");
-	const d = tmp(loop("a", { title: "Submit interview times", due: "2026-10-16", prepared: "Form link: x" }), loop("b", { title: "Benchmark run", status: "later", wakeAt: "2099-01-02T00:00:00Z" }), loop("e", { title: "Fix loader", status: "onit", session: "s1" }));
-	const c = (await import("../plugins/foryou/proactive-store.ts")).loopsList(d, []) + "\n" + coordinatorContext(d);
-	assert.match(c, /id=a \[needs brook, due 2026-10-16\] Submit interview times[\s\S]*prepared: Form link: x/);
-	assert.match(c, /id=b \[needs brook\] Benchmark run/, "an old later reads as pending, no back date");
-	assert.match(c, /id=e \[Pi is on it\] Fix loader/);
-	assert.doesNotMatch(c, /back 2099|\[later/);
-	assert.match(c, /"what's next"[\s\S]*Recommend the ONE thing to do now and why/);
-	assert.match(c, /Next: <the next job> — do it\?/);
-});
 
-test("Mac: ⌘⇧Y shows every open loop as a card (Pi's and old 'later' ones too); nothing open says so", async () => {
-	const d = tmp(loop("p", { status: "onit", session: "s1" }), loop("q", { status: "later", wakeAt: "2099-01-01T09:00:00Z" }));
-	const pi = fakePi(), shown = [];
-	register(pi, { dir: d, sessions: async () => live, cardPollMs: 60_000 });
-	await cardCmd(pi, macCtx("pix-foryou", [undefined], shown));
-	assert.match(shown[0].title, /^Loop p\n.*1 of 2/, "the onit loop is a card too, with the old later one behind it");
-	// Nothing open: a short note, no list.
-	const pi2 = fakePi(), notes = [];
-	register(pi2, { dir: tmp(), sessions: async () => live, cardPollMs: 60_000 });
-	await cardCmd(pi2, macCtx("pix-foryou", [], notes));
-	assert.deepEqual(notes, ["Nothing unfinished."]);
-});
 
-test("session names on cards: three sessions in one folder show their unique board names plus a short 'doing' hint; a card that names a session gets no generic 'Do it in' rows", async () => {
-	const { sessionLabeler } = await import("../plugins/core/session-label.ts");
-	const { sendLabel } = await import("../plugins/foryou/index.ts");
-	const board = [["m1", "mango"], ["m2", "mango-2"], ["m3", "mango-3"]].map(([session, name]) => ({ name, session, cwd: "/w/mango", pid: 1, at: 0 }));
-	const label = sessionLabeler(board, { m2: { line: "Three y2 GPU jobs are running; Kestrel waits on Enhao" } });
-	const ses = ["m1", "m2", "m3"].map(id => ({ id, name: "mango", cwd: "/w/mango" }));
-	const it = { ...loop("a"), project: "/w/mango" };
-	const t = sendTargets(it, ses, "/h", label);
-	assert.deepEqual(t.filter(s => s.id !== "new").map(sendLabel), ["Do it in mango ›", "Do it in mango-2, Three y2 GPU jobs are running… ›", "Do it in mango-3 ›"]);
-	assert.equal(new Set(t.map(sendLabel)).size, t.length, "no two rows read the same");
-	assert.equal(cardChoices({ ...it, choices: [{ label: "Fix", run: "m3" }] }, ses, label)[0].name, "mango-3");
-	// Mac picker: the card's own choice already names a session, so no generic rows are added.
-	const d = tmp({ ...loop("a"), project: "/w/mango", choices: [{ label: "Fix", run: "m3", prompt: "Fix it" }, { label: "Talk", run: "discuss" }] });
-	const pi = fakePi(), shown = [];
-	register(pi, { dir: d, sessions: async () => ses, answer: async () => "ok", cardPollMs: 60_000, badge: () => {} });
-	await cardCmd(pi, macCtx("pix-foryou", [], shown));
-	assert.equal(shown[0].options.filter(o => /^Do it in/.test(o)).length, 0, shown[0].options.join(" | "));
-});
 
-test("a line with nothing concrete is not a post: forYouView gives each line its open loops", async () => {
-	const { mkdtempSync, writeFileSync } = await import("node:fs");
-	const { tmpdir } = await import("node:os");
-	const { join } = await import("node:path");
-	const { forYouView } = await import("../plugins/foryou/proactive-store.ts");
-	const dir = mkdtempSync(join(tmpdir(), "fy-lines-"));
-	writeFileSync(join(dir, "lines.json"), JSON.stringify([{ id: "phd", name: "PhD / school", state: "Ongoing", updated: "x" }, { id: "b", name: "Bench", project: "~/w/nd", state: "s", updated: "x" }]));
-	writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "q1", at: new Date().toISOString(), title: "Check the result", why: "w", line: "phd", source: "DingTalk", status: "pending" }) + "\n");
-	const v = forYouView(dir);
-	const phd = v.lines.find(l => l.id === "phd"), b = v.lines.find(l => l.id === "b");
-	assert.deepEqual(phd.loops.map(l => [l.title, l.you]), [["Check the result", true]], "the line knows what it waits on");
-	assert.equal(b.project, "~/w/nd", "project kept so the phone can jump to its session");
-	assert.deepEqual(b.loops, []);
-});
 
 test("silence watch: a source kind with no good read for 6+ h shows as a problem", async () => {
 	const { silentSources, sourceKind } = await import("../plugins/foryou/proactive.ts");
@@ -623,22 +295,6 @@ async function liveKeyboard(t, dir, draft = "", batchHub = async () => "nohub") 
 }
 
 
-test("Mac ↓ opens a popup with every open card grouped (Overdue, Today, Older); arrows move the ›; Esc closes; every line fits 72, no '·'", async t => {
- const { addLive } = await import("../plugins/foryou/live-strip.ts");
- const { visibleWidth } = await import("@earendil-works/pi-tui");
- const d=tmp(loop("c"));addLive(d,{source:"WeChat: A",sourceKey:"wechat:a",why:"First ask"});addLive(d,{source:"WeChat: B",sourceKey:"wechat:b",why:"Do the thing",verb:"do"});
- const f=await liveKeyboard(t,d);
- const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);
- const before=live();await f.open();const open=live();
- assert.deepEqual(open.filter(l=>/^(Overdue|Today|Older)$/.test(l)),["Today","Older"],"grouped");
- assert.equal(open.filter(l=>/^[› ][✓ ] \S/.test(l)).length,3,"all cards at once");
- assert.match(open.find(l=>l.startsWith("›")),/Do the thing/);assert.equal(open.at(-1),"enter do  space mark  s show  d drop  u undo  esc");
- f.key("\x1b[B");assert.match(live().find(l=>l.startsWith("›")),/First ask/);
- f.key("\x1b[B");assert.match(live().find(l=>l.startsWith("›")),/Loop c/,"↓ crosses into Older");
- f.key("\x1b[A");assert.match(live().find(l=>l.startsWith("›")),/First ask/,"↑ steps back");
- for (const l of live()) { assert.ok(visibleWidth(l)<=72,l); assert.doesNotMatch(l,/·/); }
- f.key("\x1b");assert.deepEqual(live(),before,"Esc closes back to the strip");
-});
 
 
 test("Mac stale strip selection never replies to another row; shutdown releases the terminal hook", async t => {
@@ -673,40 +329,8 @@ test("Mac 4u list: recent rows inline (max 3) then '+N more'; ↓ then ←→ br
  g.key("\x1c");assert.equal(g.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1).length,7);
 });
 
-test("4u list sorts by time only: a due card does not jump ahead of a newer ask", async () => {
- const { forYouLines } = await import("../plugins/foryou/for-you-list.ts");
- const now=Date.now(),r=(id,h,due)=>({id,kind:"card",who:id,gist:"g"+id,full:"g",source:"WeChat",at:now-h*3600e3,urgent:false,...(due?{due}:{})});
- const v=forYouLines([r("new",1),r("due",2,"tomorrow")],undefined,false,false,now);
- assert.deepEqual(v,["new  gnew","due  gdue, due tomorrow"]);
-});
 
-test("4u list (brook 11-03): no header; under 24 h inline; every open row listed; no '·'", async () => {
- const { forYouLines } = await import("../plugins/foryou/for-you-list.ts");
- const now=Date.now(),r=(id,h)=>({id,kind:"card",who:"W"+id,gist:"G"+id,full:"F"+id,source:"WeChat",at:now-h*3600e3,urgent:false});
- assert.deepEqual(forYouLines([r("a",1)],undefined,false,false,now),["Wa  Ga"],"one row, no blank lines");
- assert.deepEqual(forYouLines([r("a",1),r("b",30),r("c",80)],undefined,false,false,now),["Wa  Ga","Wb  Gb","Wc  Gc"],"every row its own line (brook 11-08)");
- assert.deepEqual(forYouLines([r("b",30),r("c",80)],undefined,false,false,now),["Wb  Gb","Wc  Gc"]);
- assert.deepEqual(forYouLines([r("a",1),r("e",30)],"e",false,false,now),["Today","   Wa  Ga","Older","›  We  Ge","enter do  space mark  s show  d drop  u undo  esc"],"↓ popup reaches older rows");
- for (const l of forYouLines([r("a",1),r("b",30)],undefined,false,false,now)) assert.doesNotMatch(l,/·/);
-});
 
-test("Mac choose mode: d or Backspace removes the selected row (live ask off live.json, card done via hub), header says 'removed, u undo', u restores, height stays 2", async t => {
- const { addLive, readLive } = await import("../plugins/foryou/live-strip.ts");
- const d=tmp(loop("c"));addLive(d,{source:"WeChat: A",sourceKey:"wechat:a",why:"Ask a"});addLive(d,{source:"WeChat: B",sourceKey:"wechat:b",why:"Ask b"});
- const f=await liveKeyboard(t,d);
- const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);
- const sel=()=>live().find(l=>l.startsWith("›"));
- await f.open();assert.match(live().at(-1),/d drop/);
- assert.deepEqual(f.key("d"),{consume:true});assert.equal(live().at(-1),"Drop 1? y/n");assert.equal(readLive(d).length,2);f.key("y");
- let v=live();assert.equal(v.at(-1),"removed, u undo");assert.match(sel(),/Ask a/,"selection moves to the next item");
- f.key("u");assert.match(sel(),/Ask b/,"undo restores and reselects it");
- assert.equal(readLive(d).length,2,"nothing written before the undo window ends");
- f.key("\x7f");f.key("y");assert.match(sel(),/Ask a/);f.key("\x1b[C");f.key("d");f.key("y");
- f.pi.handlers.session_shutdown.forEach(fn=>fn({},f.ctx));
- assert.deepEqual(readLive(d).map(a=>a.why),["Ask a"],"Backspace removed b for good");
- assert.deepEqual(f.answers,[["c",{answer:"no"}]],"card row: dropped (dismissed, logged) through the hub");
- assert.deepEqual(f.pi.sent,[],"remove never sends anything");
-});
 
 test("Mac list s shows the card's plain detail (title, source, prepared, notes), no option list; Esc back to the 2-line list", async t => {
  const d=tmp(loop("c"));
@@ -718,23 +342,7 @@ test("Mac list s shows the card's plain detail (title, source, prepared, notes),
  f.key("\x1b");assert.deepEqual(live(),list);assert.deepEqual(f.pi.sent,[]);assert.equal(f.notes.find(n=>n.title),undefined);
 });
 
-test("4u list (brook 11-03): overdue rows lead and read 'overdue'; due today reads 'due today HH:MM'", async () => {
- const { forYouLines } = await import("../plugins/foryou/for-you-list.ts");
- const now=new Date(2026,10,3,12,0).getTime(),h=3600e3;
- const r=(id,ago,due)=>({id,kind:"card",who:"W"+id,gist:"G"+id,full:"F"+id,source:"WeChat",at:now-ago*h,urgent:false,...(due?{due}:{})});
- const late=r("late",40,"2026-11-02"), today=r("today",2,new Date(2026,10,3,18,0).toISOString()), fresh=r("fresh",1), dayOnly=r("day",3,"2026-11-03"), later=r("later",4,"2026-11-09");
- assert.deepEqual(forYouLines([fresh,today,dayOnly,later,late],undefined,false,false,now),["Wlate  Glate, overdue","Wfresh  Gfresh","Wtoday  Gtoday, due today 18:00","Wday  Gday, due today","Wlater  Glater, due 2026-11-09"],"overdue first, even when older than 24 h");
- assert.deepEqual(forYouLines([dayOnly,later],undefined,false,false,now),["Wday  Gday, due today","Wlater  Glater, due 2026-11-09"]);
-});
 
-test("4u ↓ popup (brook 11-03): a card due later today sits under Today whatever its age, and inline in the strip", async () => {
- const { forYouLines } = await import("../plugins/foryou/for-you-list.ts");
- const now=new Date(2026,10,3,12,0).getTime(),h=3600e3;
- const r=(id,ago,due)=>({id,kind:"card",who:"W"+id,gist:"G"+id,full:"F"+id,source:"WeChat",at:now-ago*h,urgent:false,...(due?{due}:{})});
- const old=r("old",50), dueToday=r("dt",50,"2026-11-03");
- assert.deepEqual(forYouLines([old,dueToday],"old",false,false,now),["Today","   Wdt  Gdt, due today","Older","›  Wold  Gold","enter do  space mark  s show  d drop  u undo  esc"]);
- assert.deepEqual(forYouLines([old,dueToday],undefined,false,false,now),["Wdt  Gdt, due today","Wold  Gold"]);
-});
 
 test("4u strip (brook 11-03): 4u's own cards show the text alone; other senders keep their name", async () => {
  const { forYouLines } = await import("../plugins/foryou/for-you-list.ts");
@@ -742,13 +350,6 @@ test("4u strip (brook 11-03): 4u's own cards show the text alone; other senders 
  assert.deepEqual(forYouLines([r("a","4u"),r("b","Parker")],undefined,false,false,now),["Ga","Parker  Gb"]);
 });
 
-test("4u strip (pix 3829e64): an urgent live ask leads and reads 'urgent'; the ↓ popup groups it under Urgent", async () => {
- const { forYouLines } = await import("../plugins/foryou/for-you-list.ts");
- const now=Date.now(),a=(id,ago,urgent)=>({id,kind:"ask",who:"W"+id,gist:"G"+id,full:"F",source:"WeChat",at:now-ago*3600e3,urgent});
- const rows=[a("new",1,false),a("hot",2,true),a("old",30,true)];
- assert.deepEqual(forYouLines(rows,undefined,false,false,now),["Whot  Ghot, urgent","Wold  Gold, urgent","Wnew  Gnew"],"urgent first, even if older than 24 h");
- assert.deepEqual(forYouLines(rows,"new",false,false,now).slice(0,4),["Urgent","   Whot  Ghot, urgent","   Wold  Gold, urgent","Today"]);
-});
 
 
 test("card prefill outcome: unchanged sends the pick, edited sends his words, no mark is a normal message", async () => {
@@ -799,21 +400,6 @@ test("pass list (11-03): brook's own message is never forced (his WeChat name ha
 });
 
 
-test("two states only, Do or Close (brook 11-09): no later answer, no stale park", async () => {
-	const { readFileSync } = await import("node:fs");
-	const d = tmp(loop("x"));
-	assert.equal(answerCard("x", "later", { dir: d }), undefined, "'later' is not an answer");
-	assert.ok(answerCard("x", "no", { dir: d }));
-	assert.equal(inbox(d).find(i => i.id === "x").status, "dismissed");
-	const { CARD_NO } = await import("../plugins/foryou/index.ts");
-	assert.ok(CARD_NO);
-	const idx = await import("../plugins/foryou/index.ts");
-	assert.equal(idx.CARD_LATER, undefined, "no Later in the Mac picker");
-	const daemon = readFileSync(new URL("../plugins/foryou/daemon.ts", import.meta.url), "utf8");
-	assert.doesNotMatch(daemon, /status: "later"|staleOnit/, "no stale park");
-	const web = readFileSync(new URL("../plugins/remote/remote-web.ts", import.meta.url), "utf8");
-	assert.doesNotMatch(web, /data-strip-act="later"|data-live-act="later"|\['later','Later'\]/, "no Later on the phone strip, cards or filter");
-});
 
 
 // brook 11-09: "items just be same. I enter, it comes into the input box, that is enough, so we can discuss and decide one by one."

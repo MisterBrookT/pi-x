@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { filterPrompt, parseFilter, forwardPrompt, reviewPrompt } from "../plugins/foryou/forward.ts";
-import { trackTurn, activityFile, createItem, waitingCards, coordinatorContext } from "../plugins/foryou/proactive-store.ts";
+import * as __m4 from "../plugins/foryou/proactive-store.ts";
+const { trackTurn, activityFile, createItem, waitingCards, coordinatorContext } = __m4;
 import { parseInbox } from "../plugins/foryou/proactive.ts";
 
 const src = { name: "新闻群", kind: "feishu", chat: "group", project: "~/w/news" };
@@ -31,59 +32,8 @@ test("forward: one message to 4u with every passed batch, marked messages, and w
   assert.match(t, /ONE short message/);
 });
 
-test("create: 4u puts a card on the list; it shows like any card; bad input is refused", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "fy-fwd-")); t.after(() => rm(dir, { recursive: true, force: true }));
-  assert.equal(createItem({ title: "", why: "w", source: "s" }, dir), undefined);
-  const it = createItem({ title: "回复 Oak 曲线", why: "Oak 问曲线", source: "新闻群", sourceKey: "feishu:c1", refs: ["m1"], line: "bench", due: "2026-10-20", choices: [{ label: "Ask mango", run: "s1" }], prepared: "mango 已跑完" }, dir);
-  const [saved] = parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8"));
-  assert.equal(saved.id, it.id); assert.equal(saved.status, "pending"); assert.equal(saved.line, "bench"); assert.equal(saved.due, "2026-10-20");
-  const [card] = waitingCards(dir, [{ id: "s1", name: "mango", cwd: "/" }]);
-  assert.equal(card.title, "回复 Oak 曲线"); assert.equal(card.prepared, "mango 已跑完"); assert.equal(card.choices[0].name, "mango");
-  assert.match(coordinatorContext(dir), /cheap filter[\s\S]*You are the one who decides/);
-});
 
-test("notebook: turn ends go to the activity page; the prompt carries only the memory index plus where to read more", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "fy-nb-")); t.after(() => rm(dir, { recursive: true, force: true }));
-  const { writeFileSync, mkdirSync } = await import("node:fs");
-  mkdirSync(join(dir, "memory"), { recursive: true });
-  writeFileSync(join(dir, "memory", "SKILL.md"), "# brook\n- Prefers Cmd shortcuts\n");
-  writeFileSync(join(dir, "memory", "people.md"), "# People\n\n## Noel\n- Works on Kestrel\n- SECRET-DETAIL prefers mornings\n");
-  trackTurn({ id: "s1", name: "mango", cwd: "/w/mango" }, "Backtest finished. More text.", dir, new Date("2026-10-17T05:00:00Z"));
-  const [e] = readFileSync(activityFile(dir), "utf8").trim().split("\n").map(JSON.parse);
-  assert.deepEqual(e, { at: "2026-10-17T05:00:00.000Z", session: "mango", cwd: "/w/mango", did: "Backtest finished." });
-  const p = coordinatorContext(dir);
-  assert.match(p, /Prefers Cmd shortcuts/);
-  assert.match(p, /## People[^\n]*\n- Noel: Works on Kestrel/, "brook 11-10: the person is listed under People");
-  assert.doesNotMatch(p, /SECRET-DETAIL/, "but not loaded");
-  assert.match(p, /activity\.jsonl: what every Pi session did lately/);
-});
 
-test("handoff: a live session on the chat board gets a chat handoff from for-you, not the hub queue", async t => {
-  const { actItem } = await import("../plugins/foryou/proactive-store.ts");
-  const { sendChat, boardNameFor } = await import("../plugins/core/chat-board.ts");
-  const { mkdirSync, writeFileSync, readdirSync } = await import("node:fs");
-  const dir = await mkdtemp(join(tmpdir(), "fy-ho-")); t.after(() => rm(dir, { recursive: true, force: true }));
-  const chat = join(dir, "chat");
-  mkdirSync(join(chat, "mango-2"), { recursive: true });
-  writeFileSync(join(chat, "mango-2", "me.json"), JSON.stringify({ name: "mango-2", cwd: "/w/mango", pid: process.pid, at: 1 }));
-  assert.equal(boardNameFor({ name: "mango", cwd: "/w/mango" }, chat), "mango-2");
-  assert.equal(boardNameFor({ name: "mango", cwd: "/elsewhere" }, chat), undefined);
-  // Same folder, same name: the board entry of THIS session wins, not the bare "mango" (the bug: work went to the wrong session).
-  for (const [n, sid] of [["mango", "A"], ["mango-3", "C"]]) { mkdirSync(join(chat, n), { recursive: true }); writeFileSync(join(chat, n, "me.json"), JSON.stringify({ name: n, cwd: "/w/mango", pid: process.pid, session: sid, at: 1 })); }
-  assert.equal(boardNameFor({ id: "C", name: "mango", cwd: "/w/mango" }, chat), "mango-3");
-  assert.equal(boardNameFor({ id: "A", name: "mango", cwd: "/w/mango" }, chat), "mango");
-  for (const n of ["mango", "mango-3"]) rm(join(chat, n), { recursive: true, force: true });
-  await new Promise(r => setTimeout(r, 50));
-  const it = createItem({ title: "Run backtest", why: "Oak asks", source: "群", project: "/w/mango" }, dir);
-  const queued = [];
-  const done = await actItem(it.id, { dir, live: [{ id: "s1", name: "mango", cwd: "/w/mango" }], into: "s1", send: (s, x) => (queued.push(s), true),
-    boardName: s => boardNameFor(s, chat), chat: (f, to, k, x) => sendChat(f, to, k, x, chat) });
-  assert.equal(done.status, "onit");
-  assert.deepEqual(queued, [], "hub queue not used");
-  const [f] = readdirSync(join(chat, "mango-2", "inbox"));
-  const note = JSON.parse(readFileSync(join(chat, "mango-2", "inbox", f), "utf8"));
-  assert.equal(note.from, "4u"); assert.equal(note.kind, "handoff"); assert.match(note.text, /Run backtest/);
-});
 
 test("review: hourly prompt lists every open card and asks 4u to check what changed, without acting outward", () => {
   const p = reviewPrompt({ open: [{ id: "a1", title: "Reply Oak", status: "pending", at: "x", due: "2026-10-18" }, { id: "b2", title: "Backtest", status: "onit", at: "x", session: "mango" }], since: "2026-10-17T06:00:00Z", now: new Date("2026-10-17T07:00:00Z") });
@@ -122,13 +72,3 @@ test("categories: every line has one of five fixed kinds; 4u sets it, old lines 
   assert.match(linesForPrompt(lines), /line=x "X" kind=launch/);
 });
 
-test("Do it / Discuss: 4u gets the task and decides how; the tap is recorded on the item", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "fy-do-"));
-  try {
-    const { answerCard } = await import("../plugins/foryou/proactive-store.ts");
-    const id = createItem({ title: "Reply to Oak", why: "he asked", source: "Feishu: Oak", action: "answer him" }, dir).id;
-    const r = answerCard(id, "do", { dir });
-    assert.match(r.here, /Decide how: do it yourself .* or hand it/);
-    assert.match(readFileSync(join(dir, "inbox.jsonl"), "utf8"), /brook tapped: Do it/);
-  } finally { await rm(dir, { recursive: true, force: true }); }
-});

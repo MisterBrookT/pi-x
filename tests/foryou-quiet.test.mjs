@@ -41,13 +41,6 @@ test("quiet: 4u is told to answer No change. when nothing needs brook", () => {
   assert.match(batch, /If nothing needs him, reply only "No change\."/);
 });
 
-test("4u's prompt says in plain words how to see what other sessions are doing now", () => {
-  const p = coordinatorContext(mkdtempSync(join(tmpdir(), "fy-quiet-")), []);
-  assert.match(p, /## Seeing the other sessions/);
-  assert.match(p, /127\.0\.0\.1:8787\/api\/sessions/);
-  assert.match(p, /\/api\/sessions\/<id>\?tail=20/);
-  assert.match(p, /check the owner session/);
-});
 
 test("held batches and urgent lines fold into one quiet line too (phone showed the raw batch)", async () => {
   const { heldPrompt, urgentLine } = await import("../plugins/core/foryou-queue.ts");

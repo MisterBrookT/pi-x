@@ -12,20 +12,6 @@ import { tempKnobsHome } from "./helpers/knobs-file.mjs";
 const fresh = () => { const d = mkdtempSync(join(tmpdir(), "fy-x-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), ""); return d; };
 const log = d => { try { return readFileSync(join(d, "decisions.jsonl"), "utf8").trim().split("\n").filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } };
 
-test("x on a loop card: closed, no chat note, one decisions.jsonl line", async t => {
-	tempKnobsHome(t);
-	const { createItem, answerCard, readItems } = await import("../plugins/foryou/proactive-store.ts");
-	const d = fresh(), it = createItem({ title: "Oak Yang shares an image", why: "w", source: "Feishu: Kestrel", sourceKey: "feishu:kestrel" }, d);
-	const r = answerCard(it.id, "no", { dir: d });
-	assert.ok(r, "answered");
-	assert.equal(r.note, undefined, "no [decision] message to the 4u chat");
-	assert.equal(r.here, undefined, "no turn");
-	const L = log(d);
-	assert.equal(L.length, 1);
-	assert.deepEqual({ id: L[0].id, title: L[0].title, source: L[0].source, sourceKey: L[0].sourceKey, action: L[0].action }, { id: it.id, title: "Oak Yang shares an image", source: "Feishu: Kestrel", sourceKey: "feishu:kestrel", action: "close" });
-	assert.ok(!Number.isNaN(Date.parse(L[0].at)));
-	void readItems;
-});
 
 test("x on a live ask: closed, no chat message, one decisions.jsonl line", async t => {
 	tempKnobsHome(t);

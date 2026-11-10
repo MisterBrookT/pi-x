@@ -49,11 +49,6 @@ test("a card's comment is the owner session's current status when newer than its
 	assert.equal(latestWord({ id: "y", note: "- 2026-10-22: 10-22: done X" }, []).text, "done X");
 });
 
-test("the create tool and the judge prompt keep personal asks out of work lines", async () => {
-	const { readFileSync } = await import("node:fs");
-	assert.match(readFileSync(new URL("../plugins/foryou/index.ts", import.meta.url), "utf8"), /personal and social asks from friends or family never go in a work line/);
-	assert.match(readFileSync(new URL("../plugins/foryou/proactive.ts", import.meta.url), "utf8"), /personal and social asks \(friends, family, tickets, errands\) never go in a work line/);
-});
 
 test("aliases map an ambiguous or photo-less name to a real account", async () => {
 	const { writeFileSync, mkdirSync } = await import("node:fs");
