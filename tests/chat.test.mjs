@@ -151,3 +151,17 @@ test("chat delivery is a steer: busy receiver gets it before its turn ends; idle
   assert.equal(setTalk(false).delivered, 1);
   assert.deepEqual(rx.turns, ["new task", "later please"], "talk off: the queue comes in");
 });
+
+// brook 11-10: "do them all" (fix flaky tests at the cause). chat.test flaked 1 in 10: the backup drain poll was one
+// timer per process ("chat-drain"), so a second room's join cancelled the first room's poll; a missed fs.watch event
+// then left that mail undelivered. Each room keeps its own poll (still one per inbox across /reload).
+test("regression: every room in a process keeps its own backup drain poll", () => {
+  const root = mkdtempSync(join(tmpdir(), "chat-poll-"));
+  const timers = () => [...(globalThis.__pixTimers ?? new Map()).keys()].filter((k) => k.startsWith("chat-drain") && k.includes(root));
+  const a = chat.join_(peer("a1"), () => {}, root), b = chat.join_(peer("b1"), () => {}, root);
+  assert.equal(timers().length, 2, "two rooms, two polls");
+  const again = chat.join_(peer("a1"), () => {}, root);
+  assert.equal(timers().length, 2, "re-joining the same inbox replaces its poll (reload stays at one)");
+  a.close(); again.close(); b.close();
+  assert.equal(timers().length, 0, "close stops the poll");
+});
