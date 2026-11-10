@@ -70,7 +70,7 @@ test("phone: a session waiting on another shows the same quiet 'Waiting for pix'
   const hub = await startRemoteHub({ token, port: 0, home });
   t.after(() => hub.close());
   const base = `http://127.0.0.1:${hub.port}`;
-  await fetch(`${base}/agent/s1`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: "/y", busy: false, peerWait: "Waiting for pix", messages: [{ role: "user", text: "hi" }] }) });
+  await fetch(`${base}/agent/s1`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: "/y", busy: false, peerWait: "Waiting for pix", /* 11-10 core step 4e: the live line reads the screen rows only */ screen: [{ kind: "status", status: { text: "Waiting for pix", kind: "wait", spin: true } }], messages: [{ role: "user", text: "hi" }] }) });
   const list = await (await fetch(`${base}/api/sessions`, { headers: { authorization: `Bearer ${token}` } })).json();
   assert.equal(list.find((s) => s.id === "s1").peerWait, "Waiting for pix");
   const browser = await chromium.launch({ headless: true, ...(process.env.PIX_TEST_BROWSER_PATH ? { executablePath: process.env.PIX_TEST_BROWSER_PATH } : {}) });
