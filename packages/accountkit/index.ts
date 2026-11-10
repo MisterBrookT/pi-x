@@ -267,14 +267,6 @@ export function leftFromCodexUsage(d: { rate_limit?: { limit_reached?: boolean; 
 	return { left, resetsAt };
 }
 
-/** Footer text: active account and % left, e.g. "mbench" or "brook 37%". */
-export function footerLabel(now = Date.now()): string {
-	const a = plan(now)[0];
-	if (!a) return "";
-	const u = usage()[a.id];
-	return a.label + (u?.left !== undefined ? ` ${Math.round(u.left)}%` : "") + (choice() === "auto" ? "" : " (pinned)");
-}
-
 /** Stored Claude Code OAuth token of a profile, read-only: <configDir>/.credentials.json, else the macOS keychain
  * item Claude Code uses. Never renews (no claude run); the value never leaves the caller. */
 export async function storedClaudeToken(a: Account): Promise<{ value: string; expires: number }> {

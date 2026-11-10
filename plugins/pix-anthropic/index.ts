@@ -215,8 +215,6 @@ export default async function (pi: ExtensionAPI) {
 	};
 	let timer: ReturnType<typeof setInterval> | undefined;
 	if (typeof pi.on === "function") pi.on("session_start", (_e, ctx) => {
-		// Account % is shown by Kaji's menu bar; keep the footer clean (clear any old label).
-		try { ctx.ui.setStatus("pix-account", undefined); } catch {}
 		void moveRetiredProvider(pi, ctx);
 		void poll();
 		timer ??= setInterval(() => void poll(), 5 * 60_000); timer.unref?.();

@@ -70,11 +70,8 @@ test("exhausted pinned account explains auto recovery without retrying another a
 	k.setChoice("auto");
 });
 
-test("% left is the tighter of the 5-hour and weekly windows; footer shows it", () => {
+test("% left is the tighter of the 5-hour and weekly windows", () => {
 	const u = k.leftFromUsage({ five_hour: { utilization: 63, resets_at: "a" }, seven_day: { utilization: 99, resets_at: "b" }, extra: null });
 	assert.deepEqual(u, { left: 1, resetsAt: "b", fiveHourResetsAt: "a", sevenDayResetsAt: "b" });
-	k.recordUsage("mbench", { left: 80, coolUntil: 0 });
-	assert.equal(k.footerLabel(), "mbench 80%");
-	k.setChoice("own"); assert.match(k.footerLabel(), /^brook \d+% \(pinned\)$/); k.setChoice("auto");
 });
 
