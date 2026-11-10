@@ -209,15 +209,6 @@ test("key chords map to background key codes", async () => {
 	assert.deepEqual(keyArgs(["command", "shift", "a"]), ["code", "0", "cmd", "shift"]);
 });
 
-test("cua.recipe runs saved recipes inside the same runner; unknown names list what exists; no send recipe (brook 11-10)", async () => {
-	const { createCuaRuntime } = await import("../plugins/computer/computer-script.ts");
-	const { screen, log } = fakeWeChatApp();
-	const ok = createCuaRuntime({ operations: {}, screen, confirm: async () => true });
-	assert.deepEqual(await ok.cua.recipe("wechat-find", { to: "brookzz" }), { found: true });
-	assert.ok(!log.some((l) => /^(open|SENT)/.test(l)), "find opens nothing");
-	await assert.rejects(ok.cua.recipe("wechat-send", { to: "brookzz", text: "hi" }), /No recipe "wechat-send"[\s\S]*wechat-find/);
-});
-
 test("screen capture reads the app's own windows, so the Pix privacy cover cannot blank it (WeChat OCR read the wallpaper, 10-28)", async () => {
 	const { readFileSync } = await import("node:fs");
 	const src = readFileSync(new URL("../plugins/computer/computer-screen.ts", import.meta.url), "utf8");

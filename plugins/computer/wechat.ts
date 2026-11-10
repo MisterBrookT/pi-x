@@ -1,5 +1,5 @@
 /**
- * WeChat through screen mode, read-only (brook 11-10: agents do not send WeChat).
+ * WeChat through screen mode, read-only (agents do not send WeChat).
  *
  *   node wechat.ts check                      is the WeChat screen read (OCR) working? types nothing
  *   node wechat.ts find "<chat>"              exact contact/group match? opens nothing
@@ -7,11 +7,53 @@
  * Exit: 0 ok, 2 blocked (locked / no window), 3 refused (no exact match).
  */
 
-import { createCuaRuntime, type ComputerOperations } from "./computer-script.ts";
-import { type ScreenCapture, type ScreenOperations, macScreenOperations, normalizeName } from "./computer-screen.ts";
-import { APP, Refused } from "./recipes/wechat.ts";
+import { type CuaApi, createCuaRuntime, type ComputerOperations } from "./computer-script.ts";
+import { type ScreenCapture, type ScreenOperations, headerLines, macScreenOperations, nearMisses, normalizeName, pickExactResult } from "./computer-screen.ts";
 
-export { Refused };
+export const APP = "WeChat";
+
+/** No exact contact, or the wrong chat is open. Nothing was sent. */
+export class Refused extends Error {}
+
+const hasResultSections = (c: ScreenCapture) => c.lines.some((l) => /^(most used|contacts|group chats|chat history|联系人|群聊|最常使用|聊天记录)$/i.test(l.text.trim()));
+
+/** Search for a result whose name reads exactly `chat`; opens nothing. */
+export const findChat = async (cua: CuaApi, screen: ScreenOperations, chat: string) => {
+	let s = await cua.observe({ app: APP, mode: "screen" });
+	s = await s.act({ action: "keypress", keys: ["cmd", "f"] });
+	s = await s.act({ action: "typeText", text: chat });
+	await screen.sleep?.(1200);
+	s = await cua.observe({ app: APP, mode: "screen" });
+	let results = await screen.capture(APP);
+	// ⌘F does not always focus WeChat's search (10-28: the query never appeared and every name was refused).
+	// No result sections means the search box is not open: click the "Search" box in the sidebar header and type again.
+	if (!hasResultSections(results)) {
+		const box = headerLines(results, 80).find((l) => /^(search|搜索)$/i.test(l.text.trim()));
+		if (box) {
+			await screen.click(results.window.x + box.x + box.w / 2, results.window.y + box.y + box.h / 2);
+			await screen.sleep?.(400);
+			s = await cua.observe({ app: APP, mode: "screen" });
+			s = await s.act({ action: "typeText", text: chat });
+			await screen.sleep?.(1200);
+			s = await cua.observe({ app: APP, mode: "screen" });
+			results = await screen.capture(APP);
+		}
+	}
+	let hit = pickExactResult(results, chat);
+	// Search results can lag behind the first capture; look once more before refusing.
+	if (!hit) {
+		await screen.sleep?.(1200);
+		results = await screen.capture(APP);
+		hit = pickExactResult(results, chat);
+	}
+	if (!hit) {
+		await screen.keys(["escape"], APP);
+		const near = nearMisses(results, chat).filter((t) => !/^(search|most used|group chats|contacts|chat history)/i.test(t));
+		throw new Refused(`no contact or group reads exactly '${chat}'.${near.length ? ` Close matches: ${near.map((n) => `'${n}'`).join(", ")}.` : ""} Nothing opened.`);
+	}
+	await screen.keys(["escape"], APP);
+};
+
 
 const noBackend = new Proxy({}, {
 	get: () => async () => {
@@ -42,7 +84,9 @@ export const runWeChat = async (argv: string[], screen: ScreenOperations, out: (
 			return 0;
 		}
 		if (mode === "find") {
-			await cua.recipe("wechat-find", { to: rawChat });
+			const chat = normalizeName(rawChat ?? "");
+			if (!chat.trim()) throw new Error("usage: find <chat>");
+			await findChat(cua, screen, chat);
 			out(`[FOUND] exact '${normalizeName(rawChat ?? "")}' (not opened)`);
 			return 0;
 		}
