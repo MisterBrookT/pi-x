@@ -42,6 +42,8 @@ export const forYouRelayAllowed = (path: string, method: string) =>
 
 // One 4u list (11-10): rows brook just dropped on the Mac (5 s undo window) are hidden on every screen.
 // The Mac TUI and the hub may be different processes, so the pending ids live in a small file.
+// Parked loops come back by time, not by a file change; a minute is the smallest park unit.
+const WAKE_MS = 60_000;
 const pendingFile = (dir?: string) => `${proactivePaths(dir).dir}/pending-drop.json`;
 export function setPendingDrop(ids: string[], dir?: string): void {
 	try { if (ids.length) writeFileSync(pendingFile(dir), JSON.stringify(ids)); else rmSync(pendingFile(dir), { force: true }); } catch { /* best effort */ }
@@ -83,7 +85,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 	// One wake timer per process: a reload or a lost port race must not leave the old one re-reading the inbox every minute.
 	const g = globalThis as any;
 	if (g.__pixForYouWake) clearInterval(g.__pixForYouWake);
-	const wake = g.__pixForYouWake = setInterval(() => { if (forYou().pending.some(i => !knownItems.has(i.id))) onProactive(); }, 60_000);
+	const wake = g.__pixForYouWake = setInterval(() => { if (forYou().pending.some(i => !knownItems.has(i.id))) onProactive(); }, WAKE_MS);
 	wake.unref();
 	const failed = (error: unknown) => ({ status: 500, body: { error: `Could not start Pi: ${error instanceof Error ? error.message : String(error)}` } });
 

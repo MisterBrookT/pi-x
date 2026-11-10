@@ -33,6 +33,8 @@ import { claudeAuth } from "./claude-auth.ts";
 import { createPixAnthropicStream } from "./stream.ts";
 
 const PROVIDER_ID = "pix-anthropic";
+// Account usage moves slowly and the endpoint is rate limited: refresh every 5 minutes.
+const USAGE_POLL_MS = 5 * 60_000;
 const BASE_URL = process.env.PIX_ANTHROPIC_BASE_URL ?? "https://api.anthropic.com";
 
 type ModelSpec = {
@@ -217,7 +219,7 @@ export default async function (pi: ExtensionAPI) {
 	if (typeof pi.on === "function") pi.on("session_start", (_e, ctx) => {
 		void moveRetiredProvider(pi, ctx);
 		void poll();
-		timer ??= setInterval(() => void poll(), 5 * 60_000); timer.unref?.();
+		timer ??= setInterval(() => void poll(), USAGE_POLL_MS); timer.unref?.();
 	});
 
 	if (typeof pi.on === "function") pi.on("session_shutdown", () => {

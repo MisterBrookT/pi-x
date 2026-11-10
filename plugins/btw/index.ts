@@ -9,6 +9,8 @@ import { Editor, Key, matchesKey } from "@earendil-works/pi-tui";
 import { screenStatusText } from "../core/screen-state.ts";
 import { BTW_NOTE, BTW_NOTES, MOUSE_OFF, MOUSE_ON, wheel, bodyLines, forkMessages, layout, runTurn, saveNotes, scrollBy, type Line, type Scroll } from "./btw.ts";
 
+// The side chat shows a live clock/progress; once a second is enough for a human-visible tick.
+const REPAINT_MS = 1000;
 export default function (pi: ExtensionAPI) {
 	let open = false, working = false, tool = "", live = "", idle: (() => boolean) | undefined;
 	pi.on("agent_start", (_e, ctx) => { working = true; idle = () => ctx.isIdle(); });
@@ -42,7 +44,7 @@ export default function (pi: ExtensionAPI) {
 				await ctx.ui.custom<void>((tui, theme, _kb, done) => {
 					const editor = new Editor(tui, { borderColor: (s: string) => theme.fg("warning", s), selectList: { selectedPrefix: (t: string) => t, selectedText: (t: string) => t, description: (t: string) => t, scrollInfo: (t: string) => t, noMatch: (t: string) => t } });
 					let busy = false, note = "", scroll: Scroll = { top: 0, follow: true }, room = 10, total = 0;
-					const timer = setInterval(() => tui.requestRender(), 1000); timer.unref?.();
+					const timer = setInterval(() => tui.requestRender(), REPAINT_MS); timer.unref?.();
 					// Regular mode: the terminal owns the wheel, so ask it for wheel reports while the side chat is open (fullscreen routes them to handleMouse).
 					const regular = !(tui as any).mode || (tui as any).mode !== "fullscreen";
 					if (regular) (tui as any).terminal?.write?.(MOUSE_ON);

@@ -5,6 +5,8 @@ import { dropDisplayOnly, ONLY_YOU } from "../core/display-only.ts";
 import { dayKey, fileOverrides, isRest, isWarnTime, isBlockedText, loadConfig, logOverride, parseOverride, restReply, type HealthConfig, type OverrideStore } from "./rules.ts";
 
 export const MSG = "pix-health";
+// Rest/warn rules are by the minute (HH:MM), so check once a minute.
+const TICK_MS = 60_000;
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 
 /** Status row text (the row above the input, Mac and phone). Empty outside the evening. */
@@ -37,7 +39,7 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     try { overrideUntil = Math.max(overrideUntil, overrides.load(sid(ctx))); } catch {}
     // A session opened after 18:00 doesn't get the warning; the status row says it.
     if (isWarnTime(d, c) || isRest(d, c)) warned = dayKey(d);
-    tick(); clearInterval(timer); timer = setInterval(tick, 60_000); timer.unref?.();
+    tick(); clearInterval(timer); timer = setInterval(tick, TICK_MS); timer.unref?.();
   });
   pi.on("session_shutdown", () => { clearInterval(timer); timer = undefined; });
   pi.on("input", (event, ctx) => {

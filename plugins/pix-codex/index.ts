@@ -64,6 +64,8 @@ export function createPixCodexStream(deps: Partial<Deps> = {}) {
 	};
 }
 
+// Account usage moves slowly and the endpoint is rate limited: refresh every 5 minutes.
+const USAGE_POLL_MS = 5 * 60_000;
 const relabel = (ev: any, provider: string) => {
 	for (const k of ["partial", "message", "error"]) if (ev[k] && typeof ev[k] === "object") ev[k] = { ...ev[k], provider };
 	return ev;
@@ -112,6 +114,6 @@ export default async function (pi: ExtensionAPI) {
 		try { await pollCodexUsage(AbortSignal.any([stopped.signal, AbortSignal.timeout(20_000)])); } catch { /* keep the last numbers */ }
 		finally { polling = false; }
 	};
-	pi.on?.("session_start", () => { void poll(); timer ??= setInterval(() => void poll(), 5 * 60_000); timer.unref?.(); });
+	pi.on?.("session_start", () => { void poll(); timer ??= setInterval(() => void poll(), USAGE_POLL_MS); timer.unref?.(); });
 	pi.on?.("session_shutdown", () => { stopped.abort(); if (timer) clearInterval(timer); timer = undefined; });
 }

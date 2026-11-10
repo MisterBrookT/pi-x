@@ -71,6 +71,8 @@ export function ottyBadge(waiting: boolean, run: (cmd: string, args: string[]) =
 	if (!pane) return;
 	run("otty", ["pane", "badge", pane.startsWith("p_") ? pane : `p_${pane}`, ...(waiting ? ["--kind", "awaiting-input"] : ["--clear"])]);
 }
+// The 4u card re-checks the inbox every 4 s: new items show quickly without a file watch per session.
+const CARD_POLL_MS = 4000;
 const memoryDirOf = (dir?: string) => proactivePaths(dir).dir;
 
 /** The cheap model for session status: the filter's model from config.json (cfg.statusModel overrides; "" turns it off). */
@@ -305,7 +307,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		apply(ctx);
 		installLiveInput(ctx);
 		clearInterval(timer);
-		timer = singleInterval("foryou-card", () => void check(ctx).catch(() => {}), deps.cardPollMs ?? 4000);
+		timer = singleInterval("foryou-card", () => void check(ctx).catch(() => {}), deps.cardPollMs ?? CARD_POLL_MS);
 		timer.unref?.();
 	});
 	pi.on("agent_end", (_e, ctx) => { void check(ctx).catch(() => {}); });

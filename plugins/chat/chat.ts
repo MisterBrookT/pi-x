@@ -25,6 +25,8 @@ export type Note = { id: string; from: string; text: string; at: number };
 
 const alive = (pid: number) => { if (!(pid > 0)) return false; try { process.kill(pid, 0); return true; } catch (e: any) { return e?.code === "EPERM"; } };
 const readJson = <T>(f: string): T | undefined => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return undefined; } };
+// Backup drain when fs.watch misses an event: mail arrives within 5 s at worst.
+const DRAIN_POLL_MS = 5000;
 const writeAtomic = (f: string, v: unknown) => { const t = `${f}.${process.pid}.${randomUUID().slice(0, 4)}.tmp`; writeFileSync(t, JSON.stringify(v)); renameSync(t, f); };
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "pi";
 
@@ -138,7 +140,7 @@ export function join_(me: Peer, onNote: (n: Note) => void, root = chatRoot()) {
   let w: FSWatcher | undefined;
   try { w = watch(inbox, () => drain()); w.unref?.(); } catch {}
   const pollName = `chat-drain:${inbox}`;  // per inbox: a shared name let a second room cancel the first one's poll
-  const poll = singleInterval(pollName, drain, 5000);  // fs.watch can miss events
+  const poll = singleInterval(pollName, drain, DRAIN_POLL_MS);  // fs.watch can miss events
   drain();
   return {
     update(patch: Partial<Peer>) { Object.assign(me, patch); publish(); },
