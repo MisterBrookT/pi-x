@@ -6,7 +6,7 @@
  */
 import type { CuaApi } from "../computer-script.ts";
 import type { ScreenOperations } from "../computer-screen.ts";
-import { wechatFind, wechatSend } from "./wechat.ts";
+import { wechatFind } from "./wechat.ts";
 
 export interface RecipeContext { cua: CuaApi; screen?: ScreenOperations }
 export interface Recipe {
@@ -16,7 +16,6 @@ export interface Recipe {
 }
 
 export const recipes: Record<string, Recipe> = {
-	"wechat-send": wechatSend,
 	"wechat-find": wechatFind,
 };
 

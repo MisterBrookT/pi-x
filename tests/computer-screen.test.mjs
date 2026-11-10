@@ -191,69 +191,11 @@ const fakeWeChatApp = ({ opensAs, flipAfterPaste, dropDraft, cmdFDead } = {}) =>
 	return { screen, log };
 };
 
-test("wechat CLI: prepare opens the exact private chat (not the group), send re-checks and sends", async () => {
-	const { runWeChat } = await import("../plugins/computer/wechat.ts");
-	const { screen, log } = fakeWeChatApp();
-	const out = [];
-	assert.equal(await runWeChat(["prepare", "某大 许晴 报销\r", "已提交"], screen, (l) => out.push(l)), 0, out.join("\n"));
-	assert.deepEqual(log.filter((l) => /^(open|SENT)/.test(l)), ["open 某大 许晴 报销"]);
-	assert.equal(await runWeChat(["send"], screen, (l) => out.push(l)), 0, out.join("\n"));
-	assert.equal(log.find((l) => l.startsWith("SENT")), "SENT 某大 许晴 报销: 已提交\n\nthis message is sent by brook’s agent, he will review it latter, any problem could find him");
-});
-
-test("wechat CLI: if the click lands in another chat, prepare refuses and nothing is sent", async () => {
-	const { runWeChat } = await import("../plugins/computer/wechat.ts");
-	const { screen, log } = fakeWeChatApp({ opensAs: () => "VAG 报销小分队(73)" });
-	const out = [];
-	assert.equal(await runWeChat(["prepare", "某大 许晴 报销", "hi"], screen, (l) => out.push(l)), 3);
-	assert.match(out.join("\n"), /\[REFUSED\]/);
-	assert.equal(await runWeChat(["send"], screen, (l) => out.push(l)), 2, "nothing pending after a refusal");
-	assert.ok(!log.some((l) => l.startsWith("SENT")));
-});
-
-test("wechat CLI: no exact match refuses without opening anything", async () => {
-	const { runWeChat } = await import("../plugins/computer/wechat.ts");
-	const { screen, log } = fakeWeChatApp();
-	const out = [];
-	assert.equal(await runWeChat(["prepare", "File Transfer", "hi"], screen, (l) => out.push(l)), 3);
-	assert.equal(log.filter((l) => /^(open|SENT|paste →WeChat$)/.test(l) && !l.startsWith("paste")).length, 0);
-});
-
-test("sendnow: one call opens, types, checks title + box, sends, and reads back; keys go to WeChat in the background", async () => {
-	const { runWeChat } = await import("../plugins/computer/wechat.ts");
-	const { screen, log } = fakeWeChatApp();
-	const out = [];
-	assert.equal(await runWeChat(["sendnow", "brookzz", "hello"], screen, (l) => out.push(l)), 0, out.join("\n"));
-	assert.match(out.join("\n"), /^\[SENT\] 'brookzz': read back/);
-	assert.deepEqual(log.filter((l) => l.startsWith("SENT")), ["SENT brookzz: hello\n\nthis message is sent by brook’s agent, he will review it latter, any problem could find him"]);
-	assert.ok(log.includes("key Enter →WeChat"), "keys are posted to the app's process");
-	assert.ok(log.includes("paste →WeChat"));
-});
-
-test("sendnow refuses when the chat changes between typing and Enter, and clears the draft", async () => {
-	const { runWeChat } = await import("../plugins/computer/wechat.ts");
-	const { screen, log } = fakeWeChatApp({ flipAfterPaste: "VAG 报销小分队(73)" });
-	const out = [];
-	assert.equal(await runWeChat(["sendnow", "某大 许晴 报销", "hi"], screen, (l) => out.push(l)), 3, out.join("\n"));
-	assert.match(out.join("\n"), /not "某大 许晴 报销".*Draft cleared/);
-	assert.ok(!log.some((l) => l.startsWith("SENT")));
-	assert.ok(log.includes("key backspace →WeChat"));
-});
-
-test("sendnow refuses when the input box does not show what was typed", async () => {
-	const { runWeChat } = await import("../plugins/computer/wechat.ts");
-	const { screen, log } = fakeWeChatApp({ dropDraft: () => true });
-	const out = [];
-	assert.equal(await runWeChat(["sendnow", "brookzz", "hello"], screen, (l) => out.push(l)), 3);
-	assert.match(out.join("\n"), /input box does not show/);
-	assert.ok(!log.some((l) => l.startsWith("SENT")));
-});
-
 test("no exact match suggests close names", async () => {
 	const { runWeChat } = await import("../plugins/computer/wechat.ts");
 	const { screen } = fakeWeChatApp();
 	const out = [];
-	assert.equal(await runWeChat(["prepare", "某大 许晴", "hi"], screen, (l) => out.push(l)), 3);
+	assert.equal(await runWeChat(["find", "某大 许晴"], screen, (l) => out.push(l)), 3);
 	assert.match(out.join("\n"), /Close matches: '某大 许晴 报销'/);
 	const { nearMisses } = await import("../plugins/computer/computer-screen.ts");
 	const cap = { app: "x", window: { x: 0, y: 0, w: 1000, h: 800 }, lines: [line("brookk", 0, 0), line("Search", 0, 0), line("brookzz 2", 0, 0)] };
@@ -267,17 +209,14 @@ test("key chords map to background key codes", async () => {
 	assert.deepEqual(keyArgs(["command", "shift", "a"]), ["code", "0", "cmd", "shift"]);
 });
 
-test("cua.recipe runs saved recipes inside the same runner; unknown names list what exists", async () => {
+test("cua.recipe runs saved recipes inside the same runner; unknown names list what exists; no send recipe (brook 11-10)", async () => {
 	const { createCuaRuntime } = await import("../plugins/computer/computer-script.ts");
 	const { screen, log } = fakeWeChatApp();
-	const declined = createCuaRuntime({ operations: {}, screen, confirm: async () => false });
-	await assert.rejects(declined.cua.recipe("wechat-send", { to: "brookzz", text: "hi" }), /declined/i, "the irreversible-act confirm still applies");
-	assert.ok(!log.some((l) => l.startsWith("SENT")));
 	const ok = createCuaRuntime({ operations: {}, screen, confirm: async () => true });
-	assert.deepEqual(await ok.cua.recipe("wechat-send", { to: "brookzz", text: "hi" }), { sent: true, readBack: true, chat: "brookzz" });
-	await assert.rejects(ok.cua.recipe("nope"), /No recipe "nope"[\s\S]*wechat-send/);
+	assert.deepEqual(await ok.cua.recipe("wechat-find", { to: "brookzz" }), { found: true });
+	assert.ok(!log.some((l) => /^(open|SENT)/.test(l)), "find opens nothing");
+	await assert.rejects(ok.cua.recipe("wechat-send", { to: "brookzz", text: "hi" }), /No recipe "wechat-send"[\s\S]*wechat-find/);
 });
-
 
 test("screen capture reads the app's own windows, so the Pix privacy cover cannot blank it (WeChat OCR read the wallpaper, 10-28)", async () => {
 	const { readFileSync } = await import("node:fs");

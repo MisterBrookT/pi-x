@@ -291,7 +291,7 @@ export interface CuaApi {
 	 * for a fresh observation.
 	 */
 	state(stateId: string): Promise<CuaState>;
-	/** Run a saved, tested script from plugins/computer/recipes, e.g. cua.recipe("wechat-send", {to, text}). Same guard, budget and confirm. */
+	/** Run a saved, tested script from plugins/computer/recipes, e.g. cua.recipe("wechat-find", {to}). Same guard, budget and confirm. */
 	recipe(name: string, args?: Record<string, unknown>): Promise<unknown>;
 }
 
