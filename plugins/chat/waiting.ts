@@ -10,8 +10,9 @@
  */
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { clock, NO_CHECK, WAIT_CHECKS } from "../core/check-schedule.ts";
-export { NO_CHECK, WAIT_CHECKS };
+import { clock, NO_CHECK, WAIT_CHECKS, nextCheck, type Check } from "../core/tracker.ts";
+/** The schedule is the shared tracker's (brook 11-10): one 30 -> 60 -> agent picks, for chat, jobs and subagents. */
+export { NO_CHECK, WAIT_CHECKS, nextCheck, type Check };
 
 const M = 60_000;
 export const NOTICE_MS = 10 * M;          // how long "X left" stays
@@ -19,8 +20,6 @@ export const IDLE_GRACE_MS = M;           // idle this long after working, with 
 /** A Pix reload takes every session off the board for seconds; only a longer absence means it left. */
 export const GONE_GRACE_MS = 3 * M;
 
-/** n: checks fired so far; next: when the next one is due (NO_CHECK: the agent picks). */
-export type Check = { n: number; next: number };
 export type Wait = { to: string; at: number; live: boolean; what?: string; check?: Check;
 	busySeen?: boolean; idleSince?: number; goneSince?: number;
 	/** The receiver ended its turn without replying: "X stopped without replying" instead of "Waiting on X". */
@@ -28,8 +27,6 @@ export type Wait = { to: string; at: number; live: boolean; what?: string; check
 export type Notice = { to: string; text: string; at: number };
 export type Waiting = { waits: Wait[]; notices: Notice[] };
 
-/** The fixed schedule: WAIT_CHECKS[n] minutes after the previous point, then none. */
-export const nextCheck = (n: number, from: number): Check => ({ n, next: n < WAIT_CHECKS.length ? from + WAIT_CHECKS[n] * M : NO_CHECK });
 
 export const waitingPath = (root: string, me: string) => join(root, me, "waiting.json");
 
