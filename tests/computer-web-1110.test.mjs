@@ -114,3 +114,40 @@ test("backend errors and hints name cua calls, never observe_ui/find_roots", asy
 	await assert.rejects(cua.state("S1"), (e) => check(e.message));
 	check(await cua.roots({}));
 });
+
+// 4. web: get_search_content has ~5 fields, old calls still validate; one settings module; one render helper
+test("get_search_content has 5 fields and old-style calls are mapped onto them", async () => {
+	const { getSearchContentTool } = await import("../plugins/web/tools.ts");
+	const { clearRecords, store } = await import("../plugins/web/storage.ts");
+	const { validateToolArguments } = await import("@earendil-works/pi-ai");
+	const tool = getSearchContentTool(() => ({}));
+	assert.deepEqual(Object.keys(tool.parameters.properties).sort(), ["find", "item", "limit", "offset", "responseId"]);
+	clearRecords();
+	const responseId = store({ type: "search", queries: [
+		{ query: "q0", answer: "Zero.", sources: [] },
+		{ query: "q1", answer: "One has a needle.", sources: [] },
+	] });
+	const call = async (args) => {
+		const prepared = tool.prepareArguments(args);
+		const valid = validateToolArguments(tool, { type: "toolCall", id: "c", name: tool.name, arguments: prepared });
+		const r = await tool.execute("c", valid, new AbortController().signal, undefined, {});
+		return r.content.map((c) => c.text).join("");
+	};
+	assert.match(await call({ responseId, query: "q1" }), /One/);
+	assert.match(await call({ responseId, queryIndex: 1 }), /One/);
+	assert.match(await call({ responseId, item: 1 }), /One/);
+	assert.match(await call({ responseId, item: "q1" }), /One/);
+	assert.match(await call({ responseId, queryIndex: 1, findText: "needle", findMode: "exact" }), /needle/);
+	assert.match(await call({ responseId, item: "q1", find: ["needle"] }), /needle/);
+	const fid = store({ type: "fetch", urls: [{ url: "https://a.test", content: "A body" }, { url: "https://b.test", content: "B body" }] });
+	assert.match(await call({ responseId: fid, url: "https://b.test" }), /B body/);
+	assert.match(await call({ responseId: fid, urlIndex: 1 }), /B body/);
+});
+
+test("web settings live in config.ts; one renderCall helper", async () => {
+	assert.ok(!existsSync("plugins/web/web-settings.ts"));
+	const cfg = await import("../plugins/web/config.ts");
+	for (const k of ["readWebConfig", "updateWebSettings", "setAllowRanges", "setMaxInlineChars", "configureWeb"]) assert.equal(typeof cfg[k], "function", k);
+	const src = readFileSync("plugins/web/tools.ts", "utf8");
+	assert.equal(src.match(/new Text\(/g)?.length, 1, "one shared render line");
+});
