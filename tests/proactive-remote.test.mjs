@@ -631,48 +631,6 @@ test("a line with one ask that waits on brook is one row (no second 'Waiting on 
   assert.doesNotMatch(await page.locator("#forYouPage").textContent(), /Waiting on you/);
 });
 
-test.skip("(superseded: brook asked for one item = one post, never grouped) jobs read like X: each job has its own face 4u picks; its page is the post with every update as a reply, newest first", async t => {
-  const dir = await folder(t);
-  const { parseLineEdits, applyLineEdits } = await import("../plugins/foryou/proactive-lines.ts");
-  const e = parseLineEdits([{ id: "kestrel", name: "Kestrel launch", state: "Arena live; site next", avatar: "rocket" }, { id: "x", name: "X", state: "s", avatar: "not a face" }]);
-  assert.equal(e[0].avatar, "rocket"); assert.equal(e[1].avatar, undefined, "only known faces");
-  const lines = applyLineEdits([], e, "2026-10-21T08:00:00Z").lines;
-  assert.equal(applyLineEdits(lines, parseLineEdits([{ id: "kestrel", avatar: "owl" }])).lines[0].avatar, "owl", "the face can change as the job evolves");
-  writeFileSync(join(dir, "lines.json"), JSON.stringify(lines));
-  writeFileSync(join(dir, "inbox.jsonl"), [
-    item("a", { line: "kestrel", at: "2026-10-19T08:00:00Z", title: "Website arena page", note: "- 2026-10-20: 10-20 09:00: draft started\n- 2026-10-21: 10-21 15:22: Oak made it a Feishu task" }),
-    item("b", { line: "kestrel", at: "2026-10-19T08:00:00Z", title: "Serve 27B", status: "onit", session: "s1", note: "- 2026-10-21: weights downloading" }),
-  ].map(x => JSON.stringify(x)).join("\n") + "\n");
-  const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
-  t.after(() => hub.close());
-  const browser = await launch(); t.after(() => browser.close());
-  await fetch(`http://127.0.0.1:${hub.port}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: dir, busy: false, messages: [{ role: "user", text: "hi" }] }) });
-  const page = await browser.newPage({ ...devices["iPhone 13"] });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
-  await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; });
-  await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
-  // Two open loops in one job: one post; its page lists each loop, and a loop's page has every update oldest first.
-  const group = page.locator('#messages .tl-group[data-fy-detail="l:kestrel"]');
-  await group.waitFor({ timeout: 12000 });
-  // Regression: tapping the group opens a page that leads with the same title the card showed, not the job's status.
-  const cardTitle = await group.locator(".tl-title").textContent();
-  await group.click();
-  await page.locator("#messages .fd").waitFor();
-  assert.equal(await page.locator("#messages .fd .tl-post .tl-title").first().textContent(), cardTitle);
-  assert.match(await page.locator("#messages .fd").textContent(), /Also in Kestrel launch/);
-  assert.match(await page.locator("#messages .fd .tl-linenote").textContent(), /Arena live; site next/, "the job's status is a footnote");
-  await page.locator("#messages [data-fy-back]").click();
-  await page.locator('#messages [data-tl-line="kestrel"]').click();
-  const a = page.locator('#messages .tl-post[data-fy="a"]');
-  await a.waitFor({ timeout: 12000 });
-  assert.match(await a.locator(".tl-comment").textContent(), /Oak made it a Feishu task/, "the newest update is the post's one comment");
-  assert.doesNotMatch(await a.locator(".tl-comment").textContent(), /2026-10-21/, "date prefix stripped");
-  await a.locator(".tl-title").click();
-  const prog = await page.locator("#messages .fd .tl-prog").textContent();
-  assert.match(prog, /Feishu task/, "the progress card shows the newest update");
-  assert.doesNotMatch(prog, /draft started/, "older updates stay in the session, not the post");
-});
-
 test("phone: Do it on any post goes to 4u, which decides how; the post stays with 'You: Do it' and a live status line", async t => {
   const dir = await folder(t);
   writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("a")) + "\n");

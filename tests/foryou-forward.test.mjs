@@ -59,16 +59,3 @@ test("regression: brook's own reply in a chat with an open item reaches 4u as hi
   assert.match(text, /from brook himself .* close it/);
 });
 
-test("categories: every line has one of five fixed kinds; 4u sets it, old lines get a sensible guess", async () => {
-  const { KINDS, guessKind, parseLineEdits, applyLineEdits, linesForPrompt } = await import("../plugins/foryou/proactive-lines.ts");
-  assert.deepEqual([...KINDS], ["research", "launch", "phd", "personal", "admin"]);
-  assert.equal(guessKind({ id: "kestrel-launch", name: "Kestrel launch" }), "launch");
-  assert.equal(guessKind({ id: "benchmark", name: "Benchmark / eval" }), "research");
-  assert.equal(guessKind({ id: "phd", name: "PhD / school" }), "phd");
-  assert.equal(guessKind({ id: "accountkit", name: "accountkit" }), "admin");
-  const e = parseLineEdits([{ id: "x", name: "X", state: "s", kind: "launch" }, { id: "y", name: "Y", state: "s", kind: "random" }]);
-  assert.equal(e[0].kind, "launch"); assert.equal(e[1].kind, undefined, "unknown kinds are refused");
-  const { lines } = applyLineEdits([], e);
-  assert.match(linesForPrompt(lines), /line=x "X" kind=launch/);
-});
-

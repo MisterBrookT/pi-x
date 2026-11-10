@@ -5,7 +5,6 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseLineEdits, type LineEdit } from "./proactive-lines.ts";
 
 export const PROACTIVE_DIR = process.env.PIX_PROACTIVE_DIR || join(homedir(), ".pix", "proactive");
 export const paths = (dir = PROACTIVE_DIR) => ({
@@ -39,7 +38,7 @@ export interface Alert { title: string; why: string; action: string; refs: strin
 	to?: string;
 	/** The card's main buttons, written by the judge for this loop. */
 	choices?: Choice[];
-	/** The line of work this loop belongs to (proactive-lines.ts id). */
+	/** The line of work this loop belongs to. */
 	line?: string;
 	/** The person who needs brook (their avatar on the card); source = the app they wrote in, id = their id there if known. */
 	who?: { name: string; source?: string; id?: string } }
@@ -66,9 +65,7 @@ export interface LoopUpdate extends Partial<Omit<Alert, "refs">> { id: string; s
 /** The judge's answer for one batch: new loops, updated loops, finished loops, and memory edits. */
 export interface Verdict { alerts: (Alert & { state?: LoopState })[]; update: LoopUpdate[]; close: string[]; memory: MemoryEdit;
 	/** Card edits (memory/people/*, memory/projects/*, memory/index). */
-	cards: { card: string; add: string[]; remove: string[] }[];
-	/** Edits to the map of lines of work. */
-	lines: LineEdit[] }
+	cards: { card: string; add: string[]; remove: string[] }[] }
 /**
  * Status: pending = needs brook; onit = a Pi session took it; done/dismissed/resolved = closed. Nothing is ever parked
  * or hidden (brook 11-09: "do it or delete it. They should all seen by me"). `quiet` = kept but not pushed.
@@ -291,7 +288,7 @@ export function parseVerdict(raw: string): Verdict | null {
 		const alerts = list.filter((a: any) => a && String(a.title ?? "").trim() && !noop(a) && a.fyi !== true && !unaddressed(a)).slice(0, 3).map((a: any) => clean({ ...(str(a.who, 40) ? { who: { name: str(a.who, 40)! } } : {}), title: String(a.title).slice(0, 80), why: String(a.why ?? "").slice(0, 200), action: String(a.action ?? "").slice(0, 400), refs: Array.isArray(a.refs) ? a.refs.map(String) : [], button: str(a.button, 24), due: due(a.due), state: state(a.state), project: project(a.project), to: typeof a.to === "string" && /^[\w.-]{1,80}$/.test(a.to) ? a.to : undefined, choices: cleanChoices(a.choices), line: line(a.line) }));
 		const update = (Array.isArray(v.update) ? v.update : []).filter((u: any) => u && typeof u.id === "string").slice(0, 10).map((u: any) => clean({ id: u.id, state: state(u.state), title: str(u.title, 80), why: str(u.why, 200), action: str(u.action, 400), button: str(u.button, 24), due: due(u.due), project: project(u.project), choices: cleanChoices(u.choices), line: line(u.line) }));
 		const cards = (Array.isArray(v.cards) ? v.cards : []).filter((c: any) => c && typeof c.card === "string").slice(0, 8).map((c: any) => ({ card: c.card.trim().slice(0, 80), add: lines(c.add), remove: lines(c.remove) })).filter((c: any) => c.add.length || c.remove.length);
-		return { alerts, update, close: lines(v.close), memory: { add: lines(v.memory?.add), remove: lines(v.memory?.remove) }, cards, lines: parseLineEdits(v.lines) };
+		return { alerts, update, close: lines(v.close), memory: { add: lines(v.memory?.add), remove: lines(v.memory?.remove) }, cards };
 	} catch { return null; }
 }
 
