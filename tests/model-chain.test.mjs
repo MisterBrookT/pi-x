@@ -110,3 +110,16 @@ test('real runtime retries existing user and completed tool result, no double to
  assert.equal(route.route.provider,'deepseek-official','global route.json moved down twice');
  assert.equal(h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='pix-model-chain').length,2,'later turns/reload never switch back');
 });
+
+test('a helper child keeps the model it was launched with; Auto is for brook\'s own sessions (brook 11-10: helpers failed model_verification)', async () => {
+ const handlers={}, set=[];
+ const auto={provider:'pix-auto',id:'auto'}, opus={provider:'pix-anthropic',id:'claude-opus-5-5'};
+ const saved=process.env.PI_SUBAGENT_CHILD; process.env.PI_SUBAGENT_CHILD='1';
+ try {
+  register({on:(n,f)=>handlers[n]=f,sendMessage(){},setModel:async m=>{set.push(m);return true;}});
+  const ctx={model:opus,modelRegistry:{find:(p,id)=>p==='pix-auto'?auto:undefined},ui:{}};
+  await handlers.session_start({},ctx);
+  await handlers.model_select({model:opus},ctx);
+  assert.deepEqual(set.filter(m=>m.provider==='pix-auto'),[]);
+ } finally { if(saved===undefined) delete process.env.PI_SUBAGENT_CHILD; else process.env.PI_SUBAGENT_CHILD=saved; }
+});
