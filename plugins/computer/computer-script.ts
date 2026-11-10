@@ -225,6 +225,12 @@ export const isIrreversible = (actions: UiAction[], stateText: string): boolean 
 /** The backend's "no controlled window" refusal, which a rebind can recover. */
 const MISSING_TARGET_RE = /no current controlled window/i;
 
+/** Backend errors that mean the window or page behind a state is gone or was replaced. */
+export const STALE_RE = /not owned by a running app|\bis stale\b|is no longer available|was not found\. Call find_roots|not available in this session|no current controlled window/i;
+
+/** Where a state came from, so a stale one can be found again. */
+interface Origin { app?: string; url?: string }
+
 /** How long a finished script waits for calls it forgot to await. */
 const SETTLE_GRACE_MS = 2_000;
 
@@ -525,7 +531,47 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 		return state;
 	};
 
-	const makeState = (result: ToolResultLike, previousId?: string, previousOutline?: string): CuaState => {
+	/** Pick the app's main titled window from a roots listing. */
+	const pickRoot = (roots: string): string | undefined => {
+		// Prefer a real titled window: Finder lists its untitled desktop
+		// backdrop first, and observing that fails ("not owned by a running app").
+		const lines = roots.split("\n").filter((line) => /@r\d+/.test(line));
+		const titled = lines.filter((line) => /\bwindow\b/.test(line) && !/\(untitled\)/.test(line));
+		// The app's main window is the one in front; a titled window behind it captures cropped.
+		const pick = titled.find((line) => /\bmain\b/.test(line)) ?? titled[0] ?? lines[0];
+		return pick ? /@r\d+/.exec(pick)?.[0] : undefined;
+	};
+	const describeOrigin = (o: Origin) => (o.app ? `the ${o.app} window` : `the page ${o.url}`);
+	const staleError = (o: Origin, why: string) =>
+		new Error(`${describeOrigin(o)} is gone or was replaced (${why.split("\n")[0].replace(/\s*Call \w+.*$/, "")}); re-finding it once did not help. Check it is open, then cua.look(${o.app ? `{ app: ${JSON.stringify(o.app)} }` : `{ url: ${JSON.stringify(o.url)} }`}) again.`);
+	/** Find the window again by app name, or by URL for a browser page, and observe it. */
+	const refind = async (o: Origin): Promise<CuaState> => {
+		spend("find_roots", `stale recovery ${o.app ?? o.url}`);
+		const root = pickRoot(textOf(await operations.find(o.app ? { app: o.app } : { text: o.url })));
+		if (!root) throw new Error("no window");
+		spend("observe_ui", `${root} (stale recovery)`);
+		return makeState(await operations.observe({ root }), undefined, undefined, o);
+	};
+	/** Run `call`; on a stale-window error re-find the origin once and run it again against the fresh state. */
+	const withRecovery = async <T>(origin: Origin | undefined, call: () => Promise<T>, retry: (fresh: CuaState) => Promise<T>): Promise<T> => {
+		try {
+			return await call();
+		} catch (error) {
+			const why = error instanceof Error ? error.message : String(error);
+			if (!origin || !STALE_RE.test(why)) throw error;
+			let fresh: CuaState;
+			try { fresh = await refind(origin); } catch { throw staleError(origin, why); }
+			try {
+				return await retry(fresh);
+			} catch (again) {
+				const msg = again instanceof Error ? again.message : String(again);
+				if (STALE_RE.test(msg)) throw staleError(origin, msg);
+				throw again;
+			}
+		}
+	};
+
+	const makeState = (result: ToolResultLike, previousId?: string, previousOutline?: string, origin?: Origin): CuaState => {
 		const id = stateIdOf(result) ?? previousId;
 		if (!id) throw new Error("Backend returned no stateId; the observation cannot be used.");
 		const raw = textOf(result);
@@ -592,8 +638,14 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 				actions += mutations;
 				record({ kind: "action", name: summary, detail: expect ? JSON.stringify(expect) : "no expect" });
 				try {
-					const result = await operations.act({ stateId: id, actions: list, expect });
-					return makeState(result, id, full);
+					return await withRecovery(origin, async () => makeState(await operations.act({ stateId: id, actions: list, expect }), id, full, origin), async (fresh) => {
+						// Retry only when every ref still names the same element in the fresh window.
+						const freshFull = fullOutline.get(fresh) ?? fresh.text;
+						const moved = list.filter((a) => a.ref && labelForRef(freshFull, a.ref) !== labelForRef(full, a.ref));
+						if (moved.length) throw new Error(`${describeOrigin(origin ?? {})} was replaced and ${moved.map((a) => a.ref).join(", ")} now point elsewhere; nothing was done. Read the fresh state with cua.look and act again.`);
+						spend("act_ui", `${summary} (retry)`);
+						return makeState(await operations.act({ stateId: fresh.id, actions: list, expect }), fresh.id, freshFull, origin);
+					});
 				} catch (error) {
 					const raw = error instanceof Error ? error.message : String(error);
 					const explained = describeOcclusion(raw);
@@ -603,9 +655,12 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 			},
 			async navigate(url) {
 				spend("navigate_browser", url);
-				const result = await operations.navigateBrowser({ stateId: current, url });
-				current = stateIdOf(result) ?? current;
-				return makeState(result, current);
+				const go = async (stateId: string) => {
+					const result = await operations.navigateBrowser({ stateId, url });
+					current = stateIdOf(result) ?? stateId;
+					return makeState(result, current, undefined, origin && { url });
+				};
+				return withRecovery(origin, () => go(current), (fresh) => go(fresh.id));
 			},
 			/**
 			 * Evaluating in a page advances the backend's epoch for that page, so the
@@ -615,9 +670,12 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 			 */
 			async eval(expression) {
 				spend("evaluate_browser", expression.slice(0, 120));
-				const result = await operations.evaluateBrowser({ stateId: current, expression });
-				current = stateIdOf(result) ?? current;
-				return extractEvaluationValue(textOf(result));
+				const run = async (stateId: string) => {
+					const result = await operations.evaluateBrowser({ stateId, expression });
+					current = stateIdOf(result) ?? stateId;
+					return extractEvaluationValue(textOf(result));
+				};
+				return withRecovery(origin, () => run(current), (fresh) => run(fresh.id));
 			},
 		};
 		// Scripts may return states directly or nested in other results. Tool
@@ -638,16 +696,13 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 			if (target.url) return cua.launchBrowser(target.url);
 			if (target.mode === "screen") return cua.observe({ app: target.app, mode: "screen" });
 			if (target.app && !target.root) {
-				const roots = await cua.roots({ app: target.app });
-				// Prefer a real titled window: Finder lists its untitled desktop
-				// backdrop first, and observing that fails ("not owned by a running app").
-				const lines = roots.split("\n").filter((line) => /@r\d+/.test(line));
-				const titled = lines.filter((line) => /\bwindow\b/.test(line) && !/\(untitled\)/.test(line));
-				// The app's main window is the one in front; a titled window behind it captures cropped.
-				const pick = titled.find((line) => /\bmain\b/.test(line)) ?? titled[0] ?? lines[0];
-				const root = pick ? /@r\d+/.exec(pick)?.[0] : undefined;
+				const origin = { app: target.app };
+				const root = pickRoot(await cua.roots({ app: target.app }));
 				if (!root) throw new Error(`No window found for ${target.app}. Is it open?`);
-				return cua.observe({ root, mode: target.mode });
+				return withRecovery(origin, async () => {
+					spend("observe_ui", root);
+					return makeState(await operations.observe({ root, mode: target.mode }), undefined, undefined, origin);
+				}, async (fresh) => fresh);
 			}
 			return cua.observe({ root: target.root, mode: target.mode });
 		},
@@ -679,7 +734,7 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 			}
 			launches += 1;
 			spend("launch_browser", url);
-			return makeState(await operations.launchBrowser({ url }));
+			return makeState(await operations.launchBrowser({ url }), undefined, undefined, url ? { url } : undefined);
 		},
 		async state(stateId) {
 			if (!stateId) throw new Error("cua.state requires a stateId from an earlier call.");
