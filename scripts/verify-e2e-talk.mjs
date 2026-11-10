@@ -58,7 +58,7 @@ try {
 		const last = context.messages.at(-1).content.map(p => p.text ?? "").join("");
 		if (last.includes("work a while")) await gate();
 		return say(`echo: ${last}`);
-	}, { tools: [], extensions: [pi => registerRemote(pi, { port, tokenPath, relayKeyPath, ...(relayOrigin ? { relayUrl: relayOrigin } : {}) }), registerChat], goalExtensionPath: footerPath });
+	}, { tools: [], extensions: [pi => registerRemote(pi, { hostHub: true, port, tokenPath, relayKeyPath, ...(relayOrigin ? { relayUrl: relayOrigin } : {}) }), registerChat], goalExtensionPath: footerPath });
 	if (local) await h.session.prompt("/rc tailnet"); else await h.session.prompt("/rc");
 	const id = h.session.sessionManager.getSessionId();
 	const token = readFileSync(tokenPath, "utf8").trim();
