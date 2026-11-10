@@ -28,13 +28,12 @@ import { paths as proactivePaths } from "./proactive.ts";
 import { summarizeTurn } from "./session-status.ts";
 import { coordinatorContext, forYouSession, readOpen, trackTurn, type LiveSession } from "./proactive-store.ts";
 import { registerHubPlugin } from "../core/hub-plugin.ts";
-import { forYouHub, forYouRelayAllowed } from "./hub.ts";
+import { forYouHub, forYouRelayAllowed, setPendingDrop, shownStrip } from "./hub.ts";
 import { expandForYou, withForYou } from "./foryou-mention.ts";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { isBrookText, markBrookActive } from "../core/foryou-queue.ts";
 import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
 import { PREFILL_MARK } from "./card-prefill.ts";
-import { forYouStrip } from "./for-you-list.ts";
 import { setScreenPart } from "../core/screen-state.ts";
 import { MEMORY_ROW, STRIP_RULE, stripRule, stripPartLines, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
 import { paths } from "./proactive.ts";
@@ -177,7 +176,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	const visibleRows = () => forYouOrder(forYouRows(deps.dir).filter(r => !pending?.ids.includes(r.id)));
 	const commitRemove = () => {
 		const p = pending; if (!p) return;
-		clearTimeout(p.timer); pending = undefined;
+		clearTimeout(p.timer); pending = undefined; setPendingDrop([], deps.dir);
 		// Dropped, never erased: a live ask goes to live-dropped.jsonl; a card is dismissed (logged, restoreItem brings it back).
 		for (const id of p.ids) removeRow(id);
 		cardLog(deps.dir, "dropped", { ids: p.ids });
@@ -185,7 +184,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	};
 	const liveWidget = (ctx: any) => {
 		const rows = visibleRows(), selected = liveFocus.selectedId;
-		const m = forYouStrip(deps.dir), hide = new Set(pending?.ids ?? []), r = m.rows.filter(x => !hide.has(x.id)), part = { ...m, count: r.length, rows: r };
+		const part = shownStrip(deps.dir);
 		setScreenPart("foryou", part);
 		const detail = liveFocus.detailId ? forYouDetail(liveFocus.detailId, deps.dir) : undefined;
 		// At rest the Mac draws the same foryou part the phone gets; choosing (a selection) opens the Mac-only popup.
@@ -207,7 +206,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		rows: visibleRows,
 		remove: ids => {
 			commitRemove();
-			pending = { ids, timer: setTimeout(commitRemove, UNDO_MS) };
+			pending = { ids, timer: setTimeout(commitRemove, UNDO_MS) }; setPendingDrop(ids, deps.dir);
 			(pending.timer as { unref?: () => void }).unref?.();
 		},
 		render: () => { if (liveContext) liveWidget(liveContext); },
@@ -257,7 +256,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		removeLiveInput = ctx.ui.onTerminalInput(data => {
 			if (matchesKey(data, CARD_KEY)) return undefined;
 			if (pending && matchesKey(data, "u") && (liveFocus.selectedId || !ctx.ui.getEditorText())) {
-				if (!isKeyRelease(data)) { const id = pending.ids[0]; clearTimeout(pending.timer); pending = undefined; if (liveFocus.selectedId) liveFocus.select(id); liveWidget(ctx); }
+				if (!isKeyRelease(data)) { const id = pending.ids[0]; clearTimeout(pending.timer); pending = undefined; setPendingDrop([], deps.dir); if (liveFocus.selectedId) liveFocus.select(id); liveWidget(ctx); }
 				return { consume: true };
 			}
 			if (!liveFocus.selectedId && matchesKey(data, FOLD_KEY)) {
