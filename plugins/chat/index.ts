@@ -178,8 +178,6 @@ export default function (pi: ExtensionAPI) {
   const show = (ps: Peer[]) => ps.map((p) =>
     `${p.name === me?.name ? "* " : "  "}${p.name}${p.session ? ` (${p.session})` : ""} [${p.status}] ${p.cwd}\n    doing: ${p.doing || "-"}`).join("\n");
 
-  // Old fields from older sessions (thread, wait, kind, label, keep, check, grant, claims) are accepted and ignored for one release.
-  const old = (description: string) => ({ description: `Old field, ignored${description}` });
   pi.registerTool({
     name: "chat",
     label: "Chat",
@@ -195,14 +193,6 @@ export default function (pi: ExtensionAPI) {
       doing: Type.Optional(Type.String({ description: "board: one line on what this session is doing" })),
       name: Type.Optional(Type.String({ description: "board: give this session a task name (news-infra); the old name keeps forwarding" })),
       checkMinutes: Type.Optional(Type.Number({ minimum: 1, maximum: 1440, description: "check: the next check on to=session in this many minutes" })),
-      thread: Type.Optional(Type.String(old(""))),
-      kind: Type.Optional(Type.String(old(""))),
-      wait: Type.Optional(Type.Boolean(old(""))),
-      label: Type.Optional(Type.String(old(": the footer label comes from the message"))),
-      keep: Type.Optional(Type.Boolean(old(""))),
-      check: Type.Optional(Type.String(old(""))),
-      grant: Type.Optional(Type.Array(Type.String(), old(""))),
-      claims: Type.Optional(Type.Array(Type.String(), old(""))),
     }),
     renderCall(args, theme) {
       return new Text(theme.fg("muted", `chat ${toolSummary("chat", args).detail}`), 0, 0);

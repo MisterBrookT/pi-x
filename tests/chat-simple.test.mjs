@@ -1,7 +1,7 @@
 // @area chat @speed fast
 // brook 11-10 ("yes, that's feel right. ship it"): "one conversation per pair of sessions, like a WeChat chat.
 // If the last message is mine, I'm waiting, so checks run." The chat tool has send, close and board; no threads,
-// no wait/kind/keep/grant/label, no hop limit, no FYI rule. Old fields are accepted and ignored for one release.
+// no wait/kind/keep/grant/label, no hop limit, no FYI rule. Old fields are not in the schema (11-10) but calls carrying them still work.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
@@ -112,7 +112,8 @@ test("plugin: send waits and shows the label; the peer's reply ends it; close en
   assert.match((await b.run({ action: "close", to: "alpha" })).content[0].text, /Stopped waiting on: alpha/);
   assert.equal(b.waits().length, 0);
   assert.match((await b.run({ action: "close", thread: "whatever" })).content[0].text, /close needs to/);
-  for (const k of ["wait", "kind", "keep", "grant", "label", "check", "thread", "claims"]) assert.match(a.tools.chat.parameters.properties[k].description, /^Old field, ignored/);
+  // brook 11-10 ("cool. do it"): the ignored fields are gone from the schema; calls carrying them still work (above).
+  for (const k of ["wait", "kind", "keep", "grant", "label", "check", "thread", "claims"]) assert.ok(!(k in a.tools.chat.parameters.properties), k);
   assert.doesNotMatch(a.tools.chat.description, /thread|FYI|grant|claim|keep/i);
 });
 
