@@ -19,7 +19,7 @@ import { screenRows, todoPart } from "../plugins/core/screen-state.ts";
 import { startRemoteHub } from "../plugins/remote/remote-hub.ts";
 import { currentSubagentRows, subagentLine } from "../plugins/core/subagent-line.ts";
 
-const { renderWidget } = await createJiti(import.meta.url).import("../node_modules/pi-subagents/src/tui/render.ts");
+const { renderWidget } = await import("../plugins/subagents/subagent-widget.ts"); // Pix draws the lines since pi-subagents 0.87
 const theme = { fg: (_c, s) => s, bold: s => s };
 const now = Date.now();
 const job = (id, agent, task, model, ago) => ({ asyncId: id, asyncDir: `/tmp/${id}`, status: "running", mode: "single", agents: [agent], stepsTotal: 1, startedAt: now - ago, updatedAt: now, steps: [{ agent, status: "running", label: task, model, startedAt: now - ago }] });
