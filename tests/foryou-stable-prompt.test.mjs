@@ -63,11 +63,11 @@ test("brook 11-09: loops action=list returns open loops (title, due, autonomy, p
 	assert.match(one, /2026-11-01: OLD[\s\S]*2026-11-09: NEWEST/);
 });
 
-test("brook 11-09: chat action=board returns the open sessions (with session id) and the last day's auto-closed ones", async t => {
+test("brook 11-09: chat action=board returns the open sessions (with session id); brook 11-10: live ones only, no auto-closed list", async t => {
 	const dir = tmp("fy-board-"); process.env.PIX_PROACTIVE_DIR = dir;
 	const root = tmp("fy-board-chat-"); process.env.PIX_CHAT_DIR = root;
 	appendFileSync(join(dir, "autoclosed.jsonl"), JSON.stringify({ id: "s9", name: "documents", cwd: "/d", summary: "Saved the PDF.", at: new Date().toISOString() }) + "\n");
-	const peer = chat.join_({ name: "nd", cwd: "/x", pid: process.pid, session: "s1", at: 0, status: "busy", doing: "rescore", claims: [] }, () => {}, root);
+	const peer = chat.join_({ name: "nd", cwd: "/x", pid: process.pid, session: "s1", at: 0, status: "busy", doing: "rescore" }, () => {}, root);
 	t.after(() => peer.close());
 	const handlers = {}, tools = {};
 	registerChat({ events: { on() {}, emit() {} }, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool: x => { tools[x.name] = x; }, registerMessageRenderer() {}, sendMessage() {}, getSessionName: () => "for-you" });
@@ -76,7 +76,7 @@ test("brook 11-09: chat action=board returns the open sessions (with session id)
 	t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
 	const r = (await tools.chat.execute("1", { action: "board" }, undefined, undefined, ctx)).content[0].text;
 	assert.match(r, /nd \(s1\) \[busy\] \/x\n\s+doing: rescore/);
-	assert.match(r, /Auto-closed idle sessions[\s\S]*documents \(s9\): Saved the PDF\./);
+	assert.doesNotMatch(r, /Auto-closed|documents/, "brook 11-10: the board lists live sessions only");
 });
 
 test("brook 11-09: a line owner's system prompt is byte-identical when its line, jobs and shared memory change; job action=list reads them", async () => {

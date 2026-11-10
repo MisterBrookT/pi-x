@@ -679,7 +679,7 @@ the loops tool when he asks for a change.
 
 ### Where to read what changes
 Open loops, lines of work and the card on brook's screen: the loops tool action "list" (id = one loop's full history).
-Open sessions, what each says it is doing, and sessions auto-closed in the last day: the chat tool action "board". Read them before you answer about his work.
+Open sessions and what each says it is doing: the chat tool action "board". Read them before you answer about his work.
 
 ### How you work with brook
 ${`Your operating rules (follow them; suggest changes with loops "remember" target=4u; brook approves):\n${readForYouRules(P.dir).replace(/^# .*\n/, "").trim() || "(none yet)"}`}

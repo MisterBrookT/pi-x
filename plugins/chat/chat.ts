@@ -1,14 +1,12 @@
 /**
  * Session chat: Pi sessions on this Mac coordinate through files. No broker, no sockets.
  *
- *   ~/.pi/agent/chat/<name>/me.json      board entry: { name, cwd, pid, status, doing, claims[], at }
- *   ~/.pi/agent/chat/<name>/inbox/*.json  messages:    { id, from, kind, text, thread, hop, at }
+ *   ~/.pi/agent/chat/<name>/me.json      board entry: { name, cwd, pid, status, doing, at }
+ *   ~/.pi/agent/chat/<name>/inbox/*.json  messages:    { id, from, text, at }
  *
  * - Address = session name, so a restart keeps it and queued mail waits for the name to come back.
- * - Board: what each live session is doing and which files / machines / services it claims.
- * - One kind: chat. Every message wakes the receiver like a user steer (idle: starts a turn; busy: at its next step).
- *   Old kinds (note, ask, handoff, reply) are still read and mapped to chat, so older sessions keep working.
- * - Loop stop: every automatic reply in a thread raises hop; at MAX_HOPS mail stops waking anyone.
+ * - One conversation per pair of sessions (brook 11-10, "like a WeChat chat"): no threads, no kinds, no hop limit.
+ *   Every message wakes the receiver like a user steer. Old fields (kind, thread, hop, grant) are read and ignored.
  */
 import { singleInterval } from "../core/single-timer.ts";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, watch, type FSWatcher } from "node:fs";
@@ -17,29 +15,27 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
 export const chatRoot = () => process.env.PIX_CHAT_DIR ?? join(homedir(), ".pi/agent/chat");
-export const MAX_HOPS = 3;
-export const KINDS = ["chat", "note", "ask", "handoff", "reply"] as const;
-export type Kind = (typeof KINDS)[number];
 
-export type Peer = { name: string; cwd: string; pid: number; session?: string; at: number; status?: string; doing?: string; claims?: string[];
+export type Peer = { name: string; cwd: string; pid: number; session?: string; at: number; status?: string; doing?: string;
   /** A task name brook or the session chose (news-infra), kept across restarts instead of the folder name. */
   chosen?: boolean;
   /** Set on an old name after a rename: mail and lookups go to this name. */
   movedTo?: string };
-export type Note = { id: string; from: string; kind: Kind; text: string; thread: string; hop: number; at: number; grant?: string[] };
+export type Note = { id: string; from: string; text: string; at: number };
 
 const alive = (pid: number) => { if (!(pid > 0)) return false; try { process.kill(pid, 0); return true; } catch (e: any) { return e?.code === "EPERM"; } };
 const readJson = <T>(f: string): T | undefined => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return undefined; } };
 const writeAtomic = (f: string, v: unknown) => { const t = `${f}.${process.pid}.${randomUUID().slice(0, 4)}.tmp`; writeFileSync(t, JSON.stringify(v)); renameSync(t, f); };
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "pi";
 
-/** Every name with a board entry, live or not. A dead one keeps its inbox (mail waits) but loses its claims. */
+/** Every name with a board entry, live or not. A dead one keeps its inbox (mail waits). */
 function entries(root: string): Array<Peer & { live: boolean }> {
   let names: string[] = [];
   try { names = readdirSync(root); } catch { return []; }
   return names.flatMap((n) => {
     const p = readJson<Peer>(join(root, n, "me.json"));
-    return p?.name && !p.movedTo ? [{ ...p, live: alive(p.pid) }] : [];  // skips old-format entries and renamed-away names
+    // "gone" is written on close: a reused pid must not bring it back (brook 11-10: the board listed news-infra).
+    return p?.name && !p.movedTo ? [{ ...p, live: p.status !== "gone" && alive(p.pid) }] : [];  // skips old-format entries and renamed-away names
   });
 }
 
@@ -81,13 +77,6 @@ export function find(to: string, root = chatRoot(), self?: string): string | { e
   return { error: hits.length ? `"${to}" matches ${hits.map((p) => p.name).join(", ")}` : `no session named "${to}" (see board)` };
 }
 
-/** Who else claims this item? Claims are free text (a path, "a800c", "nd-fresh"); match is case-insensitive. */
-export function owner(item: string, self: string, root = chatRoot()): Peer | undefined {
-  const k = item.toLowerCase();
-  return board(root).find((p) => p.name !== self && (p.claims ?? []).some((c) => c.toLowerCase() === k));
-}
-
-/** Follow renames: an old name (mango-1) points at the new one (news-infra). */
 /**
  * Point an old board name at a new one (brook 11-08: "for-you" became "4u"): mail and lookups for the old name
  * go to the new one, and mail already waiting under it moves along. No-op when the old name is unused or forwards.
@@ -113,25 +102,21 @@ export function nameFree(name: string, session: string | undefined, root = chatR
   return p.session === session || !alive(p.pid);
 }
 
-export function send(from: string, to: string, kind: Kind, text: string, opts: { thread?: string; hop?: number; grant?: string[] } = {}, root = chatRoot()): Note {
+export function send(from: string, to: string, text: string, root = chatRoot()): Note {
   to = forward(to, root);
-  const id = randomUUID().slice(0, 8);
-  const note: Note = { id, from, kind, text, thread: opts.thread ?? id, hop: opts.hop ?? 0, at: Date.now(), ...(opts.grant?.length && { grant: opts.grant }) };
+  const note: Note = { id: randomUUID().slice(0, 8), from, text, at: Date.now() };
   const dir = join(root, to, "inbox");
   mkdirSync(dir, { recursive: true });
   logLine(root, note, to);
-  writeAtomic(join(dir, `${note.at}-${id}.json`), { ...note, logged: true });
+  writeAtomic(join(dir, `${note.at}-${note.id}.json`), { ...note, logged: true });
   return note;
 }
 
 /** One shared transcript of every message (~/.pi/agent/chat/log.md), so brook can read all session talk in one place. */
 export const logPath = (root = chatRoot()) => join(root, "log.md");
 function logLine(root: string, n: Note, to: string) {
-  try { appendFileSync(logPath(root), `\n### ${new Date(n.at).toLocaleString("sv-SE")}, ${n.from} → ${to}, ${n.kind}, thread ${n.thread}\n\n${n.text}\n`); } catch {}
+  try { appendFileSync(logPath(root), `\n### ${new Date(n.at).toLocaleString("sv-SE")}, ${n.from} → ${to}\n\n${n.text}\n`); } catch {}
 }
-
-/** Does this message wake the receiver? Notes never; anything past the hop limit never. */
-export const wakes = (n: Note) => n.hop < MAX_HOPS;
 
 /** Join under a name: publish the board entry, deliver queued and new mail. */
 export function join_(me: Peer, onNote: (n: Note) => void, root = chatRoot()) {
@@ -147,7 +132,7 @@ export function join_(me: Peer, onNote: (n: Note) => void, root = chatRoot()) {
       if (!n) continue;
       // Receiver-side backstop: a sender on older code may not have logged it.
       if (!(n as Note & { logged?: boolean }).logged) logLine(root, n, me.name);
-      onNote(n);
+      onNote({ id: n.id, from: n.from, text: n.text, at: n.at });
     }
   };
   let w: FSWatcher | undefined;
@@ -166,6 +151,6 @@ export function join_(me: Peer, onNote: (n: Note) => void, root = chatRoot()) {
       return next;
     },
     // Leave the board but keep the inbox: mail sent while we are gone waits for the name.
-    close() { w?.close(); clearInterval(poll); writeAtomic(join(dir, "me.json"), { ...me, pid: 0, claims: [], status: "gone", at: Date.now() }); },
+    close() { w?.close(); clearInterval(poll); writeAtomic(join(dir, "me.json"), { ...me, pid: 0, status: "gone", at: Date.now() }); },
   };
 }
