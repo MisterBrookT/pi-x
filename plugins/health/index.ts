@@ -55,6 +55,8 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     // brook 11-09: a subagent child's task prompt comes from a session, never from brook typing; rest does not apply.
     if (process.env.PI_SUBAGENT_CHILD) return { action: "continue" as const };
     if (!isBlockedText(event.text)) return { action: "continue" as const };
+    // brook 11-10: work late typed in any session counts here too, including sessions already open.
+    if (isRest(d, c)) try { overrideUntil = Math.max(overrideUntil, overrides.load(sid(ctx))); } catch {}
     if (!isRest(d, c) || overrideUntil > d.getTime()) { turn = "brook"; return { action: "continue" as const }; }
     say(restReply(c));
     return { action: "handled" as const };

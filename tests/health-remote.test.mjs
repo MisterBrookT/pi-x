@@ -11,6 +11,7 @@ process.env.PIX_HOME = mkdtempSync("/tmp/health-remote-home-"); // never touch t
 import { goalSession, say } from "./helpers/goal-session.mjs";
 const jiti = createJiti(import.meta.url);
 const { default: health } = await jiti.import("../plugins/health/index.ts");
+const { fileOverrides } = await jiti.import("../plugins/health/rules.ts");
 // Fixed hours, not the user's knobs.json (rules.ts lost its `defaults` export when settings moved to knobs, b175e43).
 const defaults = { warnAt: "18:00", restFrom: "20:00", restUntil: "07:00", overrideMinutes: 30 };
 
@@ -18,10 +19,11 @@ const defaults = { warnAt: "18:00", restFrom: "20:00", restUntil: "07:00", overr
 // which Pi runs through the same "input" event with source "extension". Real Pi runtime, no mocks of it.
 // A weekday: since 8de8040 (brook 11-09) rest has no rule on weekends, and 2026-11-07 is a Saturday.
 const at = (h, m = 0) => new Date(2026, 10, 9, h, m);
-const rest = (clock) => (pi) => health(pi, { now: () => clock.d, config: () => defaults, log: () => {} });
+// Work late is shared by all sessions (brook 11-10), so each test gets its own store; sessions inside a test share it.
+const rest = (clock) => { clock.store ??= fileOverrides(mkdtempSync("/tmp/health-remote-ov-") + "/o.json"); return (pi) => health(pi, { now: () => clock.d, config: () => defaults, log: () => {}, overrides: clock.store }); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test("phone prompt during rest is blocked before the model; override unlocks only that session", async (t) => {
+test("phone prompt during rest is blocked before the model; work late in one session unlocks every session (brook 11-10)", async (t) => {
 	const clock = { d: at(20, 1) };
 	const a = await goalSession(t, () => say("ok"), { tools: [], extensions: [rest(clock)] });
 	const b = await goalSession(t, () => say("ok"), { tools: [], extensions: [rest(clock)] });
@@ -34,8 +36,8 @@ test("phone prompt during rest is blocked before the model; override unlocks onl
 	await a.until(() => a.requests.length >= 1);
 	assert.equal(a.requests.length, 1, "override in session A lets the phone prompt reach the model");
 	await b.session.sendUserMessage("hello from the phone");
-	await wait(50);
-	assert.equal(b.requests.length, 0, "session B has no override and stays blocked");
+	await b.until(() => b.requests.length >= 1);
+	assert.equal(b.requests.length, 1, "session B is unlocked by A's work late too");
 });
 
 test("phone steer and follow-up while a turn runs at 20:01 are blocked too", async (t) => {
