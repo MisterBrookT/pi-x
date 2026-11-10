@@ -19,13 +19,13 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
 import { execFile } from "node:child_process";
-import { lineMemory, remember } from "./proactive-memory.ts";
-import { approveProposal, proposeMemory, proposedText, rejectProposal } from "./memory-proposals.ts";
-const saved = (card: string, n: number) => n ? `Saved to ${card} (logged in memory.log).` : "Nothing changed (already there, or the lines to remove were not found).";
+import { lineMemory, memoryTarget, proposeMemoryEdit, proposedMemoryText } from "./proactive-memory.ts";
+import { approveProposal, rejectProposal } from "./memory-proposals.ts";
+// brook 11-10: "everything added to skill or memory should be approved first, and you can automatically suggest."
+const proposed = (id: string | undefined) => id ? proposedMemoryText(id) : "Nothing proposed (already there, or the lines to remove were not found).";
 import { proposalRows } from "./memory-proposal-rows.ts";
 import { guardBashResult, guardToolCall } from "./memory-guard.ts";
 import { FACE_NAMES } from "../core/job-faces.ts";
-import { readRules, rulesForPrompt } from "./autonomy.ts";
 import { AUTONOMY, KINDS, applyLineEdits, linesForPrompt, parseLineEdits, readLines, slug, writeLines } from "./proactive-lines.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import { summarizeTurn } from "./session-status.ts";
@@ -188,17 +188,20 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	pi.registerTool({
 		name: MEMORY_TOOL,
 		label: "Memory",
-		description: "Keep a lasting fact in brook's shared memory (the one 4u and every line session read). Cards: people/<name> for a person, index for facts about brook. Rules for your line of work go in AGENTS.md in its folder (edit it; brook approves). Only lasting facts (decisions, roles, preferences, results); not progress, todos, or which session does what. Check the memory above first; do not repeat a fact already there.",
+		description: "Suggest a lasting fact for brook's shared memory (the one 4u and every line session read). target=person with person=<name> for a person, target=brook for facts about brook. It is a proposal: brook approves it in 4u. Rules for your line of work go in AGENTS.md in its folder (edit it; brook approves). Only lasting facts (decisions, roles, preferences, results); not progress, todos, or which session does what. Check the memory above first; do not repeat a fact already there.",
 		parameters: Type.Object({
-			card: Type.String({ description: "people/<name> or index" }),
+			target: Type.Optional(StringEnum(["brook", "person"] as const, { description: "brook (facts about him) or person" })),
+			person: Type.Optional(Type.String({ description: "target=person: the person's name, as in people.md" })),
+			card: Type.Optional(Type.String({ description: "deprecated: people/<name> or index; use target/person" })),
 			add: Type.Optional(Type.Array(Type.String(), { description: "short lasting facts to add" })),
 			remove: Type.Optional(Type.Array(Type.String(), { description: "exact lines no longer true" })),
 		}),
 		async execute(_id, p, _signal, _update, ctx: any) {
 			const who = ctx?.sessionManager?.getSessionName?.() || ownedLine(ctx)?.owner?.name || "a line session";
-			const ok = /^people\/|^index$/.test(p.card) && ((p.add?.length ?? 0) + (p.remove?.length ?? 0)) > 0;
-			// brook 11-10: memory is written directly (people/<name> -> people.md, index -> SKILL.md) and logged.
-			const text = ok ? saved(p.card, remember(memoryDirOf(deps.dir), p.card, p.add ?? [], p.remove ?? [], who).length) : "Nothing saved (card must be people/<name> or index; give lines to add or remove). Line rules go in AGENTS.md in the line's folder.";
+			const t = memoryTarget(p);
+			const ok = !!t && t !== "foryou" && ((p.add?.length ?? 0) + (p.remove?.length ?? 0)) > 0;
+			// brook 11-10: a proposal (person -> people.md, brook -> SKILL.md); brook approves it in 4u.
+			const text = ok ? proposed(proposeMemoryEdit(memoryDirOf(deps.dir), t!, p.add ?? [], p.remove ?? [], who)) : "Nothing proposed (target must be brook, or person with person=<name>; give lines to add or remove). Line rules go in AGENTS.md in the line's folder.";
 			return { content: [{ type: "text" as const, text }], details: {} };
 		},
 	});
@@ -233,12 +236,14 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	pi.registerTool({
 		name: TOOL,
 		label: "Loops",
-		description: "Act on brook's open loops (4u). list: read the open loops (title, due, autonomy, prepared, latest note), the lines of work and the card on brook's screen; with id, that loop's full history. remind: bring a loop back as a card at an exact time (at, text = what to remind). remember: keep a lasting fact about brook (preference, person, project) on a memory card. line: create, move or retire a line of work (id or name, state, step = next); merge = other line ids to fold into it (one job: their loops become its tasks, one card). A line is a job: file every loop of the same job under one line, so brook sees one card with tasks, not many cards. create: put a new card on brook's 4u (title, why, source, sourceKey, howToRead, refs, line, optional due, choices, text = what you prepared, step = the next step). prepared: the result of preparing a new loop under the hood (text = the draft or facts brook will see on the card). handoff: send a loop to another Pi session (an open one by id, the one already on it, or \"new\" in a folder). note: add a progress line to a loop's brief. finished: the whole loop is done (text = what was done); it goes back to brook once to check and close. next: a step is finished and the next one is brook's; give the new button (1-3 word outcome, e.g. \"Send results to Parker\") and next step, and it comes back to him. choices: brook must decide; put 1-3 buttons (label + run: here|discuss|<session id>|new|no, optional prompt) and an optional question on his card, then end your turn without waiting (he can also type his own answer). done: brook handled it. drop: not worth tracking.",
+		description: "Act on brook's open loops (4u). list: read the open loops (title, due, autonomy, prepared, latest note), the lines of work and the card on brook's screen; with id, that loop's full history. remind: bring a loop back as a card at an exact time (at, text = what to remind). remember: suggest a lasting fact about brook (preference, person, project) for memory; brook approves it. line: create, move or retire a line of work (id or name, state, step = next); merge = other line ids to fold into it (one job: their loops become its tasks, one card). A line is a job: file every loop of the same job under one line, so brook sees one card with tasks, not many cards. create: put a new card on brook's 4u (title, why, source, sourceKey, howToRead, refs, line, optional due, choices, text = what you prepared, step = the next step). prepared: the result of preparing a new loop under the hood (text = the draft or facts brook will see on the card). handoff: send a loop to another Pi session (an open one by id, the one already on it, or \"new\" in a folder). note: add a progress line to a loop's brief. finished: the whole loop is done (text = what was done); it goes back to brook once to check and close. next: a step is finished and the next one is brook's; give the new button (1-3 word outcome, e.g. \"Send results to Parker\") and next step, and it comes back to him. choices: brook must decide; put 1-3 buttons (label + run: here|discuss|<session id>|new|no, optional prompt) and an optional question on his card, then end your turn without waiting (he can also type his own answer). done: brook handled it. drop: not worth tracking.",
 		parameters: Type.Object({
-			action: StringEnum(["list", "remember", "rule", "line", "create", "prepared", "handoff", "note", "next", "finished", "choices", "done", "drop"] as const),
+			action: StringEnum(["list", "remember", "line", "create", "prepared", "handoff", "note", "next", "finished", "choices", "done", "drop"] as const),
 			id: Type.Optional(Type.String({ description: "Loop id (not for create)" })),
 			at: Type.Optional(Type.String({ description: "remind: ISO time with timezone, when the card comes back" })),
-			card: Type.Optional(Type.String({ description: "remember: the memory card: foryou (your own operating rules: how to work with brook, approvals, style, autonomy defaults), index (facts about brook), people/Noel. No line cards: line rules go in the line folder AGENTS file" })),
+			target: Type.Optional(StringEnum(["brook", "4u", "person"] as const, { description: "remember: 4u (your own operating rules: how to work with brook, approvals, style), brook (facts about him), person (with person=<name>). Line rules go in the line folder AGENTS file" })),
+			person: Type.Optional(Type.String({ description: "remember, target=person: the person's name" })),
+			card: Type.Optional(Type.String({ description: "remember, deprecated: index|foryou|people/<name>; use target/person" })),
 			add: Type.Optional(Type.Array(Type.String(), { description: "remember: short lasting facts to add" })),
 			remove: Type.Optional(Type.Array(Type.String(), { description: "remember: exact lines no longer true" })),
 			name: Type.Optional(Type.String({ description: "line: 2-4 words (new line)" })),
@@ -246,9 +251,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			retire: Type.Optional(Type.Boolean({ description: "line: it has ended" })),
 			kind: Type.Optional(Type.String({ description: "line: its broad category, one of: " + KINDS.join(", ") + " (research = models, evals, data; launch = product and go-to-market; phd = school, papers, reviews, advisor; personal = friends, life; admin = accounts, tools, money, paperwork). Set it on every line; the phone colours by it." })),
 			avatar: Type.Optional(Type.String({ description: "line: the job's face on the phone, one of: " + FACE_NAMES.join(", ") + ". Pick what fits the job (rocket = launch, owl = review/eval, hamster or chart = data, cap = study, sprout = training); give every line one; change it when the job changes" })),
-			autonomy: Type.Optional(StringEnum(AUTONOMY, { description: "line, rule, create: how much may happen without brook: do (just do it, report after), prepare (do read-only/draft work, put it on the card), discuss (ask first). Set when brook states a preference for this job." })),
-			scope: Type.Optional(StringEnum(["line", "person", "type"] as const, { description: "rule: what it matches: a line id, a person/source name, or a work-type word (e.g. replay)" })),
-			match: Type.Optional(Type.String({ description: "rule: the line id, person name, or work-type word" })),
+			autonomy: Type.Optional(StringEnum(AUTONOMY, { description: "line, create: how much may happen without brook: do (just do it, report after), prepare (do read-only/draft work, put it on the card), discuss (ask first). Set when brook states a preference for this job." })),
 			join: Type.Optional(Type.Array(Type.String(), { description: "line: session ids to add to this line (they belong to it without owning it or holding a loop)" })),
 			leave: Type.Optional(Type.Array(Type.String(), { description: "line: session ids to remove from this line" })),
 			merge: Type.Optional(Type.Array(Type.String(), { description: "line: ids of lines to merge into this one (id, or name for a new line); their loops become tasks of one job card" })),
@@ -274,15 +277,9 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			const done = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 			if (p.action === "list") return done(loopsList(deps.dir, await sessions(), Date.now(), p.id));
 			if (p.action === "remember") {
-				if (!p.card || !((p.add?.length ?? 0) + (p.remove?.length ?? 0))) return done("Nothing saved (name a card, and lines to add or remove).");
-				return done(saved(p.card, remember(memoryDirOf(deps.dir), p.card, p.add ?? [], p.remove ?? [], "4u").length));
-			}
-			if (p.action === "rule") {
-				const pd = proactivePaths(deps.dir).dir;
-				// Rules are brook's preferences: proposed, applied only when he taps Save.
-				if (p.retire) return done(p.match ? proposedText(proposeMemory(pd, { by: "4u", change: { type: "rule-remove", match: p.match, ...(p.scope ? { scope: p.scope } : {}) } })) : "No such rule.");
-				if (!p.match || !p.scope || !p.autonomy) return done("rule needs scope (line|person|type), match and autonomy.");
-				return done(`${proposedText(proposeMemory(pd, { by: "4u", change: { type: "rule-add", scope: p.scope, match: p.match, level: p.autonomy } }))} Rules now:\n${rulesForPrompt(readRules(pd))}`);
+				const t = memoryTarget(p);
+				if (!t || !((p.add?.length ?? 0) + (p.remove?.length ?? 0))) return done("Nothing proposed (target brook|4u|person with person=<name>, and lines to add or remove).");
+				return done(proposed(proposeMemoryEdit(memoryDirOf(deps.dir), t, p.add ?? [], p.remove ?? [], "4u")));
 			}
 			if (p.action === "line" && p.merge?.length) {
 				const id = p.id ?? (p.name ? slug(p.name) : "");

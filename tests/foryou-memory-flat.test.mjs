@@ -1,7 +1,7 @@
 // @area 4u @speed fast
 // brook 11-10 ("agreed", via 4u): flatten memory into the hub about-me skill, no nesting: SKILL.md (who brook is),
-// 4u.md (how 4u works), people.md (one section per person). Sessions write memory directly; every change is logged.
-// Rules (AGENTS.md, CLAUDE.md, autonomy rules) still wait for his Save.
+// 4u.md (how 4u works), people.md (one section per person). Every change is logged.
+// brook 11-10 (later): "everything added to skill or memory should be approved first, and you can automatically suggest."
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -33,26 +33,24 @@ test("memory reads the 3 files: index = SKILL.md, people = sections of people.md
 	assert.match(store.coordinatorContext(d), /be brief/, "the 4u session loads 4u.md");
 });
 
-test("the memory tool path writes directly: people/<name> -> a section in people.md, index -> SKILL.md (frontmatter kept); logged", () => {
+test("a memory proposal, once saved: people/<name> -> a section in people.md, index -> SKILL.md (frontmatter kept); logged", () => {
 	const d = mkdtempSync(join(tmpdir(), "flat-w-")); mkdirSync(join(d, "memory"));
 	writeFileSync(join(d, "memory", "SKILL.md"), "---\nname: about-me\n---\n# brook\n");
 	writeFileSync(join(d, "memory", "people.md"), "# People\n\n## Oak\n- runs Kestrel\n\n## Noel\n- data\n");
 	const now = new Date("2026-11-10T01:00:00Z");
-	mem.remember(d, "people/Oak", ["First live trade Monday"], [], "mango", now);
-	mem.remember(d, "people/Parker", ["design lead"], [], "4u", now);
-	mem.remember(d, "index", ["Prefers tables"], [], "4u", now);
+	for (const [c, a, by] of [["people/Oak", "First live trade Monday", "mango"], ["people/Parker", "design lead", "4u"], ["index", "Prefers tables", "4u"]]) assert.equal(props.approveProposal(d, mem.proposeMemoryEdit(d, c, [a], [], by, now), now).ok, true);
 	const people = readFileSync(join(d, "memory", "people.md"), "utf8");
 	assert.match(people, /## Oak\n- runs Kestrel\n- 2026-11-10: First live trade Monday \(from mango\)\n\n## Noel\n- data/);
 	assert.match(people, /## Parker\n- 2026-11-10: design lead/);
 	assert.ok(!existsSync(join(d, "memory", "people")), "no nested folder");
 	assert.match(readFileSync(join(d, "memory", "SKILL.md"), "utf8"), /^---\nname: about-me\n---\n# brook\n- 2026-11-10: Prefers tables/);
 	assert.equal(readFileSync(join(d, "memory.log"), "utf8").trim().split("\n").length, 3, "append-only log");
-	assert.equal(props.listProposals(d).length, 0, "no memory proposals");
+	assert.equal(props.listProposals(d).length, 0, "all saved");
 });
 
-test("rules still need Save: memory changes are no longer proposal types; AGENTS.md and autonomy rules are", () => {
+test("memory changes need Save, as file writes", () => {
 	const d = mkdtempSync(join(tmpdir(), "flat-p-"));
-	const p = props.proposeMemory(d, { by: "4u", change: { type: "rule-add", scope: "line", match: "bench", level: "prepare" } });
+	const p = props.proposeMemory(d, { by: "4u", change: { type: "file-write", path: join(d, "x.md"), text: "x\n", tool: "memory" } });
 	assert.equal(props.listProposals(d).length, 1);
 	assert.equal(props.approveProposal(d, p.id).ok, true);
 	assert.equal(typeof props.moveMemory, "undefined", "the old memory move is gone");

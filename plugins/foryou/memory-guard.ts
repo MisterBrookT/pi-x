@@ -16,7 +16,7 @@ function real(p: string): string {
 export function protectedRoots(home = homedir(), proactiveDir = join(home, ".pix/proactive")) {
 	return {
 		dirs: [join(proactiveDir, "memory"), join(home, "workspace/hub/skills/about-me")].map(real),
-		files: [join(proactiveDir, "memory.md"), join(proactiveDir, "autonomy-rules.json"), join(proactiveDir, "memory-proposals.jsonl")].map(real),
+		files: [join(proactiveDir, "memory.md"), join(proactiveDir, "memory-proposals.jsonl")].map(real),
 	};
 }
 
@@ -27,7 +27,7 @@ export function isProtected(path: string, roots = protectedRoots()): boolean {
 	return roots.files.includes(r) || roots.dirs.some(d => r === d || r.startsWith(d + "/"));
 }
 
-const NAMES = /(AGENTS\.md|CLAUDE\.md|about-me\/|\.pix\/proactive\/(memory\b|memory\.md|autonomy-rules\.json|memory-proposals\.jsonl))/i;
+const NAMES = /(AGENTS\.md|CLAUDE\.md|about-me\/|\.pix\/proactive\/(memory\b|memory\.md|memory-proposals\.jsonl))/i;
 const WRITES = /(>{1,2}\s*["']?[~$\/\w.-]|\btee\b|\bsed\s+(-\w*\s+)*-i|\bperl\s+-\w*i|\bmv\b|\bcp\b|\brm\b|\bln\b|\btruncate\b|\bdd\b|\bpatch\b|\bgit\s+(checkout|restore|apply|stash|reset|mv|rm)\b|writeFile|write_text|appendFile|\.write\(|open\([^)]*["'][wax+]|\binstall\b)/;
 
 /** The protected file a shell command would change, or undefined. Reads (cat, grep, rg…) pass. */

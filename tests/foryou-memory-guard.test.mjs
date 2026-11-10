@@ -18,7 +18,7 @@ const setup = () => {
 
 test("protected: memory folder, rules, any AGENTS.md, about-me, also through symlinks; other files are not", () => {
 	const s = setup();
-	for (const p of [join(s.pro, "memory/index.md"), join(s.pro, "autonomy-rules.json"), join(s.hub, "AGENTS.md"), join(s.home, ".pi/agent/AGENTS.md"), join(s.home, ".pi/agent/skills/about-me/SKILL.md"), join(s.home, "proj/AGENTS.md"), join(s.pro, "memory/people/new.md")]) assert.ok(isProtected(p, s.roots), p);
+	for (const p of [join(s.pro, "memory/index.md"), join(s.hub, "AGENTS.md"), join(s.home, ".pi/agent/AGENTS.md"), join(s.home, ".pi/agent/skills/about-me/SKILL.md"), join(s.home, "proj/AGENTS.md"), join(s.pro, "memory/people/new.md")]) assert.ok(isProtected(p, s.roots), p);
 	for (const p of [join(s.home, "proj/src/a.ts"), join(s.pro, "inbox.jsonl"), join(s.hub, "skills/dev/SKILL.md")]) assert.equal(isProtected(p, s.roots), false, p);
 });
 
@@ -55,7 +55,7 @@ test("an edit that does not apply is not proposed", () => {
 });
 
 test("bash: changes to protected files are proposed (not run); reads and other files pass", () => {
-	for (const c of ["echo x >> ~/workspace/hub/AGENTS.md", "sed -i '' s/a/b/ AGENTS.md", "cp new.md ~/.pix/proactive/memory/index.md", "python3 -c \"open('AGENTS.md','w').write('x')\"", "tee -a skills/about-me/SKILL.md", "rm ~/.pix/proactive/autonomy-rules.json"]) assert.ok(bashTarget(c), c);
+	for (const c of ["echo x >> ~/workspace/hub/AGENTS.md", "sed -i '' s/a/b/ AGENTS.md", "cp new.md ~/.pix/proactive/memory/index.md", "python3 -c \"open('AGENTS.md','w').write('x')\"", "tee -a skills/about-me/SKILL.md", "rm ~/.pix/proactive/memory-proposals.jsonl"]) assert.ok(bashTarget(c), c);
 	for (const c of ["cat AGENTS.md", "rg -n rest ~/.pix/proactive/memory", "grep x skills/about-me/SKILL.md", "echo x > notes.txt", "git log AGENTS.md"]) assert.equal(bashTarget(c), undefined, c);
 	const s = setup();
 	const r = guardToolCall({ toolName: "bash", input: { command: "echo rule >> AGENTS.md" } }, s.o(s.hub));

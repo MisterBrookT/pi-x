@@ -54,7 +54,8 @@ async function session(d, sessionId) {
   return { tools, active: () => active, prompt, ctx };
 }
 
-test("the owner session of a line gets the shared memory and writes to it directly under its name (brook 11-10), logged", async () => {
+// brook 11-10 (later): "everything added to skill or memory should be approved first, and you can automatically suggest."
+test("the owner session of a line gets the shared memory and proposes changes under its name; Save writes and logs", async () => {
   const d = fixture();
   const s = await session(d, "S-KESTREL");
   assert.ok(s.active().includes("memory"), "memory tool on for a line owner");
@@ -62,13 +63,17 @@ test("the owner session of a line gets the shared memory and writes to it direct
   assert.match((await s.tools.get("job").execute("x", { action: "list" }, undefined, undefined, s.ctx)).content[0].text, /brook is a PhD student/, "brook 11-09: memory is read with job list");
   assert.match(s.prompt, /Its rules live in AGENTS\.md in its folder/);
   const old = await s.tools.get("memory").execute("x", { card: "lines/kestrel-launch", add: ["x"] }, undefined, undefined, s.ctx);
-  assert.match(old.content[0].text, /Nothing saved.*AGENTS\.md in the line's folder/, "no lines/ option");
-  const r = await s.tools.get("memory").execute("x", { card: "people/Oak", add: ["First live trade on Monday"] }, undefined, undefined, s.ctx);
-  assert.match(r.content[0].text, /^Saved to people\/Oak/);
+  assert.match(old.content[0].text, /Nothing proposed.*AGENTS\.md in the line's folder/, "no lines/ option");
+  const r = await s.tools.get("memory").execute("x", { target: "person", person: "Oak", add: ["First live trade on Monday"] }, undefined, undefined, s.ctx);
+  const id = r.content[0].text.match(/^Proposed ([a-f0-9]{8}); brook approves in 4u/)?.[1];
+  assert.ok(id, r.content[0].text);
+  assert.doesNotMatch(readFileSync(join(d, "memory", "people.md"), "utf8"), /First live trade/, "not written before Save");
+  const { approveProposal } = await jiti.import("../plugins/foryou/memory-proposals.ts");
+  assert.equal(approveProposal(d, id).ok, true);
   assert.match(readFileSync(join(d, "memory", "people.md"), "utf8"), /## Oak\n- runs the Kestrel launch\n- \d{4}-\d\d-\d\d: First live trade on Monday \(from mango\)/);
   assert.match(readFileSync(join(d, "memory.log"), "utf8"), /people\/Oak \+ .*First live trade/);
   const bad = await s.tools.get("memory").execute("x", { card: "foryou", add: ["x"] }, undefined, undefined, s.ctx);
-  assert.match(bad.content[0].text, /Nothing saved/, "a line session cannot edit 4u's own rules");
+  assert.match(bad.content[0].text, /Nothing proposed/, "a line session cannot edit 4u's own rules");
 });
 
 test("a session that owns no line is untouched: no memory tool, no injected memory", async () => {

@@ -92,8 +92,8 @@ test("4u card: its own operating rules, first on the Memory page, editable, inje
   assert.deepEqual(v.cards.map(c => c.name).slice(0, 2), ["foryou", "index"]);
   const ctx = coordinatorContext(d);
   assert.match(ctx, /### How you work with brook[^\n]*\n[^#]*No long dashes/);
-  assert.match(ctx, /### Memory \(index: facts[^\n]*\n[\s\S]*PhD student/);
-  assert.doesNotMatch(ctx.split("### Memory (index")[1], /long dashes/, "rules are not mixed into facts");
+  assert.match(ctx, /### Memory \(facts[^\n]*\n[\s\S]*PhD student/);
+  assert.doesNotMatch(ctx.split("### Memory (facts")[1], /long dashes/, "rules are not mixed into facts");
   const line = v.cards[0].text.split("\n").find(l => l.includes("long dashes"));
   assert.equal(editMemoryLine(d, "foryou", line, "No long dashes anywhere"), true);
   assert.match(memoryView(d).cards[0].text, /anywhere/);
@@ -104,8 +104,10 @@ for (const [layout, viewport, touch] of [["iPhone", { width: 402, height: 874 },
     const { proposeMemory, listProposals } = await import("../plugins/foryou/memory-proposals.ts");
     const d = tmp(), token = "mem-token-1234567890abcdef", agents = join(d, "AGENTS.md");
     writeFileSync(agents, "old\n");
-    proposeMemory(d, { by: "news-infra", change: { type: "rule-add", scope: "line", match: "Prefers tables", level: "do" } });
-    proposeMemory(d, { by: "4u (WeChat: 群)", change: { type: "rule-add", scope: "person", match: "Oak wants a very long rule that wraps across lines on the narrow phone and must never overflow the sheet width at all", level: "prepare" } });
+    // brook 11-10: memory changes are proposals (file writes with the full new text).
+    const { proposeMemoryEdit } = await import("../plugins/foryou/proactive-memory.ts");
+    proposeMemoryEdit(d, "index", ["Prefers tables"], [], "news-infra");
+    proposeMemoryEdit(d, "people/Oak", ["Oak wants a very long rule that wraps across lines on the narrow phone and must never overflow the sheet width at all"], [], "4u (WeChat: 群)");
     const stale = proposeMemory(d, { by: "pix", change: { type: "file-write", path: agents, text: "agent\n", tool: "write", base: "0000000000000000" } });
     const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
     t.after(() => hub.close());
@@ -127,7 +129,8 @@ for (const [layout, viewport, touch] of [["iPhone", { width: 402, height: 874 },
     if (process.env.PIX_SHOT_DIR) await page.screenshot({ path: join(process.env.PIX_SHOT_DIR, `memory-proposals-${layout}.png`) });
     await page.locator(".mem-prop", { hasText: "Prefers tables" }).locator("[data-prop-save]").click();
     await page.waitForFunction(() => document.querySelectorAll(".mem-prop").length === 2);
-    assert.equal((await import("../plugins/foryou/autonomy.ts")).readRules(d)[0].match, "Prefers tables");
+    assert.match(readFileSync(join(d, "memory", "SKILL.md"), "utf8"), /Prefers tables/);
+    assert.match(readFileSync(join(d, "memory.log"), "utf8"), /index \+ .*Prefers tables/, "logged on Save");
     await page.locator(".mem-prop", { hasText: "Oak" }).locator("[data-prop-reject]").click();
     await page.waitForFunction(() => document.querySelectorAll(".mem-prop").length === 1);
     await page.locator("[data-prop-save]").click();

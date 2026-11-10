@@ -25,7 +25,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, type Config, type Item, type WorkSession } from "./proactive.ts";
-import { listCards, memoryAll, memoryDir, memoryForPrompt, remember, tidyPrompt, writeCard } from "./proactive-memory.ts";
+import { listCards, memoryAll, memoryDir, memoryForPrompt, proposeCardText, proposeMemoryEdit, tidyPrompt } from "./proactive-memory.ts";
 import { describeProposal, listProposals, proposalTarget } from "./memory-proposals.ts";
 import { loopEvent } from "./proactive-store.ts";
 import { reviewDue , nightDue } from "./review-schedule.ts";
@@ -124,7 +124,7 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 		if (weeklyDue(fr, now) && !open) { const w = weekSummary(), m = listProposals(P.dir).map(p => ({ by: p.by, target: proposalTarget(p), text: describeProposal(p) }));
 			createItem(weekCard(w, m, weekClosed(P.dir), readCacheLine())); markReviewed(); log(`weekly review: ${w.length} chats, ${m.length} memory`); } }
 	// brook 11-09: once a day at 4u.dailyAt (00:00) 4u takes the whole quiet pile at once: every held batch and every
-	// open card, prepares or handles each within the autonomy rules, and leaves a morning summary.
+	// open card, prepares or handles each within each loop's autonomy level, and leaves a morning summary.
 	if (cfg.mode === "forward") {
 		if (!state["@night"]) state["@night"] = new Date(now).toISOString(); // first start: wait for the next 4u.dailyAt
 		if (nightDue(state["@night"], now, knob("4u.dailyAt"))) {
@@ -170,8 +170,8 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 			try {
 				const out = (await judgeAsk(tidyPrompt(c.name, c.text, new Date().toDateString()), cfg)).trim().replace(/^```\w*\n|\n```$/g, "");
 				if (!out.startsWith("#") || out.length < 20) continue;
-				// brook 11-10: memory is written directly; the tidy is logged to memory.log.
-				if (!dry) { writeCard(P.dir, c.name, out); log(`tidy ${c.name}: ${c.text.split("\n").length} -> ${out.split("\n").length} lines`); }
+				// brook 11-10: memory changes are proposals; the tidy suggests, brook approves in 4u.
+				if (!dry) { const id = proposeCardText(P.dir, c.name, out); log(`tidy ${c.name}: ${c.text.split("\n").length} -> ${out.split("\n").length} lines, proposed ${id}`); }
 				judged({ kind: "tidy", card: c.name, before: c.text, after: out });
 			} catch (e) { log(`tidy ${c.name}: error ${(e as Error).message}`); judged({ kind: "error", source: `tidy ${c.name}`, error: (e as Error).message }); }
 		}
@@ -295,12 +295,12 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			try { raw = await judgeAsk(prompt, cfg); } catch (e) { failed.push({ source: "model", error: (e as Error).message }); judged({ kind: "judge", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh, context: ctx, prompt, error: (e as Error).message }); throw e; }
 			fine.push("model");
 			const v = parseVerdict(raw);
-			// The judge's memory edits are written directly and logged (brook 11-10).
-			const changes = v && cards && !dry ? v.cards.filter(e => e.add.length || e.remove.length).flatMap(e => remember(P.dir, e.card, e.add, e.remove, src.name)) : [];
-			if (changes.length) log(`memory: ${changes.length} card(s) changed`);
+			// The judge's memory edits are proposals; brook approves them in 4u (brook 11-10).
+			const changes = v && cards && !dry ? v.cards.filter(e => e.add.length || e.remove.length).map(e => proposeMemoryEdit(P.dir, e.card, e.add, e.remove, src.name)).filter(Boolean) : [];
+			if (changes.length) log(`memory: ${changes.length} proposal(s): ${changes.join(", ")}`);
 			if (v && !cards && (v.memory.add.length || v.memory.remove.length) && !dry) {
-				remember(P.dir, "index", v.memory.add, v.memory.remove, src.name);
-				log(`memory: +${v.memory.add.length} -${v.memory.remove.length}`);
+				const id = proposeMemoryEdit(P.dir, "index", v.memory.add, v.memory.remove, src.name);
+				log(`memory: +${v.memory.add.length} -${v.memory.remove.length} proposed ${id}`);
 			}
 			mark();
 			judged({ kind: "judge", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh, context: ctx, pending: pending.map(p => p.id), work: work.map(w => w.id), memoryChars: memory.length, prompt, raw, verdict: v, cardChanges: changes, dry });

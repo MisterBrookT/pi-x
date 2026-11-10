@@ -6,19 +6,37 @@
 //                               the line's owner and any session holding an open loop on it (sessionLine)
 //   the source-message judge    the whole index plus the cards the new messages mention (memoryForPrompt)
 //   any other session           nothing; rules for every session live in AGENTS.md and skills, not here
-// Sessions write memory directly (no approval queue, brook 11-10); every change is a dated, sourced line appended to memory.log.
+// brook 11-10 (later): "everything added to skill or memory should be approved first, and you can automatically suggest."
+// Agents (memory tool, loops remember, the judge, the tidy) only propose: a file-write proposal with the full new text and
+// the base hash; brook's Save applies it and appends the change to memory.log. brook's own edits in the view apply at once.
+import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Msg, Source } from "./proactive.ts";
 import { markMemorySeen, memorySeenAt, memoryUnseen } from "../core/memory-badge.ts";
 import { proposalRows } from "./memory-proposal-rows.ts";
+import { proposeMemory } from "./memory-proposals.ts";
 
 export interface CardEdit { card: string; add: string[]; remove: string[] }
 export interface Card { name: string; text: string }
 
 const norm = (l: string) => l.trim().replace(/^[-*]\s*/, "").replace(/^\d{4}-\d{2}-\d{2}:\s*/, "").replace(/\s*\(from [^)]*\)$/, "");
-const GENERATED = "## Cards";
+const GENERATED = "## People";
+const MARK = `${GENERATED} (generated`;
+const OLD_GENERATED = "## Cards";
+
+/**
+ * The memory target from tool input: target=brook|4u|person (+ person=<name>). The old card=index|foryou|people/<name>
+ * is still accepted for one release so running sessions don't break.
+ */
+export function memoryTarget(p: { target?: string; person?: string; card?: string }): string | undefined {
+	const t = String(p.target ?? "").trim().toLowerCase();
+	if (t === "brook" || t === "index") return "index";
+	if (t === "4u" || t === "foryou") return "foryou";
+	if (t === "person" || (!t && p.person)) return p.person ? cardName(`people/${p.person}`) : undefined;
+	return p.card ? cardName(p.card) : undefined;
+}
 
 /** A safe card name: "index" (SKILL.md), "foryou" (4u.md) or "people/<name>" (a section of people.md). */
 export function cardName(raw: unknown): string | undefined {
@@ -66,15 +84,17 @@ function readCard(dir: string, name: string): string | undefined {
 	if (name === "foryou") return existsSync(h.foryou) ? read(h.foryou) : undefined;
 	return listCards(dir).find(c => c.name === name)?.text;
 }
-function putCard(dir: string, name: string, text: string) {
+function putCard(dir: string, name: string, text: string) { const f = cardFile(dir, name, text); put(f.path, f.text); }
+/** The file a card lives in and that file's full new text with this card set to `text`. */
+function cardFile(dir: string, name: string, text: string): { path: string; text: string } {
 	const h = memoryHome(dir);
-	if (name === "index") return put(h.index, text);
-	if (name === "foryou") return put(h.foryou, text);
+	if (name === "index") return { path: h.index, text };
+	if (name === "foryou") return { path: h.foryou, text };
 	const { pre, list } = peopleSections(read(h.people));
 	const nl = text.indexOf("\n"), head = text.slice(0, nl < 0 ? undefined : nl).replace(/^#\s*/, "").trim(), body = nl < 0 ? "" : text.slice(nl + 1).trim();
 	const who = name.slice("people/".length), i = list.findIndex(s => s.name === who);
 	if (i >= 0) list[i] = { ...list[i], head: head || list[i].head, body }; else list.push({ head: head || who, name: who, body });
-	put(h.people, joinPeople(pre, list));
+	return { path: h.people, text: joinPeople(pre, list) };
 }
 
 /** 4u's own operating rules and preferences (how to work with brook), apart from facts about him and others. */
@@ -84,12 +104,11 @@ export const readIndex = (dir: string) => readCard(dir, "index") ?? "";
 /** The first fact line of a card: its one-line summary in the index. */
 const summary = (text: string) => norm(text.split("\n").find(l => /^[-*] /.test(l.trim())) ?? "").slice(0, 120);
 
-/** Rewrite the generated "## Cards" section of the index: one line per card. */
+const cut = (index: string) => { const i = [MARK, OLD_GENERATED].map(g => index.indexOf(`\n${g}`)).filter(i => i >= 0); return (i.length ? index.slice(0, Math.min(...i)) : index).trimEnd(); };
+/** Rewrite the generated "## People" section of the index: one line per person in people.md. */
 export function withCardList(index: string, cards: Card[]): string {
-	const i = index.indexOf(`\n${GENERATED}`);
-	const head = (i >= 0 ? index.slice(0, i) : index).trimEnd();
-	const list = cards.map(c => `- ${c.name}: ${summary(c.text)}`).join("\n");
-	return `${head}\n\n${GENERATED} (generated; edit the cards, not this list)\n${list || "(none yet)"}\n`;
+	const list = cards.map(c => `- ${c.name.slice("people/".length)}: ${summary(c.text)}`).join("\n");
+	return `${cut(index)}\n\n${GENERATED} (generated from people.md; edit people.md, not this list)\n${list || "(none yet)"}\n`;
 }
 
 /** Words a card is recognised by: its file name, and anything in its first line before ":" or "(". */
@@ -110,17 +129,20 @@ export function memoryForPrompt(dir: string, o: { msgs: Msg[]; source?: Source; 
 	const cards = listCards(dir);
 	const index = withCardList(readIndex(dir), cards).trim();
 	const hits = relevantCards(cards, o);
-	return [index || "(empty)", ...hits.map(c => `### Card ${c.name}\n${c.text.trim()}`)].join("\n\n");
+	return [index || "(empty)", ...hits.map(c => `### Person ${c.name.slice("people/".length)}\n${c.text.trim()}`)].join("\n\n");
 }
 
 /** Everything (index + every card): for the 4u coordinator, which may work on any loop. */
 export function memoryAll(dir: string): string {
 	const cards = listCards(dir);
-	return [withCardList(readIndex(dir), cards).trim(), ...cards.map(c => `### Card ${c.name}\n${c.text.trim()}`)].filter(Boolean).join("\n\n");
+	return [withCardList(readIndex(dir), cards).trim(), ...cards.map(c => `### Person ${c.name.slice("people/".length)}\n${c.text.trim()}`)].filter(Boolean).join("\n\n");
 }
 
 /** Apply edits to cards. New lines get a date and the source; a new card starts with a "# name" title. */
 export function applyCardEdits(dir: string, edits: CardEdit[], o: { source?: string; now?: Date } = {}): { card: string; added: string[]; removed: string[] }[] {
+	return editCards(dir, edits, o).map(({ card, added, removed, text }) => { putCard(dir, card, text); return { card, added, removed }; });
+}
+function editCards(dir: string, edits: CardEdit[], o: { source?: string; now?: Date } = {}): { card: string; added: string[]; removed: string[]; text: string }[] {
 	const day = (o.now ?? new Date()).toISOString().slice(0, 10);
 	const changes: { card: string; added: string[]; removed: string[] }[] = [];
 	for (const e of edits) {
@@ -134,32 +156,40 @@ export function applyCardEdits(dir: string, edits: CardEdit[], o: { source?: str
 		const added = e.add.map(l => l.trim()).filter(Boolean).filter(l => !have.has(norm(l)) && (have.add(norm(l)), true))
 			.map(l => `- ${day}: ${norm(l)}${o.source ? ` (from ${o.source})` : ""}`);
 		if (!added.length && !removed.length) continue;
-		putCard(dir, name, [...lines.join("\n").trimEnd().split("\n"), ...added].join("\n") + "\n");
-		changes.push({ card: name, added, removed });
+		changes.push({ card: name, added, removed, text: [...lines.join("\n").trimEnd().split("\n"), ...added].join("\n") + "\n" });
 	}
 	return changes;
 }
 
-/** Every memory write (memory tool, loops remember, the judge, the tidy) goes here: applied directly, logged to memory.log (brook 11-10). */
-export function remember(dir: string, card: string, add: string[], remove: string[], source: string, now = new Date()) {
-	const ch = applyCardEdits(dir, [{ card, add, remove }], { source, now });
-	if (ch.length) logCardChanges(join(dir, "memory.log"), ch, now);
-	return ch;
+const hash = (f: string) => createHash("sha256").update(existsSync(f) ? read(f) : "").digest("hex").slice(0, 16);
+const logLines = (c: { card: string; added: string[]; removed: string[] }) => [...c.added.map(l => `${c.card} + ${l}`), ...c.removed.map(l => `${c.card} - ${l}`)];
+/** The words an agent's tool returns after proposing. */
+export const proposedMemoryText = (id: string) => `Proposed ${id}; brook approves in 4u (Save / Don't save). Continue; do not wait for it.`;
+
+/**
+ * Every agent memory change (memory tool, loops remember, the judge) goes here: a file-write proposal with the
+ * full new text and the base hash; nothing is written until brook taps Save (then it is logged to memory.log).
+ * Returns the proposal id, or undefined when nothing would change.
+ */
+export function proposeMemoryEdit(dir: string, card: string, add: string[], remove: string[], source: string, now = new Date()): string | undefined {
+	const [c] = editCards(dir, [{ card, add, remove }], { source, now });
+	if (!c) return undefined;
+	const f = cardFile(dir, c.card, c.text);
+	return proposeMemory(dir, { by: source, change: { type: "file-write", path: f.path, text: f.text, tool: "memory", base: hash(f.path), log: logLines(c) } }, now).id;
+}
+
+/** The weekly tidy: propose a whole card's tidied text. Returns the proposal id, or undefined for a bad name or empty text. */
+export function proposeCardText(dir: string, name: string, text: string, source = "tidy", now = new Date()): string | undefined {
+	const n = cardName(name);
+	if (!n || !text.trim()) return undefined;
+	const f = cardFile(dir, n, text.trim() + "\n");
+	return proposeMemory(dir, { by: source, why: `tidy ${n}`, change: { type: "file-write", path: f.path, text: f.text, tool: "tidy", base: hash(f.path), log: [`${n} tidied`] } }, now).id;
 }
 
 export function logCardChanges(file: string, changes: { card: string; added: string[]; removed: string[] }[], now = new Date()) {
 	const stamp = now.toISOString();
 	const lines = changes.flatMap(c => [...c.added.map(l => `${stamp} ${c.card} + ${l}`), ...c.removed.map(l => `${stamp} ${c.card} - ${l}`)]);
 	if (lines.length) appendFileSync(file, lines.join("\n") + "\n");
-}
-
-/** Overwrite one card with a tidied text (weekly tidy). Returns false when the name is bad or text empty. */
-export function writeCard(dir: string, name: string, text: string, now = new Date()): boolean {
-	const n = cardName(name);
-	if (!n || !text.trim()) return false;
-	putCard(dir, n, text.trim() + "\n");
-	appendFileSync(join(dir, "memory.log"), `${now.toISOString()} ${n} tidied\n`);
-	return true;
 }
 
 export const tidyPrompt = (name: string, text: string, now: string) => `You keep one memory card for brook's proactive assistant. Today is ${now}.
@@ -207,5 +237,5 @@ export function removeMemoryLine(dir: string, card: string, line: string, now = 
 
 /** What a line's owner session reads each turn: about brook. The line's own rules are its folder's AGENTS.md (Pi loads it). */
 export function lineMemory(dir: string, _lineId?: string): string {
-	return readIndex(dir).split(`\n${GENERATED}`)[0].trim();
+	return cut(readIndex(dir)).trim();
 }

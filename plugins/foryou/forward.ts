@@ -161,7 +161,7 @@ export function nightPrompt(o: { held: string; review: string }): string {
 	return `[4u: nightly pile run]
 
 brook is asleep. Work through everything that piled up today, item by item: prepare the next step (a draft, a file, a plan) or handle it
-yourself where the autonomy rules allow (routine replies with the signature; never money, credentials, new recipients, new commitments,
+yourself where the loop's autonomy level allows (routine replies with the signature; never money, credentials, new recipients, new commitments,
 or anything destructive). Do not ask brook anything now.
 When done, end with a short "Morning summary" for brook: what you handled, what is prepared for him to send or decide, what is still open.
 ${o.held ? `\n## Held today\n${o.held}\n` : ""}

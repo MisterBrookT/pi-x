@@ -21,9 +21,9 @@ test("memory: the judge gets the index plus only the cards the messages touch", 
 	const msgs = [{ id: "1", time: "", sender: "Noel", text: "doc is ready" }];
 	assert.deepEqual(relevantCards(listCards(d), { msgs }).map(c => c.name), ["people/Noel"]);
 	const m = memoryForPrompt(d, { msgs });
-	assert.match(m, /### Card people\/Noel/);
-	assert.doesNotMatch(m, /### Card people\/Parker/);
-	assert.match(m, /people\/Parker: .*design lead/, "the index still lists every card");
+	assert.match(m, /### Person Noel/); // brook 11-10: the list is "People"
+	assert.doesNotMatch(m, /### Person Parker/);
+	assert.match(m, /## People[^\n]*\n[\s\S]*- Parker: .*design lead/, "the index still lists every person");
 });
 
 test("memory: card edits are dated and sourced, dedupe, remove by text, and reject unsafe names", () => {

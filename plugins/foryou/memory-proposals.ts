@@ -1,17 +1,15 @@
-// Rule approval gate (brook 11-05; narrowed 11-10): autonomy rules and agent file writes to AGENTS.md, CLAUDE.md
-// or about-me become a pending proposal here. Memory (SKILL.md, 4u.md, people.md via the memory tool, remember,
-// the judge, the tidy) is no longer proposed: it is written directly and logged to memory.log (proactive-memory.ts). Only brook's tap
+// Approval gate (brook 11-05; 11-10: "everything added to skill or memory should be approved first, and you can
+// automatically suggest"): agent file writes to AGENTS.md, CLAUDE.md or about-me, and every agent memory change
+// (SKILL.md, 4u.md, people.md via the memory tool, remember, the judge, the tidy) become a pending proposal here. Only brook's tap
 // on the phone or Mac 4u applies one (approveProposal); no agent tool can approve. No expiry, no maximum.
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { addRule, removeRule, type Rule } from "./autonomy.ts";
 
 export type ProposalChange =
-	| { type: "rule-add"; scope: Rule["scope"]; match: string; level: Rule["level"] }
-	| { type: "rule-remove"; match: string; scope?: string }
-	// An agent's write to a file outside 4u's memory folder (AGENTS.md, about-me). Saving writes the new text as proposed.
-	| { type: "file-write"; path: string; text: string; tool: string; base?: string }
+	// An agent's write to a protected file (AGENTS.md, about-me, memory). Saving writes the new text as proposed;
+	// log = memory.log lines ("<card> + <line>") appended on Save for memory changes.
+	| { type: "file-write"; path: string; text: string; tool: string; base?: string; log?: string[] }
 	// An agent's shell command that would change such a file. Shown only; Save runs nothing (brook applies it himself).
 	| { type: "file-command"; path: string; command: string }
 	// Writes a shell process made to such files, undone by the guard (brook 11-10). Save sets each file (null = delete).
@@ -52,13 +50,12 @@ export function approveProposal(dir: string, id: string, now = new Date()): { ok
 	if (!p) return { ok: false };
 	const c = p.change;
 	let note: string | undefined;
-	if (c.type === "rule-add") addRule(dir, { scope: c.scope, match: c.match, level: c.level }, now);
-	else if (c.type === "rule-remove") removeRule(dir, c.match, c.scope);
-	else if (c.type === "file-write") {
+	if (c.type === "file-write") {
 		// The file changed since it was proposed: writing would lose those changes. Keep it open, say so.
 		const now_ = existsSync(c.path) ? readFileSync(c.path, "utf8") : "";
 		if (c.base && createHash("sha256").update(now_).digest("hex").slice(0, 16) !== c.base) return { ok: false, note: `${c.path} changed since this was proposed; not saved. Don't save it, and ask for a fresh proposal.` };
-		mkdirSync(dirname(c.path), { recursive: true }); const tmp = `${c.path}.${process.pid}.tmp`; writeFileSync(tmp, c.text); renameSync(tmp, c.path); }
+		mkdirSync(dirname(c.path), { recursive: true }); const tmp = `${c.path}.${process.pid}.tmp`; writeFileSync(tmp, c.text); renameSync(tmp, c.path);
+		if (c.log?.length) appendFileSync(join(dir, "memory.log"), c.log.map(l => `${now.toISOString()} ${l}`).join("\n") + "\n"); }
 	else if (c.type === "file-set") {
 		for (const f of c.files) {
 			if (f.text === null) { rmSync(f.path, { force: true }); continue; }
@@ -81,13 +78,11 @@ export function rejectProposal(dir: string, id: string, now = new Date()): boole
 export function describeProposal(p: Proposal): string {
 	const c = p.change;
 	switch (c.type) {
-		case "rule-add": return `Rule: ${c.scope} "${c.match}" -> ${c.level}`;
-		case "rule-remove": return `Remove rule "${c.match}"`;
 		case "file-write": return `Write ${c.path} (${c.tool})`;
 		case "file-set": return `Set ${c.files.map(f => f.path).join(", ")} (from: ${c.command.slice(0, 200)})`;
 		case "file-command": return `Command on ${c.path}: ${c.command.slice(0, 200)}`;
 	}
 }
-export const proposalTarget = (p: Proposal) => "path" in p.change ? p.change.path : "autonomy rules";
+export const proposalTarget = (p: Proposal) => p.change.path;
 
 

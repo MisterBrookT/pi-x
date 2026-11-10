@@ -2,7 +2,7 @@
 // The 4u coordinator gets one tool and a map of open loops, only in its own session.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import register from "../plugins/foryou/index.ts";
@@ -56,9 +56,8 @@ test("coordinator: loops tool and context only in the 4u session", async () => {
 	assert.match(await run({ action: "create", title: "Reply to Oak", why: "He asks for the curve", source: "群", refs: ["m1"], line: "bench" }), /^Card \w+ is on brook's 4u \(discuss: default\)\.$/);
 	assert.equal(await run({ action: "create", title: "x" }), "create needs title, why and source.");
 	assert.equal(await run({ action: "note", text: "x" }), "This action needs id.");
-	assert.match(await run({ action: "remember", card: "index", add: ["Prefers Cmd shortcuts, never Option"] }), /^Saved to index/);
-	assert.match(readFileSync(join(dir, "memory", "SKILL.md"), "utf8"), /Prefers Cmd shortcuts/, "brook 11-10: remember writes directly");
-	assert.match(await run({ action: "rule", scope: "line", match: "bench", autonomy: "prepare" }), /^Proposed .*Rules now:\n/s);
+	assert.match(await run({ action: "remember", target: "brook", add: ["Prefers Cmd shortcuts, never Option"] }), /^Proposed [a-f0-9]{8}; brook approves in 4u/);
+	assert.doesNotMatch(existsSync(join(dir, "memory", "SKILL.md")) ? readFileSync(join(dir, "memory", "SKILL.md"), "utf8") : "", /Prefers Cmd shortcuts/, "brook 11-10 (later): remember only proposes");
 	assert.match(await run({ action: "line", name: "Trading Arena", state: "Landing page draft", step: "Wire waitlist" }), /^Line trading-arena updated\.$/);
 	assert.match(await run({ action: "line", id: "trading-arena", state: "Live" }), /updated/);
 	const { systemPrompt: sp2 } = await before({ systemPrompt: "B" }, ctx("pix-foryou"));

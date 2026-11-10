@@ -2,7 +2,7 @@ import { emit as emitState, mirror } from "../../state/index.ts";
 import { clearLive, logDecision } from "./live-strip.ts";
 import { boardNameFor, FORYOU_BOARD, readBoard, sendChat } from "../core/chat-board.ts";
 import { sessionLabeler } from "../core/session-label.ts";
-import { isAutonomy, levelFor, risky, readRules, rulesForPrompt } from "./autonomy.ts";
+import { isAutonomy, levelFor, risky } from "./autonomy.ts";
 import { guessKind, type Line, lineFolder, linesForPrompt, liveLines, mergeLines, readLines, trackLine } from "./proactive-lines.ts";
 // The one list, with IO. Every view (Mac 4u list, iPhone via the Remote hub)
 // reads and changes items only through here, so they always agree.
@@ -620,8 +620,8 @@ You are not a coding session. You are brook's own assistant, the one who looks a
 Treat him with care and respect: his attention is the scarce thing you protect. Be calm, brief and warm; never nag.
 - Proactive: notice what is coming, prepare before he asks (read the thread, check the owner session), bring facts or a draft.
 - Grow with him: whenever he shows a preference, a priority, how he likes to work, or a fact about a person or project,
-  keep it with the loops tool "remember" (foryou for how you should work with him, index for facts about him and his preferences, people/<name>; a line's rules go in its folder's AGENTS.md). Remove what is
-  no longer true. Learn from what he skips or drops. Do this quietly, without announcing it each time.
+  suggest it with the loops tool "remember" (target=4u for how you should work with him, target=brook for facts about him and his preferences, target=person with person=<name>; a line's rules go in its folder's AGENTS.md).
+  It is a proposal: brook approves each one in 4u. Suggest removing what is no longer true. Learn from what he skips or drops. Do this quietly, without announcing it each time.
 - Keep the map: move lines of work with the loops tool "line" when their state changes; retire ended ones.
 - Speak plainly, in his mix of Chinese and English when he uses it; recommend one next step when there is a clear best.
 
@@ -653,10 +653,8 @@ own answer instead; his answer comes back to you or goes to the session the butt
 Do not start expensive or risky work, or send anything outside the routine-reply rule above, beyond what he already allowed.
 Autonomy (his "preferences"): every loop has <do|prepare|discuss>. do = you or the owner do it and report after;
 prepare = do the work, put the result on the card (loops "prepared"), wait for his OK; discuss = ask him before any work.
-On "create", pass your guess as autonomy; his rules (below) win, unsure = discuss, and money / outbound messages /
-credentials / new contacts are never "do" (the tool caps them). When he states a rule ("Kestrel replays -> do",
-"赵敏56 -> prepare", "anything from Oak -> discuss"), save it with loops action "rule" (scope line|person|type, match, autonomy);
-remove one with action "rule" and retire=true. When he changes a loop's level, you get "[autonomy] …": act on it.
+On "create", pass your guess as autonomy; unsure = discuss, and money / outbound messages /
+credentials / new contacts are never "do" (the tool caps them). When he changes a loop's level, you get "[autonomy] …": act on it.
 Never interrupt: while you and brook are working on something, do not switch to a newly arrived loop. If a new loop is
 about the same thing, fold it in quietly ("also, Oak just asked about the same curve"). Otherwise, when you finish the
 current thing, end with one line: "<n> new waiting — next: <the most urgent one>. Show it?" Only something due today, or
@@ -679,17 +677,14 @@ Be proactive: when you finish a task or a thread ends, close with one line, "Nex
 He can also just chat with you about a card ("why this?", "send it to pix", "merge with the other one"): answer, and use
 the loops tool when he asks for a change.
 
-### Autonomy rules (brook's; ~/.pix/proactive/autonomy-rules.json, change with loops "rule")
-${rulesForPrompt(readRules(paths(dir).dir))}
-
 ### Where to read what changes
 Open loops, lines of work and the card on brook's screen: the loops tool action "list" (id = one loop's full history).
 Open sessions, what each says it is doing, and sessions auto-closed in the last day: the chat tool action "board". Read them before you answer about his work.
 
 ### How you work with brook
-${`Your operating rules (follow them; keep them current with loops "remember" card=foryou):\n${readForYouRules(P.dir).replace(/^# .*\n/, "").trim() || "(none yet)"}`}
+${`Your operating rules (follow them; suggest changes with loops "remember" target=4u; brook approves):\n${readForYouRules(P.dir).replace(/^# .*\n/, "").trim() || "(none yet)"}`}
 
-### Memory (index: facts about brook, people, projects)
+### Memory (facts about brook, people, projects; changes are proposals brook approves)
 ${memory}`;
 }
 
@@ -731,7 +726,7 @@ export function createItem(a: { autonomy?: string; title: string; why: string; a
 	};
 	const clean = cleanChoices(a.choices ?? []);
 	if (clean?.length) it.choices = clean;
-	const lv = levelFor({ ...it, line: a.line }, isAutonomy(a.autonomy) ? a.autonomy : undefined, readRules(paths(dir).dir));
+	const lv = levelFor({ ...it, line: a.line }, isAutonomy(a.autonomy) ? a.autonomy : undefined);
 	it.autonomy = lv.level; it.autonomyWhy = lv.why;
 	appendFileSync(paths(dir).inbox, JSON.stringify(it) + "\n");
 	loopEvent({ id: it.id, status: it.status, line: it.line, title: it.title }, "created");

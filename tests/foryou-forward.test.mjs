@@ -53,7 +53,7 @@ test("notebook: turn ends go to the activity page; the prompt carries only the m
   assert.deepEqual(e, { at: "2026-10-17T05:00:00.000Z", session: "mango", cwd: "/w/mango", did: "Backtest finished." });
   const p = coordinatorContext(dir);
   assert.match(p, /Prefers Cmd shortcuts/);
-  assert.match(p, /people\/Noel/, "the card is listed");
+  assert.match(p, /## People[^\n]*\n- Noel: Works on Kestrel/, "brook 11-10: the person is listed under People");
   assert.doesNotMatch(p, /SECRET-DETAIL/, "but not loaded");
   assert.match(p, /activity\.jsonl: what every Pi session did lately/);
 });

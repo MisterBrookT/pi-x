@@ -37,7 +37,7 @@ test("brook 11-09: 4u's system prompt is byte-identical when loops, lines, sessi
 	const before = await prompt(pi, "pix-foryou");
 	assert.equal(before, `BASE\n\n${coordinatorContext(dir)}`);
 	assert.match(before, /likes short answers/, "memory index stays");
-	assert.match(before, /### Autonomy rules/, "autonomy rules stay");
+	assert.doesNotMatch(before, /### Autonomy rules/, "brook 11-10: autonomy rules removed");
 	assert.match(before, /loops tool action "list"/); assert.match(before, /chat tool action "board"/);
 	writeFileSync(join(dir, "inbox.jsonl"), loop("a", { due: "2026-11-10", note: "- 2026-11-09: NEWEST", choices: [{ label: "Fix it", run: "s1" }] }));
 	writeFileSync(join(dir, "lines.json"), JSON.stringify([{ id: "kestrel", name: "Kestrel", state: "running", updated: "", owner: { id: "S1", name: "mango", status: "eval done", at: "" } }]));
