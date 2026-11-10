@@ -29,7 +29,7 @@ test("a row pending drop is hidden on the phone too, and comes back on undo", as
 });
 
 test("the 4u badge has one source: the foryou strip count", async () => {
-	const { remoteAppHtml: web } = await import("../plugins/remote/remote-web.ts");
+	const { remoteAppHtml: web } = await import("../plugins/remote/web/remote-web.ts");
 	const badge = web.match(/function fyBadge\(\)\{const n=([^;]*);/)[1];
 	assert.doesNotMatch(badge, /scr\('foryou'\)/, "no second count source");
 	assert.match(badge, /forYou\.macStrip\?\.count/);
