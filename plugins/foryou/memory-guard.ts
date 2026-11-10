@@ -81,6 +81,8 @@ export function guardToolCall(event: { toolName: string; toolCallId?: string; in
 }
 
 const MAX = 1 << 20;
+/** Files macOS writes on its own (Finder .DS_Store, AppleDouble ._x, Icon\r): not brook's memory, never undone or proposed. */
+const OS_JUNK = /^(\.DS_Store|\._.*|Icon\r)$/;
 type Snap = Map<string, { text: string; sha: string } | "big">;
 
 /** Content of every protected file (dirs walked recursively; files over 1 MB recorded but not compared). */
@@ -88,7 +90,7 @@ export function snapshotProtected(roots = protectedRoots()): Snap {
 	const out: Snap = new Map();
 	const add = (p: string) => {
 		let st; try { st = statSync(p); } catch { return; }
-		if (st.isDirectory()) { for (const e of readdirSync(p)) add(join(p, e)); return; }
+		if (st.isDirectory()) { for (const e of readdirSync(p)) if (!OS_JUNK.test(e)) add(join(p, e)); return; }
 		if (!st.isFile()) return;
 		if (st.size > MAX) { out.set(p, "big"); return; }
 		try { const text = readFileSync(p, "utf8"); out.set(p, { text, sha: sha(text) }); } catch {}

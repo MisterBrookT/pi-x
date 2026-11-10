@@ -119,6 +119,8 @@ function check(label: string, cond: boolean, detail = "") {
 	}
 }
 
+/* A run where the request never reaches the fake server says why (stream events and the error), not "null.headers". */
+if (!captured) throw new Error(`no request reached the fake server; events=${events.join(",")} final=${JSON.stringify(final)?.slice(0, 600)}`);
 const h = captured!.headers;
 const b = captured!.body;
 

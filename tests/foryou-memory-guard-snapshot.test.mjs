@@ -70,3 +70,13 @@ test("snapshot cost: 200 small files under 50 ms", { timeout: 120_000 }, () => {
 	assert.ok(snap.size >= 200);
 	assert.ok(ms < 50, `${ms} ms`);
 });
+
+// 11-10: Finder wrote .DS_Store in about-me while an unrelated command ran; the guard undid it and proposed it (junk a3c86877).
+// OS files (.DS_Store, AppleDouble ._*) are not brook's memory: never snapshotted, never undone, never proposed.
+test("macOS .DS_Store and ._ files are ignored", { timeout: 120_000 }, () => {
+	const s = setup();
+	const files = [join(s.me, ".DS_Store"), join(s.me, "._SKILL.md")];
+	assert.equal(run(s, `for (const f of ${JSON.stringify(files)}) require("fs").writeFileSync(f, "x")`), undefined);
+	assert.equal(listProposals(s.pro).length, 0);
+	for (const f of files) assert.ok(existsSync(f), "left alone");
+});
