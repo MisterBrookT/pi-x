@@ -498,7 +498,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	};
 	pi.registerShortcut(CARD_KEY, { description: "Choose a waiting 4u card or live ask", handler: async ctx => {
 		if (!isCoordinator(ctx) || ctx.mode !== "tui" || showing) return;
-		// ⌘⇧Y: into the 4u list (the old ↓), or the card picker where there is no list (↓ is the subagent line's, brook 11-09).
+		// ⌘⇧Y: into the 4u list (same as ↓ on an empty input, brook 11-10), or the card picker where there is no list.
 		if (removeLiveInput && forYouRows(deps.dir).length) { if (!liveFocus.selectedId) await focusForYou(ctx); }
 		else { liveFocus.reset(); await answer(ctx); }
 	} });
@@ -518,7 +518,11 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			}
 			// A picker, dialog or overlay owns the keys while open: arrows navigate it, never 4u (brook 11-01).
 			if (!editorHasKeyboard() && !liveFocus.selectedId) return undefined;
-			// ↓ on an empty input belongs to the subagent line right above the input; 4u opens with ⌘⇧Y (brook 11-09).
+			// brook 11-10: "4u items use down arrow, because that's more frequent": ↓ on an empty input focuses the strip's first item.
+			if (!liveFocus.selectedId && matchesKey(data, "down") && !ctx.ui.getEditorText() && forYouRows(deps.dir).length) {
+				if (!isKeyRelease(data)) { liveContext = ctx; liveFocus.focus(); }
+				return { consume: true };
+			}
 			return liveFocus.handleInput(data);
 		});
 	};
