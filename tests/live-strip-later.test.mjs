@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { addLive, dropLive, readLive, restoreLive, takeLive } from "../plugins/foryou/live-strip.ts";
 import { forYouStrip } from "../plugins/foryou/for-you-list.ts";
 import { forYouHub } from "../plugins/foryou/hub.ts";
-import { startRemoteHub } from "../plugins/remote/remote-hub.ts";
+import { startRemoteHub } from "../plugins/remote/hub/remote-hub.ts";
 
 const dir = () => { const d = mkdtempSync(join(tmpdir(), "fy-later-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), ""); return d; };
 

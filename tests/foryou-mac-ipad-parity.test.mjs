@@ -16,7 +16,7 @@ import { proposeMemory } from "../plugins/foryou/memory-proposals.ts";
 import { forYouLines, forYouRows, forYouStrip, readFolded } from "../plugins/foryou/for-you-list.ts";
 import { forYouHub } from "../plugins/foryou/hub.ts";
 import { screenRows, todoPart } from "../plugins/core/screen-state.ts";
-import { startRemoteHub } from "../plugins/remote/remote-hub.ts";
+import { startRemoteHub } from "../plugins/remote/hub/remote-hub.ts";
 import { currentSubagentRows, subagentLine } from "../plugins/core/subagent-line.ts";
 
 const { renderWidget } = await import("../plugins/subagents/subagent-widget.ts"); // Pix draws the lines since pi-subagents 0.87

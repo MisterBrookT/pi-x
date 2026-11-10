@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addLive } from "../plugins/foryou/live-strip.ts";
 import { forYouHub, forYouRelayAllowed } from "../plugins/foryou/hub.ts";
-import { startRemoteHub } from "../plugins/remote/remote-hub.ts";
+import { startRemoteHub } from "../plugins/remote/hub/remote-hub.ts";
 import { registerHubPlugin } from "../plugins/core/hub-plugin.ts";
 
 test("iPad 1180: ↓ on the empty composer selects the 4u strip's first item; ↓ with text stays in the input", async (t) => {

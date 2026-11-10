@@ -7,7 +7,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, devices } from "playwright";
-import { startRemoteHub } from "../plugins/remote/remote-hub.ts";
+import { startRemoteHub } from "../plugins/remote/hub/remote-hub.ts";
 import { dismissItem, readPending } from "../plugins/foryou/proactive-store.ts";
 import { relayAllowed } from "../plugins/remote/relay/remote-relay-agent.ts";
 import { parseInbox } from "../plugins/foryou/proactive.ts";

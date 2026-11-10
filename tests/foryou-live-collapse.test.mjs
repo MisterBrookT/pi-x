@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { addLive, readLive } from "../plugins/foryou/live-strip.ts";
 import { readFolded, forYouStrip } from "../plugins/foryou/for-you-list.ts";
 import { forYouHub } from "../plugins/foryou/hub.ts";
-import { startRemoteHub } from "../plugins/remote/remote-hub.ts";
+import { startRemoteHub } from "../plugins/remote/hub/remote-hub.ts";
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	test(`live strip (${layout}): the 'N waiting' header folds the rows; remembered across reload; new arrivals stay folded; nothing dropped; keyboard works`, async t => {

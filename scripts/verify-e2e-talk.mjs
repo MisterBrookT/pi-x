@@ -32,7 +32,7 @@ const footerPath = new URL("../plugins/footer/index.ts", import.meta.url).pathna
 const { registerHubPlugin } = await import("../plugins/core/hub-plugin.ts");
 const { forYouHub, forYouRelayAllowed } = await import("../plugins/foryou/hub.ts");
 const { forYouStrip } = await import("../plugins/foryou/for-you-list.ts");
-const { readRemoteToken, startRemoteHub } = await import("../plugins/remote/remote-hub.ts");
+const { readRemoteToken, startRemoteHub } = await import("../plugins/remote/hub/remote-hub.ts");
 import { readRelayKey, startRemoteRelayAgent } from "../plugins/remote/relay/remote-relay-agent.ts";
 const { readRelayOrigin } = await import("../plugins/remote/relay/remote-relay-agent.ts");
 const { goalSession, say } = await import("../tests/helpers/goal-session.mjs");

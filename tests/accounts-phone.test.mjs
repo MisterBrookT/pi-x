@@ -62,7 +62,7 @@ test("hub: GET /api/accounts; no session account endpoint (brook 11-09); session
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	test(`phone (${layout}): Settings shows each account's ring and % left; the model sheet has no account pick (brook 11-09); footer keeps model and context only`, async t => {
 		const { chromium } = await import("playwright");
-		const { startRemoteHub } = await jiti.import("../plugins/remote/remote-hub.ts");
+		const { startRemoteHub } = await jiti.import("../plugins/remote/hub/remote-hub.ts");
 		const tk = "a".repeat(32), hub = await startRemoteHub({ token: tk, port: 0, plugins: [accountsHub()] }), browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`, headers = { authorization: `Bearer ${tk}`, "content-type": "application/json" };

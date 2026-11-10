@@ -83,7 +83,7 @@ test("same phone/Mac hub refuses disabled selection and never advertises old act
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
   test(`phone ${layout}: disabled accounts are absent from settings and cannot be selected`, async t => {
     const { chromium } = await import("playwright");
-    const { startRemoteHub } = await jiti.import("../plugins/remote/remote-hub.ts");
+    const { startRemoteHub } = await jiti.import("../plugins/remote/hub/remote-hub.ts");
     const token = "d".repeat(32), hub = await startRemoteHub({ token, port: 0, plugins: [accountsHub()] });
     const browser = await chromium.launch();
     t.after(async () => { await browser.close(); await hub.close(); });

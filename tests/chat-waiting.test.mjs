@@ -65,7 +65,7 @@ test("chat plugin: sending an ask shows 'Waiting for pix', survives reload, clea
 
 test("phone: a session waiting on another shows the same quiet 'Waiting for pix' in the list and the chat", async (t) => {
   const { chromium, devices } = await import("playwright");
-  const { startRemoteHub } = await import("../plugins/remote/remote-hub.ts");
+  const { startRemoteHub } = await import("../plugins/remote/hub/remote-hub.ts");
   const token = "chat-wait-token-1234567890";
   const home = mkdtempSync(join(tmpdir(), "chat-wait-hub-"));
   const hub = await startRemoteHub({ token, port: 0, home });
@@ -93,7 +93,7 @@ test("real Pi session: an ask sent with the chat tool reaches the phone as peerW
   const { createAgentSessionRuntime, createAgentSessionServices, createAgentSessionFromServices, ModelRuntime, SessionManager, SettingsManager } = await import("@earendil-works/pi-coding-agent");
   const { InMemoryCredentialStore } = await import("@earendil-works/pi-ai");
   const { readFile } = await import("node:fs/promises");
-  const { startRemoteHub } = await import("../plugins/remote/remote-hub.ts");
+  const { startRemoteHub } = await import("../plugins/remote/hub/remote-hub.ts");
   const registerRemote = (await import("../plugins/remote/index.ts")).default;
   const dir = mkdtempSync(join(tmpdir(), "chat-wait-rt-")), root = join(dir, "chat");
   process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
