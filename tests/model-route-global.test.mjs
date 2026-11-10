@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const home = mkdtempSync(join(tmpdir(), 'pix-route-'));
 process.env.PIX_HOME = home;
-delete process.env.PIX_MODEL_CHAIN; delete process.env.PIX_CLAUDE_ROUTE;
+delete process.env.PIX_CLAUDE_ROUTE;
 writeFileSync(join(home, 'accounts.json'), JSON.stringify({ accounts: [{ id: 'a1', label: 'a1' }, { id: 'a2', label: 'a2' }] }));
 import test from 'node:test';
 import assert from 'node:assert/strict';

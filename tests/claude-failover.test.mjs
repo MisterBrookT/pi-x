@@ -1,7 +1,7 @@
 // @area models @speed fast
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
@@ -37,7 +37,7 @@ test("band rule: switch only to a strictly higher band; ties stay; resting goes 
 	set(40, 70); assert.equal(ids()[0], "own", "own in a higher band: switch");
 	set(70, 60); assert.equal(ids()[0], "own", "back in the same band: stay on own");
 	set(80, 60); assert.equal(ids()[0], "mbench", "strictly higher band: switch back");
-	process.env.PIX_ACCOUNT_BAND = "50"; set(30, 80); assert.equal(ids()[0], "own"); set(60, 80); assert.equal(ids()[0], "own", "wider bands: tie stays"); delete process.env.PIX_ACCOUNT_BAND;
+	const accts = JSON.parse(readFileSync(join(home, "accounts.json"), "utf8")); writeFileSync(join(home, "accounts.json"), JSON.stringify({ ...accts, band: 50 })); set(30, 80); assert.equal(ids()[0], "own"); set(60, 80); assert.equal(ids()[0], "own", "wider bands: tie stays"); writeFileSync(join(home, "accounts.json"), JSON.stringify(accts));
 	const now = Date.now();
 	k.coolDown("own", new Headers({ "retry-after": "600" }), now);
 	assert.deepEqual(k.plan(now + 1000).map(a => a.id), ["mbench", "own"]);

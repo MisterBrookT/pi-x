@@ -1,5 +1,5 @@
 // @area models @speed fast
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 process.env.PIX_HOME=mkdtempSync(join(tmpdir(),'pix-chain-isolated-'));
@@ -16,9 +16,9 @@ test('caps late-created physical models and the Auto facade',()=>{
 });
 
 test('chain order is fixed, official DeepSeek only, OpenRouter rejected', () => {
- assert.deepEqual(config({PIX_MODEL_CHAIN:DEFAULT_CHAIN.join(',')}).chain, DEFAULT_CHAIN);
- assert.throws(()=>config({PIX_MODEL_CHAIN:'anthropic/a,openai-codex/b,openrouter/c'}));
- assert.throws(()=>config({PIX_MODEL_CHAIN:'openai-codex/b,anthropic/a,deepseek-official/c'}));
+ assert.deepEqual(config(DEFAULT_CHAIN).chain, DEFAULT_CHAIN);
+ assert.throws(()=>config(['anthropic/a','openai-codex/b','openrouter/c']));
+ assert.throws(()=>config(['openai-codex/b','anthropic/a','deepseek-official/c']));
  assert.ok(limited('pix-anthropic: no Claude account ready (see claude-route)')); assert.ok(limited('429')); assert.ok(limited('account left=0')); assert.ok(!limited('connection reset'));
 });
 
@@ -51,7 +51,7 @@ test('one failed entry makes exactly one hop; user and tool results are not edit
 test('real runtime retries existing user and completed tool result, no double tool execution', {timeout:20000}, async t=>{
  // Use three real catalog models under the required provider families, registering aliases with test-only credentials.
  const chain=['anthropic/claude-opus-4-6','openai-codex/gpt-5.3-codex','deepseek-official/test'];
- process.env.PIX_MODEL_CHAIN=chain.join(','); t.after(()=>delete process.env.PIX_MODEL_CHAIN);
+ const chainFile=join(process.env.PIX_HOME,'model-chain.json'); writeFileSync(chainFile,JSON.stringify({chain})); t.after(()=>rmSync(chainFile,{force:true}));
  let calls=0;
  // Fresh quota state: the previous test cooled the only Claude account.
  writeFileSync(join(process.env.PIX_HOME,'accounts-usage.json'),'{}');
@@ -68,7 +68,7 @@ test('real runtime retries existing user and completed tool result, no double to
  },{extensions:[setup]});
  // The helper chooses the first Anthropic catalog model; adapt the configured first entry to it.
  const first=h.session.modelRuntime.getModels('anthropic')[0];
- process.env.PIX_MODEL_CHAIN=[`${first.provider}/${first.id}`,chain[1],chain[2]].join(',');
+ writeFileSync(chainFile,JSON.stringify({chain:[`${first.provider}/${first.id}`,chain[1],chain[2]]}));
  await h.session.reload();
  await h.session.modelRuntime?.setRuntimeApiKey?.('openai-codex','test');
  await h.session.prompt('preserve-this-user-message');

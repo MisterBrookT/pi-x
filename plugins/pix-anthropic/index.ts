@@ -35,7 +35,7 @@ import { createPixAnthropicStream } from "./stream.ts";
 const PROVIDER_ID = "pix-anthropic";
 // Account usage moves slowly and the endpoint is rate limited: refresh every 5 minutes.
 const USAGE_POLL_MS = 5 * 60_000;
-const BASE_URL = process.env.PIX_ANTHROPIC_BASE_URL ?? "https://api.anthropic.com";
+const BASE_URL = "https://api.anthropic.com";
 
 type ModelSpec = {
 	id: string;
@@ -174,10 +174,7 @@ export async function moveRetiredProvider(pi: ExtensionAPI, ctx: any): Promise<v
 
 export default async function (pi: ExtensionAPI) {
 	const debug = process.env.PIX_ANTHROPIC_DEBUG === "1";
-	const extraBetas = (process.env.PIX_ANTHROPIC_EXTRA_BETAS ?? "")
-		.split(",")
-		.map((s) => s.trim())
-		.filter(Boolean);
+	const extraBetas: string[] = [];
 
 	pi.registerProvider({
 		id: PROVIDER_ID,

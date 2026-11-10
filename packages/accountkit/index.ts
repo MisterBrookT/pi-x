@@ -51,7 +51,7 @@ const activeKey = (p: Provider) => p === "claude" ? "_active" : `_active_${p}`;
 /** session-accounts.json key: Claude keeps the bare session id (existing data), others are prefixed. */
 const sessionKey = (p: Provider, session: string) => p === "claude" ? session : `${p}:${session}`;
 const isProviderKey = (p: Provider, key: string) => p === "claude" ? !/^[a-z]+:/.test(key) : key.startsWith(`${p}:`);
-export const bandWidth = (): number => Number(process.env.PIX_ACCOUNT_BAND ?? read<{ band?: number }>("accounts.json", {}).band ?? 25);
+export const bandWidth = (): number => Number(read<{ band?: number }>("accounts.json", {}).band ?? 25);
 const band = (left?: number) => left === undefined ? -1 : Math.floor(left / bandWidth());
 
 export function choice(provider: Provider = "claude"): string {
