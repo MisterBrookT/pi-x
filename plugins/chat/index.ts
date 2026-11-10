@@ -10,7 +10,6 @@ import { singleInterval } from "../core/single-timer.ts";
 import { statusOnce } from "../core/status-once.ts";
 import { injector } from "../core/inject.ts";
 import { onTalkChange, setTalk, talkSend, talkText, TALK_STATUS , loadTalk } from "../core/talk.ts";
-import { HELPER_STUCK } from "../core/helper-stuck.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Box, Markdown, Text } from "@earendil-works/pi-tui";
@@ -142,14 +141,6 @@ export default function (pi: ExtensionAPI) {
       if (!r.startsWith("Renamed") && ctx.hasUI && !r.startsWith("Already")) ctx.ui.notify(r, "warning");
     }
     setTimeout(() => title(ctx), 0);
-  });
-  // A stuck helper shows on the board's doing line ("worker stuck: …"); status stays exactly busy/idle for waiters.
-  let doingBefore: string | undefined;
-  pi.events.on(HELPER_STUCK, (text: unknown) => {
-    const t = typeof text === "string" ? text : "";
-    const cur = board().find(x => x.name === me?.name)?.doing;
-    if (t) { if (!cur?.startsWith("stuck: ")) doingBefore = cur; room?.update({ doing: `stuck: ${t}` }); }
-    else if (cur?.startsWith("stuck: ")) room?.update({ doing: doingBefore ?? "" });
   });
   // brook 11-09: running background jobs or subagents keep the board status busy after the turn ends, so a waiter
   // does not see "stopped without replying" while this session still works for it.
