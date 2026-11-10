@@ -9,12 +9,13 @@ export type HealthConfig = { warnAt: string; restFrom: string; restUntil: string
 export const logPath = join(homedir(), ".pix/health-log.jsonl");
 export const overridePath = () => join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "health-override.json");
 
-/** Active overrides by session id, so a plugin reload does not re-lock (brook 11-05). Only expiry ends one. */
+/** Active overrides, kept on disk so a reload does not re-lock (brook 11-05); any live one unlocks every session (brook 11-10). Only expiry ends one. */
 export type OverrideStore = { load(session: string): number; save(session: string, until: number, reason: string): void };
 export function fileOverrides(path = overridePath()): OverrideStore {
   const read = (): Record<string, { until: number; reason: string }> => { try { return JSON.parse(readFileSync(path, "utf8")); } catch { return {}; } };
   return {
-    load: session => { const u = read()[session]?.until; return typeof u === "number" && Number.isFinite(u) ? u : 0; },
+    // brook 11-10: work late is brook's choice, not one session's; the latest live until counts for every session.
+    load: () => Math.max(0, ...Object.values(read()).map(v => v?.until).filter((u): u is number => typeof u === "number" && Number.isFinite(u))),
     save: (session, until, reason) => {
       const now = Date.now(), all = Object.fromEntries(Object.entries(read()).filter(([, v]) => v.until > now));
       all[session] = { until, reason };

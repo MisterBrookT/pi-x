@@ -139,3 +139,16 @@ test("rest never blocks a subagent child session's task prompt", () => {
 		assert.equal(f.sent.length, 0, "no rest reply");
 	} finally { if (old === undefined) delete process.env.PI_SUBAGENT_CHILD; else process.env.PI_SUBAGENT_CHILD = old; }
 });
+
+test("work late counts for every session, not just the one that typed it (brook 11-10)", async () => {
+	const { mkdtempSync } = await import("node:fs"), store = R.fileOverrides(mkdtempSync("/tmp/health-ov-") + "/o.json");
+	const d = at(20, 10);
+	const a = fakePi();
+	health(a.pi, { now: () => d, config: () => c, log: () => {}, overrides: store });
+	a.h.session_start({}, a.ctx);
+	assert.equal(a.h.input({ text: "override: paper", source: "interactive" }, a.ctx).action, "handled");
+	const b = fakePi(); b.ctx.sessionManager.getSessionId = () => "another-session";
+	health(b.pi, { now: () => d, config: () => c, log: () => {}, overrides: store });
+	b.h.session_start({}, b.ctx);
+	assert.equal(b.status.get("pix-health"), "Working late until 20:40");
+});
