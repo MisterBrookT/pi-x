@@ -32,16 +32,18 @@ const BACKEND = "@injaneity/pi-computer-use";
 const API_DOC = `
 Write JavaScript with \`cua\`, \`log(...)\`, \`signal\`; \`return\` the result. One browser launch per script. Keep scripts short: they hold pointer, keyboard, and focus, and stop after two minutes.
 
-  const s = await cua.look({ app: "Notes" });        // or { url }, { root: "@r1" }, { state: "S3" }, { app: "WeChat", mode: "screen" }
-  await s.look({ query: "Send" })                     // read more without a new capture: { ref, depth } | { ref, inspect: true } | { ref, read: true } | { wait: { text, until } }
-  const next = await s.act(action | action[], expect, { target })   // -> next state
-  await page.eval("document.title"); await page.navigate(url)        // browser pages
+  const s = await cua.look({ app: "Notes" }); // or { pid }, { windowId }, { url }, { root }, { state }, { app, mode: "screen" }
+  await s.look({ query: "Send" }) // no new capture: { ref, depth } | { ref, inspect: true } | { ref, read: true } | { wait }
+  const next = await s.act(action | action[], expect, { target })
+  await s.eval("document.title"); await s.navigate(url) // { url } states only
+
+{ app } skips a copy the tool launched. Logged-in sites: use { app: "Google Chrome" }; { url } is an empty profile.
 
 Actions: press | click | setText | typeText | keypress | scroll | drag | moveMouse, e.g. { action: "setText", ref: "@e7", text: "hi" }. Prefer refs; x/y only without an element. Pass expect (e.g. { text: "Sent", until: "present" }): a delivered click is not a done action.
 
 Irreversible acts (Send/Pay/Delete, Enter in screen mode) need { target: { title } } (exact window/chat title) or { target: { url } }; re-checked before running, refused on mismatch, then confirmed by the user once.
 
-After the first look, act results show only what changed. A window that closed or was replaced is found again once by app or url. Screen mode (no AX tree, e.g. WeChat): OCR lines as @t refs.
+After the first look, act results show only what changed. A replaced window is re-found once by pid. Screen mode (no AX tree, e.g. WeChat): OCR lines as @t refs.
 `.trim();
 
 const Params = Type.Object({
@@ -99,7 +101,19 @@ const candidateRoots = (): string[] => {
 	return roots;
 };
 
+/** Pi installs the backend itself; apply pix's patch (patches/pi-computer-use+*.patch) before loading it. */
+const patchBackend = async () => {
+	try {
+		const url = new URL("../../scripts/apply-pi-computer-use-patch.mjs", import.meta.url).href;
+		const { applyComputerUsePatch } = (await import(url)) as { applyComputerUsePatch: () => string };
+		applyComputerUsePatch();
+	} catch {
+		// A version without a patch, or no git: the backend still loads, unpatched.
+	}
+};
+
 const loadBackend = async (): Promise<BackendModule | undefined> => {
+	await patchBackend();
 	try {
 		return (await import(BRIDGE)) as unknown as BackendModule;
 	} catch {

@@ -27,6 +27,8 @@ export interface ScreenLine {
 
 export interface ScreenCapture {
 	app: string;
+	/** The exact process captured, when the app name is shared by several. */
+	pid?: number;
 	window: { x: number; y: number; w: number; h: number };
 	lines: ScreenLine[];
 	/** Path of the window screenshot. */
@@ -35,8 +37,10 @@ export interface ScreenCapture {
 
 export interface ScreenOperations {
 	/** Bring the app forward; must refuse when the screen is locked or the app has no window. */
-	activate(app: string): Promise<void>;
-	capture(app: string): Promise<ScreenCapture>;
+	activate(app: string, pid?: number): Promise<void>;
+	capture(app: string, pid?: number): Promise<ScreenCapture>;
+	/** True when activate/capture honour `pid`, so the runtime should choose one. */
+	pidAware?: boolean;
 	/** Absolute screen points. */
 	click(x: number, y: number): Promise<void>;
 	/** One chord, e.g. ["cmd", "f"] or ["Enter"]. Sent to the app's process, so it need not be in front. */
@@ -195,28 +199,32 @@ export const macScreenOperations = (): ScreenOperations => {
 		if (app) await run(await helper("keys"), [await pidOf(app), ...keyArgs(keys)]);
 		else await osa(keystrokeScript(keys));
 	};
+	/** System Events process specifier: by exact pid when known (two "Google Chrome" processes), else by name. */
+	const proc = (app: string, pid?: number) => (pid ? `(first process whose unix id is ${pid})` : `process ${JSON.stringify(app)}`);
 	return {
 		background: true,
-		async activate(app) {
+		pidAware: true,
+		async activate(app, pid) {
 			const click = await helper("click");
 			const locked = await run(click, ["locked"]).then(() => true, () => false);
 			if (locked) throw new Error("The Mac screen is locked; screen-mode apps cannot be read.");
-			await osa(`tell application ${JSON.stringify(app)} to reopen`, `tell application ${JSON.stringify(app)} to activate`);
+			if (pid) await osa(`tell application "System Events" to set frontmost of ${proc(app, pid)} to true`);
+			else await osa(`tell application ${JSON.stringify(app)} to reopen`, `tell application ${JSON.stringify(app)} to activate`);
 			for (let i = 0; i < 10; i += 1) {
-				const front = (await osa('tell application "System Events" to get name of first process whose frontmost is true')).trim();
-				if (front === app) return;
+				const front = (await osa('tell application "System Events" to tell (first process whose frontmost is true) to get {name, unix id}')).trim();
+				if (pid ? front.endsWith(`, ${pid}`) : front.startsWith(`${app},`)) return;
 				await new Promise((r) => setTimeout(r, 300));
 			}
 			throw new Error(`${app} did not come to the front.`);
 		},
-		async capture(app) {
+		async capture(app, pid) {
 			// A background window captures blank, so read the region while the app is frontmost.
-			const all = (await osa(`tell application "System Events" to tell process ${JSON.stringify(app)} to get {position, size} of every window`)).replace(/\s/g, "");
+			const all = (await osa(`tell application "System Events" to tell ${proc(app, pid)} to get {position, size} of every window`)).replace(/\s/g, "");
 			const [x, y, w, h] = mainWindow(all);
 			shots += 1;
 			const image = join(dir, `shot-${shots}.png`);
 			// The app's own windows, so the Pix privacy cover (which hides the screen) cannot blank the picture; else the region.
-			const own = await run(await helper("appshot"), [await pidOf(app), String(x), String(y), String(w), String(h), image]).then(() => true, () => false);
+			const own = await run(await helper("appshot"), [pid ? String(pid) : await pidOf(app), String(x), String(y), String(w), String(h), image]).then(() => true, () => false);
 			if (!own) await run("screencapture", ["-x", `-R${x},${y},${w},${h}`, image]);
 			const scale = pngWidth(image) / w;
 			const ocr = await helper("ocr");
@@ -226,7 +234,7 @@ export const macScreenOperations = (): ScreenOperations => {
 				.map((l) => JSON.parse(l) as ScreenLine)
 				.map((l) => ({ text: normalizeName(l.text), x: Math.round(l.x / scale), y: Math.round(l.y / scale), w: Math.round(l.w / scale), h: Math.round(l.h / scale) }))
 				.sort((a, b) => a.y - b.y || a.x - b.x);
-			return { app, window: { x, y, w, h }, lines, image };
+			return { app, pid, window: { x, y, w, h }, lines, image };
 		},
 		async click(x, y) {
 			// System Events "click at" is refused by some apps (WeChat: -25208); post a real HID click.

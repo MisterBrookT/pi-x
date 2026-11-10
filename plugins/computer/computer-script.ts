@@ -180,7 +180,14 @@ export interface CuaApiOptions {
 	signal?: AbortSignal;
 	/** Clock seam for tests. */
 	now?: () => number;
+	/** Command line of a pid, to tell the user's app from one the tool launched. Default: `ps`. */
+	processArgs?: (pid: number) => Promise<string>;
 }
+
+const psArgs = async (pid: number): Promise<string> => {
+	const { execFile } = await import("node:child_process");
+	return await new Promise((resolve) => execFile("ps", ["-o", "args=", "-p", String(pid)], { timeout: 3000 }, (_e, out) => resolve(String(out ?? ""))));
+};
 
 const textOf = (result: ToolResultLike | undefined): string =>
 	(result?.content ?? [])
@@ -239,8 +246,8 @@ const CUA_NAMES: Array<[RegExp, string]> = [
 	[/inspect_ui/g, "state.look({ ref, inspect: true })"],
 	[/read_text/g, "state.look({ ref, read: true })"],
 	[/wait_for/g, "state.look({ wait })"],
-	[/navigate_browser/g, "page.navigate"],
-	[/evaluate_browser/g, "page.eval"],
+	[/navigate_browser/g, "state.navigate"],
+	[/evaluate_browser/g, "state.eval"],
 	[/launch_browser/g, "cua.look({ url })"],
 ];
 /** Reword a backend message so it names cua calls, never backend tools. */
@@ -264,8 +271,41 @@ const speakCua = (ops: ComputerOperations): ComputerOperations => {
 	return out as unknown as ComputerOperations;
 };
 
-/** Where a state came from, so a stale one can be found again. */
-interface Origin { app?: string; url?: string }
+/** Where a state came from, so a stale one can be found again: by pid and window id, never by name alone. */
+interface Origin { app?: string; url?: string; pid?: number; windowId?: number }
+
+/** One window row from a roots listing. */
+export interface RootRow { ref: string; pid?: number; windowId?: number; main: boolean; titled: boolean; z: number; line: string }
+
+/** Parse `- @r1 window App pid 123 — Title (z 5, windowId 9, …, main, onscreen)` rows. */
+export const parseRoots = (text: string): RootRow[] =>
+	text.split("\n").filter((line) => /@r\d+/.test(line)).map((line) => ({
+		ref: /@r\d+/.exec(line)![0],
+		pid: Number(/\bpid (\d+)/.exec(line)?.[1]) || undefined,
+		windowId: Number(/\bwindowId (\d+)/.exec(line)?.[1]) || undefined,
+		main: /[(,] ?main[,)]/.test(line),
+		titled: /\bwindow\b/.test(line) && !/\(untitled\)/.test(line),
+		z: Number(/\bz (\d+)/.exec(line)?.[1] ?? 1e9),
+		line,
+	}));
+
+/**
+ * Choose one window. An exact windowId or pid wins; otherwise prefer `preferPid`, then a titled main window.
+ * Finder lists its untitled desktop backdrop first, and observing that fails, so titled windows go first.
+ */
+export const pickRoot = (rows: RootRow[], want: { pid?: number; windowId?: number; preferPid?: number } = {}): string | undefined => {
+	if (want.windowId !== undefined) {
+		const exact = rows.find((r) => r.windowId === want.windowId)?.ref;
+		// A replaced window keeps its process: fall back to that pid, never to another app of the same name.
+		if (exact || want.pid === undefined) return exact;
+	}
+	const pool = want.pid !== undefined ? rows.filter((r) => r.pid === want.pid) : rows;
+	const rank = (r: RootRow) => (want.preferPid !== undefined && r.pid === want.preferPid ? 0 : 4) + (r.titled ? 0 : 2) + (r.main ? 0 : 1);
+	return [...pool].sort((a, b) => rank(a) - rank(b) || a.z - b.z)[0]?.ref;
+};
+
+/** A browser the tool itself launched (throwaway profile, debugging port), not the user's own. */
+export const isAutomationProcess = (args: string): boolean => /--remote-debugging-port=|--user-data-dir=\S*pi-\w+-cdp-|--use-mock-keychain/.test(args);
 
 /** How long a finished script waits for calls it forgot to await. */
 const SETTLE_GRACE_MS = 2_000;
@@ -299,6 +339,10 @@ export interface LookOptions {
 /** Where `cua.look` points. */
 export interface LookTarget {
 	app?: string;
+	/** Exact process; use when two processes share an app name (brook's Chrome and a launched one). */
+	pid?: number;
+	/** Exact window (CGWindowID shown by roots). */
+	windowId?: number;
 	root?: string;
 	url?: string;
 	/** Re-bind a state id from an earlier call (was `cua.state`). */
@@ -325,7 +369,7 @@ export interface CuaApi {
 	/** One entry point: an app, a window root, a URL (launches the browser), or an earlier state id. */
 	look(target?: LookTarget): Promise<CuaState>;
 	roots(query?: { text?: string; app?: string; bundleId?: string; pid?: number; kind?: string }): Promise<string>;
-	observe(target?: { root?: string; app?: string; mode?: "semantic" | "visual" | "fused" | "screen" }): Promise<CuaState>;
+	observe(target?: { root?: string; app?: string; pid?: number; mode?: "semantic" | "visual" | "fused" | "screen" }): Promise<CuaState>;
 	launchBrowser(url?: string): Promise<CuaState>;
 	/**
 	 * Rebind a stateId seen in an earlier call. The backend keeps saved states
@@ -441,7 +485,7 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 		const text = previousOutline === undefined ? full : diffOutline(previousOutline, full, id);
 		const recapture = async (why: string) => {
 			spend("screen_capture", why);
-			return screen.capture(capture.app);
+			return screen.capture(capture.app, capture.pid);
 		};
 		const unsupported = (name: string) => async () => {
 			throw new Error(`${name} is not available in screen mode; read state.text (OCR lines) instead.`);
@@ -491,12 +535,12 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 				record({ kind: "action", name: summary, detail: expect ? JSON.stringify(expect) : "no expect" });
 				// Clicks and captures need the window in front; keys and paste go to the app's process.
 				const app = screen.background ? capture.app : undefined;
-				await screen.activate(capture.app);
+				await screen.activate(capture.app, capture.pid);
 				let typed = "";
 				let current = capture;
 				for (const action of list) {
 					if (isRisky(action)) {
-						await screen.activate(capture.app);
+						await screen.activate(capture.app, capture.pid);
 						current = await recapture("target check");
 						const want = normalizeName(actOptions?.target?.title ?? "");
 						if (actOptions?.target?.url !== undefined) throw new TargetMismatchError(`Refused: a screen-mode app has no URL; aim it with target.title. Nothing sent: ${summary}`);
@@ -512,7 +556,7 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 					}
 					if (action.action === "click" || action.action === "press") {
 						const point = pointFor(current, action);
-						await screen.activate(capture.app);
+						await screen.activate(capture.app, capture.pid);
 						await screen.click(point.x, point.y);
 					} else if (action.action === "keypress") {
 						await screen.keys(action.keys ?? [], app);
@@ -567,23 +611,30 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 		return state;
 	};
 
-	/** Pick the app's main titled window from a roots listing. */
-	const pickRoot = (roots: string): string | undefined => {
-		// Prefer a real titled window: Finder lists its untitled desktop
-		// backdrop first, and observing that fails ("not owned by a running app").
-		const lines = roots.split("\n").filter((line) => /@r\d+/.test(line));
-		const titled = lines.filter((line) => /\bwindow\b/.test(line) && !/\(untitled\)/.test(line));
-		// The app's main window is the one in front; a titled window behind it captures cropped.
-		const pick = titled.find((line) => /\bmain\b/.test(line)) ?? titled[0] ?? lines[0];
-		return pick ? /@r\d+/.exec(pick)?.[0] : undefined;
+	/**
+	 * Pick a window from a roots listing. With several processes of one name, the user's own beats one the
+	 * tool launched (brook 11-11: two "Google Chrome" pids, the launched one was picked and went stale).
+	 */
+	const userPid = async (rows: RootRow[]): Promise<number | undefined> => {
+		const pids = [...new Set(rows.map((r) => r.pid).filter((p): p is number => p !== undefined))];
+		if (pids.length < 2) return pids[0];
+		const args = options.processArgs ?? psArgs;
+		for (const pid of pids) if (!isAutomationProcess(await args(pid).catch(() => ""))) return pid;
+		return undefined;
 	};
-	const describeOrigin = (o: Origin) => (o.app ? `the ${o.app} window` : `the page ${o.url}`);
+	const chooseRoot = async (text: string, want: { pid?: number; windowId?: number }): Promise<{ ref?: string; row?: RootRow }> => {
+		const rows = parseRoots(text);
+		const ref = pickRoot(rows, { ...want, preferPid: want.pid ?? want.windowId ? undefined : await userPid(rows) });
+		return { ref, row: rows.find((r) => r.ref === ref) };
+	};
+	const describeOrigin = (o: Origin) => (o.app || o.pid ? `the ${o.app ?? "app"} window${o.pid ? ` (pid ${o.pid})` : ""}` : `the page ${o.url}`);
 	const staleError = (o: Origin, why: string) =>
 		new Error(`${describeOrigin(o)} is gone or was replaced (${why.split("\n")[0].replace(/\s*Call \w+.*$/, "")}); re-finding it once did not help. Check it is open, then cua.look(${o.app ? `{ app: ${JSON.stringify(o.app)} }` : `{ url: ${JSON.stringify(o.url)} }`}) again.`);
 	/** Find the window again by app name, or by URL for a browser page, and observe it. */
 	const refind = async (o: Origin): Promise<CuaState> => {
 		spend("find_roots", `stale recovery ${o.app ?? o.url}`);
-		const root = pickRoot(textOf(await operations.find(o.app ? { app: o.app } : { text: o.url })));
+		const query = o.pid ? { pid: o.pid } : o.app ? { app: o.app } : { text: o.url };
+		const { ref: root } = await chooseRoot(textOf(await operations.find(query)), { pid: o.pid, windowId: o.windowId });
 		if (!root) throw new Error("no window");
 		spend("observe_ui", `${root} (stale recovery)`);
 		return makeState(await operations.observe({ root }), undefined, undefined, o);
@@ -730,11 +781,13 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 		async look(target = {}) {
 			if (target.state) return cua.state(target.state);
 			if (target.url) return cua.launchBrowser(target.url);
-			if (target.mode === "screen") return cua.observe({ app: target.app, mode: "screen" });
-			if (target.app && !target.root) {
-				const origin = { app: target.app };
-				const root = pickRoot(await cua.roots({ app: target.app }));
-				if (!root) throw new Error(`No window found for ${target.app}. Is it open?`);
+			if (target.mode === "screen") return cua.observe({ app: target.app, pid: target.pid, mode: "screen" });
+			if ((target.app || target.pid !== undefined || target.windowId !== undefined) && !target.root) {
+				const query = target.pid !== undefined ? { pid: target.pid } : target.app ? { app: target.app } : {};
+				const { ref: root, row } = await chooseRoot(await cua.roots(query), { pid: target.pid, windowId: target.windowId });
+				const what = target.windowId !== undefined ? `windowId ${target.windowId}` : target.pid !== undefined ? `pid ${target.pid}` : target.app;
+				if (!root) throw new Error(`No window found for ${what}. Is it open? cua.roots() lists windows with their pid and windowId.`);
+				const origin: Origin = { app: target.app, pid: row?.pid, windowId: row?.windowId };
 				return withRecovery(origin, async () => {
 					spend("observe_ui", root);
 					return makeState(await operations.observe({ root, mode: target.mode }), undefined, undefined, origin);
@@ -750,10 +803,19 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 			if (target?.mode === "screen") {
 				if (!target.app) throw new Error('Screen mode needs an app name: cua.look({ app: "WeChat", mode: "screen" }).');
 				if (!options.screen) throw new Error("Screen mode is not available on this host.");
+				let pid = target.pid;
+				if (pid === undefined && options.screen.pidAware) {
+					// Two processes of one name: aim at the user's own, not one the tool launched.
+					pid = await userPid(parseRoots(await cua.roots({ app: target.app })));
+				}
 				spend("screen_capture", target.app);
-				await options.screen.activate(target.app);
+				await options.screen.activate(target.app, pid);
 				screenSerial += 1;
-				return makeScreenState(await options.screen.capture(target.app), screenSerial);
+				const capture = await options.screen.capture(target.app, pid);
+				if (capture.lines.length === 0) {
+					throw new Error(`Screen mode: OCR read 0 lines from ${target.app}${pid ? ` (pid ${pid})` : ""}, window ${capture.window.w}x${capture.window.h}${capture.image ? `, image ${capture.image}` : ""}. The window was probably covered, blank, or off screen; check the image and look again.`);
+				}
+				return makeScreenState({ ...capture, pid }, screenSerial);
 			}
 			spend("observe_ui", target?.root);
 			return makeState(await operations.observe(target ?? {}));
@@ -763,7 +825,7 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 				throw new Error(
 					[
 						"This script already launched a browser, and each launch starts another Chrome window that is left running.",
-						"Reuse the page you have: keep the state returned by the first launch and call page.navigate(url) to go elsewhere,",
+						"Reuse the page you have: keep the state returned by the first launch and call state.navigate(url) to go elsewhere,",
 						"or cua.look({ state: id }) to pick it up again in a later call.",
 					].join(" "),
 				);
