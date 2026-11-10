@@ -36,7 +36,7 @@ async function typePassword(password: string): Promise<void> {
 		{ env: { ...process.env, PIX_UNLOCK: password }, timeout: 20_000 }).catch(() => {});
 }
 
-/** The Mac login item the phone's Mac screen saves (desktop plugin): JSON {username,password}. */
+/** The Mac login item the phone's Mac screen used to save (Keychain fun.brooktang.pix.desktop, kept): JSON {username,password}. */
 async function savedPassword(): Promise<string | undefined> {
 	try {
 		const { stdout } = await run("security", ["find-generic-password", "-s", "fun.brooktang.pix.desktop", "-w"], { timeout: 10_000 });
