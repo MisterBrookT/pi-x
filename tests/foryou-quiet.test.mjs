@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { quietSummary } from "../plugins/core/loop-message.ts";
-import { remoteMessages } from "../plugins/remote/remote-state.ts";
+import { remoteMessages } from "../plugins/remote/session/remote-state.ts";
 import { forwardPrompt, reviewPrompt } from "../plugins/foryou/forward.ts";
 import { coordinatorContext } from "../plugins/foryou/proactive-store.ts";
 import { mkdtempSync } from "node:fs";
