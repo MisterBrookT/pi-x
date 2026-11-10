@@ -6,7 +6,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { convertToLlm, createReadOnlyTools } from "@earendil-works/pi-coding-agent";
 import { Editor, Key, matchesKey } from "@earendil-works/pi-tui";
-import { FOOTER_STATUS_QUERY } from "../core/footer-status.ts";
+import { screenStatusText } from "../core/screen-state.ts";
 import { BTW_NOTE, BTW_NOTES, MOUSE_OFF, MOUSE_ON, wheel, bodyLines, forkMessages, layout, runTurn, saveNotes, scrollBy, type Line, type Scroll } from "./btw.ts";
 
 export default function (pi: ExtensionAPI) {
@@ -19,7 +19,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("message_update", (e: any) => { if (e?.message?.role === "assistant") live = (e.message.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n"); });
 	pi.on("message_end", () => { live = ""; });
 	const jobLine = () => {
-		const q: { status?: string } = {}; pi.events.emit(FOOTER_STATUS_QUERY, q);
+		const q = { status: screenStatusText() };
 		const busy = idle ? !idle() : working;
 		return `job: ${busy ? `Working${tool ? ` (${tool})` : ""}` : "idle"}${q.status ? `  ${q.status}` : ""}${busy ? "   (Esc ends this and shows it)" : ""}`;
 	};
