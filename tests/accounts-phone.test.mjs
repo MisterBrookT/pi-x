@@ -20,7 +20,7 @@ writeFileSync(join(helm, "claude-limits-cache.json"), JSON.stringify({ five_hour
 writeFileSync(join(helm, "codex-limits-cache.json"), JSON.stringify({ seven_day_used_percent: 1, seven_day_resets_at: Math.round(now / 1000) + 86400 }));
 const k = await jiti.import("../packages/accountkit/index.ts");
 const { accountRows, accountsHub, accountsRelayAllowed } = await jiti.import("../plugins/pix-anthropic/accounts-hub.ts");
-const { relayAllowed } = await jiti.import("../plugins/remote/remote-relay-agent.ts");
+const { relayAllowed } = await jiti.import("../plugins/remote/relay/remote-relay-agent.ts");
 const { registerHubPlugin } = await jiti.import("../plugins/core/hub-plugin.ts");
 
 // brook 11-09: "one route, one account": every session gets the same shared pick; no per-session pin.

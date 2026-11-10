@@ -33,8 +33,8 @@ const { registerHubPlugin } = await import("../plugins/core/hub-plugin.ts");
 const { forYouHub, forYouRelayAllowed } = await import("../plugins/foryou/hub.ts");
 const { forYouStrip } = await import("../plugins/foryou/for-you-list.ts");
 const { readRemoteToken, startRemoteHub } = await import("../plugins/remote/remote-hub.ts");
-import { readRelayKey, startRemoteRelayAgent } from "../plugins/remote/remote-relay-agent.ts";
-const { readRelayOrigin } = await import("../plugins/remote/remote-relay-agent.ts");
+import { readRelayKey, startRemoteRelayAgent } from "../plugins/remote/relay/remote-relay-agent.ts";
+const { readRelayOrigin } = await import("../plugins/remote/relay/remote-relay-agent.ts");
 const { goalSession, say } = await import("../tests/helpers/goal-session.mjs");
 
 const local = process.env.PIX_E2E_LOCAL === "1";

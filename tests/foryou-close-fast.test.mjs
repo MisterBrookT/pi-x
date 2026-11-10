@@ -15,7 +15,7 @@ import { chromium } from "playwright";
 process.env.PIX_ARTIFACTS_DIR = mkdtempSync(join(tmpdir(), "pix-fc-"));
 const { remoteAppHtml } = await import("../plugins/remote/remote-web.ts");
 const { remoteRelayWebScript } = await import("../plugins/remote/remote-relay-web.ts");
-const { startRemoteRelayAgent } = await import("../plugins/remote/remote-relay-agent.ts");
+const { startRemoteRelayAgent } = await import("../plugins/remote/relay/remote-relay-agent.ts");
 const { startRemoteHub } = await import("../plugins/remote/remote-hub.ts");
 const { forYouHub, forYouRelayAllowed } = await import("../plugins/foryou/hub.ts");
 const { registerHubPlugin } = await import("../plugins/core/hub-plugin.ts");

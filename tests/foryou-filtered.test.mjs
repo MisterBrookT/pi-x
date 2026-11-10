@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { filteredView, ruleVerdict, readRules } from "../plugins/foryou/filtered.ts";
 import { forYouHub, forYouRelayAllowed } from "../plugins/foryou/hub.ts";
 import { startRemoteHub } from "../plugins/remote/remote-hub.ts";
-import { relayAllowed } from "../plugins/remote/remote-relay-agent.ts";
+import { relayAllowed } from "../plugins/remote/relay/remote-relay-agent.ts";
 import { registerHubPlugin } from "../plugins/core/hub-plugin.ts";
 
 const tmp = () => {

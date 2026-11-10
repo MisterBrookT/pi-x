@@ -9,7 +9,7 @@ import { addLive, readLive } from "../plugins/foryou/live-strip.ts";
 import { forYouStrip } from "../plugins/foryou/for-you-list.ts";
 import { forYouHub, forYouRelayAllowed } from "../plugins/foryou/hub.ts";
 import { startRemoteHub } from "../plugins/remote/remote-hub.ts";
-import { relayAllowed } from "../plugins/remote/remote-relay-agent.ts";
+import { relayAllowed } from "../plugins/remote/relay/remote-relay-agent.ts";
 import { registerHubPlugin } from "../plugins/core/hub-plugin.ts";
 
 test("fast lane, Feishu: one source per chat with an @/DM newer than its cursor", () => {
