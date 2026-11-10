@@ -349,18 +349,9 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 		for (const m of pendingMarks) m();
 		log(`forward: ${plan.hold.map(f => f.source.name).join(", ")} -> strip ${plan.strip.length}${plan.strip.some(s => s.urgent) ? ` (${plan.strip.filter(s => s.urgent).length} urgent)` : ""}, quiet pile (4u takes it at ${knob("4u.dailyAt")})`);
 	}
-	// The fast lane stops here: health, housekeeping and the WeChat screen check belong to the full sweep
+	// The fast lane stops here: health and housekeeping belong to the full sweep
 	// (its source list is partial, so health would wrongly drop chats).
 	if (fast) { if (!dry) saveState(P.state, state, base); return; }
-	// WeChat screen read (the path replies go out on): a read-only capture + OCR sanity check every 30 min, so a blind
-	// capture (privacy cover, wrong window: 10-28) shows on 4u instead of every send being refused. Never types.
-	// Off by default: from the launchd app, the capture needs Automation access to System Events, and asking for it
-	// pops a macOS permission dialog on brook's screen (10-28 16:02). `wechat.ts check` is read-only.
-	if (!dry && process.env.PIX_WX_SCREEN_CHECK === "1" && cfg.sources.some(x => /wechat/i.test(x.kind)) && Date.now() - Date.parse(state["@wxscreen"] ?? "0") > 30 * 60_000) {
-		state["@wxscreen"] = new Date().toISOString();
-		const r = await wechatScreenCheck();
-		if (r.ok) fine.push("WeChat screen"); else { failed.push({ source: "WeChat screen", error: r.why }); if (logOnce(`WeChat screen: ${r.why}`)) log(`WeChat screen: ${r.why}`); }
-	}
 	// Sources that keep failing show at the top of 4u (phone and Mac) until they work again.
 	if (!dry) {
 		const old = readJson<{ state?: Record<string, Problem> }>(P.health, {}).state ?? {};
@@ -376,7 +367,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 		if (dingNewest.launched) { log("DingTalk was not running: started it (open -ga DingTalk)"); dingNewest.launched = false; }
 		if (Date.now() - gmail.at > 3_600_000) { const st = await checkGmailAuth(); gmail = { at: Date.now(), state: st === "unknown" ? gmail.state : st, since: st === "ok" ? "" : gmail.since || at }; }
 		const quitters = autoQuitApps(await magicQuitList()).map(a => ({ text: `MagicQuit quits ${a} after idling; 4u misses its messages. Turn it off for ${a} in MagicQuit.`, since: at }));
-		const problems = [...healthSummary(next), ...silentSources(seen, kinds, Date.now(), Number(process.env.PIX_SILENT_HOURS ?? 6)), ...dingStale, ...quitters, ...gmailProblem(gmail.state, gmail.since), ...quotaProblem(quota)];
+		const problems = [...healthSummary(next), ...silentSources(seen, kinds, Date.now(), 6), ...dingStale, ...quitters, ...gmailProblem(gmail.state, gmail.since), ...quotaProblem(quota)];
 		blockedApps.clear();
 		for (const f of failed) if (/lost Full Disk Access/.test(f.error)) blockedApps.add(f.source.startsWith("WeChat") ? "wechat" : "dingtalk");
 		if (JSON.stringify(problems) !== JSON.stringify(readJson<{ problems?: unknown }>(P.health, {}).problems ?? [])) log(`health: ${problems.map(p => p.text).join("; ") || "all fine"}`);
@@ -387,20 +378,6 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 	if (!dry) saveState(P.state, state, base);
 	log(`checked ${sources.length} sources`);
 }
-
-/** `wechat.ts check`: exit 0 = OCR reads WeChat. A locked Mac or a closed WeChat is not a broken path. */
-const wechatScreenCheck = (): Promise<{ ok: boolean; why: string }> => new Promise(done => {
-	const script = join(dirname(fileURLToPath(import.meta.url)), "..", "computer", "wechat.ts");
-	execFile(process.execPath, [script, "check"], { timeout: 90_000 }, (e, out, err) => {
-		const text = (String(out ?? "").trim() || String(err ?? "").trim()).split("\n").filter(Boolean).at(-1) ?? "";
-		if (!e) return done({ ok: true, why: "" });
-		// Alarm only on proof the read is broken: a capture whose OCR is not WeChat (privacy cover, wrong window).
-		// Anything else (locked Mac, no Automation access for this daemon app, timeout) cannot check: log once, no alarm.
-		if (/WeChat screen read is broken/.test(text)) return done({ ok: false, why: `screen read broken (${text.replace(/^\[BLOCKED\] WeChat screen read is broken: /, "").slice(0, 120)})` });
-		if (logOnce(`WeChat screen: ${text.slice(0, 60)}`)) log(`WeChat screen: check could not run (${text.slice(0, 120) || `exit ${(e as any).code ?? "?"}${(e as any).killed ? ", timed out" : ""}`})`);
-		done({ ok: true, why: "" });
-	});
-});
 
 /** brook is talking with 4u (last 10 min), or 4u is still busy / waiting on a handoff for him. */
 async function forYouThreadActive(): Promise<boolean> {

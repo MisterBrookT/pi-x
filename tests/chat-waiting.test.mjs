@@ -1,5 +1,6 @@
 // @area chat @speed slow
 import assert from "node:assert/strict";
+import { sessionHub } from "./helpers/session-hub.mjs";
 import test from "node:test";
 import { mkdtempSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -98,8 +99,8 @@ test("real Pi session: an ask sent with the chat tool reaches the phone as peerW
   process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
   const peer = chat.join_({ name: "pix", cwd: "/x", pid: process.pid, at: 0, status: "idle", doing: "" }, () => {}, root);
   t.after(() => peer.close());
-  const probe = await startRemoteHub({ token: "x".repeat(24), port: 0 }); const port = probe.port; await probe.close();
   const tokenPath = join(dir, "token");
+  const probe = await sessionHub(t, tokenPath), port = probe.port;
   const settingsManager = SettingsManager.inMemory({ compaction: { enabled: false }, retry: { enabled: false } });
   const modelRuntime = await ModelRuntime.create({ credentials: new InMemoryCredentialStore(), modelsPath: null, modelsStorePath: join(dir, "models.json"), refreshOnCreate: false });
   await modelRuntime.setRuntimeApiKey("anthropic", "test-only");
@@ -108,7 +109,7 @@ test("real Pi session: an ask sent with the chat tool reaches the phone as peerW
   const createRuntime = async ({ cwd, sessionManager, sessionStartEvent }) => {
     const services = await createAgentSessionServices({ cwd, agentDir: dir, settingsManager, modelRuntime, resourceLoaderOptions: {
       noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true,
-      extensionFactories: [pi => registerRemote(pi, { hostHub: true, port, tokenPath, relayUrl: "" }), pi => registerChat(pi)] } });
+      extensionFactories: [pi => registerRemote(pi, { port, tokenPath, relayUrl: "" }), pi => registerChat(pi)] } });
     return { ...(await createAgentSessionFromServices({ services, sessionManager, sessionStartEvent, model, tools: [] })), services, diagnostics: services.diagnostics };
   };
   const runtime = await createAgentSessionRuntime(createRuntime, { cwd: dir, agentDir: dir, sessionManager });

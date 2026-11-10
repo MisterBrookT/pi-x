@@ -33,6 +33,7 @@ const { registerHubPlugin } = await import("../plugins/core/hub-plugin.ts");
 const { forYouHub, forYouRelayAllowed } = await import("../plugins/foryou/hub.ts");
 const { forYouStrip } = await import("../plugins/foryou/for-you-list.ts");
 const { readRemoteToken, startRemoteHub } = await import("../plugins/remote/remote-hub.ts");
+import { readRelayKey, startRemoteRelayAgent } from "../plugins/remote/remote-relay-agent.ts";
 const { readRelayOrigin } = await import("../plugins/remote/remote-relay-agent.ts");
 const { goalSession, say } = await import("../tests/helpers/goal-session.mjs");
 
@@ -52,13 +53,15 @@ let browser;
 try {
 	registerHubPlugin("foryou", forYouHub({ dir: process.env.PIX_PROACTIVE_DIR }), forYouRelayAllowed);
 	const tokenPath = join(tmp, "token"), relayKeyPath = join(tmp, "key");
-	const probe = await startRemoteHub({ token: await readRemoteToken(tokenPath), port: 0 });
-	const port = probe.port; await probe.close();
+	// The session only connects; this script plays the pix-hub service (hub + relay agent).
+	const hubToken = await readRemoteToken(tokenPath), hub = await startRemoteHub({ token: hubToken, port: 0 }), port = hub.port;
+	if (relayOrigin && !local) { const agent = startRemoteRelayAgent({ origin: relayOrigin, secret: await readRelayKey(relayKeyPath), localBase: `http://127.0.0.1:${port}`, localToken: hubToken }); agent.ready.catch(() => {}); cleanups.push(() => agent.stop()); }
+	cleanups.push(() => hub.close());
 	const h = await goalSession(t, async ({ context }) => {
 		const last = context.messages.at(-1).content.map(p => p.text ?? "").join("");
 		if (last.includes("work a while")) await gate();
 		return say(`echo: ${last}`);
-	}, { tools: [], extensions: [pi => registerRemote(pi, { hostHub: true, port, tokenPath, relayKeyPath, ...(relayOrigin ? { relayUrl: relayOrigin } : {}) }), registerChat], goalExtensionPath: footerPath });
+	}, { tools: [], extensions: [pi => registerRemote(pi, { port, tokenPath, relayKeyPath, ...(relayOrigin ? { relayUrl: relayOrigin } : {}) }), registerChat], goalExtensionPath: footerPath });
 	if (local) await h.session.prompt("/rc tailnet"); else await h.session.prompt("/rc");
 	const id = h.session.sessionManager.getSessionId();
 	const token = readFileSync(tokenPath, "utf8").trim();
