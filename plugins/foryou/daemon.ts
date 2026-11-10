@@ -28,6 +28,7 @@ import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt,
 import { listCards, memoryAll, memoryDir, memoryForPrompt, proposeCardText, proposeMemoryEdit, tidyPrompt } from "./proactive-memory.ts";
 import { describeProposal, listProposals, proposalTarget } from "./memory-proposals.ts";
 import { loopEvent } from "./proactive-store.ts";
+import { appendInbox } from "./inbox-log.ts";
 import { reviewDue , nightDue } from "./review-schedule.ts";
 import { nightPrompt } from "./forward.ts";
 import { readCacheLine } from "../core/cache-watch.ts";
@@ -153,10 +154,10 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 				const v = parsePile(raw, new Set(open.map(i => i.id)), new Set(work.map(w => w.id)), new Set(open.filter(i => i.due && i.due >= today).map(i => i.id)));
 				const stamp = new Date().toISOString();
 				if (!dry) {
-					for (const c of v.close) { const r = { id: c.id, status: "resolved", at_status: stamp, closedWhy: c.why }; appendFileSync(P.inbox, JSON.stringify(r) + "\n"); loopEvent(r); };
+					for (const c of v.close) { const r = { id: c.id, status: "resolved", at_status: stamp, closedWhy: c.why }; appendInbox(r); loopEvent(r); };
 					for (const r of v.route) { const it = open.find(i => i.id === r.id)!; void it; }
-					for (const c of v.choices) appendFileSync(P.inbox, JSON.stringify({ id: c.id, choices: c.choices, at_status: stamp }) + "\n");
-					for (const m of v.merge) { const r = { id: m.drop, status: "resolved", at_status: stamp, closedWhy: `merged into ${m.keep}: ${m.why}` }; appendFileSync(P.inbox, JSON.stringify(r) + "\n"); loopEvent(r); };
+					for (const c of v.choices) appendInbox({ id: c.id, choices: c.choices, at_status: stamp });
+					for (const m of v.merge) { const r = { id: m.drop, status: "resolved", at_status: stamp, closedWhy: `merged into ${m.keep}: ${m.why}` }; appendInbox(r); loopEvent(r); };
 				}
 				judged({ kind: "pile", open: open.map(i => ({ id: i.id, title: i.title, at: i.at, status: i.status })), work: work.map(w => w.id), raw, close: v.close, merge: v.merge, route: v.route, choices: v.choices });
 				log(`pile: ${open.length} open -> closed ${v.close.length}, merged ${v.merge.length}, cards ${v.route.length}, buttons ${v.choices.length}`);
@@ -311,8 +312,8 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			log(`${src.name}: ${fresh.length} new -> ${v.alerts.length ? v.alerts.map(a => `ALERT ${a.title}`).join("; ") : "nothing"}${update.length ? `, updated ${update.map(u => `${u.id}${u.state ? `→${u.state}` : ""}`).join(",")}` : ""}${close.length ? `, resolved ${close.join(",")}` : ""}`);
 			if (dry) continue;
 			const now = Date.now(), stamp = new Date(now).toISOString();
-			for (const id of close) { const r = { id, status: "resolved", at_status: stamp }; appendFileSync(P.inbox, JSON.stringify(r) + "\n"); loopEvent(r); }
-			for (const u of update) { const r = updateLine(pending.find(p => p.id === u.id)!, u, now); appendFileSync(P.inbox, JSON.stringify(r) + "\n"); loopEvent(r as any); }
+			for (const id of close) { const r = { id, status: "resolved", at_status: stamp }; appendInbox(r); loopEvent(r); }
+			for (const u of update) { const r = updateLine(pending.find(p => p.id === u.id)!, u, now); appendInbox(r); loopEvent(r as any); }
 			const listed = [...items];
 			for (const { state, to, ...a } of v.alerts) {
 				// Over the hourly limit an alert still enters the list, just without a push (quiet).
@@ -320,7 +321,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 				void state;
 				const it: Item = { ...a, ...(a.who ? { who: whoFor(a.who.name, String(src.name), key) } : {}), id: randomUUID().slice(0, 8), at: stamp, source: src.name, sourceKey: key, project: src.project ?? a.project, howToRead: adapter.howToRead(src, a.refs), status: "pending", ...(underLimit(listed, cfg.maxPerHour) ? {} : { quiet: true }) };
 				listed.push(it);
-				appendFileSync(P.inbox, JSON.stringify(it) + "\n");
+				appendInbox(it);
 				loopEvent({ id: it.id, status: it.status ?? "pending", line: it.line, title: it.title }, "created");
 				clearLive(key, P.dir);
 				// The judge thinks a live session is already on this: offer a job card there (brook decides).

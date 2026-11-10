@@ -3,6 +3,7 @@ import { clearLive } from "./live-strip.ts";
 // The one list, with IO. Every view (Mac 4u list, iPhone via the Remote hub)
 // reads and changes items only through here, so they always agree.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { appendInbox } from "./inbox-log.ts";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -139,7 +140,7 @@ export function loopEvent(line: Record<string, unknown>, event?: "created"): voi
 	try { emitState("loop", line.id, ev, { source: "foryou", fields: f }); } catch { /* the inbox is the record; the log is a mirror */ }
 }
 const write = (dir: string | undefined, line: Record<string, unknown>) => {
-	appendFileSync(paths(dir).inbox, JSON.stringify({ ...line, at_status: new Date().toISOString() }) + "\n");
+	appendInbox({ ...line, at_status: new Date().toISOString() }, dir);
 	loopEvent(line);
 	const key = readAll(dir).find(i => i.id === line.id)?.sourceKey;
 	if (key) clearLive(key, dir);
