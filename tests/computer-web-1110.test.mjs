@@ -151,3 +151,41 @@ test("web settings live in config.ts; one renderCall helper", async () => {
 	const src = readFileSync("plugins/web/tools.ts", "utf8");
 	assert.equal(src.match(/new Text\(/g)?.length, 1, "one shared render line");
 });
+
+// 5. Codex-style tool texts: general, short, each rule once; old web args (query, url) still validate
+const allText = (t) => [t.description, t.promptSnippet, ...(t.promptGuidelines ?? []), JSON.stringify(t.parameters)].join("\n");
+const registered = async () => {
+	const tools = [];
+	const host = { registerTool: (t) => tools.push(t), on() {}, events: { on: () => () => {}, emit() {} } };
+	(await import("../plugins/web/tools.ts")).registerWebTools(host, () => ({}));
+	(await import("../plugins/computer/index.ts")).default(host, { backend: {} });
+	return Object.fromEntries(tools.map((t) => [t.name, t]));
+};
+
+test("tool texts are short, general, and say each rule once", async () => {
+	const tools = await registered();
+	const budget = { web_search: 320, fetch_content: 230, get_search_content: 330, computer: 1700 };
+	for (const [name, max] of Object.entries(budget)) {
+		const text = allText(tools[name]);
+		assert.doesNotMatch(text, /brook/i, name);
+		let fields = 0;
+		const walk = (o) => { if (!o || typeof o !== "object") return; if (typeof o.description === "string") fields += o.description.length; Object.values(o).forEach(walk); };
+		walk(tools[name].parameters.properties);
+		const n = tools[name].description.length + (tools[name].promptSnippet ?? "").length + (tools[name].promptGuidelines ?? []).join("").length + fields;
+		assert.ok(n <= max, `${name}: ${n} > ${max}`);
+	}
+	assert.equal((allText(tools.web_search).match(/angle/gi) ?? []).length, 1, "the varied-queries rule once");
+	assert.equal((allText(tools.computer).match(/CLI/g) ?? []).length, 1, "the prefer-a-CLI rule once");
+	assert.deepEqual(Object.keys(tools.web_search.parameters.properties).sort(), ["domainFilter", "numResults", "queries", "recencyFilter"]);
+	assert.deepEqual(Object.keys(tools.fetch_content.parameters.properties).sort(), ["mode", "urls"]);
+});
+
+test("old web_search/fetch_content calls (query, url, string) still validate", async () => {
+	const tools = await registered();
+	const { validateToolArguments } = await import("@earendil-works/pi-ai");
+	const v = (t, args) => validateToolArguments(t, { type: "toolCall", id: "c", name: t.name, arguments: t.prepareArguments(args) });
+	assert.deepEqual(v(tools.web_search, { query: "a", queries: ["b"] }).queries, ["a", "b"]);
+	assert.deepEqual(v(tools.web_search, { queries: "a" }).queries, ["a"]);
+	assert.deepEqual(v(tools.fetch_content, { url: "https://a.test", mode: "raw" }).urls, ["https://a.test"]);
+	assert.deepEqual(v(tools.fetch_content, { urls: "https://a.test" }).urls, ["https://a.test"]);
+});

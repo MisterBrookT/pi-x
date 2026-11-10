@@ -106,10 +106,10 @@ test("the description documents the cua API the model must write against", () =>
 	assert.ok(tool.description.length < 1800, `description is ${tool.description.length} chars`);
 });
 
-test("guidelines name the tool explicitly so bullets are unambiguous", () => {
+test("guidelines, if any, name the tool and do not repeat the description (each rule once, 11-10)", () => {
 	const { tool } = harness();
-	assert.ok(tool.promptGuidelines.length > 0);
-	for (const line of tool.promptGuidelines) assert.match(line, /computer/);
+	for (const line of tool.promptGuidelines ?? []) assert.match(line, /computer/);
+	assert.doesNotMatch((tool.promptGuidelines ?? []).join("\n"), /CLI|expect/);
 });
 
 test("reports a clear install hint when the backend is absent", async () => {

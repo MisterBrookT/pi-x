@@ -37,7 +37,7 @@ Write JavaScript with \`cua\`, \`log(...)\`, \`signal\`; \`return\` the result. 
   const next = await s.act(action | action[], expect, { target })   // -> next state
   await page.eval("document.title"); await page.navigate(url)        // browser pages
 
-Actions: press | click | setText | typeText | keypress | scroll | drag | moveMouse, e.g. { action: "setText", ref: "@e7", text: "hi" }. Prefer refs; x/y only without an element. Always pass expect, e.g. { text: "Sent", until: "present" }.
+Actions: press | click | setText | typeText | keypress | scroll | drag | moveMouse, e.g. { action: "setText", ref: "@e7", text: "hi" }. Prefer refs; x/y only without an element. Pass expect (e.g. { text: "Sent", until: "present" }): a delivered click is not a done action.
 
 Irreversible acts (Send/Pay/Delete, Enter in screen mode) need { target: { title } } (exact window/chat title) or { target: { url } }; re-checked before running, refused on mismatch, then confirmed by the user once.
 
@@ -46,11 +46,11 @@ After the first look, act results show only what changed. A window that closed o
 
 const Params = Type.Object({
 	script: Type.String({
-		description: "JavaScript body executed against the cua API. Use return for the result.",
+		description: "JavaScript body; return the result",
 		maxLength: 20000,
 	}),
 	maxActions: Type.Optional(
-		Type.Number({ description: "Cap on mutating UI actions (default 40)", minimum: 1, maximum: 200 }),
+		Type.Number({ description: "Cap on UI actions (default 40)", minimum: 1, maximum: 200 }),
 	),
 });
 
@@ -241,15 +241,10 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 		name: "computer",
 		label: "Computer",
 		description:
-			"Operate a GUI by writing one JavaScript program against the cua API. " +
-			"Covers native desktop apps and browser pages. Prefer a CLI, an API, or osascript first; " +
-			"use computer only when the app on screen is the only interface.\n\n" +
+			"Run one JavaScript program against `cua` to operate a desktop app or browser page. " +
+			"Use only when no CLI, API, or osascript path exists; say in one line why.\n\n" +
 			API_DOC,
-		promptSnippet: "Drive desktop apps and browser pages with one cua script",
-		promptGuidelines: [
-			"Use computer only after a CLI, API, or osascript path has been ruled out, and say in one line why.",
-			"Attach expect to computer actions that have an observable result; a delivered click is not a completed action.",
-		],
+		promptSnippet: "Operate desktop apps and browser pages with one cua script",
 		parameters: Params,
 		executionMode: "sequential",
 
