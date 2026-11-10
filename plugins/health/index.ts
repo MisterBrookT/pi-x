@@ -60,6 +60,11 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
   // brook 11-09: health text is for brook only; no request to the model carries it.
   // brook 11-10: every display-only type (core/display-only.ts) is filtered, not just health.
   pi.on("context", (event: any) => dropDisplayOnly(event.messages));
+  // brook 11-10 "why you still know it": compaction summarized them into the summary; strip them before it summarizes.
+  pi.on("session_before_compact", (event: any) => {
+    const p = event?.preparation; if (!p) return;
+    for (const k of ["messagesToSummarize", "turnPrefixMessages"]) if (Array.isArray(p[k])) p[k] = dropDisplayOnly(p[k])?.messages ?? p[k];
+  });
   // brook 11-10: on the Mac, an "only you" tag and a muted colour set it apart from text the agent sees.
   pi.registerMessageRenderer?.(MSG, (m: any, _o: any, theme: any) => new Text(`${theme.bg("selectedBg", theme.fg("muted", ` ${ONLY_YOU} `))} ${theme.fg("dim", String(m.content ?? ""))}`, 0, 0));
   pi.on("agent_end", () => { turn = "agent"; });
