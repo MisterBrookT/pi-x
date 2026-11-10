@@ -32,17 +32,16 @@ const BACKEND = "@injaneity/pi-computer-use";
 const API_DOC = `
 Write JavaScript with \`cua\`, \`log(...)\`, \`signal\`; \`return\` the result. One browser launch per script. Keep scripts short: they hold pointer, keyboard, and focus, and stop after two minutes.
 
-Three calls:
   const s = await cua.look({ app: "Notes" });        // or { url }, { root: "@r1" }, { state: "S3" }, { app: "WeChat", mode: "screen" }
   await s.look({ query: "Send" })                     // read more without a new capture: { ref, depth } | { ref, inspect: true } | { ref, read: true } | { wait: { text, until } }
   const next = await s.act(action | action[], expect, { target })   // -> next state
-  await page.eval("document.title")                   // browser pages; page.navigate(url) to move
+  await page.eval("document.title"); await page.navigate(url)        // browser pages
 
 Actions: press | click | setText | typeText | keypress | scroll | drag | moveMouse, e.g. { action: "setText", ref: "@e7", text: "hi" }. Prefer refs; x/y only without an element. Always pass expect, e.g. { text: "Sent", until: "present" }.
 
 Irreversible acts (Send/Pay/Delete, Enter in screen mode) need { target: { title } } (exact window/chat title) or { target: { url } }; re-checked before running, refused on mismatch, then confirmed by the user once.
 
-After the first look, act results show only what changed. Screen mode (no AX tree, e.g. WeChat): OCR lines as @t refs. Old names still work: cua.roots/observe/state/launchBrowser, state.search/expand/inspect/read/waitFor, cua.observe, act(action | action[], expect), eval(expression).
+After the first look, act results show only what changed. A window that closed or was replaced is found again once by app or url. Screen mode (no AX tree, e.g. WeChat): OCR lines as @t refs.
 `.trim();
 
 const Params = Type.Object({

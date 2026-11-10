@@ -144,7 +144,7 @@ export const describeOcclusion = (message: string): string | undefined => {
 	const blocker = text ? `"${text.length > 160 ? `${text.slice(0, 157)}...` : text}"` : role ? `a ${role}` : "another element";
 	return [
 		`Blocked: the target is covered on screen by ${blocker}.`,
-		"Dismiss or handle what is on top, then observe again and retry.",
+		"Dismiss or handle what is on top, then cua.look again and retry.",
 		"A dialog, menu, or permission prompt is the usual cause; scrolling the target into view helps when it is merely out of the visible area.",
 	].join("\n");
 };
@@ -226,7 +226,43 @@ export const isIrreversible = (actions: UiAction[], stateText: string): boolean 
 const MISSING_TARGET_RE = /no current controlled window/i;
 
 /** Backend errors that mean the window or page behind a state is gone or was replaced. */
-export const STALE_RE = /not owned by a running app|\bis stale\b|is no longer available|was not found\. Call find_roots|not available in this session|no current controlled window/i;
+export const STALE_RE = /not owned by a running app|\bis stale\b|is no longer available|was not found\. Call|not available in this session|no current controlled window/i;
+
+/** Backend tool names the model cannot call, and the cua call that does the same thing. */
+const CUA_NAMES: Array<[RegExp, string]> = [
+	[/observe_ui\(\{ root: "@rN" \}\)/g, 'cua.look({ root: "@rN" })'],
+	[/find_roots/g, "cua.look({ app })"],
+	[/observe_ui\/inspect_ui/g, "state.look({ ref, inspect: true })"],
+	[/observe_ui/g, "cua.look"],
+	[/search_ui/g, "state.look({ query })"],
+	[/expand_ui/g, "state.look({ ref })"],
+	[/inspect_ui/g, "state.look({ ref, inspect: true })"],
+	[/read_text/g, "state.look({ ref, read: true })"],
+	[/wait_for/g, "state.look({ wait })"],
+	[/navigate_browser/g, "page.navigate"],
+	[/evaluate_browser/g, "page.eval"],
+	[/launch_browser/g, "cua.look({ url })"],
+];
+/** Reword a backend message so it names cua calls, never backend tools. */
+export const cuaTerms = (text: string): string => CUA_NAMES.reduce((t, [re, to]) => t.replace(re, to), text);
+const inCuaTerms = (result: ToolResultLike): ToolResultLike =>
+	result?.content ? { ...result, content: result.content.map((p) => (typeof p?.text === "string" ? { ...p, text: cuaTerms(p.text) } : p)) } : result;
+/** Wrap every backend call so its errors and text speak in cua terms. */
+const speakCua = (ops: ComputerOperations): ComputerOperations => {
+	const out = { ...ops } as Record<string, unknown>;
+	for (const [key, fn] of Object.entries(ops)) {
+		if (typeof fn !== "function") continue;
+		out[key] = async (params: unknown) => {
+			try {
+				return inCuaTerms(await (fn as (p: unknown) => Promise<ToolResultLike>)(params));
+			} catch (error) {
+				if (error instanceof Error) error.message = cuaTerms(error.message);
+				throw error;
+			}
+		};
+	}
+	return out as unknown as ComputerOperations;
+};
 
 /** Where a state came from, so a stale one can be found again. */
 interface Origin { app?: string; url?: string }
@@ -348,7 +384,7 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 		}
 		return subject;
 	};
-	const operations = trackMethods({ ...options.operations });
+	const operations = trackMethods(speakCua(options.operations));
 	const budget = options.budget ?? DEFAULT_BUDGET;
 	const approved = options.approved ?? new Set<string>();
 	const events: ScriptEvent[] = [];
@@ -366,13 +402,13 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 		// Checked before every backend call, so cancelling or running out of time
 		// stops the script at the next boundary instead of after all its work.
 		if (options.signal?.aborted) {
-			throw new ScriptHaltedError("Script was cancelled. The interface is left as-is; observe before acting again.");
+			throw new ScriptHaltedError("Script was cancelled. The interface is left as-is; cua.look before acting again.");
 		}
 		const limit = budget.maxDurationMs;
 		if (limit !== undefined && (options.now?.() ?? Date.now()) - startedAt > limit) {
 			throw new ScriptHaltedError(
 				`Script ran longer than ${Math.round(limit / 1000)}s and was stopped so it could not hold the pointer and keyboard. ` +
-					"Do less per call: observe, return what you found, and continue in the next call.",
+					"Do less per call: look, return what you found, and continue in the next call.",
 			);
 		}
 		calls += 1;
@@ -712,7 +748,7 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 		},
 		async observe(target) {
 			if (target?.mode === "screen") {
-				if (!target.app) throw new Error('Screen mode needs an app name: cua.observe({ app: "WeChat", mode: "screen" }).');
+				if (!target.app) throw new Error('Screen mode needs an app name: cua.look({ app: "WeChat", mode: "screen" }).');
 				if (!options.screen) throw new Error("Screen mode is not available on this host.");
 				spend("screen_capture", target.app);
 				await options.screen.activate(target.app);
@@ -727,8 +763,8 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 				throw new Error(
 					[
 						"This script already launched a browser, and each launch starts another Chrome window that is left running.",
-						"Reuse the page you have: keep the state returned by the first launch and call state.navigate(url) to go elsewhere,",
-						"or cua.state(id) to pick it up again in a later call.",
+						"Reuse the page you have: keep the state returned by the first launch and call page.navigate(url) to go elsewhere,",
+						"or cua.look({ state: id }) to pick it up again in a later call.",
 					].join(" "),
 				);
 			}
@@ -737,7 +773,7 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 			return makeState(await operations.launchBrowser({ url }), undefined, undefined, url ? { url } : undefined);
 		},
 		async state(stateId) {
-			if (!stateId) throw new Error("cua.state requires a stateId from an earlier call.");
+			if (!stateId) throw new Error("cua.look({ state }) requires a stateId from an earlier call.");
 			// A scoped query is the cheapest way to prove the state is still live and
 			// recover its outline; the backend rejects an evicted id.
 			spend("search_ui", `rebind ${stateId}`);
@@ -758,6 +794,8 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 		},
 	};
 
+	// look is the documented entry point; the old names stay callable but hidden.
+	for (const key of ["roots", "observe", "launchBrowser", "state"]) Object.defineProperty(cua, key, { enumerable: false });
 	return {
 		cua: trackMethods(cua),
 		log: (...values) => record({ kind: "log", name: values.map(stringify).join(" ") }),

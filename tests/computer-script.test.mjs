@@ -506,7 +506,7 @@ test("a script may launch only one browser", async () => {
 		() => runtime.cua.launchBrowser("https://other.example"),
 		(error) => {
 			assert.match(error.message, /already launched a browser/);
-			assert.match(error.message, /state\.navigate\(url\)/, "the message names the alternative");
+			assert.match(error.message, /page\.navigate\(url\)/, "the message names the alternative");
 			return true;
 		},
 	);

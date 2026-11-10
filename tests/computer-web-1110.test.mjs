@@ -76,3 +76,41 @@ test("browser eval on a stale page re-finds the window by url and retries", asyn
 	assert.deepEqual(calls.find(([k, p]) => k === "find" && p.text)?.[1], { text: "https://example.com/" });
 	assert.equal(calls.filter(([k]) => k === "launch").length, 1, "no second browser");
 });
+
+// 3. one name set: doc names only look/act/eval/navigate; old names are hidden shims; mixing works; errors name cua calls
+test("tool text documents only look/act/eval/navigate", () => {
+	const src = readFileSync("plugins/computer/index.ts", "utf8");
+	const doc = /const API_DOC = `([\s\S]*?)`\.trim\(\)/.exec(src)[1];
+	for (const old of ["roots", "observe", "launchBrowser", "cua.state", "Old names"]) assert.doesNotMatch(doc, new RegExp(`\\b${old.replace(".", "\\.")}\\b`), old);
+	for (const method of ["search", "expand", "inspect", "read", "waitFor", "state"]) assert.doesNotMatch(doc, new RegExp(`\\.${method}\\(`), method);
+	for (const name of ["cua.look", ".act(", ".eval(", ".navigate("]) assert.ok(doc.includes(name), name);
+});
+
+test("old and new calls mix: an old-style state accepts look/act, and old shims still run", async () => {
+	const { createCuaRuntime } = await import("../plugins/computer/computer-script.ts");
+	const { ops } = fakeBackend({ staleTimes: 0 });
+	const { cua } = createCuaRuntime({ operations: ops });
+	const roots = await cua.roots({ app: "Notes" });
+	const old = await cua.observe({ root: /@r\d+/.exec(roots)[0] });
+	assert.equal(typeof (await old.look()), "string");
+	assert.equal(typeof (await old.look({ query: "OK" })), "string");
+	const next = await old.act({ action: "click", ref: "@e2" }, { text: "done" });
+	assert.equal(typeof next.look, "function");
+	const again = await cua.state(next.id);
+	assert.equal(typeof (await again.look({ ref: "@e1" })), "string");
+	assert.equal(typeof (await (await cua.look({ state: next.id })).search({ text: "x" })), "string");
+	assert.ok(!Object.keys(cua).some((k) => ["roots", "observe", "state", "launchBrowser"].includes(k)), "shims are hidden");
+});
+
+test("backend errors and hints name cua calls, never observe_ui/find_roots", async () => {
+	const { createCuaRuntime } = await import("../plugins/computer/computer-script.ts");
+	const { ops } = fakeBackend({ staleTimes: 0 });
+	ops.search = async () => { throw new Error("No current controlled window. Call observe_ui first to choose a target window."); };
+	ops.observe = async () => { throw new Error("Root query 'x' did not match any current root. Call find_roots to inspect roots."); };
+	ops.find = async () => ({ content: [{ type: "text", text: 'Found 1 matching root; returned 1. Use @r refs with observe_ui({ root: "@rN" }).\n@r1 window "A"' }] });
+	const { cua } = createCuaRuntime({ operations: ops });
+	const check = (m) => { assert.doesNotMatch(m, /observe_ui|find_roots|search_ui|expand_ui|inspect_ui|read_text|wait_for|navigate_browser|evaluate_browser|launch_browser/, m); assert.match(m, /cua\.look|look\(/, m); return true; };
+	await assert.rejects(cua.observe({ root: "x" }), (e) => check(e.message));
+	await assert.rejects(cua.state("S1"), (e) => check(e.message));
+	check(await cua.roots({}));
+});
