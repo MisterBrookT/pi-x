@@ -29,7 +29,7 @@ test("the todo list starts with its own full-width rule (divider between the 4u 
 	todo(pi);
 	const ctx = { hasUI: true, ui: { setWidget: (k, f) => { if (k === "pix-todo") factory = f; }, setStatus() {}, notify() {} }, sessionManager: { getBranch: () => [], getEntries: () => [], buildContextEntries: () => [] } };
 	await handlers.get("session_start")?.({}, ctx);
-	await pi.tool.execute("t", { action: "add", text: "Step one" }, undefined, undefined, ctx);
+	await pi.tool.execute("t", { plan: [{ step: "Step one", status: "pending" }] }, undefined, undefined, ctx);
 	const lines = factory({ requestRender() {} }, { fg: (_c, t) => t }).render(100).map(plain);
 	assert.equal(lines[0], "─".repeat(100));
 	assert.match(lines[1], /Step one/);
