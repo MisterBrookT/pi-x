@@ -6,7 +6,7 @@ import { forYouStrip, setFolded } from "./for-you-list.ts";
 import { removeItem, restoreItem } from "./items.ts";
 import { migrateFlat } from "./items.ts";
 import type { HubPlugin } from "../core/hub-plugin.ts";
-import { avatarFile, readFileOrUndefined, sourceIconFile } from "../core/avatarkit.ts";
+import { avatarFile, readFileOrUndefined, sourceIconFile } from "./avatarkit.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import { editMemoryLine, markMemorySeen, memoryUnseen, memoryView, removeMemoryLine } from "./proactive-memory.ts";
 import { approveProposal, listProposals, rejectProposal } from "./memory-proposals.ts";

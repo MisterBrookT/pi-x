@@ -6,7 +6,7 @@ import { currentRoute, descendFrom, readRoute, routeKey } from "./route.ts";
 import { Text } from "@earendil-works/pi-tui";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-import { CONTEXT_LIMIT, capContext, installContextCap, overLimit } from "../core/context-cap.ts";
+import { CONTEXT_LIMIT, capContext, installContextCap, overLimit } from "./context-cap.ts";
 export { CONTEXT_LIMIT, capContext };
 export const DEFAULT_CHAIN = ["pix-anthropic/claude-opus-5-5", "pix-codex/gpt-6.1-sol", "deepseek-official/deepseek-v4-pro"];
 const allowed = new Set(["pix-anthropic", "anthropic", "pix-codex", "openai-codex", "deepseek-official"]);

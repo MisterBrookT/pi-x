@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
-const kit = await jiti.import("../plugins/core/avatarkit.ts");
+const kit = await jiti.import("../plugins/foryou/avatarkit.ts");
 const { whoFor, guessWho } = await jiti.import("../plugins/foryou/who.ts");
 const { parseVerdict, publicItem } = await jiti.import("../plugins/foryou/proactive.ts");
 

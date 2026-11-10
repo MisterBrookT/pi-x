@@ -1,5 +1,5 @@
 /** The person behind a loop: name, source app, and their id in that app when the chat gives it. */
-import { sourceOf, type Who } from "../core/avatarkit.ts";
+import { sourceOf, type Who } from "./avatarkit.ts";
 
 /** sourceKey "wechat:wxid_x" in a private chat names the person directly; groups only give the name. */
 export function whoFor(name: string, kind: string, sourceKey = ""): Who {
