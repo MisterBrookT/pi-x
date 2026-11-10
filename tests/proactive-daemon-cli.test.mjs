@@ -12,7 +12,7 @@ const dir = () => { const d = mkdtempSync(join(tmpdir(), "pix-cli-")); writeFile
 
 test("list prints open loops and exits", () => {
   const out = execFileSync("node", [script, "list"], { env: { ...process.env, PIX_PROACTIVE_DIR: dir() }, timeout: 10000, encoding: "utf8" });
-  assert.match(out, /^a1\tpending\tG\tTitle a1$/m);
+  assert.match(out, /^a1\tG\tTitle a1$/m);
 });
 
 test("an unknown command exits with an error instead of starting the daemon", () => {

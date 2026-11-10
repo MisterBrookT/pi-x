@@ -59,12 +59,3 @@ test("a failed create is retried next round only after a fresh list (no duplicat
 	assert.equal(creates(f.calls).length, 1);
 });
 
-test("asks of brook become a routed reply task under routine-send rules, not only a card", () => {
-	const t = forwardPrompt([{ source: dm, sourceKey: "feishu:oc_d", fresh: [m("om_k", "Noel", "Can you send the numbers?")], context: [], why: "Noel asks him", ids: ["om_k"], howToRead: "" }], new Date(), "王小明");
-	assert.match(t, /Someone asks brook[^]*do not stop at a card[^]*Route a reply task/);
-	assert.match(t, /exact signature line, exact recipient, read it back, no blind retry/);
-	assert.match(t, /money, credentials, a new\s+recipient[^]*new commitments[^]*wait for him/);
-	const c = coordinatorContext(require("node:fs").mkdtempSync(require("node:os").tmpdir() + "/fy-ack-"));
-	assert.doesNotMatch(c, /Sending outward: never decide alone/);
-	assert.match(c, /routed reply task/);
-});

@@ -1,12 +1,10 @@
 import { setInjected } from "../core/injected-context.ts";
 import { singleInterval } from "../core/single-timer.ts";
 import { editorHasKeyboard } from "../core/editor-focus.ts";
-import { boardNameFor } from "../core/chat-board.ts";
 import { setOrderedWidget } from "../core/widget-order.ts";
 /**
- * The 4u coordinator: one Pi session (id "pix-foryou") that looks after brook's open loops.
- * It gets a map of what is open each turn, plus one `loops` tool, and decides the rest itself:
- * do a loop here, hand it to a session already open or already on it, or start one in a project.
+ * The 4u coordinator: one Pi session (id "pix-foryou") that keeps brook's flat 4u list (brook 11-10).
+ * One `foryou` tool: add, update, remove, list (+ remember). Behaviour text lives in 4u-prompt.md.
  * In every other session this extension does nothing.
  */
 import { StringEnum } from "@earendil-works/pi-ai";
@@ -25,19 +23,17 @@ import { approveProposal, rejectProposal } from "./memory-proposals.ts";
 const proposed = (id: string | undefined) => id ? proposedMemoryText(id) : "Nothing proposed (already there, or the lines to remove were not found).";
 import { proposalRows } from "./memory-proposal-rows.ts";
 import { guardBashResult, guardToolCall } from "./memory-guard.ts";
-import { FACE_NAMES } from "../core/job-faces.ts";
-import { AUTONOMY, KINDS, applyLineEdits, linesForPrompt, parseLineEdits, readLines, slug, writeLines } from "./proactive-lines.ts";
+import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import { summarizeTurn } from "./session-status.ts";
-import { forYouView, mergeJobLines, readOpen, actItem, preparedItem, finishedItem, answerCard, currentCard, stillWaiting, quickAnswer, coordinatorContext, dismissItem, doneItem, forYouSession, sessionLine, publishChoices, nextItem, noteItem, trackTurn, createItem, loopsList, type LiveSession } from "./proactive-store.ts";
-import type { CardAnswer } from "./proactive-store.ts";
+import { coordinatorContext, forYouSession, readOpen, trackTurn, type LiveSession } from "./proactive-store.ts";
 import { registerHubPlugin } from "../core/hub-plugin.ts";
 import { forYouHub, forYouRelayAllowed } from "./hub.ts";
 import { expandForYou, withForYou } from "./foryou-mention.ts";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { isBrookText, markBrookActive } from "../core/foryou-queue.ts";
 import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
-import { PREFILL_MARK, type Prefill, prefillOutcome, prefillText } from "./card-prefill.ts";
+import { PREFILL_MARK } from "./card-prefill.ts";
 import { forYouStrip } from "./for-you-list.ts";
 import { setScreenPart } from "../core/screen-state.ts";
 import { MEMORY_ROW, STRIP_RULE, stripRule, stripPartLines, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
@@ -47,12 +43,11 @@ export const UNDO_MS = 5_000;
 export const FOLD_KEY = "ctrl+\\";
 export { readFolded, toggleFolded } from "./for-you-list.ts";
 import { readFolded, toggleFolded } from "./for-you-list.ts";
-import { waitingHeads } from "./proactive-store.ts";
 import { createLiveFocus, type LiveAction } from "./live-focus.ts";
 
-const TOOL = "loops";
-const MEMORY_TOOL = "memory";
-const JOB_TOOL = "job";
+const TOOL = "foryou";
+/** The old tool name, kept one release as an alias (brook 11-10). */
+const OLD_TOOL = "loops";
 
 /** Live Pi sessions from the Remote hub; empty when it is not running. */
 async function hubSessions(): Promise<LiveSession[]> {
@@ -63,41 +58,10 @@ async function hubSessions(): Promise<LiveSession[]> {
 	} catch { return []; }
 }
 
-/** Hand off through the hub when it runs (it can queue into live sessions); else start directly. */
-async function handOff(id: string, into: string, cwd?: string): Promise<boolean> {
-	try {
-		const token = readFileSync(remoteTokenPath, "utf8").trim();
-		const res = await fetch(`http://127.0.0.1:${remoteDefaultPort}/api/foryou/${encodeURIComponent(id)}/act`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ into, ...(cwd ? { cwd } : {}) }), signal: AbortSignal.timeout(5000) });
-		if (res.ok) return true;
-	} catch { /* no hub */ }
-	// No hub, or the hub keeps another list (tests, PIX_PROACTIVE_DIR): act directly.
-	return !!(await actItem(id, { into, cwd }));
-}
-
-export interface ForYouDeps { summarize?: typeof summarizeTurn; sessions?: () => Promise<LiveSession[]>; handOff?: typeof handOff; answer?: typeof answerViaHub; batch?: typeof batchViaHub; dir?: string; cardPollMs?: number; badge?: (waiting: boolean) => void }
-
-/** Answer through the hub when it runs (it queues work into sessions and updates the phone). */
-async function answerViaHub(id: string, body: { answer: CardAnswer; choice?: number; to?: string; text?: string }): Promise<"ok" | "gone" | "nohub"> {
-	try {
-		const token = readFileSync(remoteTokenPath, "utf8").trim();
-		const res = await fetch(`http://127.0.0.1:${remoteDefaultPort}/api/foryou/${encodeURIComponent(id)}/card`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ ...body, by: "mac" }), signal: AbortSignal.timeout(8000) });
-		return res.ok ? "ok" : res.status === 409 ? "gone" : "nohub";
-	} catch { return "nohub"; }
-}
-
-/** Several picks answered at once: one batch through the hub, so 4u gets ONE message (brook 11-03). */
-async function batchViaHub(items: { id: string; kind: "card" | "live" }[], text?: string): Promise<"ok" | "nohub"> {
-	try {
-		const token = readFileSync(remoteTokenPath, "utf8").trim();
-		const res = await fetch(`http://127.0.0.1:${remoteDefaultPort}/api/foryou/batch`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ items, text, by: "mac" }), signal: AbortSignal.timeout(8000) });
-		return res.ok ? "ok" : "nohub";
-	} catch { return "nohub"; }
-}
+export interface ForYouDeps { summarize?: typeof summarizeTurn; sessions?: () => Promise<LiveSession[]>; dir?: string; cardPollMs?: number; badge?: (waiting: boolean) => void }
 
 /** Cmd+Shift+Y (Otty sends Cmd as super via the kitty keyboard protocol; plain Cmd+Y is Otty's Redo). */
 export const CARD_KEY = "super+shift+y";
-export const CARD_ALL = "All unfinished ›";
-
 /** The hand icon on the 4u tab in Otty's sidebar while a card waits (like the phone). */
 /** One line per card UI event in ~/.pix/proactive/card-ui.log, so a misbehaving card can be traced later. */
 export function cardLog(dir: string | undefined, event: string, data: Record<string, unknown> = {}) {
@@ -108,56 +72,6 @@ export function ottyBadge(waiting: boolean, run: (cmd: string, args: string[]) =
 	if (!pane) return;
 	run("otty", ["pane", "badge", pane.startsWith("p_") ? pane : `p_${pane}`, ...(waiting ? ["--kind", "awaiting-input"] : ["--clear"])]);
 }
-export const CARD_NO = "Close", CARD_ELSE = "Something else…";
-/** How a judge-written button reads in the Mac picker: where it runs, when that is another session. */
-export const choiceLabel = (c: { label: string; run: string; name?: string }) => ["here", "discuss", "no"].includes(c.run) ? c.label : c.run === "new" ? `${c.label} (new session) ›` : `${c.label} (${c.name ?? c.run}) ›`;
-
-/** The waiting card as a few short lines above the editor. */
-/** Every unfinished loop, one line each, for the list brook opens himself (⌘⇧Y when no card waits, or from the card). */
-export function unfinishedLines(v: { pending?: any[]; onit?: any[]; lines?: { id: string; name: string }[] }): { id: string; label: string; tasks?: string[] }[] {
-	const day = (t: string) => t ? new Date(t).toLocaleDateString([], { month: "short", day: "numeric" }) : "";
-	const row = (i: any, tag: string) => ({ id: i.id, label: `${tag.padEnd(9)} ${i.title}${i.due ? `, due ${day(i.due)}` : ""}` });
-	const tagged = [...(v.pending ?? []).map(i => [i, "needs you"] as const), ...(v.onit ?? []).map(i => [i, "on it"] as const)];
-	// One row per job: a line with 2+ unfinished loops is one row ("Kestrel launch, 3 tasks, 2 need you"), at its first loop's place.
-	const jobs = new Map<string, (typeof tagged)[number][]>();
-	for (const t of tagged) if (t[0].line && v.lines?.some(l => l.id === t[0].line)) jobs.set(t[0].line, [...(jobs.get(t[0].line) ?? []), t]);
-	const out: { id: string; label: string; tasks?: string[] }[] = [], done = new Set<string>();
-	for (const t of tagged) {
-		const g = t[0].line ? jobs.get(t[0].line) : undefined;
-		if (!g || g.length < 2) { out.push(row(...t)); continue; }
-		if (done.has(t[0].line)) continue;
-		done.add(t[0].line);
-		const you = g.filter(x => x[1] === "needs you").length, name = v.lines!.find(l => l.id === t[0].line)!.name;
-		out.push({ id: `line:${t[0].line}`, label: `${(you ? "needs you" : t[1]).padEnd(9)} ${name}, ${g.length} tasks${you ? `, ${you} need you` : ""}`, tasks: g.map(x => `${x[0].id}: ${x[0].title} (${x[1]})`) });
-	}
-	return out;
-}
-
-export const cardLines = (it: { line?: string; related?: unknown[]; title: string; why?: string; source: string; left: number; choices: { label: string; run: string; name?: string }[] }) => [
-	`● ${((t: string) => t.length > 60 ? `${t.slice(0, 59)}…` : t)(it.line && it.related?.length ? `${it.line}, ${it.related.length + 1} tasks` : it.title)}${it.left ? `  +${it.left}` : ""}   Tab`,
-];
-
-/** A session to hand the task to, as one option in the card's list. */
-export const sendLabel = (x: { id: string; name: string; cwd?: string; hint?: string }) => x.id === "new" ? `Do it in a new session (${x.cwd ?? "project"}) ›` : `Do it in ${x.name}${x.hint ? `, ${x.hint}` : ""} ›`;
-
-/** The card in the Mac picker: what it is, then what each button would do (so the decision is clear). */
-export const cardTitle = (it: { autonomy?: string; line?: string; related?: { title: string }[]; prepared?: string; title: string; why?: string; source: string; left: number; at?: number; action?: string; task?: string; choices: { label: string; run: string; name?: string; task?: string }[] }) => [
-	...(it.line && it.related?.length ? [`${it.line}, ${it.related.length + 1} tasks`, `  • ${it.title}`, ...it.related.map(r => `  • ${r.title}`), ""] : [it.title]),
-	`${it.source}${it.autonomy ? `, ${it.autonomy}` : ""}${it.left ? `, ${it.at ?? 1} of ${it.left + 1}   ← → more cards` : ""}`,
-	"",
-	...(it.why ? [it.why, ""] : []),
-	...(it.prepared ? [`Prepared: ${it.prepared}`, ""] : []),
-	...(it.task ?? it.action ? [`Plan: ${it.task ?? it.action}`] : []),
-].join("\n");
-
-/** A short reply in the 4u editor that answers the waiting card: a button number or no/done. */
-export function cardReply(text: string, buttons: number): { answer: CardAnswer; choice?: number; text?: string } | undefined {
-	const t = text.trim();
-	const n = /^\d$/.test(t) ? Number(t) : NaN;
-	if (n >= 1 && n <= buttons) return { answer: "choice", choice: n - 1 };
-	return quickAnswer(t) ? { answer: "else", text: t } : undefined;
-}
-
 const memoryDirOf = (dir?: string) => proactivePaths(dir).dir;
 
 /** The cheap model for session status: the filter's model from config.json (cfg.statusModel overrides; "" turns it off). */
@@ -184,165 +98,78 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		catch { return undefined; }
 	});
 
-	// Line sessions share 4u's memory: the same cards, the same log, saved with this session's name as source.
-	pi.registerTool({
-		name: MEMORY_TOOL,
-		label: "Memory",
-		description: "Suggest a lasting fact for brook's shared memory (the one 4u and every line session read). target=person with person=<name> for a person, target=brook for facts about brook. It is a proposal: brook approves it in 4u. Rules for your line of work go in AGENTS.md in its folder (edit it; brook approves). Only lasting facts (decisions, roles, preferences, results); not progress, todos, or which session does what. Check the memory above first; do not repeat a fact already there.",
-		parameters: Type.Object({
-			target: Type.Optional(StringEnum(["brook", "person"] as const, { description: "brook (facts about him) or person" })),
-			person: Type.Optional(Type.String({ description: "target=person: the person's name, as in people.md" })),
-			card: Type.Optional(Type.String({ description: "deprecated: people/<name> or index; use target/person" })),
-			add: Type.Optional(Type.Array(Type.String(), { description: "short lasting facts to add" })),
-			remove: Type.Optional(Type.Array(Type.String(), { description: "exact lines no longer true" })),
-		}),
-		async execute(_id, p, _signal, _update, ctx: any) {
-			const who = ctx?.sessionManager?.getSessionName?.() || ownedLine(ctx)?.owner?.name || "a line session";
-			const t = memoryTarget(p);
-			const ok = !!t && t !== "foryou" && ((p.add?.length ?? 0) + (p.remove?.length ?? 0)) > 0;
-			// brook 11-10: a proposal (person -> people.md, brook -> SKILL.md); brook approves it in 4u.
-			const text = ok ? proposed(proposeMemoryEdit(memoryDirOf(deps.dir), t!, p.add ?? [], p.remove ?? [], who)) : "Nothing proposed (target must be brook, or person with person=<name>; give lines to add or remove). Line rules go in AGENTS.md in the line's folder.";
-			return { content: [{ type: "text" as const, text }], details: {} };
-		},
-	});
-
-	// A line session updates its own jobs' posts (the loops on its line), like 4u does: progress, a draft back to brook, done.
-	pi.registerTool({
-		name: JOB_TOOL,
-		label: "Job",
-		description: "Read or update the jobs (loops) on your line. list: your line's state, its open jobs, and brook's shared memory (read it at the start of work). note: progress while you work. next: this step is done and brook decides next; give the button he taps (e.g. 'Send to Kai') and, if you prepared something to send, the exact draft text (shown as the newest comment). finished: the whole job is done. Only loops on your own line.",
-		parameters: Type.Object({
-			id: Type.Optional(Type.String({ description: "loop id (not for list)" })),
-			action: StringEnum(["list", "note", "next", "finished"] as const),
-			text: Type.Optional(Type.String({ description: "note: progress; next: what is done; finished: one-line summary" })),
-			button: Type.Optional(Type.String({ description: "next: 1-3 word button for brook" })),
-			step: Type.Optional(Type.String({ description: "next: what happens when he taps it" })),
-			draft: Type.Optional(Type.String({ description: "next: exact text to send, if any" })),
-		}),
-		async execute(_id, p, _signal, _update, ctx: any) {
-			const line = ownedLine(ctx);
-			const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
-			if (p.action === "list") return say(line ? lineRead(line) : "You own no line.");
-			const it = readOpen(deps.dir).find(i => i.id === p.id);
-			if (!line || !it || !p.text) return say(`No open loop ${p.id}${p.text ? "" : ", or empty text"}.`);
-			if (it.line !== line.id) return say(`Loop ${p.id} is on another line (${it.line ?? "none"}); ask 4u.`);
-			const ok = p.action === "note" ? noteItem(it.id, p.text, deps.dir)
-				: p.action === "finished" ? finishedItem(it.id, p.text, deps.dir)
-				: nextItem(it.id, { button: p.button ?? "", action: p.step ?? p.button ?? "", note: p.text, draft: p.draft }, deps.dir);
-			return say(ok ? `Updated ${p.id} (${p.action}).` : `Nothing changed (next needs a button).`);
-		},
-	});
-
+	// brook 11-10: one tool, flat items. add / update / remove / list, and remember (a memory proposal brook Saves).
+	const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
+	const listText = () => listItems(deps.dir).map(i => `- ${i.id}  ${i.text}  (${i.source})`).join("\n") || "(empty)";
+	const proposeFact = (p: { target?: string; person?: string; card?: string; add?: string[]; remove?: string[] }) => {
+		const t = memoryTarget(p as any);
+		if (!t || !((p.add?.length ?? 0) + (p.remove?.length ?? 0))) return say("Nothing proposed (target brook|4u|person with person=<name>, and lines to add or remove).");
+		return say(proposed(proposeMemoryEdit(memoryDirOf(deps.dir), t, p.add ?? [], p.remove ?? [], "4u")));
+	};
+	const add = (p: { text?: string; source?: string; refs?: string[]; sourceKey?: string }) => { const it = addItem({ text: p.text ?? "", source: p.source ?? "", refs: p.refs, sourceKey: p.sourceKey }, deps.dir); return say(it ? `Added ${it.id}.` : "add needs text and source."); };
+	const update = (id?: string, text?: string) => say(id && updateItem(id, text ?? "", deps.dir) ? `Updated ${id}.` : `No item ${id}, or empty text.`);
+	const remove = (id?: string, why?: string) => say(id && removeItem(id, why ?? "", deps.dir) ? `Removed ${id}.` : `No item ${id}.`);
+	const memoryParams = {
+		target: Type.Optional(StringEnum(["brook", "4u", "person"] as const, { description: "remember: 4u (how you work with brook), brook (facts about him), person (with person=<name>)" })),
+		person: Type.Optional(Type.String({ description: "remember, target=person: the person's name" })),
+		add: Type.Optional(Type.Array(Type.String(), { description: "remember: short lasting facts to add" })),
+		remove: Type.Optional(Type.Array(Type.String(), { description: "remember: exact lines no longer true" })),
+	};
 	pi.registerTool({
 		name: TOOL,
-		label: "Loops",
-		description: "Act on brook's open loops (4u). list: read the open loops (title, due, autonomy, prepared, latest note), the lines of work and the card on brook's screen; with id, that loop's full history. remind: bring a loop back as a card at an exact time (at, text = what to remind). remember: suggest a lasting fact about brook (preference, person, project) for memory; brook approves it. line: create, move or retire a line of work (id or name, state, step = next); merge = other line ids to fold into it (one job: their loops become its tasks, one card). A line is a job: file every loop of the same job under one line, so brook sees one card with tasks, not many cards. create: put a new card on brook's 4u (title, why, source, sourceKey, howToRead, refs, line, optional due, choices, text = what you prepared, step = the next step). prepared: the result of preparing a new loop under the hood (text = the draft or facts brook will see on the card). handoff: send a loop to another Pi session (an open one by id, the one already on it, or \"new\" in a folder). note: add a progress line to a loop's brief. finished: the whole loop is done (text = what was done); it goes back to brook once to check and close. next: a step is finished and the next one is brook's; give the new button (1-3 word outcome, e.g. \"Send results to Parker\") and next step, and it comes back to him. choices: brook must decide; put 1-3 buttons (label + run: here|discuss|<session id>|new|no, optional prompt) and an optional question on his card, then end your turn without waiting (he can also type his own answer). done: brook handled it. drop: not worth tracking.",
+		label: "4u",
+		description: "brook's 4u list: one flat list of items (text + source). list: read it. add: text, source, refs. update: id, text. remove: id, why. remember: propose a memory fact (brook approves).",
 		parameters: Type.Object({
-			action: StringEnum(["list", "remember", "line", "create", "prepared", "handoff", "note", "next", "finished", "choices", "done", "drop"] as const),
-			id: Type.Optional(Type.String({ description: "Loop id (not for create)" })),
-			at: Type.Optional(Type.String({ description: "remind: ISO time with timezone, when the card comes back" })),
-			target: Type.Optional(StringEnum(["brook", "4u", "person"] as const, { description: "remember: 4u (your own operating rules: how to work with brook, approvals, style), brook (facts about him), person (with person=<name>). Line rules go in the line folder AGENTS file" })),
-			person: Type.Optional(Type.String({ description: "remember, target=person: the person's name" })),
-			card: Type.Optional(Type.String({ description: "remember, deprecated: index|foryou|people/<name>; use target/person" })),
-			add: Type.Optional(Type.Array(Type.String(), { description: "remember: short lasting facts to add" })),
-			remove: Type.Optional(Type.Array(Type.String(), { description: "remember: exact lines no longer true" })),
-			name: Type.Optional(Type.String({ description: "line: 2-4 words (new line)" })),
-			state: Type.Optional(Type.String({ description: "line: where it stands now" })),
-			retire: Type.Optional(Type.Boolean({ description: "line: it has ended" })),
-			kind: Type.Optional(Type.String({ description: "line: its broad category, one of: " + KINDS.join(", ") + " (research = models, evals, data; launch = product and go-to-market; phd = school, papers, reviews, advisor; personal = friends, life; admin = accounts, tools, money, paperwork). Set it on every line; the phone colours by it." })),
-			avatar: Type.Optional(Type.String({ description: "line: the job's face on the phone, one of: " + FACE_NAMES.join(", ") + ". Pick what fits the job (rocket = launch, owl = review/eval, hamster or chart = data, cap = study, sprout = training); give every line one; change it when the job changes" })),
-			autonomy: Type.Optional(StringEnum(AUTONOMY, { description: "line, create: how much may happen without brook: do (just do it, report after), prepare (do read-only/draft work, put it on the card), discuss (ask first). Set when brook states a preference for this job." })),
-			join: Type.Optional(Type.Array(Type.String(), { description: "line: session ids to add to this line (they belong to it without owning it or holding a loop)" })),
-			leave: Type.Optional(Type.Array(Type.String(), { description: "line: session ids to remove from this line" })),
-			merge: Type.Optional(Type.Array(Type.String(), { description: "line: ids of lines to merge into this one (id, or name for a new line); their loops become tasks of one job card" })),
-			title: Type.Optional(Type.String({ description: "create: <=60 chars, the piece of work" })),
-			why: Type.Optional(Type.String({ description: "create: <=120 chars, why it needs brook" })),
-			source: Type.Optional(Type.String({ description: "create: the source name, as in the forwarded message" })),
-			who: Type.Optional(Type.String({ description: "create: the one person who needs brook (as named in the message, e.g. Oak, 谢琳); omit for Pi's own work" })),
-			sourceKey: Type.Optional(Type.String({ description: "create: the source key, as in the forwarded message" })),
-			howToRead: Type.Optional(Type.String({ description: "create: how to read the original messages" })),
-			refs: Type.Optional(Type.Array(Type.String(), { description: "create: message ids" })),
-			line: Type.Optional(Type.String({ description: "create: the line id it belongs to: the existing line of the same project or topic. Omit it when none truly fits (personal and social asks from friends or family never go in a work line); loops of the same job share one line so brook sees one job card. Make a new line only for a new lasting job." })),
-			project: Type.Optional(Type.String({ description: "create: project folder" })),
-			due: Type.Optional(Type.String({ description: "create: YYYY-MM-DD" })),
-			into: Type.Optional(Type.String({ description: "handoff: a session id, or \"new\"" })),
-			cwd: Type.Optional(Type.String({ description: "handoff into \"new\": the project folder (default: the loop's project)" })),
-			text: Type.Optional(Type.String({ description: "note: the progress line; next: what is done" })),
-			button: Type.Optional(Type.String({ description: "next: the new main button, 1-3 words naming the outcome" })),
-			choices: Type.Optional(Type.Array(Type.Object({ label: Type.String(), run: Type.String({ description: "here, discuss, a session id, new, or no" }), prompt: Type.Optional(Type.String()) }), { description: "choices: the card's buttons" })),
-			question: Type.Optional(Type.String({ description: "choices: what brook is deciding, one line" })),
-			step: Type.Optional(Type.String({ description: "next: the next step" })),
+			action: StringEnum(["list", "add", "update", "remove", "remember"] as const),
+			id: Type.Optional(Type.String({ description: "update, remove: item id" })),
+			text: Type.Optional(Type.String({ description: "add, update: one short line, who + what" })),
+			source: Type.Optional(Type.String({ description: "add: where it came from, as in the forwarded message" })),
+			sourceKey: Type.Optional(Type.String({ description: "add: the source key, as in the forwarded message" })),
+			refs: Type.Optional(Type.Array(Type.String(), { description: "add: message ids" })),
+			why: Type.Optional(Type.String({ description: "remove: why (handled by brook, by a session, not his)" })),
+			...memoryParams,
 		}),
 		async execute(_id, p) {
-			const done = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
-			if (p.action === "list") return done(loopsList(deps.dir, await sessions(), Date.now(), p.id));
-			if (p.action === "remember") {
-				const t = memoryTarget(p);
-				if (!t || !((p.add?.length ?? 0) + (p.remove?.length ?? 0))) return done("Nothing proposed (target brook|4u|person with person=<name>, and lines to add or remove).");
-				return done(proposed(proposeMemoryEdit(memoryDirOf(deps.dir), t, p.add ?? [], p.remove ?? [], "4u")));
-			}
-			if (p.action === "line" && p.merge?.length) {
-				const id = p.id ?? (p.name ? slug(p.name) : "");
-				const moved = id ? mergeJobLines(p.merge, { id, name: p.name, state: p.state, project: p.project }, deps.dir) : undefined;
-				return done(moved ? `Merged ${p.merge.join(", ")} into ${id}; ${moved.length} loop(s) moved. They now show as tasks of one job.` : "Nothing merged (name existing lines in merge, and an id or name for the target).");
-			}
-			if (p.action === "line") {
-				const edits = parseLineEdits([{ id: p.id ?? p.name, name: p.name, state: p.state, next: p.step, project: p.project, retire: p.retire, kind: p.kind, avatar: p.avatar, autonomy: p.autonomy, join: p.join, leave: p.leave }]);
-				const r = applyLineEdits(readLines(deps.dir), edits);
-				if (r.changed.length) writeLines(r.lines, deps.dir);
-				return done(r.changed.length ? `Line ${r.changed[0]} updated.` : "No change (a new line needs name and state).");
-			}
-			if (p.action === "create") {
-				const it = createItem({ title: p.title ?? "", why: p.why ?? "", action: p.step, source: p.source ?? "", sourceKey: p.sourceKey, howToRead: p.howToRead, refs: p.refs, autonomy: p.autonomy, line: p.line, project: p.project, due: p.due, choices: p.choices, prepared: p.text, who: p.who }, deps.dir);
-				return done(it ? `Card ${it.id} is on brook's 4u (${it.autonomy}: ${it.autonomyWhy}).` : "create needs title, why and source.");
-			}
-			if (!p.id) return done("This action needs id.");
-			p = { ...p, id: p.id } as typeof p & { id: string };
-			if (p.action === "prepared") return done(preparedItem(p.id, p.text ?? "", deps.dir) ? "On brook's card. End your turn." : `No open loop ${p.id}, or empty text.`);
-			if (p.action === "note") return done(noteItem(p.id, p.text ?? "", deps.dir) ? "Noted." : `No loop ${p.id}, or empty note.`);
-			if (p.action === "finished") return done(finishedItem(p.id, p.text ?? "", deps.dir) ? "Back to brook to check and close." : `No open loop ${p.id}, or empty text.`);
-			if (p.action === "choices") return done(publishChoices(p.id, p.choices, { question: p.question, dir: deps.dir }) ? "On brook's card. End your turn; his answer will come back." : `No open loop ${p.id}, or no valid choices.`);
-			if (p.action === "next") return done(nextItem(p.id, { button: p.button ?? "", action: p.step ?? "", note: p.text }, deps.dir) ? `Moved ${p.id} on: "${p.button}".` : `No open loop ${p.id}, or missing button/step.`);
-			if (p.action === "done") return done(doneItem(p.id, deps.dir) ? "Done." : `No open loop ${p.id}.`);
-			if (p.action === "drop") return done(dismissItem(p.id, deps.dir) ? "Dropped." : `No open loop ${p.id}.`);
-			if (!p.into || p.into === forYouSession.id) return done("Name a session id or \"new\"; to do it here, just do it.");
-			return done((await (deps.handOff ?? handOff)(p.id, p.into, p.cwd)) ? `Handed ${p.id} to ${p.into === "new" ? "a new session" : `${boardNameFor({ id: p.into, name: "", cwd: "" }) ?? "session"} (${p.into})`}. Its reply comes back here on the same thread.` : `Could not hand off ${p.id} (closed, or no folder for a new session).`);
+			if (p.action === "list") return say(listText());
+			if (p.action === "remember") return proposeFact(p);
+			if (p.action === "add") return add(p);
+			if (p.action === "update") return update(p.id, p.text);
+			return remove(p.id, p.why);
+		},
+	});
+	// One release only: the old loops tool maps onto foryou (brook 11-10).
+	pi.registerTool({
+		name: OLD_TOOL,
+		label: "Loops (old)",
+		description: "Old name of the foryou tool; use foryou. create = add, note/prepared = update, done/drop/finished = remove.",
+		parameters: Type.Object({
+			action: Type.String(),
+			id: Type.Optional(Type.String()), title: Type.Optional(Type.String()), why: Type.Optional(Type.String()), source: Type.Optional(Type.String()),
+			sourceKey: Type.Optional(Type.String()), refs: Type.Optional(Type.Array(Type.String())), text: Type.Optional(Type.String()), ...memoryParams,
+		}),
+		async execute(_id, p: any) {
+			const a = p.action;
+			if (a === "list") return say(listText());
+			if (a === "remember") return proposeFact(p);
+			if (a === "create") return add({ text: p.title ?? p.text, source: p.source, refs: p.refs, sourceKey: p.sourceKey });
+			if (a === "note" || a === "prepared") return update(p.id, p.text);
+			if (a === "done" || a === "drop" || a === "finished") return remove(p.id, p.text ?? a);
+			return say(`loops action "${a}" no longer exists. Use the foryou tool: add, update, remove, list.`);
 		},
 	});
 
-	// The tool is only declared in the coordinator, so other sessions pay nothing for it.
-	// The line this session owns (lines.json owner), if any: it reads and writes the shared memory for that line.
-	// What a line owner reads with job action "list": everything about its line that changes between turns.
-	const lineRead = (line: { id: string; name: string }) => {
-		const mine = readOpen(deps.dir).filter(i => i.line === line.id);
-		return `### Line\n${linesForPrompt(readLines(deps.dir).filter(l => l.id === line.id), mine)}\n\n### Open jobs\n${mine.map(i => `- id=${i.id} [${i.status}${i.due ? `, due ${i.due}` : ""}] ${i.title}${i.note ? `; latest: ${i.note.split("\n").filter(Boolean).at(-1)!.replace(/^\s*-\s*/, "").slice(0, 400)}` : ""}`).join("\n") || "(none)"}\n\n### Shared memory (about brook)\n${lineMemory(memoryDirOf(deps.dir), line.id)}`;
-	};
-	const ownedLine = (ctx: any) => { const id = ctx?.sessionManager?.getSessionId?.(); return id && !isCoordinator(ctx) ? sessionLine(id, deps.dir) : undefined; };
 	const apply = (ctx: any) => {
 		const active = new Set(pi.getActiveTools());
-		if (isCoordinator(ctx)) active.add(TOOL); else active.delete(TOOL);
-		for (const t of [MEMORY_TOOL, JOB_TOOL]) if (ownedLine(ctx)) active.add(t); else active.delete(t);
+		for (const t of [TOOL, OLD_TOOL]) if (isCoordinator(ctx)) active.add(t); else active.delete(t);
+		active.delete("memory"); active.delete("job");
 		pi.setActiveTools([...active]);
 	};
-	// Cards: in the 4u session only. A card never pops up by itself: it sits as a small widget above the
-	// editor (reply with a number, no or done) and on the phone, so the session keeps working. brook answers whenever he wants;
-	// the first answer (Mac or phone) wins. Typing "no"/"done" on the card acts directly.
-	let timer: ReturnType<typeof setInterval> | undefined, showing: string | undefined, close: AbortController | undefined, shown: string | undefined, badged: boolean | undefined;
-	// A short reply answers the card only if the agent has not spoken since the card appeared; otherwise it answers the agent.
-	let agentSpokeSinceCard = false;
-	let prefill: (Prefill & { run: () => void; own: (text: string) => void }) | undefined, savedDraft = "";
+	// The strip is the only 4u UI (brook 11-10): a flat list above the input; Enter puts a row's text in the input, × removes it.
+	let timer: ReturnType<typeof setInterval> | undefined, badged: boolean | undefined;
+	let savedDraft = "";
 	// The pick takes the input for now; an unsent draft comes back once he sends it.
 	const putInInput = (ctx: any, text: string) => { const d = ctx.ui.getEditorText?.() ?? ""; savedDraft = d && !d.startsWith(PREFILL_MARK) ? d : savedDraft; ctx.ui.setEditorText(text); };
-	const widget = (ctx: any, it: Awaited<ReturnType<typeof currentCard>>) => {
-		const key = it ? `${it.id}:${it.left}:${it.choices.map(c => c.label).join("|")}` : "";
-		if (key === shown) return;
-		if (!!key !== badged) { badged = !!key; (deps.badge ?? ottyBadge)(badged); }
-		shown = key;
-		agentSpokeSinceCard = false;
-		cardLog(deps.dir, "widget", { id: it?.id ?? null, left: it?.left });
-		ctx.ui.setWidget?.("foryou-card", undefined);
-		liveWidget(ctx);
-	};
+	const removeRow = (id: string) => { if (id !== MEMORY_ROW && !dropLive(id, deps.dir)) removeItem(id, "brook ×", deps.dir); };
 	// Focus stays in the existing strip; nothing changes size.
 	let liveShown = "", liveContext: ExtensionContext | undefined, removeLiveInput: (() => void) | undefined;
 	// d / Backspace removes a row at once on screen; the store changes after UNDO_MS unless u brings it back.
@@ -352,7 +179,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		const p = pending; if (!p) return;
 		clearTimeout(p.timer); pending = undefined;
 		// Dropped, never erased: a live ask goes to live-dropped.jsonl; a card is dismissed (logged, restoreItem brings it back).
-		for (const id of p.ids) if (id !== MEMORY_ROW && !dropLive(id, deps.dir)) void (deps.answer ?? answerViaHub)(id, { answer: "no" }).catch(() => {});
+		for (const id of p.ids) removeRow(id);
 		cardLog(deps.dir, "dropped", { ids: p.ids });
 		if (liveContext) liveWidget(liveContext);
 	};
@@ -401,7 +228,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	const actRow = (id: string, verb: LiveAction, ctx: ExtensionContext) => {
 		if (verb === "close") {
 			if (readLive(deps.dir).some(a => a.id === id)) return actLive(id, verb, ctx);
-			if (waitingHeads(deps.dir, Date.now()).some(h => h.it.id === id)) void (deps.answer ?? answerViaHub)(id, { answer: "no" }).then(() => check(ctx)).catch(e => ctx.ui.notify(String(e), "error"));
+			removeRow(id); liveWidget(ctx);
 			return;
 		}
 		const text = rowText(id);
@@ -411,103 +238,24 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	const check = async (ctx: any) => {
 		if (!isCoordinator(ctx) || !ctx.hasUI) return;
 		liveWidget(ctx);
-		const it = currentCard(deps.dir, await sessions().catch(() => []));
-		// Close the open picker only when its card was answered elsewhere (phone) or went away,
-		// not because another card is first in line (the picker may show card 2 of 3).
-		if (showing && !stillWaiting(showing, deps.dir)) { cardLog(deps.dir, "picker closed: card answered or gone", { id: showing }); close?.abort(); }
-		widget(ctx, it);
-	};
-	// The whole unfinished list, only when brook asks for it; picking one talks it through here.
-	const listAll = async (ctx: any) => {
-		const rows = unfinishedLines(forYouView(deps.dir));
-		if (!rows.length) { ctx.ui.notify("Nothing unfinished.", "info"); return; }
-		const pick = await ctx.ui.select(`Unfinished, ${rows.length}`, rows.map(r => r.label));
-		const row = rows.find(r => r.label === pick);
-		if (row?.tasks) pi.sendUserMessage(`Let's look at the job "${row.label.replace(/^\S+(?: you)?\s+/, "")}". Its tasks:\n${row.tasks.map(t => `- ${t}`).join("\n")}\nWhere does each stand, and what do you need from me (once, for the whole job)?`, ctx.isIdle() ? undefined : { deliverAs: "followUp" });
-		else if (row) pi.sendUserMessage(`Let's look at loop ${row.id}: ${row.label.replace(/^\S+(?: you)?\s+/, "")}. Where does it stand?`, ctx.isIdle() ? undefined : { deliverAs: "followUp" });
-	};
-	const answer = async (ctx: any, skip = 0): Promise<void> => {
-		const it = currentCard(deps.dir, await sessions().catch(() => []), Date.now(), skip);
-		if (!it) { cardLog(deps.dir, "shortcut: no card"); return void (await listAll(ctx)); }
-		if (showing) { cardLog(deps.dir, "shortcut ignored: picker already open", { showing }); return; }
-		cardLog(deps.dir, "picker open", { id: it.id, at: it.at, of: it.left + 1, skip });
-		showing = it.id; close = new AbortController();
-		try {
-			const title = cardTitle(it);
-			const labels = it.choices.map(choiceLabel);
-			// One flat list: no second picker. Only sessions that fit this loop (same project, or the suggested one) are offered; anything else, type it.
-			const taken = new Set(it.choices.map(c => c.run));
-			const named = it.choices.some(c => !["here", "discuss", "no"].includes(c.run));
-			const targets = named ? [] : it.sessions.filter(x => x.fits && !taken.has(x.id)).slice(0, 2);
-			const sendLabels = targets.map(sendLabel);
-			// ←/→ flip between waiting cards without leaving the picker.
-			let step = 0;
-			const flip = (it.left && ctx.ui.onTerminalInput) ? ctx.ui.onTerminalInput((data: string) => {
-				// One press = one flip: a key release (kitty protocol) must not flip the next card again.
-				const d = matchesKey(data, "right") ? 1 : matchesKey(data, "left") ? -1 : 0;
-				if (!d) return undefined;
-				if (isKeyRelease(data) || step) return { consume: true };
-				step = d; cardLog(deps.dir, d > 0 ? "key →" : "key ←", { id: it.id }); close?.abort();
-				return { consume: true };
-			}) : undefined;
-			let pick: string | undefined;
-			try { pick = await ctx.ui.select(title, [...labels, ...sendLabels, CARD_NO], { signal: close.signal }); /* Do or Close only (brook 11-09) */ }
-			finally { flip?.(); }
-			if (step) { showing = undefined; return void (await answer(ctx, skip + step + it.left + 1)); }
-			if (pick === CARD_ALL) { showing = undefined; return void (await listAll(ctx)); }
-			if (!pick) { cardLog(deps.dir, close?.signal.aborted ? "picker closed by code" : "picker closed: esc", { id: it.id }); return; }
-			cardLog(deps.dir, "pick", { id: it.id, pick });
-			const text = pick === CARD_ELSE ? await ctx.ui.input("Your answer (or no / done)", "", { signal: close.signal }) : undefined;
-			if (pick === CARD_ELSE && !text?.trim()) return;
-			const to = targets[sendLabels.indexOf(pick)]?.id;
-			const index = labels.indexOf(pick);
-			const kind: CardAnswer = index >= 0 ? "choice" : pick === CARD_NO ? "no" : to ? "send" : "else";
-			const choice = index >= 0 ? index : undefined;
-			if (kind === "choice" || kind === "send") {
-				// Into his input, not sent: he edits or presses Enter (brook 11-03).
-				const text = prefillText(index >= 0 ? it.choices[index].label : pick.replace(/\s*›$/, ""), cardTitle(it));
-				prefill = { id: it.id, text, run: () => void submitCard(ctx, it.id, kind, choice, to, undefined), own: own => void submitCard(ctx, it.id, "else", undefined, undefined, own) };
-				putInInput(ctx, text);
-				return;
-			}
-			await submitCard(ctx, it.id, kind, choice, to, text);
-		} catch (e) { cardLog(deps.dir, "error", { id: it.id, error: String((e as Error)?.stack ?? e) }); throw e; }
-		finally { showing = undefined; close = undefined; await check(ctx).catch(() => {}); }
-	};
-	const submitCard = async (ctx: any, id: string, kind: CardAnswer, choice: number | undefined, to: string | undefined, text: string | undefined) => {
-		const it = { id, title: waitingHeads(deps.dir, Date.now()).find(h => h.it.id === id)?.it.title ?? "" };
-		{
-			const via = await (deps.answer ?? answerViaHub)(it.id, { answer: kind, choice, ...(to ? { to } : {}), text });
-			cardLog(deps.dir, "answer", { id: it.id, kind, choice, to, via, text });
-			if (via === "gone") { ctx.ui.notify("That card was already answered.", "info"); return; }
-			if (via !== "ok") {
-				// No hub: answer here directly.
-				const r = answerCard(it.id, kind, { choice, to, text, by: "mac", dir: deps.dir, live: await sessions().catch(() => []) });
-				if (!r) { ctx.ui.notify("That card was already answered.", "info"); return; }
-				if (r.note) pi.sendMessage({ customType: "pix-foryou-note", content: r.note, display: true }, { deliverAs: "nextTurn" });
-				if (r.here) pi.sendUserMessage(r.here, ctx.isIdle() ? undefined : { deliverAs: "followUp" });
-				if (r.into) await (deps.handOff ?? handOff)(it.id, r.into);
-			}
-		}
-		await check(ctx).catch(() => {});
+		const any = forYouRows(deps.dir).length > 0;
+		if (any !== badged) { badged = any; (deps.badge ?? ottyBadge)(any); }
 	};
 	const focusForYou = async (ctx: ExtensionContext) => {
-		if (!isCoordinator(ctx) || ctx.mode !== "tui" || showing) return;
+		if (!isCoordinator(ctx) || ctx.mode !== "tui") return;
 		liveContext = ctx;
-		if (!liveFocus.focus()) await answer(ctx);
+		liveFocus.focus();
 	};
-	pi.registerShortcut(CARD_KEY, { description: "Choose a waiting 4u card or live ask", handler: async ctx => {
-		if (!isCoordinator(ctx) || ctx.mode !== "tui" || showing) return;
-		// ⌘⇧Y: into the 4u list (same as ↓ on an empty input, brook 11-10), or the card picker where there is no list.
-		if (removeLiveInput && forYouRows(deps.dir).length) { if (!liveFocus.selectedId) await focusForYou(ctx); }
-		else { liveFocus.reset(); await answer(ctx); }
+	pi.registerShortcut(CARD_KEY, { description: "Into the 4u list", handler: async ctx => {
+		// ⌘⇧Y: into the 4u list (same as ↓ on an empty input, brook 11-10).
+		if (removeLiveInput && forYouRows(deps.dir).length && !liveFocus.selectedId) await focusForYou(ctx);
 	} });
 	const installLiveInput = (ctx: ExtensionContext) => {
 		removeLiveInput?.(); removeLiveInput = undefined;
 		liveContext = undefined; liveFocus.reset(); liveShown = "";
 		if (!isCoordinator(ctx) || ctx.mode !== "tui" || !ctx.ui.onTerminalInput) return;
 		removeLiveInput = ctx.ui.onTerminalInput(data => {
-			if (showing || matchesKey(data, CARD_KEY)) return undefined;
+			if (matchesKey(data, CARD_KEY)) return undefined;
 			if (pending && matchesKey(data, "u") && (liveFocus.selectedId || !ctx.ui.getEditorText())) {
 				if (!isKeyRelease(data)) { const id = pending.ids[0]; clearTimeout(pending.timer); pending = undefined; if (liveFocus.selectedId) liveFocus.select(id); liveWidget(ctx); }
 				return { consume: true };
@@ -546,30 +294,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	pi.on("input", async (event, ctx) => {
 		// brook talking to 4u opens a "thread": the daemon holds new batches until it goes quiet.
 		if (isCoordinator(ctx) && isBrookText(event.text)) markBrookActive(deps.dir); // Mac or phone (the hub)
-		// A picked card in his input: unchanged = the picked answer; edited = his words as the answer; "↳ " removed = a normal message.
-		if (prefill && event.source === "interactive" && isCoordinator(ctx)) {
-			const p = prefill, o = prefillOutcome(event.text, p); prefill = undefined;
-			if (savedDraft) { const d = savedDraft; savedDraft = ""; setTimeout(() => { if (!ctx.ui.getEditorText?.()) ctx.ui.setEditorText(d); }, 0); }
-			if (o.kind === "same") { p.run(); return { action: "handled" as const }; }
-			if (o.kind === "edited") { p.own(o.text); return { action: "handled" as const }; }
-		}
-		// brook's own short reply answers the waiting card; anything longer is a normal chat with 4u.
-		if (event.source === "interactive" && !event.images?.length && isCoordinator(ctx) && event.text.trim().length <= 20 && !agentSpokeSinceCard) {
-			const it = currentCard(deps.dir, await sessions().catch(() => []));
-			const r = it && cardReply(event.text, it.choices.length);
-			if (it && r) {
-				const via = await (deps.answer ?? answerViaHub)(it.id, r);
-				if (via === "nohub") {
-					const a = answerCard(it.id, r.answer, { ...r, by: "mac", dir: deps.dir, live: await sessions().catch(() => []) });
-					if (a?.note) pi.sendMessage({ customType: "pix-foryou-note", content: a.note, display: true }, { deliverAs: "nextTurn" });
-					if (a?.here) pi.sendUserMessage(a.here, ctx.isIdle() ? undefined : { deliverAs: "followUp" });
-					if (a?.into) await (deps.handOff ?? handOff)(it.id, a.into);
-				}
-				ctx.ui.notify(via === "gone" ? "That card was already answered." : `✓ ${it.title}`, "info");
-				await check(ctx).catch(() => {});
-				return { action: "handled" as const };
-			}
-		}
+		if (savedDraft && event.source === "interactive" && isCoordinator(ctx)) { const d = savedDraft; savedDraft = ""; setTimeout(() => { if (!ctx.ui.getEditorText?.()) ctx.ui.setEditorText(d); }, 0); }
 		if (event.source !== "extension" || event.images?.length) return { action: "continue" as const };
 		const m = loopMessage(event.text);
 		if (!m) return { action: "continue" as const };
@@ -584,7 +309,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		timer = singleInterval("foryou-card", () => void check(ctx).catch(() => {}), deps.cardPollMs ?? 4000);
 		timer.unref?.();
 	});
-	pi.on("agent_end", (_e, ctx) => { agentSpokeSinceCard = true; void check(ctx).catch(() => {}); });
+	pi.on("agent_end", (_e, ctx) => { void check(ctx).catch(() => {}); });
 	// Job tracking: a session that owns a loop reports where it stands on every turn end, without being asked.
 	pi.on("agent_end", (event: any, ctx) => {
 		try {
@@ -601,9 +326,9 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			if (model && !process.env.PIX_STATUS_OFF) void (deps.summarize ?? summarizeTurn)({ session: id, name, cwd: ctx?.cwd, ask, reply: text, model, dir: deps.dir });
 		} catch { /* tracking never breaks a turn */ }
 	});
-	pi.on("session_start", (_e, ctx) => { shown = undefined; badged = undefined; void check(ctx).catch(() => {}); });
+	pi.on("session_start", (_e, ctx) => { badged = undefined; void check(ctx).catch(() => {}); });
 	pi.on("session_shutdown", () => {
-		clearInterval(timer); close?.abort(); commitRemove();
+		clearInterval(timer); commitRemove();
 		removeLiveInput?.(); removeLiveInput = undefined;
 		liveContext = undefined; liveFocus.reset();
 	});
@@ -611,12 +336,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	setInjected("4u memory", async (ctx: any) => isCoordinator(ctx) ? coordinatorContext(deps.dir) : undefined);
 	pi.on("before_agent_start", async (event, ctx) => {
 		apply(ctx);
-		if (!isCoordinator(ctx)) {
-			const line = ownedLine(ctx);
-			if (!line) return undefined;
-			// brook 11-09 (option A): only stable text here; the line's state, jobs and shared memory are read with job action "list".
-			try { return { systemPrompt: `${event.systemPrompt}\n\n## Shared memory (line "${line.name}", id ${line.id})\nYou own this line of work. Its rules live in AGENTS.md in its folder${line.folder ? ` (${line.folder})` : ""}; keep that true (edit it; brook approves). Facts about brook or people go to the memory tool; read brook's shared memory, this line's state and its open jobs with the job tool action "list" before you rely on them. Keep your jobs' posts current with the job tool: when a draft is ready, use next with the draft so brook can just send it.` }; } catch { return undefined; }
-		}
+		if (!isCoordinator(ctx)) return undefined;
 		try { return { systemPrompt: `${event.systemPrompt}\n\n${coordinatorContext(deps.dir)}` }; } catch { return undefined; }
 	});
 	// "@foryou:<id>" in any session: completion in the input box, and the full loop on send.

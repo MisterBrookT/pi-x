@@ -32,7 +32,6 @@ import { reviewDue , nightDue } from "./review-schedule.ts";
 import { nightPrompt } from "./forward.ts";
 import { readCacheLine } from "../core/cache-watch.ts";
 import { markReviewed, readSchedule, reviewDue as weeklyDue, setScheduleAt, weekCard, weekClosed, weekSummary } from "./filter-review.ts";
-import { applyLineEdits, linesForPrompt, readLines, writeLines } from "./proactive-lines.ts";
 import { ensureUnlocked } from "./unlock.ts";
 import { readStatus, statusBoard } from "./session-status.ts";
 import { clearQueue, heldPrompt, holdBatch, readQueue, threadActive, brookActiveAt, urgentLine } from "../core/foryou-queue.ts";
@@ -48,7 +47,8 @@ import { checkGmailAuth, gmailProblem } from "./gmail-health.ts";
 import { whoFor } from "./who.ts";
 import { askWithFallback, FALLBACK_MODEL, quotaProblem } from "./model-call.ts";
 import { ackSeen } from "./feishu-ack.ts";
-import { actItem, createItem, finishedItem, startForYou, suggestItem, readOpen, dismissItem, doneItem, nextItem, noteItem, nowItem, openItem } from "./proactive-store.ts";
+import { startForYou, readOpen } from "./proactive-store.ts";
+import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 
 const P = paths();
 const once = process.argv.includes("--once");
@@ -122,7 +122,7 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 		const open = readOpen().some(i => i.sourceKey === "foryou:filter-review");
 		// brook 11-09: one weekly card with the filter and memory, Sunday 20:00 unless he picked a time.
 		if (weeklyDue(fr, now) && !open) { const w = weekSummary(), m = listProposals(P.dir).map(p => ({ by: p.by, target: proposalTarget(p), text: describeProposal(p) }));
-			createItem(weekCard(w, m, weekClosed(P.dir), readCacheLine())); markReviewed(); log(`weekly review: ${w.length} chats, ${m.length} memory`); } }
+			{ const c = weekCard(w, m, weekClosed(P.dir), readCacheLine()); addItem({ text: c.title, source: c.source, sourceKey: c.sourceKey }); } markReviewed(); log(`weekly review: ${w.length} chats, ${m.length} memory`); } }
 	// brook 11-09: once a day at 4u.dailyAt (00:00) 4u takes the whole quiet pile at once: every held batch and every
 	// open card, prepares or handles each within each loop's autonomy level, and leaves a morning summary.
 	if (cfg.mode === "forward") {
@@ -154,7 +154,7 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 				const stamp = new Date().toISOString();
 				if (!dry) {
 					for (const c of v.close) { const r = { id: c.id, status: "resolved", at_status: stamp, closedWhy: c.why }; appendFileSync(P.inbox, JSON.stringify(r) + "\n"); loopEvent(r); };
-					for (const r of v.route) { const it = open.find(i => i.id === r.id)!; if (it.status === "pending" && !it.suggest) suggestItem(r.id, { id: r.to, name: work.find(w => w.id === r.to)?.name }); }
+					for (const r of v.route) { const it = open.find(i => i.id === r.id)!; void it; }
 					for (const c of v.choices) appendFileSync(P.inbox, JSON.stringify({ id: c.id, choices: c.choices, at_status: stamp }) + "\n");
 					for (const m of v.merge) { const r = { id: m.drop, status: "resolved", at_status: stamp, closedWhy: `merged into ${m.keep}: ${m.why}` }; appendFileSync(P.inbox, JSON.stringify(r) + "\n"); loopEvent(r); };
 				}
@@ -253,7 +253,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			// New flow: the cheap model only filters; what passes goes to 4u, which decides.
 			if (cfg.mode === "forward") {
 				const memory = existsSync(memoryDir(P.dir)) ? memoryForPrompt(P.dir, { msgs: [...ctx, ...fresh], source: src }) : existsSync(P.memory) ? readFileSync(P.memory, "utf8") : "";
-				const prompt = filterPrompt({ me: String(src.me ?? cfg.me), source: src, context: ctx, fresh, memory, lines: linesForPrompt(readLines(P.dir)) });
+				const prompt = filterPrompt({ me: String(src.me ?? cfg.me), source: src, context: ctx, fresh, memory, lines: "" });
 				let raw = "";
 				// Meeting notes brook attended always go to 4u: the summary and 待办 are his to sort, not the cheap filter's.
 				const forced = fresh.filter(m => mustPass(m, (cfg as { passList?: string[] }).passList, { me: String(src.me ?? cfg.me), mail: /gmail|mail/i.test(src.kind) }));
@@ -290,7 +290,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			const feedback = items.filter(i => !isOpen(i)).slice(-10);
 			const cards = existsSync(memoryDir(P.dir));
 			const memory = cards ? memoryForPrompt(P.dir, { msgs: [...ctx, ...fresh], source: src, extra: pending.map(p => p.title).join("\n") }) : existsSync(P.memory) ? readFileSync(P.memory, "utf8") : "";
-			const prompt = judgePrompt({ lines: linesForPrompt(readLines(P.dir), pending), me: String(src.me ?? cfg.me), memory, source: src, context: ctx, fresh, pending, feedback, now: new Date().toString(), work, cards });
+			const prompt = judgePrompt({ lines: "", me: String(src.me ?? cfg.me), memory, source: src, context: ctx, fresh, pending, feedback, now: new Date().toString(), work, cards });
 			let raw = "";
 			try { raw = await judgeAsk(prompt, cfg); } catch (e) { failed.push({ source: "model", error: (e as Error).message }); judged({ kind: "judge", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh, context: ctx, prompt, error: (e as Error).message }); throw e; }
 			fine.push("model");
@@ -311,10 +311,6 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			log(`${src.name}: ${fresh.length} new -> ${v.alerts.length ? v.alerts.map(a => `ALERT ${a.title}`).join("; ") : "nothing"}${update.length ? `, updated ${update.map(u => `${u.id}${u.state ? `→${u.state}` : ""}`).join(",")}` : ""}${close.length ? `, resolved ${close.join(",")}` : ""}`);
 			if (dry) continue;
 			const now = Date.now(), stamp = new Date(now).toISOString();
-			if (v.lines.length) {
-				const r = applyLineEdits(readLines(P.dir), v.lines);
-				if (r.changed.length) { writeLines(r.lines, P.dir); log(`lines: ${r.changed.join(", ")}`); }
-			}
 			for (const id of close) { const r = { id, status: "resolved", at_status: stamp }; appendFileSync(P.inbox, JSON.stringify(r) + "\n"); loopEvent(r); }
 			for (const u of update) { const r = updateLine(pending.find(p => p.id === u.id)!, u, now); appendFileSync(P.inbox, JSON.stringify(r) + "\n"); loopEvent(r as any); }
 			const listed = [...items];
@@ -329,7 +325,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 				clearLive(key, P.dir);
 				// The judge thinks a live session is already on this: offer a job card there (brook decides).
 				const target = to ? work.find(w => w.id === to) : undefined;
-				if (target) { suggestItem(it.id, { id: target.id, name: target.name }); log(`card: ${it.id} -> ${target.name}`); }
+				if (target) log(`card: ${it.id} -> ${target.name}`);
 				// Proactive: 4u prepares the next step now, so the card brings a draft, not only a notice.
 				// brook 11-09: nothing goes into the 4u chat during the day; the card waits in the pile, 4u prepares it at 4u.dailyAt.
 			}
@@ -427,27 +423,15 @@ async function hubPrepare(prompt: string): Promise<boolean> {
 	} catch { return false; }
 }
 
-async function hubAct(id: string, focus: boolean): Promise<boolean | undefined> {
-	try {
-		const token = readFileSync(remoteTokenPath, "utf8").trim();
-		const res = await fetch(`http://127.0.0.1:${remoteDefaultPort}/api/foryou/${encodeURIComponent(id)}/act`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ focus }), signal: AbortSignal.timeout(5000) });
-		return res.status === 404 ? false : res.ok ? true : undefined;
-	} catch { return undefined; }
-}
 
 const [verb, itemId] = process.argv.slice(2);
-if (verb === "note") {
-	const ok = noteItem(itemId, process.argv.slice(4).join(" "));
-	if (!ok) { console.error(`no loop ${itemId} (or empty note)`); process.exit(1); }
+// brook 11-10: flat items. update <id> <text>, remove <id> <why>; old note/finished/done/dismiss map onto them.
+if (verb === "update" || verb === "note") {
+	if (!updateItem(itemId, process.argv.slice(4).join(" "))) { console.error(`no item ${itemId} (or empty text)`); process.exit(1); }
 	process.exit(0);
 }
-if (verb === "next") {
-	const [button = "", action = "", note, draft] = process.argv.slice(4);
-	if (!nextItem(itemId, { button, action, note, draft })) { console.error(`no open loop ${itemId} (or empty button/step)`); process.exit(1); }
-	process.exit(0);
-}
-if (verb === "finished") {
-	if (!finishedItem(itemId, process.argv.slice(4).join(" "))) { console.error(`no open loop ${itemId} (or empty summary)`); process.exit(1); }
+if (verb === "remove" || verb === "finished" || verb === "done" || verb === "dismiss") {
+	if (!removeItem(itemId, process.argv.slice(4).join(" ") || verb)) { console.error(`no item ${itemId}`); process.exit(1); }
 	process.exit(0);
 }
 if (verb === "filter-review-at") {
@@ -456,25 +440,8 @@ if (verb === "filter-review-at") {
 	console.log(`weekly filter review: ${at}`);
 	process.exit(0);
 }
-if (verb === "done" || verb === "now") {
-	if (!(verb === "done" ? doneItem : nowItem)(itemId)) { console.error(`no open loop ${itemId}`); process.exit(1); }
-	process.exit(0);
-}
-if (verb === "open") {
-	if (!(await openItem(itemId))) { console.error(`no session for loop ${itemId}`); process.exit(1); }
-	process.exit(0);
-}
-if (verb === "act" || verb === "dismiss") {
-	const focus = process.argv.includes("--focus");
-	// Prefer the hub: it can hand the task to a live 4u session. Without a hub, act directly.
-	const viaHub = verb === "act" ? await hubAct(itemId, focus) : undefined;
-	const ok = viaHub ?? (verb === "act" ? !!(await actItem(itemId, { focus })) : dismissItem(itemId));
-	if (!ok) { console.error(`no open loop ${itemId}`); process.exit(1); }
-	process.exit(0);
-}
-
 if (verb === "list") {
-	for (const i of readOpen()) console.log(`${i.id}\t${i.status}\t${i.source}\t${i.title}`);
+	for (const i of listItems()) console.log(`${i.id}\t${i.source}\t${i.text}`);
 	process.exit(0);
 }
 // Only a bare run (or flags) starts the daemon loop; a mistyped verb must not hang the caller forever.

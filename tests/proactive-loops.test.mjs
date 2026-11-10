@@ -3,12 +3,14 @@
 // brook 11-09: no later/waiting state; old ones read as pending.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { forYouHub, forYouRelayAllowed } from "../plugins/foryou/hub.ts";
+import * as __m11 from "../plugins/foryou/hub.ts";
+const { forYouHub, forYouRelayAllowed } = __m11;
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { judgePrompt, needsYou, parseInbox, parseVerdict, pendingItems, updateLine } from "../plugins/foryou/proactive.ts";
-import { actItem, answerCard, dismissItem, forYouView, readOpen, takeItem } from "../plugins/foryou/proactive-store.ts";
+import * as __m12 from "../plugins/foryou/proactive-store.ts";
+const { actItem, answerCard, dismissItem, forYouView, readOpen, takeItem } = __m12;
 import { relayAllowed } from "../plugins/remote/remote-relay-agent.ts";
 
 const DAY = 86_400_000;
@@ -74,61 +76,9 @@ test("store: ✕ drops a loop, @ takes it 'on it'; the view splits needs-you / o
 	assert.equal(takeItem("c", "s", dir), undefined);
 });
 
-test("relay allows the 4u loop routes from the phone", () => {
-	for (const v of ["act", "dismiss", "done", "now"]) assert.ok(forYouRelayAllowed(`/api/foryou/abc_1/${v}`, "POST"), v);
-});
 
-test("routing: the main button goes to the coordinator; the loops tool can send it to a live, own, or new session", async () => {
-	const { routeFor, actItem } = await import("../plugins/foryou/proactive-store.ts");
-	const home = "/Users/b";
-	const live = [{ id: "pix-foryou", name: "4u", cwd: home }, { id: "s1", name: "newsapp", cwd: "/Users/b/work/nd" }];
-	const it = loop("a", { project: "~/work/nd" });
-	assert.deepEqual(routeFor(it, live, undefined, undefined, home), { session: "pix-foryou", name: "4u", cwd: `${home}/4u`, coordinator: true }, "no hard rules: the coordinator decides");
-	assert.deepEqual(routeFor(it, live, "s1", undefined, home), { session: "s1", name: "newsapp", cwd: "/Users/b/work/nd", coordinator: false });
-	assert.deepEqual(routeFor(it, live, "new", undefined, home), { session: "loop-a", name: "nd", cwd: "/Users/b/work/nd", coordinator: false }, "a new session is named after its folder, not the task title");
-	assert.equal(routeFor(it, live, "new", "~/other", home).cwd, "/Users/b/other");
-	assert.equal(routeFor(loop("x"), live, "new", undefined, home).coordinator, true, "new with no folder stays with the coordinator");
-	const owned = loop("b", { status: "onit", session: "my-sess", sessionCwd: "/Users/b/x" });
-	assert.equal(routeFor(owned, [], "my-sess", undefined, home).cwd, "/Users/b/x", "a closed session is resumed in its folder");
 
-	const dir = inbox(loop("e", { project: "/tmp", button: "Start test" }));
-	const launched = [];
-	await actItem("e", { dir, launch: async (...a) => { launched.push(a); }, mode: "relay" });
-	assert.equal(launched[0][2].sessionId, "pix-foryou"); assert.equal(launched[0][2].model, "openai-codex/gpt-6.1-sol");
-	assert.match(launched[0][2].prompt, /brook tapped "Start test" on loop e[\s\S]*Decide where this is best done[\s\S]*loops tool/);
-	const sent = [];
-	await actItem("e", { dir, into: "new", send: (s, t) => (sent.push([s, t]), false), launch: async (...a) => { launched.push(a); } });
-	assert.equal(launched[1][0], "/tmp"); assert.equal(launched[1][2].sessionId, "loop-e"); assert.equal(launched[1][2].model, undefined);
-	assert.doesNotMatch(launched[1][2].prompt, /Decide where/, "a work session gets the task, not the choice");
-	assert.match(readFileSync(join(dir, "inbox.jsonl"), "utf8"), /"session":"loop-e","sessionCwd":"\/tmp"/);
-});
 
-test("the brief: notes stay on the loop, go into the task, and are capped", async () => {
-	const { noteItem } = await import("../plugins/foryou/proactive-store.ts");
-	const { actPrompt, addNote } = await import("../plugins/foryou/proactive.ts");
-	const dir = inbox(loop("n"));
-	assert.equal(noteItem("n", "  signed up,\n got API key  ", dir), true);
-	assert.equal(noteItem("n", "", dir), false); assert.equal(noteItem("zz", "x", dir), false);
-	const [it] = parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8"));
-	assert.match(it.note, /^- \d{4}-\d{2}-\d{2}: signed up, got API key$/);
-	const p = actPrompt(it);
-	assert.match(p, /Progress so far[\s\S]*signed up, got API key/);
-	assert.match(p, /foryou\/daemon\.ts note n "/);
-	let note; for (let i = 0; i < 20; i++) note = addNote(note, `step ${i}`);
-	assert.equal(note.split("\n").length, 12); assert.match(note, /step 19$/);
-});
-
-test("coordinator context plus loops list: memory, every open loop with project, session and brief", async () => {
-	const { coordinatorContext, loopsList } = await import("../plugins/foryou/proactive-store.ts");
-	const dir = inbox(loop("a", { project: "~/nd", status: "onit", session: "loop-a", note: "- 2026-10-09: half done" }), loop("b"), loop("c", { status: "dismissed" }));
-	writeFileSync(join(dir, "memory.md"), "- newsapp lives in ~/nd\n");
-	const c = coordinatorContext(dir) + "\n" + loopsList(dir);
-	assert.match(c, /newsapp lives in ~\/nd/);
-	assert.match(c, /id=a \[Pi is on it\] Loop a[\s\S]*project: ~\/nd[\s\S]*session: loop-a[\s\S]*half done/);
-	assert.match(c, /id=b \[needs brook\]/);
-	assert.doesNotMatch(c, /id=c/);
-	assert.doesNotMatch(c, /Nothing outbound without his confirmation/); assert.match(c, /routine reply or update in a conversation and task that already exist may go out directly/); assert.match(c, /new recipient/);
-});
 
 test("judge: a loop can carry a project folder; bad paths are dropped; the judge sees progress", () => {
 	const v = parseVerdict(JSON.stringify({ alerts: [{ title: "T", action: "x", project: "~/workspace/mango/newsapp" }, { title: "U", action: "y", project: "newsapp" }], update: [{ id: "a", project: "/abs" }] }));
@@ -138,55 +88,9 @@ test("judge: a loop can carry a project folder; bad paths are dropped; the judge
 	assert.match(p, /"project" is the folder/);
 });
 
-test("regression: a first handoff does not claim the loop was 'picked up again'", async () => {
-	const { actItem } = await import("../plugins/foryou/proactive-store.ts");
-	const dir = inbox(loop("f", { project: "/tmp" }));
-	const prompts = [];
-	await actItem("f", { dir, into: "new", launch: async (_d, _m, o) => { prompts.push(o.prompt); } });
-	await actItem("f", { dir, into: "loop-f", launch: async (_d, _m, o) => { prompts.push(o.prompt); } });
-	assert.doesNotMatch(prompts[0], /Picked up again/);
-	assert.match(prompts[1], /Picked up again; earlier work is in Pi session loop-f/);
-	assert.match(prompts[0], new RegExp(`PIX_PROACTIVE_DIR=${dir} node .*note f "`), "a non-default list travels with the note command");
-});
 
-test("next: a finished step moves the loop on with the next button and brings it back to brook", async () => {
-	const { nextItem } = await import("../plugins/foryou/proactive-store.ts");
-	const dir = inbox(loop("db", { status: "onit", session: "loop-db", button: "Start Databento test", note: "- 2026-10-09: signed up" }));
-	assert.equal(nextItem("db", { button: "Send results to Parker", action: "Send Parker the test results", note: "Test done: latency 40ms" }, dir), true);
-	const [it] = readOpen(dir);
-	assert.equal(it.status, "pending"); assert.equal(it.button, "Send results to Parker"); assert.equal(it.action, "Send Parker the test results");
-	assert.match(it.note, /signed up\n- \d{4}-\d\d-\d\d: Test done: latency 40ms$/, "progress is kept");
-	assert.equal(it.session, "loop-db", "the same session can pick it up again");
-	assert.equal(needsYou(it, Date.now()), true);
-	assert.equal(nextItem("db", { button: "", action: "x" }, dir), false, "needs a button");
-	assert.equal(nextItem("nope", { button: "b", action: "x" }, dir), false);
-});
 
-test("done is not dismissed; an old later loop is already needs-you; now keeps it there", async () => {
-	const { doneItem, nowItem } = await import("../plugins/foryou/proactive-store.ts");
-	const dir = inbox(loop("a"), loop("p", { status: "later", wakeAt: "2099-01-01T00:00:00Z" }));
-	assert.equal(doneItem("a", dir), true);
-	assert.equal(parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8")).find(i => i.id === "a").status, "done");
-	assert.equal(doneItem("a", dir), false, "already closed");
-	assert.equal(nowItem("p", dir), true);
-	assert.deepEqual(readOpen(dir).filter(i => needsYou(i, Date.now())).map(i => i.id), ["p"]);
-	// The judge learns "done" as acted on, not as unwanted.
-	const p = judgePrompt({ me: "me", memory: "", now: "", source: { kind: "feishu", id: "x", name: "x" }, pending: [], context: [], fresh: [], feedback: [{ status: "done", title: "T" }] });
-	assert.match(p, /acted on: T/);
-});
 
-test("open: focuses the tab of the session on a loop, else resumes that session", async () => {
-	const { openItem } = await import("../plugins/foryou/proactive-store.ts");
-	const dir = inbox(loop("o", { status: "onit", session: "loop-o", sessionCwd: "/tmp/nd", title: "Test Databento" }), loop("f", { status: "onit", session: "pix-foryou" }), loop("n"));
-	const focused = [], launched = [];
-	assert.equal(await openItem("o", { dir, focusTab: async n => (focused.push(n), true), launch: async (...a) => launched.push(a) }), true);
-	assert.deepEqual(focused, ["Test Databento"]); assert.equal(launched.length, 0);
-	assert.equal(await openItem("o", { dir, mode: "relay", focusTab: async () => false, launch: async (...a) => launched.push(a) }), true);
-	assert.equal(launched[0][0], "/tmp/nd"); assert.equal(launched[0][2].sessionId, "loop-o"); assert.equal(launched[0][2].prompt, undefined, "no new task");
-	await openItem("f", { dir, mode: "relay", home: "/h", focusTab: async () => false, launch: async (...a) => launched.push(a) });
-	assert.equal(launched[1][0], "/h/4u"); assert.equal(launched[1][2].name, "4u"); assert.equal(launched[1][2].model, "openai-codex/gpt-6.1-sol");
-	assert.equal(await openItem("n", { dir }), false, "no session yet");
-});
 
 test("work sessions are told how to move a loop on (next) or leave a note", async () => {
 	const { actPrompt } = await import("../plugins/foryou/proactive.ts");
@@ -215,48 +119,8 @@ test("judgePrompt: group chats demand recipient evidence; questions after someon
 	assert.match(p, /deadlines, and promises that matter to his projects/);
 });
 
-test("regression (Do it went to 4u): a loop on a line with a live owner session goes straight to that owner", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "fy-owner-"));
-	writeFileSync(join(dir, "lines.json"), JSON.stringify([{ id: "phd", name: "PhD", state: "", updated: "", owner: { id: "s-2027", name: "2027", status: "", at: "" } }]));
-	appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "w1", at: new Date().toISOString(), title: "Send paper link", why: "师兄 asks", source: "WeChat", status: "pending", line: "phd", refs: [] }) + "\n");
-	const sent = [];
-	const told = [];
-	const it = await actItem("w1", { dir, live: [{ id: "s-2027", name: "2027", cwd: "/d/2027" }], send: (s, t) => (sent.push(s), true), boardName: () => undefined, chat: (...a) => told.push(a) });
-	assert.equal(it.session, "s-2027");
-	assert.equal(told.length, 1, "4u is told");
-	assert.deepEqual(told[0].slice(1, 3), ["4u", "note"]);
-	assert.match(told[0][3], /w1.*Send paper link.*2027/s);
-	assert.deepEqual(sent, ["s-2027"]);
-	// Owner not running: 4u decides, as before.
-	appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "w2", at: new Date().toISOString(), title: "x", why: "y", source: "WeChat", status: "pending", line: "phd", refs: [] }) + "\n");
-	const it2 = await actItem("w2", { dir, live: [], send: () => true, launch: async () => {} });
-	assert.equal(it2.session, "pix-foryou");
-});
 
-test("regression (phone Do it went to 4u): the card's Do it routes to the line's live owner and leaves 4u a note", () => {
-	const dir = mkdtempSync(join(tmpdir(), "fy-card-owner-"));
-	writeFileSync(join(dir, "lines.json"), JSON.stringify([{ id: "phd", name: "PhD", state: "", updated: "", owner: { id: "s-2027", name: "2027", status: "", at: "" } }]));
-	appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "c1", at: new Date().toISOString(), title: "Send paper link", why: "师兄 asks", source: "WeChat", status: "pending", line: "phd", refs: [] }) + "\n");
-	const r = answerCard("c1", "do", { dir, live: [{ id: "s-2027", name: "2027", cwd: "/d" }] });
-	assert.equal(r.into, "s-2027");
-	assert.equal(r.here, undefined, "4u is not asked to do it");
-	assert.match(r.note, /c1.*2027/s);
-	appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "c2", at: new Date().toISOString(), title: "x", why: "y", source: "WeChat", status: "pending", line: "phd", refs: [] }) + "\n");
-	assert.match(answerCard("c2", "do", { dir, live: [] }).here, /Do it/, "owner offline: 4u decides");
-});
 
-test("a draft handed back with `next` becomes the newest comment on the post, ready to send", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "fy-draft-"));
-	appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "d1", at: "2026-10-20T00:00:00Z", title: "Paper links", why: "师兄 asks", source: "WeChat", status: "onit", session: "s", refs: [], prepared: "old: nothing found yet", note: "- 2026-10-20: searching" }) + "\n");
-	const { nextItem } = await import("../plugins/foryou/proactive-store.ts");
-	assert.equal(nextItem("d1", { button: "Send to 师兄", action: "Send the reply", note: "Verified links", draft: "师兄，论文：https://arxiv.org/abs/1\n开源：https://github.com/x" }, dir), true);
-	const it = forYouView(dir).pending.find(i => i.id === "d1");
-	assert.equal(it.status, "pending", "back to brook, not 'working'");
-	assert.equal(it.button, "Send to 师兄");
-	assert.equal(it.latest.by, "prepared");
-	assert.match(it.latest.text, /arxiv\.org\/abs\/1\n开源/, "full draft, line breaks kept");
-	assert.equal(it.thread.at(-1).kind, "prepared", "draft is the newest comment");
-});
 
 test("tapping Do it three times shows one 'You: Do it' comment", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "fy-dupe-"));
@@ -266,27 +130,4 @@ test("tapping Do it three times shows one 'You: Do it' comment", async () => {
 	assert.equal(it.thread.filter(e => e.kind === "you" && e.text === "Do it").length, 1);
 });
 
-test("regression (Send to Kai showed as 'Do it' and the owner asked again): tapping the post's own button on a ready draft is a comment with that label and approval of that exact draft", () => {
-	const dir = mkdtempSync(join(tmpdir(), "fy-approve-"));
-	writeFileSync(join(dir, "lines.json"), JSON.stringify([{ id: "phd", name: "PhD", state: "", updated: "", owner: { id: "s-2027", name: "2027", status: "", at: "" } }]));
-	appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "a1", at: "2026-10-26T00:00:00Z", title: "Links", why: "师兄 asks", source: "WeChat", status: "pending", line: "phd", refs: [], button: "Send to Kai", action: "Send the reply", prepared: "师兄，论文：x", preparedAt: "2026-10-26T12:00:00Z" }) + "\n");
-	const r = answerCard("a1", "do", { dir, live: [{ id: "s-2027", name: "2027", cwd: "/d" }] });
-	assert.equal(r.into, "s-2027");
-	const it = forYouView(dir).pending.concat(forYouView(dir).onit ?? []).find(i => i.id === "a1") ?? readOpen(dir).find(i => i.id === "a1");
-	assert.ok(it.thread.some(e => e.kind === "you" && e.text === "Send to Kai"), "his tap shows as 'Send to Kai'");
-	const raw = readOpen(dir).find(i => i.id === "a1");
-	assert.equal(raw.approved, "Send to Kai");
-});
 
-test("the owner's task after an approval says to do exactly the approved draft, and a new step needs a new approval", async () => {
-	const { actPrompt } = await import("../plugins/foryou/proactive.ts");
-	const base = { id: "a2", at: "x", title: "Links", why: "w", source: "WeChat", sourceKey: "", howToRead: "", status: "onit", action: "Send the reply", prepared: "师兄，论文：x" };
-	assert.match(actPrompt({ ...base, approved: "Send to Kai" }), /tapped "Send to Kai" on this exact draft[\s\S]*师兄，论文：x/);
-	{ const a = actPrompt(base); assert.doesNotMatch(a, /do not send without my confirmation|Draft anything outbound/); assert.match(a, /may go out directly/); assert.match(a, /money, credentials, a new recipient/); }
-	assert.match(actPrompt(base), /decide brook's next move yourself/);
-	const dir = mkdtempSync(join(tmpdir(), "fy-approve2-"));
-	appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ ...base, approved: "Send to Kai", refs: [] }) + "\n");
-	const { nextItem } = await import("../plugins/foryou/proactive-store.ts");
-	nextItem("a2", { button: "Tell 谢琳", action: "x", draft: "new" }, dir);
-	assert.equal(readOpen(dir).find(i => i.id === "a2").approved, null);
-});
