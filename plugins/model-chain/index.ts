@@ -50,7 +50,7 @@ export default function modelChain(pi: ExtensionAPI) {
     const over = overLimit(ctx.modelRegistry);
     if (!wrapped || over.length) ctx.ui?.notify?.(`Context cap not applied: ${wrapped ? over.slice(0, 3).join(", ") : "Pi model catalog shape changed"}`, "warning");
     restoreVisibility?.();
-    // Internal, version-tested adapter installed by scripts/apply-pi-picker-patch.mjs; not a public Pi API.
+    // Optional Pi runtime hook (no longer patched in): when present, the picker lists only Auto. enabledModels ["pix-auto/auto"] and the model_select snap-back below cover stock Pi.
     const runtime = (ctx.modelRegistry as any).runtime;
     if (runtime) {
       const previous = runtime.getVisibleModels;

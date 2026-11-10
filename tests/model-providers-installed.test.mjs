@@ -19,9 +19,10 @@ test("installed Pi: no pix-claude-cli models; a bare claude-opus-5-5 resolves to
   // The default provider is the user's own setting (now pix-codex) and not part of this rule.
   const { scopedModels } = await resolveModelScopeWithDiagnostics(s.getEnabledModels() ?? [], rt);
   assert.deepEqual(scopedModels.filter(x => x.model.provider === "pix-claude-cli"), []);
-  // The same lookup `/model claude-opus-5-5` does: exact id within the session's scoped models.
-  const scopedRt = { getModels: () => scopedModels.map(x => x.model) };
-  const r = resolveCliModel({ cliModel: "claude-opus-5-5", modelRuntime: scopedRt });
+  // pix arch step 3b (brook 11-10): enabledModels is ["pix-auto/auto"]: Auto is the one scoped model, model_select snaps back
+  // to it, and Auto routes Opus through pix-anthropic. So no bare-id lookup can land on pix-claude-cli.
+  assert.deepEqual(scopedModels.map(x => `${x.model.provider}/${x.model.id}`), ["pix-auto/auto"]);
+  const r = resolveCliModel({ cliModel: "pix-anthropic/claude-opus-5-5", modelRuntime: rt });
   assert.equal(r.error, undefined);
   assert.equal(`${r.model?.provider}/${r.model?.id}`, "pix-anthropic/claude-opus-5-5");
 });
