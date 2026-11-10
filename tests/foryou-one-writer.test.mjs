@@ -8,6 +8,7 @@ import fs, { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { syncBuiltinESMExports } from "node:module";
+import { execFileSync } from "node:child_process";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
 const items = await jiti.import("../plugins/foryou/items.ts");
@@ -35,7 +36,8 @@ const OWNERS = {
 	"registered.json": ["plugins/core/launch-guard.ts"],
 };
 const root = new URL("..", import.meta.url).pathname;
-const walk = d => readdirSync(d).flatMap(n => { const p = join(d, n); if (["node_modules", ".git", "tests"].includes(n) || n.endsWith(".test.mjs")) return []; return statSync(p).isDirectory() ? walk(p) : /\.(ts|mjs|js)$/.test(n) ? [p] : []; });
+/* Tracked files only: untracked dot-folders (worktrees, caches) are not the code. */
+const walk = d => execFileSync("git", ["ls-files", "-z"], { cwd: d, encoding: "utf8" }).split("\0").filter(n => n && /\.(ts|mjs|js)$/.test(n) && !n.endsWith(".test.mjs") && !n.split("/").some(x => ["node_modules", "tests"].includes(x))).map(n => join(d, n)).filter(p => { try { return statSync(p).isFile(); } catch { return false; } });
 test("only the owner module writes inbox.jsonl, me.json, registered.json", () => {
 	const bad = [];
 	for (const p of walk(root)) {

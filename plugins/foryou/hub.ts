@@ -2,7 +2,7 @@
 import { doAllPrompt, dropLive, livePrompt, readLive, restoreLive, takeLive } from "./live-strip.ts";
 import { bringBack, filteredView, isRule, setRule } from "./filtered.ts";
 import { watchFile, unwatchFile, readFileSync, writeFileSync, rmSync } from "node:fs";
-import { forYouStrip, setFolded } from "./for-you-list.ts";
+import { forYouRows, forYouStrip, setFolded } from "./for-you-list.ts";
 import { removeItem, restoreItem } from "./items.ts";
 import { migrateFlat } from "./items.ts";
 import type { HubPlugin } from "../core/hub-plugin.ts";

@@ -56,9 +56,12 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		// Keyboard: the header is a real button; Enter unfolds and shows every row again.
 		await head.focus();
 		await page.keyboard.press("Enter");
+		for (let i = 0; i < 100 && readFolded(d) !== false; i++) await new Promise(r => setTimeout(r, 50)); /* the /fold POST lands after the redraw */
+		assert.equal(readFolded(d), false, "unfolded on the Mac too");
+		// Like the real Mac: the fold changed the strip, so its snapshot is re-sent (the last one still said folded).
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: true, messages: [{ id: "m", role: "assistant", text: "Morning chat" }], screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 9);
 		assert.equal(await head.getAttribute("aria-expanded"), "true");
-		assert.equal(readFolded(d), false, "unfolded on the Mac too");
 		assert.deepEqual(errors, []);
 	});
 }

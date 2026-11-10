@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, devices } from "playwright";
 import { startRemoteHub } from "../plugins/remote/remote-hub.ts";
-import { actItem, dismissItem, readPending } from "../plugins/foryou/proactive-store.ts";
+import { dismissItem, readPending } from "../plugins/foryou/proactive-store.ts";
 import { relayAllowed } from "../plugins/remote/remote-relay-agent.ts";
 import { parseInbox } from "../plugins/foryou/proactive.ts";
 
@@ -26,39 +26,19 @@ async function folder(t) {
 // The card feed: one quiet line; tap it for the rows, tap a row for the full card.
 const openCard = async (page, i = 0) => { const head = page.locator(".feed-head"); await head.waitFor({ timeout: 8000 }); if (await head.getAttribute("aria-expanded") !== "true") await head.click(); await page.locator(".feed-row").nth(i).click(); };
 
-test("store: ✕ and the main button both leave needs-you; a loop without a project goes to the coordinator", async t => {
+// brook 11-10 flat rewrite: no main button, no handoff (actItem removed). × still leaves the list, newest first.
+test("store: × leaves the list; a handled item cannot be dropped twice", async t => {
   const dir = await folder(t);
-  const project = join(dir, "proj"); mkdirSync(project);
   writeFileSync(join(dir, "inbox.jsonl"), [item("a"), item("b")].map(x => JSON.stringify(x)).join("\n") + "\n");
   assert.deepEqual(readPending(dir).map(i => i.id), ["b", "a"], "newest first");
   assert.equal(dismissItem("b", dir), true);
   assert.equal(dismissItem("b", dir), false, "already handled");
-  const calls = [];
-  const it = await actItem("a", { dir, mode: "relay", launch: async (...args) => { calls.push(args); } });
-  assert.equal(it.id, "a");
-  assert.equal(calls[0][1], "relay");
-  assert.equal(calls[0][2].sessionId, "pix-foryou", "no project: the coordinator takes it");
-  assert.equal(calls[0][2].model, "openai-codex/gpt-6.1-sol");
-  assert.match(calls[0][2].prompt, /Title a[\s\S]*may go out directly/);
-  assert.match(readFileSync(join(dir, "inbox.jsonl"), "utf8"), /"id":"a","status":"onit","session":"pix-foryou"/, "item remembers its session");
-  assert.deepEqual(readPending(dir), []);
-  assert.equal(dismissItem("a", dir), true, "a loop Pi is on can still be dropped");
-  assert.equal(await actItem("a", { dir, launch: async () => assert.fail("must not launch twice") }), undefined);
-  // Live 4u session: the task is queued into it, no new tab.
-  appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("c")) + "\n");
-  const sent = [];
-  await actItem("c", { dir, send: (sid, text) => (sent.push([sid, text]), true), launch: async () => assert.fail("no tab when live"), focusTab: async () => assert.fail("phone tap: no focus") });
-  assert.equal(sent[0][0], "pix-foryou");
-  // Mac tap with a live session: bring its tab to the front.
-  appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("d")) + "\n");
-  const focused = [];
-  await actItem("d", { dir, focus: true, send: () => true, focusTab: async name => (focused.push(name), true) });
-  assert.deepEqual(focused, ["4u"]);
+  assert.deepEqual(readPending(dir).map(i => i.id), ["a"]);
 });
 
 test("relay lets the phone use 4u, and nothing broader", () => {
   assert.ok(forYouRelayAllowed("/api/foryou", "GET"));
-  assert.ok(forYouRelayAllowed("/api/foryou/abc_1/act", "POST"));
+  assert.ok(!forYouRelayAllowed("/api/foryou/abc_1/act", "POST"), "no act route since the 11-10 flat rewrite");
   assert.ok(forYouRelayAllowed("/api/foryou/abc_1/dismiss", "POST"));
   assert.ok(!forYouRelayAllowed("/api/foryou/abc/delete", "POST"));
   assert.ok(!forYouRelayAllowed("/api/foryou/../x/act", "POST"));
@@ -178,24 +158,9 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) hub: 4u
   assert.deepEqual(errors, []);
 });
 
-test("hub: Do it with a live 4u session queues the task into it (no new tab)", async t => {
+test("hub: × on a card (answer no) closes it silently: nothing reaches the 4u chat, no new tab", async t => {
   const dir = await folder(t);
-  writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("a")) + "\n");
-  const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
-  t.after(() => hub.close());
-  const base = `http://127.0.0.1:${hub.port}`;
-  const auth = { authorization: `Bearer ${token}`, "content-type": "application/json" };
-  await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", cwd: dir, busy: false, messages: [] }) });
-  const next = fetch(`${base}/agent/pix-foryou/next`, { headers: auth }).then(r => r.json());
-  const res = await fetch(`${base}/api/foryou/a/act`, { method: "POST", headers: auth, body: "{}" });
-  assert.equal(res.status, 202);
-  const prompts = await next;
-  assert.match(JSON.stringify(prompts), /Title a/);
-});
-
-test("hub: a card decision reaches 4u as a quiet note (no turn), a comment as a normal message, no new tab", async t => {
-  const dir = await folder(t);
-  writeFileSync(join(dir, "inbox.jsonl"), [item("a"), item("b", { session: "s9" })].map(x => JSON.stringify(x)).join("\n") + "\n");
+  writeFileSync(join(dir, "inbox.jsonl"), [item("a")].map(x => JSON.stringify(x)).join("\n") + "\n");
   let launched = 0;
   const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir, act: async () => { launched++; }, start: async () => { launched++; } })] });
   t.after(() => hub.close());
@@ -206,13 +171,10 @@ test("hub: a card decision reaches 4u as a quiet note (no turn), a comment as a 
   assert.equal((await fetch(`${base}/api/foryou/a/card`, { method: "POST", headers: auth, body: JSON.stringify({ answer: "no" }) })).status, 200);
   const quiet = await (await fetch(`${base}/agent/pix-foryou/next?wait=0`, { headers: auth })).json();
   assert.ok(!JSON.stringify(quiet).includes("[decision]"), "no message for x");
-  let next = fetch(`${base}/agent/pix-foryou/next`, { headers: auth }).then(r => r.json());
-  assert.equal((await fetch(`${base}/api/foryou/b/card`, { method: "POST", headers: auth, body: JSON.stringify({ answer: "else", text: "use v2" }) })).status, 200);
-  const msg = JSON.stringify(await next);
-  assert.match(msg, /use v2/);
-  assert.doesNotMatch(msg, /"quiet"/);
+  assert.equal(parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8")).find(i => i.id === "a").status, "dismissed");
   assert.equal(launched, 0, "no tab started or resumed");
 });
+
 
 test("phone composer: typing @ suggests 4u items and a tap inserts the mention that is sent", async t => {
   const dir = await folder(t);
@@ -298,72 +260,6 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) 4u is a
   assert.deepEqual(errors, []);
 });
 
-test("posts in the 4u chat: Reply sends brook's words; only Do and Close (brook 11-09), Close drops it; while 4u works the posts stay and one status line shows", async t => {
-  const dir = await folder(t);
-  writeFileSync(join(dir, "inbox.jsonl"), [item("k1", { at: "2026-10-01T00:00:00Z" }), item("k2", { at: "2026-10-02T00:00:00Z", due: "2099-01-20" })].map(x => JSON.stringify(x)).join("\n") + "\n");
-  const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
-  t.after(() => hub.close());
-  const base = `http://127.0.0.1:${hub.port}`, auth = { authorization: `Bearer ${token}` };
-  const put = (busy = false) => fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", named: true, cwd: dir, busy, messages: [{ role: "user", text: "hi" }] }) });
-  await put();
-  const browser = await launch(); t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PIX_DARK ? "dark" : "light" });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
-  await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; });
-  await page.goto(`${base}/#token=${token}`);
-  const p1 = page.locator('#messages .tl-post[data-fy="k1"]'), p2 = page.locator('#messages .tl-post[data-fy="k2"]');
-  await p1.waitFor(); await p2.waitFor();
-  await put(true);
-  await page.locator("#messages .fy-status").waitFor({ timeout: 8000 });
-  assert.match(await page.locator("#messages .fy-status").textContent(), /^Thinking…$/);
-  assert.equal(await p1.count(), 1, "posts stay put while it works");
-  await put(false);
-  const q1 = await openPost(page.locator("#messages"), "k1");
-  // One calm reply box under the comments; it posts like Ask Pi and shows up as a "You" comment.
-  assert.equal(await q1.count(), 1);
-  const reply = page.locator('#messages .fd .tl-reply.tl-bottom');
-  assert.notEqual(await reply.locator("button").evaluate(b => getComputedStyle(b).backgroundColor), "rgb(0, 122, 255)", "no bright blue pill");
-  await reply.locator("textarea").fill("Only draft a reply");
-  const next = fetch(`${base}/agent/pix-foryou/next`, { headers: auth }).then(r => r.json());
-  await reply.locator("[data-fy-comment]").click();
-  assert.match((await next).prompts[0], /own instruction[\s\S]*Only draft a reply/);
-  await page.locator('#messages .fd .tl-thread .tl-c-you', { hasText: "Only draft a reply" }).waitFor({ timeout: 8000 });
-  await page.locator("#messages [data-fy-back]").click();
-  const q2 = await openPost(page.locator("#messages"), "k2");
-  assert.equal(await q2.locator('[data-fy-act="later"]').count(), 0, "no Later on a post");
-  assert.equal(await page.locator('#messages [data-fy-act="later"], #messages [data-card="later"]').count(), 0);
-  assert.equal(await page.locator('#messages [data-fy-act="done"], #messages [data-fy-do="discuss"]').count(), 0, "no Done or Discuss (brook 11-09)");
-  const close = q2.locator('[data-fy-act="dismiss"]').first();
-  assert.equal((await close.textContent()).trim(), "Close");
-  await close.click();
-  await p2.waitFor({ state: "detached", timeout: 8000 });
-  assert.equal(parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8")).find(i => i.id === "k2").status, "dismissed");
-});
-
-test("bell page: every card has Something else; brook's words go to 4u", async t => {
-  const dir = await folder(t);
-  writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("e1", { prepared: "Facts found", choices: [{ label: "Ask Mango", run: "s2" }] })) + "\n");
-  const started = [];
-  const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir, start: async p => { started.push(p); } })] });
-  t.after(() => hub.close());
-  const base = `http://127.0.0.1:${hub.port}`;
-  const browser = await chromium.launch({ headless: true, ...(process.env.PIX_TEST_BROWSER_PATH ? { executablePath: process.env.PIX_TEST_BROWSER_PATH } : {}) });
-  t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PIX_DARK ? "dark" : "light" });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
-  await page.goto(`${base}/#token=${token}`);
-  await page.evaluate(() => document.getElementById("forYouRow").click());
-  const card = await openPost(page.locator("#forYou"), "e1");
-  assert.equal(await card.count(), 1);
-  const reply = page.locator("#forYou .fd .tl-reply.tl-bottom");
-  await reply.locator("textarea").fill("Ask Mango for the newest data snapshot first");
-  const h = await reply.locator("[data-fy-comment]").boundingBox();
-  assert.ok(h.height >= 40, "touch target");
-  await reply.locator("[data-fy-comment]").click();
-  for (let i = 0; i < 40 && !started.length; i++) await new Promise(r => setTimeout(r, 50));
-  assert.match(started[0], /own instruction[\s\S]*Ask Mango for the newest data snapshot first/);
-});
-
 test.skip("(superseded: brook asked for one item = one post, never grouped) related asks in one line of work share one card, and one answer handles them all", async t => {
   const dir = await folder(t);
   writeFileSync(join(dir, "lines.json"), JSON.stringify([{ id: "bench", name: "News bench", state: "s", updated: "x" }]));
@@ -409,34 +305,6 @@ test.skip("(superseded: brook asked for one item = one post, never grouped) rela
   await page.locator('#messages [data-tl-line="bench"]').click();
   await page.locator('#messages .tl-post[data-fy="h2"]').waitFor();
   if (process.env.PIX_SHOT) { await page.waitForTimeout(500); await page.screenshot({ path: process.env.PIX_SHOT }); }
-});
-
-test("tracking: a session that owns a loop records where it stands on each turn end; its line shows owner and status on the phone", async t => {
-  const dir = await folder(t);
-  writeFileSync(join(dir, "lines.json"), JSON.stringify([{ id: "bench", name: "News bench", state: "old", updated: "x" }]));
-  writeFileSync(join(dir, "inbox.jsonl"), [item("w1", { line: "bench", status: "onit", session: "s1" }), item("w2", { status: "onit", session: "s9" })].map(x => JSON.stringify(x)).join("\n") + "\n");
-  const { trackTurn, forYouView } = await import("../plugins/foryou/proactive-store.ts");
-  assert.deepEqual(trackTurn({ id: "s1", name: "mango" }, "**All 5 fixes are done.** The backtest is live.", dir), ["w1"]);
-  trackTurn({ id: "s1", name: "mango" }, "All 5 fixes are done.", dir);
-  const w1 = parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8")).find(i => i.id === "w1");
-  assert.equal(w1.note.split("\n").length, 1, "same status is not repeated");
-  assert.match(w1.note, /mango: All 5 fixes are done\./);
-  const ln = forYouView(dir).lines[0];
-  assert.equal(ln.owner.name, "mango"); assert.equal(ln.mode, "working"); assert.equal(ln.open, 1);
-  const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
-  t.after(() => hub.close());
-  const base = `http://127.0.0.1:${hub.port}`, auth = { authorization: `Bearer ${token}` };
-  await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", named: true, cwd: dir, busy: false, messages: [{ role: "user", text: "hi" }] }) });
-  const browser = await launch(); t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PIX_DARK ? "dark" : "light" });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
-  await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; });
-  await page.goto(`${base}/#token=${token}`);
-  // Who is on what: in-progress posts in the same feed, each with a short trail of its latest notes.
-  const w = page.locator('#messages .tl-post[data-fy="w1"]');
-  await w.waitFor();
-  assert.match(await w.textContent(), /News bench[\s\S]*All 5 fixes are done/);
-  if (process.env.PIX_SHOT) await page.screenshot({ path: process.env.PIX_SHOT });
 });
 
 test("4u at work: one steady status line (doing, waiting on, cards); no tool rows, no lines box", async t => {
@@ -539,36 +407,6 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) phone: 
   assert.equal(await k1.locator("[data-fy-choice]").count(), 1);
 });
 
-test("phone: a card a session handed back shows where it stands now, not the original ask or a past decision", async t => {
-  const dir = await folder(t);
-  writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("h1", { title: "Arena landing page", why: "Oak made two tasks", session: "s3", status: "pending",
-    note: "- 2026-10-20: Handed to mango over chat\n- 2026-10-20: Static mock built: hero, leaderboard", action: "Live arena has no Kestrel. Launch how?",
-    choices: [{ label: "Add Kestrel live first", run: "s3", prompt: "brook chose: add Kestrel to the live arena first" }] })) + "\n");
-  const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] }); t.after(() => hub.close());
-  const base = `http://127.0.0.1:${hub.port}`, auth = { authorization: `Bearer ${token}` };
-  await fetch(`${base}/agent/s3`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "mango-3", named: true, cwd: dir, busy: false, messages: [] }) });
-  const browser = await launch(); t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"] });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
-  await page.goto(`${base}/#token=${token}`);
-  await page.evaluate(() => document.getElementById("forYouRow").click());
-  // The row already says where it stands; the post page has the open question.
-  assert.match(await page.locator('.tl-post[data-fy="h1"] .tl-comment').textContent(), /Static mock built/);
-  const post = await openPost(page.locator("#forYouPage"), "h1");
-  assert.match(await post.textContent(), /Launch how\?/, "the open question");
-  assert.doesNotMatch(await post.textContent(), /brook chose|Handed to/, "the post is not a past decision");
-  // Pi's and the session's updates are one progress card now; its latest line is the newest update.
-  assert.match(await page.locator("#forYouPage .fd .tl-prog").textContent(), /Static mock built/, "progress shows the latest update");
-});
-
-test("Mac: ⌘⇧Y with no card waiting opens the whole unfinished list; picking one talks it through", async () => {
-  const { unfinishedLines } = await import("../plugins/foryou/index.ts");
-  const rows = unfinishedLines({ pending: [{ id: "a", title: "Reply Oak", due: "2026-10-20" }], onit: [{ id: "b", title: "Backtest" }] });
-  assert.deepEqual(rows.map(r => r.id), ["a", "b"]);
-  assert.match(rows[0].label, /^needs you Reply Oak, due /);
-  assert.match(rows[1].label, /^on it     Backtest$/);
-});
-
 test("judge prompt: a question @-addressed to someone else is theirs; already-tracked work updates its line instead of a new loop", async () => {
   const { judgePrompt } = await import("../plugins/foryou/proactive.ts");
   const p = judgePrompt({ me: "brook", memory: "", source: { name: "g", kind: "feishu" }, context: [], fresh: [], pending: [], now: "x" });
@@ -598,129 +436,6 @@ test.skip("(superseded: brook asked for one item = one post, never grouped) job:
   await job.waitFor({ timeout: 12000 });
   assert.equal(await page.locator("#forYouPage .tl-post").count(), 1, "the merged job is one post");
   assert.match(await job.locator(".tl-meta").textContent(), /Kestrel launch/);
-});
-
-test("Mac: the Unfinished list and the card pager show one row per job (a line with 2+ loops), with its tasks inside", async () => {
-  const { unfinishedLines, cardLines, cardTitle } = await import("../plugins/foryou/index.ts");
-  const lines = [{ id: "kl", name: "Kestrel launch" }];
-  const rows = unfinishedLines({ lines, pending: [{ id: "a", title: "Review doc", line: "kl" }, { id: "x", title: "Reply Oak" }, { id: "b", title: "Arena page", line: "kl" }], onit: [{ id: "c", title: "Deploy", line: "kl" }] });
-  assert.deepEqual(rows.map(r => r.id), ["line:kl", "x"]);
-  assert.match(rows[0].label, /^needs you Kestrel launch, 3 tasks, 2 need you$/);
-  assert.deepEqual(rows[0].tasks, ["a: Review doc (needs you)", "b: Arena page (needs you)", "c: Deploy (on it)"]);
-  const one = unfinishedLines({ lines, pending: [{ id: "a", title: "Review doc", line: "kl" }] });
-  assert.match(one[0].label, /^needs you Review doc$/, "a lone loop stays a plain row");
-  const card = { line: "Kestrel launch", related: [{ title: "Arena page" }], title: "Review doc", source: "s", left: 0, choices: [] };
-  assert.match(cardLines(card)[0], /Kestrel launch, 2 tasks/);
-  assert.match(cardTitle(card), /^Kestrel launch, 2 tasks\n  • Review doc\n  • Arena page/);
-});
-
-test("a line with one ask that waits on brook is one row (no second 'Waiting on you' post for the same thing)", async t => {
-  const dir = await folder(t);
-  writeFileSync(join(dir, "lines.json"), JSON.stringify([{ id: "phd", name: "PhD / school", state: "Ongoing", updated: "x" }]));
-  writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("c1", { line: "phd", source: "WeChat: 朱红", title: "回复谢琳" })) + "\n");
-  const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
-  t.after(() => hub.close());
-  const browser = await launch(); t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"] });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
-  await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
-  await page.evaluate(() => document.getElementById("forYouRow").click());
-  await page.locator('#forYouPage .tl-post[data-fy="c1"]').waitFor({ timeout: 12000 });
-  assert.equal(await page.locator("#forYouPage .tl-post").count(), 1, "one row");
-  assert.match(await page.locator('#forYouPage .tl-post[data-fy="c1"]').textContent(), /PhD \/ school[\s\S]*回复谢琳/);
-  assert.doesNotMatch(await page.locator("#forYouPage").textContent(), /Waiting on you/);
-});
-
-test("phone: Do it on any post goes to 4u, which decides how; the post stays with 'You: Do it' and a live status line", async t => {
-  const dir = await folder(t);
-  writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("a")) + "\n");
-  const started = [];
-  const hub = await startRemoteHub({ token, port: 0, home: dir, push: { notify: async () => {}, add: async () => {}, publicKey: "k" }, plugins: [forYouHub({ dir, start: async p => { started.push(p); } })] });
-  t.after(() => hub.close());
-  const browser = await chromium.launch({ headless: true });
-  t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"] });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
-  await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
-  await page.evaluate(() => document.getElementById("forYouRow").click());
-  const post = page.locator('.tl-post[data-fy="a"]').first();
-  await post.waitFor();
-  assert.deepEqual((await post.locator(".tl-acts button").allTextContents()).map(s => s.trim()), ["Do it", "Close"]);
-  await post.locator('[data-fy-do="do"]').click();
-  // The tap fills the input (brook 11-03); sending it does it.
-  assert.match(await page.locator("#input").inputValue(), /^↳ Do it: /);
-  assert.equal(started.length, 0, "nothing sent until he sends it");
-  await page.locator("#form").evaluate(f => f.requestSubmit());
-  await page.waitForFunction(() => document.getElementById("input").value === "");
-  await new Promise(r => setTimeout(r, 300));
-  assert.equal(started.length, 1); assert.match(started[0], /Decide how/);
-  assert.match(readFileSync(join(dir, "inbox.jsonl"), "utf8"), /brook tapped: Do it/);
-});
-
-test("phone sidebar lists a line's owner session by the line name, with the folder name underneath", async t => {
-  const d = await mkdtemp(join(tmpdir(), "fy-line-name-"));
-  t.after(() => rm(d, { recursive: true, force: true }));
-  writeFileSync(join(d, "lines.json"), JSON.stringify([{ id: "kestrel-launch", name: "Kestrel launch", state: "", updated: "", owner: { id: "s-mango", name: "mango", status: "", at: "" } }]));
-  const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
-  t.after(() => hub.close());
-  const base = `http://127.0.0.1:${hub.port}`, headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
-  for (const [id, name] of [["s-mango", "mango"], ["s-other", "documents"]]) await fetch(`${base}/agent/${id}`, { method: "PUT", headers, body: JSON.stringify({ name, cwd: "/tmp/" + name, messages: [] }) });
-  const list = await (await fetch(`${base}/api/sessions`, { headers })).json();
-  assert.equal(list.find(s => s.id === "s-mango").line, "Kestrel launch");
-  assert.equal(list.find(s => s.id === "s-other").line, undefined);
-  const browser = await chromium.launch({ headless: true });
-  t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"] });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
-  await page.addInitScript(() => { localStorage.pixRemoteSession = "s-mango"; });
-  await page.goto(`${base}/#token=${token}`);
-  const row = page.locator('#sessions .row[data-id="s-mango"]');
-  await row.waitFor({ state: "attached" });
-  assert.equal(await row.locator("b").textContent(), "Kestrel launch");
-  assert.equal(await row.locator("small").textContent(), "mango");
-  await page.waitForFunction(() => document.getElementById("title").textContent === "Kestrel launch");
-});
-
-test("regression (status row did nothing): in the 4u feed, tapping a job's 'for-you, Working' row opens the 4u chat", async t => {
-  const dir = await folder(t);
-  writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("a", { status: "onit", session: "pix-foryou", note: "- 2026-10-26: checking" })) + "\n");
-  const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
-  t.after(() => hub.close());
-  await fetch(`http://127.0.0.1:${hub.port}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ name: "for-you", cwd: dir, busy: true, messages: [{ id: "m1", role: "assistant", text: "on the 蚂蚁 paper" }] }) });
-  const browser = await chromium.launch({ headless: true });
-  t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"] });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
-  await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; });
-  await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
-  const row = page.locator('#messages .tl-post[data-fy="a"] .tl-prog').first();
-  await row.waitFor();
-  await row.click();
-  await page.locator('#messages [data-key="m1"]').waitFor({ timeout: 5000 });
-  assert.equal(await page.evaluate(() => document.body.classList.contains("fy-chatmode")), true);
-});
-
-test("post: main button is the job's next step, a draft is labelled as a draft, and after tapping the post says 'On it'", async t => {
-  const dir = await folder(t);
-  writeFileSync(join(dir, "inbox.jsonl"), [
-    item("a", { button: "Send to Kai", prepared: "师兄，论文：x", preparedAt: new Date().toISOString(), who: { name: "Kai", source: "wechat", id: "w" } }),
-    item("b", { status: "onit", session: "s9" }),
-  ].map(x => JSON.stringify(x)).join("\n") + "\n");
-  const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
-  t.after(() => hub.close());
-  const browser = await chromium.launch({ headless: true });
-  t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"] });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
-  await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
-  await page.evaluate(() => document.getElementById("forYouRow").click());
-  const a = page.locator('.tl-post[data-fy="a"]').first();
-  await a.waitFor();
-  assert.equal((await a.locator(".tl-acts .main").textContent()).trim(), "Send to Kai");
-  assert.match(await a.locator(".tl-c-prepared .tl-t").textContent(), /^Draft for Kai/);
-  const b = page.locator('.tl-post[data-fy="b"]').first();
-  assert.equal((await b.locator(".tl-acts .main").textContent()).trim(), "On it…");
-  assert.equal(await b.locator('[data-fy-do="do"]').count(), 0, "no second Do it");
 });
 
 // Regression (brook 11-03): the count showed 12 while the list showed 3. brook 11-09: every open loop is its own

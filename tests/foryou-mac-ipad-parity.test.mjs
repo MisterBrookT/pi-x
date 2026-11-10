@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
 import { addLive } from "../plugins/foryou/live-strip.ts";
-import { createItem } from "../plugins/foryou/proactive-store.ts";
+import { addItem } from "../plugins/foryou/items.ts";
 import { proposeMemory } from "../plugins/foryou/memory-proposals.ts";
 import { forYouLines, forYouRows, forYouStrip, readFolded } from "../plugins/foryou/for-you-list.ts";
 import { forYouHub } from "../plugins/foryou/hub.ts";
@@ -27,7 +27,7 @@ const job = (id, agent, task, model, ago) => ({ asyncId: id, asyncDir: `/tmp/${i
 function state() {
 	const d = mkdtempSync(join(tmpdir(), "fy-parity-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
 	addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", who: "Noel", why: "Noel asks for the CSV" });
-	createItem({ title: "Finish the reimbursement Monday", why: "x", source: "Feishu: Chen Kai" }, d);
+	addItem({ text: "Finish the reimbursement Monday", source: "Feishu: Chen Kai" }, d);
 	proposeMemory(d, { by: "pix", change: { type: "rule-remove", match: "likes quiet venues" } });
 	// The Mac subagent widget, drawn once: it publishes its rows for the phone.
 	let factory; const rows = process.stdout.rows; process.stdout.rows = 60;
@@ -82,9 +82,11 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.screenshot({ path: `.shots/parity-${layout}.png` });
 		// Fold is shared with the Mac: tapping folds the Mac strip too.
 		await head.click();
-		await page.waitForFunction(() => !document.querySelector("#liveStrip .fy-row"));
-		await new Promise(r => setTimeout(r, 300));
+		for (let i = 0; i < 100 && readFolded(d) !== true; i++) await new Promise(r => setTimeout(r, 50));
 		assert.equal(readFolded(d), true, "the Mac strip folds too");
+		// Like the real Mac: the fold changed the strip, so its snapshot is re-sent (the last one still said open).
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning" }], screen: screenRows({ todo: todoPart([{ id: "1", text: "ship parity", status: "active" }]), foryou: forYouStrip(d), subagents: sub }) }) });
+		await page.waitForFunction(() => !document.querySelector("#liveStrip .fy-row"));
 		assert.deepEqual(errors, []);
 	});
 }

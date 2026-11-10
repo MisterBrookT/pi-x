@@ -19,13 +19,13 @@ const { startRemoteRelayAgent } = await import("../plugins/remote/remote-relay-a
 const { startRemoteHub } = await import("../plugins/remote/remote-hub.ts");
 const { forYouHub, forYouRelayAllowed } = await import("../plugins/foryou/hub.ts");
 const { registerHubPlugin } = await import("../plugins/core/hub-plugin.ts");
-const { createItem } = await import("../plugins/foryou/proactive-store.ts");
+const { addItem } = await import("../plugins/foryou/items.ts");
 
 /* A phone on cellular/Wi-Fi to the Worker and on to the Mac: each relay hop waits LAG ms. */
 const LAG = 150;
 async function rig(t, { fail = false } = {}) {
 	const d = mkdtempSync(join(tmpdir(), "fy-fc-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
-	const items = ["Oak Yang shares an image", "Chen Kai: timesheet", "WISE talk slides"].map(title => createItem({ title, why: "w", source: "Feishu: K", sourceKey: "feishu:k" }, d));
+	const items = ["Oak Yang shares an image", "Chen Kai: timesheet", "WISE talk slides"].map(title => addItem({ text: title, source: "Feishu: K", sourceKey: "feishu:k" }, d));
 	const page = remoteAppHtml.replace("<script>", `<script>\n${remoteRelayWebScript}\n`);
 	const srv = createServer((_q, res) => { res.writeHead(200, { "content-type": "text/html" }); res.end(page); });
 	const rooms = new Map(), wss = new WebSocketServer({ noServer: true });
@@ -39,7 +39,7 @@ async function rig(t, { fail = false } = {}) {
 	});
 	await new Promise(r => srv.listen(0, "127.0.0.1", r));
 	const fy = forYouHub({ dir: d });
-	const plugin = fail ? ctx => { const p = fy(ctx); return { ...p, route: (m, path, b) => /\/card$/.test(path) ? { status: 500, body: { error: "Mac said no" } } : p.route(m, path, b) }; } : fy;
+	const plugin = fail ? ctx => { const p = fy(ctx); return { ...p, route: (m, path, b) => /\/dismiss$/.test(path) ? { status: 500, body: { error: "Mac said no" } } : p.route(m, path, b) }; } : fy;
 	registerHubPlugin("foryou", plugin, forYouRelayAllowed);
 	const origin = `http://127.0.0.1:${srv.address().port}`, token = "f".repeat(32), secret = randomBytes(32).toString("base64url");
 	const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [plugin] });

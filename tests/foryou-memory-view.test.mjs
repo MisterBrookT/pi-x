@@ -91,9 +91,8 @@ test("4u card: its own operating rules, first on the Memory page, editable, inje
   const v = memoryView(d);
   assert.deepEqual(v.cards.map(c => c.name).slice(0, 2), ["foryou", "index"]);
   const ctx = coordinatorContext(d);
-  assert.match(ctx, /### How you work with brook[^\n]*\n[^#]*No long dashes/);
-  assert.match(ctx, /### Memory \(facts[^\n]*\n[\s\S]*PhD student/);
-  assert.doesNotMatch(ctx.split("### Memory (facts")[1], /long dashes/, "rules are not mixed into facts");
+  assert.match(ctx, /# How 4u works with brook[^\n]*\n[^#]*No long dashes/);
+  assert.doesNotMatch(ctx, /PhD student/, "facts stay out of the prompt (11-10: prompt = 4u-prompt.md + rules + people)");
   const line = v.cards[0].text.split("\n").find(l => l.includes("long dashes"));
   assert.equal(editMemoryLine(d, "foryou", line, "No long dashes anywhere"), true);
   assert.match(memoryView(d).cards[0].text, /anywhere/);

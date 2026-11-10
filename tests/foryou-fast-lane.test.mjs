@@ -80,7 +80,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 }
 
 test("live strip clears when handled: a loop made or closed for that chat; who/gist stored; Do all queues one turn", async (t) => {
-	const { createItem, doneItem } = await import("../plugins/foryou/proactive-store.ts");
+	const { addItem, removeItem } = await import("../plugins/foryou/items.ts");
 	const { clearLive } = await import("../plugins/foryou/live-strip.ts");
 	const { parseFilter } = await import("../plugins/foryou/forward.ts");
 	const d = mkdtempSync(join(tmpdir(), "fy-live2-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
@@ -88,11 +88,11 @@ test("live strip clears when handled: a loop made or closed for that chat; who/g
 	assert.equal(readLive(d)[0].gist, "asks for the October CSV");
 	addLive(d, { source: "Feishu: G", sourceKey: "feishu:oc_g", why: "x" });
 	addLive(d, { source: "WeChat: Reese", sourceKey: "wechat:wxid_a", why: "y" });
-	const it = createItem({ title: "Send Noel the CSV", why: "he asked", source: "WeChat: Noel", sourceKey: "wechat:wxid_k" }, d);
+	const it = addItem({ text: "Send Noel the CSV", source: "WeChat: Noel", sourceKey: "wechat:wxid_k" }, d);
 	assert.deepEqual(readLive(d).map(a => a.sourceKey), ["feishu:oc_g", "wechat:wxid_a"], "a loop made for the chat clears its row");
 	assert.equal(clearLive("wechat:wxid_a", d), 1, "his own reply (daemon) clears the row");
 	addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:wxid_k", why: "again" });
-	doneItem(it.id, d);
+	removeItem(it.id, "sent", d);
 	assert.deepEqual(readLive(d).map(a => a.sourceKey), ["feishu:oc_g"], "closing that chat's loop clears it");
 	assert.deepEqual(parseFilter('{"pass":true,"why":"他要CSV","ids":[],"who":"Noel","gist":"asks for the October CSV"}'), { pass: true, why: "他要CSV", ids: [], who: "Noel", gist: "asks for the October CSV" });
 	const token = "t".repeat(32), told = [];
@@ -242,11 +242,11 @@ test("10-28 12:13: docs comments forward only on a real change (id+status+note+t
 });
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-	test(`phone (${layout}): an urgent live ask sorts first with a quiet 'urgent' word in the overdue colour, no chip`, async (t) => {
+	test(`phone (${layout}): live asks show as one plain line each (urgency removed in the 11-10 flat rewrite)`, async (t) => {
 		const { chromium } = await import("playwright");
 		const d = mkdtempSync(join(tmpdir(), "fy-lvu-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
 		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
-		addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "G is blocked on the deck", urgent: true });
+		addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "G is blocked on the deck" });
 		addLive(d, { source: "WeChat: Parker", sourceKey: "wechat:a", why: "Parker asks about Friday" });
 		const token = "u".repeat(32);
 		const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
@@ -260,11 +260,8 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.goto(`${base}/#token=${token}`);
 		const rows = page.locator("#liveStrip .lv");
 		await rows.nth(2).waitFor();
-		assert.match(await rows.first().locator("p").textContent(), /^G\s+G is blocked on the deck, urgent$/  /* the Mac line text (brook 11-09) */);
-		assert.equal(await page.locator("#liveStrip .lv-urgent").count(), 1);
-		const st = await rows.first().locator(".lv-urgent").evaluate(e => { const c = getComputedStyle(e); return { color: c.color, bg: c.backgroundColor, border: c.borderStyle }; });
-		assert.match(st.color, /rgb\((194, 65, 12|240, 163, 94)\)/, "the 'you' colour, overdue only");
-		assert.equal(st.bg, "rgba(0, 0, 0, 0)"); assert.equal(st.border, "none", "a word, not a chip");
+		assert.equal(await rows.count(), 3, "every ask has its row");
+		assert.equal(await page.locator("#liveStrip .lv-urgent").count(), 0, "no urgent word or chip");
 		for (const r of await rows.all()) assert.ok((await r.boundingBox()).height < 60, "still one line");
 		await page.screenshot({ path: `.shots/live-urgent-${layout}.png` });
 		assert.deepEqual(errors, []);
@@ -429,18 +426,19 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 
 test("batch (brook 11-03): several selected cards and asks answered at once reach 4u as ONE message with every id and his instruction once", async (t) => {
 	const d = mkdtempSync(join(tmpdir(), "fy-batch-")); mkdirSync(join(d, "memory"));
-	const card = (id, title) => JSON.stringify({ id, at: new Date().toISOString(), source: "WeChat: Noel", sourceKey: "wechat:" + id, title, why: "w", action: "a", refs: [], howToRead: "x", status: "pending" });
-	writeFileSync(join(d, "inbox.jsonl"), [card("c1", "Send Noel the CSV"), card("c2", "Review the deck")].join("\n") + "\n");
+	const { addItem } = await import("../plugins/foryou/items.ts");
+	writeFileSync(join(d, "inbox.jsonl"), "");
+	const c1 = addItem({ text: "Send Noel the CSV", source: "WeChat: Noel" }, d).id, c2 = addItem({ text: "Review the deck", source: "WeChat: Noel" }, d).id;
 	const a = addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "G wants the deck" });
 	const sent = [];
 	const token = "b".repeat(32);
 	const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, start: async text => { sent.push(text); } })] });
 	t.after(() => hub.close());
 	const post = (items, text) => fetch(`http://127.0.0.1:${hub.port}/api/foryou/batch`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ items, text }) });
-	const r = await post([{ id: "c1", kind: "card" }, { id: "c2", kind: "card" }, { id: a.id, kind: "live" }], "wait until Friday");
-	assert.equal(r.status, 200);
+	const r = await post([{ id: c1, kind: "card" }, { id: c2, kind: "card" }, { id: a.id, kind: "live" }], "wait until Friday");
+	assert.equal(r.status, 200, await r.clone().text());
 	assert.equal(sent.length, 1, "one message, not one per card");
-	assert.match(sent[0], /brook selected 3 and answered them together\] loop c1, loop c2, live ask feishu:g/);
+	assert.ok(sent[0].includes(`brook selected 3 and answered them together] item ${c1}, item ${c2}, live ask feishu:g`), sent[0]);
 	assert.equal(sent[0].match(/wait until Friday/g).length, 1, "his instruction once");
 	assert.deepEqual(readLive(d), [], "the ask left the strip");
 	assert.equal((await post([{ id: a.id, kind: "live" }])).status, 200); assert.equal(sent.length, 1, "already answered: nothing sent twice");
