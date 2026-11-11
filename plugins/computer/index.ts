@@ -1,4 +1,4 @@
-import { questionTimeoutMs } from "../core/ask-timeout.ts";
+import { brookOnline, BROOK_ONLINE_MIN } from "../core/ask-timeout.ts";
 /**
  * `computer` — a Codex-style script surface over @injaneity/pi-computer-use.
  *
@@ -294,8 +294,11 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 				budget: { ...DEFAULT_BUDGET, maxActions: params.maxActions ?? DEFAULT_BUDGET.maxActions },
 				confirm:
 					ctx.mode === "tui"
-						? async (summary) =>
-								await ctx.ui.confirm("Irreversible action", `Allow: ${summary}?`, questionTimeoutMs() ? { timeout: questionTimeoutMs() } : undefined) // unanswered = not allowed
+						? async (summary) => {
+								// brook 11-11: offline (no message in 30 min) = not allowed, at once, and said so; online waits for him.
+								if (!brookOnline()) { ctx.ui.notify?.(`brook is offline (no message in ${BROOK_ONLINE_MIN} min): not allowed: ${summary}`, "warning"); return false; }
+								return await ctx.ui.confirm("Irreversible action", `Allow: ${summary}?`);
+							}
 						: undefined,
 			});
 

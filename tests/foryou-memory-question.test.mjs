@@ -1,4 +1,9 @@
 // @area 4u @speed fast
+// brook 11-11: asks wait only while brook is online (a message in the last 30 min); these tests answer as him.
+import { mkdtempSync as __mk } from "node:fs";
+import { tmpdir as __tmp } from "node:os";
+process.env.PIX_HOME = __mk(__tmp() + "/pix-online-");
+(await import("../plugins/core/ask-timeout.ts")).markBrookMessage(Date.now());
 // brook, 2026-11-11 (via 4u): the foryou `remember` question shows only Save / Don't save. "work like a normal question":
 // he can also type his own answer (discuss, edit, "this shouldn't be memory"). The typed answer goes back to the agent
 // that proposed it, and nothing is written to memory.

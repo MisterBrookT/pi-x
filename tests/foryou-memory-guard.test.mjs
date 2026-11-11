@@ -1,4 +1,9 @@
 // @area 4u @speed fast
+// brook 11-11: asks wait only while brook is online (a message in the last 30 min); these tests answer as him.
+import { mkdtempSync as __mk } from "node:fs";
+import { tmpdir as __tmp } from "node:os";
+process.env.PIX_HOME = __mk(__tmp() + "/pix-online-");
+(await import("../plugins/core/ask-timeout.ts")).markBrookMessage(Date.now());
 // Guard D: an agent's write/edit/bash to memory, rule files or about-me is asked first (brook 11-11); no UI blocks it.
 import test from "node:test";
 import assert from "node:assert/strict";

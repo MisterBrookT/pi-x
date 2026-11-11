@@ -1,4 +1,9 @@
 // @area 4u @speed fast
+// brook 11-11: asks wait only while brook is online (a message in the last 30 min); these tests answer as him.
+import { mkdtempSync as __mk } from "node:fs";
+import { tmpdir as __tmp } from "node:os";
+process.env.PIX_HOME = __mk(__tmp() + "/pix-online-");
+(await import("../plugins/core/ask-timeout.ts")).markBrookMessage(Date.now());
 // brook 11-10 (via 4u): "Guard hole: the memory guard missed `node scripts/memory-flatten.mjs --apply` writing into
 // about-me. Fix it test first: any process writing those paths is caught, not only shell patterns."
 // A bash call is bracketed by a snapshot of the protected files; whatever it changed is asked about as ONE question

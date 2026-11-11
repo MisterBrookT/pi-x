@@ -1,4 +1,9 @@
 // @area 4u @speed fast
+// brook 11-11: asks wait only while brook is online (a message in the last 30 min); these tests answer as him.
+import { mkdtempSync as __mk } from "node:fs";
+import { tmpdir as __tmp } from "node:os";
+process.env.PIX_HOME = __mk(__tmp() + "/pix-online-");
+(await import("../plugins/core/ask-timeout.ts")).markBrookMessage(Date.now());
 // brook, 2026-11-11: "change the 4u memory adding approach, not in 4u, instead, they should just as a normal question.
 // you know. so that i can decide instantly. this make whole thing more simple."
 // remember (and the memory guard) ask brook right away in the calling session: Save writes, Don't save writes nothing.
