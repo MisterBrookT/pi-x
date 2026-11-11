@@ -2,7 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Text } from "@earendil-works/pi-tui";
 import { statusOnce } from "../core/status-once.ts";
 import { dropDisplayOnly, ONLY_YOU } from "../core/display-only.ts";
-import { dayKey, fileOverrides, isRest, isWarnTime, isBlockedText, loadConfig, logOverride, parseOverride, restReply, type HealthConfig, type OverrideStore } from "./rules.ts";
+import { dayKey, fileOverrides, isRest, isWarnTime, isBlockedText, loadConfig, logOverride, parseWorkLate, restReply, ONCE_A_DAY, OLD_FORM, WORK_LATE_MINUTES, type HealthConfig, type OverrideStore } from "./rules.ts";
 
 export const MSG = "pix-health";
 // Rest/warn rules are by the minute (HH:MM), so check once a minute.
@@ -43,13 +43,19 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
   });
   pi.on("session_shutdown", () => { clearInterval(timer); timer = undefined; });
   pi.on("input", (event, ctx) => {
-    const d = now(), c = config(), reason = parseOverride(event.text);
-    if (reason) {
-      overrideUntil = d.getTime() + c.overrideMinutes * 60_000;
-      try { overrides.save(sid(ctx), overrideUntil, reason); } catch {}
-      log({ session: pi.getSessionName?.() ?? ctx.sessionManager?.getSessionId?.(), reason, minutes: c.overrideMinutes, source: event.source });
+    const d = now(), c = config(), ask = parseWorkLate(event.text);
+    // brook 11-11: the old "override: <reason>" grants nothing; point to "work late".
+    if (ask === "old") { say(OLD_FORM); return { action: "handled" as const }; }
+    if (ask) {
+      // brook 11-11: once per calendar day, on disk so a reload/restart can't reset it. No way around it.
+      let used = ""; try { used = overrides.usedOn?.() ?? ""; } catch {}
+      if (used === dayKey(d)) { say(ONCE_A_DAY); return { action: "handled" as const }; }
+      overrideUntil = d.getTime() + WORK_LATE_MINUTES * 60_000;
+      try { overrides.markUsed?.(dayKey(d)); } catch {}
+      try { overrides.save(sid(ctx), overrideUntil, "work late"); } catch {}
+      log({ session: pi.getSessionName?.() ?? ctx.sessionManager?.getSessionId?.(), reason: "work late", minutes: WORK_LATE_MINUTES, source: event.source });
       statusSet.set(ctx.ui, MSG, healthStatus(d, c, overrideUntil) || undefined);
-      say(`Working late for ${c.overrideMinutes} min (until ${hhmm(new Date(overrideUntil))}). Logged.`);
+      say(`Working late for 2 h (until ${hhmm(new Date(overrideUntil))}). That's today's one.`);
       return { action: "handled" as const };
     }
     // brook 11-09: a subagent child's task prompt comes from a session, never from brook typing; rest does not apply.

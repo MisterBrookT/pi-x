@@ -33,8 +33,9 @@ test("rest blocks all of brook's text; only slash commands and agent-to-agent te
 	assert.equal(R.isBlockedText("/goal"), false);
 	assert.equal(R.isBlockedText("[4u: brook tapped Do] fix the deploy"), false);
 	assert.equal(R.isBlockedText("[chat from pix-bell] deploy done"), false);
-	assert.equal(R.parseOverride("override: paper deadline"), "paper deadline");
-	assert.equal(R.parseOverride("override:"), undefined);
+	assert.equal(R.parseWorkLate("work late"), "work late"); // brook 11-11: no reason
+	assert.equal(R.parseWorkLate("override: paper deadline"), "old");
+	assert.equal(R.parseWorkLate("I will work late tonight"), undefined);
 });
 test("status row text: warning, rest, override", () => {
 	assert.equal(healthStatus(at(12), c), "");
@@ -72,11 +73,11 @@ test("plugin: one 18:00 warning per day, refusal at night, override unlocks and 
 	assert.match(g.sent.at(-1), /rest time/);
 	assert.equal(g.h.input({ text: "how are you", source: "interactive" }, g.ctx).action, "handled");
 	assert.equal(g.h.input({ text: "[chat from for-you] job done", source: "extension" }, g.ctx).action, "continue");
-	assert.equal(g.h.input({ text: "work late: deadline", source: "extension" }, g.ctx).action, "handled");
-	assert.deepEqual(logs[0], { session: "s1", reason: "deadline", minutes: 30, source: "extension" });
-	assert.equal(g.status.get("pix-health"), "Working late until 20:31");
+	assert.equal(g.h.input({ text: "work late", source: "extension" }, g.ctx).action, "handled");
+	assert.deepEqual(logs[0], { session: "s1", reason: "work late", minutes: 120, source: "extension" });
+	assert.equal(g.status.get("pix-health"), "Working late until 22:01");
 	assert.equal(g.h.input({ text: "fix the bug", source: "interactive" }, g.ctx).action, "continue");
-	e = at(20, 32);
+	e = at(22, 2);
 	assert.equal(g.h.input({ text: "fix the bug", source: "interactive" }, g.ctx).action, "handled");
 	g.h.session_shutdown();
 });
@@ -94,20 +95,20 @@ test("override survives a plugin reload until it expires (brook 11-05)", async (
 	const a = fakePi();
 	health(a.pi, { now: () => d, config: () => c, log: () => {}, overrides: store });
 	a.h.session_start({}, a.ctx);
-	assert.equal(a.h.input({ text: "override: paper", source: "interactive" }, a.ctx).action, "handled");
+	assert.equal(a.h.input({ text: "work late", source: "interactive" }, a.ctx).action, "handled");
 	a.h.session_shutdown();
 	// Reload: a brand-new plugin instance in the same session.
 	d = at(20, 30);
 	const b = fakePi(); b.ctx.sessionManager.getSessionId = a.ctx.sessionManager.getSessionId; // same session, new plugin
 	health(b.pi, { now: () => d, config: () => c, log: () => {}, overrides: store });
 	b.h.session_start({}, b.ctx);
-	assert.equal(b.status.get("pix-health"), "Working late until 20:40");
+	assert.equal(b.status.get("pix-health"), "Working late until 22:10");
 	assert.equal(b.h.input({ text: "fix the bug", source: "interactive" }, b.ctx).action, "continue", "still unlocked after reload");
-	d = at(20, 41);
+	d = at(22, 11);
 	assert.equal(b.h.input({ text: "fix the bug", source: "interactive" }, b.ctx).action, "handled", "expiry ends it");
 	b.h.session_shutdown();
 	const other = fakePi(); other.ctx.sessionManager.getSessionId = () => "other";
-	health(other.pi, { now: () => at(20, 40), config: () => c, log: () => {}, overrides: store });
+	health(other.pi, { now: () => at(22, 10), config: () => c, log: () => {}, overrides: store });
 	other.h.session_start({}, other.ctx);
 	assert.equal(other.h.input({ text: "x", source: "interactive" }, other.ctx).action, "handled", "another session stays locked");
 	other.h.session_shutdown();
@@ -146,9 +147,9 @@ test("work late counts for every session, not just the one that typed it (brook 
 	const a = fakePi();
 	health(a.pi, { now: () => d, config: () => c, log: () => {}, overrides: store });
 	a.h.session_start({}, a.ctx);
-	assert.equal(a.h.input({ text: "override: paper", source: "interactive" }, a.ctx).action, "handled");
+	assert.equal(a.h.input({ text: "work late", source: "interactive" }, a.ctx).action, "handled");
 	const b = fakePi(); b.ctx.sessionManager.getSessionId = () => "another-session";
 	health(b.pi, { now: () => d, config: () => c, log: () => {}, overrides: store });
 	b.h.session_start({}, b.ctx);
-	assert.equal(b.status.get("pix-health"), "Working late until 20:40");
+	assert.equal(b.status.get("pix-health"), "Working late until 22:10");
 });

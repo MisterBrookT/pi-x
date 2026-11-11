@@ -31,7 +31,7 @@ test("phone prompt during rest is blocked before the model; work late in one ses
 	await wait(50);
 	assert.equal(a.requests.length, 0, "no model turn at 20:01");
 	assert.ok(a.session.messages.some((m) => /rest time/i.test(JSON.stringify(m.content ?? ""))), "brook sees the rest reply");
-	await a.session.sendUserMessage("override: phone test");
+	await a.session.sendUserMessage("work late");
 	await a.session.sendUserMessage("hello again");
 	await a.until(() => a.requests.length >= 1);
 	assert.equal(a.requests.length, 1, "override in session A lets the phone prompt reach the model");

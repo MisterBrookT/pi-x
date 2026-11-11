@@ -10,10 +10,16 @@ export const logPath = join(homedir(), ".pix/health-log.jsonl");
 export const overridePath = () => join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "health-override.json");
 
 /** Active overrides, kept on disk so a reload does not re-lock (brook 11-05); any live one unlocks every session (brook 11-10). Only expiry ends one. */
-export type OverrideStore = { load(session: string): number; save(session: string, until: number, reason: string): void };
+export type OverrideStore = { load(session: string): number; save(session: string, until: number, reason: string): void; path?: string; usedOn?(): string; markUsed?(day: string): void };
+/** brook 11-11: one 'work late' per calendar day, 2 h each. The day it was last used sits next to the override file. */
+export const WORK_LATE_MINUTES = 120;
 export function fileOverrides(path = overridePath()): OverrideStore {
+  const dayPath = path.replace(/\.json$/, "") + "-day.json";
   const read = (): Record<string, { until: number; reason: string }> => { try { return JSON.parse(readFileSync(path, "utf8")); } catch { return {}; } };
   return {
+    path,
+    usedOn: () => { try { return String(JSON.parse(readFileSync(dayPath, "utf8")).day ?? ""); } catch { return ""; } },
+    markUsed: (day) => { mkdirSync(dirname(dayPath), { recursive: true }); const tmp = `${dayPath}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify({ day })); renameSync(tmp, dayPath); },
     // brook 11-10: work late is brook's choice, not one session's; the latest live until counts for every session.
     load: () => Math.max(0, ...Object.values(read()).map(v => v?.until).filter((u): u is number => typeof u === "number" && Number.isFinite(u))),
     save: (session, until, reason) => {
@@ -50,11 +56,15 @@ export function isWarnTime(d: Date, c: HealthConfig): boolean {
 }
 export const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 
-/** "work late: <reason>" unlocks this session (brook 11-09; "override:" still accepted). Reason required. */
-export function parseOverride(text: string): string | undefined {
-  const m = /^\s*(?:work late|override):\s*(.+)$/is.exec(text);
-  return m?.[1].trim() || undefined;
+/** brook 11-11: just "work late" (no reason) asks for late time. "override: ..." / "work late: ..." are the old form and grant nothing. */
+export function parseWorkLate(text: string): "work late" | "old" | undefined {
+  const t = text.trim();
+  if (/^work late[.!]?$/i.test(t)) return "work late";
+  if (/^(?:work late|override)\s*:/i.test(t)) return "old";
+  return undefined;
 }
+export const ONCE_A_DAY = "No. Work late is once a day, and you used it today.";
+export const OLD_FORM = 'That no longer works. Type "work late" (once a day, 2 h).';
 
 /** Hard rule (brook 11-04): during rest ALL of brook's text is blocked, no keyword guess.
  * Passes only: slash commands and agent-to-agent text ([4u ...], [chat ...]). Override is handled before this. */
@@ -64,7 +74,7 @@ export function isBlockedText(text: string): boolean {
 }
 
 export function restReply(c: HealthConfig): string {
-  return `It's rest time (${c.restFrom} to ${c.restUntil}). Nothing runs until morning; running jobs keep going. To work anyway, type "work late: <reason>".`;
+  return `It's rest time (${c.restFrom} to ${c.restUntil}). Nothing runs until morning; running jobs keep going. To work anyway, type "work late" (once a day, 2 h).`;
 }
 
 export function logOverride(entry: Record<string, unknown>, path = logPath) {

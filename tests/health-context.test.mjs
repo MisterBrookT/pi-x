@@ -21,7 +21,7 @@ test("guard replies and late-work notices are shown to brook but filtered from t
 	health(pi, { now: () => d, config: () => c, log() {}, overrides: { load: () => 0, save() {} } });
 	h.session_start({}, ctx);
 	assert.equal(h.input({ text: "fix the bug", source: "interactive" }, ctx).action, "handled", "rest still blocks brook");
-	assert.equal(h.input({ text: "work late: deadline", source: "interactive" }, ctx).action, "handled");
+	assert.equal(h.input({ text: "work late", source: "interactive" }, ctx).action, "handled");
 	const shown = sent.map(m => m.content).join("\n");
 	assert.match(shown, /rest/i); assert.match(shown, /late/i);
 	assert.ok(sent.every(m => m.display), "brook still sees them");
