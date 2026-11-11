@@ -5,7 +5,7 @@
 
 // brook 11-11 (later): it IS the normal question (plugins/question askQuestion): context lines, Save / Don't save, and a
 // typed "Something else" on the Mac and the phone card. A typed answer is not applied; it goes back to the asking agent.
-import { askQuestion } from "../question/index.ts";
+import { askQuestion } from "../core/ask-question.ts";
 
 export const SAVE = "Save", DONT = "Don't save";
 export type Answer = { kind: "save" | "no" | "noui" } | { kind: "typed"; text: string };
