@@ -24,14 +24,17 @@ const tools = d => {
 	register(pi, { dir: d, sessions: async () => [], cardPollMs: 60_000, badge: () => {} });
 	return (name, p, ctx) => t[name].execute("x", p, undefined, undefined, ctx).then(r => r.content[0].text);
 };
-const ui = answer => { const asked = []; return { asked, ctx: { hasUI: true, ui: { select: async (title, options) => { asked.push({ title, options }); return answer; }, confirm: async () => answer === "Save" } } }; };
+const plain = { fg: (_c, t) => t, bold: t => t };
+/** brook 11-11: memory asks are the normal question component; this answers it by label and records what it drew. */
+const questionUi = (answer, asked) => ({ mode: "tui", hasUI: true, ui: { custom: f => new Promise(res => { const c = f({ requestRender() {} }, plain, {}, res); asked.push(c.render(100).join("\n")); res(answer ? { answer, wasCustom: false } : null); }) } });
+const ui = answer => { const shown = [], asked = []; const ctx = questionUi(answer, shown); const custom = ctx.ui.custom; ctx.ui.custom = f => custom(f).finally(() => asked.push({ title: shown.at(-1), options: [...shown.at(-1).matchAll(/\d\. (Save|Don't save|Something else)/g)].map(m => m[1]) })); return { asked, ctx }; };
 
 test("remember asks at once with the target and exact lines; Save writes and logs", async () => {
 	const d = fixture(), run = tools(d), { asked, ctx } = ui("Save");
 	const out = await run("foryou", { action: "remember", target: "4u", add: ["No long dashes in drafts"], remove: ["be brief"] }, ctx);
 	assert.equal(asked.length, 1);
-	assert.deepEqual(asked[0].options, ["Save", "Don't save"]);
-	assert.match(asked[0].title, /4u/); assert.match(asked[0].title, /\+ .*No long dashes in drafts/); assert.match(asked[0].title, /- .*be brief/);
+	assert.deepEqual(asked[0].options, ["Save", "Don't save", "Something else"]);
+	assert.match(asked[0].title, /4u/); assert.match(asked[0].title, /\+ .*No long dashes in drafts/); assert.match(asked[0].title, /− .*be brief/);
 	assert.match(out, /^Saved/);
 	const f = readFileSync(join(d, "memory", "4u.md"), "utf8");
 	assert.match(f, /No long dashes in drafts/); assert.doesNotMatch(f, /be brief/);
@@ -77,7 +80,7 @@ test("guard: a protected edit asks with the diff; Save lets it run, Don't save a
 	const s = guardSetup(), edit = { toolName: "edit", input: { path: join(s.hub, "AGENTS.md"), edits: [{ oldText: "old", newText: "Rest from 20:00" }] } };
 	const yes = ui("Save");
 	assert.equal(await guardToolCall(edit, s.o(yes.ctx)), undefined, "Save: the edit goes through");
-	assert.match(yes.asked[0].title, /AGENTS\.md[\s\S]*- old\n\+ Rest from 20:00/);
+	assert.match(yes.asked[0].title, /AGENTS[\s\S]*− old\n\s*\+ Rest from 20:00/);
 	const no = await guardToolCall(edit, s.o(ui("Don't save").ctx));
 	assert.equal(no.block, true); assert.match(no.reason, /Don't save/);
 	const none = await guardToolCall(edit, s.o({ hasUI: false }));

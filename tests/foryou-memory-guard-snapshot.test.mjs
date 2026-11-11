@@ -18,8 +18,10 @@ const setup = () => {
 	const roots = protectedRoots(home, pro);
 	return { home, pro, me, roots, o: { dir: pro, cwd: home, by: "pix", roots } };
 };
-const answering = (s, answer) => { const asked = []; s.o = { ...s.o, ctx: { hasUI: true, ui: { select: async t => (asked.push(t), answer) } } }; return asked;
-};
+const plain = { fg: (_c, t) => t, bold: t => t };
+/** brook 11-11: memory asks are the normal question component; this answers it by label and records what it drew. */
+const questionUi = (answer, asked) => ({ mode: "tui", hasUI: true, ui: { custom: f => new Promise(res => { const c = f({ requestRender() {} }, plain, {}, res); asked.push(c.render(400).join("\n")); res(answer ? { answer, wasCustom: false } : null); }) } });
+const answering = (s, answer) => { const asked = []; s.o = { ...s.o, ctx: questionUi(answer, asked) }; return asked; };
 // Run a bash-like call through both hooks, the way pi does: tool_call, the process runs, tool_result.
 const run = async (s, script, id = "c1") => {
 	const call = await guardToolCall({ toolName: "bash", toolCallId: id, input: { command: `node -e '...'` } }, s.o);
@@ -35,7 +37,7 @@ test("a node process writing a protected file: no UI undoes it; Save keeps it; o
 	assert.match(r.content.at(-1).text, /undone[\s\S]*ask him in your reply/);
 	const asked = answering(s, "Save");
 	const r2 = await run(s, `require("fs").writeFileSync(${JSON.stringify(f)}, "flattened\\n")`, "c2");
-	assert.equal(asked.length, 1); assert.match(asked[0], /- me\n\+ flattened/);
+	assert.equal(asked.length, 1); assert.match(asked[0], /− me\n\s*\+ flattened/);
 	assert.equal(readFileSync(f, "utf8"), "flattened\n"); assert.match(r2.content.at(-1).text, /saved/);
 	assert.equal(existsSync(join(s.pro, "memory-proposals.jsonl")), false);
 });

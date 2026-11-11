@@ -7,6 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bashTarget, guardToolCall, isProtected, protectedRoots } from "../plugins/foryou/memory-guard.ts";
 
+const plain = { fg: (_c, t) => t, bold: t => t };
+/** brook 11-11: memory asks are the normal question component; this answers it by label and records what it drew. */
+const questionUi = (answer, asked) => ({ mode: "tui", hasUI: true, ui: { custom: f => new Promise(res => { const c = f({ requestRender() {} }, plain, {}, res); asked.push(c.render(100).join("\n")); res(answer ? { answer, wasCustom: false } : null); }) } });
 const setup = () => {
 	const home = mkdtempSync(join(tmpdir(), "pix-guard-")), pro = join(home, ".pix/proactive"), hub = join(home, "workspace/hub");
 	mkdirSync(join(pro, "memory"), { recursive: true }); mkdirSync(join(hub, "skills/about-me"), { recursive: true }); mkdirSync(join(home, ".pi/agent/skills"), { recursive: true });
@@ -55,10 +58,10 @@ test("the 4u plugin installs the guard on tool_call in every session", async () 
 	const pi = new Proxy({ on: (n, f) => { (h[n] ??= []).push(f); }, registerTool() {}, registerCommand() {}, registerShortcut() {}, registerMessageRenderer() {}, events: { on() {}, emit() {} }, getSessionName: () => "news-infra" }, { get: (t, k) => k in t ? t[k] : () => {} });
 	forYou(pi, { dir: s.pro });
 	const asked = [];
-	const ctx = { cwd: s.home, hasUI: true, ui: { select: async t => (asked.push(t), "Don't save") }, sessionManager: { getSessionName: () => "news-infra" } };
+	const ctx = { ...questionUi("Don't save", asked), cwd: s.home, sessionManager: { getSessionName: () => "news-infra" } };
 	const results = (await Promise.all(h.tool_call.map(f => f({ toolName: "write", input: { path: join(s.hub, "AGENTS.md"), content: "x" } }, ctx)))).filter(Boolean);
 	assert.equal(results.length, 1); assert.equal(results[0].block, true);
-	assert.match(asked[0], /^news-infra wants to write/);
+	assert.match(asked[0], /news-infra wants to change/);
 	assert.equal(readFileSync(join(s.hub, "AGENTS.md"), "utf8"), "# rules\nold\n");
 });
 

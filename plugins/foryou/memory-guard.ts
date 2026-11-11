@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { askBrook, lineDiff } from "./memory-ask.ts";
+import { askBrook, lineDiff, typedText } from "./memory-ask.ts";
 
 /** Real path, following symlinks of the file or (when it does not exist yet) of its nearest existing parent. */
 function real(p: string): string {
@@ -55,15 +55,18 @@ export function applyEdits(text: string, edits: { oldText: string; newText: stri
 	return out;
 }
 
-type Opts = { dir: string; cwd: string; by: string; roots?: ReturnType<typeof protectedRoots>; ctx?: any };
+type Opts = { dir: string; cwd: string; by: string; roots?: ReturnType<typeof protectedRoots>; ctx?: any; events?: any };
 const tilde = (p: string) => p.startsWith(homedir() + "/") ? "~" + p.slice(homedir().length) : p;
 const NO_UI = "Not written: changes to brook's memory, rules, X or about-me need his Save, and this session cannot ask him (no UI). Ask brook in your reply, with the exact change; do not retry or work around this.".replace("X", "AGENTS" + ".md");
 const NO = "Not written: brook chose Don't save. Do not retry or work around this; continue your work.";
 /** Ask brook now; undefined lets the call run, else a block with why. */
-async function ask(ctx: any, title: string): Promise<{ block: true; reason: string } | undefined> {
-	const a = await askBrook(ctx, title);
-	return a === "save" ? undefined : { block: true, reason: a === "noui" ? NO_UI : NO };
+// brook 11-11: the normal question (context = the +/- lines per file), with a typed "Something else" sent back unapplied.
+async function ask(o: Opts, id: string, question: string, context: string): Promise<{ block: true; reason: string } | undefined> {
+	const a = await askBrook(o.ctx, { id, question, context, events: o.events });
+	if (a.kind === "save") return undefined;
+	return { block: true, reason: a.kind === "typed" ? typedText(id, a.text) : a.kind === "noui" ? NO_UI : NO };
 }
+const canAsk = (ctx: any) => !!ctx?.hasUI && typeof ctx?.ui?.custom === "function";
 
 /** The tool_call handler: a protected write, edit or shell change is asked first. Save lets it run; else it is blocked. */
 export async function guardToolCall(event: { toolName: string; toolCallId?: string; input: any }, o: Opts): Promise<{ block: true; reason: string } | undefined> {
@@ -71,7 +74,7 @@ export async function guardToolCall(event: { toolName: string; toolCallId?: stri
 	const roots = o.roots ?? protectedRoots();
 	if (event.toolName === "write" && typeof event.input?.path === "string" && isProtected(abs(event.input.path), roots)) {
 		const path = real(abs(event.input.path)), before = existsSync(path) ? readFileSync(path, "utf8") : "";
-		return ask(o.ctx, `${o.by} wants to write ${tilde(path)}:\n${lineDiff(before, String(event.input.content ?? ""))}`);
+		return ask(o, event.toolCallId ?? "write", `${o.by} wants to change brook's memory or rules. Save it?`, `${tilde(path)}${before ? "" : " (new)"}\n${lineDiff(before, String(event.input.content ?? ""))}`);
 	}
 	if (event.toolName === "edit" && typeof event.input?.path === "string" && isProtected(abs(event.input.path), roots)) {
 		const path = real(abs(event.input.path));
@@ -79,12 +82,14 @@ export async function guardToolCall(event: { toolName: string; toolCallId?: stri
 		const edits = Array.isArray(event.input.edits) ? event.input.edits : [{ oldText: event.input.oldText, newText: event.input.newText }];
 		const after = before === undefined ? undefined : applyEdits(before, edits);
 		if (after === undefined) return { block: true, reason: "Not written and brook was not asked: this edit does not apply (file missing, or an oldText is not found exactly once). It targets brook's memory or rule files, which change only with his Save." };
-		return ask(o.ctx, `${o.by} wants to edit ${tilde(path)}:\n${lineDiff(before!, after)}`);
+		return ask(o, event.toolCallId ?? "edit", `${o.by} wants to change brook's memory or rules. Save it?`, `${tilde(path)}\n${lineDiff(before!, after)}`);
 	}
 	if (event.toolName === "bash" && typeof event.input?.command === "string") {
 		const target = bashTarget(event.input.command);
-		if (target) { const b = await ask(o.ctx, `${o.by} wants to run a command that changes ${target}:\n$ ${event.input.command.slice(0, 600)}`); if (b) return b; }
-		snapshotBashCall(event as any, roots);
+		// brook 11-11: show the real change, not the command. With a UI the command runs and its writes are asked about
+		// right after (guardBashResult, undone unless Save); with no UI it is blocked before it runs.
+		if (target && !canAsk(o.ctx)) return { block: true, reason: NO_UI };
+		snapshotBashCall(event as any, roots, namedFiles(event.input.command, o.cwd));
 	}
 	return undefined;
 }
@@ -95,7 +100,7 @@ const OS_JUNK = /^(\.DS_Store|\._.*|Icon\r)$/;
 type Snap = Map<string, { text: string; sha: string } | "big">;
 
 /** Content of every protected file (dirs walked recursively; files over 1 MB recorded but not compared). */
-export function snapshotProtected(roots = protectedRoots()): Snap {
+export function snapshotProtected(roots = protectedRoots(), extra: string[] = []): Snap {
 	const out: Snap = new Map();
 	const add = (p: string) => {
 		let st; try { st = statSync(p); } catch { return; }
@@ -107,24 +112,35 @@ export function snapshotProtected(roots = protectedRoots()): Snap {
 	for (const d of roots.dirs) add(d);
 	// The old proposals ledger (unused since 11-11) is never compared.
 	for (const f of roots.files) if (basename(f) !== "memory-proposals.jsonl") add(f);
+	for (const f of extra) if (!out.has(f)) add(f);
 	return out;
 }
 
 // Snapshots taken at bash tool_call, keyed by toolCallId, consumed at tool_result.
-const pending = new Map<string, { snap: Snap; command: string }>();
+const pending = new Map<string, { snap: Snap; command: string; extra: string[] }>();
+
+/** Rule files (AGENTS.md, CLAUDE.md) a command names outside the memory dirs, so their before/after is compared too. */
+export function namedFiles(command: string, cwd: string): string[] {
+	const out = new Set<string>();
+	for (const m of command.matchAll(/(?:^|[\s"'=>])((?:~|\.{0,2}\/|\/)?[\w.\/~-]*?(?:AGENTS|CLAUDE)\.md)\b/gi)) {
+		const x = m[1].replace(/^~(?=\/|$)/, homedir());
+		out.add(real(isAbsolute(x) ? x : resolve(cwd, x)));
+	}
+	return [...out];
+}
 
 /** The tool_call side of the process guard: snapshot protected files before any bash call runs. */
-export function snapshotBashCall(event: { toolName: string; toolCallId?: string; input: any }, roots = protectedRoots()): void {
+export function snapshotBashCall(event: { toolName: string; toolCallId?: string; input: any }, roots = protectedRoots(), extra: string[] = []): void {
 	if (event.toolName !== "bash" || !event.toolCallId) return;
-	pending.set(event.toolCallId, { snap: snapshotProtected(roots), command: String(event.input?.command ?? "") });
+	pending.set(event.toolCallId, { snap: snapshotProtected(roots, extra), command: String(event.input?.command ?? ""), extra });
 }
 
 /** The tool_result side (brook 11-10): a process's writes to protected files are asked about now (11-11); undone unless Save. */
-export async function guardBashResult(event: { toolName: string; toolCallId?: string; content?: any[]; isError?: boolean }, o: { dir: string; by: string; roots?: ReturnType<typeof protectedRoots>; ctx?: any }): Promise<{ content: any[] } | undefined> {
+export async function guardBashResult(event: { toolName: string; toolCallId?: string; content?: any[]; isError?: boolean }, o: { dir: string; by: string; roots?: ReturnType<typeof protectedRoots>; ctx?: any; events?: any }): Promise<{ content: any[] } | undefined> {
 	if (event.toolName !== "bash" || !event.toolCallId) return undefined;
 	const was = pending.get(event.toolCallId); pending.delete(event.toolCallId);
 	if (!was) return undefined;
-	const now = snapshotProtected(o.roots ?? protectedRoots());
+	const now = snapshotProtected(o.roots ?? protectedRoots(), was.extra);
 	const files: { path: string; before: string | null; after: string | null }[] = [];
 	for (const [p, v] of now) {
 		const b = was.snap.get(p);
@@ -135,14 +151,15 @@ export async function guardBashResult(event: { toolName: string; toolCallId?: st
 	for (const [p, b] of was.snap) if (!now.has(p) && b !== "big") files.push({ path: p, before: b.text, after: null });
 	if (!files.length) return undefined;
 	const diff = files.map(f => `${tilde(f.path)}${f.after === null ? " (deleted)" : f.before === null ? " (new)" : ""}\n${lineDiff(f.before ?? "", f.after ?? "")}`).join("\n\n");
-	const a = await askBrook(o.ctx, `${o.by}'s command changed brook's memory or rule files. Keep it?\n$ ${was.command.slice(0, 300)}\n\n${diff}`);
+	const a = await askBrook(o.ctx, { id: event.toolCallId, question: `${o.by}'s command changed brook's memory or rules. Keep it?`, context: diff, events: o.events });
 	const list = files.map(f => f.path).join(", ");
-	if (a === "save") return { content: [...(event.content ?? []), { type: "text", text: `\n\n[memory guard] brook saved this command's changes to ${list}.` }] };
+	if (a.kind === "save") return { content: [...(event.content ?? []), { type: "text", text: `\n\n[memory guard] brook saved this command's changes to ${list}.` }] };
 	for (const f of files) {
 		if (f.before === null) rmSync(f.path, { force: true });
 		else { mkdirSync(dirname(f.path), { recursive: true }); writeFileSync(f.path, f.before); }
 	}
-	const why = a === "noui" ? "this session cannot ask brook (no UI); ask him in your reply, with the exact change" : "brook chose Don't save";
+	if (a.kind === "typed") return { content: [...(event.content ?? []), { type: "text", text: `\n\n[memory guard] This command changed brook's memory or rule files (${list}). Those writes were undone. ${typedText(event.toolCallId, a.text)}` }] };
+	const why = a.kind === "noui" ? "this session cannot ask brook (no UI); ask him in your reply, with the exact change" : "brook chose Don't save";
 	return { content: [...(event.content ?? []), { type: "text", text: `\n\n[memory guard] This command changed brook's memory or rule files (${list}). Those writes were undone: ${why}. Do not retry or work around this; continue your work.` }] };
 }
 

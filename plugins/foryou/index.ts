@@ -18,7 +18,7 @@ import { homedir } from "node:os";
 import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
 import { execFile } from "node:child_process";
 import { lineMemory, memoryTarget, previewMemoryEdit, saveMemoryEdit } from "./proactive-memory.ts";
-import { askBrook, declinedText, noUiText } from "./memory-ask.ts";
+import { askBrook, declinedText, noUiText, typedText } from "./memory-ask.ts";
 import { guardBashResult, guardToolCall } from "./memory-guard.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 import { paths as proactivePaths } from "./proactive.ts";
@@ -87,19 +87,19 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	// Memory gate, guard D (brook 11-05; 11-11 asked now): in every session, an agent's write to memory, rules,
 	// AGENTS.md or about-me is asked as a Save / Don't save question first; no UI or Don't save blocks it.
 	pi.on("tool_call", async (event: any, ctx: any) => {
-		try { return await guardToolCall(event, { dir: memoryDirOf(deps.dir), cwd: ctx?.cwd ?? process.cwd(), by: ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "a session", ctx }); }
+		try { return await guardToolCall(event, { dir: memoryDirOf(deps.dir), cwd: ctx?.cwd ?? process.cwd(), by: ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "a session", ctx, events: pi.events }); }
 		catch { return { block: true, reason: "Not written: this targets brook's memory or rule files, and asking brook failed. Ask him in your reply; do not retry." }; }
 	});
 	// brook 11-10: any process a bash call runs (node, python…) that wrote those files is asked about (11-11), undone unless brook taps Save.
 	pi.on("tool_result", async (event: any, ctx: any) => {
-		try { return await guardBashResult(event, { dir: memoryDirOf(deps.dir), by: ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "a session", ctx }); }
+		try { return await guardBashResult(event, { dir: memoryDirOf(deps.dir), by: ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "a session", ctx, events: pi.events }); }
 		catch { return undefined; }
 	});
 
-	// brook 11-10: one tool, flat items. add / update / remove / list. 11-11: remember asks brook now (Save / Don't save).
+	// brook 11-10: one tool, flat items. add / update / remove / list. 11-11: remember asks brook now as a normal question (Save / Don't save / his own words: not written, sent back).
 	const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 	const listText = () => listItems(deps.dir).map(i => `- ${i.id}  ${i.text}  (${i.source})`).join("\n") || "(empty)";
-	const rememberFact = async (p: { target?: string; person?: string; card?: string; add?: string[]; remove?: string[] }, ctx: any) => {
+	const rememberFact = async (p: { target?: string; person?: string; card?: string; add?: string[]; remove?: string[] }, ctx: any, id = "remember") => {
 		const t = memoryTarget(p as any), dir = memoryDirOf(deps.dir), add = p.add ?? [], rm = p.remove ?? [];
 		if (!t || !(add.length + rm.length)) return say("Nothing saved (target brook|4u|person with person=<name>, and lines to add or remove).");
 		const by = ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "4u";
@@ -107,9 +107,10 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		if (!c) return say("Nothing to save: already there, or the lines to remove were not found.");
 		const label = t === "index" ? "brook" : t === "foryou" ? "4u" : `person ${t.slice("people/".length)}`;
 		const lines = [...c.removed.map(l => `- ${l}`), ...c.added.map(l => `+ ${l}`)].join("\n");
-		const a = await askBrook(ctx, `Remember in ${label} memory?\n${lines}`);
-		if (a === "noui") return say(noUiText);
-		if (a === "no") return say(declinedText);
+		const a = await askBrook(ctx, { id, question: `${by} wants to remember this in ${label} memory. Save it?`, context: lines, events: pi.events });
+		if (a.kind === "noui") return say(noUiText);
+		if (a.kind === "typed") return say(typedText(id, a.text));
+		if (a.kind === "no") return say(declinedText);
 		saveMemoryEdit(dir, t, add, rm, by);
 		return say(`Saved to ${label} memory:\n${lines}`);
 	};
@@ -138,7 +139,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		}),
 		async execute(_id, p, _signal, _update, ctx) {
 			if (p.action === "list") return say(listText());
-			if (p.action === "remember") return rememberFact(p, ctx);
+			if (p.action === "remember") return rememberFact(p, ctx, _id);
 			if (p.action === "add") return add(p);
 			if (p.action === "update") return update(p.id, p.text);
 			return remove(p.id, p.why);
@@ -157,7 +158,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		async execute(_id, p: any, _signal, _update, ctx) {
 			const a = p.action;
 			if (a === "list") return say(listText());
-			if (a === "remember") return rememberFact(p, ctx);
+			if (a === "remember") return rememberFact(p, ctx, _id);
 			if (a === "create") return add({ text: p.title ?? p.text, source: p.source, refs: p.refs, sourceKey: p.sourceKey });
 			if (a === "note" || a === "prepared") return update(p.id, p.text);
 			if (a === "done" || a === "drop" || a === "finished") return remove(p.id, p.text ?? a);
