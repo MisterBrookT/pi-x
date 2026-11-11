@@ -83,7 +83,7 @@ const PICK = (to: string) => ` The default checks (${WAIT_CHECKS.join(", ")} min
  * Periodic check. `peers` maps live session name -> status (busy/idle). Returns wake-up texts for the sender:
  * a due check, the receiver gone, or the receiver back to idle after working without replying.
  */
-export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = Date.now(), heard: Map<string, number> = new Map()): Waiting & { wakes: string[] } {
+export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = Date.now(), heard: Map<string, number> = new Map(), o: { checks?: boolean } = {}): Waiting & { wakes: string[] } {
 	const status = live instanceof Map ? live : new Map([...live].map(n => [n, ""]));
 	const waits: Wait[] = [], notices = w.notices.filter(x => now - x.at < NOTICE_MS), wakes: string[] = [];
 	for (const x of w.waits) {
@@ -104,13 +104,33 @@ export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = 
 				y.busySeen = false; y.stopped = true; delete y.idleSince;
 			}
 		}
-		if (y.check && now >= y.check.next) {
+		if (o.checks !== false && y.check && now >= y.check.next) {
 			y.check = nextCheck(y.check.n + 1, now);
 			wakes.push(`${head}: no reply for ${mins} min. It is ${!on ? "not running" : st || "running"}. Look at what it is doing on the board, then decide: wait, nudge it, or take over.${y.check.next >= NO_CHECK ? PICK(x.to) : ""}`);
 		}
 		waits.push(y);
 	}
 	return { waits, notices, wakes: wakes.length > 1 ? [`${wakes.length} checks due together:\n${wakes.map(t => `- ${t}`).join("\n")}`] : wakes };
+}
+
+/** The earliest quiet check the chat waits ask for (the shared clock's chat source, brook 11-11). */
+export function nextChatCheck(w: Waiting): number | undefined {
+	const n = Math.min(NO_CHECK, ...w.waits.filter(x => !x.stopped).map(x => x.check?.next ?? NO_CHECK));
+	return n < NO_CHECK ? n : undefined;
+}
+
+/** The shared clock fired: one line per open wait; due ones move to their next step (30 -> 60 -> the agent picks). */
+export function coverChecks(w: Waiting, now = Date.now(), status: Map<string, string> = new Map()): { w: Waiting; lines: string[] } {
+	const lines: string[] = [];
+	const waits = w.waits.map(x => {
+		if (x.stopped) return x;
+		const mins = Math.round((now - x.at) / M), due = !!x.check && now >= x.check.next, st = status.get(x.to);
+		const y = due ? { ...x, check: nextCheck(x.check!.n + 1, now) } : x;
+		const step = y.check && y.check.next >= NO_CHECK ? PICK(x.to) : due ? "" : y.check ? ` Its own check ${clock(y.check.next)}.` : "";
+		lines.push(`Check on ${x.to}${x.what ? ` (${x.what})` : ""}: no reply for ${mins} min.${st ? ` It is ${st}.` : ""} Look at what it is doing on the board, then decide: wait, nudge it, or take over.${step}`);
+		return y;
+	});
+	return { w: { ...w, waits }, lines };
 }
 
 /** The footer label: the first sentence of the message, ≤40 chars, with boilerplate removed ("[chat …]", "brook's request (…):", "Please"). */

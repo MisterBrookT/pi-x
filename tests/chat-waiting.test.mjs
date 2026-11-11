@@ -170,7 +170,7 @@ test("chat plugin: due checks wait while this session works; a reply during the 
   await tools.chat.execute("1", { action: "send", to: "pix", message: "may I add a line?" }, undefined, undefined, ctx);
   const me = "bell", file = W.waitingPath(root, me);
   const due = () => { const w = W.loadWaiting(file); w.waits[0].check.next = Date.now() - 1; W.saveWaiting(file, w); };
-  const checks = () => sent.filter(x => x.m.customType === "pix-chat-check").length;
+  const checks = () => sent.filter(x => x.m.customType === "pix-check").length;  // brook 11-11 (via 4u): "one shared check" for all waits: quiet checks now arrive as one 'pix-check' message from core/check-clock.ts.
   for (const f of handlers.agent_start) f({}, ctx);
   due();
   for (const f of handlers.session_start) f({}, ctx);  // a tick mid-turn

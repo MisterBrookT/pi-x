@@ -9,6 +9,7 @@ import { toolSummary } from "../core/tool-summary.ts";
 import { singleInterval } from "../core/single-timer.ts";
 import { statusOnce } from "../core/status-once.ts";
 import { injector } from "../core/inject.ts";
+import { sharedClock } from "../core/check-clock.ts";
 import { onTalkChange, setTalk, talkSend, talkText, TALK_STATUS , loadTalk, TALK_QUEUE_MSG, TALK_QUEUE_STATUS, talkQueueText, talkQueueList, talkQueueRead } from "../core/talk.ts";
 import { renderInjection } from "../core/inject.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
@@ -20,7 +21,7 @@ import { board, chatRoot, claimName, nameBase, nameFree, retireName, slug, find,
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_CHANGED, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
 import { clock } from "./check-schedule.ts";
-import { inboxHeard, closeWaits, setCheck, loadWaiting, NO_CHECK, receivedNote, sameWaiting, saveWaiting, sentNote, stoppedText, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
+import { coverChecks, nextChatCheck, inboxHeard, closeWaits, setCheck, loadWaiting, NO_CHECK, receivedNote, sameWaiting, saveWaiting, sentNote, stoppedText, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
 
 const WAIT_STATUS = "pix-chat";
 /** Every chat message to a live session arrives like a user steer (brook 11-09: "only steer is needed, that is much
@@ -61,7 +62,16 @@ export default function (pi: ExtensionAPI) {
     statusSet.set(ui, WAITS_STATUS, waitingLines(w));
     statusSet.set(ui, STOPPED_STATUS, stoppedText(w));
     if (text !== shown) { shown = text; pi.events?.emit?.(CHAT_WAITING, { text }); }
+    clockSource();
   };
+  // brook 11-11: quiet checks on chat waits run on the session's one check clock (core/check-clock.ts), shared with
+  // jobs and subagents; this plugin's own tick only catches events (the peer left or stopped without replying).
+  const checks = sharedClock(pi);
+  const clockSource = () => { const f = waitFile(); if (!f) return; checks.source("chat", {
+    next: () => nextChatCheck(loadWaiting(f)),
+    cover: (t) => { let lines: string[] = []; setWaiting0(w => { const r = coverChecks(w, t, new Map(board().map(x => [x.name, x.status ?? ""]))); lines = r.lines; return r.w; }); return lines; },
+  }); };
+  const setWaiting0 = (next: (w: Waiting) => Waiting) => { const f = waitFile(); if (!f) return; const old = loadWaiting(f), w = next(old); if (!sameWaiting(old, w)) saveWaiting(f, w); statusSet.set(ui, WAITS_STATUS, waitingLines(w)); };
   // A reply I wait for is background work another session does: it counts like a running job (goal, phone),
   // and its health check is a next check time like a job's. It is not a local process, so autoreload ignores it.
   pi.events?.on?.(BACKGROUND_STATE_QUERY, (data: unknown) => {
@@ -78,7 +88,7 @@ export default function (pi: ExtensionAPI) {
     if (working) return;
     if (ui && me) (ui as { setTitle?: (t: string) => void }).setTitle?.(me.name);
     let wakes: string[] = [];
-    setWaiting(w => { const r = tick(w, new Map(board().map(x => [x.name, x.status ?? ""])), Date.now(), me ? inboxHeard(chatRoot(), me.name) : undefined); wakes = r.wakes; return { waits: r.waits, notices: r.notices }; });
+    setWaiting(w => { const r = tick(w, new Map(board().map(x => [x.name, x.status ?? ""])), Date.now(), me ? inboxHeard(chatRoot(), me.name) : undefined, { checks: false }); wakes = r.wakes; return { waits: r.waits, notices: r.notices }; });
     for (const text of wakes) injectCheck({ kind: "chat wake", summary: text.replace(/\s+/g, " ").split(". ")[0].slice(0, 160), text, details: { text } }, { triggerTurn: true, deliverAs: "followUp" });
   };
 
@@ -167,9 +177,9 @@ export default function (pi: ExtensionAPI) {
   pi.events?.on?.(BACKGROUND_CHANGED, () => publish());
   pi.events?.on?.("subagent:async-started", (d: unknown) => { const r = d as { id?: unknown; sessionId?: unknown } | undefined; if (typeof r?.id === "string" && r.sessionId === me?.session) { subs.add(r.id); publish(); } });
   pi.events?.on?.("subagent:async-complete", (d: unknown) => { const r = d as { id?: unknown } | undefined; if (typeof r?.id === "string" && subs.delete(r.id)) publish(); });
-  pi.on("agent_start", (_e, ctx) => { working = true; room?.update({ status: "busy" }); title(ctx); });
-  pi.on("agent_end", () => { working = false; publish(); check(); });
-  pi.on("session_shutdown", () => { clearInterval(timer); timer = undefined; room?.close(); room = undefined; });
+  pi.on("agent_start", (_e, ctx) => { working = true; checks.hold(true); room?.update({ status: "busy" }); title(ctx); });
+  pi.on("agent_end", () => { working = false; publish(); check(); checks.hold(false); });
+  pi.on("session_shutdown", () => { checks.drop("chat"); clearInterval(timer); timer = undefined; room?.close(); room = undefined; });
 
   pi.registerMessageRenderer(MSG, (message, { expanded }, theme) => {
     const n = message.details as Note;
@@ -191,7 +201,7 @@ export default function (pi: ExtensionAPI) {
     label: "Chat",
     description: "Chat with other Pi sessions on this Mac, instead of asking brook to relay. One conversation per pair of sessions. " +
       "send: a message to=session; it reaches them (wakes them if idle). " +
-      "While the last message in a conversation is yours, you are waiting: checks wake you after 30 min, then 60 min, then you pick (close, send again, or check checkMinutes=N). Any message from them ends the wait; you are also woken if they exit or stop without replying. " +
+      "While the last message in a conversation is yours, you are waiting: checks after 30 min, then 60 min, then you pick (close, send again, or check checkMinutes=N); one shared check wakes you for all open waits (chats, jobs, subagents) at the earliest time any asked for. Any message from them ends the wait; you are also woken if they exit or stop without replying. " +
       "close: stop waiting on to=session (or to=\"all\"). " +
       "board: the live sessions and what each is doing; doing=… publishes your own line, name=… renames this session.",
     parameters: Type.Object({
