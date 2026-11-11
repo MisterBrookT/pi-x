@@ -12,7 +12,6 @@ import { join } from "node:path";
 import { createJiti } from "jiti";
 import { addLive } from "../plugins/foryou/live-strip.ts";
 import { addItem } from "../plugins/foryou/items.ts";
-import { proposeMemory } from "../plugins/foryou/memory-proposals.ts";
 import { forYouLines, forYouRows, forYouStrip, readFolded } from "../plugins/foryou/for-you-list.ts";
 import { forYouHub } from "../plugins/foryou/hub.ts";
 import { screenRows, todoPart } from "../plugins/core/screen-state.ts";
@@ -28,7 +27,7 @@ function state() {
 	const d = mkdtempSync(join(tmpdir(), "fy-parity-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
 	addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", who: "Noel", why: "Noel asks for the CSV" });
 	addItem({ text: "Finish the reimbursement Monday", source: "Feishu: Chen Kai" }, d);
-	proposeMemory(d, { by: "pix", change: { type: "rule-remove", match: "likes quiet venues" } });
+	addItem({ text: "Weekly review: 3 forwarded, 1 dropped", source: "4u" }, d);
 	// The Mac subagent widget, drawn once: it publishes its rows for the phone.
 	let factory; const rows = process.stdout.rows; process.stdout.rows = 60;
 	renderWidget({ hasUI: true, ui: { setWidget: (_k, v) => { factory = v; }, getToolsExpanded: () => false } }, [job("a1", "worker", "split mlkit core", "anthropic/claude-opus-5-5", 476_000), job("a2", "scout", "map the relay", "openai/gpt-6.1-sol", 12_000)]);
@@ -42,7 +41,7 @@ function state() {
 test("11-09 brook 'we do have 3 4u items, it only showed 2 cards': one strip model, the Mac's count and rows", () => {
 	const { d, macSub, sub } = state();
 	const strip = forYouStrip(d), mac = forYouLines(forYouRows(d));
-	assert.equal(strip.count, 3, "ask + card + memory row");
+	assert.equal(strip.count, 3, "ask + two cards");
 	assert.equal(mac.length, 3);
 	assert.deepEqual(strip.rows.map(r => r.text), mac, "phone rows carry the Mac's exact line text, in Mac order");
 	assert.equal(strip.folded, false, "open by default");

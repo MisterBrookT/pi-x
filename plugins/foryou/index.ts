@@ -17,11 +17,8 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
 import { execFile } from "node:child_process";
-import { lineMemory, memoryTarget, proposeMemoryEdit, proposedMemoryText } from "./proactive-memory.ts";
-import { approveProposal, rejectProposal } from "./memory-proposals.ts";
-// brook 11-10: "everything added to skill or memory should be approved first, and you can automatically suggest."
-const proposed = (id: string | undefined) => id ? proposedMemoryText(id) : "Nothing proposed (already there, or the lines to remove were not found).";
-import { proposalRows } from "./memory-proposal-rows.ts";
+import { lineMemory, memoryTarget, previewMemoryEdit, saveMemoryEdit } from "./proactive-memory.ts";
+import { askBrook, declinedText, noUiText } from "./memory-ask.ts";
 import { guardBashResult, guardToolCall } from "./memory-guard.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 import { paths as proactivePaths } from "./proactive.ts";
@@ -35,7 +32,7 @@ import { isBrookText, markBrookActive } from "../core/foryou-queue.ts";
 import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
 import { PREFILL_MARK } from "./card-prefill.ts";
 import { setScreenPart } from "../core/screen-state.ts";
-import { MEMORY_ROW, STRIP_RULE, stripRule, stripPartLines, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
+import { STRIP_RULE, stripRule, stripPartLines, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
 import { paths } from "./proactive.ts";
 /** How long "removed, u undo" stays before the removal is written. */
 export const UNDO_MS = 5_000;
@@ -87,25 +84,34 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	let isForYouProcess = false;
 	const sessions = deps.sessions ?? hubSessions;
 
-	// Memory gate, guard D (brook 11-05): in every session, an agent's write to memory, rules, AGENTS.md or about-me
-	// is not done; it becomes a Save / Don't save proposal in 4u and the agent carries on.
-	pi.on("tool_call", (event: any, ctx: any) => {
-		try { return guardToolCall(event, { dir: memoryDirOf(deps.dir), cwd: ctx?.cwd ?? process.cwd(), by: ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "a session" }); }
-		catch { return { block: true, reason: "Not written: this targets brook's memory or rule files, and the approval gate failed to record a proposal. Tell brook; do not retry." }; }
+	// Memory gate, guard D (brook 11-05; 11-11 asked now): in every session, an agent's write to memory, rules,
+	// AGENTS.md or about-me is asked as a Save / Don't save question first; no UI or Don't save blocks it.
+	pi.on("tool_call", async (event: any, ctx: any) => {
+		try { return await guardToolCall(event, { dir: memoryDirOf(deps.dir), cwd: ctx?.cwd ?? process.cwd(), by: ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "a session", ctx }); }
+		catch { return { block: true, reason: "Not written: this targets brook's memory or rule files, and asking brook failed. Ask him in your reply; do not retry." }; }
 	});
-	// brook 11-10: any process a bash call runs (node, python…) that wrote those files is undone and proposed.
-	pi.on("tool_result", (event: any, ctx: any) => {
-		try { return guardBashResult(event, { dir: memoryDirOf(deps.dir), by: ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "a session" }); }
+	// brook 11-10: any process a bash call runs (node, python…) that wrote those files is asked about (11-11), undone unless brook taps Save.
+	pi.on("tool_result", async (event: any, ctx: any) => {
+		try { return await guardBashResult(event, { dir: memoryDirOf(deps.dir), by: ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "a session", ctx }); }
 		catch { return undefined; }
 	});
 
-	// brook 11-10: one tool, flat items. add / update / remove / list, and remember (a memory proposal brook Saves).
+	// brook 11-10: one tool, flat items. add / update / remove / list. 11-11: remember asks brook now (Save / Don't save).
 	const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 	const listText = () => listItems(deps.dir).map(i => `- ${i.id}  ${i.text}  (${i.source})`).join("\n") || "(empty)";
-	const proposeFact = (p: { target?: string; person?: string; card?: string; add?: string[]; remove?: string[] }) => {
-		const t = memoryTarget(p as any);
-		if (!t || !((p.add?.length ?? 0) + (p.remove?.length ?? 0))) return say("Nothing proposed (target brook|4u|person with person=<name>, and lines to add or remove).");
-		return say(proposed(proposeMemoryEdit(memoryDirOf(deps.dir), t, p.add ?? [], p.remove ?? [], "4u")));
+	const rememberFact = async (p: { target?: string; person?: string; card?: string; add?: string[]; remove?: string[] }, ctx: any) => {
+		const t = memoryTarget(p as any), dir = memoryDirOf(deps.dir), add = p.add ?? [], rm = p.remove ?? [];
+		if (!t || !(add.length + rm.length)) return say("Nothing saved (target brook|4u|person with person=<name>, and lines to add or remove).");
+		const by = ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "4u";
+		const c = previewMemoryEdit(dir, t, add, rm, by);
+		if (!c) return say("Nothing to save: already there, or the lines to remove were not found.");
+		const label = t === "index" ? "brook" : t === "foryou" ? "4u" : `person ${t.slice("people/".length)}`;
+		const lines = [...c.removed.map(l => `- ${l}`), ...c.added.map(l => `+ ${l}`)].join("\n");
+		const a = await askBrook(ctx, `Remember in ${label} memory?\n${lines}`);
+		if (a === "noui") return say(noUiText);
+		if (a === "no") return say(declinedText);
+		saveMemoryEdit(dir, t, add, rm, by);
+		return say(`Saved to ${label} memory:\n${lines}`);
 	};
 	const add = (p: { text?: string; source?: string; refs?: string[]; sourceKey?: string }) => { const it = addItem({ text: p.text ?? "", source: p.source ?? "", refs: p.refs, sourceKey: p.sourceKey }, deps.dir); return say(it ? `Added ${it.id}.` : "add needs text and source."); };
 	const update = (id?: string, text?: string) => say(id && updateItem(id, text ?? "", deps.dir) ? `Updated ${id}.` : `No item ${id}, or empty text.`);
@@ -119,7 +125,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	pi.registerTool({
 		name: TOOL,
 		label: "4u",
-		description: "brook's 4u list: one flat list of items (text + source). list: read it. add: text, source, refs. update: id, text. remove: id, why. remember: propose a memory fact (brook approves).",
+		description: "brook's 4u list: one flat list of items (text + source). list: read it. add: text, source, refs. update: id, text. remove: id, why. remember: asks brook now (Save / Don't save) to add or remove memory lines; Save writes at once.",
 		parameters: Type.Object({
 			action: StringEnum(["list", "add", "update", "remove", "remember"] as const),
 			id: Type.Optional(Type.String({ description: "update, remove: item id" })),
@@ -130,9 +136,9 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			why: Type.Optional(Type.String({ description: "remove: why (handled by brook, by a session, not his)" })),
 			...memoryParams,
 		}),
-		async execute(_id, p) {
+		async execute(_id, p, _signal, _update, ctx) {
 			if (p.action === "list") return say(listText());
-			if (p.action === "remember") return proposeFact(p);
+			if (p.action === "remember") return rememberFact(p, ctx);
 			if (p.action === "add") return add(p);
 			if (p.action === "update") return update(p.id, p.text);
 			return remove(p.id, p.why);
@@ -148,10 +154,10 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			id: Type.Optional(Type.String()), title: Type.Optional(Type.String()), why: Type.Optional(Type.String()), source: Type.Optional(Type.String()),
 			sourceKey: Type.Optional(Type.String()), refs: Type.Optional(Type.Array(Type.String())), text: Type.Optional(Type.String()), ...memoryParams,
 		}),
-		async execute(_id, p: any) {
+		async execute(_id, p: any, _signal, _update, ctx) {
 			const a = p.action;
 			if (a === "list") return say(listText());
-			if (a === "remember") return proposeFact(p);
+			if (a === "remember") return rememberFact(p, ctx);
 			if (a === "create") return add({ text: p.title ?? p.text, source: p.source, refs: p.refs, sourceKey: p.sourceKey });
 			if (a === "note" || a === "prepared") return update(p.id, p.text);
 			if (a === "done" || a === "drop" || a === "finished") return remove(p.id, p.text ?? a);
@@ -170,7 +176,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	let savedDraft = "";
 	// The pick takes the input for now; an unsent draft comes back once he sends it.
 	const putInInput = (ctx: any, text: string) => { const d = ctx.ui.getEditorText?.() ?? ""; savedDraft = d && !d.startsWith(PREFILL_MARK) ? d : savedDraft; ctx.ui.setEditorText(text); };
-	const removeRow = (id: string) => { if (id !== MEMORY_ROW && !dropLive(id, deps.dir)) removeItem(id, "brook ×", deps.dir); };
+	const removeRow = (id: string) => { if (!dropLive(id, deps.dir)) removeItem(id, "brook ×", deps.dir); };
 	// Focus stays in the existing strip; nothing changes size.
 	let liveShown = "", liveContext: ExtensionContext | undefined, removeLiveInput: (() => void) | undefined;
 	// d / Backspace removes a row at once on screen; the store changes after UNDO_MS unless u brings it back.

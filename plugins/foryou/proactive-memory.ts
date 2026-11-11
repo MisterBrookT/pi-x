@@ -6,17 +6,13 @@
 //                               the line's owner and any session holding an open loop on it (sessionLine)
 //   the source-message judge    the whole index plus the cards the new messages mention (memoryForPrompt)
 //   any other session           nothing; rules for every session live in AGENTS.md and skills, not here
-// brook 11-10 (later): "everything added to skill or memory should be approved first, and you can automatically suggest."
-// Agents (memory tool, loops remember, the judge, the tidy) only propose: a file-write proposal with the full new text and
-// the base hash; brook's Save applies it and appends the change to memory.log. brook's own edits in the view apply at once.
-import { createHash } from "node:crypto";
+// brook 11-11: agents' memory changes (foryou remember) are asked right away in the session as a Save / Don't save
+// question (memory-ask.ts); Save writes and appends to memory.log. brook's own edits in the view apply at once.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Msg, Source } from "./proactive.ts";
 import { markMemorySeen, memorySeenAt, memoryUnseen } from "../core/memory-badge.ts";
-import { proposalRows } from "./memory-proposal-rows.ts";
-import { proposeMemory } from "./memory-proposals.ts";
 
 export interface CardEdit { card: string; add: string[]; remove: string[] }
 export interface Card { name: string; text: string }
@@ -161,29 +157,17 @@ function editCards(dir: string, edits: CardEdit[], o: { source?: string; now?: D
 	return changes;
 }
 
-const hash = (f: string) => createHash("sha256").update(existsSync(f) ? read(f) : "").digest("hex").slice(0, 16);
-const logLines = (c: { card: string; added: string[]; removed: string[] }) => [...c.added.map(l => `${c.card} + ${l}`), ...c.removed.map(l => `${c.card} - ${l}`)];
-/** The words an agent's tool returns after proposing. */
-export const proposedMemoryText = (id: string) => `Proposed ${id}; brook approves in 4u (Save / Don't save). Continue; do not wait for it.`;
-
-/**
- * Every agent memory change (memory tool, loops remember, the judge) goes here: a file-write proposal with the
- * full new text and the base hash; nothing is written until brook taps Save (then it is logged to memory.log).
- * Returns the proposal id, or undefined when nothing would change.
- */
-export function proposeMemoryEdit(dir: string, card: string, add: string[], remove: string[], source: string, now = new Date()): string | undefined {
+/** What remember would change, without writing: the card and the exact dated lines added and removed. */
+export function previewMemoryEdit(dir: string, card: string, add: string[], remove: string[], source: string, now = new Date()): { card: string; added: string[]; removed: string[] } | undefined {
 	const [c] = editCards(dir, [{ card, add, remove }], { source, now });
-	if (!c) return undefined;
-	const f = cardFile(dir, c.card, c.text);
-	return proposeMemory(dir, { by: source, change: { type: "file-write", path: f.path, text: f.text, tool: "memory", base: hash(f.path), log: logLines(c) } }, now).id;
+	return c && { card: c.card, added: c.added, removed: c.removed };
 }
 
-/** The weekly tidy: propose a whole card's tidied text. Returns the proposal id, or undefined for a bad name or empty text. */
-export function proposeCardText(dir: string, name: string, text: string, source = "tidy", now = new Date()): string | undefined {
-	const n = cardName(name);
-	if (!n || !text.trim()) return undefined;
-	const f = cardFile(dir, n, text.trim() + "\n");
-	return proposeMemory(dir, { by: source, why: `tidy ${n}`, change: { type: "file-write", path: f.path, text: f.text, tool: "tidy", base: hash(f.path), log: [`${n} tidied`] } }, now).id;
+/** brook said Save to remember: write the card now and log it to memory.log. */
+export function saveMemoryEdit(dir: string, card: string, add: string[], remove: string[], source: string, now = new Date()) {
+	const ch = applyCardEdits(dir, [{ card, add, remove }], { source, now });
+	if (ch.length) logCardChanges(join(dir, "memory.log"), ch, now);
+	return ch;
 }
 
 export function logCardChanges(file: string, changes: { card: string; added: string[]; removed: string[] }[], now = new Date()) {
@@ -191,16 +175,6 @@ export function logCardChanges(file: string, changes: { card: string; added: str
 	const lines = changes.flatMap(c => [...c.added.map(l => `${stamp} ${c.card} + ${l}`), ...c.removed.map(l => `${stamp} ${c.card} - ${l}`)]);
 	if (lines.length) appendFileSync(file, lines.join("\n") + "\n");
 }
-
-export const tidyPrompt = (name: string, text: string, now: string) => `You keep one memory card for brook's proactive assistant. Today is ${now}.
-Rewrite the card "${name}" below so it stays short and true:
-- merge duplicate or near-duplicate lines into one (keep the earliest date and the sources)
-- drop lines that are clearly outdated or replaced by a newer line
-- keep the "# title" first line, keep "- YYYY-MM-DD: fact (from source)" line format, keep any undated base facts
-- never invent facts; at most 20 lines
-Reply with the full new card text only, no prose, no code fence.
-
-${text}`;
 
 // What brook sees: recent memory changes (from memory.log), how many he has not looked at, and removing one.
 export interface MemoryChange { at: string; card: string; op: "+" | "-"; line: string }
@@ -217,7 +191,7 @@ export { markMemorySeen, memorySeenAt, memoryUnseen };
 
 /** The Memory view: every card (index first) and the recent changes. Only this folder; nothing else is readable. */
 export function memoryView(dir: string) {
-	return { cards: [{ name: "foryou", text: readForYouRules(dir) }, { name: "index", text: readIndex(dir) }, ...listCards(dir)].filter(c => c.text.trim()), changes: memoryChanges(dir), seenAt: memorySeenAt(dir), unseen: memoryUnseen(dir), proposals: proposalRows(dir) };
+	return { cards: [{ name: "foryou", text: readForYouRules(dir) }, { name: "index", text: readIndex(dir) }, ...listCards(dir)].filter(c => c.text.trim()), changes: memoryChanges(dir), seenAt: memorySeenAt(dir), unseen: memoryUnseen(dir) };
 }
 
 /** brook rewrites one line (from the view): remove the old, add the new, both logged. */

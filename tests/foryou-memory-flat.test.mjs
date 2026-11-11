@@ -11,7 +11,6 @@ import { execFileSync } from "node:child_process";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
 const mem = await jiti.import("../plugins/foryou/proactive-memory.ts");
-const props = await jiti.import("../plugins/foryou/memory-proposals.ts");
 const store = await jiti.import("../plugins/foryou/proactive-store.ts");
 
 test("memoryHome: the real folder is the about-me skill (SKILL.md, 4u.md, people.md); PIX_ABOUT_ME overrides; tests keep <dir>/memory", () => {
@@ -33,27 +32,18 @@ test("memory reads the 3 files: index = SKILL.md, people = sections of people.md
 	assert.match(store.coordinatorContext(d), /be brief/, "the 4u session loads 4u.md");
 });
 
-test("a memory proposal, once saved: people/<name> -> a section in people.md, index -> SKILL.md (frontmatter kept); logged", () => {
+test("a memory edit, once saved: people/<name> -> a section in people.md, index -> SKILL.md (frontmatter kept); logged", () => {
 	const d = mkdtempSync(join(tmpdir(), "flat-w-")); mkdirSync(join(d, "memory"));
 	writeFileSync(join(d, "memory", "SKILL.md"), "---\nname: about-me\n---\n# brook\n");
 	writeFileSync(join(d, "memory", "people.md"), "# People\n\n## Oak\n- runs Kestrel\n\n## Noel\n- data\n");
 	const now = new Date("2026-11-10T01:00:00Z");
-	for (const [c, a, by] of [["people/Oak", "First live trade Monday", "mango"], ["people/Parker", "design lead", "4u"], ["index", "Prefers tables", "4u"]]) assert.equal(props.approveProposal(d, mem.proposeMemoryEdit(d, c, [a], [], by, now), now).ok, true);
+	for (const [c, a, by] of [["people/Oak", "First live trade Monday", "mango"], ["people/Parker", "design lead", "4u"], ["index", "Prefers tables", "4u"]]) assert.equal(mem.saveMemoryEdit(d, c, [a], [], by, now).length, 1);
 	const people = readFileSync(join(d, "memory", "people.md"), "utf8");
 	assert.match(people, /## Oak\n- runs Kestrel\n- 2026-11-10: First live trade Monday \(from mango\)\n\n## Noel\n- data/);
 	assert.match(people, /## Parker\n- 2026-11-10: design lead/);
 	assert.ok(!existsSync(join(d, "memory", "people")), "no nested folder");
 	assert.match(readFileSync(join(d, "memory", "SKILL.md"), "utf8"), /^---\nname: about-me\n---\n# brook\n- 2026-11-10: Prefers tables/);
 	assert.equal(readFileSync(join(d, "memory.log"), "utf8").trim().split("\n").length, 3, "append-only log");
-	assert.equal(props.listProposals(d).length, 0, "all saved");
-});
-
-test("memory changes need Save, as file writes", () => {
-	const d = mkdtempSync(join(tmpdir(), "flat-p-"));
-	const p = props.proposeMemory(d, { by: "4u", change: { type: "file-write", path: join(d, "x.md"), text: "x\n", tool: "memory" } });
-	assert.equal(props.listProposals(d).length, 1);
-	assert.equal(props.approveProposal(d, p.id).ok, true);
-	assert.equal(typeof props.moveMemory, "undefined", "the old memory move is gone");
 });
 
 test("footer: no 'Memory +N' link", () => {
@@ -83,6 +73,6 @@ test("memory-flatten script: dry run by default changes nothing; --apply builds 
 	assert.match(readFileSync(join(about, "4u.md"), "utf8"), /new draft rule/);
 	assert.match(readFileSync(join(about, "people.md"), "utf8"), /## Oak\n- runs Kestrel[\s\S]*## Noel\n[\s\S]*data sources/);
 	assert.ok(!existsSync(old)); assert.match(out, /backup: .*memory\.bak-\d/);
-	assert.equal(props.listProposals(pro).length, 0, "both proposals closed");
+	assert.match(readFileSync(join(pro, "memory-proposals.jsonl"), "utf8"), /"decided"/, "both proposals closed");
 	assert.ok(existsSync(join(about, "private", "personal-context.md")), "nothing deleted; brook removes it after review");
 });

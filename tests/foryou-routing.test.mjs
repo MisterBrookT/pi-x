@@ -387,20 +387,18 @@ test("pass list (11-03): brook's own message is never forced (his WeChat name ha
 
 
 // brook 11-09: "items just be same. I enter, it comes into the input box, that is enough, so we can discuss and decide one by one."
-// One item kind: ask, card, memory row, weekly review are all title + ×. Enter only puts the item's text into the input: no popup,
+// One item kind: ask, card, weekly review are all title + ×. Enter only puts the item's text into the input: no popup,
 // no Save / Don't save, no Do flow; sending it is a normal message to 4u.
 test("11-09 brook 'items just be same. I enter, it comes into the input box': Mac Enter on any row only fills the input", async t => {
  const { addLive, readLive } = await import("../plugins/foryou/live-strip.ts");
- const { proposeMemory, listProposals } = await import("../plugins/foryou/memory-proposals.ts");
- const d=tmp(loop("c"));addLive(d,{source:"WeChat: A",sourceKey:"wechat:a",why:"First ask"});
- proposeMemory(d,{by:"daemon",change:{type:"rule-remove",match:"x"}});
+ const d=tmp(loop("c"),loop("w",{title:"Weekly review: 2 forwarded"}));addLive(d,{source:"WeChat: A",sourceKey:"wechat:a",why:"First ask"});
  const f=await liveKeyboard(t,d);const selects=[];f.ctx.ui.select=async(...a)=>(selects.push(a),undefined);
  const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);
  const got=[];
  for(let i=0;i<3;i++){await f.open();for(let j=0;j<i;j++)f.key("\x1b[B");const row=live().find(l=>l.startsWith("›"));f.key("\r");await new Promise(r=>setTimeout(r,20));got.push([row,f.ctx.ui.editor]);}
  for(const [row,ed] of got){assert.doesNotMatch(ed,/↳|Do it:|Reply:|Do:/,`plain text for ${row}: ${ed}`);assert.ok(ed&&row.includes(ed.slice(0,12)),`${row} -> ${ed}`);}
- assert.ok(got.some(([,e])=>/memory change/.test(e)),"memory row too");
+ assert.ok(got.some(([,e])=>/Weekly review/.test(e)),"weekly review row too");
  assert.deepEqual(selects,[],"no popup");
  const r=await sendEditor(f.pi,f.ctx);assert.notEqual(r?.action,"handled","a normal message to 4u");
- assert.deepEqual(f.answers,[]);assert.equal(readLive(d).length,1);assert.equal(listProposals(d).length,1,"nothing decided");
+ assert.deepEqual(f.answers,[]);assert.equal(readLive(d).length,1);
 });

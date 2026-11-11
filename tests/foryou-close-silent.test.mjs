@@ -31,6 +31,6 @@ test("weekly review reads decisions.jsonl: 'he keeps closing X from Y'", async t
 	writeFileSync(join(d, "decisions.jsonl"), [line("wechat:k", "WeChat: Noel", 1), line("wechat:k", "WeChat: Noel", 2), line("wechat:k", "WeChat: Noel", 3), line("feishu:a", "Feishu: A", 1), line("feishu:old", "Feishu: Old", 10)].join("\n") + "\n");
 	const c = weekClosed(d, now);
 	assert.deepEqual(c.map(x => [x.sourceKey, x.closed]), [["wechat:k", 3], ["feishu:a", 1]], "last 7 days, most closed first");
-	const card = weekCard([], [], c);
+	const card = weekCard([], c);
 	assert.match(card.prepared, /WeChat: Noel: closed 3/);
 });

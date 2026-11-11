@@ -98,43 +98,29 @@ test("4u card: its own operating rules, first on the Memory page, editable, inje
   assert.match(memoryView(d).cards[0].text, /anywhere/);
 });
 
+// brook, 2026-11-11: "change the 4u memory adding approach, not in 4u, instead, they should just as a normal question."
+// The phone Memory sheet has no "Waiting for you" proposals and the Save / Don't save routes are gone.
 for (const [layout, viewport, touch] of [["iPhone", { width: 402, height: 874 }, true], ["iPad", { width: 1180, height: 820 }, true], ["monitor", { width: 1920, height: 1080 }, false]]) {
-  test(`${layout}: memory proposals wait for brook; Save applies one, Don't save drops one, a stale file write is refused`, async t => {
-    const { proposeMemory, listProposals } = await import("../plugins/foryou/memory-proposals.ts");
-    const d = tmp(), token = "mem-token-1234567890abcdef", agents = join(d, "AGENTS.md");
-    writeFileSync(agents, "old\n");
-    // brook 11-10: memory changes are proposals (file writes with the full new text).
-    const { proposeMemoryEdit } = await import("../plugins/foryou/proactive-memory.ts");
-    proposeMemoryEdit(d, "index", ["Prefers tables"], [], "news-infra");
-    proposeMemoryEdit(d, "people/Oak", ["Oak wants a very long rule that wraps across lines on the narrow phone and must never overflow the sheet width at all"], [], "4u (WeChat: 群)");
-    const stale = proposeMemory(d, { by: "pix", change: { type: "file-write", path: agents, text: "agent\n", tool: "write", base: "0000000000000000" } });
+  test(`${layout}: Memory sheet shows cards only; no proposals, no Save / Don't save`, async t => {
+    const d = tmp(), token = "mem-token-1234567890abcdef";
+    remember(d, "index", ["Prefers tables"], new Date());
+    writeFileSync(join(d, "memory-proposals.jsonl"), JSON.stringify({ id: "abcd1234", at: "2026-11-10T00:00:00Z", by: "pix", change: { type: "file-write", path: join(d, "x.md"), text: "x\n", tool: "write" } }) + "\n");
+    assert.equal("proposals" in memoryView(d), false, "the old pending file is not read");
+    for (const a of ["save", "reject"]) assert.equal(forYouRelayAllowed(`/api/foryou/memory/proposal/abcd1234/${a}`, "POST"), false);
     const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
     t.after(() => hub.close());
-    registerHubPlugin("foryou", forYouHub({ dir: d }), forYouRelayAllowed);
-    for (const a of ["save", "reject"]) { const p = `/api/foryou/memory/proposal/${stale.id}/${a}`; assert.ok(relayAllowed(p, "POST"), p); assert.equal(relayAllowed(p, "GET"), false); }
-    assert.equal(relayAllowed("/api/foryou/memory/proposal/../x/save", "POST"), false);
+    const r = await fetch(`http://127.0.0.1:${hub.port}/api/foryou/memory/proposal/abcd1234/save`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: "{}" });
+    assert.notEqual(r.status, 200);
     const browser = await chromium.launch({ headless: true, ...(process.env.PIX_TEST_BROWSER_PATH ? { executablePath: process.env.PIX_TEST_BROWSER_PATH } : {}) });
     t.after(() => browser.close());
     const page = await browser.newPage({ viewport, hasTouch: touch, isMobile: layout === "iPhone" });
-    page.on("dialog", dlg => dlg.accept());
+    const errors = []; page.on("pageerror", e => errors.push(e.message));
     await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
     await page.evaluate(() => openMemory());
-    await page.locator(".mem-prop").first().waitFor();
-    assert.equal(await page.locator(".mem-prop").count(), 3);
-    assert.match(await page.locator(".mem-h").first().textContent(), /Waiting for you  3/);
-    assert.equal(await page.evaluate(() => [...document.querySelectorAll(".mem-prop")].every(e => e.scrollWidth <= e.clientWidth + 1)), true, "no row overflows");
-    const tap = await page.locator("[data-prop-save]").first().boundingBox();
-    assert.ok(tap.height >= 44, "Save is a 44px target");
-    if (process.env.PIX_SHOT_DIR) await page.screenshot({ path: join(process.env.PIX_SHOT_DIR, `memory-proposals-${layout}.png`) });
-    await page.locator(".mem-prop", { hasText: "Prefers tables" }).locator("[data-prop-save]").click();
-    await page.waitForFunction(() => document.querySelectorAll(".mem-prop").length === 2);
-    assert.match(readFileSync(join(d, "memory", "SKILL.md"), "utf8"), /Prefers tables/);
-    assert.match(readFileSync(join(d, "memory.log"), "utf8"), /index \+ .*Prefers tables/, "logged on Save");
-    await page.locator(".mem-prop", { hasText: "Oak" }).locator("[data-prop-reject]").click();
-    await page.waitForFunction(() => document.querySelectorAll(".mem-prop").length === 1);
-    await page.locator("[data-prop-save]").click();
-    await page.waitForFunction(() => !document.querySelector(".mem-prop button[disabled]"));
-    assert.equal(readFileSync(agents, "utf8"), "old\n", "stale write refused");
-    assert.equal(listProposals(d).length, 1, "stale one stays for brook");
+    await page.locator(".mem-ln", { hasText: "Prefers tables" }).first().waitFor({ state: "attached" });
+    assert.equal(await page.locator(".mem-prop, [data-prop-save]").count(), 0);
+    assert.doesNotMatch(await page.locator("#sheetBody").textContent(), /Waiting for you|Agents asked to remember/);
+    if (process.env.PIX_SHOT_DIR) await page.screenshot({ path: join(process.env.PIX_SHOT_DIR, `memory-sheet-${layout}.png`) });
+    assert.deepEqual(errors, []);
   });
 }

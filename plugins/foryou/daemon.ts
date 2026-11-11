@@ -25,8 +25,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, type Config, type Item, type WorkSession } from "./proactive.ts";
-import { listCards, memoryAll, memoryDir, memoryForPrompt, proposeCardText, proposeMemoryEdit, tidyPrompt } from "./proactive-memory.ts";
-import { describeProposal, listProposals, proposalTarget } from "./memory-proposals.ts";
+import { memoryAll, memoryDir, memoryForPrompt } from "./proactive-memory.ts";
 import { loopEvent } from "./proactive-store.ts";
 import { appendInbox } from "./inbox-log.ts";
 import { reviewDue , nightDue } from "./review-schedule.ts";
@@ -114,7 +113,7 @@ async function workSessions(): Promise<WorkSession[]> {
 const DAY = 86_400_000;
 /**
  * Once an hour: ask the judge which open loops are finished, stale, or duplicates, and close them.
- * Once a week: tidy long memory cards (merge duplicates, drop outdated lines). Both are logged.
+ * Logged. (The weekly memory tidy is gone, brook 11-11: memory changes are asked as questions, not queued.)
  */
 async function housekeeping(cfg: Config, state: Record<string, string>, work: WorkSession[]) {
 	const now = Date.now();
@@ -122,8 +121,8 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 	if (!dry) { const fr = readSchedule();
 		const open = readOpen().some(i => i.sourceKey === "foryou:filter-review");
 		// brook 11-09: one weekly card with the filter and memory, Sunday 20:00 unless he picked a time.
-		if (weeklyDue(fr, now) && !open) { const w = weekSummary(), m = listProposals(P.dir).map(p => ({ by: p.by, target: proposalTarget(p), text: describeProposal(p) }));
-			{ const c = weekCard(w, m, weekClosed(P.dir), readCacheLine()); addItem({ text: c.title, source: c.source, sourceKey: c.sourceKey }); } markReviewed(); log(`weekly review: ${w.length} chats, ${m.length} memory`); } }
+		if (weeklyDue(fr, now) && !open) { const w = weekSummary();
+			{ const c = weekCard(w, weekClosed(P.dir), readCacheLine()); addItem({ text: c.title, source: c.source, sourceKey: c.sourceKey }); } markReviewed(); log(`weekly review: ${w.length} chats`); } }
 	// brook 11-09: once a day at 4u.dailyAt (00:00) 4u takes the whole quiet pile at once: every held batch and every
 	// open card, prepares or handles each within each loop's autonomy level, and leaves a morning summary.
 	if (cfg.mode === "forward") {
@@ -164,19 +163,6 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 			} catch (e) { log(`pile: error ${(e as Error).message}`); judged({ kind: "error", source: "pile", error: (e as Error).message }); }
 		}
 		state["@pile"] = new Date(now).toISOString();
-	}
-	// The memory tidy runs with the weekly review (brook 11-09: no separate tidy setting).
-	if (existsSync(memoryDir(P.dir)) && weeklyDue({ last: state["@tidy"] }, now)) {
-		for (const c of listCards(P.dir).filter(c => c.text.split("\n").length > 15)) {
-			try {
-				const out = (await judgeAsk(tidyPrompt(c.name, c.text, new Date().toDateString()), cfg)).trim().replace(/^```\w*\n|\n```$/g, "");
-				if (!out.startsWith("#") || out.length < 20) continue;
-				// brook 11-10: memory changes are proposals; the tidy suggests, brook approves in 4u.
-				if (!dry) { const id = proposeCardText(P.dir, c.name, out); log(`tidy ${c.name}: ${c.text.split("\n").length} -> ${out.split("\n").length} lines, proposed ${id}`); }
-				judged({ kind: "tidy", card: c.name, before: c.text, after: out });
-			} catch (e) { log(`tidy ${c.name}: error ${(e as Error).message}`); judged({ kind: "error", source: `tidy ${c.name}`, error: (e as Error).message }); }
-		}
-		state["@tidy"] = new Date(now).toISOString();
 	}
 	// Weekly: the judgment log keeps the last 30 days.
 	if (now - Date.parse(state["@prune"] ?? "0") > 7 * DAY) {
@@ -296,13 +282,9 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			try { raw = await judgeAsk(prompt, cfg); } catch (e) { failed.push({ source: "model", error: (e as Error).message }); judged({ kind: "judge", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh, context: ctx, prompt, error: (e as Error).message }); throw e; }
 			fine.push("model");
 			const v = parseVerdict(raw);
-			// The judge's memory edits are proposals; brook approves them in 4u (brook 11-10).
-			const changes = v && cards && !dry ? v.cards.filter(e => e.add.length || e.remove.length).map(e => proposeMemoryEdit(P.dir, e.card, e.add, e.remove, src.name)).filter(Boolean) : [];
-			if (changes.length) log(`memory: ${changes.length} proposal(s): ${changes.join(", ")}`);
-			if (v && !cards && (v.memory.add.length || v.memory.remove.length) && !dry) {
-				const id = proposeMemoryEdit(P.dir, "index", v.memory.add, v.memory.remove, src.name);
-				log(`memory: +${v.memory.add.length} -${v.memory.remove.length} proposed ${id}`);
-			}
+			// brook 11-11: memory changes are asked as a question in a session, never queued; the judge's suggestions are only logged.
+			const changes = v ? [...(cards ? v.cards : []), ...(!cards && (v.memory.add.length || v.memory.remove.length) ? [{ card: "index", ...v.memory }] : [])].filter(e => e.add.length || e.remove.length).map(e => `${e.card} +${e.add.length} -${e.remove.length}`) : [];
+			if (changes.length) log(`memory suggestions (not saved): ${changes.join(", ")}`);
 			mark();
 			judged({ kind: "judge", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh, context: ctx, pending: pending.map(p => p.id), work: work.map(w => w.id), memoryChars: memory.length, prompt, raw, verdict: v, cardChanges: changes, dry });
 			if (!v) { log(`${src.name}: ${fresh.length} new -> bad verdict: ${raw.slice(0, 120)}`); continue; }

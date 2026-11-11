@@ -8,7 +8,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import register from "../plugins/foryou/index.ts";
 import { coordinatorContext } from "../plugins/foryou/proactive-store.ts";
-import { approveProposal, listProposals } from "../plugins/foryou/memory-proposals.ts";
 
 const fixture = () => {
 	const d = mkdtempSync(join(tmpdir(), "fy-noauto-")); mkdirSync(join(d, "memory"));
@@ -28,8 +27,8 @@ const text = r => r.content[0].text;
 
 
 
-test("daemon: judge edits and the weekly tidy propose, never write", () => {
+// brook 11-11: memory changes are questions in a session; the daemon never writes or queues memory.
+test("daemon: judge memory suggestions are only logged; no tidy, no proposals, no writes", () => {
 	const src = readFileSync(new URL("../plugins/foryou/daemon.ts", import.meta.url), "utf8");
-	assert.doesNotMatch(src, /\bremember\(|writeCard\(/);
-	assert.match(src, /proposeMemoryEdit\(/); assert.match(src, /proposeCardText\(/);
+	assert.doesNotMatch(src, /\bremember\(|writeCard\(|applyCardEdits|saveMemoryEdit|propos\w*\(|tidyPrompt/);
 });

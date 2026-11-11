@@ -1,7 +1,6 @@
 // Weekly filter review (brook 11-08): at a weekday and time brook picks, one card shows what the message filter
 // forwarded or dropped that week, chat by chat, with each chat's rule, so he keeps or changes each one.
 // Schedule: knobs.json 4u.weeklyAt (default Sat 20:00, Shanghai; brook 11-09); filter-review.json keeps only last.
-// The same card carries the open memory proposals (brook 11-09: "weekly filter review, together with memory").
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { knob, KNOBS, setKnob } from "../core/knobs.ts";
 import { join } from "node:path";
@@ -73,20 +72,14 @@ export function closedText(c: ChatClosed[]): string {
 	return ["Closed by brook this week (mute a chat he keeps closing):", ...c.slice(0, 20).map(x => `${x.source}: closed ${x.closed}`)].join("\n");
 }
 export const DEFAULT_AT = KNOBS["4u.weeklyAt"].def;
-export interface MemoryOpen { by: string; target: string; text: string }
-/** The memory part of the weekly card: every open proposal, decided with Save / Don't save on the memory row. */
-export function memoryText(m: MemoryOpen[]): string {
-	if (!m.length) return "Memory: nothing waiting.";
-	return [`Memory: ${m.length} change${m.length === 1 ? "" : "s"} waiting (Save / Don't save on the memory row):`, ...m.slice(0, 20).map(p => `${p.by}: ${p.target}, ${p.text.split("\n")[0]}`)].join("\n");
-}
-/** The weekly card (brook 11-09): (a) the filter, chat by chat, keep or change each rule; (b) the open memory proposals. */
-export function weekCard(w: ChatWeek[], memory: MemoryOpen[] = [], closed: ChatClosed[] = [], cache = "") {
+/** The weekly card (brook 11-09): the filter, chat by chat, keep or change each rule. Memory is no longer here (brook 11-11). */
+export function weekCard(w: ChatWeek[], closed: ChatClosed[] = [], cache = "") {
 	const total = w.reduce((a, c) => ({ p: a.p + c.passed, d: a.d + c.dropped }), { p: 0, d: 0 });
 	return {
-		title: `Weekly review: ${total.p} forwarded, ${total.d} dropped${memory.length ? `, ${memory.length} memory change${memory.length === 1 ? "" : "s"}` : ""}`,
-		why: `${w.length} chats. Keep or change each rule; Save or Don't save each memory change.`,
+		title: `Weekly review: ${total.p} forwarded, ${total.d} dropped`,
+		why: `${w.length} chats. Keep or change each rule.`,
 		source: "4u", sourceKey: "foryou:filter-review",
-		prepared: `${weekText(w)}\n\n${closedText(closed)}\n\n${memoryText(memory)}${cache ? `\n\n${cache}` : ""}`,
+		prepared: `${weekText(w)}\n\n${closedText(closed)}${cache ? `\n\n${cache}` : ""}`,
 		choices: [{ label: "Keep all rules", run: "here", prompt: "brook keeps every filter rule as it is. Close this loop." }, { label: "Change some", run: "discuss", prompt: "Go through the chats with brook one by one; for each, keep or set always show / always mute / filter decides (POST /api/foryou/filtered/rule or the Filtered page)." }],
 	};
 }

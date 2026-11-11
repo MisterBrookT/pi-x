@@ -1,12 +1,11 @@
 // @area 4u @speed fast
-// Guard D: an agent's write/edit/bash to memory, AGENTS.md or about-me becomes a proposal, never a write.
+// Guard D: an agent's write/edit/bash to memory, rule files or about-me is asked first (brook 11-11); no UI blocks it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bashTarget, guardToolCall, isProtected, protectedRoots } from "../plugins/foryou/memory-guard.ts";
-import { approveProposal, listProposals } from "../plugins/foryou/memory-proposals.ts";
 
 const setup = () => {
 	const home = mkdtempSync(join(tmpdir(), "pix-guard-")), pro = join(home, ".pix/proactive"), hub = join(home, "workspace/hub");
@@ -22,48 +21,31 @@ test("protected: memory folder, rules, any AGENTS.md, about-me, also through sym
 	for (const p of [join(s.home, "proj/src/a.ts"), join(s.pro, "inbox.jsonl"), join(s.hub, "skills/dev/SKILL.md")]) assert.equal(isProtected(p, s.roots), false, p);
 });
 
-test("write and edit become proposals; nothing is written; Save applies the exact result", () => {
+test("write and edit with no UI are blocked and nothing is written", async () => {
 	const s = setup(), agents = join(s.hub, "AGENTS.md");
-	const w = guardToolCall({ toolName: "write", input: { path: "~/.pi/agent/skills/about-me/SKILL.md".replace("~", s.home), content: "new me\n" } }, s.o());
-	assert.equal(w.block, true); assert.match(w.reason, /Proposed for him as \w+[\s\S]*continue your work/);
-	const e = guardToolCall({ toolName: "edit", input: { path: ".pi/agent/AGENTS.md", edits: [{ oldText: "old", newText: "new" }] } }, s.o(s.home));
+	const w = await guardToolCall({ toolName: "write", input: { path: "~/.pi/agent/skills/about-me/SKILL.md".replace("~", s.home), content: "new me\n" } }, s.o());
+	assert.equal(w.block, true); assert.match(w.reason, /ask brook in your reply/i);
+	const e = await guardToolCall({ toolName: "edit", input: { path: ".pi/agent/AGENTS.md", edits: [{ oldText: "old", newText: "new" }] } }, s.o(s.home));
 	assert.equal(e.block, true);
 	assert.equal(readFileSync(agents, "utf8"), "# rules\nold\n", "not written");
-	const [pw, pe] = listProposals(s.pro);
-	assert.equal(pe.change.path, realpathSync(agents), "symlink resolved to the real file"); assert.equal(pe.change.text, "# rules\nnew\n");
-	assert.equal(approveProposal(s.pro, pe.id).ok, true);
-	assert.equal(readFileSync(agents, "utf8"), "# rules\nnew\n");
-	assert.equal(approveProposal(s.pro, pw.id).ok, true);
-	assert.equal(readFileSync(join(s.hub, "skills/about-me/SKILL.md"), "utf8"), "new me\n");
+	assert.equal(existsSync(join(s.pro, "memory-proposals.jsonl")), false, "nothing queued");
 });
 
-test("Save refuses a stale proposal: the file changed after it was proposed", () => {
-	const s = setup(), agents = join(s.hub, "AGENTS.md");
-	guardToolCall({ toolName: "write", input: { path: agents, content: "agent version\n" } }, s.o());
-	writeFileSync(agents, "brook edited by hand\n");
-	const r = approveProposal(s.pro, listProposals(s.pro)[0].id);
-	assert.equal(r.ok, false); assert.match(r.note, /changed since/);
-	assert.equal(readFileSync(agents, "utf8"), "brook edited by hand\n");
-	assert.equal(listProposals(s.pro).length, 1, "kept open for brook to decide");
-});
-
-test("an edit that does not apply is not proposed", () => {
+test("an edit that does not apply is not asked", async () => {
 	const s = setup();
-	const r = guardToolCall({ toolName: "edit", input: { path: join(s.hub, "AGENTS.md"), edits: [{ oldText: "missing", newText: "x" }] } }, s.o());
-	assert.equal(r.block, true); assert.match(r.reason, /not proposed/);
-	assert.equal(listProposals(s.pro).length, 0);
+	const r = await guardToolCall({ toolName: "edit", input: { path: join(s.hub, "AGENTS.md"), edits: [{ oldText: "missing", newText: "x" }] } }, s.o());
+	assert.equal(r.block, true); assert.match(r.reason, /was not asked/);
 });
 
-test("bash: changes to protected files are proposed (not run); reads and other files pass", () => {
+test("bash: changes to protected files are asked first (blocked with no UI); reads and other files pass", async () => {
 	for (const c of ["echo x >> ~/workspace/hub/AGENTS.md", "sed -i '' s/a/b/ AGENTS.md", "cp new.md ~/.pix/proactive/memory/index.md", "python3 -c \"open('AGENTS.md','w').write('x')\"", "tee -a skills/about-me/SKILL.md", "rm ~/.pix/proactive/memory-proposals.jsonl"]) assert.ok(bashTarget(c), c);
 	for (const c of ["cat AGENTS.md", "rg -n rest ~/.pix/proactive/memory", "grep x skills/about-me/SKILL.md", "echo x > notes.txt", "git log AGENTS.md"]) assert.equal(bashTarget(c), undefined, c);
 	const s = setup();
-	const r = guardToolCall({ toolName: "bash", input: { command: "echo rule >> AGENTS.md" } }, s.o(s.hub));
+	const r = await guardToolCall({ toolName: "bash", input: { command: "echo rule >> AGENTS.md" } }, s.o(s.hub));
 	assert.equal(r.block, true);
 	assert.equal(readFileSync(join(s.hub, "AGENTS.md"), "utf8"), "# rules\nold\n");
-	assert.match(approveProposal(s.pro, listProposals(s.pro)[0].id).note, /not run/);
-	assert.equal(guardToolCall({ toolName: "write", input: { path: join(s.home, "proj/a.ts"), content: "x" } }, s.o()), undefined);
-	assert.equal(guardToolCall({ toolName: "read", input: { path: join(s.hub, "AGENTS.md") } }, s.o()), undefined);
+	assert.equal(await guardToolCall({ toolName: "write", input: { path: join(s.home, "proj/a.ts"), content: "x" } }, s.o()), undefined);
+	assert.equal(await guardToolCall({ toolName: "read", input: { path: join(s.hub, "AGENTS.md") } }, s.o()), undefined);
 });
 
 test("the 4u plugin installs the guard on tool_call in every session", async () => {
@@ -72,17 +54,15 @@ test("the 4u plugin installs the guard on tool_call in every session", async () 
 	const s = setup(), h = {};
 	const pi = new Proxy({ on: (n, f) => { (h[n] ??= []).push(f); }, registerTool() {}, registerCommand() {}, registerShortcut() {}, registerMessageRenderer() {}, events: { on() {}, emit() {} }, getSessionName: () => "news-infra" }, { get: (t, k) => k in t ? t[k] : () => {} });
 	forYou(pi, { dir: s.pro });
-	const results = h.tool_call.map(f => f({ toolName: "write", input: { path: join(s.hub, "AGENTS.md"), content: "x" } }, { cwd: s.home, sessionManager: { getSessionName: () => "news-infra" } })).filter(Boolean);
+	const asked = [];
+	const ctx = { cwd: s.home, hasUI: true, ui: { select: async t => (asked.push(t), "Don't save") }, sessionManager: { getSessionName: () => "news-infra" } };
+	const results = (await Promise.all(h.tool_call.map(f => f({ toolName: "write", input: { path: join(s.hub, "AGENTS.md"), content: "x" } }, ctx)))).filter(Boolean);
 	assert.equal(results.length, 1); assert.equal(results[0].block, true);
-	assert.equal(listProposals(s.pro)[0].by, "news-infra");
+	assert.match(asked[0], /^news-infra wants to write/);
 	assert.equal(readFileSync(join(s.hub, "AGENTS.md"), "utf8"), "# rules\nold\n");
 });
 
-test("proposal rows show a file write as the lines it adds and removes", async () => {
-	const { proposalRows, lineDiff } = await import("../plugins/foryou/memory-proposal-rows.ts");
+test("lineDiff shows the lines a write adds and removes", async () => {
+	const { lineDiff } = await import("../plugins/foryou/memory-ask.ts");
 	assert.equal(lineDiff("a\nb\n", "a\nc\n"), "- b\n+ c");
-	const s = setup();
-	guardToolCall({ toolName: "edit", input: { path: join(s.hub, "AGENTS.md"), edits: [{ oldText: "old", newText: "Rest from 20:00" }] } }, s.o());
-	const [r] = proposalRows(s.pro);
-	assert.equal(r.text, "- old\n+ Rest from 20:00"); assert.match(r.target, /AGENTS\.md$/);
 });

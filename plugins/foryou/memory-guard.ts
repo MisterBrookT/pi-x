@@ -1,12 +1,13 @@
 // Guard D of the memory gate (brook 11-05): an agent's write to brook's memory or rule files is not written
-// and not a dead end. It becomes a proposal in 4u (Save / Don't save) and the agent is told to carry on.
+// without brook's Save. brook 11-11: "they should just as a normal question ... so that i can decide instantly":
+// the session asks him right away (Save / Don't save, with the diff). No UI or Don't save: not written, nothing queued.
 // Covers the write and edit tools exactly, and shell commands by pattern up front plus a before/after snapshot
-// of the protected files around every bash call, so any process's writes are undone and proposed (brook 11-10).
+// of the protected files around every bash call, so any process's writes are asked about, and undone unless saved.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { proposeMemory, type Proposal } from "./memory-proposals.ts";
+import { askBrook, lineDiff } from "./memory-ask.ts";
 
 /** Real path, following symlinks of the file or (when it does not exist yet) of its nearest existing parent. */
 function real(p: string): string {
@@ -54,28 +55,36 @@ export function applyEdits(text: string, edits: { oldText: string; newText: stri
 	return out;
 }
 
-const told = (p: Proposal) => `Not written: changes to brook's memory, rules, AGENTS.md or about-me need his approval. Proposed for him as ${p.id} (he taps Save or Don't save in 4u, later). Do not retry or work around this; continue your work.`;
+type Opts = { dir: string; cwd: string; by: string; roots?: ReturnType<typeof protectedRoots>; ctx?: any };
+const tilde = (p: string) => p.startsWith(homedir() + "/") ? "~" + p.slice(homedir().length) : p;
+const NO_UI = "Not written: changes to brook's memory, rules, X or about-me need his Save, and this session cannot ask him (no UI). Ask brook in your reply, with the exact change; do not retry or work around this.".replace("X", "AGENTS" + ".md");
+const NO = "Not written: brook chose Don't save. Do not retry or work around this; continue your work.";
+/** Ask brook now; undefined lets the call run, else a block with why. */
+async function ask(ctx: any, title: string): Promise<{ block: true; reason: string } | undefined> {
+	const a = await askBrook(ctx, title);
+	return a === "save" ? undefined : { block: true, reason: a === "noui" ? NO_UI : NO };
+}
 
-/** The tool_call handler. Returns a block result (with the proposal made) for protected writes, else undefined. */
-export function guardToolCall(event: { toolName: string; toolCallId?: string; input: any }, o: { dir: string; cwd: string; by: string; roots?: ReturnType<typeof protectedRoots> }): { block: true; reason: string } | undefined {
+/** The tool_call handler: a protected write, edit or shell change is asked first. Save lets it run; else it is blocked. */
+export async function guardToolCall(event: { toolName: string; toolCallId?: string; input: any }, o: Opts): Promise<{ block: true; reason: string } | undefined> {
 	const abs = (p: string) => { const x = String(p ?? "").replace(/^@/, "").replace(/^~(?=\/|$)/, homedir()); return isAbsolute(x) ? x : resolve(o.cwd, x); };
 	const roots = o.roots ?? protectedRoots();
 	if (event.toolName === "write" && typeof event.input?.path === "string" && isProtected(abs(event.input.path), roots)) {
 		const path = real(abs(event.input.path)), before = existsSync(path) ? readFileSync(path, "utf8") : "";
-		return { block: true, reason: told(proposeMemory(o.dir, { by: o.by, change: { type: "file-write", path, text: String(event.input.content ?? ""), tool: "write", base: sha(before) } })) };
+		return ask(o.ctx, `${o.by} wants to write ${tilde(path)}:\n${lineDiff(before, String(event.input.content ?? ""))}`);
 	}
 	if (event.toolName === "edit" && typeof event.input?.path === "string" && isProtected(abs(event.input.path), roots)) {
 		const path = real(abs(event.input.path));
 		const before = existsSync(path) ? readFileSync(path, "utf8") : undefined;
 		const edits = Array.isArray(event.input.edits) ? event.input.edits : [{ oldText: event.input.oldText, newText: event.input.newText }];
 		const after = before === undefined ? undefined : applyEdits(before, edits);
-		if (after === undefined) return { block: true, reason: "Not written and not proposed: this edit does not apply (file missing, or an oldText is not found exactly once). It targets brook's memory or rule files, which change only with his approval." };
-		return { block: true, reason: told(proposeMemory(o.dir, { by: o.by, change: { type: "file-write", path, text: after, tool: "edit", base: sha(before!) } })) };
+		if (after === undefined) return { block: true, reason: "Not written and brook was not asked: this edit does not apply (file missing, or an oldText is not found exactly once). It targets brook's memory or rule files, which change only with his Save." };
+		return ask(o.ctx, `${o.by} wants to edit ${tilde(path)}:\n${lineDiff(before!, after)}`);
 	}
 	if (event.toolName === "bash" && typeof event.input?.command === "string") {
 		const target = bashTarget(event.input.command);
-		if (!target) snapshotBashCall(event as any, roots);
-		if (target) return { block: true, reason: told(proposeMemory(o.dir, { by: o.by, change: { type: "file-command", path: target, command: event.input.command.slice(0, 4000) } })) };
+		if (target) { const b = await ask(o.ctx, `${o.by} wants to run a command that changes ${target}:\n$ ${event.input.command.slice(0, 600)}`); if (b) return b; }
+		snapshotBashCall(event as any, roots);
 	}
 	return undefined;
 }
@@ -96,7 +105,7 @@ export function snapshotProtected(roots = protectedRoots()): Snap {
 		try { const text = readFileSync(p, "utf8"); out.set(p, { text, sha: sha(text) }); } catch {}
 	};
 	for (const d of roots.dirs) add(d);
-	// The proposals ledger is the guard's own output; other sessions append to it while a command runs.
+	// The old proposals ledger (unused since 11-11) is never compared.
 	for (const f of roots.files) if (basename(f) !== "memory-proposals.jsonl") add(f);
 	return out;
 }
@@ -110,24 +119,31 @@ export function snapshotBashCall(event: { toolName: string; toolCallId?: string;
 	pending.set(event.toolCallId, { snap: snapshotProtected(roots), command: String(event.input?.command ?? "") });
 }
 
-/** The tool_result side (brook 11-10): any process's write to protected files is undone and proposed as one change. */
-export function guardBashResult(event: { toolName: string; toolCallId?: string; content?: any[]; isError?: boolean }, o: { dir: string; by: string; roots?: ReturnType<typeof protectedRoots> }): { content: any[] } | undefined {
+/** The tool_result side (brook 11-10): a process's writes to protected files are asked about now (11-11); undone unless Save. */
+export async function guardBashResult(event: { toolName: string; toolCallId?: string; content?: any[]; isError?: boolean }, o: { dir: string; by: string; roots?: ReturnType<typeof protectedRoots>; ctx?: any }): Promise<{ content: any[] } | undefined> {
 	if (event.toolName !== "bash" || !event.toolCallId) return undefined;
 	const was = pending.get(event.toolCallId); pending.delete(event.toolCallId);
 	if (!was) return undefined;
 	const now = snapshotProtected(o.roots ?? protectedRoots());
-	const files: { path: string; text: string | null }[] = [];
+	const files: { path: string; before: string | null; after: string | null }[] = [];
 	for (const [p, v] of now) {
 		const b = was.snap.get(p);
 		if (v === "big" || b === "big") continue;
-		if (!b) { files.push({ path: p, text: v.text }); rmSync(p, { force: true }); }
-		else if (b.sha !== v.sha) { files.push({ path: p, text: v.text }); writeFileSync(p, b.text); }
+		if (!b) files.push({ path: p, before: null, after: v.text });
+		else if (b.sha !== v.sha) files.push({ path: p, before: b.text, after: v.text });
 	}
-	for (const [p, b] of was.snap) if (!now.has(p) && b !== "big") { files.push({ path: p, text: null }); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, b.text); }
+	for (const [p, b] of was.snap) if (!now.has(p) && b !== "big") files.push({ path: p, before: b.text, after: null });
 	if (!files.length) return undefined;
-	const p = proposeMemory(o.dir, { by: o.by, change: { type: "file-set", path: files[0].path, command: was.command.slice(0, 4000), files } });
-	const note = `\n\n[memory guard] This command changed brook's memory or rule files (${files.map(f => f.path).join(", ")}). Those writes were undone and proposed for him as ${p.id} (he taps Save or Don't save in 4u). Do not retry or work around this; continue your work.`;
-	return { content: [...(event.content ?? []), { type: "text", text: note }] };
+	const diff = files.map(f => `${tilde(f.path)}${f.after === null ? " (deleted)" : f.before === null ? " (new)" : ""}\n${lineDiff(f.before ?? "", f.after ?? "")}`).join("\n\n");
+	const a = await askBrook(o.ctx, `${o.by}'s command changed brook's memory or rule files. Keep it?\n$ ${was.command.slice(0, 300)}\n\n${diff}`);
+	const list = files.map(f => f.path).join(", ");
+	if (a === "save") return { content: [...(event.content ?? []), { type: "text", text: `\n\n[memory guard] brook saved this command's changes to ${list}.` }] };
+	for (const f of files) {
+		if (f.before === null) rmSync(f.path, { force: true });
+		else { mkdirSync(dirname(f.path), { recursive: true }); writeFileSync(f.path, f.before); }
+	}
+	const why = a === "noui" ? "this session cannot ask brook (no UI); ask him in your reply, with the exact change" : "brook chose Don't save";
+	return { content: [...(event.content ?? []), { type: "text", text: `\n\n[memory guard] This command changed brook's memory or rule files (${list}). Those writes were undone: ${why}. Do not retry or work around this; continue your work.` }] };
 }
 
 export { sha as contentHash };

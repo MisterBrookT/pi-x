@@ -3,15 +3,10 @@
 import { readLive } from "./live-strip.ts";
 import { listItems } from "./items.ts";
 import { paths } from "./proactive.ts";
-import { listProposals } from "./memory-proposals.ts";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** The one row that stands for every pending memory proposal (brook 11-08: they never reached him). */
-export const MEMORY_ROW = "memory";
-export const memoryRowText = (n: number) => `${n} memory change${n === 1 ? "" : "s"} to decide`;
-
-export interface ForYouRow { id: string; kind: "ask" | "card" | "memory"; who: string; gist: string; full: string; source: string; at: number }
+export interface ForYouRow { id: string; kind: "ask" | "card"; who: string; gist: string; full: string; source: string; at: number }
 
 const DAY = 86_400_000;
 const short = (t: string, n: number) => { const s = t.replace(/\s+/g, " ").trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
@@ -24,10 +19,8 @@ export function forYouRows(dir?: string, now = Date.now()): ForYouRow[] {
 	const asks: ForYouRow[] = readLive(dir, now).map(a => ({ id: a.id, kind: "ask", who: a.who ?? whoOf(a.source), gist: a.gist ?? a.why, full: a.why, source: sourceName(a.source), at: Date.parse(a.at) }));
 	// brook 11-10: an item is its text; the text already says who.
 	const cards: ForYouRow[] = listItems(dir).map(it => ({ id: it.id, kind: "card", who: "", gist: it.text, full: it.text, source: sourceName(it.source), at: Date.parse(it.at) }));
-	const props = listProposals(paths(dir).dir);
-	const memory: ForYouRow[] = props.length ? [{ id: MEMORY_ROW, kind: "memory", who: "4u", gist: memoryRowText(props.length), full: memoryRowText(props.length), source: "Memory", at: Math.max(...props.map(p => Date.parse(p.at) || 0)) }] : [];
 	// Ties (same ms) keep the later-added row first.
-	return [...asks, ...cards, ...memory].map((r, i) => ({ r, i })).sort((a, b) => b.r.at - a.r.at || b.i - a.i).map(x => x.r);
+	return [...asks, ...cards].map((r, i) => ({ r, i })).sort((a, b) => b.r.at - a.r.at || b.i - a.i).map(x => x.r);
 }
 
 /**
@@ -123,7 +116,7 @@ export const toggleFolded = (dir?: string) => setFolded(!readFolded(dir), dir);
 
 /**
  * The 4u strip as both screens draw it (brook 11-09: "we do have 3 4u items ... it only showed 2 cards"):
- * every open row (asks, cards, the memory row) in Mac order, each with the Mac's own line text; folded is shared.
+ * every open row (asks, cards) in Mac order, each with the Mac's own line text; folded is shared.
  */
 export interface StripRow { id: string; kind: ForYouRow["kind"]; text: string; /** The sender part of text, "" for items. */ who: string; verb?: "do" }
 export function forYouStrip(dir?: string, now = Date.now()): { count: number; folded: boolean; rows: StripRow[] } {
