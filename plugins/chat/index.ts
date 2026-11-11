@@ -9,7 +9,8 @@ import { toolSummary } from "../core/tool-summary.ts";
 import { singleInterval } from "../core/single-timer.ts";
 import { statusOnce } from "../core/status-once.ts";
 import { injector } from "../core/inject.ts";
-import { onTalkChange, setTalk, talkSend, talkText, TALK_STATUS , loadTalk } from "../core/talk.ts";
+import { onTalkChange, setTalk, talkSend, talkText, TALK_STATUS , loadTalk, TALK_QUEUE_MSG, TALK_QUEUE_STATUS, talkQueueText, talkQueueList, talkQueueRead } from "../core/talk.ts";
+import { renderInjection } from "../core/inject.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Box, Markdown, Text } from "@earendil-works/pi-tui";
@@ -88,7 +89,23 @@ export default function (pi: ExtensionAPI) {
 
   // /talk (brook 11-08): hold job reports and session replies while brook talks here; /talk again lets them in.
   let talkUi: { setStatus(k: string, v: string | undefined): void } | undefined;
-  onTalkChange(() => talkUi?.setStatus?.(TALK_STATUS, talkText() || undefined));
+  const talkStatus = () => { talkUi?.setStatus?.(TALK_STATUS, talkText() || undefined); talkUi?.setStatus?.(TALK_QUEUE_STATUS, talkQueueText() || undefined); };
+  onTalkChange(talkStatus);
+  // brook 11-11: the batch delivered when talk ends is one injection row; talk_queue lets the agent peek meanwhile.
+  pi.registerMessageRenderer?.(TALK_QUEUE_MSG, renderInjection as never);
+  pi.registerTool({
+    name: "talk_queue",
+    label: "Talk queue",
+    description: "While talk mode is on, chat messages, subagent notices and 4u batches wait in a queue (delivered as one batch when talk ends). " +
+      "list: the queued items (id, kind, one line). read id=…: the full text of one item; it stays queued.",
+    parameters: Type.Object({ action: StringEnum(["list", "read"]), id: Type.Optional(Type.String()) }),
+    async execute(_id, p) {
+      const out = (t: string) => ({ content: [{ type: "text" as const, text: t }], details: {} });
+      if (p.action === "read") { const t = p.id ? talkQueueRead(p.id) : undefined; return out(t ?? `no queued item ${p.id ?? ""}`.trim()); }
+      const l = talkQueueList();
+      return out(l.length ? l.map(x => `${x.id} ${x.kind}: ${x.summary}`).join("\n") : "the talk queue is empty");
+    },
+  });
   pi.registerCommand?.("talk", {
     description: "Talk without interruptions: job reports and session replies wait until /talk again",
     handler: async (_args, ctx) => {
@@ -101,7 +118,7 @@ export default function (pi: ExtensionAPI) {
     room?.close(); room = undefined; me = undefined;
     talkUi = ctx.ui;
     { const sid = ctx.sessionManager?.getSessionId?.(); if (sid) loadTalk(sid, pi.sendMessage.bind(pi) as never); }
-    ctx.ui?.setStatus?.(TALK_STATUS, talkText() || undefined);
+    talkStatus();
     // Names are the folder name only (kaji, mango-2), never a task title or a "π - " prefix.
     const base = nameBase(ctx.cwd, ctx.sessionManager?.getSessionId?.());
     if (OFF.has(slug(base)) || process.env.PIX_CHAT_OFF) return;  // brook's personal session stays out of project chat

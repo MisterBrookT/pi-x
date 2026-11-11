@@ -123,7 +123,7 @@ test("chat delivery is a steer: busy receiver gets it before its turn ends; idle
   const rx = { streaming: false, steps: [], turns: [], after: [] };
   const sendMessage = (m, o) => {
     if (rx.streaming && o?.triggerTurn !== false) (o?.deliverAs === "followUp" ? rx.after : rx.steps).push(m.details.text);
-    else if (o?.triggerTurn) rx.turns.push(m.details.text);
+    else if (o?.triggerTurn) rx.turns.push(m.details.text ?? m.content);
   };
   const handlers = {};
   registerChat({ events: { on() {}, emit() {} }, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool() {}, registerMessageRenderer() {}, sendMessage, getSessionName: () => "steerer" });
@@ -149,7 +149,8 @@ test("chat delivery is a steer: busy receiver gets it before its turn ends; idle
   await new Promise((r) => setTimeout(r, 200));
   assert.equal(all(), 2, "talk on: queued");
   assert.equal(setTalk(false).delivered, 1);
-  assert.deepEqual(rx.turns, ["new task", "later please"], "talk off: the queue comes in");
+  // brook 11-11: the queue comes in as one batch message listing the items.
+  assert.equal(rx.turns.length, 2, "talk off: the queue comes in"); assert.match(rx.turns[1], /later please/);
 });
 
 // brook 11-10: "do them all" (fix flaky tests at the cause). chat.test flaked 1 in 10: the backup drain poll was one
