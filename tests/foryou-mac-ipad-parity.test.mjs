@@ -27,7 +27,7 @@ function state() {
 	const d = mkdtempSync(join(tmpdir(), "fy-parity-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
 	addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", who: "Noel", why: "Noel asks for the CSV" });
 	addItem({ text: "Finish the reimbursement Monday", source: "Feishu: Chen Kai" }, d);
-	addItem({ text: "Weekly review: 3 forwarded, 1 dropped", source: "4u" }, d);
+	addItem({ text: "Weekly review: 3 forwarded, 1 dropped", source: "4u", sourceKey: "foryou:filter-review" }, d);
 	// The Mac subagent widget, drawn once: it publishes its rows for the phone.
 	let factory; const rows = process.stdout.rows; process.stdout.rows = 60;
 	renderWidget({ hasUI: true, ui: { setWidget: (_k, v) => { factory = v; }, getToolsExpanded: () => false } }, [job("a1", "worker", "split mlkit core", "anthropic/claude-opus-5-5", 476_000), job("a2", "scout", "map the relay", "openai/gpt-6.1-sol", 12_000)]);

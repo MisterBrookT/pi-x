@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { clearLive } from "./live-strip.ts";
 import { parseInbox, paths, type Item } from "./proactive.ts";
 import { loopEvent } from "./proactive-store.ts";
+import { isBacklog } from "./source-rules.ts";
 
 export interface FlatItem { id: string; at: string; text: string; source: string; refs?: string[]; sourceKey?: string }
 
@@ -15,9 +16,14 @@ const append = (dir: string | undefined, line: Record<string, unknown>) => appen
 const open = (i: Item) => i.status === "pending" || i.status === "onit";
 const flat = (i: Item): FlatItem => ({ id: i.id, at: i.at, text: i.title, source: i.source, ...(i.refs?.length ? { refs: i.refs } : {}), ...(i.sourceKey ? { sourceKey: i.sourceKey } : {}) });
 
-/** Every item on brook's list, newest first. */
+/** Every item on brook's list, newest first. Items 4u or a session made on its own (no person's message) are
+ *  in the backlog instead (brook 11-12). */
 export function listItems(dir?: string): FlatItem[] {
-	return read(dir).filter(open).reverse().map(flat);
+	return read(dir).filter(i => open(i) && !isBacklog(i)).reverse().map(flat);
+}
+/** 4u's and sessions' own items (source 4u / For you / Pi / "… session", no chat): kept, not on brook's list. */
+export function backlogItems(dir?: string): FlatItem[] {
+	return read(dir).filter(i => open(i) && isBacklog(i)).reverse().map(flat);
 }
 
 export function addItem(a: { text: string; source: string; refs?: string[]; sourceKey?: string; quiet?: boolean }, dir?: string, now = new Date()): FlatItem | undefined {

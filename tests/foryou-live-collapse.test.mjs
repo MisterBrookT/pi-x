@@ -27,7 +27,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
 		await page.goto(`${base}/#token=${token}`);
 		const strip = page.locator("#liveStrip"), rows = strip.locator(".lv"), head = strip.locator("[data-lv-fold]");
-		await rows.nth(7).waitFor();
+		await rows.nth(2).waitFor(); /* brook 11-12: stripMax default 3, then "+N more" */
 		assert.equal(await head.getAttribute("aria-expanded"), "true");
 		await page.screenshot({ path: `.shots/live-fold-open-${layout}.png` });
 		const open = (await strip.boundingBox()).height;
@@ -37,7 +37,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.equal(await head.getAttribute("aria-expanded"), "false");
 		assert.match((await head.textContent()).trim(), /^4u 8/);
 		const shut = (await strip.boundingBox()).height;
-		assert.ok(shut < 50 && shut < open / 4, `one compact row (${shut}px vs ${open}px)`);
+		assert.ok(shut < 50 && shut < open / 2, `one compact row (${shut}px vs ${open}px)`);
 		assert.equal(readLive(d).length, 8, "folding drops nothing");
 		assert.deepEqual(posts.map(u => u.split("/api/foryou/")[1]), ["fold"], "folding only sets the shared fold");
 		assert.equal(readFolded(d), true, "the Mac strip folds too");
@@ -60,7 +60,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.equal(readFolded(d), false, "unfolded on the Mac too");
 		// Like the real Mac: the fold changed the strip, so its snapshot is re-sent (the last one still said folded).
 		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: true, messages: [{ id: "m", role: "assistant", text: "Morning chat" }], screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
-		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 9);
+		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 3);
 		assert.equal(await head.getAttribute("aria-expanded"), "true");
 		assert.deepEqual(errors, []);
 	});

@@ -3,7 +3,7 @@
 import { readLive } from "./live-strip.ts";
 import { listItems } from "./items.ts";
 import { paths } from "./proactive.ts";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export interface ForYouRow { id: string; kind: "ask" | "card"; who: string; gist: string; full: string; source: string; at: number }
@@ -63,7 +63,7 @@ export function forYouLines(rows: ForYouRow[], selected?: string, folded = false
 	const at = rows.findIndex(r => r.id === selected), sel = rows[at];
 	if (sel) return forYouPopup(rows, sel.id, removed, now, marks, confirm);
 	void folded;  // brook 11-12: folded no longer hides rows behind "4u N"
-	const order = forYouOrder(rows, now), shown = order.slice(0, STRIP_MAX), more = order.length - shown.length;
+	const order = forYouOrder(rows, now), shown = order.slice(0, stripMax()), more = order.length - shown.length;
 	const tail = [more ? `+${more} more` : "", removed ? REMOVED_NOTE : ""].filter(Boolean).join("   ");
 	const lines = shown.map(r => cut(rowLine(r, now), W));
 	if (tail) lines[lines.length - 1] = `${cut(rowLine(shown[shown.length - 1], now), Math.max(16, W - tail.length - 3))}   ${tail}`;
@@ -71,17 +71,21 @@ export function forYouLines(rows: ForYouRow[], selected?: string, folded = false
 }
 /** The Mac strip drawn from the one screen part (core/screen-state.ts ForYouPart), the same rows every screen gets:
  * folded is "4u N"; open, each row's text in part order, capped at STRIP_MAX with "+N more". Choosing uses forYouPopup. */
-export function stripPartLines(part: { count: number; folded: boolean; rows: { text: string }[] } | undefined, removed = false): string[] | undefined {
+export function stripPartLines(part: { count: number; folded: boolean; max?: number; rows: { text: string }[] } | undefined, removed = false): string[] | undefined {
 	if (!part?.rows.length) return removed ? [REMOVED_NOTE] : undefined;
 	// brook 11-12: no folded "4u N" line; the rows always show
-	const shown = part.rows.slice(0, STRIP_MAX), more = part.rows.length - shown.length;
+	const shown = part.rows.slice(0, part.max ?? stripMax()), more = part.rows.length - shown.length;
 	const tail = [more ? `+${more} more` : "", removed ? REMOVED_NOTE : ""].filter(Boolean).join("   ");
 	const lines = shown.map(r => cut(r.text, W));
 	if (tail) lines[lines.length - 1] = `${cut(shown[shown.length - 1].text, Math.max(16, W - tail.length - 3))}   ${tail}`;
 	return lines;
 }
 /** Pi shows at most 10 widget lines: the two rules plus 8 rows. */
-export const STRIP_MAX = 5;  // brook 11-12: up to 5 rows, newest first, then "+N more"; never a bare count
+export const STRIP_MAX = 3;
+/** brook 11-12: the strip row cap is config.json "stripMax" (default 3), then "+N more"; never a bare count. */
+export function stripMax(dir?: string): number {
+	try { const n = JSON.parse(readFileSync(paths(dir).config, "utf8")).stripMax; return Number.isInteger(n) && n >= 1 && n <= 8 ? n : STRIP_MAX; } catch { return STRIP_MAX; }
+}
 
 /** One flat list, newest first (brook 11-10: no groups, no due dates). */
 export function forYouOrder(rows: ForYouRow[], _now = Date.now()): ForYouRow[] { return rows; }
@@ -119,8 +123,8 @@ export const toggleFolded = (dir?: string) => setFolded(!readFolded(dir), dir);
  * every open row (asks, cards) in Mac order, each with the Mac's own line text; folded is shared.
  */
 export interface StripRow { id: string; kind: ForYouRow["kind"]; text: string; /** The sender part of text, "" for items. */ who: string; verb?: "do" }
-export function forYouStrip(dir?: string, now = Date.now()): { count: number; folded: boolean; rows: StripRow[] } {
+export function forYouStrip(dir?: string, now = Date.now()): { count: number; folded: boolean; max: number; rows: StripRow[] } {
 	const live = new Map(readLive(dir, now).map(a => [a.id, a]));
 	const rows = forYouOrder(forYouRows(dir, now), now).map(r => ({ id: r.id, kind: r.kind, text: rowLine(r, now), who: whoPart(r).trim(), ...(live.get(r.id)?.verb ? { verb: live.get(r.id)!.verb } : {}) }));
-	return { count: rows.length, folded: readFolded(dir), rows };
+	return { count: rows.length, folded: readFolded(dir), max: stripMax(dir), rows };
 }

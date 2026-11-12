@@ -24,7 +24,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
-import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, type Config, type Item, type WorkSession } from "./proactive.ts";
+import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, type Config, type Item, type Msg, type Source, type WorkSession } from "./proactive.ts";
 import { memoryAll, memoryDir, memoryForPrompt } from "./proactive-memory.ts";
 import { loopEvent } from "./proactive-store.ts";
 import { appendInbox } from "./inbox-log.ts";
@@ -49,6 +49,9 @@ import { askWithFallback, FALLBACK_MODEL, quotaProblem } from "./model-call.ts";
 import { ackSeen } from "./feishu-ack.ts";
 import { startForYou, readOpen } from "./proactive-store.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
+import { crossReplies, DEFAULT_WORK_GROUPS, fetchStreak, meetingsForBrook, pastDue, peopleAliases, wechatGroupMuted } from "./source-rules.ts";
+import { memoryHome } from "./proactive-memory.ts";
+import { recordAutoClose } from "../core/auto-close.ts";
 
 const P = paths();
 const once = process.argv.includes("--once");
@@ -117,6 +120,13 @@ const DAY = 86_400_000;
  */
 async function housekeeping(cfg: Config, state: Record<string, string>, work: WorkSession[]) {
 	const now = Date.now();
+	// brook 11-12: an item with an explicit due date closes once that date has passed (never by age).
+	if (!dry) for (const i of pastDue(parseInbox(existsSync(P.inbox) ? readFileSync(P.inbox, "utf8") : ""), now)) {
+		const r = { id: i.id, status: "resolved", at_status: new Date(now).toISOString(), closedWhy: `due ${i.due} passed` };
+		appendInbox(r); loopEvent(r);
+		try { recordAutoClose({ id: i.id, name: "4u item", cwd: "", summary: `${i.title} (due ${i.due} passed)` }, join(P.dir, "autoclosed.jsonl")); } catch { /* */ }
+		log(`auto-close: ${i.id} due ${i.due} passed`);
+	}
 	// Weekly filter review (brook 11-08): ask once when; then one card per week at that time.
 	if (!dry) { const fr = readSchedule();
 		const open = readOpen().some(i => i.sourceKey === "foryou:filter-review");
@@ -171,6 +181,14 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 	}
 }
 
+/** brook 11-12: 2 wechat-cli fetch errors in a row on one chat raise one alert (a strip row); a good read resets. */
+function wechatFetch(state: Record<string, string>, src: Source, ok: boolean) {
+	let streaks: Record<string, number> = {}; try { streaks = JSON.parse(state["wechat#errors"] ?? "{}"); } catch { /* */ }
+	const r = fetchStreak(streaks, src.id, ok);
+	state["wechat#errors"] = JSON.stringify(r.streaks);
+	if (r.alert && !dry) { addLive(P.dir, { source: src.name, sourceKey: `alert:${sourceKey(src)}`, why: `WeChat: reading ${src.name.replace(/^WeChat: /, "")} failed twice in a row; its messages are not seen` }); log(`alert: ${src.name} fetch failed twice`); }
+}
+
 async function tick(cfg: Config, fast = false, only?: Source[]) {
 	const state = readJson<Record<string, string>>(P.state, {}), base = { ...state };
 	const tickStarted = new Date().toISOString();
@@ -200,7 +218,10 @@ async function tick(cfg: Config, fast = false, only?: Source[]) {
 	for (const src of sources) {
 		try {
 			const adapter = adapterFor(src);
-			let msgs = await adapter.fetch(src);
+			let msgs: Msg[];
+			try { msgs = await adapter.fetch(src); }
+			catch (e) { if (src.kind === "wechat") wechatFetch(state, src, false); throw e; }
+			if (src.kind === "wechat") wechatFetch(state, src, true);
 			// More than one window piled up since the cursor: page back to it (cap 300); deeper than that, tell 4u.
 			if (state[sourceKey(src)] && !src.always) {
 				const r = await pageBack(msgs, state[sourceKey(src)], state[`${sourceKey(src)}@t`], adapter.fetchN && (n => adapter.fetchN!(src, n)));
@@ -222,6 +243,11 @@ async function tick(cfg: Config, fast = false, only?: Source[]) {
 				log(`${src.name}: new chat, judging ${msgs.length - 1 - msgs.findIndex(m => m.id === cursor.id)} recent msgs`);
 			}
 			const items = parseInbox(existsSync(P.inbox) ? readFileSync(P.inbox, "utf8") : "");
+			// brook 11-12: his reply to the same person in another channel marks that person's open items (4u's review closes them).
+			if (!dry && !src.always) { const people = peopleAliases((() => { try { return readFileSync(memoryHome(P.dir).people, "utf8"); } catch { return ""; } })());
+				for (const c of crossReplies({ items, src, key, fresh: newSince(msgs, state[key], state[`${key}@t`]), me: String(src.me ?? cfg.me), people })) {
+					const it = items.find(i => i.id === c.id)!; const note = `${it.note ? `${it.note}\n` : ""}- ${c.replied.at.slice(0, 10)}: brook replied in ${c.replied.channel}: ${c.replied.text}`;
+					if (!String(it.note ?? "").includes(c.replied.text)) { appendInbox({ id: c.id, note, repliedElsewhere: c.replied, at_status: new Date().toISOString() }); log(`cross-channel: ${c.id} marked (brook replied in ${c.replied.channel})`); } } }
 			const { fresh: fresh0, context: ctx, judge: judge0 } = planBatch(msgs, state[key], String(src.me ?? cfg.me), items.filter(i => isOpen(i) && i.sourceKey === key).length, state[`${key}@t`], src.chat === "private");
 			// Unfiltered sources (review comments): his own comments count too; already-resolved ones are not sent.
 			// A comment resolved since its row was made clears that row (the strip shows only open comments).
@@ -243,7 +269,11 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 				const prompt = filterPrompt({ me: String(src.me ?? cfg.me), source: src, context: ctx, fresh, memory, lines: "" });
 				let raw = "";
 				// Meeting notes brook attended always go to 4u: the summary and 待办 are his to sort, not the cheap filter's.
-				const forced = fresh.filter(m => mustPass(m, (cfg as { passList?: string[] }).passList, { me: String(src.me ?? cfg.me), mail: /gmail|mail/i.test(src.kind) }));
+				// brook 11-12: WeChat groups are muted unless opted in (config wechatWorkGroups).
+				const optIn = (cfg as { wechatWorkGroups?: string[] }).wechatWorkGroups ?? DEFAULT_WORK_GROUPS;
+				// brook 11-12: a meeting goes on only with a todo for brook, and through the filter like any batch.
+				const meetFresh = src.kind === "feishu-meeting" ? meetingsForBrook(fresh) : fresh;
+				const forced = src.kind === "feishu-meeting" ? [] : fresh.filter(m => mustPass(m, (cfg as { passList?: string[] }).passList, { me: String(src.me ?? cfg.me), mail: /gmail|mail/i.test(src.kind) }));
 				// brook's per-chat rule from the Filtered view: always show / always mute, before the model.
 				const rule = ruleVerdict(readRules(P.dir)[key], fresh.map(m => m.id));
 				// His own reply in a chat with an open item is how that item gets closed: always forward it, never let the filter drop it.
@@ -252,14 +282,16 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 				else if (forced.length) { const r = forcedRow(forced); raw = JSON.stringify({ pass: true, why: `${r.who}: ${r.gist}`, ids: forced.map(m => m.id), ...r }); log(`${src.name}: pass list (${forced.map(m => m.sender).slice(0, 3).join(", ")})`); }
 				else if (rule) raw = JSON.stringify(rule);
 				else if (src.always) raw = JSON.stringify({ pass: true, why: `${fresh.length} new ${src.name.toLowerCase()}`, ids: fresh.map(m => m.id), who: [...new Set(fresh.map(m => m.sender))].slice(0, 2).join(", "), gist: fresh.length === 1 ? fresh[0].text.slice(0, 80) : `${fresh.length} review comments` })
-				else if (src.kind === "feishu-meeting") raw = JSON.stringify({ pass: true, why: "meeting notes: summary and 待办", ids: fresh.map(m => m.id) });
-				else try { raw = await judgeAsk(prompt, cfg); } catch (e) { failed.push({ source: "model", error: (e as Error).message }); judged({ kind: "filter", source: src.name, sourceKey: key, error: (e as Error).message.slice(0, 2000) }); continue; }
+				else if (src.kind === "feishu-meeting" && !meetFresh.length) raw = JSON.stringify({ pass: false, why: "meeting notes: no todo for brook", ids: [] });
+				else if (!mine.length && wechatGroupMuted(src, optIn)) raw = JSON.stringify({ pass: false, why: "WeChat group not on the work list (wechatWorkGroups)", ids: [] });
+				else try { raw = await judgeAsk(src.kind === "feishu-meeting" ? filterPrompt({ me: String(src.me ?? cfg.me), source: src, context: ctx, fresh: meetFresh, memory, lines: "" }) + "\nMeeting notes: pass at most one summary for brook's own todos (⭐); ids = that meeting." : prompt, cfg); } catch (e) { failed.push({ source: "model", error: (e as Error).message }); judged({ kind: "filter", source: src.name, sourceKey: key, error: (e as Error).message.slice(0, 2000) }); continue; }
 				fine.push("model");
 				if (fast) fastJudged.push(Date.now());
 				const v = parseFilter(raw);
 				judged({ kind: "filter", source: src.name, sourceKey: key, fresh: fresh.map(m => ({ id: m.id, sender: m.sender, time: m.time, text: m.text.slice(0, 1500) })), raw, verdict: v });
 				if (!v) { log(`${src.name}: ${fresh.length} new -> bad filter reply: ${raw.slice(0, 120)}`); continue; }
 				log(`${src.name}: ${fresh.length} new -> ${v.pass ? "PASS" : "drop"}: ${v.why}`);
+				if (v.pass && src.kind === "feishu-meeting") v.ids = [v.ids.find(id => meetFresh.some(m => m.id === id)) ?? meetFresh[0].id];
 				if (v.pass) forwards.push({ source: src, sourceKey: key, fresh, context: ctx, why: v.why, ids: v.ids, urgent: v.urgent, who: v.who, gist: v.gist, ...(mine.length && !forced.length ? { own: true } : {}), howToRead: adapter.howToRead(src, v.ids.length ? v.ids : fresh.map(m => m.id)) });
 				else mark();
 				if (v.pass) pendingMarks.push(mark);

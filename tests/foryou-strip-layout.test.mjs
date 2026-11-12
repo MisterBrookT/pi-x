@@ -14,8 +14,8 @@ test("every waiting card is its own row, no '+N older' counter (brook 11-08)", (
 	assert.deepEqual(forYouLines([r("b", 30), r("c", 80)], undefined, false, false, now), ["Wb  Gb", "Wc  Gc"]);
 	const ten = [..."abcdefghij"].map((k, i) => r(k, i + 1));
 	const v = forYouLines(ten, undefined, false, false, now);
-	assert.equal(v.length, 8, "Pi's widget room caps it");
-	assert.match(v[7], /   \+2 more$/);
+	assert.equal(v.length, 3, "stripMax caps it (default 3, brook 11-12)");
+	assert.match(v[2], /   \+7 more$/);
 });
 
 test("strip rules span the full width given (like the input box line)", () => {
