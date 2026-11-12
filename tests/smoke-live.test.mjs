@@ -38,6 +38,6 @@ test("each model is asked directly: Pix's provider plugins only, never the fallb
 	assert.equal(args[args.indexOf("--model") + 1], "pix-codex/gpt-6.1-sol");
 	assert.equal(args.at(-1), PROMPT); assert.ok(PROMPT.length < 40);
 	const chain = readFileSync(new URL("../plugins/model-chain/index.ts", import.meta.url), "utf8").match(/DEFAULT_CHAIN = \[(.*?)\]/)[1].split(",");
-	assert.equal(chain.length, 3, "tiny: three prompts");
+	assert.equal(chain.length, 4, "one prompt for each fallback model");
 	assert.match(readFileSync(new URL("../package.json", import.meta.url), "utf8"), /"smoke:live": "node scripts\/smoke-live.mjs"/);
 });

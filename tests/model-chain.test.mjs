@@ -16,6 +16,7 @@ test('caps late-created physical models and the Auto facade',()=>{
 });
 
 test('chain order is fixed, official DeepSeek only, OpenRouter rejected', () => {
+ assert.deepEqual(DEFAULT_CHAIN, ['pix-anthropic/claude-fable-5-2','pix-anthropic/claude-opus-5-5','pix-codex/gpt-6.1-sol','deepseek-official/deepseek-v4-pro']);
  assert.deepEqual(config(DEFAULT_CHAIN).chain, DEFAULT_CHAIN);
  assert.throws(()=>config(['anthropic/a','openai-codex/b','openrouter/c']));
  assert.throws(()=>config(['openai-codex/b','anthropic/a','deepseek-official/c']));
@@ -39,12 +40,15 @@ test('one failed entry makes exactly one hop; user and tool results are not edit
  assert.equal((await handlers.agent_before_settle({outcome:'error'},ctx)).continue,true);
  assert.equal(model,models[2]);
  handlers.turn_end({message:{role:'assistant',stopReason:'error',errorMessage:'429'},messageEntryId:'failed3'},ctx);
+ assert.equal((await handlers.agent_before_settle({outcome:'error'},ctx)).continue,true);
+ assert.equal(model,models[3]);
+ handlers.turn_end({message:{role:'assistant',stopReason:'error',errorMessage:'429'},messageEntryId:'failed4'},ctx);
  assert.equal(await handlers.agent_before_settle({outcome:'error'},ctx),undefined);
- assert.equal(switches.length,2);
+ assert.equal(switches.length,3);
  await handlers.before_agent_start({},ctx);
- assert.equal(model,models[2], 'fallback stays selected');
+ assert.equal(model,models[3], 'fallback stays selected');
  const realNow=Date.now; Date.now=()=>realNow()+16*60_000;
- try { await handlers.before_agent_start({},ctx); assert.equal(model,models[2], 'elapsed time never probes higher provider'); }
+ try { await handlers.before_agent_start({},ctx); assert.equal(model,models[3], 'elapsed time never probes higher provider'); }
  finally { Date.now=realNow; }
 });
 

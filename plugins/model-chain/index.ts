@@ -8,13 +8,14 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import { CONTEXT_LIMIT, capContext, installContextCap, overLimit } from "./context-cap.ts";
 export { CONTEXT_LIMIT, capContext };
-export const DEFAULT_CHAIN = ["pix-anthropic/claude-fable-5-2", "pix-codex/gpt-6.1-sol", "deepseek-official/deepseek-v4-pro"];
+export const DEFAULT_CHAIN = ["pix-anthropic/claude-fable-5-2", "pix-anthropic/claude-opus-5-5", "pix-codex/gpt-6.1-sol", "deepseek-official/deepseek-v4-pro"];
 const allowed = new Set(["pix-anthropic", "anthropic", "pix-codex", "openai-codex", "deepseek-official"]);
 export function config(override?: string[]) {
   let saved: any = {}; try { saved = JSON.parse(readFileSync(join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "model-chain.json"), "utf8")); } catch {}
   const chain = override ?? saved.chain ?? DEFAULT_CHAIN;
-  if (!Array.isArray(chain) || chain.length !== 3 || chain.some((s: unknown) => typeof s !== "string" || !allowed.has(s.split("/")[0]!))) throw new Error("Invalid model chain: only Anthropic, Codex and deepseek-official are allowed");
-  if (!/^(pix-anthropic|anthropic)\//.test(chain[0]) || !/^(pix-codex|openai-codex)\//.test(chain[1]) || !chain[2].startsWith("deepseek-official/")) throw new Error("Model chain order must be Anthropic, Codex, DeepSeek official");
+  if (!Array.isArray(chain) || (chain.length !== 3 && chain.length !== 4) || chain.some((s: unknown) => typeof s !== "string" || !allowed.has(s.split("/")[0]!))) throw new Error("Invalid model chain: only Anthropic, Codex and deepseek-official are allowed");
+  const claude = chain.slice(0, -2);
+  if (!claude.every((s: string) => /^(pix-anthropic|anthropic)\//.test(s)) || !/^(pix-codex|openai-codex)\//.test(chain.at(-2)) || !chain.at(-1).startsWith("deepseek-official/")) throw new Error("Model chain order must be Anthropic model(s), Codex, DeepSeek official");
   return { chain: chain as string[] };
 }
 export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhaust|exceed)|usage limit|no Claude account ready|account.{0,30}left\s*[=:]\s*0\b|insufficient.{0,10}(balance|credit)/i.test(text);

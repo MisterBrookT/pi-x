@@ -51,8 +51,10 @@ test('3 sessions share one route; 5xx/timeouts never switch account or model; qu
   assert.ok(snap().startsWith(DEFAULT_CHAIN[1]));
   await S[0].fail('429 quota exceeded');
   assert.ok(snap().startsWith(DEFAULT_CHAIN[2]));
+  await S[0].fail('429 quota exceeded');
+  assert.ok(snap().startsWith(DEFAULT_CHAIN[3]));
   const route = readRoute();
-  assert.equal(route.model, DEFAULT_CHAIN[2].split('/')[1]); assert.match(route.reason, /quota/);
+  assert.equal(route.model, DEFAULT_CHAIN[3].split('/')[1]); assert.match(route.reason, /quota/);
   // a1 has quota again (fresh usage reading) -> all back to Opus@a1, once
   ak.recordUsage('a1', { left: 80, coolUntil: undefined });
   assert.equal(snap(), top);
