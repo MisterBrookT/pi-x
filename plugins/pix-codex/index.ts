@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import { type Account, coolDown, leftFromCodexUsage, plan, recordUsage, recordAccountUsed, setActive, usage } from "../../packages/accountkit/index.ts";
+import { consumeAttempt, reportFailure, markOutput, routingFor } from "../core/auto-dispatch.ts";
 import { accountIdOf, codexToken } from "./codex-auth.ts";
 
 export const PROVIDER_ID = "pix-codex";
@@ -38,22 +39,29 @@ export function createPixCodexStream(deps: Partial<Deps> = {}) {
 		const out = createAssistantMessageEventStream();
 		void (async () => {
 			const session = options?.sessionId as string | undefined;
-			const order = d.plan(Date.now(), session, "codex");
+			const routing = routingFor(model, session);
+			const order = d.plan(Date.now(), session, "codex").filter(a => !routing || routing.allowedAccountIds.includes(a.id));
 			let last: any;
 			for (let i = 0; i < order.length; i++) {
 				const account = order[i]!, more = i < order.length - 1;
+				if (routing && !consumeAttempt(routing.token, account.id)) continue;
 				let apiKey: string;
 				try { apiKey = await d.token(homeOf(account), options?.signal); }
 				catch (e) { last = { type: "error", reason: "error", error: errorMessage(model, String((e as Error).message)) }; continue; }
 				// With another account left, a usage limit fails fast here instead of sleeping in Pi's retry loop.
-				const inner = (d.inner ?? await loadCodexStream())({ ...model, provider: "openai-codex" }, context, { ...options, apiKey, ...(more ? { maxRetries: 0 } : {}) });
+				const inner = (d.inner ?? await loadCodexStream())({ ...model, provider: "openai-codex" }, context, { ...options, apiKey, ...(more || routing ? { maxRetries: 0 } : {}) });
 				let forwarded = false, rotate = false;
 				for await (const ev of inner as AsyncIterable<any>) {
 					if (!forwarded && ev.type === "error") {
 						const msg = String(ev.error?.errorMessage ?? "");
-						if (more && !options?.signal?.aborted && isCodexQuota(msg)) { coolDown(account.id, {}); rotate = true; break; }
+						if (!options?.signal?.aborted && isCodexQuota(msg)) {
+							if (routing) reportFailure(routing.token, account.id, "model");
+							else coolDown(account.id, {});
+							if (more) { rotate = true; break; }
+						}
 					}
 					forwarded = true;
+					if (routing && ev.type !== "error" && ev.type !== "start") markOutput(routing.token);
 					out.push(relabel(ev, model.provider));
 					if (ev.type === "done") { setActive(account.id, "codex"); if (session) recordAccountUsed(session, account.id, "codex"); };
 				}

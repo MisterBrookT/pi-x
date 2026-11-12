@@ -38,7 +38,8 @@ import {
 	type ToolResultMessage,
 } from "@earendil-works/pi-ai";
 import { fastModeActiveFor, recordFastModeFallback } from "../core/fast-mode.ts";
-import { type Account, attemptAccounts, choice, isQuota, plan, recordAccountUsed, setActive } from "../../packages/accountkit/index.ts";
+import { consumeAttempt, reportFailure, markOutput, routingFor } from "../core/auto-dispatch.ts";
+import { type Account, attemptAccounts, choice, isOAuthOrganizationDenied, isQuota, plan, recordAccountUsed, setActive } from "../../packages/accountkit/index.ts";
 import { readClaudeToken } from "./claude-auth.ts";
 import {
 	claudeCodeSystemInstruction,
@@ -651,15 +652,38 @@ export function createPixAnthropicStream(config: PixAnthropicStreamConfig = {}) 
 					h.Authorization = `Bearer ${fresh}`;
 					return doFetch(url, { method: "POST", headers: h, body: serialized, signal: options?.signal });
 				};
-				const order = plan(Date.now(), options?.sessionId);
+				const routing = routingFor(model as any, options?.sessionId);
+				const order = plan(Date.now(), options?.sessionId).filter(a => !routing || routing.allowedAccountIds.includes(a.id));
 				if (!order.length) throw new Error("pix-anthropic: no Claude account ready (see claude-route)");
 				// Keep a denied organization out of the normal-speed retry too.
 				const unavailable = new Set<string>();
-				const sendAll = () => attemptAccounts(order, send, {
+				const sendAll = async () => {
+					if (routing) {
+						// An Auto request: only the accounts and attempts its stage allows (core/auto-dispatch.ts). A quota answer
+						// is reported to the route instead of cooling the account, so a limit on this model does not close the
+						// account for the next stage. Only a 5h/weekly claim in the limit header counts as account-wide.
+						let last: Response | undefined;
+						for (const account of order) {
+							if (!consumeAttempt(routing.token, account.id)) continue;
+							if (last) await last.body?.cancel().catch(() => undefined);
+							const res = last = await send(account);
+							if (res.ok) { setActive(account.id); if (options?.sessionId) recordAccountUsed(options.sessionId, account.id); return res; }
+							if (options?.signal?.aborted) return res;
+							const text = await res.clone().text().catch(() => "");
+							const claim = res.headers.get("anthropic-ratelimit-unified-representative-claim");
+							if (isQuota(res.status, text)) reportFailure(routing.token, account.id, claim === "five_hour" || claim === "seven_day" ? "account" : "model");
+							else if (res.status === 401 || (oauth && isOAuthOrganizationDenied(res.status, text))) reportFailure(routing.token, account.id, "account");
+							else return res;
+						}
+						if (last) return last;
+						throw new Error("pix-anthropic: no Claude account ready (Auto: this stage's accounts are used up)");
+					}
+					return attemptAccounts(order, send, {
 					oauth, signal: options?.signal, unavailable,
 					onSuccess: account => { setActive(account.id); if (options?.sessionId) recordAccountUsed(options.sessionId, account.id); },
 					onRotate: (from, to, status) => { if (config.debug) process.stderr.write(`[pix-anthropic] ${from} ${status}; trying ${to}\n`); },
 				});
+				};
 				let response = await sendAll();
 				await options?.onResponse?.({ status: response.status, headers: Object.fromEntries(response.headers.entries()) }, model);
 
@@ -692,6 +716,7 @@ export function createPixAnthropicStream(config: PixAnthropicStreamConfig = {}) 
 					throw new Error(`Anthropic API error ${response.status}: ${errText}${pinnedQuota}`);
 				}
 
+				if (routing) markOutput(routing.token);
 				stream.push({ type: "start", partial: output });
 
 				type Block = (ThinkingContent | TextContent | (ToolCall & { partialJson: string })) & {
