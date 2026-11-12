@@ -31,14 +31,15 @@ function state() {
 	// The Mac subagent widget, drawn once: it publishes its rows for the phone.
 	let factory; const rows = process.stdout.rows; process.stdout.rows = 60;
 	renderWidget({ hasUI: true, ui: { setWidget: (_k, v) => { factory = v; }, getToolsExpanded: () => false } }, [job("a1", "worker", "split mlkit core", "anthropic/claude-opus-5-5", 476_000), job("a2", "scout", "map the relay", "openai/gpt-6.1-sol", 12_000)]);
-	const macSub = factory(undefined, theme).render(100).map(l => l.trim().replace(/^\S+\s+/, ""));
+	/* A stub tui and dispose (11-12 hang: tui=undefined left the 80 ms spinner timer throwing forever). */
+	const w = factory({ requestRender() {} }, theme), macSub = w.render(100).map(l => l.trim().replace(/^\S+\s+/, "")); w.dispose?.();
 	process.stdout.rows = rows;
 	return { d, macSub, sub: currentSubagentRows() };
 }
 
 // Rule (brook, AGENTS.md before 11-09): every user-visible change must reach the iPhone too: the phone page shows and does the same as the Mac,
 // through the relay, tested in the phone browser test. Proactive rule: one list, shown everywhere (Mac, iPhone, @ in Pi).
-test("11-09 brook 'we do have 3 4u items, it only showed 2 cards': one strip model, the Mac's count and rows", () => {
+test("11-09 brook 'we do have 3 4u items, it only showed 2 cards': one strip model, the Mac's count and rows", { timeout: 20_000 }, () => {
 	const { d, macSub, sub } = state();
 	const strip = forYouStrip(d), mac = forYouLines(forYouRows(d));
 	assert.equal(strip.count, 3, "ask + two cards");
@@ -52,7 +53,7 @@ test("11-09 brook 'we do have 3 4u items, it only showed 2 cards': one strip mod
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	// Rule (brook, AGENTS.md before 11-09): every phone-page change works in all three layouts brook uses: iPhone ~402px,
 	// iPad ~1180px, iPad with an external monitor 1920px+; one case per layout.
-	test(`11-09 brook 'the page structure, this detail, should aligned' (${layout}): same 4u rows open, same subagent lines, Mac order above the input`, async t => {
+	test(`11-09 brook 'the page structure, this detail, should aligned' (${layout}): same 4u rows open, same subagent lines, Mac order above the input`, { timeout: 60_000 }, async t => {
 		const { chromium } = await import("playwright");
 		const { d, macSub, sub } = state();
 		const token = "p".repeat(32), hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, start: async () => {} })] });
