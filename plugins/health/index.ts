@@ -1,3 +1,4 @@
+import { quietly } from "../core/stale.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { statusOnce } from "../core/status-once.ts";
@@ -39,7 +40,7 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     try { overrideUntil = Math.max(overrideUntil, overrides.load(sid(ctx))); } catch {}
     // A session opened after 18:00 doesn't get the warning; the status row says it.
     if (isWarnTime(d, c) || isRest(d, c)) warned = dayKey(d);
-    tick(); clearInterval(timer); timer = setInterval(tick, TICK_MS); timer.unref?.();
+    tick(); clearInterval(timer); timer = setInterval(quietly(tick), TICK_MS); timer.unref?.();
   });
   pi.on("session_shutdown", () => { clearInterval(timer); timer = undefined; });
   pi.on("input", (event, ctx) => {

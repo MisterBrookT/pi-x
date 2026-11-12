@@ -5,6 +5,7 @@
  * I'm waiting, so checks run."): send, close (stop waiting on a peer), board (live sessions and what they do).
  * Waiting is computed: I wait on a peer exactly when the last message between us is mine and I have not closed it.
  */
+import { quietly } from "../core/stale.ts";
 import { toolSummary } from "../core/tool-summary.ts";
 import { singleInterval } from "../core/single-timer.ts";
 import { statusOnce } from "../core/status-once.ts";
@@ -167,7 +168,7 @@ export default function (pi: ExtensionAPI) {
       const r = rename(e.name);
       if (!r.startsWith("Renamed") && ctx.hasUI && !r.startsWith("Already")) ctx.ui.notify(r, "warning");
     }
-    setTimeout(() => title(ctx), 0);
+    setTimeout(quietly(() => title(ctx)), 0);
   });
   // brook 11-09: running background jobs or subagents keep the board status busy after the turn ends, so a waiter
   // does not see "stopped without replying" while this session still works for it.

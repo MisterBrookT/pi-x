@@ -8,6 +8,7 @@
  * - One conversation per pair of sessions (brook 11-10, "like a WeChat chat"): no threads, no kinds, no hop limit.
  *   Every message wakes the receiver like a user steer. Old fields (kind, thread, hop, grant) are read and ignored.
  */
+import { quietly } from "../core/stale.ts";
 import { singleInterval, stopSingle } from "../core/single-timer.ts";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, watch, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
@@ -138,7 +139,7 @@ export function join_(me: Peer, onNote: (n: Note) => void, root = chatRoot()) {
     }
   };
   let w: FSWatcher | undefined;
-  try { w = watch(inbox, () => drain()); w.unref?.(); } catch {}
+  try { w = watch(inbox, quietly(() => drain())); w.unref?.(); } catch {}
   const pollName = `chat-drain:${inbox}`;  // per inbox: a shared name let a second room cancel the first one's poll
   const poll = singleInterval(pollName, drain, DRAIN_POLL_MS);  // fs.watch can miss events
   drain();

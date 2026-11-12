@@ -1,3 +1,4 @@
+import { quietly } from "../core/stale.ts";
 import { setInjected } from "../core/injected-context.ts";
 import { singleInterval } from "../core/single-timer.ts";
 import { editorHasKeyboard } from "../core/editor-focus.ts";
@@ -302,7 +303,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	pi.on("input", async (event, ctx) => {
 		// brook talking to 4u opens a "thread": the daemon holds new batches until it goes quiet.
 		if (isCoordinator(ctx) && isBrookText(event.text)) markBrookActive(deps.dir); // Mac or phone (the hub)
-		if (savedDraft && event.source === "interactive" && isCoordinator(ctx)) { const d = savedDraft; savedDraft = ""; setTimeout(() => { if (!ctx.ui.getEditorText?.()) ctx.ui.setEditorText(d); }, 0); }
+		if (savedDraft && event.source === "interactive" && isCoordinator(ctx)) { const d = savedDraft; savedDraft = ""; setTimeout(quietly(() => { if (!ctx.ui.getEditorText?.()) ctx.ui.setEditorText(d); }), 0); }
 		if (event.source !== "extension" || event.images?.length) return { action: "continue" as const };
 		const m = loopMessage(event.text);
 		if (!m) return { action: "continue" as const };
