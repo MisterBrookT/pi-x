@@ -75,3 +75,38 @@ test("% left is the tighter of the 5-hour and weekly windows", () => {
 	assert.deepEqual(u, { left: 1, resetsAt: "b", fiveHourResetsAt: "a", sevenDayResetsAt: "b" });
 });
 
+
+// brook 11-12: after adding Fable 5.2 and bumping the Claude Code version, a quota error must still move to the next account.
+test("Fable 5.2: quota on the current account moves the same request to the next account, which becomes active", async () => {
+	k.setChoice("auto");
+	k.recordUsage("mbench", { left: 60, coolUntil: 0 }); k.recordUsage("own", { left: 60, coolUntil: 0 });
+	k.setActive("mbench");
+	assert.deepEqual(ids(), ["mbench", "own"]);
+	const bodies = [];
+	const sse = [
+		{ type: "message_start", message: { usage: { input_tokens: 1, output_tokens: 0 } } },
+		{ type: "content_block_start", index: 0, content_block: { type: "text" } },
+		{ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "ok" } },
+		{ type: "content_block_stop", index: 0 },
+		{ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1 } },
+		{ type: "message_stop" },
+	].map(e => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join("");
+	const stream = createPixAnthropicStream()({
+		id: "claude-fable-5-2", api: "anthropic-messages", provider: "pix-anthropic", reasoning: true,
+		baseUrl: "https://example.invalid", maxTokens: 1024, contextWindow: 200000,
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, compat: { forceAdaptiveThinking: true },
+	}, { messages: [{ role: "user", content: "hello" }] }, {
+		apiKey: "sk-ant-api01-test", reasoning: "low", fetch: async (_url, init) => {
+			bodies.push(JSON.parse(init.body));
+			if (bodies.length === 1) return new Response('{"error":{"type":"rate_limit_error"}}', { status: 429 });
+			return new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } });
+		},
+	});
+	let last; for await (const event of stream) last = event;
+	assert.equal(last.type, "done", JSON.stringify(last));
+	assert.equal(bodies.length, 2, "one retry, on the next account");
+	assert.deepEqual(bodies[1], bodies[0], "the same request is re-sent");
+	assert.equal(bodies[0].model, "claude-fable-5-2");
+	assert.equal(bodies[0].thinking.block_binding.prefix_mismatch_behavior, "drop_block");
+	assert.equal(ids()[0], "own", "the account that answered is now active; the exhausted one rests");
+});
