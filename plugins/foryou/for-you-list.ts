@@ -62,7 +62,7 @@ export function forYouLines(rows: ForYouRow[], selected?: string, folded = false
 	if (!rows.length) return removed ? [REMOVED_NOTE] : undefined;
 	const at = rows.findIndex(r => r.id === selected), sel = rows[at];
 	if (sel) return forYouPopup(rows, sel.id, removed, now, marks, confirm);
-	if (folded) return [`4u ${rows.length}${removed ? `   ${REMOVED_NOTE}` : ""}`];
+	void folded;  // brook 11-12: folded no longer hides rows behind "4u N"
 	const order = forYouOrder(rows, now), shown = order.slice(0, STRIP_MAX), more = order.length - shown.length;
 	const tail = [more ? `+${more} more` : "", removed ? REMOVED_NOTE : ""].filter(Boolean).join("   ");
 	const lines = shown.map(r => cut(rowLine(r, now), W));
@@ -73,7 +73,7 @@ export function forYouLines(rows: ForYouRow[], selected?: string, folded = false
  * folded is "4u N"; open, each row's text in part order, capped at STRIP_MAX with "+N more". Choosing uses forYouPopup. */
 export function stripPartLines(part: { count: number; folded: boolean; rows: { text: string }[] } | undefined, removed = false): string[] | undefined {
 	if (!part?.rows.length) return removed ? [REMOVED_NOTE] : undefined;
-	if (part.folded) return [`4u ${part.rows.length}${removed ? `   ${REMOVED_NOTE}` : ""}`];
+	// brook 11-12: no folded "4u N" line; the rows always show
 	const shown = part.rows.slice(0, STRIP_MAX), more = part.rows.length - shown.length;
 	const tail = [more ? `+${more} more` : "", removed ? REMOVED_NOTE : ""].filter(Boolean).join("   ");
 	const lines = shown.map(r => cut(r.text, W));
@@ -81,7 +81,7 @@ export function stripPartLines(part: { count: number; folded: boolean; rows: { t
 	return lines;
 }
 /** Pi shows at most 10 widget lines: the two rules plus 8 rows. */
-export const STRIP_MAX = 8;
+export const STRIP_MAX = 5;  // brook 11-12: up to 5 rows, newest first, then "+N more"; never a bare count
 
 /** One flat list, newest first (brook 11-10: no groups, no due dates). */
 export function forYouOrder(rows: ForYouRow[], _now = Date.now()): ForYouRow[] { return rows; }

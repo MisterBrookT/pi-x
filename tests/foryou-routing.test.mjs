@@ -299,18 +299,16 @@ test("switching to RPC or another session removes terminal input ownership", asy
  assert.equal(f.installed(),false);
 });
 
-test("Mac 4u list: recent rows inline (max 3) then '+N more'; ↓ then ←→ browse in place as n/N; ctrl+\\\\ folds to one line and survives a reload", async t => {
+test("Mac 4u list (brook 11-12): up to 5 rows newest first, then '+N more'; never a bare '4u N', folded or not", async t => {
  const { addLive } = await import("../plugins/foryou/live-strip.ts");
  const { visibleWidth } = await import("@earendil-works/pi-tui");
  const d=tmp(loop("c"));for (const k of "abcdef") addLive(d,{source:`WeChat: ${k}`,sourceKey:`wechat:${k}`,why:`Ask ${k}`});
  const f=await liveKeyboard(t,d);
  const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);
- const v=live();assert.equal(v.length,7,"every row listed (brook 11-08)");assert.match(v[0],/Ask f/,"newest first");assert.doesNotMatch(v.join("\n"),/older|more/);
+ const v=live();assert.equal(v.length,5,"5 rows");assert.match(v[0],/Ask f/,"newest first");assert.match(v[4],/\+2 more$/);
  for (const l of v) assert.ok(visibleWidth(l)<=72);
  await f.open();for (let i=0;i<4;i++) f.key("\x1b[B");assert.match(live().find(l=>l.startsWith("›")),/Ask b/);f.key("\x1b");
- assert.deepEqual(f.key("\x1c"),{consume:true});assert.deepEqual(live(),["4u 7"]);
- const g=await liveKeyboard(t,d);assert.deepEqual(g.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1),["4u 7"],"fold remembered");
- g.key("\x1c");assert.equal(g.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1).length,7);
+ f.key("\x1c");assert.equal(live().length,5,"ctrl+\\ no longer collapses to '4u N'");assert.ok(!live().some(l=>/^4u \d+$/.test(l)));
 });
 
 
