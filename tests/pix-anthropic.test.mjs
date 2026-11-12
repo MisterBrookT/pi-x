@@ -207,6 +207,25 @@ test("Fable 5.1 uses OMP's safe preserved-thinking binding", async () => {
   assert.match(request.headers["anthropic-beta"], /thinking-binding-controls-2026-08-01/);
 });
 
+test("Fable 5.2 uses OMP's safe preserved-thinking binding", async () => {
+  setFastModeEnabled(false);
+  let request;
+  await collect(createPixAnthropicStream()({ ...model, id: "claude-fable-5-2" }, context, {
+    apiKey: "sk-ant-oat01-test",
+    reasoning: "minimal",
+    fetch: async (_url, init) => {
+      request = { body: JSON.parse(init.body), headers: init.headers };
+      return new Response(SSE, { status: 200, headers: { "content-type": "text/event-stream" } });
+    },
+  }));
+  assert.deepEqual(request.body.thinking, {
+    type: "adaptive",
+    block_binding: { prefix_mismatch_behavior: "drop_block" },
+  });
+  assert.deepEqual(request.body.output_config, { effort: "low" });
+  assert.match(request.headers["anthropic-beta"], /thinking-binding-controls-2026-08-01/);
+});
+
 test("repairs orphaned tool calls from reloaded sessions", async () => {
   setFastModeEnabled(false);
   let body;

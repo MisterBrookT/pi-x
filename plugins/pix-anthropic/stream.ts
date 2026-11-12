@@ -14,6 +14,9 @@
  */
 
 import fs from "node:fs";
+
+/** omp catalog rule: Fable/Mythos 5.1+ bind signed thinking to the exact prefix; send block_binding drop_block + beta. */
+export const prefixBound = (id: string) => /^claude-(fable|mythos)-5-([1-9]\d*)$/.test(id);
 import {
 	type AssistantMessage,
 	type AssistantMessageEventStream,
@@ -505,7 +508,7 @@ export function createPixAnthropicStream(config: PixAnthropicStreamConfig = {}) 
 				const wantsFast = fastModeActiveFor(model);
 				const extraBetas = [...(config.extraBetas ?? [])];
 				if (wantsFast) extraBetas.push("fast-mode-2026-02-01");
-				if (thinkingRequested && model.id === "claude-fable-5-1") {
+				if (thinkingRequested && prefixBound(model.id)) {
 					extraBetas.push("thinking-binding-controls-2026-08-01");
 				}
 				const betaHeader = buildBetaHeader(
@@ -585,7 +588,7 @@ export function createPixAnthropicStream(config: PixAnthropicStreamConfig = {}) 
 					if (model.compat?.forceAdaptiveThinking) {
 						body.thinking = {
 							type: "adaptive",
-							...(model.id === "claude-fable-5-1"
+							...(prefixBound(model.id)
 								? { block_binding: { prefix_mismatch_behavior: "drop_block" } }
 								: {}),
 						};
