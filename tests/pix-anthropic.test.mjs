@@ -94,6 +94,7 @@ test("registers an isolated Pix provider using Pi's current provider contract", 
   assert.equal(registration.config.oauth, undefined);
   const ids = new Set(registration.config.getModels().map(({ id }) => id));
   for (const id of [
+    "claude-fable-5-2",
     "claude-fable-5-1",
     "claude-fable-5",
     "claude-mythos-5",
@@ -103,7 +104,7 @@ test("registers an isolated Pix provider using Pi's current provider contract", 
   ]) {
     assert.ok(ids.has(id), `missing current OMP model ${id}`);
   }
-  assert.equal(registration.config.getModels().length, 13);
+  assert.equal(registration.config.getModels().length, 14);
 });
 
 test("subscription transport reports Anthropic cache usage exactly", async () => {

@@ -55,6 +55,14 @@ type ModelSpec = {
  */
 const MODELS: ModelSpec[] = [
 	{
+		id: "claude-fable-5-2",
+		name: "Claude Fable 5.2 (pix)",
+		contextWindow: 1000000,
+		maxTokens: 128000,
+		cost: { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 },
+		compat: { forceAdaptiveThinking: true, supportsTemperature: false, supportsStrictTools: true },
+	},
+	{
 		id: "claude-fable-5-1",
 		name: "Claude Fable 5.1 (pix)",
 		contextWindow: 1000000,

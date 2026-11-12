@@ -8,7 +8,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import { CONTEXT_LIMIT, capContext, installContextCap, overLimit } from "./context-cap.ts";
 export { CONTEXT_LIMIT, capContext };
-export const DEFAULT_CHAIN = ["pix-anthropic/claude-opus-5-5", "pix-codex/gpt-6.1-sol", "deepseek-official/deepseek-v4-pro"];
+export const DEFAULT_CHAIN = ["pix-anthropic/claude-fable-5-2", "pix-codex/gpt-6.1-sol", "deepseek-official/deepseek-v4-pro"];
 const allowed = new Set(["pix-anthropic", "anthropic", "pix-codex", "openai-codex", "deepseek-official"]);
 export function config(override?: string[]) {
   let saved: any = {}; try { saved = JSON.parse(readFileSync(join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "model-chain.json"), "utf8")); } catch {}
@@ -32,7 +32,6 @@ export default function modelChain(pi: ExtensionAPI) {
     if (m) effective = capContext(m);
     return route;
   };
-  let restoreVisibility: (() => void) | undefined;
   pi.events?.on("pix:auto-model:query", (q: any) => { q.model = effective; });
   pi.registerVirtualModel?.({ provider: "pix-auto", id: "auto", name: "Auto", contextWindow: CONTEXT_LIMIT, thinkingLevels: ["off", "low", "medium", "high"],
     route(request, ctx) {
@@ -42,6 +41,8 @@ export default function modelChain(pi: ExtensionAPI) {
       return { model: effective, thinkingLevel: request.thinkingLevel, state: { effective: key(effective) } };
     }
   });
+  // brook 11-12 "dont lock, i can select other model": nothing here changes the session's model. Pi keeps it on resume and
+  // reload, a pick (/model, Ctrl+P) stays, and a new session starts on Auto, the first enabledModels entry (or on a default saved from /model).
   pi.on("session_start", async (_e, ctx) => {
     settings = config();
     // Providers hand out fresh model objects per lookup; wrap the catalog so footer, compaction and dispatch all see <=200K.
@@ -49,31 +50,8 @@ export default function modelChain(pi: ExtensionAPI) {
     if (ctx.model) capContext(ctx.model);
     const over = overLimit(ctx.modelRegistry);
     if (!wrapped || over.length) ctx.ui?.notify?.(`Context cap not applied: ${wrapped ? over.slice(0, 3).join(", ") : "Pi model catalog shape changed"}`, "warning");
-    restoreVisibility?.();
-    // Optional Pi runtime hook (no longer patched in): when present, the picker lists only Auto. enabledModels ["pix-auto/auto"] and the model_select snap-back below cover stock Pi.
-    const runtime = (ctx.modelRegistry as any).runtime;
-    if (runtime) {
-      const previous = runtime.getVisibleModels;
-      const visible = () => {
-        const auto = ctx.modelRegistry.find("pix-auto", "auto");
-        return auto ? [{ ...auto, name: `Auto (${effective?.name ?? effective?.id ?? "model pending"})` }] : [];
-      };
-      runtime.getVisibleModels = visible;
-      restoreVisibility = () => { if (runtime.getVisibleModels === visible) { if (previous === undefined) delete runtime.getVisibleModels; else runtime.getVisibleModels = previous; } };
-    }
     resolve(ctx.modelRegistry); pendingNotice = undefined;
-    // A helper child runs the model it was launched with; snapping it to Auto failed pi-subagents' model check (brook 11-10).
-    if (process.env.PI_SUBAGENT_CHILD) return;
-    const auto = ctx.modelRegistry.find("pix-auto", "auto");
-    if (auto) await pi.setModel(capContext(auto));
   });
-  // Auto is the only choice. Mac Ctrl+P still cycles physical models; put the session back on Auto (route unchanged).
-  pi.on("model_select", async (e, ctx) => {
-    if (key(e.model) === AUTO_KEY || process.env.PI_SUBAGENT_CHILD) return;
-    const auto = ctx.modelRegistry.find("pix-auto", "auto");
-    if (auto) await pi.setModel(capContext(auto));
-  });
-  pi.on("session_shutdown", () => { restoreVisibility?.(); restoreVisibility = undefined; });
   pi.on("before_agent_start", () => { hops = 0; failed = undefined; });
   // Error turns ignore continuation at the low-level loop. Save the failed entry, then retry only at final settlement.
   pi.on("turn_end", (e, ctx) => {
