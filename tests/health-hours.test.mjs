@@ -74,10 +74,10 @@ test("plugin: one 18:00 warning per day, refusal at night, override unlocks and 
 	assert.equal(g.h.input({ text: "how are you", source: "interactive" }, g.ctx).action, "handled");
 	assert.equal(g.h.input({ text: "[chat from for-you] job done", source: "extension" }, g.ctx).action, "continue");
 	assert.equal(g.h.input({ text: "work late", source: "extension" }, g.ctx).action, "handled");
-	assert.deepEqual(logs[0], { session: "s1", reason: "work late", minutes: 120, source: "extension" });
-	assert.equal(g.status.get("pix-health"), "Working late until 22:01");
+	assert.deepEqual(logs[0], { session: "s1", reason: "work late", minutes: 60, source: "extension" }); // brook 11-12: work late = 1 h
+	assert.equal(g.status.get("pix-health"), "Working late until 21:01");
 	assert.equal(g.h.input({ text: "fix the bug", source: "interactive" }, g.ctx).action, "continue");
-	e = at(22, 2);
+	e = at(21, 2);
 	assert.equal(g.h.input({ text: "fix the bug", source: "interactive" }, g.ctx).action, "handled");
 	g.h.session_shutdown();
 });
@@ -102,7 +102,7 @@ test("override survives a plugin reload until it expires (brook 11-05)", async (
 	const b = fakePi(); b.ctx.sessionManager.getSessionId = a.ctx.sessionManager.getSessionId; // same session, new plugin
 	health(b.pi, { now: () => d, config: () => c, log: () => {}, overrides: store });
 	b.h.session_start({}, b.ctx);
-	assert.equal(b.status.get("pix-health"), "Working late until 22:10");
+	assert.equal(b.status.get("pix-health"), "Working late until 21:10");
 	assert.equal(b.h.input({ text: "fix the bug", source: "interactive" }, b.ctx).action, "continue", "still unlocked after reload");
 	d = at(22, 11);
 	assert.equal(b.h.input({ text: "fix the bug", source: "interactive" }, b.ctx).action, "handled", "expiry ends it");
@@ -151,5 +151,5 @@ test("work late counts for every session, not just the one that typed it (brook 
 	const b = fakePi(); b.ctx.sessionManager.getSessionId = () => "another-session";
 	health(b.pi, { now: () => d, config: () => c, log: () => {}, overrides: store });
 	b.h.session_start({}, b.ctx);
-	assert.equal(b.status.get("pix-health"), "Working late until 22:10");
+	assert.equal(b.status.get("pix-health"), "Working late until 21:10");
 });

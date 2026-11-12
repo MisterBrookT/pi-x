@@ -90,7 +90,7 @@ test("models are available through real Pi enumeration without stored pix OAuth"
   }
   await credential(h.configDir);
   const available = await h.runtime.getAvailable(provider);
-  assert.equal(available.length, 13);
+  assert.equal(available.length, 14); // brook 11-12: + claude-fable-5-2
   assert.ok(available.some(model => model.id === "claude-haiku-4-5"));
   const request = await h.runtime.prepareRequest(available.find(model => model.id === "claude-haiku-4-5"));
   assert.equal(request.options.apiKey, "sk-ant-oat01-test");
@@ -199,6 +199,6 @@ test("globally bundled Pi lists Pix models with isolated Claude credentials", as
     env.PATH = `${dir}:${env.PATH}`;
   }
   const { stdout, stderr } = await promisify(execFile)("pi", ["--no-extensions", "--extension", resolve("plugins/pix-anthropic/index.ts"), "--list-models", "pix-anthropic"], { env, timeout: 30000 });
-  assert.equal((stdout.match(/pix-anthropic/g) ?? []).length, 13);
+  assert.equal((stdout.match(/pix-anthropic/g) ?? []).length, 14);
   assert.doesNotMatch(stderr, /warn|error|refresh/i);
 });
