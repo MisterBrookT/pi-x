@@ -11,8 +11,8 @@ export const overridePath = () => join(process.env.PIX_HOME ?? join(homedir(), "
 
 /** Active overrides, kept on disk so a reload does not re-lock (brook 11-05); any live one unlocks every session (brook 11-10). Only expiry ends one. */
 export type OverrideStore = { load(session: string): number; save(session: string, until: number, reason: string): void; path?: string; usedOn?(): string; markUsed?(day: string): void };
-/** brook 11-11: one 'work late' per calendar day, 2 h each. The day it was last used sits next to the override file. */
-export const WORK_LATE_MINUTES = 120;
+/** brook 11-12: 'work late' gives 1 h, any number of times (was once a day, 2 h). The day it was last used sits next to the override file. */
+export const WORK_LATE_MINUTES = 60;
 export function fileOverrides(path = overridePath()): OverrideStore {
   const dayPath = path.replace(/\.json$/, "") + "-day.json";
   const read = (): Record<string, { until: number; reason: string }> => { try { return JSON.parse(readFileSync(path, "utf8")); } catch { return {}; } };
@@ -63,8 +63,7 @@ export function parseWorkLate(text: string): "work late" | "old" | undefined {
   if (/^(?:work late|override)\s*:/i.test(t)) return "old";
   return undefined;
 }
-export const ONCE_A_DAY = "No. Work late is once a day, and you used it today.";
-export const OLD_FORM = 'That no longer works. Type "work late" (once a day, 2 h).';
+export const OLD_FORM = 'That no longer works. Type "work late" (1 h, type it again for more).';
 
 /** Hard rule (brook 11-04): during rest ALL of brook's text is blocked, no keyword guess.
  * Passes only: slash commands and agent-to-agent text ([4u ...], [chat ...]). Override is handled before this. */
@@ -74,7 +73,7 @@ export function isBlockedText(text: string): boolean {
 }
 
 export function restReply(c: HealthConfig): string {
-  return `It's rest time (${c.restFrom} to ${c.restUntil}). Nothing runs until morning; running jobs keep going. To work anyway, type "work late" (once a day, 2 h).`;
+  return `It's rest time (${c.restFrom} to ${c.restUntil}). Nothing runs until morning; running jobs keep going. To work anyway, type "work late" (1 h, type it again for more).`;
 }
 
 export function logOverride(entry: Record<string, unknown>, path = logPath) {
