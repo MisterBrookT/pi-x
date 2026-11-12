@@ -70,6 +70,8 @@ test('real runtime retries existing user and completed tool result, no double to
  const first=h.session.modelRuntime.getModels('anthropic')[0];
  writeFileSync(chainFile,JSON.stringify({chain:[`${first.provider}/${first.id}`,chain[1],chain[2]]}));
  await h.session.reload();
+ // A new Pi session starts on Auto (first in enabledModels); the helper starts on a physical model, so pick Auto here.
+ await h.session.setModel(h.session.modelRuntime.getModel('pix-auto','auto'));
  await h.session.modelRuntime?.setRuntimeApiKey?.('openai-codex','test');
  await h.session.prompt('preserve-this-user-message');
  await h.until(()=>h.requests.length===4);
@@ -79,11 +81,6 @@ test('real runtime retries existing user and completed tool result, no double to
  assert.equal(h.session.model.provider,'pix-auto');
  assert.equal(h.session.model.id,'auto','selection remains Auto through physical failovers');
  assert.ok(h.session.modelRuntime.getModel('deepseek-official','test'),'physical registry preserved');
- const visible=h.session.modelRuntime.getVisibleModels();
- assert.ok(visible[0].contextWindow<=200000);
- assert.equal(visible.length,1);
- assert.equal(visible[0].provider,'pix-auto');
- assert.equal(visible[0].name,'Auto (test)','Mac adapter gets current attempted physical label');
  assert.equal(h.requests.filter(r=>r.messages.some(m=>m.role==='toolResult'&&JSON.stringify(m).includes('saved-tool-result'))).length>=1,true);
  for(const r of h.requests) assert.equal(r.messages.filter(m=>m.role==='user'&&JSON.stringify(m).includes('preserve-this-user-message')).length,1);
  for(const r of h.requests.slice(2)) assert.equal(r.messages.filter(m=>m.role==='toolResult'&&JSON.stringify(m).includes('saved-tool-result')).length,1);
@@ -94,7 +91,7 @@ test('real runtime retries existing user and completed tool result, no double to
  for(let i=0;i<5;i++) await h.session.prompt(`sticky turn ${i}`);
  await h.session.reload();
  for(let i=0;i<5;i++) await h.session.prompt(`after reload ${i}`);
- assert.equal(h.session.modelRuntime.getVisibleModels()[0].name,'Auto (test)');
+ assert.equal(`${h.session.model.provider}/${h.session.model.id}`,'pix-auto/auto','reload keeps Auto');
  const route=h.sm.getBranch().filter(e=>e.type==='custom'&&e.customType==='pix-model-route').at(-1).data;
  assert.equal(route.effective,'deepseek-official/test');
  // The footer reads getContextUsage(); routed physical models are fresh objects per lookup and declared 1M/500K here.
@@ -103,23 +100,28 @@ test('real runtime retries existing user and completed tool result, no double to
   assert.equal(h.session.modelRuntime.getPhysicalModel(p,i).contextWindow,200000,`${p}/${i} capped`);
  }
  for(const m of h.session.modelRuntime.getModels()) assert.ok(m.contextWindow<=200000,`${m.provider}/${m.id} over 200K`);
- // Mac Ctrl+P cycles physical models; selecting one must snap back to Auto so the label stays 'Auto: <model>'.
+ // brook 11-12 "dont lock, i can select other model": a physical pick (/model, Mac Ctrl+P) stays through a turn and a reload.
  await h.session.setModel(h.session.modelRuntime.getModel('openai-codex','gpt-5.3-codex'));
- await h.until(()=>h.session.model.provider==='pix-auto');
- assert.equal(`${h.session.model.provider}/${h.session.model.id}`,'pix-auto/auto','physical pick returns to Auto');
+ await h.session.prompt('on the picked model');
+ await h.session.reload();
+ assert.equal(`${h.session.model.provider}/${h.session.model.id}`,'openai-codex/gpt-5.3-codex','a physical pick stays selected');
+ assert.equal(h.session.model.contextWindow,200000,'a picked model is capped too');
  assert.equal(route.route.provider,'deepseek-official','global route.json moved down twice');
  assert.equal(h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='pix-model-chain').length,2,'later turns/reload never switch back');
 });
 
-test('a helper child keeps the model it was launched with; Auto is for brook\'s own sessions (brook 11-10: helpers failed model_verification)', async () => {
- const handlers={}, set=[];
+test('session start and model picks never change the model, in brook\'s sessions and helper children (brook 11-12 "dont lock, i can select other model"; 11-10: helpers keep their launch model)', async () => {
  const auto={provider:'pix-auto',id:'auto'}, opus={provider:'pix-anthropic',id:'claude-opus-5-5'};
- const saved=process.env.PI_SUBAGENT_CHILD; process.env.PI_SUBAGENT_CHILD='1';
+ const saved=process.env.PI_SUBAGENT_CHILD;
  try {
-  register({on:(n,f)=>handlers[n]=f,sendMessage(){},setModel:async m=>{set.push(m);return true;}});
-  const ctx={model:opus,modelRegistry:{find:(p,id)=>p==='pix-auto'?auto:undefined},ui:{}};
-  await handlers.session_start({},ctx);
-  await handlers.model_select({model:opus},ctx);
-  assert.deepEqual(set.filter(m=>m.provider==='pix-auto'),[]);
+  for(const child of [undefined,'1']){
+   if(child===undefined) delete process.env.PI_SUBAGENT_CHILD; else process.env.PI_SUBAGENT_CHILD=child;
+   const handlers={}, set=[];
+   register({on:(n,f)=>handlers[n]=f,sendMessage(){},setModel:async m=>{set.push(m);return true;}});
+   const ctx={model:opus,modelRegistry:{find:p=>p==='pix-auto'?auto:undefined},ui:{}};
+   for(const reason of ['startup','resume','reload']) await handlers.session_start({reason},ctx);
+   await handlers.model_select?.({model:opus},ctx);
+   assert.deepEqual(set,[],`PI_SUBAGENT_CHILD=${child}`);
+  }
  } finally { if(saved===undefined) delete process.env.PI_SUBAGENT_CHILD; else process.env.PI_SUBAGENT_CHILD=saved; }
 });
