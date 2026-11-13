@@ -10,6 +10,7 @@ import { DEFAULT_RULE, validRule, type Stage } from "../core/route-decide.ts";
 import { EXHAUSTED, current, evidence, openRequest, pins } from "../core/route-log.ts";
 export { evidence, pins };
 import { CONTEXT_LIMIT, capContext, installContextCap, overLimit } from "./context-cap.ts";
+import { modelSync } from "./model-sync.ts";
 export { CONTEXT_LIMIT, capContext };
 
 export const DEFAULT_CHAIN = DEFAULT_RULE.map(s => s.model);
@@ -64,13 +65,10 @@ export default function modelChain(pi: ExtensionAPI) {
 	// The session's model object may carry an older cap: it was lowered in place, or picked from the startup model list
 	// (Ctrl+P), whose objects were built under the old cap (brook 11-14: Opus picked by hand still read 200k). Take the
 	// catalog's value at start and on every pick.
-	const fresh = (m: any, registry: any) => {
-		if (!m) return;
-		if (m.provider === "pix-auto") m.contextWindow = CONTEXT_LIMIT;
-		else try { const w = registry?.find?.(m.provider, m.id)?.contextWindow; if (w) m.contextWindow = w; } catch { /* keep it */ }
-		capContext(m);
-	};
+	const fresh = (m: any, _registry?: any) => { if (m) capContext(m); };
 	pi.on("model_select", (e: any, ctx: any) => { fresh(e?.model, ctx?.modelRegistry); });
+	// brook 11-14: a model pick or scope change in one session goes to all of them (model-sync.ts).
+	if (typeof pi.setModel === "function") modelSync(pi);
 	pi.on("session_start", (_e, ctx) => {
 		// Providers hand out fresh model objects per lookup; wrap the catalog so footer, compaction and dispatch all see the cap (CONTEXT_LIMIT).
 		const wrapped = installContextCap(ctx.modelRegistry);

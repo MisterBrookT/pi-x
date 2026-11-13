@@ -16,7 +16,7 @@ const limitHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); 
 
 test('caps late-created physical models and the Auto facade',()=>{
  for(const id of DEFAULT_CHAIN) assert.equal(capContext({id,contextWindow:1000000}).contextWindow,220000);
- assert.equal(capContext({contextWindow:128000}).contextWindow,128000);
+ assert.equal(capContext({contextWindow:128000}).contextWindow,220000,'brook 11-14 "all model goes to 220k"');
 });
 
 // 2026-11-13 brook: "robust but elastic, easily change rule"; latest stages stop at Sol.
@@ -117,7 +117,7 @@ test('real runtime retries existing user and completed tool result, no double to
  for(const [p,i] of [['openai-codex','gpt-5.3-codex'],['deepseek-official','test'],[first.provider,first.id]]){
   assert.equal(h.session.modelRuntime.getPhysicalModel(p,i).contextWindow,220000,`${p}/${i} capped`);
  }
- for(const m of h.session.modelRuntime.getModels()) assert.ok(m.contextWindow<=220000,`${m.provider}/${m.id} over 220K`);
+ for(const m of h.session.modelRuntime.getModels()) assert.equal(m.contextWindow,220000,`${m.provider}/${m.id} not 220K (brook 11-14 "all model goes to 220k")`);
  // brook 11-12 "dont lock, i can select other model": a physical pick (/model, Mac Ctrl+P) stays through a turn and a reload.
  await h.session.setModel(h.session.modelRuntime.getModel('openai-codex','gpt-5.3-codex'));
  await h.session.prompt('on the picked model');
@@ -236,7 +236,7 @@ test('context cap: a wrap left by older code (other limit) is replaced on reload
  models[W]=true;
  assert.equal(models.getModels()[0].contextWindow,200000,'the stale wrap');
  assert.equal(installContextCap({runtime:{models}}),true);
- assert.deepEqual(models.getModels().map(m=>m.contextWindow),[CONTEXT_LIMIT,200000],'the new limit; a smaller real window stays');
+ assert.deepEqual(models.getModels().map(m=>m.contextWindow),[CONTEXT_LIMIT,CONTEXT_LIMIT],'the new limit, for every model');
  assert.equal(models.getAllModels()[0].contextWindow,CONTEXT_LIMIT);
  const f=models.getModels; installContextCap({runtime:{models}}); assert.equal(models.getModels,f,'same limit: not wrapped again');
  // A later limit change (this code's own wrap, originals kept) is replaced too.
@@ -252,5 +252,28 @@ test('context cap: a picked model object carrying an old cap gets the catalog va
  const registry={find:(p,i)=>({provider:p,id:i,contextWindow:i==='claude-haiku-4-5'?200000:220000})};
  for(const f of hs.model_select) f({model:stale},{modelRegistry:registry});
  for(const f of hs.model_select) f({model:small},{modelRegistry:registry});
- assert.equal(stale.contextWindow,220000); assert.equal(small.contextWindow,200000,'a smaller real window stays');
+ assert.equal(stale.contextWindow,220000); assert.equal(small.contextWindow,220000,'brook 11-14 "all model goes to 220k"');
+});
+
+// brook 11-14: "scoped model change should be covered to all sessions"; model switch: "all".
+test('model sync: a pick or a scope change in one session reaches the others; helper children are left alone', async()=>{
+ const { modelSync } = await import('../plugins/model-chain/model-sync.ts');
+ const reg={find:(p,i)=>({provider:p,id:i})};
+ const mk=()=>{ const hs={}, scope=[]; const s={hs,scope,model:{provider:'pix-auto',id:'auto'}}; const pi={on:(e,f)=>{hs[e]=f;},setModel:async m=>{ const prev=s.model; s.model=m; await hs.model_select({model:m,previousModel:prev,source:'set'}); return true; }};
+  s.sync=modelSync(pi,{timer:false}); s.ctx={get model(){return s.model;},modelRegistry:reg,getScopedModels:()=>scope}; return s; };
+ const a=mk(), b=mk();
+ await a.hs.session_start({}, a.ctx); await b.hs.session_start({}, b.ctx);
+ await new Promise(r=>setTimeout(r,5));
+ await a.hs.model_select({model:{provider:'pix-anthropic',id:'claude-opus-5-5'},source:'set'});
+ await b.sync.tick();
+ assert.equal(`${b.model.provider}/${b.model.id}`,'pix-anthropic/claude-opus-5-5','the pick reached b');
+ await a.sync.tick();
+ assert.equal(`${a.model.provider}/${a.model.id}`,'pix-auto/auto','a is not moved by its own pick (it was never switched in this fake)');
+ await new Promise(r=>setTimeout(r,5));
+ a.scope.push({model:{provider:'pix-auto',id:'auto'}},{model:{provider:'pix-codex',id:'gpt-6.1-sol'}});
+ await a.sync.tick(); await b.sync.tick();
+ assert.deepEqual(b.scope.map(s=>`${s.model.provider}/${s.model.id}`),['pix-auto/auto','pix-codex/gpt-6.1-sol'],'the scope reached b');
+ const saved=process.env.PI_SUBAGENT_CHILD; process.env.PI_SUBAGENT_CHILD='1';
+ try { const c=mk(); await c.hs.session_start?.({}, c.ctx); await c.sync.tick(); assert.equal(c.model.id,'auto','a child keeps its model'); }
+ finally { if(saved===undefined) delete process.env.PI_SUBAGENT_CHILD; else process.env.PI_SUBAGENT_CHILD=saved; }
 });
