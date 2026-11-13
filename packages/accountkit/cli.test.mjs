@@ -149,7 +149,7 @@ test("add says whether the profile already has a login; a first-launch .claude.j
   assert.match(s.run("add", "old").stdout, /already has a login \(ready\)/);
 });
 
-test("usage refreshes every logged-in account and prints id, label, % left, resets, cooling and ready, never tokens", async () => {
+test("usage refreshes every logged-in account and prints id, label, % left, resets and ready, never tokens", async () => {
   const s = sandbox();
   const { createServer } = await import("node:http");
   const server = createServer((req, res) => {
@@ -170,9 +170,8 @@ test("usage refreshes every logged-in account and prints id, label, % left, rese
     assert.deepEqual(rows.map(r => [r.id, r.left, r.ready]), [["one", 60, true], ["two", 0, true], ["new", undefined, false]]);
     assert.equal(rows[0].fiveHourReset, "2030-01-01T05:00:00Z");
     assert.equal(rows[0].sevenDayReset, "2030-01-07T00:00:00Z");
-    assert.ok(rows[1].coolingUntil, "exhausted second account still shows its cooldown");
     const plain = await run("usage");
-    assert.match(plain.stdout, /^id\s+label\s+left\s+5h reset\s+7d reset\s+cooling until\s+ready/m);
+    assert.match(plain.stdout, /^id\s+label\s+left\s+5h reset\s+7d reset\s+ready/m);
     assert.match(plain.stdout, /one\s+One\s+60%/);
     for (const out of [j.stdout, plain.stdout]) assert.ok(!/sk-ant|@/.test(out), "no tokens or emails");
   } finally { server.close(); }

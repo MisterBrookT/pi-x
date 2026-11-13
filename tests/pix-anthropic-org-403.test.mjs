@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPixAnthropicStream } from "../plugins/pix-anthropic/stream.ts";
 import { claudeKeychainService } from "../plugins/pix-anthropic/claude-auth.ts";
-import { isOAuthOrganizationDenied, isQuota, usage, sessionAccounts } from "../packages/accountkit/index.ts";
+import { usage, sessionAccounts } from "../packages/accountkit/index.ts";
+import { isOAuthOrganizationDenied } from "../plugins/core/route-outcome.ts";
 
 // Only synthetic credentials are used. Each attempt goes through the real transport and profile reader.
 const home = mkdtempSync(join(tmpdir(), "pix-org403-"));
@@ -52,7 +53,6 @@ test("AccountKit classifies only the exact organization OAuth denial, not genera
   assert.equal(isOAuthOrganizationDenied(403, unrelated), false);
   assert.equal(isOAuthOrganizationDenied(401, denied), false);
   assert.equal(isOAuthOrganizationDenied(403, "not JSON"), false);
-  assert.equal(isQuota(403, denied), false);
 });
 
 for (const direction of ["profile-to-own", "own-to-profile"]) {

@@ -6,7 +6,7 @@ import { appendFileSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeF
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { accounts, bandWidth, choice, noteOutcome, recordAccountUsed, routable, setActive, usage } from "../../packages/accountkit/index.ts";
+import { accounts, bandWidth, choice, noteOutcome, recordAccountUsed, routable, usage } from "../../packages/accountkit/index.ts";
 import { createDispatch, type Routing } from "./auto-dispatch.ts";
 import { decide, validRule, type Acct, type Decision, type Ev, type Pin, type Stage } from "./route-decide.ts";
 
@@ -96,7 +96,7 @@ export function openRequest(model: string, accountIds: string[], family: Stage["
 	const home = o.home ?? pixHome();
 	return createDispatch({ modelKey: model, allowedAccountIds: accountIds, maxAttempts: accountIds.length }, o.bind === false ? undefined : sessionId, (account, outcome, meta) => {
 		if (outcome.kind === "limit" || outcome.kind === "auth") record(home, model, account, outcome);
-		if (outcome.kind === "ok") { setActive(account, family); if (sessionId) recordAccountUsed(sessionId, account, family); }
+		if (outcome.kind === "ok" && sessionId) recordAccountUsed(sessionId, account, family);
 		// A login that could not be read gave no answer to note.
 		if (meta.status !== undefined) noteOutcome(account, meta.status, outcome.kind === "ok" ? "ok" : outcome.kind === "limit" ? "quota" : outcome.kind === "auth" && outcome.reason !== "token" ? outcome.reason : "other", meta.requestId);
 	});

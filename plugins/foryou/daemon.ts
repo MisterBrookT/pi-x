@@ -15,7 +15,6 @@
 import { knob } from "../core/knobs.ts";
 /** 4u reads every source into the quiet pile this often (brook 11-09: hardcoded, the knob was never tuned). */
 const SWEEP_MIN = 10;
-import { mirrorUsageFile } from "../../packages/accountkit/index.ts";
 import { runParity } from "../../state/parity.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -192,7 +191,6 @@ function wechatFetch(state: Record<string, string>, src: Source, ok: boolean) {
 async function tick(cfg: Config, fast = false, only?: Source[]) {
 	const state = readJson<Record<string, string>>(P.state, {}), base = { ...state };
 	const tickStarted = new Date().toISOString();
-	try { mirrorUsageFile(); } catch { /* Kaji's readings reach the log on the next tick */ }
 	// Parity of the old stores vs the log, once a Shanghai day (step 2 of docs/architecture-map.md); results are watchdog events.
 	{ const day = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10); if (state.parityDay !== day) { try { runParity(); } catch { /* next tick */ } state.parityDay = day; } }
 	const work = await workSessions();

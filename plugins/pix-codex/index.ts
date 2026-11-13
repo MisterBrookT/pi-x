@@ -1,13 +1,13 @@
 import { findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-// pix-codex: Pi's own OpenAI Codex models and stream, with the login chosen per request by AccountKit across several
-// local Codex CLI homes (one per ChatGPT account). Same rules as Claude: per-session sticky pick, switch only to an
-// account in a strictly higher 25% band of what is left, cool down after a usage limit. ChatGPT plans only, never a
+// pix-codex: Pi's own OpenAI Codex models and stream, with the login of the account each request is given
+// (core/route-decide.ts) out of several local Codex CLI homes, one per ChatGPT account. This plugin sends and reports
+// the answer; it never picks or rests an account. ChatGPT plans only, never a
 // paid API key or credits. The built-in openai-codex provider stays untouched (rollback = switch the model back).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
-import { type Account, accounts, leftFromCodexUsage, plan, recordUsage, usage } from "../../packages/accountkit/index.ts";
+import { type Account, accounts, routable } from "../../packages/accountkit/index.ts";
 import { consumeAttempt, finishDispatch, markOutput, reportOutcome, routingFor, type Routing } from "../core/auto-dispatch.ts";
 import { classifyCodex } from "../core/route-outcome.ts";
 import { pickedRequest } from "../core/route-log.ts";
@@ -82,8 +82,6 @@ export function createPixCodexStream(deps: Partial<Deps> = {}) {
 	};
 }
 
-// Account usage moves slowly and the endpoint is rate limited: refresh every 5 minutes.
-const USAGE_POLL_MS = 5 * 60_000;
 const relabel = (ev: any, provider: string) => {
 	for (const k of ["partial", "message", "error"]) if (ev[k] && typeof ev[k] === "object") ev[k] = { ...ev[k], provider };
 	return ev;
@@ -92,19 +90,6 @@ const errorMessage = (model: any, text: string) => ({
 	role: "assistant", content: [], api: model.api, provider: model.provider, model: model.id, stopReason: "error", errorMessage: text, timestamp: Date.now(),
 	usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
 });
-
-/** Read % left for each ready Codex account (no model call), at most every 4 minutes per account. */
-export async function pollCodexUsage(signal: AbortSignal, deps: { plan?: typeof plan; token?: Deps["token"]; fetch?: typeof fetch } = {}): Promise<void> {
-	for (const account of (deps.plan ?? plan)(Date.now(), undefined, "codex")) {
-		signal.throwIfAborted();
-		if (Date.now() - (usage()[account.id]?.checkedAt ?? 0) < 4 * 60_000) continue;
-		const token = await (deps.token ?? defaults.token)(homeOf(account), signal);
-		const res = await (deps.fetch ?? fetch)(`${BASE_URL}/wham/usage`, {
-			headers: { authorization: `Bearer ${token}`, "chatgpt-account-id": accountIdOf(token) ?? "", "user-agent": "pix-codex" }, signal,
-		});
-		if (res.ok) recordUsage(account.id, leftFromCodexUsage(await res.json() as any));
-	}
-}
 
 export default async function (pi: ExtensionAPI) {
 	const stream = createPixCodexStream();
@@ -116,22 +101,13 @@ export default async function (pi: ExtensionAPI) {
 		// The real token is chosen per request inside the stream; this only says "configured" when a login exists.
 		auth: { apiKey: {
 			name: "Codex CLI logins",
-			async check() { return plan(Date.now(), undefined, "codex").length ? { type: "api_key" as const, source: "Codex CLI" } : undefined; },
-			async resolve() { if (!plan(Date.now(), undefined, "codex").length) throw new Error("pix-codex: no ChatGPT account ready"); return { auth: { apiKey: "per-request" }, source: "Codex CLI" }; },
+			async check() { return accounts("codex").some(a => routable(a)) ? { type: "api_key" as const, source: "Codex CLI" } : undefined; },
+			async resolve() { if (!accounts("codex").some(a => routable(a))) throw new Error("pix-codex: no ChatGPT account ready"); return { auth: { apiKey: "per-request" }, source: "Codex CLI" }; },
 		} } as any,
 		streamSimple: stream as any,
 		stream: stream as any,
 		getModels: () => codexModels.map((m: any) => ({ ...m, provider: PROVIDER_ID, name: `${m.name} (pix)` })),
 	} as any);
 
-	const stopped = new AbortController();
-	let polling = false, timer: ReturnType<typeof setInterval> | undefined;
-	const poll = async () => {
-		if (stopped.signal.aborted || polling) return;
-		polling = true;
-		try { await pollCodexUsage(AbortSignal.any([stopped.signal, AbortSignal.timeout(20_000)])); } catch { /* keep the last numbers */ }
-		finally { polling = false; }
-	};
-	pi.on?.("session_start", () => { void poll(); timer ??= setInterval(() => void poll(), USAGE_POLL_MS); timer.unref?.(); });
-	pi.on?.("session_shutdown", () => { stopped.abort(); if (timer) clearInterval(timer); timer = undefined; });
+	// Usage is read by the always-running hub service (usage.ts), not by each session.
 }

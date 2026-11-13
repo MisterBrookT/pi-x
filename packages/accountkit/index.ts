@@ -1,12 +1,12 @@
-import { emit as emitState, mirror, read as readEvents } from "../../state/index.ts";
+import { emit as emitState, mirror } from "../../state/index.ts";
 /**
- * accountkit: several Claude accounts, one active per request.
+ * accountkit: the accounts as data. It never picks one.
  *
- * Accounts are Claude Code logins on this Mac, one config dir each (like cc-switch profiles):
- * "mbench" (~/.claude-mbench) and "own" (Claude Code's default). More in ~/.pix/accounts.json. Choice (~/.pix/claude-route): an account id pins it; "auto" picks the
- * account in the highest band of % left (band width knob "band", default 25; unknown % = lowest band) that is not
- * cooling down after a quota/429; unknown % counts as usable. Usage is cached in ~/.pix/accounts-usage.json
- * so every session and the footer read the same numbers.
+ * Accounts are Claude Code and Codex logins on this Mac, one config dir each. ~/.pix/accounts.json lists them and
+ * whether each is switched off; ~/.pix/claude-route / codex-route hold a pin ("auto" or an account id);
+ * ~/.pix/accounts-usage.json holds the last usage reading per account (% left, reset times, when it was read);
+ * ~/.pix/accounts-health.json the last answer each gave. Which account a request uses is decided in one place,
+ * plugins/core/route-decide.ts, from this data and the failure log.
  */
 
 import crypto from "node:crypto";
@@ -15,7 +15,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 export interface Account { id: string; label: string; provider?: string; configDir?: string; dir?: string; disabled?: boolean; disabledReason?: string; disabledAt?: number }
-export interface Usage { left?: number; resetsAt?: string; fiveHourResetsAt?: string; sevenDayResetsAt?: string; coolUntil?: number; checkedAt?: number }
+export interface Usage { left?: number; resetsAt?: string; fiveHourResetsAt?: string; sevenDayResetsAt?: string; checkedAt?: number }
 
 const dir = () => process.env.PIX_HOME ?? join(homedir(), ".pix");
 const read = <T>(f: string, d: T): T => { try { return JSON.parse(readFileSync(join(dir(), f), "utf8")); } catch { return d; } };
@@ -32,7 +32,12 @@ const DEFAULTS: Account[] = [
 	{ id: "mbench", label: "mbench", configDir: join(homedir(), ".claude-mbench") },
 	{ id: "own", label: "brook" },
 ];
-export const inventory = (): Account[] => read<{ accounts?: Account[] }>("accounts.json", {}).accounts ?? DEFAULTS;
+/** No file: the two built-in logins. A file that cannot be read: no accounts, so a switched-off one is never used by mistake. */
+export const inventory = (): Account[] => {
+	let raw: string;
+	try { raw = readFileSync(join(dir(), "accounts.json"), "utf8"); } catch { return DEFAULTS; }
+	try { const list = JSON.parse(raw)?.accounts; return Array.isArray(list) ? list : DEFAULTS; } catch { return []; }
+};
 /** Unregister locally only: leaves provider login, Keychain, auth files and profile folders untouched. */
 export function removeRegistration(id: string): boolean {
 	const config = read<{ accounts?: Account[]; [key: string]: unknown }>("accounts.json", {});
@@ -47,12 +52,10 @@ export const accounts = (provider: Provider = "claude"): Account[] =>
 	inventory().filter(a => provider === "claude" ? !a.provider || a.provider === "claude" : a.provider === provider);
 const routeFile = (p: Provider) => p === "claude" ? "claude-route" : `${p}-route`;
 const routeEnv = (p: Provider) => p === "claude" ? process.env.PIX_CLAUDE_ROUTE : process.env.PIX_CODEX_ROUTE;
-const activeKey = (p: Provider) => p === "claude" ? "_active" : `_active_${p}`;
 /** session-accounts.json key: Claude keeps the bare session id (existing data), others are prefixed. */
 const sessionKey = (p: Provider, session: string) => p === "claude" ? session : `${p}:${session}`;
-const isProviderKey = (p: Provider, key: string) => p === "claude" ? !/^[a-z]+:/.test(key) : key.startsWith(`${p}:`);
+/** How much more % left another account needs before it is preferred (accounts.json "band", default 25). Data for decide(). */
 export const bandWidth = (): number => Number(read<{ band?: number }>("accounts.json", {}).band ?? 25);
-const band = (left?: number) => left === undefined ? -1 : Math.floor(left / bandWidth());
 
 export function choice(provider: Provider = "claude"): string {
 	const v = (routeEnv(provider) ?? (() => { try { return readFileSync(join(dir(), routeFile(provider)), "utf8"); } catch { return ""; } })()).trim();
@@ -60,11 +63,23 @@ export function choice(provider: Provider = "claude"): string {
 }
 export function setChoice(v: string, provider: Provider = "claude"): void { atomicWrite(routeFile(provider), v + "\n"); }
 
-export const usage = (): Record<string, Usage> & { _active?: { id: string } } => read("accounts-usage.json", {});
-const activeOf = (p: Provider): string | undefined => ((usage() as Record<string, unknown>)[activeKey(p)] as { id?: string } | undefined)?.id;
-export function recordUsage(id: string, u: Usage): void { const at = Date.now(), all = usage(); all[id] = { ...all[id], ...u, checkedAt: at }; write("accounts-usage.json", all); accountEvent(id, "usage", { left: u.left ?? null, resetsAt: u.resetsAt ?? null, checkedAt: at }); }
+export const usage = (): Record<string, Usage> => read("accounts-usage.json", {});
+/** A usage reading. One process writes these: the always-running hub service (plugins/remote/hub/usage-poll.ts). */
+export function recordUsage(id: string, u: Usage): void {
+	const at = Date.now(), all = usage() as Record<string, Usage & { coolUntil?: number }>;
+	for (const k of Object.keys(all)) if (k.startsWith("_active")) delete all[k]; // pointers of older code
+	const { coolUntil: _old, ...prev } = all[id] ?? {};
+	all[id] = { ...prev, ...u, checkedAt: at }; write("accounts-usage.json", all);
+	accountEvent(id, "usage", { left: u.left ?? null, resetsAt: u.resetsAt ?? null, checkedAt: at });
+}
+/** Drop the reading of an account that was removed. */
+export function forgetUsage(id: string): void {
+	const all = usage() as Record<string, unknown>;
+	delete all[id]; for (const k of Object.keys(all)) if (k.startsWith("_active")) delete all[k];
+	write("accounts-usage.json", all);
+}
 /** Mirror into the one event log (statekit kind=account). Never under a test without its own STATE_EVENTS root. */
-function accountEvent(id: string, event: "usage" | "limited", fields: Record<string, unknown>) {
+function accountEvent(id: string, event: "usage", fields: Record<string, unknown>) {
 	if (process.env.NODE_TEST_CONTEXT && !process.env.STATE_EVENTS) return;
 	try { emitState("account", id.replace(/[\/\\]/g, "_") || "unknown", event, { source: "accountkit", fields }); } catch { /* the usage file is the record */ }
 }
@@ -84,59 +99,6 @@ export function ready(a: Account): boolean {
 export function routable(a: Account, now = Date.now()): boolean {
 	const health = outcomes()[a.id];
 	return ready(a) && !(health?.reason === "oauth_org_denied" && Number.isFinite(health.at) && now < health.at + 6 * 3600_000);
-}
-
-function pruneSkippedPointers(eligible: Set<string>, provider: Provider): void {
-	const u = usage() as Record<string, unknown>, key = activeKey(provider), active = u[key] as { id: string } | undefined;
-	if (active && !eligible.has(active.id)) { delete u[key]; write("accounts-usage.json", u); }
-	const sessions = sessionAccounts();
-	let changed = false;
-	for (const [k, entry] of Object.entries(sessions)) {
-		if (!isProviderKey(provider, k)) continue;
-		const e = entry as SessionAccount & { pin?: string };
-		if (e.pin !== undefined) { delete e.pin; changed = true; } // legacy session pin: no longer a choice
-		if (e.active && !eligible.has(e.active)) { delete e.active; changed = true; }
-	}
-	if (changed) write("session-accounts.json", sessions);
-}
-
-const resting = (a: Account, now: number) => { const u = usage()[a.id]; return !!(u?.coolUntil && now < u.coolUntil); };
-
-/**
- * Accounts to try for one request, best first. One route, one account (brook 11-09): the session id never picks
- * an account; it only names whose record (`recordAccountUsed`) to update elsewhere.
- * Band rule (auto): keep the current account unless another ready, not-resting one is in a strictly
- * higher band of % left; ties stay. Resting (after quota/429) accounts go last.
- */
-export function plan(now = Date.now(), _session?: string, provider: Provider = "claude"): Account[] {
-	const all = accounts(provider).filter(a => routable(a, now)), c = choice(provider);
-	// The shared auto pointer names only usable accounts: cooled ones are dropped too (brook 11-04).
-	pruneSkippedPointers(new Set(all.filter(a => !resting(a, now)).map(a => a.id)), provider);
-	if (c !== "auto") return all.filter(a => a.id === c);
-	const u = usage(), b = (a: Account) => band(u[a.id]?.left);
-	// One global choice (brook 11-13 "one switch, everything switch"): model-chain's coordinator is the only picker and
-	// names one account per family in $PIX_HOME/route.json; every session follows it. _active below is the fallback
-	// only before the coordinator has ever written a route.
-	const routedAll = read<{ account?: string | null; accounts?: Partial<Record<Provider, string>> }>("route.json", {});
-	const routed = routedAll.accounts?.[provider] ?? (provider === "claude" ? routedAll.account : undefined);
-	const lead = routed ? all.find(a => a.id === routed && !resting(a, now) && u[a.id]?.left !== 0) : undefined;
-	if (lead) { const rest = all.filter(a => a !== lead && !resting(a, now)); return [lead, ...rest, ...all.filter(a => a !== lead && resting(a, now))]; }
-	// Optional global sticky Claude policy: one account until a known window is exhausted or a real limit cools it.
-	if (provider === "claude" && read<{ routing?: string }>("accounts.json", {}).routing === "sticky") {
-		const eligible = all.filter(a => !resting(a, now) && u[a.id]?.left !== 0);
-		const active = eligible.find(a => a.id === activeOf(provider)) ?? eligible[0];
-		if (active) recordActive(active.id, provider);
-		return active ? [active, ...eligible.filter(a => a !== active)] : [];
-	}
-	const awake = all.filter(a => !resting(a, now)), tired = all.filter(a => resting(a, now));
-	// Auto: the shared current account, moved only when another is in a strictly higher band.
-	const current = activeOf(provider);
-	let pick = current ? awake.find(a => a.id === current) : undefined;
-	pick ??= awake[0];
-	for (const a of awake) if (pick && b(a) > b(pick)) pick = a;
-	if (pick && pick.id !== current) recordActive(pick.id, provider);
-	const rest = awake.filter(a => a !== pick).sort((x, y) => b(y) - b(x));
-	return [...(pick ? [pick] : []), ...rest, ...tired];
 }
 
 /** A record, not a choice (brook 11-09): `active` = the account a session's last request actually ran on.
@@ -159,28 +121,6 @@ export function lastAccountUsed(session: string, provider: Provider = "claude", 
 	return id && accounts(provider).some(a => a.id === id && routable(a, now)) ? id : undefined;
 }
 
-/** Make an account the current one in auto mode (it stays until another is in a strictly higher band). */
-export function setActive(id: string, provider: Provider = "claude"): void { recordActive(id, provider); }
-function recordActive(id: string, provider: Provider = "claude"): void { const all = usage(); (all as Record<string, unknown>)[activeKey(provider)] = { id }; write("accounts-usage.json", all); }
-
-/** Quota / rate-limit answers another account can fix. Not overload (529), not fast-mode rejections. */
-export function isQuota(status: number, body: string): boolean {
-	if (status === 429) return !/fast mode/i.test(body);
-	return (status === 400 || status === 403) && /usage limit|quota|rate.?limit|credit balance/i.test(body);
-}
-
-/** An organization can reject OAuth while another logged-in account remains usable.
- * Deliberately separate from quota: unrelated permission 403s must not rotate. */
-export function isOAuthOrganizationDenied(status: number, body: string): boolean {
-	if (status !== 403) return false;
-	try {
-		const e = JSON.parse(body);
-		return e?.error?.details?.error_code === "oauth_not_allowed_for_organization"
-			|| e?.details?.error_code === "oauth_not_allowed_for_organization"
-			|| (e?.error?.type === "permission_error" && e.error.message === "OAuth authentication is currently not allowed for this organization.");
-	} catch { return false; }
-}
-
 export interface AccountOutcome { status: number; reason: "ok" | "quota" | "oauth_org_denied" | "unauthorized" | "other"; requestId?: string; at: number }
 /** Last response per account, metadata only. No response bodies or credential material. */
 export const outcomes = (): Record<string, AccountOutcome> => read("accounts-health.json", {});
@@ -191,62 +131,6 @@ export function noteOutcome(id: string, status: number, reason: AccountOutcome["
 	write("accounts-health.json", all);
 	mirror("account", id, "outcome", { status, reason, requestId: all[id]!.requestId ?? null }, "accountkit");
 }
-function recordOutcome(id: string, response: Response, reason: AccountOutcome["reason"]): void {
-	noteOutcome(id, response.status, reason, response.headers.get("request-id") ?? response.headers.get("x-request-id"));
-}
-
-/** Kaji (Swift) writes accounts-usage.json directly. Mirror any reading newer than the last one in the log, once
- * (idempotent by checkedAt), so the log has every reading whoever wrote it. Returns the ids mirrored. */
-export function mirrorUsageFile(): string[] {
-	const out: string[] = [];
-	for (const [id, u] of Object.entries(usage())) {
-		if (id.startsWith("_") || typeof (u as Usage)?.checkedAt !== "number") continue;
-		const at = (u as Usage).checkedAt!, seen = readEvents("account", id.replace(/[\/\\]/g, "_")).some(e => e.event === "usage" && (e.checkedAt === at || (e.checkedAt == null && Math.abs(e.ts * 1000 - at) < 5000)));
-		if (seen) continue;
-		mirror("account", id, "usage", { left: (u as Usage).left ?? null, resetsAt: (u as Usage).resetsAt ?? null, checkedAt: at, via: "file" }, "accountkit");
-		out.push(id);
-	}
-	return out;
-}
-
-/** Run the existing account order once, never retrying a denied account within this pass.
- * HTTP and credentials remain the caller's adapters. Organization denial is auth, not quota. */
-export async function attemptAccounts(order: Account[], send: (account: Account) => Promise<Response>, options: { oauth: boolean; signal?: AbortSignal; unavailable?: Set<string>; onSuccess?: (account: Account) => void; onRotate?: (from: string, to: string, status: number) => void } ): Promise<Response> {
-	const disabled = new Set(inventory().filter(a => a.disabled).map(a => a.id));
-	const candidates = order.filter((a, i) => routable(a) && !disabled.has(a.id) && !options.unavailable?.has(a.id) && order.findIndex(other => other.id === a.id) === i);
-	if (!candidates.length) throw new Error("AccountKit: no account ready");
-	let response!: Response;
-	for (let n = 0; n < candidates.length; n++) {
-		const account = candidates[n]!;
-		response = await send(account);
-		if (response.ok) { recordOutcome(account.id, response, "ok"); options.onSuccess?.(account); break; }
-		if (options.signal?.aborted) break;
-		const text = await response.clone().text().catch(() => "");
-		const quota = isQuota(response.status, text);
-		const denied = options.oauth && isOAuthOrganizationDenied(response.status, text);
-		recordOutcome(account.id, response, denied ? "oauth_org_denied" : quota ? "quota" : response.status === 401 ? "unauthorized" : "other");
-		if (quota) coolDown(account.id, response.headers);
-		if (denied) options.unavailable?.add(account.id);
-		if ((!quota && !denied && response.status !== 401) || n === candidates.length - 1) break;
-		options.onRotate?.(account.id, candidates[n + 1]!.id, response.status);
-		await response.body?.cancel().catch(() => undefined);
-	}
-	return response;
-}
-
-/** After a quota answer: cool this account until the reset header (else 30 min), within 1 min to 6 h. */
-export function coolDown(id: string, headers: Headers | Record<string, string>, now = Date.now()): number {
-	const get = (k: string) => headers instanceof Headers ? headers.get(k) : headers[k];
-	const reset = get("anthropic-ratelimit-unified-reset") ?? get("retry-after");
-	let t = now + 30 * 60_000;
-	if (reset) { const n = Number(reset); if (Number.isFinite(n)) t = n > 1e9 ? n * 1000 : now + n * 1000; else if (Date.parse(reset)) t = Date.parse(reset); }
-	const until = Math.min(Math.max(t, now + 60_000), now + 6 * 3600_000);
-	// A limit response is not a usage reading. Preserve the reading's original timestamp.
-	const all = usage(); all[id] = { ...all[id], coolUntil: until }; write("accounts-usage.json", all);
-	accountEvent(id, "limited", { coolUntil: new Date(until).toISOString() });
-	return until;
-}
-
 /** % left from Anthropic's /api/oauth/usage: the tighter of the 5-hour and weekly windows. */
 export function leftFromUsage(d: Record<string, { utilization?: number | null; resets_at?: string } | unknown>): Usage {
 	let left: number | undefined, resetsAt: string | undefined;
@@ -300,15 +184,14 @@ export async function refreshUsage(options: { token?: (a: Account) => Promise<st
 	const url = options.url ?? process.env.PIX_ACCOUNTKIT_USAGE_URL ?? "https://api.anthropic.com/api/oauth/usage";
 	const token = options.token ?? (async (a: Account) => { const t = await storedClaudeToken(a); if (t.expires <= Date.now()) throw new Error("login expired"); return t.value; });
 	const out: UsageResult[] = [];
-	for (const a of accounts("claude").filter(ready)) {
+	for (const a of accounts("claude").filter(a => routable(a))) {
 		options.signal?.throwIfAborted();
 		if (Date.now() - (usage()[a.id]?.checkedAt ?? 0) < minAge) { out.push({ id: a.id, status: "fresh" }); continue; }
 		try {
 			const r = await get(url, { headers: { Authorization: `Bearer ${await token(a)}`, "anthropic-beta": "oauth-2025-04-20" }, signal: options.signal });
 			if (!r.ok) throw new Error(`HTTP ${r.status}`);
 			const u = leftFromUsage(await r.json() as Record<string, unknown>);
-			// A real reading with room left ends a stale cooldown (refilled account).
-			recordUsage(a.id, { ...u, ...(u.left !== undefined && u.left > 0 ? { coolUntil: undefined } : {}) });
+			recordUsage(a.id, u);
 			out.push({ id: a.id, status: "updated" });
 		} catch (e) {
 			if (options.signal?.aborted) throw e;
@@ -350,28 +233,11 @@ export function rows(now = Date.now()): AccountRow[] {
 		const b = binding(cache);
 		const left = x?.left ?? b.left, isReady = ready(a);
 		const state = !isReady ? "signedOut" : left === undefined ? "unknown" : !x?.checkedAt || now - x.checkedAt > STALE_MS ? "stale" : "ok";
-		const last = health[a.id], retryAt = x?.coolUntil;
+		const last = health[a.id];
 		return { id: a.id, label: a.label, provider, ...(left !== undefined ? { left } : {}), ...(x?.resetsAt ?? b.resetsAt ? { resetsAt: x?.resetsAt ?? b.resetsAt } : {}), ...(b.window ? { window: b.window } : {}), state,
 			...(x?.checkedAt ? { observedAt: x.checkedAt } : {}),
 			...(last ? { lastResponse: { status: last.status, reason: last.reason, at: last.at } } : {}),
-			...(retryAt ? { retryAt, retryEligible: now >= retryAt && isReady, resting: now < retryAt } : {}), canSwitch: provider === "claude" && isReady };
+			canSwitch: provider === "claude" && isReady };
 	});
 	return rows;
-}
-
-
-/** Refresh % left for every logged-in account. `current` reads the token of the account in use (it may renew through
- * Claude Code); the others use their stored token only and are skipped while it is expired. (Was pix-anthropic/account-usage.ts.) */
-export async function refreshAll(signal: AbortSignal, current: (configDir?: string) => Promise<string>): Promise<void> {
-	signal.throwIfAborted();
-	const id = plan()[0]?.id;
-	await refreshUsage({
-		signal,
-		token: async a => {
-			if (a.id === id) return current(a.configDir);
-			const t = await storedClaudeToken(a);
-			if (t.expires <= Date.now()) throw new Error("login expired");
-			return t.value;
-		},
-	});
 }

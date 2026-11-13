@@ -27,14 +27,12 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerHubPlugin } from "../core/hub-plugin.ts";
-import { pollAccountUsage } from "./account-usage.ts";
 import { accountsHub, accountsRelayAllowed } from "./accounts-hub.ts";
 import { claudeAuth } from "./claude-auth.ts";
 import { createPixAnthropicStream } from "./stream.ts";
 
 const PROVIDER_ID = "pix-anthropic";
 // Account usage moves slowly and the endpoint is rate limited: refresh every 5 minutes.
-const USAGE_POLL_MS = 5 * 60_000;
 const BASE_URL = "https://api.anthropic.com";
 
 type ModelSpec = {
@@ -210,28 +208,8 @@ export default async function (pi: ExtensionAPI) {
 	// Accounts on the phone page (usage, which account each session runs on, move a session).
 	registerHubPlugin("accounts", accountsHub(), accountsRelayAllowed);
 
-	// Poll only the current routable plan login; never renew the default/disabled login as a side effect.
-	const stopped = new AbortController();
-	let polling = false;
-	const poll = async () => {
-		if (stopped.signal.aborted || polling) return;
-		polling = true;
-		try { await pollAccountUsage(AbortSignal.any([stopped.signal, AbortSignal.timeout(20_000)])); }
-		catch { /* offline or not logged in: keep the last numbers */ }
-		finally { polling = false; }
-	};
-	let timer: ReturnType<typeof setInterval> | undefined;
-	if (typeof pi.on === "function") pi.on("session_start", (_e, ctx) => {
-		void moveRetiredProvider(pi, ctx);
-		void poll();
-		timer ??= setInterval(() => void poll(), USAGE_POLL_MS); timer.unref?.();
-	});
-
-	if (typeof pi.on === "function") pi.on("session_shutdown", () => {
-		stopped.abort();
-		if (timer) clearInterval(timer);
-		timer = undefined;
-	});
+	// Usage is read by the always-running hub service (remote/hub/hub-service.ts), not by each session.
+	if (typeof pi.on === "function") pi.on("session_start", (_e, ctx) => { void moveRetiredProvider(pi, ctx); });
 
 	if (debug) {
 		process.stderr.write(

@@ -1,6 +1,6 @@
 # AccountKit
 
-Claude account inventory and bounded request rotation, independent of Pi and its UI. Pix supplies credential and HTTP adapters; Kaji reads the same routing files.
+The accounts as data: which Claude and Codex logins exist on this Mac, which are switched off, the pin, the last usage reading and the last answer of each. It never picks an account. Picking is one function, `plugins/core/route-decide.ts`, which takes this data as input.
 
 Requires Node 24. Run independently from this directory:
 
@@ -8,17 +8,27 @@ Requires Node 24. Run independently from this directory:
 node cli.ts add work --label "Work"
 # Run the printed CLAUDE_CONFIG_DIR command yourself to log in.
 node cli.ts list
-node cli.ts usage [--json] [--force]   # refresh and show % left, 5h/7d reset, cooling, ready
+node cli.ts usage [--json] [--force]   # refresh and show % left, 5h/7d reset, ready
 node cli.ts disable work
 node cli.ts enable work
 node cli.ts remove work
 node --test
 ```
 
-`add` creates a separate Claude profile and prints its login command. `remove` prunes its routing metadata but keeps its profile and Keychain login; it prints the credential-deletion command for you to run yourself. No command runs Claude or deletes credentials. `list` prints account metadata, not credentials. Import `index.ts` to use `plan()` and `attemptAccounts()`. Each planned account is tried at most once per pass. Quota and 401 can advance to the next account. The exact `oauth_not_allowed_for_organization` 403 can also advance for OAuth requests, but is not classified as quota. Other permission errors stop. Disabled or unready profiles and accounts with an OAuth organization denial less than six hours old are excluded. A global pin stays pinned and fails closed if unavailable; it never silently selects another account. There is no per-session pick (brook 11-09: one route, one account); `session-accounts.json` only records the account a session last ran on (`recordAccountUsed`/`lastAccountUsed`), and legacy session pins are dropped. A stale shared active pointer or session record naming an excluded or cooling account is removed when planning (a cooling account stays as a last-resort fallback). A profile is ready only with a real login: `.credentials.json`, or `.claude.json` carrying `oauthAccount` (Claude Code writes `.claude.json` before login too). `add` says whether the profile is already logged in. Quota cooling and usage-band ordering are unchanged.
+`add` creates a separate Claude profile and prints its login command. `remove` prunes its routing metadata but keeps its profile and Keychain login; it prints the credential-deletion command for you to run yourself. No command runs Claude or deletes credentials. `list` prints account metadata, not credentials.
 
-State remains in `~/.pix` for compatibility with Kaji: account inventory, route, usage and the per-session record of the account used. `PIX_HOME` overrides that directory. `accounts-health.json` keeps the last status, classification and request ID per account, never tokens or response bodies. `onSuccess` lets the caller remember the working account. Share an `unavailable` set across transport retries to avoid replaying a denied organization within the same request.
+Files in `~/.pix` (`PIX_HOME` overrides the directory):
 
-Pix resolves authentication and polls subscription usage for every logged-in account (`refreshUsage`), at most once per 4 minutes each; one failure does not stop the others, and a reading with room left ends a stale cooldown. The current account may renew its token; others use their stored token only. Tokens with 120 seconds or less remaining are renewed through the existing bounded official Claude CLI flow. A per-account `claude-renew-<id>.lock` under `PIX_HOME` serializes renewal across processes, with a 60-second stale-lock threshold. Waiting callers reread credentials. CLI renewal can consume quota; this is not a new refresh-token implementation or a billing guarantee.
+| File | What | Who writes |
+|---|---|---|
+| `accounts.json` | the accounts, switched off or not, band width | the CLI, the phone's Remove |
+| `claude-route`, `codex-route` | the pin: `auto` or an account id | `setChoice`, Kaji |
+| `accounts-usage.json` | last usage reading per account: % left, reset times, when it was read | `recordUsage` only |
+| `accounts-health.json` | last status, classification and request ID per account; never tokens or bodies | `noteOutcome` |
+| `session-accounts.json` | the account each session's last request ran on (a record, not a choice) | `recordAccountUsed` |
 
-This package has no Pix imports or dependencies. Codex account rotation is not implemented here yet.
+One process takes usage readings: the always-running hub service (`plugins/remote/hub/hub-service.ts`), every 5 minutes, each account at most once per 4 minutes; one failure does not stop the others. Sessions and Kaji only read the file. A reading matters beyond display: it is the only proof that an account which hit a limit has quota again. So the poll renews an expired login through the official Claude CLI, at most once an hour per account, and never touches a switched-off account. A per-account `claude-renew-<id>.lock` serializes renewal across processes.
+
+An `accounts.json` that exists but cannot be read means no accounts, never the built-in defaults, so a switched-off account is not used by mistake.
+
+This package imports only `state/` (the event log mirror).

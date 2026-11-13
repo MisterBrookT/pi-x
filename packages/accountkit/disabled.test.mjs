@@ -20,22 +20,12 @@ test("disabled accounts stay visible in generic inventory and Claude compatibili
   assert.deepEqual(kit.inventory().map(a => a.id), ["blocked", "ok", "gpt"]);
   assert.deepEqual(kit.accounts().map(a => a.id), ["blocked", "ok"]);
   assert.equal(kit.ready(kit.accounts()[0]), false);
-  assert.deepEqual(kit.plan().map(a => a.id), ["ok"]);
+  assert.deepEqual(kit.accounts().filter(a => kit.routable(a)).map(a => a.id), ["ok"]);
 });
 
-test("stale global and session pins to disabled accounts are pruned", () => {
-  // A global pin fails closed (README): no silent switch, the route is kept.
-  kit.setChoice("blocked");
-  assert.deepEqual(kit.plan().map(a => a.id), []); assert.equal(kit.choice(), "blocked");
-  kit.setChoice("auto"); kit.recordAccountUsed("s", "blocked"); kit.setActive("blocked");
+test("a pin to a disabled account stays the user's pin; a disabled account is never the one a session last used", () => {
+  kit.setChoice("blocked"); assert.equal(kit.choice(), "blocked");
+  kit.setChoice("auto"); kit.recordAccountUsed("s", "blocked");
   assert.equal(kit.lastAccountUsed("s"), undefined);
-  assert.deepEqual(kit.plan(Date.now(), "s").map(a => a.id), ["ok"]);
-  assert.equal(kit.sessionAccounts().s.pin, undefined, "do not resurrect a disabled session pin after re-enable");
-});
-
-test("a stale supplied request order cannot send a disabled account", async () => {
-  const called = [];
-  await kit.attemptAccounts([{ id: "blocked", label: "Stale" }, { id: "ok", label: "OK" }], async a => { called.push(a.id); return new Response("ok"); }, { oauth: true });
-  assert.deepEqual(called, ["ok"]);
 });
 

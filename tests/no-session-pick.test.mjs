@@ -20,9 +20,8 @@ const k = await import("../packages/accountkit/index.ts");
 const { accountsHub, accountsRelayAllowed } = await import("../plugins/pix-anthropic/accounts-hub.ts");
 const { createPixCodexStream } = await import("../plugins/pix-codex/index.ts");
 
-test("a session pin in session-accounts.json is ignored by plan(): the global route picks", () => {
-	assert.equal(k.plan(Date.now(), "s1")[0].id, "a");
-	assert.equal(k.plan(Date.now(), "s1", "codex")[0].id, "ax");
+test("accountkit has no way to choose an account, for a session or at all", () => {
+	assert.equal(k.plan, undefined);
 	assert.equal(k.setSessionAccount, undefined, "no API to choose a session's account");
 });
 

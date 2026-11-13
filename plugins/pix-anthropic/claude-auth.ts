@@ -4,7 +4,7 @@ import { mkdir, open, readFile, stat, unlink } from "node:fs/promises";
 import { homedir, platform } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { accounts, plan, routable } from "../../packages/accountkit/index.ts";
+import { accounts, routable } from "../../packages/accountkit/index.ts";
 
 
 const execFile = promisify(execFileCallback);
@@ -141,7 +141,7 @@ export const claudeAuth = {
 		// renewal (a slow `claude -p`) belongs to resolve() at request time. Renewing here made
 		// model switches fail when several sessions checked at once after the token expired.
 		try {
-			const account = plan()[0];
+			const account = accounts().find(a => routable(a));
 			if (!account) return undefined;
 			try { await readCredentialToken(account.configDir); }
 			catch { await new Promise(r => setTimeout(r, 300)); await readCredentialToken(account.configDir); } // keychain hiccup
@@ -158,7 +158,7 @@ export const claudeAuth = {
 		if (explicit) return { auth: { apiKey: explicit }, source: "configured API key" };
 		// This token only says "a Claude Code login exists": each request sends the login of the account it was given
 		// (stream.ts). So one unreadable login must not stop the turn: any account's token will do here.
-		const ready = plan();
+		const ready = accounts().filter(a => routable(a));
 		if (!ready.length) throw new Error("pix-anthropic: no routable Claude account ready. Sign in or enable an account.");
 		let apiKey: string | undefined, failure: unknown;
 		for (const account of ready) {

@@ -51,7 +51,7 @@ async function stream() {
 
 test("real Pix transport excludes disabled high-quota accounts and prunes skipped session pin/active", async () => {
   // A legacy pin left in the file (brook 11-09: no per-session pick any more).
-  writeFileSync(join(process.env.PIX_HOME, "session-accounts.json"), JSON.stringify({ s1: { pin: "own", active: "mbench" } })); k.setActive("mbench");
+  writeFileSync(join(process.env.PIX_HOME, "session-accounts.json"), JSON.stringify({ s1: { pin: "own", active: "mbench" } }));
   const { calls, last } = await stream();
   assert.equal(last.type, "done"); assert.deepEqual(calls, ["fetch"]);
   assert.equal(k.sessionAccounts().s1.active, "acme-me");
@@ -68,7 +68,7 @@ test("real Pix transport fails closed on disabled global pin before any network 
 });
 
 test("same phone/Mac hub refuses disabled selection and never advertises old active accounts", async () => {
-  k.recordAccountUsed("s1", "mbench"); k.setActive("mbench");
+  k.recordAccountUsed("s1", "mbench");
   const refreshes = [], plugin = accountsHub()({ refreshSession: id => refreshes.push(id) });
   const list = await plugin.route("GET", "/api/accounts", async () => ({}));
   for (const id of ["mbench", "own"]) {

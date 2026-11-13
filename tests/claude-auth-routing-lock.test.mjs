@@ -136,13 +136,6 @@ test("usage poll reads every logged-in account (brook 11-04: not only the first)
 	assert.equal(usage.own, undefined);
 	assert.equal(await f.renewCount(), 0);
 });
-test("reload shutdown cancels the old polling timer and prevents a queued timer callback from polling", async (t) => {
-	const f = await fixture(t, { expires: Date.now() + 3600000 });
-	await f.run(
-		`const {default:register}=await import(${JSON.stringify(resolve("plugins/pix-anthropic/index.ts"))});const hooks=new Map();let timerCallback,cleared=0;globalThis.setInterval=fn=>{timerCallback=fn;return {unref(){}}};globalThis.clearInterval=()=>{cleared++};let finish;const fetched=new Promise(r=>finish=r);globalThis.fetch=async()=>{finish();return Response.json({five_hour:{utilization:20}})};await register({registerProvider(){},on(name,fn){hooks.set(name,fn)}});hooks.get('session_start')({}, {ui:{setStatus(){}}});await fetched;assert.ok(hooks.has('session_shutdown'));hooks.get('session_shutdown')();assert.equal(cleared,1);globalThis.fetch=()=>{throw new Error('shutdown poll must not run')};timerCallback();`,
-	);
-});
-
 test("an empty routable plan fails without falling back to the disabled default login", async (t) => {
 	const f = await fixture(t, { disabled: true });
 	await f.run(

@@ -8,7 +8,8 @@ import { join } from "node:path";
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "pix-codex-"));
 const kit = await import("../packages/accountkit/index.ts");
 const { codexToken } = await import("../plugins/pix-codex/codex-auth.ts");
-const { createPixCodexStream, isCodexQuota, pollCodexUsage, PROVIDER_ID } = await import("../plugins/pix-codex/index.ts");
+const { createPixCodexStream, isCodexQuota, PROVIDER_ID } = await import("../plugins/pix-codex/index.ts");
+const { pollCodexUsage } = await import("../plugins/pix-codex/usage.ts");
 const registerPixCodex = (await import("../plugins/pix-codex/index.ts")).default;
 
 const H = process.env.PIX_HOME;
@@ -30,28 +31,8 @@ test("Claude and Codex logins never mix; Claude's existing calls are unchanged",
   reset();
   assert.deepEqual(kit.accounts().map(a => a.id), ["claude-a"]);
   assert.deepEqual(kit.accounts("codex").map(a => a.id), ["apple", "crew"]);
-  assert.deepEqual(kit.plan(Date.now(), "s1").map(a => a.id), ["claude-a"]);
   kit.recordAccountUsed("s1", "claude-a"); kit.recordAccountUsed("s1", "apple", "codex");
   assert.equal(kit.lastAccountUsed("s1"), "claude-a"); assert.equal(kit.lastAccountUsed("s1", "codex"), "apple", "separate records per provider");
-});
-
-test("Codex auto routing: one shared pick (brook 11-09: no per-session pick), switch only on a strictly higher 25% band, pin wins", () => {
-  reset();
-  kit.recordUsage("apple", { left: 60 }); kit.recordUsage("crew", { left: 80 });
-  assert.equal(kit.plan(Date.now(), "s", "codex")[0].id, "crew", "crew a band higher than the first account");
-  kit.recordUsage("crew", { left: 55 });
-  assert.equal(kit.plan(Date.now(), "s", "codex")[0].id, "crew", "same band (50-74): stays, warm cache");
-  kit.recordUsage("crew", { left: 40 });
-  assert.equal(kit.plan(Date.now(), "s", "codex")[0].id, "apple", "apple is a band higher");
-  writeFileSync(join(H, "codex-route"), "crew\n");
-  assert.deepEqual(kit.plan(Date.now(), "s", "codex").map(a => a.id), ["crew"]);
-  assert.equal(kit.choice(), "auto", "the Codex pin does not touch the Claude route");
-});
-
-test("a cooled-down (limit reached) account goes last", () => {
-  reset();
-  kit.recordUsage("apple", { left: 90, coolUntil: Date.now() + 3600_000 }); kit.recordUsage("crew", { left: 10 });
-  assert.deepEqual(kit.plan(Date.now(), "s", "codex").map(a => a.id), ["crew", "apple"]);
 });
 
 test("usage: the tighter window counts, a reached limit is 0%", () => {

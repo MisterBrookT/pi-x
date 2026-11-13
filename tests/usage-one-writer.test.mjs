@@ -1,0 +1,87 @@
+// @area models @speed fast
+// Audit 11-13 (bugs 1 and 5) and 4u 11-13: "one reader/one writer of the usage file", "Kaji = display only: reads,
+// writes nothing to accounts-usage.json", "accountkit = data only ... never picks". A reading is the only proof an
+// account has quota again, so exactly one always-running process takes readings: the hub service.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const root = join(import.meta.dirname, "..");
+const home = mkdtempSync(join(tmpdir(), "pix-usage-one-"));
+process.env.PIX_HOME = home; delete process.env.PIX_CLAUDE_ROUTE;
+const kit = await import("../packages/accountkit/index.ts");
+const { startUsagePoll } = await import("../plugins/remote/hub/hub-service.ts");
+const { pollAccountUsage } = await import("../plugins/pix-anthropic/account-usage.ts");
+
+const walk = (dir, out = []) => { for (const f of readdirSync(dir)) { if (f === "node_modules" || f === ".build") continue; const p = join(dir, f); if (statSync(p).isDirectory()) walk(p, out); else out.push(p); } return out; };
+const sources = ["plugins", "packages", "apps", "state", "scripts"].flatMap(d => walk(join(root, d))).filter(p => /\.(ts|mjs|py|swift|sh)$/.test(p) && !/\.test\.|\/Tests\/|test_/.test(p));
+
+test("accounts-usage.json has one writer, accountkit; Kaji and the CLI write nothing to it", () => {
+	const writers = sources.filter(p => { const s = readFileSync(p, "utf8"); return /accounts-usage\.json/.test(s) && /write\("accounts-usage\.json"|accounts-usage\.json["'][^\n]*(write_text|os\.replace|atomically)|def record_account_usage/.test(s); }).map(p => p.slice(root.length + 1));
+	assert.deepEqual(writers, ["packages/accountkit/index.ts"]);
+	assert.doesNotMatch(readFileSync(join(root, "apps/kaji/Resources/quota.py"), "utf8"), /record_account_usage/);
+});
+
+test("only the hub service takes usage readings: no session plugin polls", () => {
+	const callers = sources.filter(p => /\b(pollAccountUsage|pollCodexUsage|refreshUsage)\(/.test(readFileSync(p, "utf8"))).map(p => p.slice(root.length + 1)).sort();
+	assert.deepEqual(callers, ["packages/accountkit/cli.ts", "packages/accountkit/index.ts", "plugins/pix-anthropic/account-usage.ts", "plugins/pix-codex/usage.ts", "plugins/remote/hub/hub-service.ts"]);
+	for (const f of ["plugins/pix-anthropic/index.ts", "plugins/pix-codex/index.ts"]) assert.doesNotMatch(readFileSync(join(root, f), "utf8"), /setInterval|recordUsage/, f);
+});
+
+test("accountkit is data only: nothing in it picks, orders or rests an account", () => {
+	for (const gone of ["plan", "setActive", "coolDown", "attemptAccounts", "isQuota", "refreshAll", "mirrorUsageFile"]) assert.equal(kit[gone], undefined, gone);
+	const src = readFileSync(join(root, "packages/accountkit/index.ts"), "utf8");
+	assert.doesNotMatch(src, /route\.json|sticky/);
+});
+
+test("the hub's poll runs soon after start, then on its interval, one at a time, and stops", async () => {
+	let runs = 0, open = 0, most = 0;
+	const stop = startUsagePoll(() => {}, { firstMs: 5, everyMs: 10, read: async () => { runs++; most = Math.max(most, ++open); await new Promise(r => setTimeout(r, 35)); open--; } });
+	await new Promise(r => setTimeout(r, 120));
+	stop();
+	const at = runs;
+	assert.ok(at >= 2 && at <= 4, `runs ${at}`);
+	assert.equal(most, 1, "never two polls at once");
+	await new Promise(r => setTimeout(r, 60));
+	assert.equal(runs, at, "stopped");
+});
+
+test("a reading replaces the account's record and clears what older code left (rest time, pointers); other accounts stay", () => {
+	writeFileSync(join(home, "accounts-usage.json"), JSON.stringify({ a: { left: 0, coolUntil: 9e12, checkedAt: 1 }, b: { left: 40, checkedAt: 2 }, _active: { id: "a" }, _active_codex: { id: "x" } }));
+	kit.recordUsage("a", { left: 70 });
+	const u = JSON.parse(readFileSync(join(home, "accounts-usage.json"), "utf8"));
+	assert.deepEqual(Object.keys(u).sort(), ["a", "b"]);
+	assert.equal(u.a.left, 70); assert.equal(u.a.coolUntil, undefined); assert.ok(u.a.checkedAt > 2);
+	assert.deepEqual(u.b, { left: 40, checkedAt: 2 });
+});
+
+// Audit bug 1: "a 0% account with an expired token may never be read again".
+test("the poll renews an expired login to read it, at most once an hour per account; never a switched-off account", async () => {
+	const dir = id => { const d = join(home, `claude-${id}`); mkdirSync(d, { recursive: true }); return d; };
+	const login = (id, expiresAt) => writeFileSync(join(dir(id), ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: `stored-${id}`, expiresAt } }));
+	writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "fresh", label: "f", configDir: dir("fresh") }, { id: "old", label: "o", configDir: dir("old") }, { id: "off", label: "x", configDir: dir("off"), disabled: true }] }));
+	writeFileSync(join(home, "accounts-usage.json"), "{}");
+	const t0 = Date.now();
+	login("fresh", t0 + 10 * 3600_000); login("old", t0 - 1000); login("off", t0 - 1000);
+	const renewed = [], asked = [];
+	let now = t0;
+	const deps = { now: () => now, minAgeMs: 0, renew: async d => { renewed.push(d); return "renewed-old"; }, fetch: async (_u, init) => { asked.push(init.headers.Authorization); return Response.json({ five_hour: { utilization: 10 }, seven_day: { utilization: 30 } }); } };
+	await pollAccountUsage(new AbortController().signal, deps);
+	assert.deepEqual(asked, ["Bearer stored-fresh", "Bearer renewed-old"]);
+	assert.deepEqual(renewed, [dir("old")]);
+	assert.equal(kit.usage().old.left, 70); assert.equal(kit.usage().off, undefined);
+	const failing = { ...deps, renew: async d => { renewed.push(d); throw new Error("renewal failed"); } };
+	now += 61 * 60_000; await pollAccountUsage(new AbortController().signal, failing);
+	now += 5 * 60_000; const r = await pollAccountUsage(new AbortController().signal, failing);
+	assert.equal(renewed.length, 2, "a failed renewal is not tried again within the hour");
+	assert.deepEqual(r.map(x => [x.id, x.status]), [["fresh", "updated"], ["old", "failed"]]);
+});
+
+// Audit, lower: "bad accounts.json falls back to defaults and drops disabled flags".
+test("an accounts.json that cannot be read means no accounts, never the built-in ones", () => {
+	writeFileSync(join(home, "accounts.json"), '{"accounts": [{"id":"own","disabled":true},');
+	assert.deepEqual(kit.inventory(), []);
+	assert.deepEqual(kit.accounts(), []);
+});

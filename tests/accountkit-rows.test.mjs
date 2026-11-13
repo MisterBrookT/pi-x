@@ -10,21 +10,14 @@ const T = mkdtempSync(join(tmpdir(), "rows-")); process.env.PIX_HOME = T; proces
 const K = await import("../packages/accountkit/index.ts");
 const hub = await import("../plugins/pix-anthropic/accounts-hub.ts");
 
-test("accountkit.rows: % left, state, retry, never a token; the hub gives the same rows", () => {
+test("accountkit.rows: % left, state, never a token; the hub gives the same rows", () => {
 	writeFileSync(join(T, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "Own" }, { id: "gone", label: "Gone", disabled: true }, { id: "crew", label: "D", provider: "codex" }] }));
 	const now = 2e12;
 	writeFileSync(join(T, "accounts-usage.json"), JSON.stringify({ own: { left: 40, checkedAt: now - 60_000, coolUntil: now + 1000 }, crew: { left: 90, checkedAt: now - 3600_000 } }));
 	const r = K.rows(now);
 	assert.deepEqual(r.map(x => [x.id, x.left, x.state]), [["own", 40, "ok"], ["crew", 90, K.ready({ id: "crew", provider: "codex" }) ? "stale" : "signedOut"]]);
-	assert.equal(r[0].resting, true);
+	assert.equal(r[0].resting, undefined, "an old rest time is not shown: failures live in the route log");
 	assert.ok(!JSON.stringify(r).match(/token|secret|sk-/i));
 	assert.deepEqual(hub.accountRows(now), r);
 });
 
-test("refreshAll lives in accountkit; pix-anthropic's pollAccountUsage is a shim to it", async () => {
-	assert.equal(typeof K.refreshAll, "function");
-	const src = (await import("node:fs")).readFileSync(new URL("../plugins/pix-anthropic/account-usage.ts", import.meta.url), "utf8");
-	assert.match(src, /refreshAll\(signal, readClaudeToken\)/);
-	const ac = new AbortController(); ac.abort();
-	await assert.rejects(K.refreshAll(ac.signal, async () => "x"));
-});

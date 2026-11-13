@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import crypto from "node:crypto";
-import { inventory, choice, outcomes, ready, refreshUsage, lastAccountUsed, usage, type Account } from "./index.ts";
+import { forgetUsage, inventory, choice, outcomes, ready, refreshUsage, lastAccountUsed, usage, type Account } from "./index.ts";
 
 const USAGE = "Usage: accountkit list [session-id] | usage [--json] [--force] | add <id> [--label <label>] | remove <id> | disable <id> | enable <id>\n";
 const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
@@ -63,12 +63,12 @@ if (command === "list") {
   const results = await refreshUsage(rest.includes("--force") ? { minAgeMs: 0 } : {}), readings = usage(), now = Date.now();
   const rows = inventory().filter(a => (a.provider ?? "claude") === "claude").map(a => {
     const u = readings[a.id] ?? {}, r = results.find(x => x.id === a.id);
-    return { id: a.id, label: a.label, left: u.left, fiveHourReset: u.fiveHourResetsAt, sevenDayReset: u.sevenDayResetsAt, coolingUntil: u.coolUntil && u.coolUntil > now ? new Date(u.coolUntil).toISOString() : undefined, ready: ready(a), checkedAt: u.checkedAt ? new Date(u.checkedAt).toISOString() : undefined, refresh: r?.status ?? "skipped", ...(r?.error ? { error: r.error } : {}) };
+    return { id: a.id, label: a.label, left: u.left, fiveHourReset: u.fiveHourResetsAt, sevenDayReset: u.sevenDayResetsAt, ready: ready(a), checkedAt: u.checkedAt ? new Date(u.checkedAt).toISOString() : undefined, refresh: r?.status ?? "skipped", ...(r?.error ? { error: r.error } : {}) };
   });
   if (rest.includes("--json")) console.log(JSON.stringify(rows, null, 2));
   else {
     const t = (s?: string) => s ? new Date(s).toLocaleString("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "-";
-    const table = [["id", "label", "left", "5h reset", "7d reset", "cooling until", "ready", "refresh"], ...rows.map(r => [r.id, r.label, r.left === undefined ? "?" : `${Math.round(r.left)}%`, t(r.fiveHourReset), t(r.sevenDayReset), t(r.coolingUntil), String(r.ready), r.refresh + (r.error ? ` (${r.error})` : "")])];
+    const table = [["id", "label", "left", "5h reset", "7d reset", "ready", "refresh"], ...rows.map(r => [r.id, r.label, r.left === undefined ? "?" : `${Math.round(r.left)}%`, t(r.fiveHourReset), t(r.sevenDayReset), String(r.ready), r.refresh + (r.error ? ` (${r.error})` : "")])];
     const w = table[0].map((_, i) => Math.max(...table.map(r => r[i].length)));
     for (const r of table) console.log(r.map((c, i) => c.padEnd(w[i])).join("  ").trimEnd());
   }
@@ -77,13 +77,12 @@ if (command === "list") {
   const id = needId();
   // Read and validate everything first so a bad file leaves all state untouched.
   const { file, list } = loadAccounts(), account = known(list, id);
-  const u = read<Record<string, unknown> & { _active?: { id?: string } }>("accounts-usage.json", {});
+  read<Record<string, unknown>>("accounts-usage.json", {}); // a file that cannot be read stops here, before any write
   const h = read<Record<string, unknown>>("accounts-health.json", {});
   const sessions = read<Record<string, { pin?: string; active?: string }>>("session-accounts.json", {});
   const route = (() => { try { return readFileSync(join(pix(), "claude-route"), "utf8").trim(); } catch { return ""; } })();
   saveAccounts(file, list.filter(a => a.id !== id));
-  delete u[id]; if (u._active?.id === id) delete u._active;
-  write("accounts-usage.json", u);
+  forgetUsage(id);
   delete h[id]; write("accounts-health.json", h);
   for (const [s, v] of Object.entries(sessions)) {
     if (!v || typeof v !== "object") continue;
