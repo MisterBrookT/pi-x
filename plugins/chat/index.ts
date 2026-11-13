@@ -11,6 +11,7 @@ import { singleInterval } from "../core/single-timer.ts";
 import { statusOnce } from "../core/status-once.ts";
 import { injector } from "../core/inject.ts";
 import { sharedClock } from "../core/check-clock.ts";
+import { QUESTION_OPEN, QUESTION_CLOSE } from "../core/question-events.ts";
 import { onTalkChange, setTalk, talkSend, talkText, TALK_STATUS , loadTalk, TALK_QUEUE_MSG, TALK_QUEUE_STATUS, talkQueueText, talkQueueList, talkQueueRead } from "../core/talk.ts";
 import { renderInjection } from "../core/inject.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
@@ -94,9 +95,30 @@ export default function (pi: ExtensionAPI) {
   };
 
   const receive = (n: Note) => {
+    // A quiet note (a session's question to brook, for 4u) waits for the next prompt: no turn, no interrupt, not a reply.
+    if (n.quiet) return talkSend(pi.sendMessage.bind(pi), { customType: MSG, display: true, details: n, content: `[from "${n.from}", for your information; nothing to answer]\n\n${n.text}` }, { deliverAs: "nextTurn" });
     setWaiting(w => receivedNote(w, n));  // the last message is theirs: I no longer wait on them
     talkSend(pi.sendMessage.bind(pi), { customType: MSG, display: true, details: n, content: format(n) }, DELIVERY);
   };
+
+  // brook 11-13: "their question also should deliver to this 4u session": every question a session asks brook (the
+  // question tool, Save / Don't save) is told to 4u, and again when it is answered or cancelled, so 4u holds no stale
+  // one. Read-only: 4u gets no way to answer. Not 4u's own, not a helper's (it has no brook to ask).
+  const asked = new Map<string, string>();
+  const tell4u = (text: string) => { if (!me || me.name === "4u" || process.env.PI_SUBAGENT_CHILD || !board().some(p => p.name === "4u")) return false; try { send(me.name, "4u", text, undefined, true); return true; } catch { return false; } };
+  pi.events.on(QUESTION_OPEN, (d: any) => {
+    if (!d?.id || asked.has(String(d.id))) return;
+    const qs: any[] = Array.isArray(d.questions) && d.questions.length ? d.questions : [d];
+    const body = qs.map(q => [`Question: ${String(q.question ?? "").slice(0, 1000)}`, q.context ? String(q.context).slice(0, 1500) : "", ...(Array.isArray(q.options) ? q.options : []).slice(0, 12).map((o: any) => `- ${String(o?.label ?? "").slice(0, 200)}${o?.description ? `: ${String(o.description).slice(0, 300)}` : ""}`)].filter(Boolean).join("\n")).join("\n\n");
+    const short = String(qs[0].question ?? "").replace(/\s+/g, " ").slice(0, 120);
+    if (tell4u(`${me!.name} asks brook (open; he answers there or on the phone):\n${body}`)) asked.set(String(d.id), short);
+  });
+  pi.events.on(QUESTION_CLOSE, (d: any) => {
+    const short = asked.get(String(d?.id)); if (short === undefined) return;
+    asked.delete(String(d.id));
+    const a = typeof d.answer === "string" && d.answer.trim() ? d.answer.trim().slice(0, 600) : "";
+    tell4u(a ? `${me!.name}'s question is answered ("${short}"): ${a}` : `${me!.name}'s question was cancelled ("${short}").`);
+  });
 
   // /talk (brook 11-08): hold job reports and session replies while brook talks here; /talk again lets them in.
   let talkUi: { setStatus(k: string, v: string | undefined): void } | undefined;
