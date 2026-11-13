@@ -18,6 +18,6 @@ test("accountkit.rows: % left, state, never a token; the hub gives the same rows
 	assert.deepEqual(r.map(x => [x.id, x.left, x.state]), [["own", 40, "ok"], ["crew", 90, K.ready({ id: "crew", provider: "codex" }) ? "stale" : "signedOut"]]);
 	assert.equal(r[0].resting, undefined, "an old rest time is not shown: failures live in the route log");
 	assert.ok(!JSON.stringify(r).match(/token|secret|sk-/i));
-	assert.deepEqual(hub.accountRows(now), r);
+	assert.deepEqual(hub.accountRows(now), r, "no failure on record: the hub adds nothing");
 });
 

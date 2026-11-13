@@ -2,10 +2,21 @@
 // Kaji's quota.py and by pix-anthropic's poll; Codex from Kaji's ~/.helm/sessions cache), which account each
 // session last ran on (a record: one route, one account, brook 11-09; no per-session pick). Never any token: only ids, labels and percents.
 import type { HubPlugin } from "../core/hub-plugin.ts";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { live } from "../core/route-decide.ts";
+import { evidence, readEvents } from "../core/route-log.ts";
 import { removeRegistration, choice, lastAccountUsed, rows, sessionAccounts, type AccountRow } from "../../packages/accountkit/index.ts";
 
-/** The rows now live in accountkit (`rows()`); this name stays for old imports. */
-export const accountRows = rows;
+/** accountkit's rows (data) plus what the failure log says: an account with a limit or login failure on record shows
+ * when it may be tried again. The log is the only place that knows (accountkit holds no rest times). */
+export function accountRows(now = Date.now()): AccountRow[] {
+	const failed = live(readEvents(process.env.PIX_HOME ?? join(homedir(), ".pix"), now), evidence(now), now);
+	return rows(now).map(r => {
+		const until = Math.max(0, ...failed.filter(e => e.account === r.id).map(e => e.until));
+		return until ? { ...r, retryAt: until, retryEligible: now >= until && r.state !== "signedOut", resting: now < until } : r;
+	});
+}
 export type { AccountRow };
 
 export const accountsRelayAllowed = (path: string, method: string) =>

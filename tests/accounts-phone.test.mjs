@@ -23,24 +23,28 @@ const { accountRows, accountsHub, accountsRelayAllowed } = await jiti.import("..
 const { relayAllowed } = await jiti.import("../plugins/remote/relay/remote-relay-agent.ts");
 const { registerHubPlugin } = await jiti.import("../plugins/core/hub-plugin.ts");
 
-// brook 11-09: "one route, one account": every session gets the same shared pick; no per-session pin.
-test("auto: one shared pick for every session (higher band moves it); a global pin wins", () => {
-	assert.equal(k.plan(now, "s-new")[0].id, "mbench", "80% beats 30%");
+// brook 11-09: "one route, one account". accountkit only holds the data (4u 11-13: "never picks"); the one decision
+// (plugins/core/route-decide.ts) gives every session the same account, and a global pin is its input.
+test("auto: one shared pick for every session (higher band moves it); a global pin wins", async () => {
+	const { decide } = await jiti.import("../plugins/core/route-decide.ts");
+	const { evidence, pins } = await jiti.import("../plugins/core/route-log.ts");
+	const pick = () => decide([{ model: "m", family: "claude", budget: 9 }], evidence(), [], Date.now(), pins(), k.bandWidth())?.accounts;
+	assert.equal(k.plan, undefined, "accountkit has no picker");
+	assert.equal(pick()[0], "mbench", "80% beats 30%");
 	k.recordUsage("mbench", { left: 40 }); k.recordUsage("own", { left: 45 });
-	assert.equal(k.plan(now, "s-new")[0].id, "mbench", "same band: stays (warm cache)");
-	assert.equal(k.plan(now, "s-two")[0].id, "mbench", "another session gets the same account");
-	assert.equal(k.plan(now)[0].id, "mbench");
-	process.env.PIX_CLAUDE_ROUTE = "mbench";
-	assert.deepEqual(k.plan(now, "s-new").map(a => a.id), ["mbench"]);
+	assert.equal(pick()[0], "mbench", "same band: the order of accounts.json, so small changes move nothing");
+	process.env.PIX_CLAUDE_ROUTE = "own";
+	assert.deepEqual(pick(), ["own"]);
 	delete process.env.PIX_CLAUDE_ROUTE;
 });
 
-test("rows: Kaji's meaning (tighter window, its reset), Codex shown but not switchable, no secrets", () => {
-	k.recordUsage("own", { left: 30, resetsAt: soon, coolUntil:now+3600000 });
+test("rows: Kaji's meaning (tighter window, its reset), Codex shown but not switchable, no secrets; a limit on record shows when the account may be tried again", async () => {
+	k.recordUsage("own", { left: 30, resetsAt: soon });
+	const { record } = await jiti.import("../plugins/core/route-log.ts"); record(home, "pix-anthropic/m", "own", { kind: "limit", scope: "model", reset: now + 3600_000 }, now);
 	const rows = accountRows(now);
 	const own = rows.find(r => r.id === "own"), cx = rows.find(r => r.id === "apple");
 	assert.equal(own.left, 30); assert.equal(own.resetsAt, soon); assert.equal(own.window, "5h");
-	assert.equal(own.canSwitch, true); assert.equal(own.lastResponse.status,429); assert.equal(own.resting,true); assert.equal(own.retryEligible,false); assert.ok(own.observedAt>=now);
+	assert.equal(own.canSwitch, true); assert.equal(own.lastResponse.status,429); assert.equal(own.resting,true); assert.equal(own.retryEligible,false); assert.equal(own.retryAt, now + 3600_000); assert.equal(rows.find(r => r.id === "mbench").retryAt, undefined); assert.ok(own.observedAt>=now);
 	assert.equal(cx.left, 99); assert.ok(rows.some(r=>r.id==="crew")); assert.ok(!rows.some(r=>r.id==="retired")); assert.equal(cx.canSwitch, false);
 	assert.doesNotMatch(JSON.stringify(rows), /token|secret|configDir|credential|claude-mb/i);
 });
@@ -100,7 +104,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 }
 
  test("limit response does not freshen usage; removal requires explicit local-only confirmation", async () => {
- const before=k.usage().own.checkedAt; k.coolDown("own",{}); assert.equal(k.usage().own.checkedAt,before);
+ const before=k.usage().own.checkedAt; k.noteOutcome("own",429,"quota"); assert.equal(k.usage().own.checkedAt,before);
  const inst=accountsHub()({refreshSession(){}});
  assert.equal((await inst.route("POST","/api/accounts/remove",async()=>({id:"apple"}))).status,400);
  assert.ok(k.inventory().some(a=>a.id==="apple"));
