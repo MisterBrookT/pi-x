@@ -62,7 +62,7 @@ export default function modelChain(pi: ExtensionAPI) {
 	// brook 11-12 "dont lock, i can select other model": nothing here changes the session's model. Pi keeps it on resume and
 	// reload, a pick (/model, Ctrl+P) stays, and a failure on a picked model never touches Auto's route.
 	pi.on("session_start", (_e, ctx) => {
-		// Providers hand out fresh model objects per lookup; wrap the catalog so footer, compaction and dispatch all see <=200K.
+		// Providers hand out fresh model objects per lookup; wrap the catalog so footer, compaction and dispatch all see the cap (CONTEXT_LIMIT).
 		const wrapped = installContextCap(ctx.modelRegistry);
 		if (ctx.model) capContext(ctx.model);
 		const over = overLimit(ctx.modelRegistry);

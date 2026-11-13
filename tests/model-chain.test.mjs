@@ -15,7 +15,7 @@ const authHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); c
 const limitHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); const id=r?.allowedAccountIds.find(a=>consumeAttempt(r.token,a)); if(id) reportFailure(r.token,id,'model'); };
 
 test('caps late-created physical models and the Auto facade',()=>{
- for(const id of DEFAULT_CHAIN) assert.equal(capContext({id,contextWindow:1000000}).contextWindow,200000);
+ for(const id of DEFAULT_CHAIN) assert.equal(capContext({id,contextWindow:1000000}).contextWindow,220000);
  assert.equal(capContext({contextWindow:128000}).contextWindow,128000);
 });
 
@@ -95,7 +95,7 @@ test('real runtime retries existing user and completed tool result, no double to
  await h.until(()=>h.requests.length===4);
  await h.session.agent.waitForIdle();
  assert.equal(h.requests.length,4, 'tool call, Anthropic failure, Codex failure, DeepSeek success');
- assert.equal(h.session.model.contextWindow,200000,'Auto compaction limit');
+ assert.equal(h.session.model.contextWindow,220000,'Auto compaction limit');
  assert.equal(h.session.model.provider,'pix-auto');
  assert.equal(h.session.model.id,'auto','selection remains Auto through physical failovers');
  assert.ok(h.session.modelRuntime.getModel('openai-codex','gpt-5.3-codex'),'physical registry preserved');
@@ -113,17 +113,17 @@ test('real runtime retries existing user and completed tool result, no double to
  const route=h.sm.getBranch().filter(e=>e.type==='custom'&&e.customType==='pix-model-route').at(-1).data;
  assert.equal(route.effective,'openai-codex/gpt-5.3-codex');
  // The footer reads getContextUsage(); routed physical models are fresh objects per lookup and declared 1M/500K here.
- assert.equal(h.session.getContextUsage().contextWindow,200000,'footer/compaction window after failover and reload');
+ assert.equal(h.session.getContextUsage().contextWindow,220000,'footer/compaction window after failover and reload');
  for(const [p,i] of [['openai-codex','gpt-5.3-codex'],['deepseek-official','test'],[first.provider,first.id]]){
-  assert.equal(h.session.modelRuntime.getPhysicalModel(p,i).contextWindow,200000,`${p}/${i} capped`);
+  assert.equal(h.session.modelRuntime.getPhysicalModel(p,i).contextWindow,220000,`${p}/${i} capped`);
  }
- for(const m of h.session.modelRuntime.getModels()) assert.ok(m.contextWindow<=200000,`${m.provider}/${m.id} over 200K`);
+ for(const m of h.session.modelRuntime.getModels()) assert.ok(m.contextWindow<=220000,`${m.provider}/${m.id} over 220K`);
  // brook 11-12 "dont lock, i can select other model": a physical pick (/model, Mac Ctrl+P) stays through a turn and a reload.
  await h.session.setModel(h.session.modelRuntime.getModel('openai-codex','gpt-5.3-codex'));
  await h.session.prompt('on the picked model');
  await h.session.reload();
  assert.equal(`${h.session.model.provider}/${h.session.model.id}`,'openai-codex/gpt-5.3-codex','a physical pick stays selected');
- assert.equal(h.session.model.contextWindow,200000,'a picked model is capped too');
+ assert.equal(h.session.model.contextWindow,220000,'a picked model is capped too');
  assert.equal(JSON.parse((await import('node:fs')).readFileSync(join(process.env.PIX_HOME,'route.json'),'utf8')).provider,'openai-codex','global route moved down twice');
  assert.equal(h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='pix-model-chain').length,2,'later turns/reload never switch back');
 });
