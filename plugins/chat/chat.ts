@@ -106,13 +106,15 @@ export function nameFree(name: string, session: string | undefined, root = chatR
   return p.session === session || !alive(p.pid);
 }
 
+let sent = 0;
 export function send(from: string, to: string, text: string, root = chatRoot(), quiet = false): Note {
   to = forward(to, root);
   const note: Note = { id: randomUUID().slice(0, 8), from, text, at: Date.now(), ...(quiet ? { quiet: true } : {}) };
   const dir = join(root, to, "inbox");
   mkdirSync(dir, { recursive: true });
   logLine(root, note, to);
-  writeAtomic(join(dir, `${note.at}-${note.id}.json`), { ...note, logged: true });
+  // The inbox is read in file-name order: two notes sent in the same millisecond keep their order by the counter.
+  writeAtomic(join(dir, `${note.at}-${String(sent = (sent + 1) % 1e6).padStart(6, "0")}-${note.id}.json`), { ...note, logged: true });
   return note;
 }
 
