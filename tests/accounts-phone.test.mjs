@@ -67,11 +67,12 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`, headers = { authorization: `Bearer ${tk}`, "content-type": "application/json" };
 		k.recordAccountUsed("s1", "own");
-		await fetch(`${base}/agent/s1`, { method: "PUT", headers, body: JSON.stringify({ name: "s", cwd: "/tmp", busy: false, model: { id: "pix-anthropic/claude-opus-5-5", name: "Opus" }, models: [{ id: "pix-anthropic/claude-opus-5-5", name: "Opus" }], thinkingLevels: ["off"], thinking: "off", messages: [{ id: "u", role: "user", text: "hi" }] }) });
+		await fetch(`${base}/agent/s1`, { method: "PUT", headers, body: JSON.stringify({ name: "s", cwd: "/tmp", busy: false, model: { id: "pix-anthropic/claude-opus-5-5", name: "Opus" }, models: [{ id: "pix-anthropic/claude-opus-5-5", name: "Opus" }], thinkingLevels: ["off"], thinking: "off", footer: { right: "Opus" }, messages: [{ id: "u", role: "user", text: "hi" }] }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.goto(`${base}/#token=${tk}`);
 		await page.waitForSelector("#messages .msg");
+		// brook 11-10 (core step 4e): the footer's model label is the one the Mac ships (footer.right); the page builds none.
 		await page.waitForFunction(() => /Opus/.test(document.getElementById("piFooter")?.textContent || ""));
 		await page.evaluate(() => document.querySelector("[data-pf-model]").click());
 		await page.locator("#modelSheet").waitFor();
