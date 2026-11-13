@@ -42,6 +42,7 @@ const OFF = new Set<string>();
 export function format(n: Pick<Note, "from" | "text">): string {
   return `[chat from "${n.from}"]\n\n${n.text}\n\n${replyLine(n.from)}`;
 }
+export const FYI_LINE = "For brook, not for you to answer: tell him in plain words if it helps; he answers in that session or on the phone.";
 export const replyLine = (from: string) => `Answer with chat send to="${from}" if needed; no reply needed when nothing is open.`;
 
 export default function (pi: ExtensionAPI) {
@@ -95,8 +96,10 @@ export default function (pi: ExtensionAPI) {
   };
 
   const receive = (n: Note) => {
-    // A quiet note (a session's question to brook, for 4u) waits for the next prompt: no turn, no interrupt, not a reply.
-    if (n.quiet) return talkSend(pi.sendMessage.bind(pi), { customType: MSG, display: true, details: n, content: `[from "${n.from}", for your information; nothing to answer]\n\n${n.text}` }, { deliverAs: "nextTurn" });
+    // brook 11-13 ~21:10: "questions silent after i sent message. that is bad. dude, see how other's chat message goes
+    // to you": a session's question to brook reaches 4u like any chat message (at once, visible, wakes 4u, held by
+    // talk). It is not a reply to 4u (4u's waits stay) and carries no way to answer: 4u explains, brook answers.
+    if (n.fyi) return talkSend(pi.sendMessage.bind(pi), { customType: MSG, display: true, details: n, content: `[chat from "${n.from}"]\n\n${n.text}\n\n${FYI_LINE}` }, DELIVERY);
     setWaiting(w => receivedNote(w, n));  // the last message is theirs: I no longer wait on them
     talkSend(pi.sendMessage.bind(pi), { customType: MSG, display: true, details: n, content: format(n) }, DELIVERY);
   };
@@ -105,7 +108,7 @@ export default function (pi: ExtensionAPI) {
   // question tool, Save / Don't save) is told to 4u, and again when it is answered or cancelled, so 4u holds no stale
   // one. Read-only: 4u gets no way to answer. Not 4u's own, not a helper's (it has no brook to ask).
   const asked = new Map<string, string>();
-  const tell4u = (text: string) => { if (!me || me.name === "4u" || process.env.PI_SUBAGENT_CHILD || !board().some(p => p.name === "4u")) return false; try { send(me.name, "4u", text, undefined, true); return true; } catch { return false; } };
+  const tell4u = (text: string) => { if (!me || me.name === "4u" || process.env.PI_SUBAGENT_CHILD || !board().some(p => p.name === "4u")) return false; try { send(me.name, "4u", text, undefined, true /* fyi */); return true; } catch { return false; } };
   pi.events.on(QUESTION_OPEN, (d: any) => {
     if (!d?.id || asked.has(String(d.id))) return;
     const qs: any[] = Array.isArray(d.questions) && d.questions.length ? d.questions : [d];

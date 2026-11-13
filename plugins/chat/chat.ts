@@ -22,8 +22,8 @@ export type Peer = { name: string; cwd: string; pid: number; session?: string; a
   chosen?: boolean;
   /** Set on an old name after a rename: mail and lookups go to this name. */
   movedTo?: string };
-/** quiet: an FYI that never starts a turn and never counts as a reply (a session's question to brook, told to 4u). */
-export type Note = { id: string; from: string; text: string; at: number; quiet?: boolean };
+/** fyi: delivered like any message but never counts as a reply and offers no reply (a session's question to brook, told to 4u). */
+export type Note = { id: string; from: string; text: string; at: number; fyi?: boolean };
 
 const alive = (pid: number) => { if (!(pid > 0)) return false; try { process.kill(pid, 0); return true; } catch (e: any) { return e?.code === "EPERM"; } };
 const readJson = <T>(f: string): T | undefined => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return undefined; } };
@@ -107,9 +107,9 @@ export function nameFree(name: string, session: string | undefined, root = chatR
 }
 
 let sent = 0;
-export function send(from: string, to: string, text: string, root = chatRoot(), quiet = false): Note {
+export function send(from: string, to: string, text: string, root = chatRoot(), fyi = false): Note {
   to = forward(to, root);
-  const note: Note = { id: randomUUID().slice(0, 8), from, text, at: Date.now(), ...(quiet ? { quiet: true } : {}) };
+  const note: Note = { id: randomUUID().slice(0, 8), from, text, at: Date.now(), ...(fyi ? { fyi: true } : {}) };
   const dir = join(root, to, "inbox");
   mkdirSync(dir, { recursive: true });
   logLine(root, note, to);
@@ -138,7 +138,7 @@ export function join_(me: Peer, onNote: (n: Note) => void, root = chatRoot()) {
       if (!n) continue;
       // Receiver-side backstop: a sender on older code may not have logged it.
       if (!(n as Note & { logged?: boolean }).logged) logLine(root, n, me.name);
-      onNote({ id: n.id, from: n.from, text: n.text, at: n.at, ...(n.quiet ? { quiet: true } : {}) });
+      onNote({ id: n.id, from: n.from, text: n.text, at: n.at, ...(n.fyi ? { fyi: true } : {}) });
     }
   };
   let w: FSWatcher | undefined;
