@@ -64,7 +64,8 @@ export default function modelChain(pi: ExtensionAPI) {
 	pi.on("session_start", (_e, ctx) => {
 		// Providers hand out fresh model objects per lookup; wrap the catalog so footer, compaction and dispatch all see the cap (CONTEXT_LIMIT).
 		const wrapped = installContextCap(ctx.modelRegistry);
-		if (ctx.model) capContext(ctx.model);
+		// The session's own model object may still carry an older cap (it was lowered in place): take the catalog's value.
+		if (ctx.model) { try { const w = ctx.modelRegistry.find(ctx.model.provider, ctx.model.id)?.contextWindow; if (w && ctx.model.provider !== "pix-auto") (ctx.model as any).contextWindow = w; } catch { /* keep it */ } if (ctx.model.provider === "pix-auto") (ctx.model as any).contextWindow = CONTEXT_LIMIT; capContext(ctx.model); }
 		const over = overLimit(ctx.modelRegistry);
 		if (!wrapped || over.length) ctx.ui?.notify?.(`Context cap not applied: ${wrapped ? over.slice(0, 3).join(", ") : "Pi model catalog shape changed"}`, "warning");
 		// brook 11-13 "current footer only show auto instead of auto(fable5-2)": after a start or reload no request has been

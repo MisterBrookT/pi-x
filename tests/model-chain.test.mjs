@@ -224,3 +224,22 @@ test('the footer can name Auto\'s model right after a start or reload, before an
  handlers.session_start({reason:'reload'},{model:auto,modelRegistry:{find:(p,id)=>models.find(m=>m.provider===p&&m.id===id),getAll:()=>models}});
  assert.equal(modelLabel(auto,ask(),'low'),'Auto: claude-fable-5-2, low');
 });
+
+// brook 11-14: "i reload, the footer still shows the 200000? what's wrong?" The catalog object outlives /reload and kept
+// the first wrap, built with the old limit. A wrap with another limit is redone, on the catalog's own methods.
+test('context cap: a wrap left by older code (other limit) is replaced on reload, not stacked', async()=>{
+ const { installContextCap, CONTEXT_LIMIT } = await import('../plugins/model-chain/context-cap.ts');
+ class Models { getModels(){ return [{id:'big',contextWindow:1000000},{id:'small',contextWindow:200000}]; } getAllModels(){ return this.getModels(); } }
+ const models=new Models(), W=Symbol.for('pix.contextCap');
+ // What the old code left: own-property wrappers capping at 200K, mark true, originals not kept.
+ for(const n of ['getModels','getAllModels']){ const o=models[n]; models[n]=(...a)=>o.apply(models,a).map(m=>m.contextWindow>200000?{...m,contextWindow:200000}:m); }
+ models[W]=true;
+ assert.equal(models.getModels()[0].contextWindow,200000,'the stale wrap');
+ assert.equal(installContextCap({runtime:{models}}),true);
+ assert.deepEqual(models.getModels().map(m=>m.contextWindow),[CONTEXT_LIMIT,200000],'the new limit; a smaller real window stays');
+ assert.equal(models.getAllModels()[0].contextWindow,CONTEXT_LIMIT);
+ const f=models.getModels; installContextCap({runtime:{models}}); assert.equal(models.getModels,f,'same limit: not wrapped again');
+ // A later limit change (this code's own wrap, originals kept) is replaced too.
+ models[W]=123; installContextCap({runtime:{models}});
+ assert.equal(models.getModels()[0].contextWindow,CONTEXT_LIMIT);
+});
