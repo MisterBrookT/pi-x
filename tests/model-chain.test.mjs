@@ -1,5 +1,5 @@
 // @area models @speed fast
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 process.env.PIX_HOME=mkdtempSync(join(tmpdir(),'pix-chain-isolated-'));
@@ -29,7 +29,7 @@ test('declarative policy defaults stop at Sol, OpenRouter rejected', () => {
 
 test('one failed entry makes exactly one hop; user and tool results are not edited or resent; after the last stage Auto stops and says so', async () => {
  const { consumeAttempt, reportFailure, routingFor }=await import('../plugins/core/auto-dispatch.ts');
- rmSync(join(process.env.PIX_HOME,'route.json'),{force:true});
+ for(const f of ['route.json','route-events.jsonl']) rmSync(join(process.env.PIX_HOME,f),{force:true});
  const handlers={}, sends=[], models=DEFAULT_CHAIN.map(k=>{const [provider,id]=k.split('/');return {provider,id};});
  let model={provider:'pix-auto',id:'auto'}, switches=[], vm;
  register({on:(n,f)=>handlers[n]=f,registerVirtualModel:v=>vm=v,sendMessage:m=>sends.push(m),setModel:async m=>{model=m;switches.push(m);return true;}});
@@ -42,7 +42,6 @@ test('one failed entry makes exactly one hop; user and tool results are not edit
   assert.ok(consumeAttempt(routing.token,account)); assert.equal(consumeAttempt(routing.token,account),false,'an account is tried once');
   reportFailure(routing.token,account,'model');
   handlers.turn_end({message:{role:'assistant',stopReason:'error',errorMessage},messageEntryId:entry},ctx);
-  handlers.agent_end({},ctx);
   return [`${routed.provider}/${routed.id}`, await handlers.agent_before_settle({outcome:'error'},ctx)];
  };
  await handlers.before_agent_start({},ctx);
@@ -66,7 +65,7 @@ test('one failed entry makes exactly one hop; user and tool results are not edit
 
 test('real runtime retries existing user and completed tool result, no double tool execution', {timeout:20000}, async t=>{
  // Use three real catalog models under the required provider families, registering aliases with test-only credentials.
- rmSync(join(process.env.PIX_HOME,'route.json'),{force:true});
+ for(const f of ['route.json','route-events.jsonl']) rmSync(join(process.env.PIX_HOME,f),{force:true});
  writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PIX_HOME}]}));writeFileSync(join(process.env.PIX_HOME,'auth.json'),'{}');
  const chain=['anthropic/claude-opus-4-6','anthropic/claude-sonnet-4-6','openai-codex/gpt-5.3-codex'];
  const chainFile=join(process.env.PIX_HOME,'model-chain.json'); writeFileSync(chainFile,JSON.stringify({chain})); t.after(()=>rmSync(chainFile,{force:true}));
@@ -148,7 +147,7 @@ test('session start and model picks never change the model, in brook\'s sessions
 // reload. A refusal that books no limit (empty receipt) must not move the route and must not show an error: the same
 // stage retries once, quietly. Real Pi runtime, both triggers.
 test('real runtime: a refusal with no receipt retries the same stage once, quietly, on idle wake and after reload', {timeout:30000}, async t=>{
- rmSync(join(process.env.PIX_HOME,'route.json'),{force:true});
+ for(const f of ['route.json','route-events.jsonl']) rmSync(join(process.env.PIX_HOME,f),{force:true});
  writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PIX_HOME}]}));writeFileSync(join(process.env.PIX_HOME,'auth.json'),'{}');
  writeFileSync(join(process.env.PIX_HOME,'accounts-usage.json'),'{}');
  const chainFile=join(process.env.PIX_HOME,'model-chain.json'); t.after(()=>rmSync(chainFile,{force:true}));
@@ -166,7 +165,7 @@ test('real runtime: a refusal with no receipt retries the same stage once, quiet
   await h.session.prompt(label); await h.session.agent.waitForIdle();
   assert.equal(h.requests.length,n+2,`${label}: one quiet retry`);
   const r=readRoute(); assert.equal(`${r.provider}/${r.model}`,`${first.provider}/${first.id}`,`${label}: the route stays`);
-  assert.deepEqual(r.policyState.records,[],`${label}: nothing booked`);
+  assert.equal(existsSync(join(process.env.PIX_HOME,'route-events.jsonl')),false,`${label}: nothing booked`);
  };
  await turn('idle wake',false);
  await turn('after reload',true);
