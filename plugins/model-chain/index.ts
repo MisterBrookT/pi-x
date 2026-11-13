@@ -3,11 +3,12 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { Text } from "@earendil-works/pi-tui";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { accounts, bandWidth, choice, routable, usage } from "../../packages/accountkit/index.ts";
+import { bandWidth } from "../../packages/accountkit/index.ts";
 import { AUTO_KEY } from "../core/model-auto.ts";
-import { createDispatch, finishDispatch } from "../core/auto-dispatch.ts";
-import { DEFAULT_RULE, validRule, type Acct, type Pin, type Stage } from "./decide.ts";
-import { EXHAUSTED, current, record } from "./router.ts";
+import { finishDispatch } from "../core/auto-dispatch.ts";
+import { DEFAULT_RULE, validRule, type Stage } from "../core/route-decide.ts";
+import { EXHAUSTED, current, evidence, openRequest, pins } from "../core/route-log.ts";
+export { evidence, pins };
 import { CONTEXT_LIMIT, capContext, installContextCap, overLimit } from "./context-cap.ts";
 export { CONTEXT_LIMIT, capContext };
 
@@ -33,31 +34,12 @@ export function config(override?: string[]): { chain: string[]; stages: Stage[] 
 export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhaust|exceed)|usage limit|no Claude account ready|account.{0,30}left\s*[=:]\s*0\b|insufficient.{0,10}(balance|credit)/i.test(text);
 export const key = (m: any) => `${m?.provider}/${m?.id}`;
 
-/**
- * The accounts as data for decide(): every Claude and Codex account, whether it can be used at all (enabled, signed in,
- * not organization-denied, not resting after a limit on a picked model), and its last usage reading. Nothing here enables one.
- */
-export function evidence(now = Date.now()): Acct[] {
-	const u = usage();
-	return [...accounts("claude"), ...accounts("codex")].map(a => {
-		const use = u[a.id], cooling = !!use?.coolUntil && use.coolUntil > now;
-		return { id: a.id, family: a.provider === "codex" ? "codex" : "claude", usable: routable(a, now) && !cooling,
-			left: use?.left, readAt: use?.checkedAt, resetAt: Date.parse(use?.resetsAt ?? "") || undefined };
-	});
-}
-/** A pinned account (claude-route, codex-route) is an input to the decision, not a way around it. */
-export function pins(): Pin {
-	const pin: Pin = {};
-	for (const family of ["claude", "codex"] as const) { const c = choice(family); if (c !== "auto") pin[family] = c; }
-	return pin;
-}
-
 export default function modelChain(pi: ExtensionAPI) {
 	pi.registerMessageRenderer?.("pix-model-chain", (m, _options, theme) => new Text(theme.fg("dim", String(m.content)), 0, 0));
-	// Nothing about the route is kept here: every request asks decide() again from the shared files (decide.ts, router.ts).
+	// Nothing about the route is kept here: every request asks decide() again from the shared files (core/route-decide.ts, core/route-log.ts).
 	// A session keeps only its request in flight.
 	let effective: any, registry: any;
-	let active: { token: string; modelKey: string } | undefined, hops = 0, quiet = 0, learned = 0;
+	let active: { token: string; modelKey: string } | undefined, hops = 0, quiet = 0;
 	// The last failed request of this turn: its transcript entry, and whether it taught the route anything.
 	let failed: { id: string; modelKey: string; learned: number; output: boolean } | undefined;
 	const drop = () => { if (active) finishDispatch(active.token); active = undefined; };
@@ -71,8 +53,7 @@ export default function modelChain(pi: ExtensionAPI) {
 			// An earlier request of this session may still be in flight (a side question, /btw): its allowance stays open so
 			// its late report is kept; only the newest one is `active`.
 			// This request's accounts; the provider plugin finds them by session and model (core/auto-dispatch.ts).
-			const routing = createDispatch({ modelKey: d.model, allowedAccountIds: d.accounts, maxAttempts: d.accounts.length }, ctx.sessionManager?.getSessionId?.(),
-				(account, scope) => { learned += record(home(), d.model, [[account, scope]], evidence()); });
+			const routing = openRequest(d.model, d.accounts, config().stages[d.stage]!.family, ctx.sessionManager?.getSessionId?.(), { home: home() });
 			active = { token: routing.token, modelKey: d.model };
 			effective = capContext(ctx.modelRegistry.find(provider!, id!));
 			return { model: effective, thinkingLevel: request.thinkingLevel, state: { effective: key(effective) } };
@@ -87,16 +68,15 @@ export default function modelChain(pi: ExtensionAPI) {
 		const over = overLimit(ctx.modelRegistry);
 		if (!wrapped || over.length) ctx.ui?.notify?.(`Context cap not applied: ${wrapped ? over.slice(0, 3).join(", ") : "Pi model catalog shape changed"}`, "warning");
 	});
-	pi.on("before_agent_start", () => { hops = 0; quiet = 0; learned = 0; failed = undefined; drop(); });
-	// What a request's accounts answered went to the shared log the moment the provider reported it (createDispatch above),
+	pi.on("before_agent_start", () => { hops = 0; quiet = 0; failed = undefined; drop(); });
+	// What a request's accounts answered went to the shared log the moment the provider reported it (core/route-log.ts openRequest),
 	// so a limit on the first account is remembered even when the second one answered, whatever the final error text says.
 	pi.on("turn_end", (e, ctx) => {
 		const m = e.message as any;
 		if (key(ctx.model) !== AUTO_KEY || m.role !== "assistant") return;
 		const was = active, dispatch = was && finishDispatch(was.token);
 		active = undefined;
-		const n = learned;
-		learned = 0;
+		const n = dispatch?.failures.size ?? 0;
 		if (m.stopReason === "error" && was && (n || limited(m.errorMessage ?? ""))) failed = { id: e.messageEntryId, modelKey: was.modelKey, learned: n, output: !!dispatch?.output };
 		else { failed = undefined; if (m.stopReason !== "error") hops = 0; }
 	});

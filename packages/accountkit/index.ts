@@ -184,12 +184,15 @@ export function isOAuthOrganizationDenied(status: number, body: string): boolean
 export interface AccountOutcome { status: number; reason: "ok" | "quota" | "oauth_org_denied" | "unauthorized" | "other"; requestId?: string; at: number }
 /** Last response per account, metadata only. No response bodies or credential material. */
 export const outcomes = (): Record<string, AccountOutcome> => read("accounts-health.json", {});
-function recordOutcome(id: string, response: Response, reason: AccountOutcome["reason"]): void {
-	const requestId = response.headers.get("request-id") ?? response.headers.get("x-request-id");
+/** Note the last answer an account gave. Data only: routable() reads the organization denial from it. */
+export function noteOutcome(id: string, status: number, reason: AccountOutcome["reason"], requestId?: string | null): void {
 	const all = outcomes();
-	all[id] = { status: response.status, reason, at: Date.now(), ...(requestId && /^[A-Za-z0-9_-]{1,200}$/.test(requestId) ? { requestId } : {}) };
+	all[id] = { status, reason, at: Date.now(), ...(requestId && /^[A-Za-z0-9_-]{1,200}$/.test(requestId) ? { requestId } : {}) };
 	write("accounts-health.json", all);
-	mirror("account", id, "outcome", { status: all[id]!.status, reason, requestId: all[id]!.requestId ?? null }, "accountkit");
+	mirror("account", id, "outcome", { status, reason, requestId: all[id]!.requestId ?? null }, "accountkit");
+}
+function recordOutcome(id: string, response: Response, reason: AccountOutcome["reason"]): void {
+	noteOutcome(id, response.status, reason, response.headers.get("request-id") ?? response.headers.get("x-request-id"));
 }
 
 /** Kaji (Swift) writes accounts-usage.json directly. Mirror any reading newer than the last one in the log, once

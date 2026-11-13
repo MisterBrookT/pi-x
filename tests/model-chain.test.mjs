@@ -1,5 +1,5 @@
 // @area models @speed fast
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 process.env.PIX_HOME=mkdtempSync(join(tmpdir(),'pix-chain-isolated-'));
@@ -9,8 +9,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import register, { config, limited, DEFAULT_CHAIN, capContext } from '../plugins/model-chain/index.ts';
 import { goalSession, call, say } from './helpers/goal-session.mjs';
-import { routingFor, consumeAttempt, reportFailure } from '../plugins/core/auto-dispatch.ts';
+import { routingFor, consumeAttempt, reportFailure, reportOutcome } from '../plugins/core/auto-dispatch.ts';
 // The fake stream stands in for the provider: a real limit spends one allowed account and names it in the receipt.
+const authHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); const id=r?.allowedAccountIds.find(a=>consumeAttempt(r.token,a)); if(id) reportOutcome(r.token,id,{kind:'auth',scope:'account',reason:'unauthorized'},{status:401}); return id; };
 const limitHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); const id=r?.allowedAccountIds.find(a=>consumeAttempt(r.token,a)); if(id) reportFailure(r.token,id,'model'); };
 
 test('caps late-created physical models and the Auto facade',()=>{
@@ -178,4 +179,36 @@ test('real runtime: a refusal with no receipt retries the same stage once, quiet
  const n=h.requests.length; refuse.add(n); refuse.add(n+1);
  await h.session.prompt('twice'); await h.session.agent.waitForIdle();
  assert.equal(h.requests.length,n+2);
+});
+
+// 4u 11-13: "auth failure tries next account", "limit mid-turn switches with no error shown". Real Pi runtime: the first
+// account answers 401, the turn goes on with the other account on the same model, and the model never sees the error.
+test('real runtime: a login failure mid-turn moves to the next account on the same model; no error reaches the model', {timeout:30000}, async t=>{
+ for(const f of ['route.json','route-events.jsonl']) rmSync(join(process.env.PIX_HOME,f),{force:true});
+ const prof=join(process.env.PIX_HOME,'claude-two'); mkdirSync(prof,{recursive:true}); writeFileSync(join(prof,'.claude.json'),JSON.stringify({oauthAccount:{accountUuid:'t'}}));
+ writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'two',label:'two',configDir:prof}]}));
+ writeFileSync(join(process.env.PIX_HOME,'accounts-usage.json'),'{}'); writeFileSync(join(process.env.PIX_HOME,'accounts-health.json'),'{}');
+ const chainFile=join(process.env.PIX_HOME,'model-chain.json'); t.after(()=>rmSync(chainFile,{force:true}));
+ const tried=[];
+ const h=await goalSession(t,({index,model,options})=>{
+  if(index===0) return call('bash',{command:'printf kept-result'});
+  if(index===1){ tried.push(authHit(model,options)); throw new Error('Anthropic API error 401: {"type":"error","error":{"type":"authentication_error","message":"Invalid authentication credentials"}}'); }
+  tried.push(routingFor(model,options?.sessionId)?.allowedAccountIds.join());
+  return say('done');
+ },{extensions:[register]});
+ const first=h.session.modelRuntime.getModels('anthropic')[0];
+ writeFileSync(chainFile,JSON.stringify({stages:[{model:`${first.provider}/${first.id}`,family:'claude',budget:2}]}));
+ await h.session.reload();
+ await h.session.setModel(h.session.modelRuntime.getModel('pix-auto','auto'));
+ await h.session.prompt('go'); await h.until(()=>h.requests.length===3); await h.session.agent.waitForIdle();
+ assert.deepEqual(tried,['own','two'],'the second request is offered only the other account');
+ const log=readFileSync(join(process.env.PIX_HOME,'route-events.jsonl'),'utf8').trim().split('\n').map(l=>JSON.parse(l));
+ assert.deepEqual(log.map(e=>[e.account,e.kind,e.scope]),[['own','auth','account']]);
+ const notices=h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='pix-model-chain').map(e=>e.content);
+ assert.equal(notices.length,1); assert.match(notices[0],/^Auto: another account on /);
+ const seen=h.sm.buildSessionProjection().entries.flatMap(e=>e.messages);
+ assert.equal(seen.filter(m=>m.stopReason==='error').length,0,'no error in what the model sees');
+ assert.equal(h.requests[2].messages.filter(m=>m.role==='toolResult').length,1,'the tool result is kept, not run again');
+ assert.equal(JSON.parse(readFileSync(join(process.env.PIX_HOME,'route.json'),'utf8')).account,'two','the printout names the account now in use');
+ assert.deepEqual(h.extensionErrors,[]);
 });

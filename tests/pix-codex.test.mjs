@@ -2,7 +2,7 @@
 // pix-codex: several local ChatGPT (Codex CLI) logins routed like Claude's. No real network or real credentials.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "pix-codex-"));
@@ -21,7 +21,7 @@ function home(id, access, extra = {}) {
 }
 const later = Math.floor(Date.now() / 1000) + 3600;
 function inventory(list) { writeFileSync(join(H, "accounts.json"), JSON.stringify({ accounts: [{ id: "claude-a", label: "A" }, ...list] })); }
-const reset = () => { for (const f of ["accounts-usage.json", "session-accounts.json", "accounts-health.json", "codex-route", "claude-route"]) writeFileSync(join(H, f), f.endsWith("route") ? "auto\n" : "{}"); };
+const reset = () => { rmSync(join(H, "route-events.jsonl"), { force: true }); for (const f of ["accounts-usage.json", "session-accounts.json", "accounts-health.json", "codex-route", "claude-route"]) writeFileSync(join(H, f), f.endsWith("route") ? "auto\n" : "{}"); };
 
 const apple = home("apple", tok("acct-apple", later)), crew = home("crew", tok("acct-crew", later));
 inventory([{ id: "apple", label: "apple", provider: "codex", dir: apple }, { id: "crew", label: "crew", provider: "codex", dir: crew }]);
@@ -95,7 +95,8 @@ test("stream: a usage limit before any output moves to the next account in the s
   assert.deepEqual(seen, [["apple", 0], ["crew", undefined]], "Pi's retry sleep is skipped while another account remains");
   assert.deepEqual(out.map(e => e.type), ["start", "done"]);
   assert.equal(out[1].message.provider, PROVIDER_ID, "events carry this provider");
-  assert.ok(kit.usage().apple.coolUntil > Date.now());
+  assert.equal(kit.usage().apple.coolUntil, undefined, "the provider rests no account itself");
+  assert.deepEqual(readFileSync(join(H, "route-events.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l)).map(e => [e.account, e.kind, e.scope]), [["apple", "limit", "model"]], "it reports the limit");
   assert.equal(JSON.parse(readFileSync(join(H, "session-accounts.json"), "utf8"))["codex:S"].active, "crew");
 });
 
@@ -116,7 +117,7 @@ test("stream: other errors, or errors after output, are passed through without r
 
 test("stream: no ready account gives one clear error", async () => {
   reset(); writeFileSync(join(H, "codex-route"), "auto\n");
-  const out = await run({ plan: () => [], inner: () => assert.fail() });
+  const out = await run({ accounts: () => [], inner: () => assert.fail() });
   assert.equal(out.length, 1); assert.match(out[0].error.errorMessage, /codex login --device-auth/);
 });
 

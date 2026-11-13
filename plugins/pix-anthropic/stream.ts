@@ -38,8 +38,10 @@ import {
 	type ToolResultMessage,
 } from "@earendil-works/pi-ai";
 import { fastModeActiveFor, recordFastModeFallback } from "../core/fast-mode.ts";
-import { consumeAttempt, reportFailure, markOutput, routingFor } from "../core/auto-dispatch.ts";
-import { type Account, attemptAccounts, choice, isOAuthOrganizationDenied, isQuota, plan, recordAccountUsed, setActive } from "../../packages/accountkit/index.ts";
+import { consumeAttempt, finishDispatch, markOutput, reportOutcome, routingFor } from "../core/auto-dispatch.ts";
+import { classifyClaude, isFastModeUnsupported } from "../core/route-outcome.ts";
+import { pickedRequest } from "../core/route-log.ts";
+import { type Account, accounts, choice } from "../../packages/accountkit/index.ts";
 import { readClaudeToken } from "./claude-auth.ts";
 import {
 	claudeCodeSystemInstruction,
@@ -57,11 +59,6 @@ import {
 
 const ANTHROPIC_VERSION = "2023-06-01";
 
-function isFastModeUnsupported(status: number, message: string): boolean {
-	return (status === 400 && /invalid_request/i.test(message) && /speed/i.test(message) && /not support/i.test(message)) ||
-		(status === 400 && /invalid_request/i.test(message) && /fast mode/i.test(message) && /not enabled/i.test(message)) ||
-		(status === 429 && /rate_limit_error/i.test(message) && /fast mode/i.test(message));
-}
 
 function resolveAdaptiveEffort(modelId: string, level: string): string {
 	if (level === "minimal") return "low";
@@ -633,15 +630,13 @@ export function createPixAnthropicStream(config: PixAnthropicStreamConfig = {}) 
 					? wrapFetchForCch((options?.fetch as typeof fetch) ?? fetch)
 					: ((options?.fetch as typeof fetch) ?? fetch);
 
-				// accountkit: try accounts best first (plan); move on when one answers with quota / 429.
-				// Each profile is its own Claude Code login; swap only the bearer token.
+				// Send to one account. Each profile is its own Claude Code login; swap only the bearer token.
 				const send = async (acc: Account) => {
 					const h = { ...headers };
-					if (oauth && (acc.configDir || acc.id !== order[0]?.id)) {
-						// A fallback to the default account must read that account's login,
-						// never reuse the incoming token from the rejected profile.
-						h.Authorization = `Bearer ${await readClaudeToken(acc.configDir ?? "")}`;
-					}
+					// Every account sends its own login, never the token the request came in with: that one belongs to
+					// whichever account was read first. A login that cannot be read is this account's failure, not the
+					// request's: the next account is tried.
+					if (oauth) h.Authorization = `Bearer ${await readClaudeToken(acc.configDir ?? "").catch(e => { throw Object.assign(e instanceof Error ? e : new Error(String(e)), { pixToken: true }); })}`;
 					const res = await doFetch(url, { method: "POST", headers: h, body: serialized, signal: options?.signal });
 					// Claude Code rotates the login token (and revokes the old one) when any `claude` run
 					// refreshes it. A token read moments earlier then gets 401: re-read it once and retry.
@@ -652,51 +647,48 @@ export function createPixAnthropicStream(config: PixAnthropicStreamConfig = {}) 
 					h.Authorization = `Bearer ${fresh}`;
 					return doFetch(url, { method: "POST", headers: h, body: serialized, signal: options?.signal });
 				};
-				const routing = routingFor(model as any, options?.sessionId);
-				const order = plan(Date.now(), options?.sessionId).filter(a => !routing || routing.allowedAccountIds.includes(a.id));
-				if (!order.length) throw new Error("pix-anthropic: no Claude account ready (see claude-route)");
-				// Keep a denied organization out of the normal-speed retry too.
-				const unavailable = new Set<string>();
-				// The account that gave the Auto answer. The fast-mode retry goes back to it: a retry is not a new attempt,
+				// Which accounts, in which order, is decided outside this file (core/route-decide.ts): by Auto's open request,
+				// or for a picked model by the same decision over every account. This file only sends and reports the answer.
+				const auto = routingFor(model as any, options?.sessionId);
+				const routing = auto ?? pickedRequest(`${model.provider}/${model.id}`, "claude", options?.sessionId);
+				const known = new Map(accounts("claude").map(a => [a.id, a]));
+				const order = routing.allowedAccountIds.flatMap(id => known.get(id) ?? []);
+				if (!order.length) { if (!auto) finishDispatch(routing.token); throw new Error("pix-anthropic: no Claude account ready (see claude-route)"); }
+				// The account that gave the answer. The fast-mode retry goes back to it: a retry is not a new attempt,
 				// and spending a second account on it emptied a one-account stage ("this stage's accounts are used up").
 				let answered: Account | undefined;
-				const sendAll = async () => {
-					if (routing && answered) {
-						const res = await send(answered);
-						if (res.ok) { setActive(answered.id); if (options?.sessionId) recordAccountUsed(options.sessionId, answered.id); }
-						return res;
-					}
-					if (routing) {
-						// An Auto request: only the accounts and attempts its stage allows (core/auto-dispatch.ts). A quota answer
-						// is reported to the route instead of cooling the account, so a limit on this model does not close the
-						// account for the next stage. Only a 5h/weekly claim in the limit header counts as account-wide.
-						let last: Response | undefined;
-						for (const account of order) {
-							if (!consumeAttempt(routing.token, account.id)) continue;
-							if (last) await last.body?.cancel().catch(() => undefined);
-							const res = last = await send(account);
-							answered = account;
-							if (res.ok) { setActive(account.id); if (options?.sessionId) recordAccountUsed(options.sessionId, account.id); return res; }
-							if (options?.signal?.aborted) return res;
-							const text = await res.clone().text().catch(() => "");
-							// A fast-mode rejection (incl. the fast-only 429) is not a limit of this account: return it and the
-							// normal-speed retry below goes to the same account.
-							if (wantsFast && body.speed && isFastModeUnsupported(res.status, text)) return res;
-							const claim = res.headers.get("anthropic-ratelimit-unified-representative-claim");
-							if (isQuota(res.status, text)) reportFailure(routing.token, account.id, claim === "five_hour" || claim === "seven_day" ? "account" : "model");
-							else if (res.status === 401 || (oauth && isOAuthOrganizationDenied(res.status, text))) reportFailure(routing.token, account.id, "account");
-							else return res;
-						}
-						if (last) return last;
-						throw new Error("pix-anthropic: no Claude account ready (Auto: this stage's accounts are used up)");
-					}
-					return attemptAccounts(order, send, {
-					oauth, signal: options?.signal, unavailable,
-					onSuccess: account => { setActive(account.id); if (options?.sessionId) recordAccountUsed(options.sessionId, account.id); },
-					onRotate: (from, to, status) => { if (config.debug) process.stderr.write(`[pix-anthropic] ${from} ${status}; trying ${to}\n`); },
-				});
+				const told = (account: Account, res: Response, text: string) => {
+					const outcome = classifyClaude(res.status, text, res.headers, { oauth, fast: wantsFast && !!body.speed });
+					// A fast-mode rejection (incl. the fast-only 429) says nothing about the account.
+					if (outcome.kind !== "fast") reportOutcome(routing.token, account.id, outcome, { status: res.status, requestId: res.headers.get("request-id") ?? res.headers.get("x-request-id") });
+					return outcome;
 				};
-				let response = await sendAll();
+				const sendAll = async () => {
+					if (answered) { const res = await send(answered); if (!options?.signal?.aborted) told(answered, res, res.ok ? "" : await res.clone().text().catch(() => "")); return res; }
+					let last: Response | undefined, unread: unknown;
+					for (const account of order) {
+						if (!consumeAttempt(routing.token, account.id)) continue;
+						if (last) await last.body?.cancel().catch(() => undefined);
+						let res: Response;
+						try { res = await send(account); }
+						catch (e) {
+							if (!(e as { pixToken?: boolean })?.pixToken || options?.signal?.aborted) throw e;
+							reportOutcome(routing.token, account.id, { kind: "auth", scope: "account", reason: "token" });
+							unread = e;
+							continue;
+						}
+						last = res; answered = account;
+						if (!res.ok && options?.signal?.aborted) return res;
+						const outcome = told(account, res, res.ok ? "" : await res.clone().text().catch(() => ""));
+						// Only a limit or a refused login moves to the next account. Everything else is the answer.
+						if (outcome.kind !== "limit" && outcome.kind !== "auth") return res;
+					}
+					if (last) return last;
+					throw unread ?? new Error("pix-anthropic: no Claude account ready (Auto: this stage's accounts are used up)");
+				};
+				let response: Response;
+				try {
+				response = await sendAll();
 				await options?.onResponse?.({ status: response.status, headers: Object.fromEntries(response.headers.entries()) }, model);
 
 				const initialError = !response.ok ? await response.clone().text().catch(() => "") : "";
@@ -719,16 +711,17 @@ export function createPixAnthropicStream(config: PixAnthropicStreamConfig = {}) 
 					await options?.onResponse?.({ status: response.status, headers: Object.fromEntries(response.headers.entries()) }, model);
 					if (response.ok) recordFastModeFallback(model);
 				}
+				} finally { if (!auto) finishDispatch(routing.token); }
 
 				if (!response.ok || !response.body) {
 					const errText = await response.text().catch(() => "");
-					const pinnedQuota = choice() !== "auto" && isQuota(response.status, errText)
+					const pinnedQuota = choice() !== "auto" && classifyClaude(response.status, errText, response.headers, { oauth }).kind === "limit"
 						? ` (Claude account ${choice()} is pinned; use claude-route auto to allow another account on the same model)`
 						: "";
 					throw new Error(`Anthropic API error ${response.status}: ${errText}${pinnedQuota}`);
 				}
 
-				if (routing) markOutput(routing.token);
+				if (auto) markOutput(auto.token);
 				stream.push({ type: "start", partial: output });
 
 				type Block = (ThinkingContent | TextContent | (ToolCall & { partialJson: string })) & {

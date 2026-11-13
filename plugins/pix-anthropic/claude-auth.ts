@@ -155,9 +155,16 @@ export const claudeAuth = {
 	async resolve({ signal }: { signal: AbortSignal }) {
 		signal.throwIfAborted();
 		const explicit = process.env.PIX_ANTHROPIC_API_KEY;
-		const account = explicit ? undefined : plan()[0];
-		if (!explicit && !account) throw new Error("pix-anthropic: no routable Claude account ready. Sign in or enable an account.");
-		const apiKey = explicit || await readClaudeToken(account?.configDir);
+		if (explicit) return { auth: { apiKey: explicit }, source: "configured API key" };
+		// This token only says "a Claude Code login exists": each request sends the login of the account it was given
+		// (stream.ts). So one unreadable login must not stop the turn: any account's token will do here.
+		const ready = plan();
+		if (!ready.length) throw new Error("pix-anthropic: no routable Claude account ready. Sign in or enable an account.");
+		let apiKey: string | undefined, failure: unknown;
+		for (const account of ready) {
+			try { apiKey = await readClaudeToken(account.configDir); break; } catch (e) { failure = e; signal.throwIfAborted(); }
+		}
+		if (!apiKey) throw failure;
 		signal.throwIfAborted();
 		return { auth: { apiKey }, source: explicit ? "configured API key" : "Claude Code" };
 	},

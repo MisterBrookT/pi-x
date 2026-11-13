@@ -1,15 +1,15 @@
 // @area models @speed fast
 // brook 11-13: "robust but elastic, we can easily change the rule"; "one switch, everything switch".
-// Fable 2 accounts, Opus 3, gpt-6.1-sol 2, then a visible stop. One pure function decides (plugins/model-chain/decide.ts);
-// failures live in an append-only log and route.json is only a printout (plugins/model-chain/router.ts).
+// Fable 2 accounts, Opus 3, gpt-6.1-sol 2, then a visible stop. One pure function decides (plugins/core/route-decide.ts);
+// failures live in an append-only log and route.json is only a printout (plugins/core/route-log.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_RULE, decide, live, validRule } from "../plugins/model-chain/decide.ts";
-import { EXHAUSTED, ROUTER_V, WAIT, appendEvent, current, readEvents, record, untilFor } from "../plugins/model-chain/router.ts";
+import { DEFAULT_RULE, decide, live, validRule } from "../plugins/core/route-decide.ts";
+import { EXHAUSTED, ROUTER_V, WAIT, appendEvent, current, readEvents, record, untilFor } from "../plugins/core/route-log.ts";
 
 const [FABLE, OPUS, SOL] = DEFAULT_RULE.map(s => s.model);
 const MIN = 60_000, NOW = 100 * MIN;
@@ -74,6 +74,19 @@ test("a failure of an account that was switched off or removed ends at its time 
 	assert.equal(live(events, accounts, NOW + 31 * MIN).length, 0);
 });
 
+test("a login failure can get no usage reading: it ends at its time, and the next request tries the account once more", () => {
+	const events = [ev("a", FABLE, { kind: "auth", scope: "account", until: NOW + 30 * MIN })], accounts = [acct("a", "claude", { left: 80, readAt: NOW - 600 * MIN }), acct("b")];
+	assert.equal(decide(DEFAULT_RULE, accounts, events, NOW + 29 * MIN).account, "b");
+	assert.equal(decide(DEFAULT_RULE, accounts, events, NOW + 31 * MIN).account, "a");
+});
+
+test("a short limit waits for the time the answer named, not for the weekly reset (audit 11-13: closed a stage for 6 h)", () => {
+	const h = home();
+	record(h, FABLE, "a", { kind: "limit", scope: "model", reset: NOW + 2 * MIN }, NOW);
+	record(h, FABLE, "b", { kind: "limit", scope: "model" }, NOW);
+	assert.deepEqual(readEvents(h, NOW).map(e => e.until - NOW), [2 * MIN, WAIT.unknownMs]);
+});
+
 test("a newer failure of the same account replaces the older one", () => {
 	const events = [ev("a", FABLE, { at: NOW - 50 * MIN, until: NOW - 20 * MIN }), ev("a", FABLE, { at: NOW - MIN, until: NOW + 30 * MIN })];
 	assert.equal(decide(DEFAULT_RULE, [acct("a", "claude", { left: 90, readAt: NOW - 10 * MIN }), acct("x", "codex")], events, NOW).model, OPUS);
@@ -103,15 +116,13 @@ test("the log: failures of this code version count; lines of another version, to
 test("two sessions see the same model and account; one session's real limit moves both on their next request", () => {
 	const h = home();
 	assert.deepEqual(pick(current(inputs(h))), pick(current(inputs(h))));
-	assert.equal(record(h, FABLE, [["a", "model"]], ACCTS(), NOW), 1);
+	record(h, FABLE, "a", { kind: "limit", scope: "model" }, NOW);
 	for (let session = 0; session < 2; session++) assert.deepEqual(pick(current(inputs(h))), [FABLE, "b", ["b"]]);
-	assert.equal(record(h, FABLE, [], ACCTS(), NOW), 0, "an empty receipt records nothing (11-13: the router's own refusal was booked as two Fable limits)");
-	assert.deepEqual(pick(current(inputs(h))), [FABLE, "b", ["b"]]);
 });
 
 test("route.json is a printout: it names model and account, and deleting or corrupting it changes no decision", () => {
 	const h = home();
-	record(h, FABLE, [["a", "model"], ["b", "model"]], ACCTS(), NOW);
+	for (const id of ["a", "b"]) record(h, FABLE, id, { kind: "limit", scope: "model" }, NOW);
 	const d = current(inputs(h)), p = printed(h);
 	assert.deepEqual([p.provider, p.model, p.account, p.accounts, p.stage], ["pix-anthropic", "claude-opus-5-5", "a", { claude: "a", codex: "x" }, 1]);
 	for (const junk of ["{", JSON.stringify({ provider: "pix-codex", model: "gpt-6.1-sol", account: "y", accounts: { claude: "c" }, policyState: { stage: 2, records: [] } })]) {
@@ -143,7 +154,7 @@ test("how long a failure waits: the reset time when known, 30 min when not, neve
 
 test("3 processes append at once: every line is whole and none is lost", async () => {
 	const h = home(), each = 200;
-	const script = `import { appendEvent } from ${JSON.stringify(join(import.meta.dirname, "../plugins/model-chain/router.ts"))};
+	const script = `import { appendEvent } from ${JSON.stringify(join(import.meta.dirname, "../plugins/core/route-log.ts"))};
 		for (let i = 0; i < ${each}; i++) appendEvent(${JSON.stringify(h)}, { at: ${NOW}, account: process.argv[1] + "-" + i, model: ${JSON.stringify(FABLE)}, kind: "limit", scope: "model", until: ${NOW + MIN} });`;
 	await Promise.all(["p", "q", "r"].map(name => new Promise((ok, no) => execFile(process.execPath, ["--input-type=module", "-e", script, name], e => e ? no(e) : ok())))); 
 	const lines = readFileSync(join(h, "route-events.jsonl"), "utf8").split("\n").filter(Boolean);

@@ -7,8 +7,10 @@ import { pathToFileURL } from "node:url";
 // paid API key or credits. The built-in openai-codex provider stays untouched (rollback = switch the model back).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
-import { type Account, coolDown, leftFromCodexUsage, plan, recordUsage, recordAccountUsed, setActive, usage } from "../../packages/accountkit/index.ts";
-import { consumeAttempt, reportFailure, markOutput, routingFor } from "../core/auto-dispatch.ts";
+import { type Account, accounts, leftFromCodexUsage, plan, recordUsage, usage } from "../../packages/accountkit/index.ts";
+import { consumeAttempt, finishDispatch, markOutput, reportOutcome, routingFor, type Routing } from "../core/auto-dispatch.ts";
+import { classifyCodex } from "../core/route-outcome.ts";
+import { pickedRequest } from "../core/route-log.ts";
 import { accountIdOf, codexToken } from "./codex-auth.ts";
 
 export const PROVIDER_ID = "pix-codex";
@@ -25,48 +27,54 @@ const BASE_URL = "https://chatgpt.com/backend-api";
 const homeOf = (a: Account) => a.dir!;
 
 /** A ChatGPT usage limit another account can serve. Not overload, not auth, not bad requests. */
-export function isCodexQuota(message: string): boolean {
-	return /usage limit|usage_limit_reached|usage_not_included|rate_limit_exceeded|hit your ChatGPT usage/i.test(message);
-}
+export const isCodexQuota = (message: string): boolean => classifyCodex(message).kind === "limit";
 
-type Deps = { plan: typeof plan; token: (home: string, signal?: AbortSignal) => Promise<string>; inner?: CodexStream };
-const defaults: Deps = { plan, token: (home, signal) => codexToken(home, { signal }) };
+type Deps = { accounts: () => Account[]; picked: (model: string, session?: string) => Routing; token: (home: string, signal?: AbortSignal) => Promise<string>; inner?: CodexStream };
+const defaults: Deps = { accounts: () => accounts("codex"), picked: (model, session) => pickedRequest(model, "codex", session), token: (home, signal) => codexToken(home, { signal }) };
 
-/** Try accounts best-first. Only an error before any output, that is a usage limit, moves on to the next account. */
+/**
+ * Send to the accounts the decision named, in its order (core/route-decide.ts), and report each answer. Only an error
+ * before any output, that is a usage limit or an unreadable login, moves on to the next account.
+ */
 export function createPixCodexStream(deps: Partial<Deps> = {}) {
 	const d = { ...defaults, ...deps };
 	return (model: any, context: any, options: any = {}) => {
 		const out = createAssistantMessageEventStream();
 		void (async () => {
 			const session = options?.sessionId as string | undefined;
-			const routing = routingFor(model, session);
-			const order = d.plan(Date.now(), session, "codex").filter(a => !routing || routing.allowedAccountIds.includes(a.id));
+			const auto = routingFor(model, session), routing = auto ?? d.picked(`${model.provider}/${model.id}`, session);
+			const known = new Map(d.accounts().map(a => [a.id, a]));
+			const order = routing.allowedAccountIds.flatMap(id => known.get(id) ?? []);
 			let last: any;
+			try {
 			for (let i = 0; i < order.length; i++) {
 				const account = order[i]!, more = i < order.length - 1;
-				if (routing && !consumeAttempt(routing.token, account.id)) continue;
+				if (!consumeAttempt(routing.token, account.id)) continue;
 				let apiKey: string;
 				try { apiKey = await d.token(homeOf(account), options?.signal); }
-				catch (e) { last = { type: "error", reason: "error", error: errorMessage(model, String((e as Error).message)) }; continue; }
+				catch (e) {
+					if (!options?.signal?.aborted) reportOutcome(routing.token, account.id, { kind: "auth", scope: "account", reason: "token" });
+					last = { type: "error", reason: "error", error: errorMessage(model, String((e as Error).message)) }; continue;
+				}
 				// With another account left, a usage limit fails fast here instead of sleeping in Pi's retry loop.
-				const inner = (d.inner ?? await loadCodexStream())({ ...model, provider: "openai-codex" }, context, { ...options, apiKey, ...(more || routing ? { maxRetries: 0 } : {}) });
+				const inner = (d.inner ?? await loadCodexStream())({ ...model, provider: "openai-codex" }, context, { ...options, apiKey, ...(more || auto ? { maxRetries: 0 } : {}) });
 				let forwarded = false, rotate = false;
 				for await (const ev of inner as AsyncIterable<any>) {
 					if (!forwarded && ev.type === "error") {
-						const msg = String(ev.error?.errorMessage ?? "");
-						if (!options?.signal?.aborted && isCodexQuota(msg)) {
-							if (routing) reportFailure(routing.token, account.id, "model");
-							else coolDown(account.id, {});
+						const outcome = classifyCodex(String(ev.error?.errorMessage ?? ""));
+						if (!options?.signal?.aborted && outcome.kind === "limit") {
+							reportOutcome(routing.token, account.id, outcome);
 							if (more) { rotate = true; break; }
 						}
 					}
 					forwarded = true;
-					if (routing && ev.type !== "error" && ev.type !== "start") markOutput(routing.token);
+					if (auto && ev.type !== "error" && ev.type !== "start") markOutput(auto.token);
 					out.push(relabel(ev, model.provider));
-					if (ev.type === "done") { setActive(account.id, "codex"); if (session) recordAccountUsed(session, account.id, "codex"); };
+					if (ev.type === "done") reportOutcome(routing.token, account.id, { kind: "ok" });
 				}
 				if (!rotate) { out.end(); return; }
 			}
+			} finally { if (!auto) finishDispatch(routing.token); }
 			out.push(last ?? { type: "error", reason: "error", error: errorMessage(model, "pix-codex: no ChatGPT account ready. Sign in with: CODEX_HOME=~/.codex-<name> codex login --device-auth") });
 			out.end();
 		})();

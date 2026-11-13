@@ -11,7 +11,7 @@ export const DEFAULT_RULE: Stage[] = [
 ];
 /** One account as data: `usable` = enabled, signed in, not denied. `left` is % left, `readAt` when that was measured (epoch ms). */
 export interface Acct { id: string; family: string; usable: boolean; left?: number; readAt?: number; resetAt?: number }
-/** One reported failure. `limit` = quota or rate limit, `auth` = login refused. `until` = when it may be over (epoch ms). */
+/** One reported failure. `limit` = quota or rate limit, `auth` = login refused or unreadable. `until` = when it may be over (epoch ms). */
 export interface Ev { v: number; at: number; account: string; model: string; kind: "limit" | "auth"; scope: Scope; until: number }
 export type Pin = Partial<Record<Stage["family"], string>>;
 export interface Decision { stage: number; model: string; account: string; /** this stage's accounts, in the order to try */ accounts: string[]; /** one account per family */ lead: Pin }
@@ -23,9 +23,10 @@ export function validRule(p: unknown): p is Stage[] {
 }
 
 /**
- * Failures that still count. Down is immediate; up needs proof, never the clock alone: a failure of a usable account is
- * over only when a usage reading taken after `until` shows quota. A failure of an account that is gone or switched off
- * can get no reading, so it ends at `until` and never holds a budget slot for ever.
+ * Failures that still count. Down is immediate; up needs proof, never the clock alone: a limit of a usable account is
+ * over only when a usage reading taken after `until` shows quota. Two failures can get no such proof and end at `until`:
+ * a login failure (usage cannot be read without a login; the next request tries it once more), and a failure of an
+ * account that is gone or switched off (so it never holds a budget slot for ever).
  */
 export function live(events: Ev[], accounts: Acct[], now: number): Ev[] {
 	const by = new Map(accounts.map(a => [a.id, a])), last = new Map<string, Ev>();
@@ -35,7 +36,7 @@ export function live(events: Ev[], accounts: Acct[], now: number): Ev[] {
 	}
 	return [...last.values()].filter(e => {
 		const a = by.get(e.account);
-		if (!a?.usable) return now < e.until;
+		if (!a?.usable || e.kind === "auth") return now < e.until;
 		return !(now >= e.until && (a.left ?? 0) > 0 && (a.readAt ?? 0) >= e.until);
 	});
 }

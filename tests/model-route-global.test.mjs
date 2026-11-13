@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "route-global-"));
-const { DEFAULT_RULE } = await import("../plugins/model-chain/decide.ts");
+const { DEFAULT_RULE } = await import("../plugins/core/route-decide.ts");
 const { default: register, evidence, pins } = await import("../plugins/model-chain/index.ts");
 const [FABLE, OPUS] = DEFAULT_RULE.map(s => s.model);
 
@@ -44,13 +44,14 @@ test("on Auto, 5xx and timeouts never move the route; only a quota error does", 
 	assert.equal((await turn("503"))[0], OPUS);
 });
 
-test("account evidence: disabled, organization-denied and cooling accounts are not usable; an old 401 alone does not strand an account", () => {
+// A rest time in accounts-usage.json (coolUntil, written by older code) is not an input: failures live in the log.
+test("account evidence: disabled and organization-denied accounts are not usable; an old 401 or an old rest time alone does not strand an account", () => {
 	const now = Date.now(), home = process.env.PIX_HOME;
 	writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "ok", label: "ok" }, { id: "off", label: "off", disabled: true }, { id: "denied", label: "d" }, { id: "badauth", label: "b" }, { id: "cool", label: "c" }] }));
 	writeFileSync(join(home, "accounts-health.json"), JSON.stringify({ denied: { status: 403, reason: "oauth_org_denied", at: now }, badauth: { status: 401, reason: "unauthorized", at: now } }));
 	writeFileSync(join(home, "accounts-usage.json"), JSON.stringify({ ok: { left: 50, checkedAt: now, resetsAt: new Date(now + 3600_000).toISOString() }, cool: { left: 90, coolUntil: now + 60_000 } }));
 	const e = evidence(now);
-	assert.deepEqual(e.filter(a => a.usable).map(a => a.id), ["ok", "badauth"]);
+	assert.deepEqual(e.filter(a => a.usable).map(a => a.id), ["ok", "badauth", "cool"]);
 	assert.equal(e[0].resetAt, Date.parse(new Date(now + 3600_000).toISOString()));
 });
 
@@ -73,7 +74,7 @@ test("a reported failure is written at once: kept when the next account answers,
 	register({ on: (n, f) => handlers[n] = f, registerVirtualModel: v => vm = v });
 	const ctx = { model: { provider: "pix-auto", id: "auto" }, sessionManager: { getSessionId: () => "s2" }, modelRegistry: { find: (provider, id) => ({ provider, id }) } };
 	const { routingFor, consumeAttempt, reportFailure } = await import("../plugins/core/auto-dispatch.ts");
-	const { readEvents } = await import("../plugins/model-chain/router.ts");
+	const { readEvents } = await import("../plugins/core/route-log.ts");
 	const logged = () => readEvents(home).map(e => [e.account, e.kind, e.scope, e.model]);
 	await handlers.before_agent_start({}, ctx);
 	let r = routingFor(vm.route({}, ctx).model, "s2");
