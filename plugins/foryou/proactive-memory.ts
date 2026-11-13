@@ -117,7 +117,14 @@ const aliases = (c: Card) => {
 /** The cards these messages touch: named in the text, the sender, the source name, or the project folder. */
 export function relevantCards(cards: Card[], o: { msgs: Msg[]; source?: Source; extra?: string }, max = 8): Card[] {
 	const hay = [o.source?.name ?? "", String(o.source?.project ?? ""), o.extra ?? "", ...o.msgs.map(m => `${m.sender} ${m.text}`)].join("\n").toLowerCase();
-	return cards.filter(c => aliases(c).some(a => hay.includes(a.toLowerCase()))).slice(0, max);
+	const byId = cardsForSource(cards, o.source);
+	return [...byId, ...cards.filter(c => !byId.includes(c) && aliases(c).some(a => hay.includes(a.toLowerCase())))].slice(0, max);
+}
+
+/** The cards that name this chat's own id ("WeChat wxid_…" in the card): a display name changes, the id does not (brook 11-13). */
+export function cardsForSource(cards: Card[], source?: Pick<Source, "id">): Card[] {
+	const id = String(source?.id ?? "").trim();
+	return id.length >= 6 ? cards.filter(c => c.text.includes(id)) : [];
 }
 
 /** What the judge reads: the index, then the full text of each relevant card. */

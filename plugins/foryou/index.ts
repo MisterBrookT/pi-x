@@ -31,7 +31,7 @@ import { expandForYou, withForYou } from "./foryou-mention.ts";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { isBrookText, markBrookActive } from "../core/foryou-queue.ts";
 import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
-import { PREFILL_MARK } from "./card-prefill.ts";
+import { CHIP_MARK, chipExpand, chipLabel, PREFILL_MARK } from "./card-prefill.ts";
 import { setScreenPart } from "../core/screen-state.ts";
 import { STRIP_RULE, stripRule, stripPartLines, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
 import { paths } from "./proactive.ts";
@@ -177,7 +177,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	let timer: ReturnType<typeof setInterval> | undefined, badged: boolean | undefined;
 	let savedDraft = "";
 	// The pick takes the input for now; an unsent draft comes back once he sends it.
-	const putInInput = (ctx: any, text: string) => { const d = ctx.ui.getEditorText?.() ?? ""; savedDraft = d && !d.startsWith(PREFILL_MARK) ? d : savedDraft; ctx.ui.setEditorText(text); };
+	const putInInput = (ctx: any, text: string) => { const d = ctx.ui.getEditorText?.() ?? ""; savedDraft = d && !d.startsWith(PREFILL_MARK) && !d.startsWith(CHIP_MARK) ? d : savedDraft; ctx.ui.setEditorText(text); };
 	const removeRow = (id: string) => { if (!dropLive(id, deps.dir)) removeItem(id, "brook ×", deps.dir); };
 	// Focus stays in the existing strip; nothing changes size.
 	let liveShown = "", liveContext: ExtensionContext | undefined, removeLiveInput: (() => void) | undefined;
@@ -228,11 +228,12 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	// Enter with marks: every marked row into the input, one "↳" line each, for one instruction (brook 11-03).
 	// brook 11-09: "items just be same. I enter, it comes into the input box, that is enough, so we can discuss and decide one by one."
 	// One item kind: Enter (one row or marked rows) puts the plain text into the input, nothing else; × (close) drops it.
-	const rowText = (id: string) => forYouRows(deps.dir).find(r => r.id === id)?.gist;
+	// brook 11-13: it sits there as a chip (like the image chip), with a space after it for his own words.
+	const rowText = (id: string) => { const r = forYouRows(deps.dir).find(x => x.id === id); return r && chipLabel(r); };
 	const actMany = (ids: string[], ctx: ExtensionContext) => {
 		const text = ids.map(rowText).filter(Boolean).join("\n");
 		if (!text) { ctx.ui.notify("Those were already handled.", "info"); return; }
-		putInInput(ctx, text);
+		putInInput(ctx, `${text}\n`);
 	};
 	const actRow = (id: string, verb: LiveAction, ctx: ExtensionContext) => {
 		if (verb === "close") {
@@ -242,7 +243,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		}
 		const text = rowText(id);
 		if (!text) { ctx.ui.notify("That ask was already handled.", "info"); return; }
-		putInInput(ctx, text);
+		putInInput(ctx, `${text} `);
 	};
 	const check = async (ctx: any) => {
 		if (!isCoordinator(ctx) || !ctx.hasUI) return;
@@ -304,6 +305,8 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		// brook talking to 4u opens a "thread": the daemon holds new batches until it goes quiet.
 		if (isCoordinator(ctx) && isBrookText(event.text)) markBrookActive(deps.dir); // Mac or phone (the hub)
 		if (savedDraft && event.source === "interactive" && isCoordinator(ctx)) { const d = savedDraft; savedDraft = ""; setTimeout(quietly(() => { if (!ctx.ui.getEditorText?.()) ctx.ui.setEditorText(d); }), 0); }
+		// A 4u chip (Mac input or phone input) reaches 4u as the item itself: id, source, who, gist.
+		if (isCoordinator(ctx) && event.text.includes(CHIP_MARK)) { const text = chipExpand(event.text, forYouRows(deps.dir)); if (text !== event.text) return { action: "transform" as const, text }; }
 		if (event.source !== "extension" || event.images?.length) return { action: "continue" as const };
 		const m = loopMessage(event.text);
 		if (!m) return { action: "continue" as const };

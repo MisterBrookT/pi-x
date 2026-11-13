@@ -3,6 +3,26 @@
 // With the "↳ " deleted, it is a normal message and the card stays.
 export const PREFILL_MARK = "↳ ";
 
+/**
+ * brook 11-13: "the input box should add a little decoration for 4u item, so that it is very easy to see it. like
+ * [the image chip] we do for image." A picked 4u item sits in the input as a chip, like "▣ image 3  1910×184":
+ * a mark, "4u", who, the gist; his own text goes after it. On send the chip becomes the item itself (chipExpand).
+ */
+export const CHIP_MARK = "◈ 4u";
+export interface ChipRow { id: string; who?: string; gist: string; full?: string; source?: string }
+const one = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim();
+const clip = (s: string, n: number) => [...s].length > n ? `${[...s].slice(0, n - 1).join("")}…` : s;
+export const chipLabel = (r: ChipRow) => [CHIP_MARK, clip(one(r.who), 16), clip(one(r.gist), 56)].filter(Boolean).join("  ");
+/** What the agent receives for a chip: the item's id, source, who and gist (and the longer reason when there is one). */
+export const chipItem = (r: ChipRow) => { const g = one(r.gist), f = one(r.full); return `[4u item ${r.id}${r.source ? `, ${one(r.source)}` : ""}: ${[one(r.who), g].filter(Boolean).join(": ")}${f && f !== g ? ` (${clip(f, 300)})` : ""}]`; };
+/** Every chip of a current row in the text becomes its item; other text is left as typed. Longest label first. */
+export function chipExpand(text: string, rows: ChipRow[]): string {
+	if (!text.includes(CHIP_MARK)) return text;
+	let out = text;
+	for (const r of [...rows].sort((a, b) => chipLabel(b).length - chipLabel(a).length)) out = out.replaceAll(chipLabel(r), chipItem(r));
+	return out;
+}
+
 export interface Prefill { id: string; text: string }
 
 export const prefillText = (label: string, title: string) => `${PREFILL_MARK}${label}: ${title.replace(/\s+/g, " ").trim()}`;

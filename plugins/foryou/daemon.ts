@@ -24,7 +24,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, type Config, type Item, type Msg, type Source, type WorkSession } from "./proactive.ts";
-import { memoryAll, memoryDir, memoryForPrompt } from "./proactive-memory.ts";
+import { cardsForSource, listCards, memoryAll, memoryDir, memoryForPrompt } from "./proactive-memory.ts";
 import { loopEvent } from "./proactive-store.ts";
 import { appendInbox } from "./inbox-log.ts";
 import { reviewDue , nightDue } from "./review-schedule.ts";
@@ -48,7 +48,7 @@ import { askWithFallback, FALLBACK_MODEL, quotaProblem } from "./model-call.ts";
 import { ackSeen } from "./feishu-ack.ts";
 import { startForYou, readOpen } from "./proactive-store.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
-import { crossReplies, DEFAULT_WORK_GROUPS, fetchStreak, meetingsForBrook, pastDue, peopleAliases, wechatGroupMuted } from "./source-rules.ts";
+import { crossReplies, DEFAULT_WORK_GROUPS, exchangeVerdict, fetchStreak, inExchange, meetingsForBrook, pastDue, peopleAliases, wechatGroupMuted } from "./source-rules.ts";
 import { memoryHome } from "./proactive-memory.ts";
 import { recordAutoClose } from "../core/auto-close.ts";
 
@@ -264,7 +264,9 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			// New flow: the cheap model only filters; what passes goes to 4u, which decides.
 			if (cfg.mode === "forward") {
 				const memory = existsSync(memoryDir(P.dir)) ? memoryForPrompt(P.dir, { msgs: [...ctx, ...fresh], source: src }) : existsSync(P.memory) ? readFileSync(P.memory, "utf8") : "";
-				const prompt = filterPrompt({ me: String(src.me ?? cfg.me), source: src, context: ctx, fresh, memory, lines: "" });
+				// brook 11-13: the person is matched by the chat's id (wxid), not the display name, and comes first in the prompt.
+				const person = existsSync(memoryDir(P.dir)) ? cardsForSource(listCards(P.dir), src).map(c => c.text.trim()).join("\n\n") : "";
+				const prompt = filterPrompt({ me: String(src.me ?? cfg.me), source: src, context: ctx, fresh, memory, lines: "", person });
 				let raw = "";
 				// Meeting notes brook attended always go to 4u: the summary and 待办 are his to sort, not the cheap filter's.
 				// brook 11-12: WeChat groups are muted unless opted in (config wechatWorkGroups).
@@ -285,7 +287,9 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 				else try { raw = await judgeAsk(src.kind === "feishu-meeting" ? filterPrompt({ me: String(src.me ?? cfg.me), source: src, context: ctx, fresh: meetFresh, memory, lines: "" }) + "\nMeeting notes: pass at most one summary for brook's own todos (⭐); ids = that meeting." : prompt, cfg); } catch (e) { failed.push({ source: "model", error: (e as Error).message }); judged({ kind: "filter", source: src.name, sourceKey: key, error: (e as Error).message.slice(0, 2000) }); continue; }
 				fine.push("model");
 				if (fast) fastJudged.push(Date.now());
-				const v = parseFilter(raw);
+				// brook 11-13: he is writing in this WeChat 1:1 himself: only an urgent pass from the model raises a row.
+				const model = !(mine.length && !forced.length) && !forced.length && !rule && !src.always;
+				const v0 = parseFilter(raw), v = v0 && model ? exchangeVerdict(v0, inExchange({ src, msgs, fresh, me: String(src.me ?? cfg.me), tzHours: -new Date().getTimezoneOffset() / 60 })) : v0;
 				judged({ kind: "filter", source: src.name, sourceKey: key, fresh: fresh.map(m => ({ id: m.id, sender: m.sender, time: m.time, text: m.text.slice(0, 1500) })), raw, verdict: v });
 				if (!v) { log(`${src.name}: ${fresh.length} new -> bad filter reply: ${raw.slice(0, 120)}`); continue; }
 				log(`${src.name}: ${fresh.length} new -> ${v.pass ? "PASS" : "drop"}: ${v.why}`);

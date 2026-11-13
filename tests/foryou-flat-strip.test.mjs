@@ -42,7 +42,9 @@ for (const width of [390, 1180]) {
 		assert.deepEqual(got.map(g => g.text), part.rows.map(r => r.text), "same rows, same order as the Mac");
 		for (const g of got) { assert.deepEqual(g.buttons, ["Close"], "x only"); assert.equal(g.imgs, 0, "no avatar"); }
 		await page.locator(`[data-strip-card="${a.id}"] .sr-t`).click();
-		assert.equal(await page.inputValue("#input"), "Parker: confirm the Thursday demo");
+		// brook 11-13: it lands as a chip (same text as the Mac input, chipLabel), with a space for his own words.
+		assert.equal(await page.inputValue("#input"), "◈ 4u  Parker: confirm the Thursday demo ");
+		await page.screenshot({ path: `.shots/4u-chip-${width}.png` });
 		const req = page.waitForRequest(r => r.method() === "POST" && r.url().includes(`/api/foryou/${a.id}/dismiss`));
 		await page.locator(`[data-strip-card="${a.id}"] [data-x]`).click();
 		await req;

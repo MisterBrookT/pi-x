@@ -71,3 +71,20 @@ export function crossReplies(o: { items: Item[]; src: Source; key: string; fresh
 	return o.items.filter(i => (i.status === "pending" || i.status === "onit") && i.sourceKey !== o.key && names.some(n => [i.title, i.who?.name, i.source].some(h => String(h ?? "").includes(n))))
 		.map(i => ({ id: i.id, replied: { channel: o.src.name, at: mine.time, text: mine.text.replace(/\s+/g, " ").slice(0, 160) } }));
 }
+
+/**
+ * brook 11-13: a row came up for a message in a WeChat 1:1 he was writing in himself, one minute after his reply.
+ * He is in the exchange when one of his own messages is within EXCHANGE_S before the newest new message.
+ */
+export const EXCHANGE_S = 10 * 60;
+const unix = (t: string, tzHours = 8) => { const m = t.match(/^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?$/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0)) / 1000 - tzHours * 3600 : Date.parse(t) / 1000 || 0; };
+export function inExchange(o: { src: Pick<Source, "kind" | "chat">; msgs: Msg[]; fresh: Msg[]; me: string; tzHours?: number }): boolean {
+	if (o.src.kind !== "wechat" || o.src.chat !== "private") return false;
+	const last = unix(o.fresh.at(-1)?.time ?? "", o.tzHours);
+	if (!last) return false;
+	return o.msgs.some(m => isMe(m.sender, o.me, defaultMeAliases) && (t => t > 0 && t <= last && last - t <= EXCHANGE_S)(unix(m.time, o.tzHours)));
+}
+/** In such an exchange only an urgent pass (due today, or someone blocked on him) still raises a row. */
+export function exchangeVerdict<V extends { pass: boolean; why: string; ids: string[]; urgent?: boolean }>(v: V, live: boolean): V {
+	return live && v.pass && !v.urgent ? { ...v, pass: false, why: `brook is in this chat himself right now; not urgent (${v.why})`.slice(0, 200), ids: [] } : v;
+}

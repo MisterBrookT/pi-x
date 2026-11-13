@@ -394,9 +394,12 @@ test("11-09 brook 'items just be same. I enter, it comes into the input box': Ma
  const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);
  const got=[];
  for(let i=0;i<3;i++){await f.open();for(let j=0;j<i;j++)f.key("\x1b[B");const row=live().find(l=>l.startsWith("›"));f.key("\r");await new Promise(r=>setTimeout(r,20));got.push([row,f.ctx.ui.editor]);}
- for(const [row,ed] of got){assert.doesNotMatch(ed,/↳|Do it:|Reply:|Do:/,`plain text for ${row}: ${ed}`);assert.ok(ed&&row.includes(ed.slice(0,12)),`${row} -> ${ed}`);}
+ // brook 11-13: the item sits there as a chip ("◈ 4u  who  gist"), like the image chip, with room for his words after it.
+ for(const [row,ed] of got){assert.doesNotMatch(ed,/↳|Do it:|Reply:|Do:/,`no verb for ${row}: ${ed}`);assert.match(ed,/^◈ 4u  \S.* $/,ed);assert.ok(row.replace(/\s+/g," ").includes(ed.trim().slice(6).replace(/\s+/g," ").slice(0,12)),`${row} -> ${ed}`);}
  assert.ok(got.some(([,e])=>/Weekly review/.test(e)),"weekly review row too");
  assert.deepEqual(selects,[],"no popup");
+ const chip=f.ctx.ui.editor;let sent;for(const h of f.pi.handlers.input){const r=await h({text:chip+"do it tonight",source:"interactive"},f.ctx);if(r?.action==="transform")sent=r.text;}
+ assert.match(sent??"",/^\[4u item [A-Za-z0-9_-]+[^\]]*\] do it tonight$/,"4u receives the item (id, source, gist) and his words: "+sent);
  const r=await sendEditor(f.pi,f.ctx);assert.notEqual(r?.action,"handled","a normal message to 4u");
  assert.deepEqual(f.answers,[]);assert.equal(readLive(d).length,1);
 });
