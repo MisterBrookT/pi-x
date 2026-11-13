@@ -67,6 +67,9 @@ export default function modelChain(pi: ExtensionAPI) {
 		if (ctx.model) capContext(ctx.model);
 		const over = overLimit(ctx.modelRegistry);
 		if (!wrapped || over.length) ctx.ui?.notify?.(`Context cap not applied: ${wrapped ? over.slice(0, 3).join(", ") : "Pi model catalog shape changed"}`, "warning");
+		// brook 11-13 "current footer only show auto instead of auto(fable5-2)": after a start or reload no request has been
+		// routed yet, so the footer had no model to name until the next answer. Ask decide once here.
+		try { registry = ctx.modelRegistry; const [provider, id] = now().model.split("/"); effective = capContext(ctx.modelRegistry.find(provider!, id!)); } catch { /* no route now: plain "Auto" */ }
 	});
 	pi.on("before_agent_start", () => { hops = 0; quiet = 0; failed = undefined; drop(); });
 	// What a request's accounts answered went to the shared log the moment the provider reported it (core/route-log.ts openRequest),

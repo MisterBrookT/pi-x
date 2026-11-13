@@ -212,3 +212,15 @@ test('real runtime: a login failure mid-turn moves to the next account on the sa
  assert.equal(JSON.parse(readFileSync(join(process.env.PIX_HOME,'route.json'),'utf8')).account,'two','the printout names the account now in use');
  assert.deepEqual(h.extensionErrors,[]);
 });
+
+// brook 11-13: "i found current footer only show auto instead of auto(fable5-2) such feeling".
+test('the footer can name Auto\'s model right after a start or reload, before any request', async () => {
+ const { modelLabel }=await import('../plugins/core/model-auto.ts');
+ for(const f of ['route.json','route-events.jsonl']) rmSync(join(process.env.PIX_HOME,f),{force:true});
+ const handlers={}, bus={}, models=DEFAULT_CHAIN.map(k=>{const [provider,id]=k.split('/');return {provider,id,name:id};});
+ register({on:(n,f)=>handlers[n]=f,registerVirtualModel:()=>{},events:{on:(n,f)=>bus[n]=f}});
+ const auto={provider:'pix-auto',id:'auto'}, ask=()=>{const q={};bus['pix:auto-model:query'](q);return q.model;};
+ assert.equal(modelLabel(auto,ask()??auto,'low'),'Auto, low','before the session starts there is nothing to name');
+ handlers.session_start({reason:'reload'},{model:auto,modelRegistry:{find:(p,id)=>models.find(m=>m.provider===p&&m.id===id),getAll:()=>models}});
+ assert.equal(modelLabel(auto,ask(),'low'),'Auto: claude-fable-5-2, low');
+});
