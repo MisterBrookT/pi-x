@@ -243,3 +243,14 @@ test('context cap: a wrap left by older code (other limit) is replaced on reload
  models[W]=123; installContextCap({runtime:{models}});
  assert.equal(models.getModels()[0].contextWindow,CONTEXT_LIMIT);
 });
+
+// brook 11-14: Opus picked by hand (from the startup list, built under the old cap) still read 200k.
+test('context cap: a picked model object carrying an old cap gets the catalog value on the pick', async()=>{
+ const { default: reg } = await import('../plugins/model-chain/index.ts');
+ const hs={}; reg({ on:(e,f)=>{(hs[e]??=[]).push(f);}, registerVirtualModel(){}, registerCommand(){}, registerTool(){}, events:{on(){},emit(){}}, sendMessage(){}, appendEntry(){} });
+ const stale={provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:200000}, small={provider:'pix-anthropic',id:'claude-haiku-4-5',contextWindow:200000};
+ const registry={find:(p,i)=>({provider:p,id:i,contextWindow:i==='claude-haiku-4-5'?200000:220000})};
+ for(const f of hs.model_select) f({model:stale},{modelRegistry:registry});
+ for(const f of hs.model_select) f({model:small},{modelRegistry:registry});
+ assert.equal(stale.contextWindow,220000); assert.equal(small.contextWindow,200000,'a smaller real window stays');
+});

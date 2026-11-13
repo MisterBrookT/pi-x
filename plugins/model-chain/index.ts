@@ -61,11 +61,21 @@ export default function modelChain(pi: ExtensionAPI) {
 	});
 	// brook 11-12 "dont lock, i can select other model": nothing here changes the session's model. Pi keeps it on resume and
 	// reload, a pick (/model, Ctrl+P) stays, and a failure on a picked model never touches Auto's route.
+	// The session's model object may carry an older cap: it was lowered in place, or picked from the startup model list
+	// (Ctrl+P), whose objects were built under the old cap (brook 11-14: Opus picked by hand still read 200k). Take the
+	// catalog's value at start and on every pick.
+	const fresh = (m: any, registry: any) => {
+		if (!m) return;
+		if (m.provider === "pix-auto") m.contextWindow = CONTEXT_LIMIT;
+		else try { const w = registry?.find?.(m.provider, m.id)?.contextWindow; if (w) m.contextWindow = w; } catch { /* keep it */ }
+		capContext(m);
+	};
+	pi.on("model_select", (e: any, ctx: any) => { fresh(e?.model, ctx?.modelRegistry); });
 	pi.on("session_start", (_e, ctx) => {
 		// Providers hand out fresh model objects per lookup; wrap the catalog so footer, compaction and dispatch all see the cap (CONTEXT_LIMIT).
 		const wrapped = installContextCap(ctx.modelRegistry);
 		// The session's own model object may still carry an older cap (it was lowered in place): take the catalog's value.
-		if (ctx.model) { try { const w = ctx.modelRegistry.find(ctx.model.provider, ctx.model.id)?.contextWindow; if (w && ctx.model.provider !== "pix-auto") (ctx.model as any).contextWindow = w; } catch { /* keep it */ } if (ctx.model.provider === "pix-auto") (ctx.model as any).contextWindow = CONTEXT_LIMIT; capContext(ctx.model); }
+		fresh(ctx.model, ctx.modelRegistry);
 		const over = overLimit(ctx.modelRegistry);
 		if (!wrapped || over.length) ctx.ui?.notify?.(`Context cap not applied: ${wrapped ? over.slice(0, 3).join(", ") : "Pi model catalog shape changed"}`, "warning");
 		// brook 11-13 "current footer only show auto instead of auto(fable5-2)": after a start or reload no request has been
