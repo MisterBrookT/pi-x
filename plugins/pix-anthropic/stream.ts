@@ -657,7 +657,15 @@ export function createPixAnthropicStream(config: PixAnthropicStreamConfig = {}) 
 				if (!order.length) throw new Error("pix-anthropic: no Claude account ready (see claude-route)");
 				// Keep a denied organization out of the normal-speed retry too.
 				const unavailable = new Set<string>();
+				// The account that gave the Auto answer. The fast-mode retry goes back to it: a retry is not a new attempt,
+				// and spending a second account on it emptied a one-account stage ("this stage's accounts are used up").
+				let answered: Account | undefined;
 				const sendAll = async () => {
+					if (routing && answered) {
+						const res = await send(answered);
+						if (res.ok) { setActive(answered.id); if (options?.sessionId) recordAccountUsed(options.sessionId, answered.id); }
+						return res;
+					}
 					if (routing) {
 						// An Auto request: only the accounts and attempts its stage allows (core/auto-dispatch.ts). A quota answer
 						// is reported to the route instead of cooling the account, so a limit on this model does not close the
@@ -667,9 +675,13 @@ export function createPixAnthropicStream(config: PixAnthropicStreamConfig = {}) 
 							if (!consumeAttempt(routing.token, account.id)) continue;
 							if (last) await last.body?.cancel().catch(() => undefined);
 							const res = last = await send(account);
+							answered = account;
 							if (res.ok) { setActive(account.id); if (options?.sessionId) recordAccountUsed(options.sessionId, account.id); return res; }
 							if (options?.signal?.aborted) return res;
 							const text = await res.clone().text().catch(() => "");
+							// A fast-mode rejection (incl. the fast-only 429) is not a limit of this account: return it and the
+							// normal-speed retry below goes to the same account.
+							if (wantsFast && body.speed && isFastModeUnsupported(res.status, text)) return res;
 							const claim = res.headers.get("anthropic-ratelimit-unified-representative-claim");
 							if (isQuota(res.status, text)) reportFailure(routing.token, account.id, claim === "five_hour" || claim === "seven_day" ? "account" : "model");
 							else if (res.status === 401 || (oauth && isOAuthOrganizationDenied(res.status, text))) reportFailure(routing.token, account.id, "account");

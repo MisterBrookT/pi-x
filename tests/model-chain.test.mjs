@@ -1,5 +1,5 @@
 // @area models @speed fast
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 process.env.PIX_HOME=mkdtempSync(join(tmpdir(),'pix-chain-isolated-'));
@@ -9,6 +9,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import register, { config, limited, DEFAULT_CHAIN, capContext } from '../plugins/model-chain/index.ts';
 import { goalSession, call, say } from './helpers/goal-session.mjs';
+import { routingFor, consumeAttempt, reportFailure } from '../plugins/core/auto-dispatch.ts';
+// The fake stream stands in for the provider: a real limit spends one allowed account and names it in the receipt.
+const limitHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); const id=r?.allowedAccountIds.find(a=>consumeAttempt(r.token,a)); if(id) reportFailure(r.token,id,'model'); };
 
 test('caps late-created physical models and the Auto facade',()=>{
  for(const id of DEFAULT_CHAIN) assert.equal(capContext({id,contextWindow:1000000}).contextWindow,200000);
@@ -75,10 +78,10 @@ test('real runtime retries existing user and completed tool result, no double to
   pi.registerProvider('deepseek-official',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'test',name:'test',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:1000000,maxTokens:1000}]});
   register(pi);
  };
- const h=await goalSession(t,({index})=>{
+ const h=await goalSession(t,({index,model,options})=>{
   calls++;
   if(index===0)return call('bash',{command:'printf saved-tool-result'});
-  if(index===1 || index===2)throw new Error('429 rate limit');
+  if(index===1 || index===2){ limitHit(model,options); throw new Error('429 rate limit'); }
   return say('done');
  },{extensions:[setup]});
  // The helper chooses the first Anthropic catalog model; adapt the configured first entry to it.
@@ -139,4 +142,41 @@ test('session start and model picks never change the model, in brook\'s sessions
    assert.deepEqual(set,[],`PI_SUBAGENT_CHILD=${child}`);
   }
  } finally { if(saved===undefined) delete process.env.PI_SUBAGENT_CHILD; else process.env.PI_SUBAGENT_CHILD=saved; }
+});
+
+// 11-13: "pix-anthropic: no Claude account ready (Auto: this stage's accounts are used up)" after an idle wake and after a
+// reload. A refusal that books no limit (empty receipt) must not move the route and must not show an error: the same
+// stage retries once, quietly. Real Pi runtime, both triggers.
+test('real runtime: a refusal with no receipt retries the same stage once, quietly, on idle wake and after reload', {timeout:30000}, async t=>{
+ rmSync(join(process.env.PIX_HOME,'route.json'),{force:true});
+ writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PIX_HOME}]}));writeFileSync(join(process.env.PIX_HOME,'auth.json'),'{}');
+ writeFileSync(join(process.env.PIX_HOME,'accounts-usage.json'),'{}');
+ const chainFile=join(process.env.PIX_HOME,'model-chain.json'); t.after(()=>rmSync(chainFile,{force:true}));
+ const refuse=new Set();
+ const setup=pi=>{ pi.registerProvider('openai-codex',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'gpt-5.3-codex',name:'c',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:500000,maxTokens:1000}]}); register(pi); };
+ const h=await goalSession(t,({index})=>{ if(refuse.has(index)) throw new Error("pix-anthropic: no Claude account ready (Auto: this stage's accounts are used up)"); return say('ok'); },{extensions:[setup]});
+ const first=h.session.modelRuntime.getModels('anthropic')[0];
+ writeFileSync(chainFile,JSON.stringify({stages:[{model:`${first.provider}/${first.id}`,family:'claude',budget:1},{model:'openai-codex/gpt-5.3-codex',family:'codex',budget:1}]}));
+ await h.session.reload();
+ await h.session.setModel(h.session.modelRuntime.getModel('pix-auto','auto'));
+ const routeFile=join(process.env.PIX_HOME,'route.json'), readRoute=()=>JSON.parse(readFileSync(routeFile,'utf8'));
+ const turn=async(label,reload)=>{
+  if(reload) await h.session.reload();
+  const n=h.requests.length; refuse.add(n);
+  await h.session.prompt(label); await h.session.agent.waitForIdle();
+  assert.equal(h.requests.length,n+2,`${label}: one quiet retry`);
+  const r=readRoute(); assert.equal(`${r.provider}/${r.model}`,`${first.provider}/${first.id}`,`${label}: the route stays`);
+  assert.deepEqual(r.policyState.records,[],`${label}: nothing booked`);
+ };
+ await turn('idle wake',false);
+ await turn('after reload',true);
+ assert.equal(h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='pix-model-chain').length,0,'no notice');
+ const edited=new Set(h.sm.getBranch().filter(e=>e.type==='context_edit'&&e.replacement===null).map(e=>e.targetId));
+ const errs=h.sm.getBranch().filter(e=>e.type==='message'&&e.message.stopReason==='error');
+ assert.equal(errs.length,2); assert.ok(errs.every(e=>edited.has(e.id)),'each refusal is edited out of the context');
+ assert.equal(h.sm.buildSessionProjection().entries.flatMap(e=>e.messages).filter(m=>m.stopReason==='error').length,0,'no error in what the model sees');
+ // A second refusal in the same turn is shown, never looped.
+ const n=h.requests.length; refuse.add(n); refuse.add(n+1);
+ await h.session.prompt('twice'); await h.session.agent.waitForIdle();
+ assert.equal(h.requests.length,n+2);
 });

@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { Text } from "@earendil-works/pi-tui";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { accounts, routable, usage } from "../../packages/accountkit/index.ts";
+import { accounts, bandWidth, routable, usage } from "../../packages/accountkit/index.ts";
 import { AUTO_KEY } from "../core/model-auto.ts";
 import { createDispatch, finishDispatch } from "../core/auto-dispatch.ts";
 import { Coordinator, DEFAULT_POLICY, EXHAUSTED, validPolicy, type Evidence, type Stage } from "./coordinator.ts";
@@ -50,9 +50,9 @@ export default function modelChain(pi: ExtensionAPI) {
 	pi.registerMessageRenderer?.("pix-model-chain", (m, _options, theme) => new Text(theme.fg("dim", String(m.content)), 0, 0));
 	// All routing state is global ($PIX_HOME/route.json). A session keeps only its request in flight.
 	let coordinator: Coordinator | undefined, attempts = 0, effective: any;
-	let active: { token: string; routeToken: string; modelKey: string } | undefined, failed: string | undefined, hops = 0;
+	let active: { token: string; routeToken: string; modelKey: string } | undefined, failed: string | undefined, hops = 0, quiet = 0;
 	const drop = () => { if (active) finishDispatch(active.token); active = undefined; };
-	const ready = (registry: any) => coordinator ??= (() => { const policy = config().stages; attempts = policy.reduce((n, st) => n + st.budget, 0); return new Coordinator({ home: home(), policy, accounts: evidence, find: (p, id) => registry.find(p, id) }); })();
+	const ready = (registry: any) => coordinator ??= (() => { const policy = config().stages; attempts = policy.reduce((n, st) => n + st.budget, 0); return new Coordinator({ home: home(), policy, accounts: evidence, band: bandWidth, find: (p, id) => registry.find(p, id) }); })();
 
 	pi.events?.on("pix:auto-model:query", (q: any) => { q.model = effective; });
 	pi.registerVirtualModel?.({ provider: "pix-auto", id: "auto", name: "Auto", contextWindow: CONTEXT_LIMIT, thinkingLevels: ["off", "low", "medium", "high"],
@@ -76,7 +76,7 @@ export default function modelChain(pi: ExtensionAPI) {
 		const over = overLimit(ctx.modelRegistry);
 		if (!wrapped || over.length) ctx.ui?.notify?.(`Context cap not applied: ${wrapped ? over.slice(0, 3).join(", ") : "Pi model catalog shape changed"}`, "warning");
 	});
-	pi.on("before_agent_start", () => { hops = 0; failed = undefined; drop(); });
+	pi.on("before_agent_start", () => { hops = 0; quiet = 0; failed = undefined; drop(); });
 	// An error turn cannot continue inside the low-level loop. Remember the failed entry and retry at final settlement.
 	pi.on("turn_end", (e, ctx) => {
 		const m = e.message as any;
@@ -96,9 +96,12 @@ export default function modelChain(pi: ExtensionAPI) {
 		let next;
 		try { next = coordinator.fail(was.routeToken, [...(dispatch?.failures ?? [])]); }
 		catch (error) { const text = String((error as Error).message); return text === EXHAUSTED ? { entries: [notice(text)] } : void ctx.ui?.notify?.(text, "error"); }
+		const edit = { type: "context_edit" as const, targetId: id, replacement: null };
+		// Nothing was recorded (no account answered with a limit): retry the same stage once, without a notice.
+		if (next.routeToken === was.routeToken) return quiet++ ? undefined : { entries: [edit], continue: true };
 		hops++;
 		const text = next.modelKey === was.modelKey ? `Auto: another account on ${next.modelKey.split("/")[1]}` : `Auto switched to ${next.modelKey.split("/")[1]}`;
 		// Omit just the failed assistant, never the user or any completed tool result. No prompt is sent again.
-		return { entries: [{ type: "context_edit" as const, targetId: id, replacement: null }, { type: "custom" as const, customType: "pix-model-route", data: { effective: next.modelKey } }, notice(text)], continue: true };
+		return { entries: [edit, { type: "custom" as const, customType: "pix-model-route", data: { effective: next.modelKey } }, notice(text)], continue: true };
 	});
 }

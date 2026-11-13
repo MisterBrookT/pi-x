@@ -33,12 +33,13 @@ test("the walk: 2 accounts on Fable, the same accounts again on Opus (3), 2 on S
 	r = c.fail(r.routeToken, [["a", "model"]]);
 	assert.deepEqual([r.modelKey, r.allowedAccountIds], [FABLE, ["b"]], "one account of the budget left; c is not a third Fable try");
 	r = c.fail(r.routeToken, [["b", "model"]]);
-	assert.deepEqual([r.modelKey, r.allowedAccountIds], [OPUS, ["a", "b", "c"]], "a Fable limit does not close the account for Opus");
+	assert.deepEqual([r.modelKey, [...r.allowedAccountIds].sort()], [OPUS, ["a", "b", "c"]], "a Fable limit does not close the account for Opus");
 	r = c.fail(r.routeToken, [["a", "account"], ["b", "model"]]);
 	assert.deepEqual([r.modelKey, r.allowedAccountIds], [OPUS, ["c"]]);
-	r = c.fail(r.routeToken);
+	assert.equal(c.fail(r.routeToken).routeToken, r.routeToken, "an empty receipt records nothing (11-13: the router's own refusal was booked as two Fable limits)");
+	r = c.fail(r.routeToken, [["c", "model"]]);
 	assert.deepEqual([r.modelKey, r.allowedAccountIds], [SOL, ["x", "y"]]);
-	assert.throws(() => c.fail(r.routeToken), new RegExp(EXHAUSTED.slice(0, 20)));
+	assert.throws(() => c.fail(r.routeToken, [["x", "model"], ["y", "model"]]), new RegExp(EXHAUSTED.slice(0, 20)));
 	assert.throws(() => c.select(), new RegExp(EXHAUSTED.slice(0, 20)), "no silent further model");
 });
 
@@ -98,7 +99,7 @@ test("a route file in the old shape is replaced without stranding a Claude accou
 	writeFileSync(join(home, "route.json"), JSON.stringify({ provider: "pix-codex", model: "gpt-6.1-sol", account: null, since: 1, reason: "quota: c exhausted" }));
 	acct("a").left = 0; acct("c").left = 0; Object.assign(acct("b"), { left: 95, checkedAt: 1 });
 	assert.deepEqual([c.select().modelKey, c.select().allowedAccountIds], [FABLE, ["b"]]);
-	assert.deepEqual([state().provider, state().model, state().account], ["pix-anthropic", "claude-fable-5-2", null], "old readers still get a valid route");
+	assert.deepEqual([state().provider, state().model, state().account], ["pix-anthropic", "claude-fable-5-2", "b"], "old readers still get a valid route, now naming the account");
 });
 
 test("changing the rule keeps account failures and picks the stage again", () => {
@@ -108,7 +109,7 @@ test("changing the rule keeps account failures and picks the stage again", () =>
 	const policy = [{ model: "pix-codex/gpt-6.1-sol", family: "codex", budget: 1 }, { model: OPUS, family: "claude", budget: 2 }];
 	r = new Coordinator({ ...options, policy }).select();
 	assert.deepEqual([r.modelKey, r.allowedAccountIds, r.maxAttempts], [SOL, ["x"], 1]);
-	r = new Coordinator({ ...options, policy }).fail(r.routeToken);
+	r = new Coordinator({ ...options, policy }).fail(r.routeToken, [["x", "model"]]);
 	assert.deepEqual([r.modelKey, r.allowedAccountIds], [OPUS, ["b", "c"]], "a stays out: its failure was account-wide");
 });
 
@@ -122,4 +123,30 @@ test("the lock: a dead process's lock and an old lock are taken over; a live one
 	writeFileSync(lock, String(process.pid));
 	assert.throws(() => c.select(), /busy/);
 	assert.equal(existsSync(lock), true, "a live lock is never removed");
+});
+
+// brook 11-13 "one switch, everything switch": route.json names model AND account; accountkit follows it.
+test("two sessions see the same model and account; one session's real 429 moves both on their next request", () => {
+	const { options, acct, state } = setup();
+	Object.assign(acct("a"), { left: 60 }); Object.assign(acct("b"), { left: 90 }); Object.assign(acct("c"), { left: 40 });
+	const [one, two] = [new Coordinator(options), new Coordinator(options)];
+	const r = one.select();
+	assert.deepEqual([r.modelKey, r.allowedAccountIds[0], state().account], [FABLE, "b", "b"], "the highest band leads");
+	assert.deepEqual(two.select(), r);
+	one.fail(r.routeToken, [["b", "model"]]);
+	const after = two.select();
+	assert.deepEqual([after.modelKey, after.allowedAccountIds[0], state().account], [FABLE, "a", "a"]);
+	assert.deepEqual(one.select(), after);
+});
+
+test("no oscillation: the account moves only for a strictly higher band, and readings jittering inside a band change nothing", () => {
+	const { c, acct, state } = setup({ claude: ["a", "b"], codex: ["x"] });
+	Object.assign(acct("a"), { left: 60 }); Object.assign(acct("b"), { left: 55 });
+	c.select(); assert.equal(state().account, "a");
+	const rev = state().policyState.revision;
+	for (const [a, b] of [[51, 74], [70, 52], [50, 74]]) { acct("a").left = a; acct("b").left = b; c.select(); assert.equal(state().account, "a"); }
+	assert.equal(state().policyState.revision, rev, "nothing rewritten");
+	acct("b").left = 76; c.select(); assert.equal(state().account, "b", "a strictly higher band moves it once");
+	acct("a").left = 99; c.select(); assert.equal(state().account, "b", "a is in the same band (75-99) now: stays");
+	assert.equal(state().accounts.codex, "x", "one account per family");
 });

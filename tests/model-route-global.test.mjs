@@ -38,10 +38,14 @@ test("on Auto, 5xx and timeouts never move the route; only a quota error does", 
 	writeFileSync(join(process.env.PIX_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }] }));
 	const handlers = {}; let vm;
 	register({ on: (n, f) => handlers[n] = f, registerVirtualModel: v => vm = v });
-	const ctx = { model: { provider: "pix-auto", id: "auto" }, modelRegistry: { find: (provider, id) => ({ provider, id }) } };
+	const ctx = { model: { provider: "pix-auto", id: "auto" }, sessionManager: { getSessionId: () => "s" }, modelRegistry: { find: (provider, id) => ({ provider, id }) } };
+	const { routingFor, consumeAttempt, reportFailure } = await import("../plugins/core/auto-dispatch.ts");
 	const turn = async errorMessage => {
 		await handlers.before_agent_start({}, ctx);
 		const routed = vm.route({}, ctx).model;
+		// What the provider does on a real limit: spend the attempt and name the account in the receipt.
+		const r = routingFor(routed, "s");
+		if (/429/.test(errorMessage) && consumeAttempt(r.token, "own")) reportFailure(r.token, "own", "model");
 		handlers.turn_end({ message: { role: "assistant", stopReason: "error", errorMessage }, messageEntryId: "failed" }, ctx);
 		handlers.agent_end({}, ctx);
 		return [`${routed.provider}/${routed.id}`, await handlers.agent_before_settle({ outcome: "error" }, ctx)];

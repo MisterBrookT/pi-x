@@ -114,8 +114,11 @@ export function plan(now = Date.now(), _session?: string, provider: Provider = "
 	pruneSkippedPointers(new Set(all.filter(a => !resting(a, now)).map(a => a.id)), provider);
 	if (c !== "auto") return all.filter(a => a.id === c);
 	const u = usage(), b = (a: Account) => band(u[a.id]?.left);
-	// Global route (brook 11-09): $PIX_HOME/route.json names the one Claude account every session uses while it has quota.
-	const routed = provider === "claude" ? read<{ account?: string | null }>("route.json", {}).account : undefined;
+	// One global choice (brook 11-13 "one switch, everything switch"): model-chain's coordinator is the only picker and
+	// names one account per family in $PIX_HOME/route.json; every session follows it. _active below is the fallback
+	// only before the coordinator has ever written a route.
+	const routedAll = read<{ account?: string | null; accounts?: Partial<Record<Provider, string>> }>("route.json", {});
+	const routed = routedAll.accounts?.[provider] ?? (provider === "claude" ? routedAll.account : undefined);
 	const lead = routed ? all.find(a => a.id === routed && !resting(a, now) && u[a.id]?.left !== 0) : undefined;
 	if (lead) { const rest = all.filter(a => a !== lead && !resting(a, now)); return [lead, ...rest, ...all.filter(a => a !== lead && resting(a, now))]; }
 	// Optional global sticky Claude policy: one account until a known window is exhausted or a real limit cools it.
