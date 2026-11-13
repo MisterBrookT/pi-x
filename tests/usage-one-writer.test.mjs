@@ -12,7 +12,7 @@ const root = join(import.meta.dirname, "..");
 const home = mkdtempSync(join(tmpdir(), "pix-usage-one-"));
 process.env.PIX_HOME = home; delete process.env.PIX_CLAUDE_ROUTE;
 const kit = await import("../packages/accountkit/index.ts");
-const { startUsagePoll } = await import("../plugins/remote/hub/hub-service.ts");
+const { startUsagePoll, usageFetch, readUsage } = await import("../plugins/remote/hub/hub-service.ts");
 const { pollAccountUsage } = await import("../plugins/pix-anthropic/account-usage.ts");
 
 const walk = (dir, out = []) => { for (const f of readdirSync(dir)) { if (f === "node_modules" || f === ".build") continue; const p = join(dir, f); if (statSync(p).isDirectory()) walk(p, out); else out.push(p); } return out; };
@@ -84,4 +84,31 @@ test("an accounts.json that cannot be read means no accounts, never the built-in
 	writeFileSync(join(home, "accounts.json"), '{"accounts": [{"id":"own","disabled":true},');
 	assert.deepEqual(kit.inventory(), []);
 	assert.deepEqual(kit.accounts(), []);
+});
+
+// 11-13: after every session reloaded, no reading arrived any more. The hub service is plain Node: its fetch ignored
+// https_proxy, and both providers answered a direct call with HTTP 403. Nothing was logged.
+test("the hub's poll sends its requests through the proxy the environment names", async () => {
+	const { createServer } = await import("node:http");
+	const asked = [];
+	const proxy = createServer((req, res) => { asked.push(req.url); res.end("{}"); });
+	proxy.on("connect", (req, socket) => { asked.push(req.url); socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n"); });
+	await new Promise(r => proxy.listen(0, "127.0.0.1", r));
+	try {
+		const at = `http://127.0.0.1:${proxy.address().port}`;
+		await usageFetch({ https_proxy: at, http_proxy: at })("https://api.anthropic.com/api/oauth/usage").catch(() => {});
+		assert.deepEqual(asked, ["api.anthropic.com:443"]);
+		assert.equal(usageFetch({}), fetch, "no proxy named: plain fetch");
+	} finally { proxy.closeAllConnections?.(); proxy.close(); }
+});
+
+test("a poll that fails says which account and why; a good one says nothing", async () => {
+	writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "p1", label: "p1", configDir: join(home, "p1") }] }));
+	mkdirSync(join(home, "p1"), { recursive: true });
+	writeFileSync(join(home, "p1", ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: "t", expiresAt: Date.now() + 3600_000 } }));
+	writeFileSync(join(home, "accounts-usage.json"), "{}");
+	const signal = AbortSignal.timeout(5000);
+	assert.equal(await readUsage(signal, async () => new Response("no", { status: 403 })), "p1: HTTP 403");
+	assert.equal(await readUsage(signal, async () => Response.json({ five_hour: { utilization: 10 } })), "");
+	assert.equal(kit.usage().p1.left, 90);
 });
