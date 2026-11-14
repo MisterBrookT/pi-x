@@ -19,7 +19,7 @@ export const scriptSummary = (script: string, maxLines = COLLAPSED_SCRIPT_LINES)
 		.map((line) => line.trim())
 		.filter((line) => line.length > 0 && !line.startsWith("//"));
 	if (lines.length <= maxLines) return lines;
-	return [...lines.slice(0, maxLines - 1), `… ${lines.length - maxLines + 1} more lines`];
+	return [...lines.slice(0, maxLines - 1), `... (${lines.length - maxLines + 1} more lines, ctrl+o to expand)`];
 };
 
 /** One-line title: what the script did, not that it ran. */

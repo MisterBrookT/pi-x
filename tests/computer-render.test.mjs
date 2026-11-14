@@ -26,7 +26,7 @@ test("a long script is truncated with a visible remainder count", () => {
 	const script = Array.from({ length: 10 }, (_, i) => `line${i}();`).join("\n");
 	const lines = scriptSummary(script, 4);
 	assert.equal(lines.length, 4);
-	assert.equal(lines.at(-1), "… 7 more lines");
+	assert.equal(lines.at(-1), "... (7 more lines, ctrl+o to expand)");
 });
 
 test("a successful result leads with its scale and keeps the log and value", () => {
