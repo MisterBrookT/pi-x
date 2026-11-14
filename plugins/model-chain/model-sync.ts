@@ -19,6 +19,10 @@ const writeShared = (patch: Shared) => {
 	mkdirSync(join(f, ".."), { recursive: true });
 	writeFileSync(tmp, JSON.stringify(next)); renameSync(tmp, f);
 };
+/** The picker brook saved (settings.json enabledModels). brook 11-14: a scope sync never drops one of these; it only
+ * adds or reorders. model-sync never writes settings.json. */
+const settingsFile = () => join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "settings.json");
+export const savedPicker = (): string[] => { try { const e = JSON.parse(readFileSync(settingsFile(), "utf8")).enabledModels; return Array.isArray(e) ? e.filter((x: unknown) => typeof x === "string" && !x.includes("*")) : []; } catch { return []; } };
 const key = (m: any) => (m ? `${m.provider}/${m.id}` : "");
 const scopeOf = (ctx: any): string[] => (ctx?.getScopedModels?.() ?? []).map((s: any) => key(s.model));
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -35,8 +39,9 @@ export function modelSync(pi: ExtensionAPI, opts: { ms?: number; timer?: boolean
 			seenScope = s.scopeAt ?? 0;
 			if (!same(mine, s.scope)) {
 				const list = ctx.getScopedModels?.();
-				const models = s.scope.map(k => { const [p, ...id] = k.split("/"); return ctx.modelRegistry?.find?.(p, id.join("/")); }).filter(Boolean);
-				if (Array.isArray(list) && models.length === s.scope.length) list.splice(0, list.length, ...models.map((model: any) => ({ model })));
+				const want = [...s.scope, ...savedPicker().filter(k => !s.scope!.includes(k))];
+				const models = want.map(k => { const [p, ...id] = k.split("/"); return ctx.modelRegistry?.find?.(p, id.join("/")); }).filter(Boolean);
+				if (Array.isArray(list) && models.length === want.length) list.splice(0, list.length, ...models.map((model: any) => ({ model })));
 			}
 		}
 		lastScope = scopeOf(ctx);

@@ -258,6 +258,8 @@ test('context cap: a picked model object carrying an old cap gets the catalog va
 // brook 11-14: "scoped model change should be covered to all sessions"; model switch: "all".
 test('model sync: a pick or a scope change in one session reaches the others; helper children are left alone', async()=>{
  const { modelSync } = await import('../plugins/model-chain/model-sync.ts');
+ const agentDir=process.env.PI_CODING_AGENT_DIR; process.env.PI_CODING_AGENT_DIR=mkdtempSync(join(tmpdir(),'msync-'));
+ try {
  const reg={find:(p,i)=>({provider:p,id:i})};
  const mk=()=>{ const hs={}, scope=[]; const s={hs,scope,model:{provider:'pix-auto',id:'auto'}}; const pi={on:(e,f)=>{hs[e]=f;},setModel:async m=>{ const prev=s.model; s.model=m; await hs.model_select({model:m,previousModel:prev,source:'set'}); return true; }};
   s.sync=modelSync(pi,{timer:false}); s.ctx={get model(){return s.model;},modelRegistry:reg,getScopedModels:()=>scope}; return s; };
@@ -276,6 +278,14 @@ test('model sync: a pick or a scope change in one session reaches the others; he
  const saved=process.env.PI_SUBAGENT_CHILD; process.env.PI_SUBAGENT_CHILD='1';
  try { const c=mk(); await c.hs.session_start?.({}, c.ctx); await c.sync.tick(); assert.equal(c.model.id,'auto','a child keeps its model'); }
  finally { if(saved===undefined) delete process.env.PI_SUBAGENT_CHILD; else process.env.PI_SUBAGENT_CHILD=saved; }
+ // brook 11-14: the picker lost Fable and gpt-6.1-sol; a synced scope may add or reorder, never drop a saved picker model.
+ writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['pix-auto/auto','pix-anthropic/claude-fable-5-2','pix-codex/gpt-6.1-sol']}));
+ await new Promise(r=>setTimeout(r,5));
+ a.scope.splice(0,a.scope.length,{model:{provider:'pix-auto',id:'auto'}});
+ await a.sync.tick(); await b.sync.tick();
+ assert.deepEqual(b.scope.map(s=>`${s.model.provider}/${s.model.id}`),['pix-auto/auto','pix-anthropic/claude-fable-5-2','pix-codex/gpt-6.1-sol'],'a shorter synced scope keeps every saved picker model');
+ assert.deepEqual(JSON.parse(readFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),'utf8')).enabledModels.length,3,'settings untouched');
+ } finally { if(agentDir===undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR=agentDir; }
 });
 
 // brook 11-14 "last night I changed context to 220k, now the footer still shows 200k, seems reload changed something".
