@@ -31,7 +31,7 @@ const WAIT_STATUS = "pix-chat";
 export const DELIVERY = { triggerTurn: true, deliverAs: "steer" as const };
 const WAITS_STATUS = "pix-chat-waits";  // the footer shows this on its own line
 const STOPPED_STATUS = "pix-chat-stopped";  // "pix stopped without replying": the status row, never "Waiting on"
-const TICK_MS = 30_000;
+const TICK_MS = 30_000;  // safety net only: waits, copies and busy all move on events first
 
 const MSG = "pix-chat";
 const MSG_CHECK = "pix-chat-check";
