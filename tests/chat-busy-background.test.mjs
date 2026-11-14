@@ -55,3 +55,33 @@ test("receiver with a running background job or subagent stays busy after its tu
   events.emit("subagent:async-complete", { id: "r1", sessionId: "PB1" });
   assert.equal(status(), "idle");
 });
+
+// brook 11-14: "news-infra stopped without replying" four times in a day. news-infra hands the work to a worker and
+// ends its turn; after a /reload the worker is known only to the background plugin (adopted, never seen starting).
+// Its count of running helpers keeps the board busy, so the waiter stays quiet; idle with nothing running wakes it.
+test("a worker known only to the background plugin (after reload) keeps the receiver busy; no stopped wake", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "chat-busy2-"));
+  process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
+  const registerChat = await jiti.import("../plugins/chat/index.ts", { default: true });
+  const events = bus();
+  let helpers = 0;
+  events.on(BACKGROUND_STATE_QUERY, (q) => { q.subagents = (q.subagents ?? 0) + helpers; });
+  const handlers = {};
+  registerChat({ events, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool() {}, registerMessageRenderer() {}, sendMessage() {}, getSessionName: () => "newsx" });
+  const ctx = { cwd: "/w/newsx", hasUI: false, sessionManager: { getSessionId: () => "NX1" } };
+  for (const f of handlers.session_start) f({}, ctx);
+  t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
+  const me = () => chat.board(root).find((p) => p.session === "NX1");
+  const fire = (e) => { for (const f of handlers[e]) f({}, ctx); };
+  helpers = 1;
+  fire("agent_start"); fire("agent_end");
+  assert.equal(me().status, "busy", "a running worker keeps it busy");
+  const t0 = 1_000_000;
+  let w = { waits: [{ to: me().name, at: t0, live: true, busySeen: true }], notices: [] };
+  for (let m = 1; m <= 10; m++) { w = tick(w, new Map([[me().name, me().status]]), t0 + m * 60_000); assert.deepEqual(w.wakes, [], `minute ${m}`); }
+  helpers = 0; events.emit(BACKGROUND_CHANGED, {});
+  assert.equal(me().status, "idle");
+  w = tick(w, new Map([[me().name, me().status]]), t0 + 11 * 60_000);
+  w = tick(w, new Map([[me().name, me().status]]), t0 + 13 * 60_000);
+  assert.equal(w.wakes.length, 1, "truly idle with nothing running: one wake");
+});

@@ -236,7 +236,7 @@ export default function (pi: ExtensionAPI) {
     statusSet.forget();
     title(ctx);
     check();
-    clearInterval(timer); timer = singleInterval("chat-waits", () => { check(); goneCopies(); pump(); }, TICK_MS);
+    clearInterval(timer); timer = singleInterval("chat-waits", () => { publish(); check(); goneCopies(); pump(); }, TICK_MS);
     setTimeout(quietly(() => pump()), 0);  // after every plugin's session_start (the picker needs its ui)
   });
   // The terminal tab/pane title is the board name ("mango-2"), so Otty tabs match the board.
@@ -264,7 +264,9 @@ export default function (pi: ExtensionAPI) {
   // brook 11-09: running background jobs or subagents keep the board status busy after the turn ends, so a waiter
   // does not see "stopped without replying" while this session still works for it.
   const subs = new Set<string>();
-  const bgBusy = () => subs.size > 0 || backgroundState(pi).running > 0;
+  // brook 11-14 (4 false "news-infra stopped without replying" in a day): the local set is empty after a /reload and
+  // misses runs adopted after it, so the background plugin's count of running helpers counts too.
+  const bgBusy = () => { const b = backgroundState(pi); return subs.size > 0 || b.running > 0 || (b.subagents ?? 0) > 0; };
   const publish = () => { const s = working || bgBusy() ? "busy" : "idle"; if (room && board().find(x => x.name === me?.name)?.status !== s) room.update({ status: s }); };
   pi.events?.on?.(BACKGROUND_CHANGED, () => publish());
   pi.events?.on?.("subagent:async-started", (d: unknown) => { const r = d as { id?: unknown; sessionId?: unknown } | undefined; if (typeof r?.id === "string" && r.sessionId === me?.session) { subs.add(r.id); publish(); } });
