@@ -191,7 +191,7 @@ function wechatFetch(state: Record<string, string>, src: Source, ok: boolean) {
 async function tick(cfg: Config, fast = false, only?: Source[]) {
 	const state = readJson<Record<string, string>>(P.state, {}), base = { ...state };
 	const tickStarted = new Date().toISOString();
-	// Parity of the old stores vs the log, once a Shanghai day (step 2 of docs/architecture-map.md); results are watchdog events.
+	// Parity of the old stores vs the log, once a Shanghai day (step 2 of docs/archive/architecture-map.md); results are watchdog events.
 	{ const day = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10); if (state.parityDay !== day) { try { runParity(); } catch { /* next tick */ } state.parityDay = day; } }
 	const work = await workSessions();
 	const failed: { source: string; error: string }[] = [], fine: string[] = [];
