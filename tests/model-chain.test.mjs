@@ -277,3 +277,16 @@ test('model sync: a pick or a scope change in one session reaches the others; he
  try { const c=mk(); await c.hs.session_start?.({}, c.ctx); await c.sync.tick(); assert.equal(c.model.id,'auto','a child keeps its model'); }
  finally { if(saved===undefined) delete process.env.PI_SUBAGENT_CHILD; else process.env.PI_SUBAGENT_CHILD=saved; }
 });
+
+// brook 11-14 "last night I changed context to 220k, now the footer still shows 200k, seems reload changed something".
+test('real runtime: after a reload and a synced pick, a stale 200k model object reads 220k again by the next turn (footer and compaction)', {timeout:30000}, async t=>{
+ const h=await goalSession(t,()=>say('ok'),{extensions:[register]});
+ await h.session.reload();
+ const first=h.session.modelRuntime.getModels('anthropic')[0];
+ // The synced pick (model-sync.ts) calls pi.setModel; here the session picks the same way.
+ await h.session.setModel(h.session.modelRuntime.getModel(first.provider,first.id));
+ h.session.model.contextWindow=200000; // the stale object
+ await h.session.prompt('turn');
+ assert.equal(h.session.model.contextWindow,220000,'compaction reads the session model');
+ assert.equal(h.session.getContextUsage().contextWindow,220000,'footer');
+});
