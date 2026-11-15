@@ -9,7 +9,7 @@ import { finishDispatch } from "../core/auto-dispatch.ts";
 import { DEFAULT_RULE, validRule, type Stage } from "../core/route-decide.ts";
 import { EXHAUSTED, current, evidence, openRequest, pins } from "../core/route-log.ts";
 export { evidence, pins };
-import { CONTEXT_LIMIT, capContext, installContextCap, overLimit } from "./context-cap.ts";
+import { CONTEXT_LIMIT, capContext, installContextCap, loadScope, overLimit } from "./context-cap.ts";
 import { modelSync } from "./model-sync.ts";
 export { CONTEXT_LIMIT, capContext };
 
@@ -66,7 +66,7 @@ export default function modelChain(pi: ExtensionAPI) {
 	// (Ctrl+P), whose objects were built under the old cap (brook 11-14: Opus picked by hand still read 200k). Take the
 	// catalog's value at start and on every pick.
 	const fresh = (m: any, _registry?: any) => { if (m) capContext(m); };
-	pi.on("model_select", (e: any, ctx: any) => { fresh(e?.model, ctx?.modelRegistry); });
+	pi.on("model_select", (e: any, ctx: any) => { loadScope(); fresh(e?.model, ctx?.modelRegistry); });
 	// brook 11-14 "the footer still shows 200k, seems reload changed something": the two panes that kept working on Opus
 	// read 200k after the reload while idle ones read 220k, so something hands the session a model object with the old
 	// window during a turn. Whatever does it, the session's own model is set back to the cap at every turn edge, so the

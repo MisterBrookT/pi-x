@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 process.env.PIX_HOME=mkdtempSync(join(tmpdir(),'pix-chain-isolated-'));
+// Context cap applies to scoped models only (brook 11-15): scope everything here so the cap tests see it.
+process.env.PI_CODING_AGENT_DIR=mkdtempSync(join(tmpdir(),'pix-chain-agent-')); writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['*']}));
 // brook 11-09: one Claude account here, so a quota error on it moves the global route to the next model.
 writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PIX_HOME}]}));writeFileSync(join(process.env.PIX_HOME,'auth.json'),'{}');
 import test from 'node:test';
@@ -14,9 +16,14 @@ import { routingFor, consumeAttempt, reportFailure, reportOutcome } from '../plu
 const authHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); const id=r?.allowedAccountIds.find(a=>consumeAttempt(r.token,a)); if(id) reportOutcome(r.token,id,{kind:'auth',scope:'account',reason:'unauthorized'},{status:401}); return id; };
 const limitHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); const id=r?.allowedAccountIds.find(a=>consumeAttempt(r.token,a)); if(id) reportFailure(r.token,id,'model'); };
 
-test('caps late-created physical models and the Auto facade',()=>{
- for(const id of DEFAULT_CHAIN) assert.equal(capContext({id,contextWindow:1000000}).contextWindow,220000);
- assert.equal(capContext({contextWindow:128000}).contextWindow,220000,'brook 11-14 "all model goes to 220k"');
+test('caps scoped models at >=200K only (brook 11-15 "smaller than 200k, no need ... only for scoped model")',async()=>{
+ const { setScope, CONTEXT_LIMIT } = await import('../plugins/model-chain/context-cap.ts');
+ setScope(['pix-anthropic/claude-opus-5-5','pix-codex/*']);
+ assert.equal(capContext({provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:1000000}).contextWindow,CONTEXT_LIMIT);
+ assert.equal(capContext({provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:200000}).contextWindow,CONTEXT_LIMIT,'200K counts');
+ assert.equal(capContext({provider:'pix-codex',id:'gpt-x',contextWindow:400000}).contextWindow,CONTEXT_LIMIT,'glob scope');
+ assert.equal(capContext({provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:128000}).contextWindow,128000,'smaller kept');
+ assert.equal(capContext({provider:'other',id:'big',contextWindow:1000000}).contextWindow,1000000,'unscoped kept');
 });
 
 // 2026-11-13 brook: "robust but elastic, easily change rule"; latest stages stop at Sol.
@@ -117,7 +124,7 @@ test('real runtime retries existing user and completed tool result, no double to
  for(const [p,i] of [['openai-codex','gpt-5.3-codex'],['deepseek-official','test'],[first.provider,first.id]]){
   assert.equal(h.session.modelRuntime.getPhysicalModel(p,i).contextWindow,220000,`${p}/${i} capped`);
  }
- for(const m of h.session.modelRuntime.getModels()) assert.equal(m.contextWindow,220000,`${m.provider}/${m.id} not 220K (brook 11-14 "all model goes to 220k")`);
+ for(const m of h.session.modelRuntime.getModels()) if(m.provider!=='pix-auto') assert.ok(m.contextWindow===220000||m.contextWindow<200000,`${m.provider}/${m.id} ${m.contextWindow}: >=200K capped, smaller kept (brook 11-15)`);
  // brook 11-12 "dont lock, i can select other model": a physical pick (/model, Mac Ctrl+P) stays through a turn and a reload.
  await h.session.setModel(h.session.modelRuntime.getModel('openai-codex','gpt-5.3-codex'));
  await h.session.prompt('on the picked model');
@@ -229,7 +236,7 @@ test('the footer can name Auto\'s model right after a start or reload, before an
 // the first wrap, built with the old limit. A wrap with another limit is redone, on the catalog's own methods.
 test('context cap: a wrap left by older code (other limit) is replaced on reload, not stacked', async()=>{
  const { installContextCap, CONTEXT_LIMIT } = await import('../plugins/model-chain/context-cap.ts');
- class Models { getModels(){ return [{id:'big',contextWindow:1000000},{id:'small',contextWindow:200000}]; } getAllModels(){ return this.getModels(); } }
+ class Models { getModels(){ return [{provider:'p',id:'big',contextWindow:1000000},{provider:'p',id:'small',contextWindow:200000}]; } getAllModels(){ return this.getModels(); } }
  const models=new Models(), W=Symbol.for('pix.contextCap');
  // What the old code left: own-property wrappers capping at 200K, mark true, originals not kept.
  for(const n of ['getModels','getAllModels']){ const o=models[n]; models[n]=(...a)=>o.apply(models,a).map(m=>m.contextWindow>200000?{...m,contextWindow:200000}:m); }
@@ -247,12 +254,16 @@ test('context cap: a wrap left by older code (other limit) is replaced on reload
 // brook 11-14: Opus picked by hand (from the startup list, built under the old cap) still read 200k.
 test('context cap: a picked model object carrying an old cap gets the catalog value on the pick', async()=>{
  const { default: reg } = await import('../plugins/model-chain/index.ts');
+ const { mkdtempSync, writeFileSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
+ const dir=mkdtempSync(join(tmpdir(),'cap-')), was=process.env.PI_CODING_AGENT_DIR; process.env.PI_CODING_AGENT_DIR=dir;
+ writeFileSync(join(dir,'settings.json'),JSON.stringify({enabledModels:['pix-anthropic/claude-opus-5-5']}));
  const hs={}; reg({ on:(e,f)=>{(hs[e]??=[]).push(f);}, registerVirtualModel(){}, registerCommand(){}, registerTool(){}, events:{on(){},emit(){}}, sendMessage(){}, appendEntry(){} });
  const stale={provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:200000}, small={provider:'pix-anthropic',id:'claude-haiku-4-5',contextWindow:200000};
  const registry={find:(p,i)=>({provider:p,id:i,contextWindow:i==='claude-haiku-4-5'?200000:220000})};
  for(const f of hs.model_select) f({model:stale},{modelRegistry:registry});
  for(const f of hs.model_select) f({model:small},{modelRegistry:registry});
- assert.equal(stale.contextWindow,220000); assert.equal(small.contextWindow,220000,'brook 11-14 "all model goes to 220k"');
+ if(was===undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR=was;
+ assert.equal(stale.contextWindow,220000); assert.equal(small.contextWindow,200000,'brook 11-15: unscoped model keeps its own window');
 });
 
 // brook 11-14: "scoped model change should be covered to all sessions"; model switch: "all".
