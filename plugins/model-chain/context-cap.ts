@@ -4,7 +4,19 @@
 // Providers return fresh model objects on every lookup, so mutating objects once does not last;
 // this wraps the runtime's catalog lookup instead. INTERNAL: relies on ModelRegistry.runtime.models
 // (plain fields in Pi 1.3/1.4). Footer, compaction and dispatch all resolve models through it.
-export const CONTEXT_LIMIT = 220_000;
+// The number lives in the hub (brook 11-15: "base is 220k, codex and pi use it, claude use 1.5x"): hub/context.json,
+// linked to <pi dir>/context-limit.json by `./hub setup`. Fallback 220K if the file is missing or bad.
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+export function readContextLimit(file = join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "context-limit.json")): number {
+  try {
+    const base = JSON.parse(readFileSync(file, "utf8")).base;
+    if (Number.isFinite(base) && base >= 1000) return Math.floor(base);
+  } catch { /* fallback */ }
+  return 220_000;
+}
+export const CONTEXT_LIMIT = readContextLimit();
 const WRAPPED = Symbol.for("pix.contextCap");
 
 export function capContext<T extends { contextWindow?: number }>(model: T): T {
