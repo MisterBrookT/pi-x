@@ -1,6 +1,4 @@
-// Set scoped models (enabledModels, real window >= 200K) to CONTEXT_LIMIT, in main sessions and subagents alike.
-// brook 11-14: "set the model context for 220K, (for all, in the pix constant), and apply to all", then "all model goes
-// to 220k": every model reads exactly CONTEXT_LIMIT, smaller real windows (200K) included.
+// Scoped models (enabledModels) read min(real window, CONTEXT_LIMIT), in main sessions and subagents alike.
 // Providers return fresh model objects on every lookup, so mutating objects once does not last;
 // this wraps the runtime's catalog lookup instead. INTERNAL: relies on ModelRegistry.runtime.models
 // (plain fields in Pi 1.3/1.4). Footer, compaction and dispatch all resolve models through it.
@@ -19,9 +17,8 @@ export function readContextLimit(file = join(process.env.PI_CODING_AGENT_DIR ?? 
 export const CONTEXT_LIMIT = readContextLimit();
 const WRAPPED = Symbol.for("pix.contextCap");
 
-// brook 11-15: "for smaller than 200k, no need to set ... only for scoped model". So the cap touches a model only when it
-// is in the picker scope (settings.json enabledModels) and its real window is at least MIN_WINDOW; others keep their own.
-export const MIN_WINDOW = 200_000;
+// brook 11-15: "only for scoped model" and "minimal (maxcontext, 220k)": a scoped model (settings.json enabledModels) reads
+// min(its real window, CONTEXT_LIMIT); never raised. Unscoped models keep their own window.
 let scope = new Set<string>();
 export function loadScope(file = join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "settings.json")): Set<string> {
   try {
@@ -37,13 +34,19 @@ const glob = (p: string, key: string) => { const [head, ...rest] = p.split("*");
   for (const part of rest) { const j = key.indexOf(part, i); if (j < 0) return false; i = j + part.length; }
   return p.endsWith("*") || key.endsWith(rest[rest.length - 1]!); };
 const inScope = (m: any) => !!m && [...scope].some((p) => glob(p, `${m.provider}/${m.id}`));
-export const shouldCap = (m: any) => inScope(m) && (m.contextWindow ?? 0) >= MIN_WINDOW;
+export const shouldCap = (m: any) => inScope(m) && (m.contextWindow ?? 0) > CONTEXT_LIMIT;
+
+// Real windows by provider/id, kept the first time a model is seen: the catalog can hand out the same object the session
+// holds, so after a cap is written in place the catalog no longer knows the real value.
+const REAL: Map<string, number> = ((globalThis as any)[Symbol.for("pix.contextCap.real")] ??= new Map());
+const remember = (m: any) => { const k = `${m?.provider}/${m?.id}`; if (m && typeof m.contextWindow === "number" && !REAL.has(k)) REAL.set(k, m.contextWindow); };
 
 export function capContext<T extends { contextWindow?: number }>(model: T): T {
+  remember(model);
   if (shouldCap(model)) model.contextWindow = CONTEXT_LIMIT;
   return model;
 }
-const capped = (m: any) => (shouldCap(m) && m.contextWindow !== CONTEXT_LIMIT ? { ...m, contextWindow: CONTEXT_LIMIT } : m);
+const capped = (m: any) => (remember(m), shouldCap(m) ? { ...m, contextWindow: CONTEXT_LIMIT } : m);
 
 /** Wrap the catalog so every lookup is capped. Returns true when the wrap is in place.
  * The catalog object outlives /reload, and so did the first wrap with the limit it was built with (brook 11-14: the
@@ -71,5 +74,23 @@ export function installContextCap(registry: any): boolean {
 /** Models not reporting the cap; empty when the cap works. */
 export function overLimit(registry: any): string[] {
   const all: any[] = registry?.getAll?.() ?? [];
-  return all.filter((m) => inScope(m) && m.contextWindow !== CONTEXT_LIMIT && m.contextWindow >= MIN_WINDOW).map((m) => `${m.provider}/${m.id} ${m.contextWindow}`);
+  return all.filter((m) => inScope(m) && m.contextWindow > CONTEXT_LIMIT).map((m) => `${m.provider}/${m.id} ${m.contextWindow}`);
+}
+
+/** The model's real window from the unwrapped catalog, or undefined if not found. */
+export function realWindow(registry: any, m: any): number | undefined {
+  const models = registry?.runtime?.models, get = models?.[ORIG]?.getAllModels ?? models?.[ORIG]?.getModels;
+  if (!m) return undefined;
+  const known = REAL.get(`${m.provider}/${m.id}`); if (known !== undefined) return known;
+  if (typeof get !== "function") return undefined;
+  try { return get.apply(models).find((x: any) => x.provider === m.provider && x.id === m.id)?.contextWindow; } catch { return undefined; }
+}
+
+/** Put a session's model object back to what the catalog says: min(real, CONTEXT_LIMIT) if scoped, else real.
+ * Repairs objects an older cap lowered or raised in place. */
+export function refresh(m: any, registry?: any) {
+  if (!m) return m;
+  const real = realWindow(registry, m);
+  if (real !== undefined) m.contextWindow = real;
+  return capContext(m);
 }

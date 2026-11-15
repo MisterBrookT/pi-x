@@ -20,7 +20,7 @@ test('caps scoped models at >=200K only (brook 11-15 "smaller than 200k, no need
  const { setScope, CONTEXT_LIMIT } = await import('../plugins/model-chain/context-cap.ts');
  setScope(['pix-anthropic/claude-opus-5-5','pix-codex/*']);
  assert.equal(capContext({provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:1000000}).contextWindow,CONTEXT_LIMIT);
- assert.equal(capContext({provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:200000}).contextWindow,CONTEXT_LIMIT,'200K counts');
+ assert.equal(capContext({provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:200000}).contextWindow,200000,'brook 11-15 "minimal (maxcontext, 220k)": never raised');
  assert.equal(capContext({provider:'pix-codex',id:'gpt-x',contextWindow:400000}).contextWindow,CONTEXT_LIMIT,'glob scope');
  assert.equal(capContext({provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:128000}).contextWindow,128000,'smaller kept');
  assert.equal(capContext({provider:'other',id:'big',contextWindow:1000000}).contextWindow,1000000,'unscoped kept');
@@ -124,7 +124,7 @@ test('real runtime retries existing user and completed tool result, no double to
  for(const [p,i] of [['openai-codex','gpt-5.3-codex'],['deepseek-official','test'],[first.provider,first.id]]){
   assert.equal(h.session.modelRuntime.getPhysicalModel(p,i).contextWindow,220000,`${p}/${i} capped`);
  }
- for(const m of h.session.modelRuntime.getModels()) if(m.provider!=='pix-auto') assert.ok(m.contextWindow===220000||m.contextWindow<200000,`${m.provider}/${m.id} ${m.contextWindow}: >=200K capped, smaller kept (brook 11-15)`);
+ for(const m of h.session.modelRuntime.getModels()) if(m.provider!=='pix-auto') assert.ok(m.contextWindow<=220000,`${m.provider}/${m.id} ${m.contextWindow}: min(real, 220K) (brook 11-15)`);
  // brook 11-12 "dont lock, i can select other model": a physical pick (/model, Mac Ctrl+P) stays through a turn and a reload.
  await h.session.setModel(h.session.modelRuntime.getModel('openai-codex','gpt-5.3-codex'));
  await h.session.prompt('on the picked model');
@@ -243,7 +243,7 @@ test('context cap: a wrap left by older code (other limit) is replaced on reload
  models[W]=true;
  assert.equal(models.getModels()[0].contextWindow,200000,'the stale wrap');
  assert.equal(installContextCap({runtime:{models}}),true);
- assert.deepEqual(models.getModels().map(m=>m.contextWindow),[CONTEXT_LIMIT,CONTEXT_LIMIT],'the new limit, for every model');
+ assert.deepEqual(models.getModels().map(m=>m.contextWindow),[CONTEXT_LIMIT,200000],'min(real, limit): big capped, 200K kept (brook 11-15)');
  assert.equal(models.getAllModels()[0].contextWindow,CONTEXT_LIMIT);
  const f=models.getModels; installContextCap({runtime:{models}}); assert.equal(models.getModels,f,'same limit: not wrapped again');
  // A later limit change (this code's own wrap, originals kept) is replaced too.
@@ -259,11 +259,12 @@ test('context cap: a picked model object carrying an old cap gets the catalog va
  writeFileSync(join(dir,'settings.json'),JSON.stringify({enabledModels:['pix-anthropic/claude-opus-5-5']}));
  const hs={}; reg({ on:(e,f)=>{(hs[e]??=[]).push(f);}, registerVirtualModel(){}, registerCommand(){}, registerTool(){}, events:{on(){},emit(){}}, sendMessage(){}, appendEntry(){} });
  const stale={provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:200000}, small={provider:'pix-anthropic',id:'claude-haiku-4-5',contextWindow:200000};
- const registry={find:(p,i)=>({provider:p,id:i,contextWindow:i==='claude-haiku-4-5'?200000:220000})};
+ const real=[{provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:1000000},{provider:'pix-anthropic',id:'claude-haiku-4-5',contextWindow:1000000}];
+ const registry={runtime:{models:{[Symbol.for('pix.contextCap.orig')]:{getAllModels:()=>real}}}};
  for(const f of hs.model_select) f({model:stale},{modelRegistry:registry});
  for(const f of hs.model_select) f({model:small},{modelRegistry:registry});
  if(was===undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR=was;
- assert.equal(stale.contextWindow,220000); assert.equal(small.contextWindow,200000,'brook 11-15: unscoped model keeps its own window');
+ assert.equal(stale.contextWindow,220000); assert.equal(small.contextWindow,1000000,'brook 11-15: unscoped model keeps its real window');
 });
 
 // brook 11-14: "scoped model change should be covered to all sessions"; model switch: "all".
@@ -306,8 +307,11 @@ test('real runtime: after a reload and a synced pick, a stale 200k model object 
  const first=h.session.modelRuntime.getModels('anthropic')[0];
  // The synced pick (model-sync.ts) calls pi.setModel; here the session picks the same way.
  await h.session.setModel(h.session.modelRuntime.getModel(first.provider,first.id));
- h.session.model.contextWindow=200000; // the stale object
+ const { realWindow } = await import('../plugins/model-chain/context-cap.ts');
+ const want=Math.min(realWindow(undefined, first) ?? first.contextWindow, 220000);
+ h.session.model.contextWindow=123; // the stale object
+ const r=h.session.modelRegistry, mm=r?.runtime?.models;
  await h.session.prompt('turn');
- assert.equal(h.session.model.contextWindow,220000,'compaction reads the session model');
- assert.equal(h.session.getContextUsage().contextWindow,220000,'footer');
+ assert.equal(h.session.model.contextWindow,want,'compaction reads min(real, 220K) (brook 11-15)');
+ assert.equal(h.session.getContextUsage().contextWindow,want,'footer');
 });

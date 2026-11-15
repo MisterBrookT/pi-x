@@ -9,7 +9,7 @@ import { finishDispatch } from "../core/auto-dispatch.ts";
 import { DEFAULT_RULE, validRule, type Stage } from "../core/route-decide.ts";
 import { EXHAUSTED, current, evidence, openRequest, pins } from "../core/route-log.ts";
 export { evidence, pins };
-import { CONTEXT_LIMIT, capContext, installContextCap, loadScope, overLimit } from "./context-cap.ts";
+import { CONTEXT_LIMIT, capContext, installContextCap, loadScope, overLimit, refresh } from "./context-cap.ts";
 import { modelSync } from "./model-sync.ts";
 export { CONTEXT_LIMIT, capContext };
 
@@ -65,13 +65,13 @@ export default function modelChain(pi: ExtensionAPI) {
 	// The session's model object may carry an older cap: it was lowered in place, or picked from the startup model list
 	// (Ctrl+P), whose objects were built under the old cap (brook 11-14: Opus picked by hand still read 200k). Take the
 	// catalog's value at start and on every pick.
-	const fresh = (m: any, _registry?: any) => { if (m) capContext(m); };
+	const fresh = (m: any, registry?: any) => { refresh(m, registry); };
 	pi.on("model_select", (e: any, ctx: any) => { loadScope(); fresh(e?.model, ctx?.modelRegistry); });
 	// brook 11-14 "the footer still shows 200k, seems reload changed something": the two panes that kept working on Opus
 	// read 200k after the reload while idle ones read 220k, so something hands the session a model object with the old
 	// window during a turn. Whatever does it, the session's own model is set back to the cap at every turn edge, so the
 	// footer and the compaction check (both read ctx.model) always see CONTEXT_LIMIT.
-	for (const ev of ["turn_start", "turn_end", "message_end", "agent_end"] as const) pi.on(ev as any, (_e: any, ctx: any) => { fresh(ctx?.model); });
+	for (const ev of ["turn_start", "turn_end", "message_end", "agent_end"] as const) pi.on(ev as any, (_e: any, ctx: any) => { fresh(ctx?.model, ctx?.modelRegistry); });
 	// brook 11-14: a model pick or scope change in one session goes to all of them (model-sync.ts).
 	if (typeof pi.setModel === "function") modelSync(pi);
 	pi.on("session_start", (_e, ctx) => {
