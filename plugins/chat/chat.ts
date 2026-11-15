@@ -52,8 +52,8 @@ function entries(root: string): Array<Peer & { live: boolean }> {
 export const board = (root = chatRoot()): Peer[] =>
   entries(root).filter((p) => p.live).map(({ live: _, ...p }) => p).sort((a, b) => a.name.localeCompare(b.name));
 
-/** The board name base of a session: its folder name; the 4u coordinator is "4u" (was "for-you", which forwards). */
-export const nameBase = (cwd: string, sessionId?: string) => sessionId === "pix-foryou" ? "4u" : (cwd.split("/").filter(Boolean).pop() || "pi");
+/** The board name base of a session: its folder name; the 4u coordinator is "4u" (was "for-you", which forwards); brook's learn session is "learn" (11-15). */
+export const nameBase = (cwd: string, sessionId?: string) => sessionId === "pix-foryou" ? "4u" : sessionId === "pix-learn" ? "learn" : (cwd.split("/").filter(Boolean).pop() || "pi");
 
 /** Pick a free name for a new session: base, base-2, ... (a dead holder's name can be taken over, with its mail). */
 export function claimName(base: string, pid: number, root = chatRoot(), session?: string): string {
