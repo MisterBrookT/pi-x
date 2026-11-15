@@ -12,7 +12,6 @@
 //        node plugins/foryou/daemon.ts open <id>     show the session that is on it
 //        node plugins/foryou/daemon.ts dismiss <id>  drop for good
 //        node plugins/foryou/daemon.ts list          print open loops (id, status, title) and exit
-import { knob } from "../core/knobs.ts";
 /** 4u reads every source into the quiet pile this often (brook 11-09: hardcoded, the knob was never tuned). */
 const SWEEP_MIN = 10;
 import { runParity } from "../../state/parity.ts";
@@ -28,14 +27,11 @@ import { cardsForSource, listCards, memoryAll, memoryDir, memoryForPrompt } from
 import { loopEvent } from "./proactive-store.ts";
 import { feedbackForPrompt } from "./filter-log.ts";
 import { appendInbox } from "./inbox-log.ts";
-import { reviewDue , nightDue } from "./review-schedule.ts";
-import { nightPrompt } from "./forward.ts";
 import { readCacheLine } from "../core/cache-watch.ts";
 import { markReviewed, readSchedule, reviewDue as weeklyDue, setScheduleAt, weekCard, weekClosed, weekSummary } from "./filter-review.ts";
 import { ensureUnlocked } from "./unlock.ts";
-import { readStatus, statusBoard } from "./session-status.ts";
-import { clearQueue, heldPrompt, holdBatch, readQueue, threadActive, brookActiveAt, urgentLine } from "../core/foryou-queue.ts";
-import { filterPrompt, forcedRow, forwardPrompt, midThreadPlan, mineClosing, mustPass, parseFilter, personalQuiet, reviewPrompt, type Forward } from "./forward.ts";
+import { holdBatch, threadActive, brookActiveAt, urgentLine } from "../core/foryou-queue.ts";
+import { filterPrompt, forcedRow, forwardPrompt, midThreadPlan, mineClosing, mustPass, parseFilter, personalQuiet, type Forward } from "./forward.ts";
 import { readRules, ruleVerdict } from "./filtered.ts";
 import { fastSources, fromKnown, knownPeople, underBudget } from "./fast-lane.ts";
 import { watchDocs } from "./docs-watch.ts";
@@ -47,7 +43,7 @@ import { checkGmailAuth, gmailProblem } from "./gmail-health.ts";
 import { whoFor } from "./who.ts";
 import { askWithFallback, FALLBACK_MODEL, quotaProblem } from "./model-call.ts";
 import { ackSeen } from "./feishu-ack.ts";
-import { startForYou, readOpen } from "./proactive-store.ts";
+import { readOpen } from "./proactive-store.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 import { crossReplies, DEFAULT_WORK_GROUPS, exchangeVerdict, fetchStreak, inExchange, meetingsForBrook, pastDue, peopleAliases, wechatGroupMuted } from "./source-rules.ts";
 import { memoryHome } from "./proactive-memory.ts";
@@ -133,21 +129,8 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 		// brook 11-09: one weekly card with the filter and memory, Sunday 20:00 unless he picked a time.
 		if (weeklyDue(fr, now) && !open) { const w = weekSummary();
 			{ const c = weekCard(w, weekClosed(P.dir), readCacheLine()); addItem({ text: c.title, source: c.source, sourceKey: c.sourceKey }); } markReviewed(); log(`weekly review: ${w.length} chats`); } }
-	// brook 11-09: once a day at 4u.dailyAt (00:00) 4u takes the whole quiet pile at once: every held batch and every
-	// open card, prepares or handles each within each loop's autonomy level, and leaves a morning summary.
+	// brook 11-16: "cancel the morning summary, no need for it. drop the service." No nightly pile run.
 	if (cfg.mode === "forward") {
-		if (!state["@night"]) state["@night"] = new Date(now).toISOString(); // first start: wait for the next 4u.dailyAt
-		if (nightDue(state["@night"], now, knob("4u.dailyAt"))) {
-			const held = readQueue(P.dir), open = parseInbox(existsSync(P.inbox) ? readFileSync(P.inbox, "utf8") : "").filter(isOpen);
-			if (held.length || open.length) {
-				const text = nightPrompt({ held: held.length ? heldPrompt(held) : "", review: reviewPrompt({ open, since: state["@night"], board: statusBoard(readStatus()) }) });
-				const ok = await hubPrepare(text) || await startForYou(text).then(() => true, () => false);
-				if (ok) clearQueue(P.dir);
-				log(`night: ${held.length} held, ${open.length} open -> ${ok ? "4u" : "4u not open; next run"}`);
-				if (!ok) return;
-			}
-			state["@night"] = new Date(now).toISOString();
-		}
 		return;
 	}
 	// Hourly: close finished loops and offer job cards for loops that match a session open now.
@@ -349,7 +332,6 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 				const target = to ? work.find(w => w.id === to) : undefined;
 				if (target) log(`card: ${it.id} -> ${target.name}`);
 				// Proactive: 4u prepares the next step now, so the card brings a draft, not only a notice.
-				// brook 11-09: nothing goes into the 4u chat during the day; the card waits in the pile, 4u prepares it at 4u.dailyAt.
 			}
 			if (actedCards.length) judged({ kind: "acted", batch: `${judgeAt}|${key}`, cards: actedCards });
 		} catch (e) { failed.push({ source: src.name, error: (e as Error).message }); log(`${src.name}: error ${(e as Error).message}`); judged({ kind: "error", source: src.name, sourceKey: sourceKey(src), error: (e as Error).message.slice(0, 2000) }); }
@@ -369,7 +351,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 		void text;
 		if (plan.hold.length) holdBatch(forwardPrompt(plan.hold, new Date(), cfg.me), P.dir);
 		for (const m of pendingMarks) m();
-		log(`forward: ${plan.hold.map(f => f.source.name).join(", ")} -> strip ${plan.strip.length}${plan.strip.some(s => s.urgent) ? ` (${plan.strip.filter(s => s.urgent).length} urgent)` : ""}, quiet pile (4u takes it at ${knob("4u.dailyAt")})`);
+		log(`forward: ${plan.hold.map(f => f.source.name).join(", ")} -> strip ${plan.strip.length}${plan.strip.some(s => s.urgent) ? ` (${plan.strip.filter(s => s.urgent).length} urgent)` : ""}, quiet pile`);
 	}
 	// The fast lane stops here: health and housekeeping belong to the full sweep
 	// (its source list is partial, so health would wrongly drop chats).
@@ -415,13 +397,6 @@ async function forYouThreadActive(): Promise<boolean> {
 	return threadActive({ userAt, busy, openWaits });
 }
 
-async function hubPrepare(prompt: string): Promise<boolean> {
-	try {
-		const token = readFileSync(remoteTokenPath, "utf8").trim();
-		const res = await fetch(`http://127.0.0.1:${remoteDefaultPort}/api/sessions/pix-foryou/prompt`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ text: prompt, mode: "followUp" }), signal: AbortSignal.timeout(5000) });
-		return res.ok;
-	} catch { return false; }
-}
 
 
 const [verb, itemId] = process.argv.slice(2);
