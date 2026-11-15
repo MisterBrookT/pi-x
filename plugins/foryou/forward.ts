@@ -36,7 +36,7 @@ export function mineClosing(fresh: Msg[], me: string, openHere: number): Msg[] {
 	return openHere > 0 ? fresh.filter(m => isMe(m.sender, me, defaultMeAliases)) : [];
 }
 
-export function filterPrompt(o: { me: string; source: Source; context: Msg[]; fresh: Msg[]; memory: string; lines: string; /** people.md card(s) of this chat's own person, matched by id. */ person?: string }): string {
+export function filterPrompt(o: { me: string; source: Source; context: Msg[]; fresh: Msg[]; memory: string; lines: string; /** people.md card(s) of this chat's own person, matched by id. */ person?: string; /** brook's recent "should have passed" / "noise" marks from the feed log (brook 11-15). */ feedback?: string }): string {
 	const fmt = (m: Msg) => `[${m.id}] ${m.time} ${m.sender}: ${m.text.replace(/\s+/g, " ").slice(0, 600)}`;
 	return `You filter messages for ${o.me}'s assistant. Pass a batch only if at least one new message needs or changes something for ${o.me}:
 asks or @mentions him, replies to him, waits on him, delivers something he asked for, sets a deadline or decision in his projects,
@@ -50,7 +50,7 @@ calls), deadlines, and invitations that need prep or a reply. Drop newsletters, 
 ${o.person ? `This chat is with (what ${o.me} wrote down about this person; follow it. "never a work card" / "handles them himself" = drop, unless urgent as defined below):\n${o.person.slice(0, 1500)}\n\n` : ""}About ${o.me} and the people here: ${o.memory.slice(0, 4000) || "(no memory)"}
 His lines of work:
 ${o.lines || "(none)"}
-
+${o.feedback ? `\nbrook corrected these earlier calls; lean the same way on similar messages:\n${o.feedback}\n` : ""}
 Source: ${o.source.name}${o.source.chat ? ` (${o.source.chat} chat)` : ""}
 Earlier messages (context only):
 ${o.context.map(fmt).join("\n") || "(none)"}

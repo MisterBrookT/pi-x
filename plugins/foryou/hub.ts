@@ -1,6 +1,7 @@
 // 4u's side of the phone hub: its list event, card fields on the 4u session, and /api/foryou routes.
 import { doAllPrompt, dropLive, livePrompt, readLive, restoreLive, takeLive } from "./live-strip.ts";
 import { bringBack, filteredView, isRule, setRule } from "./filtered.ts";
+import { addFeedback, filterLog } from "./filter-log.ts";
 import { watchFile, unwatchFile, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { forYouRows, forYouStrip, setFolded } from "./for-you-list.ts";
 import { removeItem, restoreItem } from "./items.ts";
@@ -36,7 +37,7 @@ export const batchPrompt = (ids: string[], own: string, parts: string[]) =>
 
 export const forYouRelayAllowed = (path: string, method: string) =>
 	method === "POST" && (path === "/api/foryou/live/all/do" || path === "/api/foryou/fold" || path === "/api/foryou/batch" || /^\/api\/foryou\/live\/[A-Za-z0-9_-]{1,40}\/(reply|show|close|drop|restore)$/.test(path) || /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(dismiss|restore)$/.test(path)) ||
-	method === "GET" && path === "/api/foryou/filtered" || method === "POST" && (path === "/api/foryou/filtered/rule" || /^\/api\/foryou\/filtered\/[A-Za-z0-9_-]{1,300}\/back$/.test(path)) ||
+	method === "GET" && (path === "/api/foryou/filtered" || path === "/api/filter-log") || method === "POST" && path === "/api/filter-log/feedback" || method === "POST" && (path === "/api/foryou/filtered/rule" || /^\/api\/foryou\/filtered\/[A-Za-z0-9_-]{1,300}\/back$/.test(path)) ||
 	method === "GET" && (path === "/api/foryou" || path === "/api/foryou/memory" || /^\/api\/foryou\/avatar\/[A-Za-z0-9_-]{1,400}$/.test(path)) || method === "POST" && (path === "/api/foryou/memory/seen" || path === "/api/foryou/memory/remove" || path === "/api/foryou/memory/edit") || method === "POST" && path === "/api/foryou/chat" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(dismiss|done|card)$/.test(path) || method === "GET" && path === "/api/foryou/context" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/autonomy$/.test(path);
 
 // One 4u list (11-10): rows brook just dropped on the Mac (5 s undo window) are hidden on every screen.
@@ -136,6 +137,13 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 			}
 			// Filtered: every judged batch, bring one back to 4u, per-chat always show / always mute.
 			if (method === "GET" && path === "/api/foryou/filtered") return { status: 200, body: filteredView(dir) };
+			// The feed log (brook 11-15): every batch with its verdict and what 4u did; feedback for the filter.
+			if (method === "GET" && path === "/api/filter-log") return { status: 200, body: filterLog(dir) };
+			if (method === "POST" && path === "/api/filter-log/feedback") {
+				const input = await body();
+				if (typeof input?.batch !== "string" || !(input.label === "should-pass" || input.label === "noise")) return { status: 400, body: { error: "batch and label (should-pass, noise) needed" } };
+				return addFeedback(input.batch, input.label, dir).ok ? { status: 200, body: { ok: true } } : { status: 404, body: { error: "no such batch" } };
+			}
 			const backMatch = method === "POST" && path.match(/^\/api\/foryou\/filtered\/([A-Za-z0-9_-]{1,300})\/back$/);
 			if (backMatch) {
 				const r = bringBack(backMatch[1], dir);

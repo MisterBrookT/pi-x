@@ -26,6 +26,7 @@ import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { gapLine, pageBack, isMe, newSince, saveState, firstSeen, preparePrompt, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, type Config, type Item, type Msg, type Source, type WorkSession } from "./proactive.ts";
 import { cardsForSource, listCards, memoryAll, memoryDir, memoryForPrompt } from "./proactive-memory.ts";
 import { loopEvent } from "./proactive-store.ts";
+import { feedbackForPrompt } from "./filter-log.ts";
 import { appendInbox } from "./inbox-log.ts";
 import { reviewDue , nightDue } from "./review-schedule.ts";
 import { nightPrompt } from "./forward.ts";
@@ -266,7 +267,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 				const memory = existsSync(memoryDir(P.dir)) ? memoryForPrompt(P.dir, { msgs: [...ctx, ...fresh], source: src }) : existsSync(P.memory) ? readFileSync(P.memory, "utf8") : "";
 				// brook 11-13: the person is matched by the chat's id (wxid), not the display name, and comes first in the prompt.
 				const person = existsSync(memoryDir(P.dir)) ? cardsForSource(listCards(P.dir), src).map(c => c.text.trim()).join("\n\n") : "";
-				const prompt = filterPrompt({ me: String(src.me ?? cfg.me), source: src, context: ctx, fresh, memory, lines: "", person });
+				const prompt = filterPrompt({ me: String(src.me ?? cfg.me), source: src, context: ctx, fresh, memory, lines: "", person, feedback: feedbackForPrompt(key, P.dir) });
 				let raw = "";
 				// Meeting notes brook attended always go to 4u: the summary and 待办 are his to sort, not the cheap filter's.
 				// brook 11-12: WeChat groups are muted unless opted in (config wechatWorkGroups).
@@ -320,7 +321,8 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			const changes = v ? [...(cards ? v.cards : []), ...(!cards && (v.memory.add.length || v.memory.remove.length) ? [{ card: "index", ...v.memory }] : [])].filter(e => e.add.length || e.remove.length).map(e => `${e.card} +${e.add.length} -${e.remove.length}`) : [];
 			if (changes.length) log(`memory suggestions (not saved): ${changes.join(", ")}`);
 			mark();
-			judged({ kind: "judge", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh, context: ctx, pending: pending.map(p => p.id), work: work.map(w => w.id), memoryChars: memory.length, prompt, raw, verdict: v, cardChanges: changes, dry });
+			const judgeAt = new Date().toISOString();
+			judged({ at: judgeAt, kind: "judge", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh, context: ctx, pending: pending.map(p => p.id), work: work.map(w => w.id), memoryChars: memory.length, prompt, raw, verdict: v, cardChanges: changes, dry });
 			if (!v) { log(`${src.name}: ${fresh.length} new -> bad verdict: ${raw.slice(0, 120)}`); continue; }
 			const open = new Set(pending.map(p => p.id));
 			const close = v.close.filter(id => open.has(id));
@@ -330,6 +332,8 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			const now = Date.now(), stamp = new Date(now).toISOString();
 			for (const id of close) { const r = { id, status: "resolved", at_status: stamp }; appendInbox(r); loopEvent(r); }
 			for (const u of update) { const r = updateLine(pending.find(p => p.id === u.id)!, u, now); appendInbox(r); loopEvent(r as any); }
+			// brook 11-15 (feed log): which cards this batch made or changed, keyed by the judge line's time, so the log links exactly.
+			const actedCards: { id: string; did: "new" | "updated" | "removed" }[] = [...close.map(id => ({ id, did: "removed" as const })), ...update.map(u => ({ id: u.id, did: "updated" as const }))];
 			const listed = [...items];
 			for (const { state, to, ...a } of v.alerts) {
 				// Over the hourly limit an alert still enters the list, just without a push (quiet).
@@ -339,6 +343,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 				listed.push(it);
 				appendInbox(it);
 				loopEvent({ id: it.id, status: it.status ?? "pending", line: it.line, title: it.title }, "created");
+				actedCards.push({ id: it.id, did: "new" });
 				clearLive(key, P.dir);
 				// The judge thinks a live session is already on this: offer a job card there (brook decides).
 				const target = to ? work.find(w => w.id === to) : undefined;
@@ -346,6 +351,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 				// Proactive: 4u prepares the next step now, so the card brings a draft, not only a notice.
 				// brook 11-09: nothing goes into the 4u chat during the day; the card waits in the pile, 4u prepares it at 4u.dailyAt.
 			}
+			if (actedCards.length) judged({ kind: "acted", batch: `${judgeAt}|${key}`, cards: actedCards });
 		} catch (e) { failed.push({ source: src.name, error: (e as Error).message }); log(`${src.name}: error ${(e as Error).message}`); judged({ kind: "error", source: src.name, sourceKey: sourceKey(src), error: (e as Error).message.slice(0, 2000) }); }
 	}
 	// Everything that passed goes to 4u as one message; cursors move only once it is delivered.
