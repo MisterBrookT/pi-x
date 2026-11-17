@@ -11,15 +11,14 @@ import { singleInterval } from "../core/single-timer.ts";
 import { statusOnce } from "../core/status-once.ts";
 import { injector } from "../core/inject.ts";
 import { sharedClock } from "../core/check-clock.ts";
-import { QUESTION_ANSWER, QUESTION_CLOSE, QUESTION_COPY, QUESTION_COPY_DONE, QUESTION_DISMISS, QUESTION_OPEN } from "../core/question-events.ts";
-import { onTalkChange, setTalk, talkOn, talkSend, talkText, TALK_STATUS , loadTalk, TALK_QUEUE_MSG, TALK_QUEUE_STATUS, talkQueueText, talkQueueList, talkQueueRead } from "../core/talk.ts";
+import { onTalkChange, setTalk, talkSend, talkText, TALK_STATUS , loadTalk, TALK_QUEUE_MSG, TALK_QUEUE_STATUS, talkQueueText, talkQueueList, talkQueueRead } from "../core/talk.ts";
 import { renderInjection } from "../core/inject.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Box, Markdown, Text } from "@earendil-works/pi-tui";
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { activeBoard, board, chatRoot, claimName, nameBase, nameFree, retireName, slug, find, send, join_, type Note, type NoteQ, type Peer } from "./chat.ts";
+import { activeBoard, board, chatRoot, claimName, nameBase, nameFree, retireName, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_CHANGED, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
 import { clock } from "./check-schedule.ts";
@@ -31,7 +30,7 @@ const WAIT_STATUS = "pix-chat";
 export const DELIVERY = { triggerTurn: true, deliverAs: "steer" as const };
 const WAITS_STATUS = "pix-chat-waits";  // the footer shows this on its own line
 const STOPPED_STATUS = "pix-chat-stopped";  // "pix stopped without replying": the status row, never "Waiting on"
-const TICK_MS = 30_000;  // safety net only: waits, copies and busy all move on events first
+const TICK_MS = 30_000;  // safety net only: waits and busy all move on events first
 
 const MSG = "pix-chat";
 const MSG_CHECK = "pix-chat-check";
@@ -42,9 +41,6 @@ const OFF = new Set<string>();
 export function format(n: Pick<Note, "from" | "text">): string {
   return `[chat from "${n.from}"]\n\n${n.text}\n\n${replyLine(n.from)}`;
 }
-export const FYI_LINE = "For brook, not for you to answer. It shows here as a question he can pick himself; do not ask it again. Tell him in plain words if it helps.";
-/** After brook's pick from 4u goes into the open question, it must close within this; else 4u is told. */
-export const ANSWER_ACK_MS = 3000;
 export const replyLine = (from: string) => `Answer with chat send to="${from}" if needed; no reply needed when nothing is open.`;
 
 export default function (pi: ExtensionAPI) {
@@ -97,100 +93,14 @@ export default function (pi: ExtensionAPI) {
     for (const text of wakes) injectCheck({ kind: "chat wake", summary: text.replace(/\s+/g, " ").split(". ")[0].slice(0, 160), text, details: { text } }, { triggerTurn: true, deliverAs: "followUp" });
   };
 
-  // brook 11-13 ~21:45: "quesiton in these seiion -> answered here -> reply there." A session's question to brook is
-  // also a real question in 4u (the same picker, plugins/question draws it). brook picks in 4u: the pick goes back as
-  // a note and enters the asking session through QUESTION_ANSWER, the one path the phone already uses. One answer
-  // wins: answered there first, the copy here closes; esc here only puts the copy away. 4u's agent gets a short note
-  // of the question and of the answer, and no way to answer.
-  type Copy = { key: string; id: string; from: string; pid: number; questions: unknown[] };
-  // Kept across /reload of 4u (the picker itself is closed by the reload and drawn again).
-  const kept = ((globalThis as any).__pixQuestionCopies ??= { copies: [] as Copy[], showing: undefined as Copy | undefined });
-  const copies: Copy[] = kept.copies, localOpen = new Set<string>();
-  let showing: Copy | undefined;
-  if (kept.showing) { copies.unshift(kept.showing); kept.showing = undefined; }
-  const COPY = "4u-copy:", copyKey = (from: string, id: string) => `${COPY}${from}:${id}`;
-  // One at a time, and never over what brook is doing here: not in talk mode, not over 4u's own question, not while
-  // he has text in the input (a digit he is typing would pick an option).
-  const pump = () => {
-    if (me?.name !== "4u" || showing || !copies.length || talkOn() || localOpen.size) return;
-    let draft = ""; try { draft = String((ui as { getEditorText?: () => string } | undefined)?.getEditorText?.() ?? ""); } catch {}
-    if (draft.trim()) return;
-    kept.showing = showing = copies.shift()!;
-    pi.events.emit(QUESTION_COPY, { id: showing.key, from: showing.from, questions: showing.questions });
-  };
-  const copyNote = (from: string, q: NoteQ) => {
-    const key = copyKey(from, q.id);
-    if (q.op === "open" && showing?.key !== key && !copies.some(c => c.key === key)) copies.push({ key, id: q.id, from, pid: q.pid, questions: q.questions });
-    if (q.op === "close") {
-      const i = copies.findIndex(c => c.key === key); if (i >= 0) copies.splice(i, 1);
-      if (showing?.key === key) {
-        kept.showing = showing = undefined; pi.events.emit(QUESTION_DISMISS, { id: key });
-        try { ui?.notify?.(q.gone ? `${from}'s question is no longer open there.` : q.answer ? `Answered in ${from}: ${q.answer.slice(0, 120)}` : `Cancelled in ${from}.`, "info"); } catch {}
-      }
-    }
-    pump();
-  };
-  pi.events.on(QUESTION_COPY_DONE, (d: any) => {
-    const c = showing; if (!c || d?.id !== c.key) return pump();
-    kept.showing = showing = undefined;
-    if (me && typeof d.value === "string" && d.value.trim()) try { send(me.name, c.from, `brook answered in 4u: ${d.value}`, undefined, false, { op: "answer", id: c.id, value: d.value }); } catch {}
-    pump();
-  });
-  // The asking session died without a word (crash): its copies close with a clear line.
-  const goneCopies = () => {
-    if (!showing && !copies.length) return;
-    const pids = new Set(board().map(p => p.pid));
-    for (const c of [...(showing ? [showing] : []), ...copies]) if (!pids.has(c.pid)) receive({ id: `gone-${c.id}`, from: c.from, text: `${c.from}'s question is no longer open: the session is gone.`, at: Date.now(), fyi: true, q: { op: "close", id: c.id, gone: true } });
-  };
-  // brook's pick from 4u: into this session's open question, exactly as the phone's answer goes in.
-  const takeAnswer = (n: Note & { q: { op: "answer"; id: string; value: string } }) => {
-    if (n.from !== "4u") return;
-    const id = n.q.id, short = asked.get(id);
-    if (short === undefined) { tell4u(`${me?.name}: that question was no longer open here; brook's answer from 4u was not used.`, { op: "close", id, gone: true }); return; }
-    pi.events.emit(QUESTION_ANSWER, { id, answer: n.q.value });
-    setTimeout(quietly(() => { if (asked.has(id)) tell4u(`${me?.name}: brook's answer from 4u did not close the question ("${short}"); it is still open here.`); }), ANSWER_ACK_MS).unref?.();
-  };
-
   const receive = (n: Note) => {
-    if (n.q?.op === "answer") return takeAnswer(n as never);
-    // brook 11-13 ~21:10: "questions silent after i sent message. that is bad. dude, see how other's chat message goes
-    // to you": a session's question to brook reaches 4u like any chat message (at once, visible, wakes 4u, held by
-    // talk). It is not a reply to 4u (4u's waits stay) and carries no way to answer: brook picks, 4u explains.
-    if (n.fyi) {
-      if (n.q && me?.name === "4u") copyNote(n.from, n.q);
-      return talkSend(pi.sendMessage.bind(pi), { customType: MSG, display: true, details: n, content: `[chat from "${n.from}"]\n\n${n.text}\n\n${FYI_LINE}` }, DELIVERY);
-    }
     setWaiting(w => receivedNote(w, n));  // the last message is theirs: I no longer wait on them
     talkSend(pi.sendMessage.bind(pi), { customType: MSG, display: true, details: n, content: format(n) }, DELIVERY);
   };
 
-  // brook 11-13: "their question also should deliver to this 4u session": every question a session asks brook (the
-  // question tool, or a memory Save / Don't save) is told to 4u, and told again when it is answered or cancelled.
-  // Not 4u's own, not a helper's (it has no brook to ask).
-  const asked = new Map<string, string>();
-  const tell4u = (text: string, q?: NoteQ) => { if (!me || me.name === "4u" || process.env.PI_SUBAGENT_CHILD || !board().some(p => p.name === "4u")) return false; try { send(me.name, "4u", text, undefined, true /* fyi */, q); return true; } catch { return false; } };
-  pi.events.on(QUESTION_OPEN, (d: any) => {
-    if (me?.name === "4u") { if (d?.id && !String(d.id).startsWith(COPY)) localOpen.add(String(d.id)); return; }
-    if (!d?.id || asked.has(String(d.id))) return;
-    const qs: any[] = Array.isArray(d.questions) && d.questions.length ? d.questions : [d];
-    const body = qs.map(q => [`Question: ${String(q.question ?? "").slice(0, 1000)}`, q.context ? String(q.context).slice(0, 1500) : "", ...(Array.isArray(q.options) ? q.options : []).slice(0, 12).map((o: any) => `- ${String(o?.label ?? "").slice(0, 200)}${o?.description ? `: ${String(o.description).slice(0, 300)}` : ""}`)].filter(Boolean).join("\n")).join("\n\n");
-    const short = String(qs[0].question ?? "").replace(/\s+/g, " ").slice(0, 120);
-    const questions = qs.slice(0, 3).map((q, i) => ({ header: String(q.header ?? (qs.length > 1 ? `Q${i + 1}` : "")).slice(0, 40), question: String(q.question ?? "").slice(0, 1000), ...(q.context ? { context: String(q.context).slice(0, 1500) } : {}), options: (Array.isArray(q.options) ? q.options : []).slice(0, 12).map((o: any) => ({ label: String(o?.label ?? "").slice(0, 200), ...(o?.description ? { description: String(o.description).slice(0, 300) } : {}) })) }));
-    if (tell4u(`${me!.name} asks brook (open; he answers there, on the phone, or here):\n${body}`, { op: "open", id: String(d.id), pid: process.pid, questions })) asked.set(String(d.id), short);
-  });
-  pi.events.on(QUESTION_CLOSE, (d: any) => {
-    if (me?.name === "4u") { if (localOpen.delete(String(d?.id))) pump(); return; }
-    const short = asked.get(String(d?.id)); if (short === undefined) return;
-    asked.delete(String(d.id));
-    const a = typeof d.answer === "string" && d.answer.trim() ? d.answer.trim().slice(0, 600) : "";
-    tell4u(a ? `${me!.name}'s question is answered ("${short}"): ${a}` : `${me!.name}'s question was cancelled ("${short}").`, { op: "close", id: String(d.id), ...(a ? { answer: a } : {}) });
-  });
-  // A reload or exit ends the question's picker here: its copy in 4u closes with a clear line.
-  const dropAsked = () => { for (const [id, short] of asked) tell4u(`${me?.name}'s question is no longer open ("${short}"): the session reloaded or closed.`, { op: "close", id, gone: true }); asked.clear(); };
-
   // /talk (brook 11-08): hold job reports and session replies while brook talks here; /talk again lets them in.
   let talkUi: { setStatus(k: string, v: string | undefined): void } | undefined;
-  const talkStatus = () => { talkUi?.setStatus?.(TALK_STATUS, talkText() || undefined); talkUi?.setStatus?.(TALK_QUEUE_STATUS, talkQueueText() || undefined); pump(); };
+  const talkStatus = () => { talkUi?.setStatus?.(TALK_STATUS, talkText() || undefined); talkUi?.setStatus?.(TALK_QUEUE_STATUS, talkQueueText() || undefined); };
   onTalkChange(talkStatus);
   // brook 11-11: the batch delivered when talk ends is one injection row; talk_queue lets the agent peek meanwhile.
   pi.registerMessageRenderer?.(TALK_QUEUE_MSG, renderInjection as never);
@@ -236,8 +146,7 @@ export default function (pi: ExtensionAPI) {
     statusSet.forget();
     title(ctx);
     check();
-    clearInterval(timer); timer = singleInterval("chat-waits", () => { publish(); check(); goneCopies(); pump(); }, TICK_MS);
-    setTimeout(quietly(() => pump()), 0);  // after every plugin's session_start (the picker needs its ui)
+    clearInterval(timer); timer = singleInterval("chat-waits", () => { publish(); check(); }, TICK_MS);
   });
   // The terminal tab/pane title is the board name ("mango-2"), so Otty tabs match the board.
   // Pi rewrites the title on session_info_changed and some redraws; re-apply ours after it.
@@ -272,8 +181,8 @@ export default function (pi: ExtensionAPI) {
   pi.events?.on?.("subagent:async-started", (d: unknown) => { const r = d as { id?: unknown; sessionId?: unknown } | undefined; if (typeof r?.id === "string" && r.sessionId === me?.session) { subs.add(r.id); publish(); } });
   pi.events?.on?.("subagent:async-complete", (d: unknown) => { const r = d as { id?: unknown } | undefined; if (typeof r?.id === "string" && subs.delete(r.id)) publish(); });
   pi.on("agent_start", (_e, ctx) => { working = true; checks.hold(true); room?.update({ status: "busy" }); title(ctx); });
-  pi.on("agent_end", () => { working = false; publish(); check(); checks.hold(false); pump(); });
-  pi.on("session_shutdown", () => { dropAsked(); checks.drop("chat"); clearInterval(timer); timer = undefined; room?.close(); room = undefined; });
+  pi.on("agent_end", () => { working = false; publish(); check(); checks.hold(false); });
+  pi.on("session_shutdown", () => { checks.drop("chat"); clearInterval(timer); timer = undefined; room?.close(); room = undefined; });
 
   pi.registerMessageRenderer(MSG, (message, { expanded }, theme) => {
     const n = message.details as Note;

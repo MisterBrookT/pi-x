@@ -199,7 +199,7 @@ export function moveForYouSession(home = homedir(), agentDir = join(home, ".pi",
 }
 
 /** A Pi session connected to Remote, as the hub knows it. */
-export interface LiveSession { id: string; name: string; cwd: string; busy?: boolean }
+export interface LiveSession { id: string; name: string; cwd: string; busy?: boolean; /** Its open question (hub). */ asks?: string }
 
 export const expandHome = (p: string, home = homedir()) => resolve(p.replace(/^~(?=\/|$)/, home));
 /** Start (or resume) the 4u session with a prompt, when it is not open. */

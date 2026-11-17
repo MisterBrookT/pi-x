@@ -28,6 +28,7 @@ import { coordinatorContext, forYouSession, readOpen, trackTurn, type LiveSessio
 import { registerHubPlugin } from "../core/hub-plugin.ts";
 import { forYouHub, forYouRelayAllowed, setPendingDrop, shownStrip } from "./hub.ts";
 import { expandForYou, withForYou } from "./foryou-mention.ts";
+import { askPointers } from "../core/question-events.ts";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { isBrookText, markBrookActive } from "../core/foryou-queue.ts";
 import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
@@ -245,9 +246,13 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		if (!text) { ctx.ui.notify("That ask was already handled.", "info"); return; }
 		putInInput(ctx, `${text} `);
 	};
+	let asksShown = "";
 	const check = async (ctx: any) => {
 		if (!isCoordinator(ctx) || !ctx.hasUI) return;
 		liveWidget(ctx);
+		// brook 11-17: other sessions' open questions show here as pointers (from the hub), never as copies.
+		const asks = askPointers(await sessions().catch(() => []) as never), k = asks.join("\n");
+		if (k !== asksShown) { asksShown = k; ctx.ui.setWidget?.("foryou-asks", asks.length ? asks : undefined); }
 		const any = forYouRows(deps.dir).length > 0;
 		if (any !== badged) { badged = any; (deps.badge ?? ottyBadge)(any); }
 	};
