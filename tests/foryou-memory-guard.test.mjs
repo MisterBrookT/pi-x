@@ -23,10 +23,11 @@ const setup = () => {
 	return { home, pro, hub, roots: protectedRoots(home, pro), o: (cwd = home) => ({ dir: pro, cwd, by: "pix", roots: protectedRoots(home, pro) }) };
 };
 
-test("protected: memory folder, rules, any AGENTS.md, about-me, also through symlinks; other files are not", () => {
+// brook 11-17: "not every agents.md need review by me, i just care about things in our hub."
+test("protected: all of the hub (rules, skills, about-me incl. 4u.md), also through symlinks, plus memory.log; a repo AGENTS.md is not", () => {
 	const s = setup();
-	for (const p of [join(s.pro, "memory/index.md"), join(s.hub, "AGENTS.md"), join(s.home, ".pi/agent/AGENTS.md"), join(s.home, ".pi/agent/skills/about-me/SKILL.md"), join(s.home, "proj/AGENTS.md"), join(s.pro, "memory/people/new.md")]) assert.ok(isProtected(p, s.roots), p);
-	for (const p of [join(s.home, "proj/src/a.ts"), join(s.pro, "inbox.jsonl"), join(s.hub, "skills/dev/SKILL.md")]) assert.equal(isProtected(p, s.roots), false, p);
+	for (const p of [join(s.hub, "AGENTS.md"), join(s.home, ".pi/agent/AGENTS.md"), join(s.home, ".pi/agent/skills/about-me/SKILL.md"), join(s.hub, "skills/about-me/4u.md"), join(s.hub, "skills/about-me/people.md"), join(s.hub, "skills/dev/SKILL.md"), join(s.pro, "memory.log")]) assert.ok(isProtected(p, s.roots), p);
+	for (const p of [join(s.home, "proj/src/a.ts"), join(s.home, "proj/AGENTS.md"), join(s.home, "workspace/mango/kestrel/AGENTS.md"), join(s.home, "proj/CLAUDE.md"), join(s.pro, "inbox.jsonl"), join(s.pro, "memory.md"), join(s.pro, "memory/index.md"), join(s.hub, ".git/index"), join(s.hub, "services/x/__pycache__/a.pyc")]) assert.equal(isProtected(p, s.roots), false, p);
 });
 
 test("write and edit with no UI are blocked and nothing is written", async () => {
@@ -46,10 +47,12 @@ test("an edit that does not apply is not asked", async () => {
 });
 
 test("bash: changes to protected files are asked first (blocked with no UI); reads and other files pass", async () => {
-	for (const c of ["echo x >> ~/workspace/hub/AGENTS.md", "sed -i '' s/a/b/ AGENTS.md", "cp new.md ~/.pix/proactive/memory/index.md", "python3 -c \"open('AGENTS.md','w').write('x')\"", "tee -a skills/about-me/SKILL.md", "rm ~/.pix/proactive/memory-proposals.jsonl"]) assert.ok(bashTarget(c), c);
+	for (const c of ["echo x >> ~/workspace/hub/AGENTS.md", "cp new.md ~/.pi/agent/AGENTS.md", "python3 -c \"open('/Users/x/workspace/hub/skills/dev/SKILL.md','w').write('x')\"", "tee -a skills/about-me/SKILL.md", "rm ~/.pix/proactive/memory.log"]) assert.ok(bashTarget(c), c);
+	// brook 11-17: a repo's AGENTS.md is a normal file.
+	for (const c of ["sed -i '' s/a/b/ AGENTS.md", "echo x >> ~/workspace/mango/kestrel/AGENTS.md", "cp new.md ~/.pix/proactive/memory/index.md"]) assert.equal(bashTarget(c), undefined, c);
 	for (const c of ["cat AGENTS.md", "rg -n rest ~/.pix/proactive/memory", "grep x skills/about-me/SKILL.md", "echo x > notes.txt", "git log AGENTS.md"]) assert.equal(bashTarget(c), undefined, c);
 	const s = setup();
-	const r = await guardToolCall({ toolName: "bash", input: { command: "echo rule >> AGENTS.md" } }, s.o(s.hub));
+	const r = await guardToolCall({ toolName: "bash", input: { command: `echo rule >> ${join(s.hub, "AGENTS.md")}`.replace(s.home, "~") } }, s.o(s.hub));
 	assert.equal(r.block, true);
 	assert.equal(readFileSync(join(s.hub, "AGENTS.md"), "utf8"), "# rules\nold\n");
 	assert.equal(await guardToolCall({ toolName: "write", input: { path: join(s.home, "proj/a.ts"), content: "x" } }, s.o()), undefined);
@@ -64,7 +67,9 @@ test("the 4u plugin installs the guard on tool_call in every session", async () 
 	forYou(pi, { dir: s.pro });
 	const asked = [];
 	const ctx = { ...questionUi("Don't save", asked), cwd: s.home, sessionManager: { getSessionName: () => "news-infra" } };
+	const home = process.env.HOME; process.env.HOME = s.home; // the plugin guards the real ~/workspace/hub
 	const results = (await Promise.all(h.tool_call.map(f => f({ toolName: "write", input: { path: join(s.hub, "AGENTS.md"), content: "x" } }, ctx)))).filter(Boolean);
+	process.env.HOME = home;
 	assert.equal(results.length, 1); assert.equal(results[0].block, true);
 	assert.match(asked[0], /news-infra wants to change/);
 	assert.equal(readFileSync(join(s.hub, "AGENTS.md"), "utf8"), "# rules\nold\n");

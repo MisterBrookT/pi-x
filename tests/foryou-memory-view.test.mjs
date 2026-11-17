@@ -70,7 +70,7 @@ test("phone: Memory link is plain (no +N), opens the view with recent changes, R
   await page.locator("#memoryLink").click();
   await page.locator(".mem-ch.new").waitFor();
   assert.match(await page.locator(".mem-ch").first().textContent(), /Added, .*, index[\s\S]*Dislikes em dashes/);
-  remember(d, "foryou", ["Finish the current thread first"], new Date());
+  remember(d, "4u", ["Finish the current thread first"], new Date());
   await page.evaluate(() => openMemory());
   await page.locator(".mem-fy .mem-ln").first().waitFor();
   assert.match(await page.locator(".mem-fy").textContent(), /Finish the current thread first/, "4u's own rules show in their own section, editable");
@@ -86,15 +86,15 @@ test("4u card: its own operating rules, first on the Memory page, editable, inje
   const { coordinatorContext } = await import("../plugins/foryou/proactive-store.ts");
   const { editMemoryLine } = await import("../plugins/foryou/proactive-memory.ts");
   const d = tmp(); writeFileSync(join(d, "inbox.jsonl"), "");
-  remember(d, "foryou", ["No long dashes in drafts"], new Date());
+  remember(d, "4u", ["No long dashes in drafts"], new Date());
   remember(d, "index", ["brook is a PhD student"], new Date());
   const v = memoryView(d);
-  assert.deepEqual(v.cards.map(c => c.name).slice(0, 2), ["foryou", "index"]);
+  assert.deepEqual(v.cards.map(c => c.name).slice(0, 2), ["4u", "index"]);
   const ctx = coordinatorContext(d);
   assert.match(ctx, /# How 4u works with brook[^\n]*\n[^#]*No long dashes/);
   assert.doesNotMatch(ctx, /PhD student/, "facts stay out of the prompt (11-10: prompt = 4u-prompt.md + rules + people)");
   const line = v.cards[0].text.split("\n").find(l => l.includes("long dashes"));
-  assert.equal(editMemoryLine(d, "foryou", line, "No long dashes anywhere"), true);
+  assert.equal(editMemoryLine(d, "4u", line, "No long dashes anywhere"), true);
   assert.match(memoryView(d).cards[0].text, /anywhere/);
 });
 

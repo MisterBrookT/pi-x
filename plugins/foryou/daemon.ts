@@ -247,7 +247,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			if (!judge) { if (fresh.length) judged({ kind: "skip", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh: fresh.map(m => ({ id: m.id, sender: m.sender })), why: "only his own messages and no open loop here" }); mark(); continue; }
 			// New flow: the cheap model only filters; what passes goes to 4u, which decides.
 			if (cfg.mode === "forward") {
-				const memory = existsSync(memoryDir(P.dir)) ? memoryForPrompt(P.dir, { msgs: [...ctx, ...fresh], source: src }) : existsSync(P.memory) ? readFileSync(P.memory, "utf8") : "";
+				const memory = existsSync(memoryDir(P.dir)) ? memoryForPrompt(P.dir, { msgs: [...ctx, ...fresh], source: src }) : "";
 				// brook 11-13: the person is matched by the chat's id (wxid), not the display name, and comes first in the prompt.
 				const person = existsSync(memoryDir(P.dir)) ? cardsForSource(listCards(P.dir), src).map(c => c.text.trim()).join("\n\n") : "";
 				const prompt = filterPrompt({ me: String(src.me ?? cfg.me), source: src, context: ctx, fresh, memory, lines: "", person, feedback: feedbackForPrompt(key, P.dir) });
@@ -294,7 +294,7 @@ type Doc = Msg & { resolved?: boolean; test?: boolean };
 			const pending = items.filter(isOpen).slice(-20);
 			const feedback = items.filter(i => !isOpen(i)).slice(-10);
 			const cards = existsSync(memoryDir(P.dir));
-			const memory = cards ? memoryForPrompt(P.dir, { msgs: [...ctx, ...fresh], source: src, extra: pending.map(p => p.title).join("\n") }) : existsSync(P.memory) ? readFileSync(P.memory, "utf8") : "";
+			const memory = cards ? memoryForPrompt(P.dir, { msgs: [...ctx, ...fresh], source: src, extra: pending.map(p => p.title).join("\n") }) : "";
 			const prompt = judgePrompt({ lines: "", me: String(src.me ?? cfg.me), memory, source: src, context: ctx, fresh, pending, feedback, now: new Date().toString(), work, cards });
 			let raw = "";
 			try { raw = await judgeAsk(prompt, cfg); } catch (e) { failed.push({ source: "model", error: (e as Error).message }); judged({ kind: "judge", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh, context: ctx, prompt, error: (e as Error).message }); throw e; }

@@ -10,7 +10,6 @@ export const PROACTIVE_DIR = process.env.PIX_PROACTIVE_DIR || join(homedir(), ".
 export const paths = (dir = PROACTIVE_DIR) => ({
 	dir,
 	config: join(dir, "config.json"),
-	memory: join(dir, "memory.md"),
 	state: join(dir, "state.json"),
 	inbox: join(dir, "inbox.jsonl"),
 	log: join(dir, "daemon.log"),
@@ -290,35 +289,6 @@ export function parseVerdict(raw: string): Verdict | null {
 		const cards = (Array.isArray(v.cards) ? v.cards : []).filter((c: any) => c && typeof c.card === "string").slice(0, 8).map((c: any) => ({ card: c.card.trim().slice(0, 80), add: lines(c.add), remove: lines(c.remove) })).filter((c: any) => c.add.length || c.remove.length);
 		return { alerts, update, close: lines(v.close), memory: { add: lines(v.memory?.add), remove: lines(v.memory?.remove) }, cards };
 	} catch { return null; }
-}
-
-const bullet = (l: string) => (l.startsWith("- ") ? l : `- ${l.replace(/^[-*]\s*/, "")}`);
-const norm = (l: string) => l.trim().replace(/^[-*]\s*/, "");
-
-/**
- * Apply a memory edit to memory.md. Removals match existing lines by text (bullet ignored);
- * additions go under "## Learned" unless already present. Returns the new text and what changed.
- */
-export function applyMemory(text: string, edit: MemoryEdit): { text: string; added: string[]; removed: string[] } {
-	const drop = new Set(edit.remove.map(norm));
-	const removed: string[] = [];
-	let lines = text.split("\n").filter(l => {
-		if (l.trim() && drop.has(norm(l))) { removed.push(l.trim()); return false; }
-		return true;
-	});
-	const have = new Set(lines.map(norm));
-	const added = edit.add.map(bullet).filter(l => !have.has(norm(l)) && (have.add(norm(l)), true));
-	if (added.length) {
-		const i = lines.findIndex(l => l.trim() === "## Learned");
-		if (i < 0) lines = [...lines.join("\n").trimEnd().split("\n"), "", "## Learned", ...added];
-		else {
-			let end = i + 1;
-			while (end < lines.length && !lines[end].startsWith("## ")) end++;
-			while (end > i + 1 && !lines[end - 1].trim()) end--;
-			lines.splice(end, 0, ...added);
-		}
-	}
-	return { text: lines.join("\n").replace(/\n*$/, "\n"), added, removed };
 }
 
 /** Rate limit: at most `max` notifications in the last hour. */

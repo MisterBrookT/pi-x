@@ -51,28 +51,3 @@ test("footer: no 'Memory +N' link", () => {
 	assert.doesNotMatch(src, /Memory \+|memoryUnseen/);
 });
 
-test("memory-flatten script: dry run by default changes nothing; --apply builds the 3 files and moves the old folder to a timestamped backup", () => {
-	const home = mkdtempSync(join(tmpdir(), "flat-mig-")), pro = join(home, "pro"), old = join(pro, "memory"), about = join(home, "about-me");
-	mkdirSync(join(old, "people"), { recursive: true }); mkdirSync(join(about, "private"), { recursive: true });
-	writeFileSync(join(old, "index.md"), "# 4u memory\n## About me\n- brook is a PhD student\n\n## Cards (generated; edit the cards, not this list)\n- people/Oak: x\n");
-	writeFileSync(join(old, "people", "Oak.md"), "# Oak\n- runs Kestrel\n");
-	writeFileSync(join(old, "foryou.md"), "# How 4u works\n- old rule\n");
-	writeFileSync(join(about, "SKILL.md"), "---\nname: about-me\ndescription: d\n---\n# About brook\n");
-	writeFileSync(join(about, "private", "personal-context.md"), "# Personal\n- likes tea\n");
-	writeFileSync(join(pro, "memory-proposals.jsonl"), [
-		{ id: "9cd28ba8", at: "x", by: "pix", change: { type: "file-write", path: join(old, "foryou.md"), text: "# How 4u works\n- new draft rule\n", tool: "write" } },
-		{ id: "c7a1ed1a", at: "x", by: "pix", change: { type: "card-edit", card: "people/Noel", add: ["data sources"], remove: [] } },
-	].map(x => JSON.stringify(x)).join("\n") + "\n");
-	const run = (...a) => execFileSync(process.execPath, ["scripts/memory-flatten.mjs", "--pro", pro, "--about", about, "--ids", "9cd28ba8,c7a1ed1a", ...a], { encoding: "utf8" });
-	const dry = run();
-	assert.match(dry, /dry run/); assert.ok(existsSync(old)); assert.ok(!existsSync(join(about, "people.md")));
-	const out = run("--apply");
-	const skill = readFileSync(join(about, "SKILL.md"), "utf8");
-	assert.match(skill, /^---\nname: about-me\ndescription: d\n---\n# About brook[\s\S]*brook is a PhD student[\s\S]*likes tea/);
-	assert.doesNotMatch(skill, /## Cards/);
-	assert.match(readFileSync(join(about, "4u.md"), "utf8"), /new draft rule/);
-	assert.match(readFileSync(join(about, "people.md"), "utf8"), /## Oak\n- runs Kestrel[\s\S]*## Noel\n[\s\S]*data sources/);
-	assert.ok(!existsSync(old)); assert.match(out, /backup: .*memory\.bak-\d/);
-	assert.match(readFileSync(join(pro, "memory-proposals.jsonl"), "utf8"), /"decided"/, "both proposals closed");
-	assert.ok(existsSync(join(about, "private", "personal-context.md")), "nothing deleted; brook removes it after review");
-});

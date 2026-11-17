@@ -100,13 +100,13 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	// brook 11-10: one tool, flat items. add / update / remove / list. 11-11: remember asks brook now as a normal question (Save / Don't save / his own words: not written, sent back).
 	const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 	const listText = () => listItems(deps.dir).map(i => `- ${i.id}  ${i.text}  (${i.source})`).join("\n") || "(empty)";
-	const rememberFact = async (p: { target?: string; person?: string; card?: string; add?: string[]; remove?: string[] }, ctx: any, id = "remember") => {
+	const rememberFact = async (p: { target?: string; person?: string; add?: string[]; remove?: string[] }, ctx: any, id = "remember") => {
 		const t = memoryTarget(p as any), dir = memoryDirOf(deps.dir), add = p.add ?? [], rm = p.remove ?? [];
 		if (!t || !(add.length + rm.length)) return say("Nothing saved (target brook|4u|person with person=<name>, and lines to add or remove).");
 		const by = ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "4u";
 		const c = previewMemoryEdit(dir, t, add, rm, by);
 		if (!c) return say("Nothing to save: already there, or the lines to remove were not found.");
-		const label = t === "index" ? "brook" : t === "foryou" ? "4u" : `person ${t.slice("people/".length)}`;
+		const label = t === "index" ? "brook" : t === "4u" ? "4u" : `person ${t.slice("people/".length)}`;
 		const lines = [...c.removed.map(l => `- ${l}`), ...c.added.map(l => `+ ${l}`)].join("\n");
 		const a = await askBrook(ctx, { id, question: `${by} wants to remember this in ${label} memory. Save it?`, context: lines, events: pi.events });
 		if (a.kind === "noui") return say(noUiText);

@@ -1,7 +1,7 @@
 // Shared memory, flat in the hub about-me skill (brook 11-10): SKILL.md (who brook is), 4u.md (how 4u works),
 // people.md (one "## Name" section per person). See memoryHome. Lines of work have no card (their AGENTS.md).
 // Who reads what, fresh on every turn:
-//   4u (coordinator)       everything (memoryAll + foryou.md)
+//   4u (coordinator)       4u-prompt.md + 4u.md + people one-liners (coordinatorContext)
 //   a session on a line         index "About me" (lineMemory); its rules come from the folder's AGENTS.md, which Pi loads;
 //                               the line's owner and any session holding an open loop on it (sessionLine)
 //   the source-message judge    the whole index plus the cards the new messages mention (memoryForPrompt)
@@ -23,21 +23,21 @@ const MARK = `${GENERATED} (generated`;
 const OLD_GENERATED = "## Cards";
 
 /**
- * The memory target from tool input: target=brook|4u|person (+ person=<name>). The old card=index|foryou|people/<name>
- * is still accepted for one release so running sessions don't break.
+ * The memory target from tool input: target=brook|4u|person (+ person=<name>). brook 11-17: the old card= names are gone.
  */
-export function memoryTarget(p: { target?: string; person?: string; card?: string }): string | undefined {
+export function memoryTarget(p: { target?: string; person?: string }): string | undefined {
 	const t = String(p.target ?? "").trim().toLowerCase();
-	if (t === "brook" || t === "index") return "index";
-	if (t === "4u" || t === "foryou") return "foryou";
+	if (t === "brook") return "index";
+	if (t === "4u") return "4u";
 	if (t === "person" || (!t && p.person)) return p.person ? cardName(`people/${p.person}`) : undefined;
-	return p.card ? cardName(p.card) : undefined;
+	return undefined;
 }
 
-/** A safe card name: "index" (SKILL.md), "foryou" (4u.md) or "people/<name>" (a section of people.md). */
+/** A safe card name: "index" (SKILL.md), "4u" (4u.md) or "people/<name>" (a section of people.md). Old log lines say "foryou". */
 export function cardName(raw: unknown): string | undefined {
 	const s = String(raw ?? "").trim().replace(/\.md$/, "");
-	if (s === "index" || s === "foryou") return s;
+	if (s === "index" || s === "4u") return s;
+	if (s === "foryou") return "4u";
 	const m = s.match(/^people\/(.+)$/);
 	if (!m) return undefined;
 	const name = m[1].replace(/[\/\\:*?"<>|#\u0000-\u001f]/g, "").replace(/^\.+/, "").trim().slice(0, 60);
@@ -47,7 +47,7 @@ export function cardName(raw: unknown): string | undefined {
 /**
  * Where the memory lives (brook 11-10: flat, in the hub about-me skill). Three files:
  *   SKILL.md   who brook is and his preferences (card "index"; its frontmatter is kept)
- *   4u.md      how 4u works (card "foryou"; only the 4u session loads it)
+ *   4u.md      how 4u works (card "4u"; only the 4u session loads it)
  *   people.md  one "## Name" section per person (cards "people/<name>")
  * The real proactive folder uses ~/workspace/hub/skills/about-me; PIX_ABOUT_ME overrides; any other folder
  * (tests, PIX_PROACTIVE_DIR) keeps the three files under <dir>/memory.
@@ -77,7 +77,7 @@ export function listCards(dir: string): Card[] {
 function readCard(dir: string, name: string): string | undefined {
 	const h = memoryHome(dir);
 	if (name === "index") return existsSync(h.index) ? read(h.index) : undefined;
-	if (name === "foryou") return existsSync(h.foryou) ? read(h.foryou) : undefined;
+	if (name === "4u") return existsSync(h.foryou) ? read(h.foryou) : undefined;
 	return listCards(dir).find(c => c.name === name)?.text;
 }
 function putCard(dir: string, name: string, text: string) { const f = cardFile(dir, name, text); put(f.path, f.text); }
@@ -85,7 +85,7 @@ function putCard(dir: string, name: string, text: string) { const f = cardFile(d
 function cardFile(dir: string, name: string, text: string): { path: string; text: string } {
 	const h = memoryHome(dir);
 	if (name === "index") return { path: h.index, text };
-	if (name === "foryou") return { path: h.foryou, text };
+	if (name === "4u") return { path: h.foryou, text };
 	const { pre, list } = peopleSections(read(h.people));
 	const nl = text.indexOf("\n"), head = text.slice(0, nl < 0 ? undefined : nl).replace(/^#\s*/, "").trim(), body = nl < 0 ? "" : text.slice(nl + 1).trim();
 	const who = name.slice("people/".length), i = list.findIndex(s => s.name === who);
@@ -94,7 +94,7 @@ function cardFile(dir: string, name: string, text: string): { path: string; text
 }
 
 /** 4u's own operating rules and preferences (how to work with brook), apart from facts about him and others. */
-export const readForYouRules = (dir: string) => readCard(dir, "foryou") ?? "";
+export const readForYouRules = (dir: string) => readCard(dir, "4u") ?? "";
 export const readIndex = (dir: string) => readCard(dir, "index") ?? "";
 
 /** The first fact line of a card: its one-line summary in the index. */
@@ -151,7 +151,7 @@ function editCards(dir: string, edits: CardEdit[], o: { source?: string; now?: D
 	for (const e of edits) {
 		const name = cardName(e.card);
 		if (!name) continue;
-		const old = readCard(dir, name) ?? (name === "index" ? "# About brook\n" : name === "foryou" ? "# How 4u works with brook\n" : `# ${name.split("/")[1]}\n`);
+		const old = readCard(dir, name) ?? (name === "index" ? "# About brook\n" : name === "4u" ? "# How 4u works with brook\n" : `# ${name.split("/")[1]}\n`);
 		const drop = new Set(e.remove.map(norm));
 		const removed: string[] = [];
 		const lines = old.split("\n").filter(l => { if (l.trim() && !l.startsWith("#") && drop.has(norm(l))) { removed.push(l.trim()); return false; } return true; });
@@ -190,7 +190,7 @@ export function memoryChanges(dir: string, limit = 40): MemoryChange[] {
 	const out: MemoryChange[] = [];
 	for (const l of text.split("\n")) {
 		const m = l.match(/^(\S+) (\S+) ([+-]) (.+)$/);
-		if (m && cardName(m[2])) out.push({ at: m[1], card: m[2], op: m[3] as "+" | "-", line: m[4] });
+		if (m && cardName(m[2])) out.push({ at: m[1], card: cardName(m[2])!, op: m[3] as "+" | "-", line: m[4] });
 	}
 	return out.slice(-limit).reverse();
 }
@@ -198,7 +198,7 @@ export { markMemorySeen, memorySeenAt, memoryUnseen };
 
 /** The Memory view: every card (index first) and the recent changes. Only this folder; nothing else is readable. */
 export function memoryView(dir: string) {
-	return { cards: [{ name: "foryou", text: readForYouRules(dir) }, { name: "index", text: readIndex(dir) }, ...listCards(dir)].filter(c => c.text.trim()), changes: memoryChanges(dir), seenAt: memorySeenAt(dir), unseen: memoryUnseen(dir) };
+	return { cards: [{ name: "4u", text: readForYouRules(dir) }, { name: "index", text: readIndex(dir) }, ...listCards(dir)].filter(c => c.text.trim()), changes: memoryChanges(dir), seenAt: memorySeenAt(dir), unseen: memoryUnseen(dir) };
 }
 
 /** brook rewrites one line (from the view): remove the old, add the new, both logged. */

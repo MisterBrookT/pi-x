@@ -14,21 +14,27 @@ function real(p: string): string {
 	try { return realpathSync(p); } catch { const d = dirname(p); return d === p ? p : join(real(d), basename(p)); }
 }
 
+// brook 11-17: "not every agents.md need review by me, i just care about things in our hub." Protected: all of
+// ~/workspace/hub (AGENTS.md, skills/, about-me incl. 4u.md and people.md) and the memory change log 4u keeps.
+// A repo's own AGENTS.md (pix, kestrel, ...) is a normal file.
 export function protectedRoots(home = homedir(), proactiveDir = join(home, ".pix/proactive")) {
 	return {
-		dirs: [join(proactiveDir, "memory"), join(home, "workspace/hub/skills/about-me")].map(real),
-		files: [join(proactiveDir, "memory.md"), join(proactiveDir, "memory-proposals.jsonl")].map(real),
+		dirs: [join(home, "workspace/hub")].map(real),
+		files: [join(proactiveDir, "memory.log")].map(real),
 	};
 }
 
-/** Is this path one of brook's memory or rule files? Any AGENTS.md or CLAUDE.md counts too. */
+/** Build output and caches inside the hub: not brook's words, never snapshotted or asked about. */
+const SKIP_DIR = /^(\.git|__pycache__|node_modules|\.venv|\.pytest_cache|\.ruff_cache|\.mypy_cache)$/;
+const skipped = (r: string, d: string) => r.slice(d.length + 1).split("/").some(seg => SKIP_DIR.test(seg));
+
+/** Is this path in brook's hub, or the memory log? */
 export function isProtected(path: string, roots = protectedRoots()): boolean {
 	const r = real(path);
-	if (/^(AGENTS|CLAUDE)\.md$/i.test(basename(r))) return true;
-	return roots.files.includes(r) || roots.dirs.some(d => r === d || r.startsWith(d + "/"));
+	return roots.files.includes(r) || roots.dirs.some(d => r === d || (r.startsWith(d + "/") && !skipped(r, d)));
 }
 
-const NAMES = /(AGENTS\.md|CLAUDE\.md|about-me\/|\.pix\/proactive\/(memory\b|memory\.md|memory-proposals\.jsonl))/i;
+const NAMES = /((?:workspace\/hub\b|about-me\/|\.pi\/agent\/(?:AGENTS\.md|skills\/)|\.claude\/CLAUDE\.md|\.codex\/AGENTS\.md)[^\s"'|;&>)]*|\.pix\/proactive\/memory\.log)/i;
 const WRITES = /(>{1,2}\s*["']?[~$\/\w.-]|\btee\b|\bsed\s+(-\w*\s+)*-i|\bperl\s+-\w*i|\bmv\b|\bcp\b|\brm\b|\bln\b|\btruncate\b|\bdd\b|\bpatch\b|\bgit\s+(checkout|restore|apply|stash|reset|mv|rm)\b|writeFile|write_text|appendFile|\.write\(|open\([^)]*["'][wax+]|\binstall\b)/;
 
 /** The protected file a shell command would change, or undefined. Reads (cat, grep, rg…) pass. */
@@ -89,7 +95,7 @@ export async function guardToolCall(event: { toolName: string; toolCallId?: stri
 		// brook 11-11: show the real change, not the command. With a UI the command runs and its writes are asked about
 		// right after (guardBashResult, undone unless Save); with no UI it is blocked before it runs.
 		if (target && !canAsk(o.ctx)) return { block: true, reason: NO_UI };
-		snapshotBashCall(event as any, roots, namedFiles(event.input.command, o.cwd));
+		snapshotBashCall(event as any, roots);
 	}
 	return undefined;
 }
@@ -104,30 +110,19 @@ export function snapshotProtected(roots = protectedRoots(), extra: string[] = []
 	const out: Snap = new Map();
 	const add = (p: string) => {
 		let st; try { st = statSync(p); } catch { return; }
-		if (st.isDirectory()) { for (const e of readdirSync(p)) if (!OS_JUNK.test(e)) add(join(p, e)); return; }
+		if (st.isDirectory()) { for (const e of readdirSync(p)) if (!OS_JUNK.test(e) && !SKIP_DIR.test(e)) add(join(p, e)); return; }
 		if (!st.isFile()) return;
 		if (st.size > MAX) { out.set(p, "big"); return; }
 		try { const text = readFileSync(p, "utf8"); out.set(p, { text, sha: sha(text) }); } catch {}
 	};
 	for (const d of roots.dirs) add(d);
-	// The old proposals ledger (unused since 11-11) is never compared.
-	for (const f of roots.files) if (basename(f) !== "memory-proposals.jsonl") add(f);
+	for (const f of roots.files) add(f);
 	for (const f of extra) if (!out.has(f)) add(f);
 	return out;
 }
 
 // Snapshots taken at bash tool_call, keyed by toolCallId, consumed at tool_result.
 const pending = new Map<string, { snap: Snap; command: string; extra: string[] }>();
-
-/** Rule files (AGENTS.md, CLAUDE.md) a command names outside the memory dirs, so their before/after is compared too. */
-export function namedFiles(command: string, cwd: string): string[] {
-	const out = new Set<string>();
-	for (const m of command.matchAll(/(?:^|[\s"'=>])((?:~|\.{0,2}\/|\/)?[\w.\/~-]*?(?:AGENTS|CLAUDE)\.md)\b/gi)) {
-		const x = m[1].replace(/^~(?=\/|$)/, homedir());
-		out.add(real(isAbsolute(x) ? x : resolve(cwd, x)));
-	}
-	return [...out];
-}
 
 /** The tool_call side of the process guard: snapshot protected files before any bash call runs. */
 export function snapshotBashCall(event: { toolName: string; toolCallId?: string; input: any }, roots = protectedRoots(), extra: string[] = []): void {

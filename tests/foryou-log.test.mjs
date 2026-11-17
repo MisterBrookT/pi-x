@@ -17,21 +17,23 @@ import { startRemoteHub } from "../plugins/remote/hub/remote-hub.ts";
 import { relayAllowed } from "../plugins/remote/relay/remote-relay-agent.ts";
 import { registerHubPlugin } from "../plugins/core/hub-plugin.ts";
 
-const NOW = Date.parse("2026-11-15T11:00:00Z");
+// The fixture is written relative to the real clock, whole hours (rule drops group per hour): the phone test goes through the hub, which counts "last 24 h" from now.
+const NOW = Math.ceil(Date.now() / 3_600_000) * 3_600_000, SHIFT = NOW - Date.parse("2026-11-15T11:00:00Z");
+const at = iso => new Date(Date.parse(iso) + SHIFT).toISOString();
 const tmp = () => {
 	const d = mkdtempSync(join(tmpdir(), "fy-log-")); mkdirSync(join(d, "memory"), { recursive: true });
 	const W = "WeChat group not on the work list (wechatWorkGroups)";
 	const j = [
-		{ at: "2026-11-15T10:01:00.000Z", kind: "filter", source: "Feishu: G", sourceKey: "feishu:oc_1", fresh: [{ id: "1", sender: "B", text: "can you review?" }], verdict: { pass: true, why: "asks brook", ids: ["1"] } },
-		{ at: "2026-11-15T10:10:00.000Z", kind: "filter", source: "WeChat: A", sourceKey: "wechat:a@chatroom", fresh: [{ id: "2", sender: "x", text: "hi" }], verdict: { pass: false, why: W, ids: [] } },
-		{ at: "2026-11-15T10:12:00.000Z", kind: "filter", source: "WeChat: B", sourceKey: "wechat:b@chatroom", fresh: [{ id: "3", sender: "y", text: '<msg><appmsg appid=""><title>Art class</title><des>Sunday 2pm</des></appmsg></msg>' }, { id: "4", sender: "y", text: "ok" }], verdict: { pass: false, why: W, ids: [] } },
-		{ at: "2026-11-15T10:20:00.000Z", kind: "error", source: "WeChat: C", sourceKey: "wechat:c", error: "Command failed: wechat-cli msg get_message {\"talker\":\"c\"}\n" },
-		{ at: "2026-11-15T10:30:00.000Z", kind: "filter", source: "Feishu: Bugs", sourceKey: "feishu:oc_2", fresh: [{ id: "5", sender: "bot", text: '<card title="Updated">**fixed** [log](https://x.y/z)</card>' }], verdict: { pass: false, why: "Bug collector only confirms an update", ids: [] } },
-		{ at: "2026-11-15T10:40:00.000Z", kind: "judge", source: "Gmail", sourceKey: "gmail:inbox", fresh: [{ id: "6", sender: "PC", text: "review due" }], verdict: { alerts: [{ title: "Review due Fri" }], update: [], close: [] } },
-		{ at: "2026-11-15T10:40:01.000Z", kind: "acted", batch: "2026-11-15T10:40:00.000Z|gmail:inbox", cards: [{ id: "c2", did: "new" }] },
+		{ at: at("2026-11-15T10:01:00.000Z"), kind: "filter", source: "Feishu: G", sourceKey: "feishu:oc_1", fresh: [{ id: "1", sender: "B", text: "can you review?" }], verdict: { pass: true, why: "asks brook", ids: ["1"] } },
+		{ at: at("2026-11-15T10:10:00.000Z"), kind: "filter", source: "WeChat: A", sourceKey: "wechat:a@chatroom", fresh: [{ id: "2", sender: "x", text: "hi" }], verdict: { pass: false, why: W, ids: [] } },
+		{ at: at("2026-11-15T10:12:00.000Z"), kind: "filter", source: "WeChat: B", sourceKey: "wechat:b@chatroom", fresh: [{ id: "3", sender: "y", text: '<msg><appmsg appid=""><title>Art class</title><des>Sunday 2pm</des></appmsg></msg>' }, { id: "4", sender: "y", text: "ok" }], verdict: { pass: false, why: W, ids: [] } },
+		{ at: at("2026-11-15T10:20:00.000Z"), kind: "error", source: "WeChat: C", sourceKey: "wechat:c", error: "Command failed: wechat-cli msg get_message {\"talker\":\"c\"}\n" },
+		{ at: at("2026-11-15T10:30:00.000Z"), kind: "filter", source: "Feishu: Bugs", sourceKey: "feishu:oc_2", fresh: [{ id: "5", sender: "bot", text: '<card title="Updated">**fixed** [log](https://x.y/z)</card>' }], verdict: { pass: false, why: "Bug collector only confirms an update", ids: [] } },
+		{ at: at("2026-11-15T10:40:00.000Z"), kind: "judge", source: "Gmail", sourceKey: "gmail:inbox", fresh: [{ id: "6", sender: "PC", text: "review due" }], verdict: { alerts: [{ title: "Review due Fri" }], update: [], close: [] } },
+		{ at: at("2026-11-15T10:40:01.000Z"), kind: "acted", batch: `${at("2026-11-15T10:40:00.000Z")}|gmail:inbox`, cards: [{ id: "c2", did: "new" }] },
 	];
 	writeFileSync(join(d, "judgments.jsonl"), j.map(x => JSON.stringify(x)).join("\n") + "\n");
-	writeFileSync(join(d, "inbox.jsonl"), [{ id: "c1", at: "2026-11-15T10:05:00.000Z", title: "Review PR for B", source: "Feishu: G", sourceKey: "feishu:oc_1", status: "pending" }, { id: "c2", at: "2026-11-15T10:40:00.500Z", title: "Review due Fri", source: "Gmail", sourceKey: "gmail:inbox", status: "pending" }].map(x => JSON.stringify(x)).join("\n") + "\n");
+	writeFileSync(join(d, "inbox.jsonl"), [{ id: "c1", at: at("2026-11-15T10:05:00.000Z"), title: "Review PR for B", source: "Feishu: G", sourceKey: "feishu:oc_1", status: "pending" }, { id: "c2", at: at("2026-11-15T10:40:00.500Z"), title: "Review due Fri", source: "Gmail", sourceKey: "gmail:inbox", status: "pending" }].map(x => JSON.stringify(x)).join("\n") + "\n");
 	return d;
 };
 

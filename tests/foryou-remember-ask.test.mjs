@@ -43,7 +43,7 @@ test("remember asks at once with the target and exact lines; Save writes and log
 	assert.match(out, /^Saved/);
 	const f = readFileSync(join(d, "memory", "4u.md"), "utf8");
 	assert.match(f, /No long dashes in drafts/); assert.doesNotMatch(f, /be brief/);
-	assert.match(readFileSync(join(d, "memory.log"), "utf8"), /foryou \+ .*No long dashes/);
+	assert.match(readFileSync(join(d, "memory.log"), "utf8"), / 4u \+ .*No long dashes/);
 	assert.ok(!existsSync(join(d, "memory-proposals.jsonl")), "no proposal store");
 });
 
