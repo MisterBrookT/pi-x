@@ -19,7 +19,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Box, Markdown, Text } from "@earendil-works/pi-tui";
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { board, chatRoot, claimName, nameBase, nameFree, retireName, slug, find, send, join_, type Note, type NoteQ, type Peer } from "./chat.ts";
+import { activeBoard, board, chatRoot, claimName, nameBase, nameFree, retireName, slug, find, send, join_, type Note, type NoteQ, type Peer } from "./chat.ts";
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_CHANGED, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
 import { clock } from "./check-schedule.ts";
@@ -228,7 +228,7 @@ export default function (pi: ExtensionAPI) {
     const named = pi.getSessionName();
     if (named && named !== name) (pi as { setSessionName?: (n: string) => void }).setSessionName?.(name);
     const fam = new RegExp(`^${slug(base).replace(/[.]/g, "\\.")}(-\\d+)?$`);
-    me = { name, cwd: ctx.cwd, pid: process.pid, session: ctx.sessionManager?.getSessionId?.(), at: Date.now(), status: "idle", doing: "", ...(fam.test(name) ? {} : { chosen: true }) };
+    me = { name, cwd: ctx.cwd, pid: process.pid, session: ctx.sessionManager?.getSessionId?.(), at: Date.now(), status: "idle", doing: "", ...(process.env.PI_SUBAGENT_PARENT_SESSION ? { parent: process.env.PI_SUBAGENT_PARENT_SESSION } : {}), ...(fam.test(name) ? {} : { chosen: true }) };
     // The coordinator was "for-you" until 11-08: that name now forwards to "4u".
     if (name === "4u") retireName("for-you", "4u", me.session);
     room = join_(me, receive);
@@ -288,7 +288,7 @@ export default function (pi: ExtensionAPI) {
 
 
   const show = (ps: Peer[]) => ps.map((p) =>
-    `${p.name === me?.name ? "* " : "  "}${p.name}${p.session ? ` (${p.session})` : ""} [${p.status}] ${p.cwd}\n    doing: ${p.doing || "-"}`).join("\n");
+    `${p.name === me?.name ? "* " : "  "}${p.name}${p.session ? ` (${p.session})` : ""} [${p.status}]${p.workers ? ` +${p.workers} worker${p.workers > 1 ? "s" : ""}` : ""} ${p.cwd}\n    doing: ${p.doing || "-"}`).join("\n");
 
   pi.registerTool({
     name: "chat",
@@ -297,13 +297,14 @@ export default function (pi: ExtensionAPI) {
       "send: a message to=session; it reaches them (wakes them if idle). " +
       "While the last message in a conversation is yours, you are waiting: checks after 30 min, then 60 min, then you pick (close, send again, or check checkMinutes=N); one shared check wakes you for all open waits (chats, jobs, subagents) at the earliest time any asked for. Any message from them ends the wait; you are also woken if they exit or stop without replying. " +
       "close: stop waiting on to=session (or to=\"all\"). " +
-      "board: the live sessions and what each is doing; doing=… publishes your own line, name=… renames this session.",
+      "board: the active sessions and what each is doing (subagent workers as a count under their parent; all=true lists every live session, idle and workers too); doing=… publishes your own line, name=… renames this session.",
     parameters: Type.Object({
       action: StringEnum(["send", "close", "board", "check", "set"]),
       to: Type.Optional(Type.String({ description: "Session name (unique prefix works)" })),
       message: Type.Optional(Type.String()),
       doing: Type.Optional(Type.String({ description: "board: one line on what this session is doing" })),
       name: Type.Optional(Type.String({ description: "board: give this session a task name (news-infra); the old name keeps forwarding" })),
+      all: Type.Optional(Type.Boolean({ description: "board: every live session, not just the active top-level ones" })),
       checkMinutes: Type.Optional(Type.Number({ minimum: 1, maximum: 1440, description: "check: the next check on to=session in this many minutes" })),
     }),
     renderCall(args, theme) {
@@ -327,7 +328,7 @@ export default function (pi: ExtensionAPI) {
             out.push(r);
           }
           if (p.doing !== undefined) room!.update({ doing: p.doing });
-          return [...out, `You are "${me!.name}".`, show(board())].join("\n");
+          return [...out, `You are "${me!.name}".`, (() => { const rows = p.all ? board() : activeBoard(); return show(me && !rows.some(r => r.name === me!.name) && !p.all ? [...rows, { ...me, workers: undefined }] : rows); })(), ...(p.all ? [] : ["(active only; all=true for every live session)"])].join("\n");
         }
         if (a === "close") {
           const to = p.to ?? (p.thread === "all" ? "all" : undefined);

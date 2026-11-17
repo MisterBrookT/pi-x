@@ -20,6 +20,10 @@ export const chatRoot = () => process.env.PIX_CHAT_DIR ?? join(homedir(), ".pi/a
 export type Peer = { name: string; cwd: string; pid: number; session?: string; at: number; status?: string; doing?: string;
   /** A task name brook or the session chose (news-infra), kept across restarts instead of the folder name. */
   chosen?: boolean;
+  /** A subagent child: its parent's session id (PI_SUBAGENT_PARENT_SESSION). Shown as a count under the parent. */
+  parent?: string;
+  /** activeBoard only: live subagent children of this session. */
+  workers?: number;
   /** Set on an old name after a rename: mail and lookups go to this name. */
   movedTo?: string };
 /** fyi: delivered like any message but never counts as a reply and offers no reply (a session's question to brook, told to 4u). */
@@ -51,6 +55,21 @@ function entries(root: string): Array<Peer & { live: boolean }> {
 /** The board: live sessions only, sorted by name. */
 export const board = (root = chatRoot()): Peer[] =>
   entries(root).filter((p) => p.live).map(({ live: _, ...p }) => p).sort((a, b) => a.name.localeCompare(b.name));
+
+/** A subagent child: it has a parent, or (joined before parent was recorded) a "worker-…" task name. */
+const isChild = (p: Peer) => !!p.parent || /^(worker|reviewer|scout|planner)-/.test(p.name);
+const ACTIVE_UNNAMED_MS = 60 * 60_000, ACTIVE_NAMED_MS = 24 * 60 * 60_000;
+/**
+ * The default board (brook 11-17: "Only active needed ... another command like --all"): top-level sessions only.
+ * Named ones (a chosen name, 4u, learn) show when busy or active in the last day; folder-named ones (mango-2) only
+ * when their entry changed in the last hour. Subagent children are not rows: `workers` counts them under the parent.
+ */
+export function activeBoard(root = chatRoot(), now = Date.now()): Peer[] {
+  const live = board(root), tops = live.filter((p) => !isChild(p));
+  const named = (p: Peer) => p.chosen || p.session === "pix-foryou" || p.session === "pix-learn";
+  return tops.filter((p) => named(p) ? p.status === "busy" || now - p.at < ACTIVE_NAMED_MS : now - p.at < ACTIVE_UNNAMED_MS)
+    .map((p) => { const n = live.filter((c) => isChild(c) && c.parent && c.parent === p.session).length; return n ? { ...p, workers: n } : p; });
+}
 
 /** The board name base of a session: its folder name; the 4u coordinator is "4u" (was "for-you", which forwards); brook's learn session is "learn" (11-15). */
 export const nameBase = (cwd: string, sessionId?: string) => sessionId === "pix-foryou" ? "4u" : sessionId === "pix-learn" ? "learn" : (cwd.split("/").filter(Boolean).pop() || "pi");
