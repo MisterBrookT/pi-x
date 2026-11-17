@@ -68,7 +68,7 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) hub: 4u
   await page.goto(`${base}/#token=${token}`);
   // Main chat stays clean: no bell in the header (brook 11-03: removed); 4u opens from the sidebar row.
   assert.equal(await page.locator("#forYouOpen, #forYouDot, .bell").count(), 0, "no bell");
-  await page.locator("#menu").click();
+  await page.evaluate(() => setDrawer(true));
   await page.locator("#forYouRow").click();
   await page.getByText("Title a").waitFor();
   assert.equal(await page.locator("#form #forYou").count(), 0, "not in the composer");
@@ -99,7 +99,7 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) hub: 4u
   await page.locator(".fy-warn").waitFor({ state: "detached", timeout: 12000 });
   await page.locator("#closeForYou").click();
   appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("n1", { at: new Date(Date.now() + 1000).toISOString() })) + "\n");
-  await page.locator("#menu").click();
+  await page.evaluate(() => setDrawer(true));
   await page.locator("#forYouRow").click();
   appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "n1", status: "dismissed" }) + "\n");
   await page.locator('[data-fy="n1"]').waitFor({ state: "detached", timeout: 8000 });
@@ -224,7 +224,7 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) 4u is a
   await page.goto(`${base}/#token=${token}`);
   await page.getByText("hello there").waitFor();
   assert.equal(await page.locator("#messages .fp, #messages [data-job]").count(), 0, "work sessions show no posts");
-  await page.locator("#menu").click();
+  await page.evaluate(() => setDrawer(true));
   await page.locator("#forYouRow").waitFor();
   assert.equal(await page.locator("#forYouCount").textContent(), "1");
   assert.equal(await page.locator('#sessions .row[data-id="pix-foryou"]').count(), 0, "not mixed with sessions");

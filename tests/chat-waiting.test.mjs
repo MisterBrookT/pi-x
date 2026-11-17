@@ -84,7 +84,7 @@ test("phone: a session waiting on another shows the same quiet 'Waiting for pix'
   assert.equal(await page.locator("#phoneWaits .sr-t").textContent(), "");
   assert.equal(await page.locator(".peer-wait-line").count(), 0);
   if (process.env.PIX_SHOT) await page.screenshot({ path: process.env.PIX_SHOT });
-  await page.locator("#menu").click();
+  await page.evaluate(() => setDrawer(true)); // brook 11-17: no top bar; the drawer opens by swipe or ⌘⇧L
   // brook 11-09 later ("not text, just simple symbols"): the list row shows the spinner symbol for the wait.
   assert.equal(await page.locator('#sessions .row[data-id="s1"] .state.working').count(), 1);
 });

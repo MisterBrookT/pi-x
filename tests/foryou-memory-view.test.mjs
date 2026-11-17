@@ -63,7 +63,7 @@ test("phone: Memory link is plain (no +N), opens the view with recent changes, R
   t.after(() => browser.close());
   const page = await browser.newPage({ ...devices["iPhone 13"] });
   await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
-  await page.locator("#filesButton").click();
+  await page.keyboard.press("Meta+Shift+KeyO"); // Folder (brook 11-17: keys, no top bar)
   await page.locator("#memoryLink").waitFor();
   assert.equal(await page.locator("#memoryLink").textContent(), "Memory");
   await page.locator("#memoryLink").evaluate(el => el.scrollIntoView());
