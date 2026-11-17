@@ -72,7 +72,9 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.equal(await head.getAttribute("aria-expanded"), "true", "open by default (an old phone-only fold no longer hides it)");
 		assert.deepEqual((await rows.allTextContents()).map(s => s.replace(/(Do|×|Decide)+$/, "").trim()), forYouLines(forYouRows(d)));
 		await page.locator("#helpers .sa-row").nth(1).waitFor();
-		const saText = (await page.locator("#helpers .sa-row").allTextContents()).map(s => s.replace(/\s+/g, " ").trim());
+		// brook 11-17 ("the spinner not the same"): each phone row leads with the Mac glyph (spinner frame or ✓/✗/■);
+		// the glyph is checked in subagent-rows-one-check.test.mjs, the line text after it here.
+		const saText = (await page.locator("#helpers .sa-row").allTextContents()).map(s => s.replace(/\s+/g, " ").trim().replace(/^[\u2800-\u28ff✓✗■] /, ""));
 		assert.deepEqual(saText.map(s => s.replace(/\d+m\d+s|\d+s/, "T")), macSub.map(s => s.replace(/\s+/g, " ").replace(/\d+m\d+s|\d+s/, "T")));
 		// Order: todo, 4u, status, subagents, input.
 		const ys = await page.evaluate(() => ["todoBar", "liveStrip", "phoneWaits", "helpers", "input"].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return [id, r.top, r.height]; }));
