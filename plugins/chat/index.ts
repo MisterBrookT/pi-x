@@ -6,7 +6,7 @@
  * Waiting is computed: I wait on a peer exactly when the last message between us is mine and I have not closed it.
  */
 import { quietly } from "../core/stale.ts";
-import { toolSummary } from "../core/tool-summary.ts";
+import { nativeCallText } from "../core/tool-summary.ts";
 import { singleInterval } from "../core/single-timer.ts";
 import { statusOnce } from "../core/status-once.ts";
 import { injector } from "../core/inject.ts";
@@ -217,7 +217,7 @@ export default function (pi: ExtensionAPI) {
       checkMinutes: Type.Optional(Type.Number({ minimum: 1, maximum: 1440, description: "check: the next check on to=session in this many minutes" })),
     }),
     renderCall(args, theme) {
-      return new Text(theme.fg("muted", `chat ${toolSummary("chat", args).detail}`), 0, 0);
+      return new Text(nativeCallText("chat", args, theme), 0, 0);
     },
     renderResult(r, _o, theme, context) {
       const n = (r.details as { sent?: Note & { to: string } } | undefined)?.sent;

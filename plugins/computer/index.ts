@@ -318,7 +318,7 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 
 		renderCall(args, theme) {
 			const lines = [
-				theme.fg("toolTitle", theme.bold(callTitle(args.script ?? ""))),
+				theme.fg("toolTitle", theme.bold("computer")) + callTitle(args.script ?? "").slice("computer".length),
 				...scriptSummary(args.script ?? "").map((line) => theme.fg("muted", `  ${line}`)),
 			];
 			return new Text(lines.join("\n"), 0, 0);

@@ -35,7 +35,7 @@ test("a successful result leads with its scale and keeps the log and value", () 
 		{ actions: 1, events: [{ kind: "call" }, { kind: "call" }, { kind: "call" }] },
 		false,
 	);
-	assert.equal(title, "computer ok — 3 calls, 1 action");
+	assert.equal(title, "3 calls, 1 action");
 	assert.ok(body.some((line) => /Result: 7/.test(line)));
 	assert.ok(!body.some((line) => /Trace \(/.test(line)), "the trace stays out of the collapsed view");
 	assert.ok(!body.some((line) => /observe_ui/.test(line)));
@@ -47,13 +47,13 @@ test("a failed result leads with the reason, not the trace", () => {
 		{ actions: 1, events: [{ kind: "call" }, { kind: "call" }], error: "User declined: press @e9" },
 		true,
 	);
-	assert.equal(title, "computer failed — 2 calls, 1 action");
-	assert.deepEqual(body, ["User declined: press @e9"]);
+	assert.equal(title, "User declined: press @e9");
+	assert.deepEqual(body, ["2 calls, 1 action"]);
 });
 
 test("singular and plural counts read correctly", () => {
 	const { title } = resultLines("Result: 1", { actions: 1, events: [{ kind: "call" }] }, false);
-	assert.equal(title, "computer ok — 1 call, 1 action");
+	assert.equal(title, "1 call, 1 action");
 });
 
 test("occlusion errors name the blocking element in plain language", () => {

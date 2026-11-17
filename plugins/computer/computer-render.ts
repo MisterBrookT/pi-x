@@ -48,10 +48,10 @@ export const resultLines = (
 
 	if (isError) {
 		const reason = (details?.error ?? text.match(/^Error: (.*)$/m)?.[1] ?? "failed").split("\n")[0];
-		return { title: `computer failed — ${scale}`, body: [reason] };
+		return { title: reason, body: [scale] };
 	}
 	const body = text
 		.split("\n")
 		.filter((line) => line.trim().length > 0 && !/^Trace \(/.test(line) && !/^ {2}\w+_\w+/.test(line));
-	return { title: `computer ok — ${scale}`, body };
+	return { title: scale, body };
 };
