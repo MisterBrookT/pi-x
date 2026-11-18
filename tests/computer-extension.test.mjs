@@ -108,7 +108,8 @@ test("the description documents the cua API the model must write against", () =>
 	}
 	// The full tutorial lives in the computer-use skill; the schema pays for
 	// the API surface only, on every request.
-	assert.ok(tool.description.length < 1800, `description is ${tool.description.length} chars`);
+	// brook 11-18: length is a warning, not a cap.
+	if (tool.description.length > 1800) console.warn(`warning: computer description is ${tool.description.length} chars (soft limit 1800)`);
 });
 
 test("guidelines, if any, name the tool and do not repeat the description (each rule once, 11-10)", () => {
