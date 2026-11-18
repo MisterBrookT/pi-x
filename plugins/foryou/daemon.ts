@@ -22,8 +22,8 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
-import { pageBack, isMe, newSince, saveState, firstSeen, preparePrompt, defaultConfig, isOpen, judgePrompt, parseInbox, parsePile, pilePrompt, pruneLog, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, type Config, type Item, type Msg, type Source, type WorkSession } from "./proactive.ts";
-import { cardsForSource, listCards, memoryAll, memoryDir, memoryForPrompt } from "./proactive-memory.ts";
+import { pageBack, isMe, newSince, saveState, firstSeen, preparePrompt, defaultConfig, isOpen, judgePrompt, parseInbox, pruneLog, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, type Config, type Item, type Msg, type Source, type WorkSession } from "./proactive.ts";
+import { cardsForSource, listCards, memoryDir, memoryForPrompt } from "./proactive-memory.ts";
 import { loopEvent } from "./proactive-store.ts";
 import { feedbackForPrompt } from "./filter-log.ts";
 import { appendInbox } from "./inbox-log.ts";
@@ -129,33 +129,7 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 		if (weeklyDue(fr, now) && !open) { const w = weekSummary();
 			{ const c = weekCard(w, weekClosed(P.dir), readCacheLine()); addItem({ text: c.title, source: c.source, sourceKey: c.sourceKey }); } markReviewed(); log(`weekly review: ${w.length} chats`); } }
 	// brook 11-16: "cancel the morning summary, no need for it. drop the service." No nightly pile run.
-	if (cfg.mode === "forward") {
-		return;
-	}
-	// Hourly: close finished loops and offer job cards for loops that match a session open now.
-	if (now - Date.parse(state["@pile"] ?? "0") > 60 * 60_000) {
-		const items = parseInbox(existsSync(P.inbox) ? readFileSync(P.inbox, "utf8") : "");
-		const open = items.filter(isOpen);
-		if (open.length) {
-			try {
-				const prompt = pilePrompt({ me: cfg.me, memory: existsSync(memoryDir(P.dir)) ? memoryAll(P.dir) : "", open, now: new Date().toString(), work });
-				const raw = await judgeAsk(prompt, cfg);
-				// A loop due today or later is never closed as stale (it closed "DataBento 测试" on its due day).
-				const today = new Date().toLocaleDateString("sv");
-				const v = parsePile(raw, new Set(open.map(i => i.id)), new Set(work.map(w => w.id)), new Set(open.filter(i => i.due && i.due >= today).map(i => i.id)));
-				const stamp = new Date().toISOString();
-				if (!dry) {
-					for (const c of v.close) { const r = { id: c.id, status: "resolved", at_status: stamp, closedWhy: c.why }; appendInbox(r); loopEvent(r); };
-					for (const r of v.route) { const it = open.find(i => i.id === r.id)!; void it; }
-					for (const c of v.choices) appendInbox({ id: c.id, choices: c.choices, at_status: stamp });
-					for (const m of v.merge) { const r = { id: m.drop, status: "resolved", at_status: stamp, closedWhy: `merged into ${m.keep}: ${m.why}` }; appendInbox(r); loopEvent(r); };
-				}
-				judged({ kind: "pile", open: open.map(i => ({ id: i.id, title: i.title, at: i.at, status: i.status })), work: work.map(w => w.id), raw, close: v.close, merge: v.merge, route: v.route, choices: v.choices });
-				log(`pile: ${open.length} open -> closed ${v.close.length}, merged ${v.merge.length}, cards ${v.route.length}, buttons ${v.choices.length}`);
-			} catch (e) { log(`pile: error ${(e as Error).message}`); judged({ kind: "error", source: "pile", error: (e as Error).message }); }
-		}
-		state["@pile"] = new Date(now).toISOString();
-	}
+	// brook 11-18: the hourly loop review (judge mode only) is gone; 4u acts when brook picks an item.
 	// Weekly: the judgment log keeps the last 30 days.
 	if (now - Date.parse(state["@prune"] ?? "0") > 7 * DAY) {
 		if (existsSync(P.judgments) && !dry) { const before = readFileSync(P.judgments, "utf8"), after = pruneLog(before, now); if (after.length !== before.length) { writeFileSync(P.judgments, after); log(`judgments: pruned to last 30 days (${before.split("\n").length - 1} -> ${after.split("\n").length - 1} lines)`); } }
@@ -400,7 +374,7 @@ if (verb && !verb.startsWith("--")) { console.error(`unknown command: ${verb} (s
 
 const cfg = setup();
 if (!cfg.sources.length) { log(`no sources; edit ${P.config}`); process.exit(once ? 0 : 1); }
-const fastSec = () => 60; // fast lane: asks to brook land in the quiet pile within a minute (not a setting, brook 11-09)
+const fastSec = () => 60; // fast lane: asks to brook land on the 4u list within a minute (not a setting, brook 11-09)
 // --fast --once: one fast-lane tick (measure it: node daemon.ts --fast --once --dry-run).
 if (process.argv.includes("--fast")) { const t = Date.now(); await tick(cfg, true); log(`fast tick: ${Date.now() - t} ms`); process.exit(0); }
 // Loop ticks run one at a time. The docs-comments watch runs alongside (a sweep can take minutes); saveState

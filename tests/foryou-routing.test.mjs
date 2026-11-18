@@ -8,7 +8,7 @@ const { forYouHub, forYouRelayAllowed } = __m8;
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { judgePrompt, parseInbox, parsePile, parseVerdict, pilePrompt, publicItem } from "../plugins/foryou/proactive.ts";
+import { judgePrompt, parseInbox, parseVerdict, publicItem } from "../plugins/foryou/proactive.ts";
 import { applyCardEdits, cardName, listCards, memoryForPrompt, readIndex, relevantCards } from "../plugins/foryou/proactive-memory.ts";
 import * as __m9 from "../plugins/foryou/proactive-store.ts";
 const { answerCard, cardChoices, currentCard, sendTargets, suggestItem } = __m9;
@@ -57,45 +57,11 @@ test("judge: sees what brook is working on, may route a loop to a session, and e
 
 
 
-test("pile check: closes and merges only open loops it names", () => {
-	const open = new Set(["a", "b", "c"]);
-	const p = pilePrompt({ me: "brook", memory: "", open: [loop("a"), loop("b")], now: "n" });
-	assert.match(p, /id=a: Loop a[\s\S]*created 2026-10-09/);
-	const v = parsePile('ok {"close":[{"id":"a","why":"old"},{"id":"zz"}],"merge":[{"keep":"b","drop":"c","why":"same"},{"keep":"b","drop":"b"}]}', open);
-	assert.deepEqual(v, { close: [{ id: "a", why: "old" }], merge: [{ keep: "b", drop: "c", why: "same" }], route: [], choices: [] });
-	assert.deepEqual(parsePile("nonsense", open), { close: [], merge: [], route: [], choices: [] });
-	// Existing loops can be routed to a live session (card), but never a closed one or an unknown session.
-	const r = parsePile('{"close":[{"id":"a"}],"route":[{"id":"b","to":"s1"},{"id":"a","to":"s1"},{"id":"c","to":"zz"}]}', open, new Set(["s1"]));
-	assert.deepEqual(r.route, [{ id: "b", to: "s1", why: "" }]);
-	assert.match(pilePrompt({ me: "b", memory: "", open: [loop("a")], now: "n", work: [{ id: "s1", name: "mango", cwd: "/m" }] }), /id=s1 "mango" in \/m[\s\S]*"route"/);
-});
-
-function fakePi() {
-	const handlers = {}, sent = [], deliveries = [];
-	const commands = {}, renderers = {}, custom = [];
-	return { handlers, sent, deliveries, commands, renderers, custom, registerTool() {}, registerShortcut: (k, c) => { commands[k] = c; }, registerCommand: (k, c) => { commands['/' + k] = c; }, registerMessageRenderer: (t, r) => { renderers[t] = r; }, registerMarkdownTransformer: f => { renderers.md = f; }, sendMessage: (m, o) => custom.push([m, o]), getActiveTools: () => [], setActiveTools() {}, on: (e, h) => { (handlers[e] ??= []).push(h); }, sendUserMessage: (m, options) => { sent.push(m); deliveries.push(options); } };
-}
-const macCtx = (id, picks, notes = [], widgets = []) => ({ mode: "tui", hasUI: true, cwd: "/nd", isIdle: () => true, sessionManager: { getSessionId: () => id },
-	ui: { select: async (title, options) => (notes.push({ title, options }), (p => typeof p === "function" ? p(options) : p)(picks.shift())), input: async () => picks.shift(), notify: m => notes.push(m), setWidget: (k, v) => widgets.push([k, typeof v === "function" ? v({ requestRender() {} }, { fg: (_c, t) => t }).render(72) : v]), setEditorText(t) { this.editor = t; } } });
-/** brook presses Enter on whatever a pick put in his input (brook 11-03: picks fill the input, never send). */
-const sendEditor = async (pi, ctx, text = ctx.ui.editor) => { ctx.ui.editor = ""; for (const h of pi.handlers.input) { const r = await h({ text, source: "interactive" }, ctx); if (r?.action === "handled") return r; } };
-/** brook answers the card on the Mac: /card opens the picker (it never pops up by itself). */
-const cardCmd = (pi, ctx) => pi.commands["super+shift+y"].handler(ctx);
-
-
-
 test("judgment log: weekly prune keeps the last 30 days and unreadable lines", async () => {
 	const { pruneLog } = await import("../plugins/foryou/proactive.ts");
 	const now = Date.parse("2026-10-12T00:00:00Z");
 	const text = [{ at: "2026-08-01T00:00:00Z", kind: "judge" }, { at: "2026-10-01T00:00:00Z", kind: "error" }].map(x => JSON.stringify(x)).join("\n") + "\nnot json\n";
 	assert.equal(pruneLog(text, now), JSON.stringify({ at: "2026-10-01T00:00:00Z", kind: "error" }) + "\nnot json\n");
-});
-
-
-test("regression: the pile check sees each loop's latest progress, so it can close finished ones", () => {
-	const p = pilePrompt({ me: "b", memory: "", open: [loop("a", { note: "- 2026-10-10: old\n- 2026-10-11: Submitted and verified" })], now: "n" });
-	assert.match(p, /latest progress: - 2026-10-11: Submitted and verified/);
-	assert.match(p, /says the work is finished[\s\S]*close it/);
 });
 
 
@@ -128,18 +94,17 @@ const live = [{ id: "pix-foryou", name: "4u", cwd: "/h" }, { id: "s1", name: "ba
 
 
 
-test("pile check writes specific buttons for old loops that have none, and the prompt shows what each loop is about", async () => {
-	const { pilePrompt, parsePile } = await import("../plugins/foryou/proactive.ts");
-	const p = pilePrompt({ me: "b", memory: "", now: "n", open: [loop("a", { why: "fake coins", action: "ask 王", choices: [{ label: "X", run: "here" }] }), loop("b")] });
-	assert.match(p, /why: fake coins\n  next: ask 王\n  choices: X \(here\)/);
-	assert.match(p, /never a generic set/);
-	const v = parsePile(JSON.stringify({ choices: [{ id: "b", choices: [{ label: "Ask 王", run: "here" }, { label: "bad", run: "../" }] }, { id: "zz", choices: [{ label: "x", run: "here" }] }] }), new Set(["a", "b"]));
-	assert.deepEqual(v.choices, [{ id: "b", choices: [{ label: "Ask 王", run: "here" }] }]);
-});
-
-
-
-
+function fakePi() {
+	const handlers = {}, sent = [], deliveries = [];
+	const commands = {}, renderers = {}, custom = [];
+	return { handlers, sent, deliveries, commands, renderers, custom, registerTool() {}, registerShortcut: (k, c) => { commands[k] = c; }, registerCommand: (k, c) => { commands['/' + k] = c; }, registerMessageRenderer: (t, r) => { renderers[t] = r; }, registerMarkdownTransformer: f => { renderers.md = f; }, sendMessage: (m, o) => custom.push([m, o]), getActiveTools: () => [], setActiveTools() {}, on: (e, h) => { (handlers[e] ??= []).push(h); }, sendUserMessage: (m, options) => { sent.push(m); deliveries.push(options); } };
+}
+const macCtx = (id, picks, notes = [], widgets = []) => ({ mode: "tui", hasUI: true, cwd: "/nd", isIdle: () => true, sessionManager: { getSessionId: () => id },
+	ui: { select: async (title, options) => (notes.push({ title, options }), (p => typeof p === "function" ? p(options) : p)(picks.shift())), input: async () => picks.shift(), notify: m => notes.push(m), setWidget: (k, v) => widgets.push([k, typeof v === "function" ? v({ requestRender() {} }, { fg: (_c, t) => t }).render(72) : v]), setEditorText(t) { this.editor = t; } } });
+/** brook presses Enter on whatever a pick put in his input (brook 11-03: picks fill the input, never send). */
+const sendEditor = async (pi, ctx, text = ctx.ui.editor) => { ctx.ui.editor = ""; for (const h of pi.handlers.input) { const r = await h({ text, source: "interactive" }, ctx); if (r?.action === "handled") return r; } };
+/** brook answers the card on the Mac: /card opens the picker (it never pops up by itself). */
+const cardCmd = (pi, ctx) => pi.commands["super+shift+y"].handler(ctx);
 
 test("Mac transcript: Pix's loop prompt is stored as a folded pix-loop message; the model still gets the full text", async () => {
 	const { actPrompt } = await import("../plugins/foryou/proactive.ts");
