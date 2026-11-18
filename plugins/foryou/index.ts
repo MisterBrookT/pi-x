@@ -29,7 +29,6 @@ import { forYouHub, forYouRelayAllowed, setPendingDrop, shownStrip } from "./hub
 import { expandForYou, withForYou } from "./foryou-mention.ts";
 import { askPointers } from "../core/question-events.ts";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
-import { isBrookText, markBrookActive } from "../core/foryou-queue.ts";
 import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
 import { CHIP_MARK, chipExpand, chipLabel, PREFILL_MARK } from "./card-prefill.ts";
 import { setScreenPart } from "../core/screen-state.ts";
@@ -127,8 +126,8 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			action: StringEnum(["list", "add", "update", "remove", "remember"] as const),
 			id: Type.Optional(Type.String({ description: "update, remove: item id" })),
 			text: Type.Optional(Type.String({ description: "add, update: one short line, who + what" })),
-			source: Type.Optional(Type.String({ description: "add: where it came from, as in the forwarded message" })),
-			sourceKey: Type.Optional(Type.String({ description: "add: the source key, as in the forwarded message" })),
+			source: Type.Optional(Type.String({ description: "add: where it came from (chat or mail name)" })),
+			sourceKey: Type.Optional(Type.String({ description: "add: the source key, as in the item brook picked" })),
 			refs: Type.Optional(Type.Array(Type.String(), { description: "add: message ids" })),
 			why: Type.Optional(Type.String({ description: "remove: why (handled by brook, by a session, not his)" })),
 			...memoryParams,
@@ -301,8 +300,6 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		return box;
 	});
 	pi.on("input", async (event, ctx) => {
-		// brook talking to 4u opens a "thread": the daemon holds new batches until it goes quiet.
-		if (isCoordinator(ctx) && isBrookText(event.text)) markBrookActive(deps.dir); // Mac or phone (the hub)
 		if (savedDraft && event.source === "interactive" && isCoordinator(ctx)) { const d = savedDraft; savedDraft = ""; setTimeout(quietly(() => { if (!ctx.ui.getEditorText?.()) ctx.ui.setEditorText(d); }), 0); }
 		// A 4u chip (Mac input or phone input) reaches 4u as the item itself: id, source, who, gist.
 		if (isCoordinator(ctx) && event.text.includes(CHIP_MARK)) { const text = chipExpand(event.text, forYouRows(deps.dir)); if (text !== event.text) return { action: "transform" as const, text }; }

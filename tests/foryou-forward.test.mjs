@@ -5,7 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { filterPrompt, parseFilter, forwardPrompt } from "../plugins/foryou/forward.ts";
+import { filterPrompt, parseFilter } from "../plugins/foryou/forward.ts";
 import * as __m4 from "../plugins/foryou/proactive-store.ts";
 const { trackTurn, createItem, waitingCards, coordinatorContext } = __m4;
 import { parseInbox } from "../plugins/foryou/proactive.ts";
@@ -22,15 +22,6 @@ test("filter: asks only pass or drop, and names the @someone-else rule", () => {
   assert.equal(parseFilter("nope"), undefined);
 });
 
-test("forward: one message to 4u with every passed batch, marked messages, and what to do", () => {
-  const t = forwardPrompt([{ source: src, sourceKey: "feishu:c1", fresh: [msg("m1", "Oak", "曲线啥时候出"), msg("m2", "x", "哈哈")], context: [], why: "Oak asks him", ids: ["m1"], howToRead: "lark-cli …" }], new Date("2026-10-18T02:00:00Z"));
-  assert.match(t, /^\[4u: new messages, 2026-10-18 02:00\]/);
-  assert.match(t, /### 新闻群 \(source key feishu:c1\), project ~\/w\/news/);
-  assert.match(t, /▸ \[m1\].*Oak: 曲线啥时候出/);
-  assert.match(t, /  \[m2\]/);
-  assert.match(t, /loops tool "create"/);
-  assert.match(t, /ONE short message/);
-});
 
 
 
@@ -46,8 +37,5 @@ test("regression: brook's own reply in a chat with an open item reaches 4u as hi
   assert.deepEqual(mineClosing(fresh, "王小明", 1).map(m => m.id), ["9"], "skips the cheap filter");
   assert.deepEqual(mineClosing(fresh, "王小明", 0), [], "no open item here: nothing to close");
   assert.equal(planBatch(fresh, "8", "王小明", 0).judge, false, "his own chatter alone is free");
-  const text = forwardPrompt([{ source: src, sourceKey: "k", fresh, context: [], why: "", ids: ["9"], howToRead: "" }], new Date(), "王小明");
-  assert.match(text, /brookzz \(me = brook\): 机票买好了/);
-  assert.match(text, /from brook himself .* close it/);
 });
 

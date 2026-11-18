@@ -45,15 +45,14 @@ test("fast lane: time parse, judge budget, Gmail only from known people", () => 
 	assert.deepEqual(fromKnown([{ id: "1", sender: "魏然", time: "", text: "" }, { id: "2", sender: "Newsletter", time: "", text: "" }], ["魏然"]).map(m => m.id), ["1"]);
 });
 
-test("daemon: fast tick every ~1 min on shared cursors; asks mid-thread go onto the live strip, the batch waits (brook 11-03)", () => {
+test("daemon: fast tick every ~1 min on shared cursors; what passes becomes a 4u list row (brook 11-18: no batch to 4u)", () => {
 	const src = readFileSync(new URL("../plugins/foryou/daemon.ts", import.meta.url), "utf8");
 	assert.match(src, /tick\(cfg, true\)/);
 	assert.match(src, /fastSources\(cfg, state/);
 	assert.match(src, /underBudget\(fastJudged, Date\.now\(\), fastBudget\(\)\)/);
-	assert.match(src, /const plan = midThreadPlan\(forwards, active, personalQuiet\);/);
 	assert.match(src, /addLive\(P\.dir/);
 	assert.match(src, /mine\.length && !forced\.length \? \{ own: true \}/, "his own reply is marked");
-	assert.match(readFileSync(new URL("../plugins/foryou/forward.ts", import.meta.url), "utf8"), /strip: forwards\.filter\(f => !f\.own\)/, "his own reply is held but makes no strip row");
+	assert.match(src, /const rows = forwards\.filter\(f => !f\.own\)/, "his own reply makes no row");
 });
 
 test("hub: live strip in /api/foryou; Reply now tells 4u, Close only clears; relay-allowed", async (t) => {
@@ -167,7 +166,6 @@ test("Docs comments: a source with no filter; each new batch forwards (his own c
 	assert.match(daemon, /&& !m\.resolved && !m\.test\)/, "resolved and test comments never forward or make a row");
 	assert.match(daemon, /clearClosed\(key, r => openIds\.has\(r\), P\.dir\)\) log\(`live: \$\{src\.name\} cleared \(comments resolved\)`\)/);
 	assert.match(daemon, /underBudget\(fastJudged, Date\.now\(\), fastBudget\(\)\)/, "budget read from Settings per use");
-	assert.match(daemon, /const plan = midThreadPlan\(forwards, active, personalQuiet\);/, "mid-chat (brook 11-03): a strip row and a held batch, never a chat message");
 });
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }]]) {

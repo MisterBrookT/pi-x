@@ -4,15 +4,14 @@
  *
  * - One wait per peer, keyed by its name. Sending starts it (or restarts its clock); any message from the peer ends it;
  *   `chat close` ends it by hand. Nothing else.
- * - Checks: 30 min, then 60 min, then the agent picks (close, send again, or check checkMinutes=N).
+ * - Quiet checks: the session's one schedule (core/check-clock.ts, brook 11-18), shared with jobs and subagents.
  * - The peer exiting, or ending its turn without replying, wakes the sender right away.
  * Kept in ~/.pi/agent/chat/<me>/waiting.json so it survives /reload.
  */
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { clock, NO_CHECK, WAIT_CHECKS, nextCheck, type Check } from "../core/tracker.ts";
-/** The schedule is the shared tracker's (brook 11-10): one 30 -> 60 -> agent picks, for chat, jobs and subagents. */
-export { NO_CHECK, WAIT_CHECKS, nextCheck, type Check };
+import { WAIT_CHECKS } from "../core/tracker.ts";
+export { WAIT_CHECKS };
 
 const M = 60_000;
 export const NOTICE_MS = 10 * M;          // how long "X left" stays
@@ -20,7 +19,7 @@ export const IDLE_GRACE_MS = M;           // idle this long after working, with 
 /** A Pix reload takes every session off the board for seconds; only a longer absence means it left. */
 export const GONE_GRACE_MS = 3 * M;
 
-export type Wait = { to: string; at: number; live: boolean; what?: string; check?: Check;
+export type Wait = { to: string; at: number; live: boolean; what?: string;
 	busySeen?: boolean; idleSince?: number; goneSince?: number;
 	/** The receiver ended its turn without replying: "X stopped without replying" instead of "Waiting on X". */
 	stopped?: boolean };
@@ -47,10 +46,10 @@ export function saveWaiting(path: string, w: Waiting): void {
 	renameSync(tmp, path);
 }
 
-/** I sent to `to`: the last message is mine, so I wait; the clock restarts. */
+/** I sent to `to`: the last message is mine, so I wait ("no reply for" counts from now). */
 export function sentNote(w: Waiting, n: { to: string; at?: number; message?: string; label?: string }, live: boolean): Waiting {
 	const at = n.at ?? Date.now(), what = gist(n.message ?? "", n.label);
-	return { waits: [...w.waits.filter(x => x.to !== n.to), { to: n.to, at, live, ...(what ? { what } : {}), check: nextCheck(0, at) }], notices: w.notices.filter(x => x.to !== n.to) };
+	return { waits: [...w.waits.filter(x => x.to !== n.to), { to: n.to, at, live, ...(what ? { what } : {}) }], notices: w.notices.filter(x => x.to !== n.to) };
 }
 
 /** The peer wrote to me: the last message is theirs, so I no longer wait on it. */
@@ -64,12 +63,6 @@ export function closeWaits(w: Waiting, to: string): { w: Waiting; closed: Wait[]
 	return { w: { waits: w.waits.filter(x => !hit(x)), notices: w.notices.filter(x => !hit(x)) }, closed: w.waits.filter(hit) };
 }
 
-/** After the default checks: the agent picks the next one in `minutes`. */
-export function setCheck(w: Waiting, to: string, minutes: number, now = Date.now()): { w: Waiting; found: boolean } {
-	const found = w.waits.some(x => x.to === to);
-	return { w: { ...w, waits: w.waits.map(x => x.to === to ? { ...x, check: { n: x.check?.n ?? WAIT_CHECKS.length, next: now + minutes * M } } : x) }, found };
-}
-
 /** Messages already in my inbox but not yet read (a reply written just before its turn ended): sender -> newest time. */
 export function inboxHeard(root: string, me: string): Map<string, number> {
 	const out = new Map<string, number>(), dir = join(root, me, "inbox");
@@ -77,13 +70,11 @@ export function inboxHeard(root: string, me: string): Map<string, number> {
 	return out;
 }
 
-const PICK = (to: string) => ` The default checks (${WAIT_CHECKS.join(", ")} min) are used up: chat close to="${to}" to stop waiting, or chat check to="${to}" checkMinutes=N for one more check.`;
-
 /**
- * Periodic check. `peers` maps live session name -> status (busy/idle). Returns wake-up texts for the sender:
- * a due check, the receiver gone, or the receiver back to idle after working without replying.
+ * Periodic look. `peers` maps live session name -> status (busy/idle). Returns wake-up texts for the sender:
+ * the receiver gone, or the receiver back to idle after working without replying.
  */
-export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = Date.now(), heard: Map<string, number> = new Map(), o: { checks?: boolean } = {}): Waiting & { wakes: string[] } {
+export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = Date.now(), heard: Map<string, number> = new Map()): Waiting & { wakes: string[] } {
 	const status = live instanceof Map ? live : new Map([...live].map(n => [n, ""]));
 	const waits: Wait[] = [], notices = w.notices.filter(x => now - x.at < NOTICE_MS), wakes: string[] = [];
 	for (const x of w.waits) {
@@ -104,33 +95,20 @@ export function tick(w: Waiting, live: Set<string> | Map<string, string>, now = 
 				y.busySeen = false; y.stopped = true; delete y.idleSince;
 			}
 		}
-		if (o.checks !== false && y.check && now >= y.check.next) {
-			y.check = nextCheck(y.check.n + 1, now);
-			wakes.push(`${head}: no reply for ${mins} min. It is ${!on ? "not running" : st || "running"}. Look at what it is doing on the board, then decide: wait, nudge it, or take over.${y.check.next >= NO_CHECK ? PICK(x.to) : ""}`);
-		}
 		waits.push(y);
 	}
 	return { waits, notices, wakes: wakes.length > 1 ? [`${wakes.length} checks due together:\n${wakes.map(t => `- ${t}`).join("\n")}`] : wakes };
 }
 
-/** The earliest quiet check the chat waits ask for (the shared clock's chat source, brook 11-11). */
-export function nextChatCheck(w: Waiting): number | undefined {
-	const n = Math.min(NO_CHECK, ...w.waits.filter(x => !x.stopped).map(x => x.check?.next ?? NO_CHECK));
-	return n < NO_CHECK ? n : undefined;
-}
+/** Open waits, for the shared check clock (brook 11-18: one schedule for all). */
+export const openChatWaits = (w: Waiting): number => w.waits.filter(x => !x.stopped).length;
 
-/** The shared clock fired: one line per open wait; due ones move to their next step (30 -> 60 -> the agent picks). */
-export function coverChecks(w: Waiting, now = Date.now(), status: Map<string, string> = new Map()): { w: Waiting; lines: string[] } {
-	const lines: string[] = [];
-	const waits = w.waits.map(x => {
-		if (x.stopped) return x;
-		const mins = Math.round((now - x.at) / M), due = !!x.check && now >= x.check.next, st = status.get(x.to);
-		const y = due ? { ...x, check: nextCheck(x.check!.n + 1, now) } : x;
-		const step = y.check && y.check.next >= NO_CHECK ? PICK(x.to) : due ? "" : y.check ? ` Its own check ${clock(y.check.next)}.` : "";
-		lines.push(`Check on ${x.to}${x.what ? ` (${x.what})` : ""}: no reply for ${mins} min.${st ? ` It is ${st}.` : ""} Look at what it is doing on the board, then decide: wait, nudge it, or take over.${step}`);
-		return y;
+/** The shared clock fired: one line per open wait. */
+export function coverChecks(w: Waiting, now = Date.now(), status: Map<string, string> = new Map()): string[] {
+	return w.waits.filter(x => !x.stopped).map(x => {
+		const st = status.get(x.to);
+		return `Check on ${x.to}${x.what ? ` (${x.what})` : ""}: no reply for ${Math.round((now - x.at) / M)} min.${st ? ` It is ${st}.` : ""} Look at what it is doing on the board, then decide: wait, nudge it, or take over.`;
 	});
-	return { w: { ...w, waits }, lines };
 }
 
 /** The footer label: the first sentence of the message, ≤40 chars, with boilerplate removed ("[chat …]", "brook's request (…):", "Please"). */
@@ -148,7 +126,7 @@ export function gist(message: string, label?: string): string {
 	return "";
 }
 
-/** The waits in one short form for the status row: "pix (spinner fix), 4u (review), next check 14:30". */
+/** The waits in one short form for the status row: "pix (spinner fix), 4u (review)"; the one check time is the clock's. */
 export function waitingLines(all: Waiting, _now = Date.now()): string | undefined {
 	const waits = all.waits.filter(x => !x.stopped);
 	const names = [...new Set(waits.map(x => x.to))].map(n => {
@@ -159,8 +137,7 @@ export function waitingLines(all: Waiting, _now = Date.now()): string | undefine
 		return `${n} (${shown.join(", ")}${more ? ` +${more}` : ""})`;
 	});
 	if (!names.length) return undefined;
-	const next = Math.min(...waits.map(x => x.check?.next ?? NO_CHECK));
-	return `${names.join(", ")}${next < NO_CHECK ? `, next check ${clock(next)}` : ""}`;
+	return names.join(", ");
 }
 
 /** "pix stopped without replying", for waits whose receiver ended its turn without replying. */

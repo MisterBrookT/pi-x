@@ -33,26 +33,18 @@ test("waiting rule: I wait on a peer exactly when the last message between us is
   assert.equal(w.waits[0].what, "fix the spinner", "label from the message, no label field");
   w = W.sentNote(w, { to: "pix", at: 10 * M, message: "and the footer" }, true);
   assert.equal(w.waits.length, 1, "one conversation per pair: a second message is still one wait");
-  assert.equal(w.waits[0].check.next, 40 * M, "sending again restarts the clock");
+  assert.equal(w.waits[0].at, 10 * M, "sending again restarts 'no reply for'");
   assert.equal(W.receivedNote(w, { from: "pix" }).waits.length, 0, "a reply stops the waiting; no thanks needed");
   assert.equal(W.receivedNote(w, { from: "bench" }).waits.length, 1, "someone else's message does not");
   assert.equal(W.closeWaits(w, "pix").w.waits.length, 0, "close stops it");
 });
 
-test("check schedule: 30 min, then 60 min, then the agent picks (close, send, or one custom checkMinutes)", () => {
+// brook 11-18: chat waits have no checks of their own; the session's one schedule covers them (check-clock.test.mjs).
+test("the chat tick wakes only for events, never a quiet check", () => {
   const peers = new Map([["pix", "busy"]]);
-  let r = W.tick(W.sentNote(empty, { to: "pix", at: 0 }, true), peers, 29 * M);
-  assert.deepEqual(r.wakes, []);
-  r = W.tick(r, peers, 30 * M);
-  assert.equal(r.wakes.length, 1); assert.match(r.wakes[0], /^Check on pix: no reply for 30 min/);
-  assert.equal(r.waits[0].check.next, 90 * M, "then 60 min");
-  r = W.tick(r, peers, 90 * M);
-  assert.match(r.wakes[0], /chat close to="pix"[\s\S]*checkMinutes=N/);
-  assert.equal(r.waits[0].check.next, W.NO_CHECK);
-  assert.deepEqual(W.tick(r, peers, 900 * M).wakes, [], "no more automatic checks");
-  assert.equal(r.waits.length, 1, "still waiting");
-  const picked = W.setCheck(r, "pix", 45, 100 * M).w;
-  assert.equal(W.tick(picked, peers, 145 * M).wakes.length, 1, "the picked check fires once");
+  const w = W.sentNote(empty, { to: "pix", at: 0 }, true);
+  assert.deepEqual([29, 30, 90, 900].flatMap(m => W.tick(w, peers, m * M).wakes), []);
+  assert.match(W.coverChecks(w, 30 * M)[0], /^Check on pix: no reply for 30 min/);
 });
 
 test("the peer exiting or stopping without replying still wakes the sender at once", () => {
@@ -100,7 +92,7 @@ test("plugin: send waits and shows the label; the peer's reply ends it; close en
   assert.match(out.content[0].text, /^Sent to beta\. .*Next check \d\d:\d\d/);
   assert.doesNotMatch(out.content[0].text, /thread/);
   assert.deepEqual(a.waits().map(x => [x.to, x.what]), [["beta", "restyle the leaderboard"]], "wait=false and label are ignored; the label comes from the message");
-  assert.match(a.status.get("pix-chat-waits"), /^beta \(restyle the leaderboard\), next check/);
+  assert.match(a.status.get("pix-chat-waits"), /^beta \(restyle the leaderboard\)$/);
   await until(() => b.got.length);
   assert.equal(b.got[0].m.content, '[chat from "alpha"]\n\nPlease restyle the leaderboard. Details follow.\n\nAnswer with chat send to="alpha" if needed; no reply needed when nothing is open.');
   assert.deepEqual(b.got[0].o, { triggerTurn: true, deliverAs: "steer" });

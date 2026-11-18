@@ -3,13 +3,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { quietSummary } from "../plugins/core/loop-message.ts";
 import { remoteMessages } from "../plugins/remote/session/remote-state.ts";
-import { forwardPrompt } from "../plugins/foryou/forward.ts";
 import { coordinatorContext } from "../plugins/foryou/proactive-store.ts";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const batch = forwardPrompt([{ source: { name: "新闻群", kind: "feishu" }, sourceKey: "k", fresh: [{ id: "m1", time: "t", sender: "Oak", text: "chart?" }], context: [], why: "asks brook", ids: ["m1"], howToRead: "lark" }], new Date("2026-10-17T07:00:00Z"));
+// brook 11-18: batches no longer go to 4u, but old 4u history still holds them; they keep folding to one line.
+const batch = "[4u: new messages, 2026-10-17 07:00] ▸ marks what the filter thinks matters.\n\n### 新闻群 (source key k)\nFilter: asks brook\nNew:\n▸ [m1] t Oak: chart?\nRead more: lark";
 const chat = '[chat reply from session "mango", thread ab12]\n\nDone, chart updated.\n\nReply with chat send…';
 
 test("quiet: automatic inputs to 4u fold to one line; brook's own words never do", () => {
@@ -35,14 +35,8 @@ test("quiet: the phone shows automatic inputs as one card (brook 11-05: 4u batch
   assert.equal(out[3].text, "what's next?");
 });
 
-test("quiet: 4u is told to answer No change. when nothing needs brook", () => {
-  assert.match(batch, /If nothing needs him, reply only "No change\."/);
-});
-
-
 test("held batches and urgent lines fold into one quiet line too (phone showed the raw batch)", async () => {
-  const { heldPrompt, urgentLine } = await import("../plugins/core/foryou-queue.ts");
-  const batch = "[4u: new messages, 2026-10-19 11:49] ▸ marks what the filter thinks matters.\n\n### WeChat: 萧然老师 (source key wechat:x)\nFilter: …";
-  assert.equal(quietSummary(heldPrompt([{ at: "2026-10-19T11:49:00Z", text: batch }])), "Held while you talked, 1 batch, WeChat: 萧然老师");
-  assert.equal(quietSummary(urgentLine("WeChat 许晴", "needs receipt today")), "Urgent, WeChat 许晴");
+  const held = "[4u: held while you were in a thread with brook — 1 batch since 2026-10-19 11:49]\nSame rules.\n\n[4u: new messages, 2026-10-19 11:49] ▸ marks.\n\n### WeChat: 萧然老师 (source key wechat:x)\nFilter: …";
+  assert.equal(quietSummary(held), "Held while you talked, 1 batch, WeChat: 萧然老师");
+  assert.equal(quietSummary("[4u: urgent, WeChat 许晴] needs receipt today (full batch held for later)"), "Urgent, WeChat 许晴");
 });

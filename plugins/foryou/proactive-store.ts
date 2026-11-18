@@ -12,7 +12,7 @@ import { autoLaunchAllowed } from "../core/launch-guard.ts";
 import { launchPi, type RemoteMode } from "../core/launch.ts";
 import { relayConfigPath } from "../core/hub-paths.ts";
 import { recentAutoClosed } from "../core/auto-close.ts";
-import { listCards, memoryDir, readForYouRules } from "./proactive-memory.ts";
+import { readForYouRules } from "./proactive-memory.ts";
 
 export function readPending(dir?: string): Item[] {
 	const { inbox } = paths(dir);
@@ -239,8 +239,7 @@ export function trackTurn(session: { id: string; name?: string; cwd?: string }, 
  * lines or card state: 4u reads them with foryou list. SKILL.md is a skill and loads when needed (prompt audit item 7).
  */
 export const PROMPT_FILE = fileURLToPath(new URL("./4u-prompt.md", import.meta.url));
+/** brook 11-18: people live in the about-me skill (loaded when needed), not in 4u's prompt. */
 export function coordinatorContext(dir?: string): string {
-	const P = paths(dir);
-	const people = listCards(P.dir).map(c => `- ${c.name.slice("people/".length)}: ${c.text.split("\n").find(l => /^[-*] /.test(l.trim()))?.replace(/^\s*[-*]\s*/, "").slice(0, 120) ?? ""}`).join("\n");
-	return [readFileSync(PROMPT_FILE, "utf8").trim(), readForYouRules(P.dir).trim(), people ? `## People (details in ${memoryDir(P.dir)}/people.md)\n${people}` : ""].filter(Boolean).join("\n\n");
+	return [readFileSync(PROMPT_FILE, "utf8").trim(), readForYouRules(paths(dir).dir).trim()].filter(Boolean).join("\n\n");
 }
