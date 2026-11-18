@@ -23,7 +23,6 @@ import { askBrook, declinedText, noUiText, typedText } from "./memory-ask.ts";
 import { guardBashResult, guardToolCall } from "./memory-guard.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 import { paths as proactivePaths } from "./proactive.ts";
-import { summarizeTurn } from "./session-status.ts";
 import { coordinatorContext, forYouSession, readOpen, trackTurn, type LiveSession } from "./proactive-store.ts";
 import { registerHubPlugin } from "../core/hub-plugin.ts";
 import { forYouHub, forYouRelayAllowed, setPendingDrop, shownStrip } from "./hub.ts";
@@ -56,7 +55,7 @@ async function hubSessions(): Promise<LiveSession[]> {
 	} catch { return []; }
 }
 
-export interface ForYouDeps { summarize?: typeof summarizeTurn; sessions?: () => Promise<LiveSession[]>; dir?: string; cardPollMs?: number; badge?: (waiting: boolean) => void }
+export interface ForYouDeps { sessions?: () => Promise<LiveSession[]>; dir?: string; cardPollMs?: number; badge?: (waiting: boolean) => void }
 
 /** Cmd+Shift+Y (Otty sends Cmd as super via the kitty keyboard protocol; plain Cmd+Y is Otty's Redo). */
 export const CARD_KEY = "super+shift+y";
@@ -73,11 +72,6 @@ export function ottyBadge(waiting: boolean, run: (cmd: string, args: string[]) =
 // The 4u card re-checks the inbox every 4 s: new items show quickly without a file watch per session.
 const CARD_POLL_MS = 4000;
 const memoryDirOf = (dir?: string) => proactivePaths(dir).dir;
-
-/** The cheap model for session status: the filter's model from config.json (cfg.statusModel overrides; "" turns it off). */
-function statusModel(dir?: string): string | undefined {
-	try { const c = JSON.parse(readFileSync(join(proactivePaths(dir).dir, "config.json"), "utf8")); return c.statusModel ?? c.model; } catch { return undefined; }
-}
 
 export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	// The phone side: the bell page, cards on the 4u session, and its /api/foryou routes.
@@ -336,11 +330,6 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			const text = typeof last?.content === "string" ? last.content : (last?.content ?? []).filter((p: any) => p?.type === "text").map((p: any) => p.text).join("\n");
 			const name = ctx?.sessionManager?.getSessionName?.();
 			trackTurn({ id, name, cwd: ctx?.cwd }, text, deps.dir);
-			// Beside the session: a cheap model writes its one-line status (not awaited; no context or time taken from the turn).
-			const user = [...(event?.messages ?? [])].reverse().find((m: any) => m?.role === "user");
-			const ask = typeof user?.content === "string" ? user.content : (user?.content ?? []).filter((p: any) => p?.type === "text").map((p: any) => p.text).join("\n");
-			const model = statusModel(deps.dir);
-			if (model && !process.env.PIX_STATUS_OFF) void (deps.summarize ?? summarizeTurn)({ session: id, name, cwd: ctx?.cwd, ask, reply: text, model, dir: deps.dir });
 		} catch { /* tracking never breaks a turn */ }
 	});
 	pi.on("session_start", (_e, ctx) => { badged = undefined; void check(ctx).catch(() => {}); });

@@ -24,5 +24,5 @@ The filter forwards what may matter as "[4u: new messages …]". You decide: upd
 - Whenever he shows a preference or a lasting fact, suggest it with `foryou remember` (target 4u, brook, or person). It asks brook right away (Save / Don't save) and writes on Save.
 
 ## Your notebook
-- status.json: where every session stands, one line each. activity.jsonl: what each session did lately. inbox.jsonl: every item's history.
+- inbox.jsonl: every item's history. Where sessions stand: the session board.
 - people.md: one section per person; read it before acting on someone.

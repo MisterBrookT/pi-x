@@ -5,9 +5,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { filterPrompt, parseFilter, forwardPrompt, reviewPrompt } from "../plugins/foryou/forward.ts";
+import { filterPrompt, parseFilter, forwardPrompt } from "../plugins/foryou/forward.ts";
 import * as __m4 from "../plugins/foryou/proactive-store.ts";
-const { trackTurn, activityFile, createItem, waitingCards, coordinatorContext } = __m4;
+const { trackTurn, createItem, waitingCards, coordinatorContext } = __m4;
 import { parseInbox } from "../plugins/foryou/proactive.ts";
 
 const src = { name: "新闻群", kind: "feishu", chat: "group", project: "~/w/news" };
@@ -35,14 +35,6 @@ test("forward: one message to 4u with every passed batch, marked messages, and w
 
 
 
-test("review: hourly prompt lists every open card and asks 4u to check what changed, without acting outward", () => {
-  const p = reviewPrompt({ open: [{ id: "a1", title: "Reply Oak", status: "pending", at: "x", due: "2026-10-18" }, { id: "b2", title: "Backtest", status: "onit", at: "x", session: "mango" }], since: "2026-10-17T06:00:00Z", now: new Date("2026-10-17T07:00:00Z") });
-  assert.match(p, /^\[4u: hourly review, 2026-10-17 07:00; last review 2026-10-17 06:00\]/);
-  assert.match(p, /id=a1 \[pending, due 2026-10-18\] Reply Oak/);
-  assert.match(p, /id=b2 \[onit, mango\] Backtest/);
-  assert.match(p, /brook may have done it himself[\s\S]*close it/);
-  assert.match(p, /Do not start work and do not send anything/);
-});
 
 test("regression: brook's own reply in a chat with an open item reaches 4u as his, under any of his names", async () => {
   const { mineClosing } = await import("../plugins/foryou/forward.ts");

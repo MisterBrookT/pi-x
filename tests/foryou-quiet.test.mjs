@@ -3,19 +3,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { quietSummary } from "../plugins/core/loop-message.ts";
 import { remoteMessages } from "../plugins/remote/session/remote-state.ts";
-import { forwardPrompt, reviewPrompt } from "../plugins/foryou/forward.ts";
+import { forwardPrompt } from "../plugins/foryou/forward.ts";
 import { coordinatorContext } from "../plugins/foryou/proactive-store.ts";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const batch = forwardPrompt([{ source: { name: "新闻群", kind: "feishu" }, sourceKey: "k", fresh: [{ id: "m1", time: "t", sender: "Oak", text: "chart?" }], context: [], why: "asks brook", ids: ["m1"], howToRead: "lark" }], new Date("2026-10-17T07:00:00Z"));
-const review = reviewPrompt({ open: [], now: new Date("2026-10-17T07:00:00Z") });
 const chat = '[chat reply from session "mango", thread ab12]\n\nDone, chart updated.\n\nReply with chat send…';
 
 test("quiet: automatic inputs to 4u fold to one line; brook's own words never do", () => {
   assert.equal(quietSummary(batch), "New messages, 新闻群, 1 marked");
-  assert.equal(quietSummary(review), "Hourly review of open cards");
   assert.equal(quietSummary(chat), "Reply from mango");
   assert.equal(quietSummary("[chat] what do you think about this?"), undefined);
   assert.equal(quietSummary("New messages from Oak, check them"), undefined);

@@ -41,12 +41,9 @@ test("avatarkit caches a found photo and remembers a miss (initials) without ref
 	delete process.env.PIX_HOME_OVERRIDE;
 });
 
-test("a card's comment is the owner session's current status when newer than its last note", async () => {
+test("a card's comment is its last note (no session status lines; brook 11-18)", async () => {
 	const { latestWord } = await jiti.import("../plugins/foryou/proactive-store.ts");
-	const it = { id: "x", session: "s1", note: "- 2026-10-22: unchanged: still awaiting brook's OK" };
-	assert.equal(latestWord(it, [{ session: "s1", at: "2026-10-22T07:00:00Z", line: "Sign the sheets and submit by 20:00." }]).text, "Sign the sheets and submit by 20:00.");
-	assert.equal(latestWord(it, [{ session: "s1", at: "2026-10-20T07:00:00Z", line: "old" }]).text, "still awaiting brook's OK".replace(/^/, "unchanged: "));
-	assert.equal(latestWord({ id: "y", note: "- 2026-10-22: 10-22: done X" }, []).text, "done X");
+	assert.equal(latestWord({ id: "y", session: "s1", note: "- 2026-10-22: 10-22: done X" }).text, "done X");
 });
 
 

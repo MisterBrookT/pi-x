@@ -107,30 +107,6 @@ Then reply to brook in ONE short message: what came in and what you did, e.g. "3
 If nothing needs him, reply only "No change." (it is hidden from him).`;
 }
 
-/**
- * The hourly review: 4u wakes by itself and brings every card up to date with what changed since
- * (brook did it, a session moved on, a date passed). Silent unless something needs him.
- */
-export function reviewPrompt(o: { board?: string; open: { id: string; title: string; status: string; at: string; due?: string; session?: string }[]; since?: string; now?: Date }): string {
-	const now = o.now ?? new Date();
-	const list = o.open.map(i => `- id=${i.id} [${i.status}${i.due ? `, due ${i.due}` : ""}${i.session ? `, ${i.session}` : ""}] ${i.title}`).join("\n");
-	return `[4u: hourly review, ${now.toISOString().slice(0, 16).replace("T", " ")}${o.since ? `; last review ${o.since.slice(0, 16).replace("T", " ")}` : ""}]
-
-Bring brook's cards up to date. For each open card below, check what changed since it was made:
-- the activity log (what sessions did), the owner session's latest state, the session board, and the source thread if cheap;
-- brook may have done it himself (a reply already sent, a file already submitted): then close it (loops "done") with a one-line note;
-- the task changed (new ask, new date, someone else took it): update it (loops "note", "next", "choices", or "remind");
-- a passed date or a stale wait: "remind" at a new time, or ask him once.
-Also update lines of work and memory if you learn something lasting.
-Do not start work and do not send anything. When nothing changed, reply only "No change." (brook is not told).
-Otherwise reply with one short line per changed card.
-
-Open cards:
-${list || "(none)"}${o.board ? `
-
-Where each session stands now:
-${o.board}` : ""}`;
-}
 
 /** Work/school WeChat chats (Mango, lab): not "personal" even though they come through WeChat. */
 export const WORK_WECHAT = new Set(["yyh951102", "10000000007@chatroom", "10000000005@chatroom", "zwh277092075"]);

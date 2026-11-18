@@ -12,7 +12,6 @@ import { autoLaunchAllowed } from "../core/launch-guard.ts";
 import { launchPi, type RemoteMode } from "../core/launch.ts";
 import { relayConfigPath } from "../core/hub-paths.ts";
 import { recentAutoClosed } from "../core/auto-close.ts";
-import { readStatus } from "./session-status.ts";
 import { listCards, memoryDir, readForYouRules } from "./proactive-memory.ts";
 
 export function readPending(dir?: string): Item[] {
@@ -41,30 +40,26 @@ export function readOpen(dir?: string, now = Date.now()): Item[] {
  * What the phone's 4u page shows: loops that need brook; loops Pi is on; what closed in the last day; how many sources are watched.
  */
 /**
- * The loop's latest word, for its one comment: the owner session's status line (status.json) when it is newer
- * than the loop's last note, else that note. So a card says where the work stands now, not an old note.
+ * The loop's latest word, for its one comment: a fresh draft, else the loop's last note.
  */
-export function latestWord(i: Item, status: { session: string; name?: string; at: string; line: string }[]): { text: string; at: string; by: string } | undefined {
+export function latestWord(i: Item): { text: string; at: string; by: string } | undefined {
 	const notes = String(i.note ?? "").split("\n").filter(Boolean), last = notes.at(-1);
 	const m = last?.match(/^- (\d{4}-\d{2}-\d{2}): (.*)$/);
 	const note = last ? { text: (m ? m[2] : last.replace(/^- /, "")).replace(/^\d\d-\d\d:?\s+/, ""), at: m ? `${m[1]}T00:00:00Z` : "", by: "note" } : undefined;
-	const s = i.session ? status.find(x => x.session === i.session) : undefined;
-	const live = s?.line ? { text: s.line, at: s.at, by: s.name || "session" } : undefined;
 	// A draft written after the last step is what brook needs to see: it is the newest comment.
-	if (i.prepared && i.preparedAt && i.status === "pending" && [live?.at, note?.at].every(t => !t || Date.parse(i.preparedAt!) >= Date.parse(t))) return { text: i.prepared, at: i.preparedAt, by: "prepared" };
-	if (live && (!note || Date.parse(live.at) >= Date.parse(note.at || "0"))) return live;
+	if (i.prepared && i.preparedAt && i.status === "pending" && [note?.at].every(t => !t || Date.parse(i.preparedAt!) >= Date.parse(t))) return { text: i.prepared, at: i.preparedAt, by: "prepared" };
 	return note ?? (i.prepared ? { text: i.prepared, at: "", by: "prepared" } : undefined);
 }
 
-/** One comment on a loop's post page: who said it, when, what. Kinds: source (the original message), prepared (Pi's draft), note, status (owner session's line), you (brook's own move). */
-export interface ThreadEntry { by: string; at: string; text: string; kind: "source" | "prepared" | "note" | "status" | "you" }
+/** One comment on a loop's post page: who said it, when, what. Kinds: source (the original message), prepared (Pi's draft), note, you (brook's own move). */
+export interface ThreadEntry { by: string; at: string; text: string; kind: "source" | "prepared" | "note" | "you" }
 
 /**
  * A loop's whole history as one comment list, oldest first, built from what the inbox already keeps: the source
- * message, the draft, each dated note, the owner session's status line, and brook's own answers and closing move.
+ * message, the draft, each dated note, and brook's own answers and closing move.
  * Shared by the phone post page and the Mac. Capped (30 entries, 600 chars each) to keep the payload small.
  */
-export function loopThread(i: Item, status: { session: string; name?: string; at: string; line: string }[] = []): ThreadEntry[] {
+export function loopThread(i: Item): ThreadEntry[] {
 	const clip = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 600);
 	const sender = i.who?.name || (/^[^:]+:\s*(.{1,40})$/.exec(i.source ?? "") ?? [])[1] || i.source || "Source";
 	const start = Date.parse(i.at) || 0, iso = (t: number) => new Date(t).toISOString();
@@ -81,8 +76,6 @@ export function loopThread(i: Item, status: { session: string; name?: string; at
 		else if (who && !/^(Finished|Reminder|Step done|Same card|Handled with)$/i.test(who[1])) out.push({ by: who[1], at, text: clip(who[2]), kind: "note" });
 		else out.push({ by: "Pi", at, text: clip(body), kind: "note" });
 	}
-	const s = i.session ? status.find(x => x.session === i.session) : undefined;
-	if (s?.line && !out.some(e => e.text === clip(s.line))) out.push({ by: s.name || "Session", at: s.at, text: clip(s.line), kind: "status" });
 	const a = i.suggest?.answer;
 	if (a) out.push({ by: "You", at: i.suggest!.answeredAt || i.suggest!.at, text: clip(a === "else" ? i.suggest!.text || "Replied" : { do: "Do it", discuss: "Discuss", no: "No", notnow: "Not now" }[a]), kind: "you" });
 	const closed = { done: "Done", dismissed: "Removed" }[i.status as string];
@@ -109,8 +102,7 @@ export function openLoops(dir?: string, now = Date.now()): { id: string; title: 
 export function forYouView(dir?: string, now = Date.now()) {
 	const P = paths(dir);
 	const all = readAll(dir);
-	const status = readStatus(dir);
-	const publicItem = (i: Item) => { const w = latestWord(i, status); return { ...basePublic(i), ...(w ? { latest: w } : {}), thread: loopThread(i, status) }; };
+	const publicItem = (i: Item) => { const w = latestWord(i); return { ...basePublic(i), ...(w ? { latest: w } : {}), thread: loopThread(i) }; };
 	const newest = (a: Item, b: Item) => Date.parse(b.at) - Date.parse(a.at);
 	const handled = all.filter(i => !isOpen(i) && now - Date.parse(i.at_status ?? i.at) < 86_400_000).reverse().slice(0, 20);
 	const onit = all.filter(i => i.status === "onit");
@@ -232,8 +224,6 @@ export const turnStatus = (text: string) => text.replace(/[*_`#>|]/g, "").replac
 export function trackTurn(session: { id: string; name?: string; cwd?: string }, lastText: string, dir?: string, now = new Date()): string[] {
 	const status = turnStatus(lastText);
 	if (!status) return [];
-	logActivity({ at: now.toISOString(), session: session.name ?? session.id, ...(session.cwd ? { cwd: session.cwd } : {}), did: status }, dir);
-	mirror("session", session.id, "did", { did: status, name: session.name ?? null, cwd: session.cwd ?? null, at: now.toISOString() }, "foryou");
 	const mine = readAll(dir).filter(i => i.session === session.id && i.status === "onit");
 	for (const i of mine) {
 		const last = i.note?.split("\n").at(-1) ?? "";
@@ -243,13 +233,6 @@ export function trackTurn(session: { id: string; name?: string; cwd?: string }, 
 }
 
 
-/** The notebook's activity page: what every session did lately (one line per turn end), newest last; kept to 500 lines. */
-export const activityFile = (dir?: string) => join(paths(dir).dir, "activity.jsonl");
-export function logActivity(e: { at: string; session: string; cwd?: string; did: string }, dir?: string): void {
-	const f = activityFile(dir);
-	const old = existsSync(f) ? readFileSync(f, "utf8").split("\n").filter(Boolean) : [];
-	writeFileSync(f, [...old.slice(-499), JSON.stringify(e)].join("\n") + "\n");
-}
 
 /**
  * The 4u system prompt (brook 11-10): 4u-prompt.md + 4u.md (hub) + people one-liners, nothing else. No live items,
