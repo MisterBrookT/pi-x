@@ -110,7 +110,6 @@ export async function pageBack(msgs: Msg[], lastId: string | undefined, lastTime
 	return { msgs: got, gap: { count: got.length, more: true, from: lastTime!, to: got[0]?.time ?? "" } };
 }
 /** The one line 4u gets when a backlog was deeper than the cap. */
-export const gapLine = (source: string, g: Gap, howToRead: string) => `Gap warning: ${source} had more than ${g.count} new messages since ${g.from}; the ones from ${g.from} to ${g.to} were not judged. Read them if they may matter: ${howToRead}`;
 
 export function newSince(msgs: Msg[], lastId?: string, lastTime?: string): Msg[] {
 	if (!lastId) return msgs;

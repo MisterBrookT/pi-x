@@ -12,7 +12,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Msg, Source } from "./proactive.ts";
-import { markMemorySeen, memorySeenAt, memoryUnseen } from "../core/memory-badge.ts";
+import { markMemorySeen, memorySeenAt, memoryUnseen } from "./memory-badge.ts";
 
 export interface CardEdit { card: string; add: string[]; remove: string[] }
 export interface Card { name: string; text: string }

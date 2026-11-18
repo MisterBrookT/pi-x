@@ -5,7 +5,6 @@ import { createRequire } from "node:module"; const require = createRequire(impor
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ackSeen, asksBrook, BROOK_OPEN_ID, SEEN_EMOJI } from "../plugins/foryou/feishu-ack.ts";
-import { forwardPrompt } from "../plugins/foryou/forward.ts";
 import { coordinatorContext } from "../plugins/foryou/proactive-store.ts";
 
 const group = { kind: "feishu", id: "oc_g", name: "news" }, dm = { kind: "feishu", id: "oc_d", name: "Noel", chat: "private" };

@@ -1,7 +1,7 @@
 // @area 4u @speed fast
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pageBack, gapLine, newSince, PAGE_CAP } from "../plugins/foryou/proactive.ts";
+import { pageBack, newSince, PAGE_CAP } from "../plugins/foryou/proactive.ts";
 
 // A chat with `total` messages, ids m0..m{total-1}, one minute apart; fetchN returns the newest n, oldest first.
 const chat = total => Array.from({ length: total }, (_, i) => ({ id: `m${i}`, time: `2026-11-02 ${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}`, sender: "x", text: "" }));
@@ -26,7 +26,6 @@ test("deeper than the cap: keeps 300 and reports the gap with count and time ran
   const r = await pageBack(all.slice(-30), "m10", all[10].time, s.fetchN);
   assert.equal(r.msgs.length, PAGE_CAP);
   assert.deepEqual(r.gap, { count: 300, more: true, from: all[10].time, to: all[200].time });
-  assert.match(gapLine("mango-dev", r.gap, "lark-cli ..."), /^Gap warning: mango-dev had more than 300 new messages since 2026-11-02 00:10; the ones from 2026-11-02 00:10 to 2026-11-02 03:20 were not judged/);
 });
 
 test("a short chat history (fewer than asked) is the whole chat: no gap", async () => {

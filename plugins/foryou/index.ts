@@ -29,7 +29,6 @@ import { forYouHub, forYouRelayAllowed, setPendingDrop, shownStrip } from "./hub
 import { expandForYou, withForYou } from "./foryou-mention.ts";
 import { askPointers } from "../core/question-events.ts";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
-import { isBrookText, markBrookActive } from "../core/foryou-queue.ts";
 import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
 import { CHIP_MARK, chipExpand, chipLabel, PREFILL_MARK } from "./card-prefill.ts";
 import { setScreenPart } from "../core/screen-state.ts";
@@ -301,8 +300,6 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		return box;
 	});
 	pi.on("input", async (event, ctx) => {
-		// brook talking to 4u opens a "thread": the daemon holds new batches until it goes quiet.
-		if (isCoordinator(ctx) && isBrookText(event.text)) markBrookActive(deps.dir); // Mac or phone (the hub)
 		if (savedDraft && event.source === "interactive" && isCoordinator(ctx)) { const d = savedDraft; savedDraft = ""; setTimeout(quietly(() => { if (!ctx.ui.getEditorText?.()) ctx.ui.setEditorText(d); }), 0); }
 		// A 4u chip (Mac input or phone input) reaches 4u as the item itself: id, source, who, gist.
 		if (isCoordinator(ctx) && event.text.includes(CHIP_MARK)) { const text = chipExpand(event.text, forYouRows(deps.dir)); if (text !== event.text) return { action: "transform" as const, text }; }
