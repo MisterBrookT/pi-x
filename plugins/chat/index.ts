@@ -22,7 +22,7 @@ import { activeBoard, board, chatRoot, claimName, nameBase, nameFree, retireName
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_CHANGED, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
 import { clock } from "./check-schedule.ts";
-import { coverChecks, nextChatCheck, inboxHeard, closeWaits, setCheck, loadWaiting, NO_CHECK, receivedNote, sameWaiting, saveWaiting, sentNote, stoppedText, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
+import { coverChecks, openChatWaits, inboxHeard, closeWaits, loadWaiting, receivedNote, sameWaiting, saveWaiting, sentNote, stoppedText, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
 
 const WAIT_STATUS = "pix-chat";
 /** Every chat message to a live session arrives like a user steer (brook 11-09: "only steer is needed, that is much
@@ -69,17 +69,16 @@ export default function (pi: ExtensionAPI) {
   // jobs and subagents; this plugin's own tick only catches events (the peer left or stopped without replying).
   const checks = sharedClock(pi);
   const clockSource = () => { const f = waitFile(); if (!f) return; checks.source("chat", {
-    next: () => nextChatCheck(loadWaiting(f)),
-    cover: (t) => { let lines: string[] = []; setWaiting0(w => { const r = coverChecks(w, t, new Map(board().map(x => [x.name, x.status ?? ""]))); lines = r.lines; return r.w; }); return lines; },
+    open: () => openChatWaits(loadWaiting(f)),
+    cover: (t) => coverChecks(loadWaiting(f), t, new Map(board().map(x => [x.name, x.status ?? ""]))),
   }); };
-  const setWaiting0 = (next: (w: Waiting) => Waiting) => { const f = waitFile(); if (!f) return; const old = loadWaiting(f), w = next(old); if (!sameWaiting(old, w)) saveWaiting(f, w); statusSet.set(ui, WAITS_STATUS, waitingLines(w)); };
   // A reply I wait for is background work another session does: it counts like a running job (goal, phone),
   // and its health check is a next check time like a job's. It is not a local process, so autoreload ignores it.
   pi.events?.on?.(BACKGROUND_STATE_QUERY, (data: unknown) => {
     const f = waitFile(); if (!f || !data || typeof data !== "object") return;
     const w = loadWaiting(f).waits.filter(x => !x.stopped), q = data as BackgroundState;
     q.waits = (q.waits ?? 0) + w.length;
-    for (const x of w) if (x.check && x.check.next < NO_CHECK && (q.nextLook === undefined || x.check.next < q.nextLook)) q.nextLook = x.check.next;
+    const next = checks.next(); if (w.length && next !== undefined && (q.nextLook === undefined || next < q.nextLook)) q.nextLook = next;
   });
   // While this session works, due checks wait: a follow-up queued mid-turn arrives after the turn, often after the
   // reply already closed the wait, and several pile up (brook 11-04: four stale "no reply for N min" in a row).
@@ -89,7 +88,7 @@ export default function (pi: ExtensionAPI) {
     if (working) return;
     if (ui && me) (ui as { setTitle?: (t: string) => void }).setTitle?.(me.name);
     let wakes: string[] = [];
-    setWaiting(w => { const r = tick(w, new Map(board().map(x => [x.name, x.status ?? ""])), Date.now(), me ? inboxHeard(chatRoot(), me.name) : undefined, { checks: false }); wakes = r.wakes; return { waits: r.waits, notices: r.notices }; });
+    setWaiting(w => { const r = tick(w, new Map(board().map(x => [x.name, x.status ?? ""])), Date.now(), me ? inboxHeard(chatRoot(), me.name) : undefined); wakes = r.wakes; return { waits: r.waits, notices: r.notices }; });
     for (const text of wakes) injectCheck({ kind: "chat wake", summary: text.replace(/\s+/g, " ").split(". ")[0].slice(0, 160), text, details: { text } }, { triggerTurn: true, deliverAs: "followUp" });
   };
 
@@ -204,7 +203,7 @@ export default function (pi: ExtensionAPI) {
     label: "Chat",
     description: "Chat with other Pi sessions on this Mac, instead of asking brook to relay. One conversation per pair of sessions. " +
       "send: a message to=session; it reaches them (wakes them if idle). " +
-      "While the last message in a conversation is yours, you are waiting: checks after 30 min, then 60 min, then you pick (close, send again, or check checkMinutes=N); one shared check wakes you for all open waits (chats, jobs, subagents) at the earliest time any asked for. Any message from them ends the wait; you are also woken if they exit or stop without replying. " +
+      "While the last message in a conversation is yours, you are waiting: one shared check for all open waits (chats, jobs, subagents): 30 min after the first opens, then 60 min, then you pick (check checkMinutes=N, for all of them). Any message from them ends the wait; you are also woken if they exit or stop without replying. " +
       "close: stop waiting on to=session (or to=\"all\"). " +
       "board: the active sessions and what each is doing (subagent workers as a count under their parent; all=true lists every live session, idle and workers too); doing=… publishes your own line, name=… renames this session.",
     parameters: Type.Object({
@@ -214,7 +213,7 @@ export default function (pi: ExtensionAPI) {
       doing: Type.Optional(Type.String({ description: "board: one line on what this session is doing" })),
       name: Type.Optional(Type.String({ description: "board: give this session a task name (news-infra); the old name keeps forwarding" })),
       all: Type.Optional(Type.Boolean({ description: "board: every live session, not just the active top-level ones" })),
-      checkMinutes: Type.Optional(Type.Number({ minimum: 1, maximum: 1440, description: "check: the next check on to=session in this many minutes" })),
+      checkMinutes: Type.Optional(Type.Number({ minimum: 1, maximum: 1440, description: "check: the next shared check (all open waits) in this many minutes" })),
     }),
     renderCall(args, theme) {
       return new Text(nativeCallText("chat", args, theme), 0, 0);
@@ -248,11 +247,8 @@ export default function (pi: ExtensionAPI) {
           return closed.length ? `Stopped waiting on: ${closed.map(x => x.to).join(", ")}.` : "Not waiting on that session.";
         }
         if (a === "check") {
-          if (!p.to || !(typeof p.checkMinutes === "number" && p.checkMinutes >= 1)) return "check needs to and checkMinutes (or chat close to stop waiting)";
-          const f = find(p.to, undefined, me.name), name = typeof f === "string" ? f : p.to;
-          let found = false;
-          setWaiting(w => { const r = setCheck(w, name, p.checkMinutes!); found = r.found; return r.w; });
-          return found ? `Next check on ${name} in ${p.checkMinutes} min.` : "Not waiting on that session.";
+          if (!(typeof p.checkMinutes === "number" && p.checkMinutes >= 1)) return "check needs checkMinutes (or chat close to stop waiting)";
+          return checks.pick(p.checkMinutes) ? `Next check in ${p.checkMinutes} min, for every open wait.` : "Nothing to wait on.";
         }
         if (!p.to || !p.message) return "send needs to and message";
         const to = find(p.to, undefined, me.name);
@@ -262,9 +258,9 @@ export default function (pi: ExtensionAPI) {
         const live = board().some((x) => x.name === to);
         // The last message is mine: I wait, and the clock (30, then 60 min) restarts.
         setWaiting(w => sentNote(w, { to, at: n.at, message: p.message }, live));
-        const next = loadWaiting(waitFile()!).waits.find(x => x.to === to)?.check?.next;
+        const next = checks.next();
         return `Sent to ${to}.` + (!live ? " It is not running now; the message waits until it comes back." : " Its answer will arrive as a message.") +
-          (next && next < NO_CHECK ? ` Next check ${clock(next)} if no reply.` : "");
+          (next ? ` Next check ${clock(next)} if no reply.` : "");
       })();
       const details = p.action === "send" && sent ? { sent } : {};
       sent = undefined;

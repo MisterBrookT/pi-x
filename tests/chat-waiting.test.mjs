@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { createJiti } from "jiti";
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "chat-knobs-")); // defaults, never brook's ~/.pix/knobs.json
 const jiti = createJiti(import.meta.url);
+const C = await jiti.import("../plugins/core/check-clock.ts");
 const W = await jiti.import("../plugins/chat/waiting.ts");
 const chat = await jiti.import("../plugins/chat/chat.ts");
 const registerChat = await jiti.import("../plugins/chat/index.ts", { default: true });
@@ -50,7 +51,7 @@ test("chat plugin: sending an ask shows 'Waiting for pix', survives reload, clea
   };
   let s = start();
   await s.tools.chat.execute("1", { action: "send", to: "pix", message: "status?" }, undefined, undefined, s.ctx);
-  assert.match(s.status.get("pix-chat-waits"), /^pix \(status\?\), next check \d\d:\d\d$/);
+  assert.match(s.status.get("pix-chat-waits"), /^pix \(status\?\)$/);
   assert.equal(s.status.get("pix-chat"), undefined, "not squeezed beside remote/memory");
   const file = W.waitingPath(root, "for-you");
   assert.ok(existsSync(file));
@@ -140,7 +141,7 @@ test("chat plugin: a message carries the check schedule; when the receiver leave
   t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
   const r = await tools.chat.execute("1", { action: "send", to: "mango-2", message: "vLLM batching. Batch it." }, undefined, undefined, ctx);
   assert.match(r.content[0].text, /Next check \d\d:\d\d if no reply/);
-  assert.match(status.get("pix-chat-waits"), /^mango-2 \(vLLM batching\), next check \d\d:\d\d$/);
+  assert.match(status.get("pix-chat-waits"), /^mango-2 \(vLLM batching\)$/);
   peer.close();
   // The plugin's own tick (every 30 s) notices; trigger it the way a reload would. A short absence is grace (a Pix reload).
   for (const f of handlers.session_start) f({}, ctx);
@@ -169,7 +170,7 @@ test("chat plugin: due checks wait while this session works; a reply during the 
   t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
   await tools.chat.execute("1", { action: "send", to: "pix", message: "may I add a line?" }, undefined, undefined, ctx);
   const me = "bell", file = W.waitingPath(root, me);
-  const due = () => { const w = W.loadWaiting(file); w.waits[0].check.next = Date.now() - 1; W.saveWaiting(file, w); };
+  const due = () => { C.sharedClock(pi).pick(1e-6); };  // brook 11-18: the session's one schedule
   const checks = () => sent.filter(x => x.m.customType === "pix-check").length;  // brook 11-11 (via 4u): "one shared check" for all waits: quiet checks now arrive as one 'pix-check' message from core/check-clock.ts.
   for (const f of handlers.agent_start) f({}, ctx);
   due();
