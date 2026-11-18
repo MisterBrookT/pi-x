@@ -1,6 +1,6 @@
 // @area 4u @speed fast
 // brook 11-10: all behaviour text lives in plugins/foryou/4u-prompt.md, short, each rule said once. Code only joins
-// 4u-prompt.md + 4u.md (hub) + people one-liners. No live items, lines or card state in the prompt (read with foryou list).
+// 4u-prompt.md + 4u.md (hub); people are in the about-me skill (brook 11-18). No live items, lines or card state in the prompt (read with foryou list).
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync, writeFileSync, readFileSync, readdirSync } from "node:fs";

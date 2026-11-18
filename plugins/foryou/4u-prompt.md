@@ -25,4 +25,4 @@ The filter forwards what may matter as "[4u: new messages …]". You decide: upd
 
 ## Your notebook
 - inbox.jsonl: every item's history. Where sessions stand: the session board.
-- people.md: one section per person; read it before acting on someone.
+- people.md (about-me skill): one section per person; read it before acting on someone.
