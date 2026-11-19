@@ -18,16 +18,16 @@ const now = Date.now(), soon = new Date(now + 3 * 3600_000).toISOString();
 writeFileSync(join(home, "accounts-usage.json"), JSON.stringify({ own: { left: 30, resetsAt: soon, checkedAt: now }, mbench: { left: 80, checkedAt: now }, apple: {left:99,checkedAt:now,resetsAt:soon}, crew:{left:90,checkedAt:now}, _active: { id: "own" } }));
 writeFileSync(join(helm, "claude-limits-cache.json"), JSON.stringify({ five_hour_used_percent: 70, five_hour_resets_at: soon, seven_day_used_percent: 20 }));
 writeFileSync(join(helm, "codex-limits-cache.json"), JSON.stringify({ seven_day_used_percent: 1, seven_day_resets_at: Math.round(now / 1000) + 86400 }));
-const k = await jiti.import("../packages/accountkit/index.ts");
+const k = await jiti.import("../plugins/account/accounts.ts");
 const { accountRows, accountsHub, accountsRelayAllowed } = await jiti.import("../plugins/pix-anthropic/accounts-hub.ts");
 const { relayAllowed } = await jiti.import("../plugins/remote/relay/remote-relay-agent.ts");
 const { registerHubPlugin } = await jiti.import("../plugins/core/hub-plugin.ts");
 
-// accountkit only holds the data (4u 11-13: "never picks"); the one decision (plugins/core/route-decide.ts) spreads
+// accountkit only holds the data (4u 11-13: "never picks"); the one decision (plugins/account/route-decide.ts) spreads
 // sessions over accounts (brook 11-16), and a global pin is its input.
 test("auto: a new session takes the account with the fewest live sessions; a global pin wins", async () => {
-	const { decide } = await jiti.import("../plugins/core/route-decide.ts");
-	const { evidence, pins, seats } = await jiti.import("../plugins/core/route-log.ts");
+	const { decide } = await jiti.import("../plugins/account/route-decide.ts");
+	const { evidence, pins, seats } = await jiti.import("../plugins/account/route-log.ts");
 	const pick = (s = "new") => decide([{ model: "m", family: "claude" }], evidence(), [], Date.now(), seats(), s, pins())?.accounts;
 	assert.equal(k.plan, undefined, "accountkit has no picker");
 	assert.equal(pick()[0], "mbench", "no sessions: the order of accounts.json");
@@ -41,7 +41,7 @@ test("auto: a new session takes the account with the fewest live sessions; a glo
 
 test("rows: Kaji's meaning (tighter window, its reset), Codex shown but not switchable, no secrets; a limit on record shows when the account may be tried again", async () => {
 	k.recordUsage("own", { left: 30, resetsAt: soon });
-	const { record } = await jiti.import("../plugins/core/route-log.ts"); record(home, "pix-anthropic/m", "own", { kind: "limit", scope: "model", reset: now + 3600_000 }, now);
+	const { record } = await jiti.import("../plugins/account/route-log.ts"); record(home, "pix-anthropic/m", "own", { kind: "limit", scope: "model", reset: now + 3600_000 }, now);
 	const rows = accountRows(now);
 	const own = rows.find(r => r.id === "own"), cx = rows.find(r => r.id === "apple");
 	assert.equal(own.left, 30); assert.equal(own.resetsAt, soon); assert.equal(own.window, "5h");

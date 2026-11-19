@@ -16,7 +16,7 @@ writeFileSync(join(H, "accounts.json"), JSON.stringify({ accounts: [{ id: "a", l
 	{ id: "ax", label: "ax", provider: "codex", dir: ax }, { id: "bx", label: "bx", provider: "codex", dir: bx }] }));
 writeFileSync(join(H, "accounts-usage.json"), JSON.stringify({ a: { left: 60 }, b: { left: 60 }, ax: { left: 60 }, bx: { left: 60 }, _active: { id: "a" }, _active_codex: { id: "ax" } }));
 writeFileSync(join(H, "session-accounts.json"), JSON.stringify({ s1: { pin: "b", active: "b" }, "codex:s1": { pin: "bx", active: "bx" } }));
-const k = await import("../packages/accountkit/index.ts");
+const k = await import("../plugins/account/accounts.ts");
 const { accountsHub, accountsRelayAllowed } = await import("../plugins/pix-anthropic/accounts-hub.ts");
 const { createPixCodexStream } = await import("../plugins/pix-codex/index.ts");
 

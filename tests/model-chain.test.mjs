@@ -9,7 +9,7 @@ process.env.PI_CODING_AGENT_DIR=mkdtempSync(join(tmpdir(),'pix-chain-agent-')); 
 writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PIX_HOME}]}));writeFileSync(join(process.env.PIX_HOME,'auth.json'),'{}');
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import register, { config, limited, DEFAULT_CHAIN, capContext } from '../plugins/model-chain/index.ts';
+import register, { config, limited, DEFAULT_CHAIN, capContext } from '../plugins/account/chain.ts';
 import { goalSession, call, say } from './helpers/goal-session.mjs';
 import { routingFor, consumeAttempt, reportFailure, reportOutcome } from '../plugins/core/auto-dispatch.ts';
 // The fake stream stands in for the provider: a real limit spends one allowed account and names it in the receipt.
@@ -17,7 +17,7 @@ const authHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); c
 const limitHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); const id=r?.allowedAccountIds.find(a=>consumeAttempt(r.token,a)); if(id) reportFailure(r.token,id,'model'); };
 
 test('caps scoped models at >=200K only (brook 11-15 "smaller than 200k, no need ... only for scoped model")',async()=>{
- const { setScope, CONTEXT_LIMIT } = await import('../plugins/model-chain/context-cap.ts');
+ const { setScope, CONTEXT_LIMIT } = await import('../plugins/account/context-cap.ts');
  setScope(['pix-anthropic/claude-opus-5-5','pix-codex/*']);
  assert.equal(capContext({provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:1000000}).contextWindow,CONTEXT_LIMIT);
  assert.equal(capContext({provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:200000}).contextWindow,200000,'brook 11-15 "minimal (maxcontext, 220k)": never raised');
@@ -234,7 +234,7 @@ test('the footer can name Auto\'s model right after a start or reload, before an
 // brook 11-14: "i reload, the footer still shows the 200000? what's wrong?" The catalog object outlives /reload and kept
 // the first wrap, built with the old limit. A wrap with another limit is redone, on the catalog's own methods.
 test('context cap: a wrap left by older code (other limit) is replaced on reload, not stacked', async()=>{
- const { installContextCap, CONTEXT_LIMIT } = await import('../plugins/model-chain/context-cap.ts');
+ const { installContextCap, CONTEXT_LIMIT } = await import('../plugins/account/context-cap.ts');
  class Models { getModels(){ return [{provider:'p',id:'big',contextWindow:1000000},{provider:'p',id:'small',contextWindow:200000}]; } getAllModels(){ return this.getModels(); } }
  const models=new Models(), W=Symbol.for('pix.contextCap');
  // What the old code left: own-property wrappers capping at 200K, mark true, originals not kept.
@@ -252,7 +252,7 @@ test('context cap: a wrap left by older code (other limit) is replaced on reload
 
 // brook 11-14: Opus picked by hand (from the startup list, built under the old cap) still read 200k.
 test('context cap: a picked model object carrying an old cap gets the catalog value on the pick', async()=>{
- const { default: reg } = await import('../plugins/model-chain/index.ts');
+ const { default: reg } = await import('../plugins/account/chain.ts');
  const { mkdtempSync, writeFileSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
  const dir=mkdtempSync(join(tmpdir(),'cap-')), was=process.env.PI_CODING_AGENT_DIR; process.env.PI_CODING_AGENT_DIR=dir;
  writeFileSync(join(dir,'settings.json'),JSON.stringify({enabledModels:['pix-anthropic/claude-opus-5-5']}));
@@ -268,7 +268,7 @@ test('context cap: a picked model object carrying an old cap gets the catalog va
 
 // brook 11-14: "scoped model change should be covered to all sessions"; model switch: "all".
 test('model sync: a pick or a scope change in one session reaches the others; helper children are left alone', async()=>{
- const { modelSync } = await import('../plugins/model-chain/model-sync.ts');
+ const { modelSync } = await import('../plugins/account/model-sync.ts');
  const agentDir=process.env.PI_CODING_AGENT_DIR; process.env.PI_CODING_AGENT_DIR=mkdtempSync(join(tmpdir(),'msync-'));
  try {
  const reg={find:(p,i)=>({provider:p,id:i})};
@@ -306,7 +306,7 @@ test('real runtime: after a reload and a synced pick, a stale 200k model object 
  const first=h.session.modelRuntime.getModels('anthropic')[0];
  // The synced pick (model-sync.ts) calls pi.setModel; here the session picks the same way.
  await h.session.setModel(h.session.modelRuntime.getModel(first.provider,first.id));
- const { realWindow } = await import('../plugins/model-chain/context-cap.ts');
+ const { realWindow } = await import('../plugins/account/context-cap.ts');
  const want=Math.min(realWindow(undefined, first) ?? first.contextWindow, 220000);
  h.session.model.contextWindow=123; // the stale object
  const r=h.session.modelRegistry, mm=r?.runtime?.models;

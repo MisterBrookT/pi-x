@@ -1,5 +1,5 @@
 // The Claude half of the usage poll. One process runs it: the always-running hub service (remote/hub/hub-service.ts).
-import { refreshUsage, storedClaudeToken, type Account } from "../../packages/accountkit/index.ts";
+import { refreshUsage, storedClaudeToken, type Account } from "../account/accounts.ts";
 import { readClaudeToken } from "./claude-auth.ts";
 
 const RENEW_EVERY_MS = 60 * 60_000;

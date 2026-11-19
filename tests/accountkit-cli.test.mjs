@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 
-const cli = new URL("./cli.ts", import.meta.url).pathname;
+const cli = new URL("../plugins/account/accounts-cli.ts", import.meta.url).pathname;
 
 function sandbox() {
   const root = mkdtempSync(join(tmpdir(), "accountkit-cli-"));

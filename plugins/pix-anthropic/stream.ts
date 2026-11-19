@@ -40,8 +40,8 @@ import {
 import { fastModeActiveFor, recordFastModeFallback } from "../core/fast-mode.ts";
 import { consumeAttempt, finishDispatch, markOutput, reportOutcome, routingFor } from "../core/auto-dispatch.ts";
 import { classifyClaude, isFastModeUnsupported } from "../core/route-outcome.ts";
-import { pickedRequest } from "../core/route-log.ts";
-import { type Account, accounts, choice } from "../../packages/accountkit/index.ts";
+import { pickedRequest } from "../account/route-log.ts";
+import { type Account, accounts, choice } from "../account/accounts.ts";
 import { readClaudeToken } from "./claude-auth.ts";
 import {
 	claudeCodeSystemInstruction,
@@ -647,7 +647,7 @@ export function createPixAnthropicStream(config: PixAnthropicStreamConfig = {}) 
 					h.Authorization = `Bearer ${fresh}`;
 					return doFetch(url, { method: "POST", headers: h, body: serialized, signal: options?.signal });
 				};
-				// Which accounts, in which order, is decided outside this file (core/route-decide.ts): by Auto's open request,
+				// Which accounts, in which order, is decided outside this file (account/route-decide.ts): by Auto's open request,
 				// or for a picked model by the same decision over every account. This file only sends and reports the answer.
 				const auto = routingFor(model as any, options?.sessionId);
 				const routing = auto ?? pickedRequest(`${model.provider}/${model.id}`, "claude", options?.sessionId);

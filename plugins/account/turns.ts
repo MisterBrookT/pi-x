@@ -1,8 +1,8 @@
 // Records every model response's token usage, tagged by what started the run (brook 11-05: find which coordination triggers burn most).
-// Recording only. Read it with `packages/usagekit/cli.ts`.
+// Recording only. Read it with `plugins/account/usage-cli.ts`.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { classify, fromMessage, record, type Trigger } from "../../packages/usagekit/index.ts";
-import { lastAccountUsed } from "../../packages/accountkit/index.ts";
+import { classify, fromMessage, record, type Trigger } from "./usage.ts";
+import { lastAccountUsed } from "./accounts.ts";
 import { mirror } from "../../state/index.ts";
 import { registerCacheWatch } from "../core/cache-watch.ts";
 

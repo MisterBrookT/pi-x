@@ -1,15 +1,15 @@
 // @area models @speed fast
 // The failure log and its recovery rule (brook 11-13), kept under the per-session rotation (brook 11-16, see
-// tests/route-rotate.test.mjs). One pure function decides (plugins/core/route-decide.ts);
-// failures live in an append-only log and route.json is only a printout (plugins/core/route-log.ts).
+// tests/route-rotate.test.mjs). One pure function decides (plugins/account/route-decide.ts);
+// failures live in an append-only log and route.json is only a printout (plugins/account/route-log.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_MODELS, decide, live } from "../plugins/core/route-decide.ts";
-import { EXHAUSTED, ROUTER_V, WAIT, appendEvent, current, readEvents, record, untilFor } from "../plugins/core/route-log.ts";
+import { DEFAULT_MODELS, decide, live } from "../plugins/account/route-decide.ts";
+import { EXHAUSTED, ROUTER_V, WAIT, appendEvent, current, readEvents, record, untilFor } from "../plugins/account/route-log.ts";
 
 const [OPUS, SOL] = DEFAULT_MODELS.map(s => s.model);
 const decideAt = (accounts, events, now) => decide(DEFAULT_MODELS, accounts, events, now, [], "s");
@@ -103,7 +103,7 @@ test("how long a failure waits: the reset time when known, 30 min when not, neve
 
 test("3 processes append at once: every line is whole and none is lost", async () => {
 	const h = home(), each = 200;
-	const script = `import { appendEvent } from ${JSON.stringify(join(import.meta.dirname, "../plugins/core/route-log.ts"))};
+	const script = `import { appendEvent } from ${JSON.stringify(join(import.meta.dirname, "../plugins/account/route-log.ts"))};
 		for (let i = 0; i < ${each}; i++) appendEvent(${JSON.stringify(h)}, { at: ${NOW}, account: process.argv[1] + "-" + i, model: ${JSON.stringify(OPUS)}, kind: "limit", scope: "model", until: ${NOW + MIN} });`;
 	await Promise.all(["p", "q", "r"].map(name => new Promise((ok, no) => execFile(process.execPath, ["--input-type=module", "-e", script, name], e => e ? no(e) : ok())))); 
 	const lines = readFileSync(join(h, "route-events.jsonl"), "utf8").split("\n").filter(Boolean);

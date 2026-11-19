@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // usagekit [hours=24] [trigger|session|model|account]: which triggers (or sessions, models, accounts) burn the most tokens.
-import { quotas, read, summarize } from "./index.ts";
+import { quotas, read, summarize } from "./usage.ts";
 
-if (process.argv[2] === "backfill-log") { const { backfillLog } = await import("./index.ts"); console.log(`copied ${backfillLog()} turns into the event log`); process.exit(0); }
+if (process.argv[2] === "backfill-log") { const { backfillLog } = await import("./usage.ts"); console.log(`copied ${backfillLog()} turns into the event log`); process.exit(0); }
 if (process.argv[2] !== undefined && !Number.isFinite(Number(process.argv[2]))) { console.log("usage: usagekit [hours=24] [trigger|part|session|model|account]  |  usagekit backfill-log"); process.exit(process.argv[2] === "--help" ? 0 : 1); }
 const hours = Number(process.argv[2] ?? 24), by = (process.argv[3] ?? "trigger") as "trigger" | "part" | "session" | "model" | "account";
 const rs = read(undefined, Date.now() - hours * 3_600_000);

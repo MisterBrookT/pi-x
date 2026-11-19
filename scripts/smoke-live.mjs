@@ -38,7 +38,7 @@ export function report(verdicts) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { createJiti } = await import("jiti");
-  const { DEFAULT_CHAIN } = await createJiti(import.meta.url).import("../plugins/model-chain/index.ts");
+  const { DEFAULT_CHAIN } = await createJiti(import.meta.url).import("../plugins/account/chain.ts");
   const verdicts = DEFAULT_CHAIN.map(model => {
     const t0 = Date.now();
     const r = spawnSync("pi", smokeArgs(model), { encoding: "utf8", timeout: 45_000, cwd: root });

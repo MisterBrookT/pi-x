@@ -1,5 +1,5 @@
 // The Codex half of the usage poll. One process runs it: the always-running hub service (remote/hub/hub-service.ts).
-import { type Account, accounts, leftFromCodexUsage, recordUsage, routable, usage } from "../../packages/accountkit/index.ts";
+import { type Account, accounts, leftFromCodexUsage, recordUsage, routable, usage } from "../account/accounts.ts";
 import { accountIdOf, codexToken } from "./codex-auth.ts";
 
 const BASE_URL = "https://chatgpt.com/backend-api";

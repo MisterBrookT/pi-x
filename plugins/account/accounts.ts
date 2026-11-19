@@ -6,7 +6,7 @@ import { emit as emitState, mirror } from "../../state/index.ts";
  * whether each is switched off; ~/.pix/claude-route / codex-route hold a pin ("auto" or an account id);
  * ~/.pix/accounts-usage.json holds the last usage reading per account (% left, reset times, when it was read);
  * ~/.pix/accounts-health.json the last answer each gave. Which account a request uses is decided in one place,
- * plugins/core/route-decide.ts, from this data and the failure log.
+ * route-decide.ts, from this data and the failure log.
  */
 
 import crypto from "node:crypto";

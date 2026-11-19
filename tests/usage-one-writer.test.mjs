@@ -11,7 +11,7 @@ import { join } from "node:path";
 const root = join(import.meta.dirname, "..");
 const home = mkdtempSync(join(tmpdir(), "pix-usage-one-"));
 process.env.PIX_HOME = home; delete process.env.PIX_CLAUDE_ROUTE;
-const kit = await import("../packages/accountkit/index.ts");
+const kit = await import("../plugins/account/accounts.ts");
 const { startUsagePoll, usageFetch, readUsage } = await import("../plugins/remote/hub/hub-service.ts");
 const { pollAccountUsage } = await import("../plugins/pix-anthropic/account-usage.ts");
 
@@ -20,19 +20,19 @@ const sources = ["plugins", "packages", "apps", "state", "scripts"].flatMap(d =>
 
 test("accounts-usage.json has one writer, accountkit; Kaji and the CLI write nothing to it", () => {
 	const writers = sources.filter(p => { const s = readFileSync(p, "utf8"); return /accounts-usage\.json/.test(s) && /write\("accounts-usage\.json"|accounts-usage\.json["'][^\n]*(write_text|os\.replace|atomically)|def record_account_usage/.test(s); }).map(p => p.slice(root.length + 1));
-	assert.deepEqual(writers, ["packages/accountkit/index.ts"]);
+	assert.deepEqual(writers, ["plugins/account/accounts.ts"]);
 	assert.doesNotMatch(readFileSync(join(root, "apps/kaji/Resources/quota.py"), "utf8"), /record_account_usage/);
 });
 
 test("only the hub service takes usage readings: no session plugin polls", () => {
 	const callers = sources.filter(p => /\b(pollAccountUsage|pollCodexUsage|refreshUsage)\(/.test(readFileSync(p, "utf8"))).map(p => p.slice(root.length + 1)).sort();
-	assert.deepEqual(callers, ["packages/accountkit/cli.ts", "packages/accountkit/index.ts", "plugins/pix-anthropic/account-usage.ts", "plugins/pix-codex/usage.ts", "plugins/remote/hub/hub-service.ts"]);
+	assert.deepEqual(callers, ["plugins/account/accounts-cli.ts", "plugins/account/accounts.ts", "plugins/pix-anthropic/account-usage.ts", "plugins/pix-codex/usage.ts", "plugins/remote/hub/hub-service.ts"]);
 	for (const f of ["plugins/pix-anthropic/index.ts", "plugins/pix-codex/index.ts"]) assert.doesNotMatch(readFileSync(join(root, f), "utf8"), /setInterval|recordUsage/, f);
 });
 
 test("accountkit is data only: nothing in it picks, orders or rests an account", () => {
 	for (const gone of ["plan", "setActive", "coolDown", "attemptAccounts", "isQuota", "refreshAll", "mirrorUsageFile"]) assert.equal(kit[gone], undefined, gone);
-	const src = readFileSync(join(root, "packages/accountkit/index.ts"), "utf8");
+	const src = readFileSync(join(root, "plugins/account/accounts.ts"), "utf8");
 	assert.doesNotMatch(src, /route\.json|sticky/);
 });
 

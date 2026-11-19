@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 const T = mkdtempSync(join(tmpdir(), "ulog-")), R = join(T, "ev"), F = join(T, "turns.jsonl");
 process.env.STATE_EVENTS = R;
-const U = await import("../packages/usagekit/index.ts");
+const U = await import("../plugins/account/usage.ts");
 const S = await import("../state/index.ts");
 const t = (at, session, turn, total, part = "work") => ({ at: new Date(at).toISOString(), session, trigger: "user", provider: "p", model: "m", turn, total, part });
 

@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { accounts as claudeAccounts, inventory } from "./index.ts";
-import { isOAuthOrganizationDenied } from "../../plugins/core/route-outcome.ts";
+import { accounts as claudeAccounts, inventory } from "../plugins/account/accounts.ts";
+import { isOAuthOrganizationDenied } from "../plugins/core/route-outcome.ts";
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "accountkit-test-"));
 // Health now intentionally survives requests; unrelated cases must not share denial state.
 test.beforeEach(() => writeFileSync(join(process.env.PIX_HOME, "accounts-health.json"), "{}"));

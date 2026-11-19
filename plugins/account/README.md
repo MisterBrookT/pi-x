@@ -1,18 +1,33 @@
-# AccountKit
+# account
 
-The accounts as data: which Claude and Codex logins exist on this Mac, which are switched off, the pin, the last usage reading and the last answer of each. It never picks an account. Picking is one function, `plugins/core/route-decide.ts`, which takes this data as input.
+Everything about which login a request runs on: the accounts, their usage readings, and the routing rule.
 
-Requires Node 24. Run independently from this directory:
+## Routing rule
+
+One pure function, `route-decide.ts`, picks for every request:
+
+1. The session's scoped models, top to bottom (none: `DEFAULT_MODELS`); the first with a usable account.
+2. Each session keeps one account while it works.
+3. A new session (or one whose account hit a limit) takes the account with the fewest live sessions.
+4. A subagent uses its parent's account.
+5. A phone pin (Accounts view, `claude-route` / `codex-route`) overrides all of the above.
+
+Failures go to an append-only log (`route-log.ts`, `~/.pix/route-events.jsonl`); `route.json` is only a printout. `chain.ts` is the Pi extension that asks `decide()` on every request; `context-cap.ts` caps context to the model's window.
+
+## Accounts
+
+The accounts as data: which Claude and Codex logins exist on this Mac, which are switched off, the pin, the last usage reading and the last answer of each. `accounts.ts` never picks an account; `route-decide.ts` takes this data as input.
+
+Requires Node 24. From this directory:
 
 ```sh
-node cli.ts add work --label "Work"
+node accounts-cli.ts add work --label "Work"
 # Run the printed CLAUDE_CONFIG_DIR command yourself to log in.
-node cli.ts list
-node cli.ts usage [--json] [--force]   # refresh and show % left, 5h/7d reset, ready
-node cli.ts disable work
-node cli.ts enable work
-node cli.ts remove work
-node --test
+node accounts-cli.ts list
+node accounts-cli.ts usage [--json] [--force]   # refresh and show % left, 5h/7d reset, ready
+node accounts-cli.ts disable work
+node accounts-cli.ts enable work
+node accounts-cli.ts remove work
 ```
 
 `add` creates a separate Claude profile and prints its login command. `remove` prunes its routing metadata but keeps its profile and Keychain login; it prints the credential-deletion command for you to run yourself. No command runs Claude or deletes credentials. `list` prints account metadata, not credentials.
@@ -31,4 +46,8 @@ One process takes usage readings: the always-running hub service (`plugins/remot
 
 An `accounts.json` that exists but cannot be read means no accounts, never the built-in defaults, so a switched-off account is not used by mistake.
 
-This package imports only `state/` (the event log mirror).
+## Usage readings
+
+- Account % left: `accounts-usage.json` above (`node accounts-cli.ts usage`).
+- Tokens per agent turn, tagged by what started it: `turns.ts` writes `~/.pix/usage-turns.jsonl` through `usage.ts`. Report: `node usage-cli.ts`; rebuild from session logs: `node usage-backfill.ts`.
+- API call cost and latency (Python, `mk usage`): `packages/usagekit/py`, left there because mlkit imports it by that path and rsyncs it to DGX/A800.

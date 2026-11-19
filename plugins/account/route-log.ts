@@ -6,8 +6,8 @@ import { appendFileSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeF
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { accounts, choice, noteOutcome, recordAccountUsed, routable, sessionAccounts, usage } from "../../packages/accountkit/index.ts";
-import { createDispatch, type Routing } from "./auto-dispatch.ts";
+import { accounts, choice, noteOutcome, recordAccountUsed, routable, sessionAccounts, usage } from "./accounts.ts";
+import { createDispatch, type Routing } from "../core/auto-dispatch.ts";
 import { decide, type Acct, type Decision, type Ev, type Family, type Model, type Pin, type Seat } from "./route-decide.ts";
 
 /** Bump when the meaning of an event line changes. */

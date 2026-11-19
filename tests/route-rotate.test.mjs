@@ -4,11 +4,11 @@
 // account (its prompt cache is per account); a session without one takes the usable account of the model's family with
 // the FEWEST live sessions (ties: accounts.json order); only a session whose account hits a limit moves; the phone pin
 // overrides. Change from brook: a subagent child is not its own session: it uses its parent's account and does not add
-// to that account's count. One pure function decides (plugins/core/route-decide.ts).
+// to that account's count. One pure function decides (plugins/account/route-decide.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_MODELS, LIVE_MS, decide } from "../plugins/core/route-decide.ts";
-import { ROUTER_V } from "../plugins/core/route-log.ts";
+import { DEFAULT_MODELS, LIVE_MS, decide } from "../plugins/account/route-decide.ts";
+import { ROUTER_V } from "../plugins/account/route-log.ts";
 
 const MIN = 60_000, NOW = 1000 * MIN;
 const OPUS = "pix-anthropic/claude-opus-5-5", FABLE = "pix-anthropic/claude-fable-5-2", SOL = "pix-codex/gpt-6.1-sol";

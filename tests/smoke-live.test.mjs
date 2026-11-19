@@ -37,7 +37,7 @@ test("each model is asked directly: Pix's provider plugins only, never the fallb
 	assert.equal(args.some(a => /model-chain/.test(a)), false, "a fallback would hide the broken model");
 	assert.equal(args[args.indexOf("--model") + 1], "pix-codex/gpt-6.1-sol");
 	assert.equal(args.at(-1), PROMPT); assert.ok(PROMPT.length < 40);
-	const { DEFAULT_CHAIN } = await import('../plugins/model-chain/index.ts');
+	const { DEFAULT_CHAIN } = await import('../plugins/account/chain.ts');
 	assert.equal(DEFAULT_CHAIN.length, 2, "one prompt per default model, no DeepSeek");
 	assert.match(readFileSync(new URL("../package.json", import.meta.url), "utf8"), /"smoke:live": "node scripts\/smoke-live.mjs"/);
 });

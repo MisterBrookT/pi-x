@@ -4,9 +4,9 @@
 import type { HubPlugin } from "../core/hub-plugin.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { live } from "../core/route-decide.ts";
-import { evidence, readEvents } from "../core/route-log.ts";
-import { removeRegistration, choice, lastAccountUsed, rows, sessionAccounts, type AccountRow } from "../../packages/accountkit/index.ts";
+import { live } from "../account/route-decide.ts";
+import { evidence, readEvents } from "../account/route-log.ts";
+import { removeRegistration, choice, lastAccountUsed, rows, sessionAccounts, type AccountRow } from "../account/accounts.ts";
 
 /** accountkit's rows (data) plus what the failure log says: an account with a limit or login failure on record shows
  * when it may be tried again. The log is the only place that knows (accountkit holds no rest times). */

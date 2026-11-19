@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "pix-codex-"));
-const kit = await import("../packages/accountkit/index.ts");
+const kit = await import("../plugins/account/accounts.ts");
 const { codexToken } = await import("../plugins/pix-codex/codex-auth.ts");
 const { createPixCodexStream, isCodexQuota, PROVIDER_ID } = await import("../plugins/pix-codex/index.ts");
 const { pollCodexUsage } = await import("../plugins/pix-codex/usage.ts");

@@ -8,8 +8,8 @@ import { join } from "node:path";
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "route-global-"));
 // No scoped list here: the default order, Opus then Sol.
 process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "route-global-agent-"));
-const { DEFAULT_MODELS } = await import("../plugins/core/route-decide.ts");
-const { default: register, evidence, pins } = await import("../plugins/model-chain/index.ts");
+const { DEFAULT_MODELS } = await import("../plugins/account/route-decide.ts");
+const { default: register, evidence, pins } = await import("../plugins/account/chain.ts");
 const [OPUS, SOL] = DEFAULT_MODELS.map(s => s.model);
 
 test("a manual pick: quota, 5xx and timeout errors never switch the model or write the Auto route", async () => {
@@ -76,7 +76,7 @@ test("a reported failure is written at once: kept when the next account answers,
 	register({ on: (n, f) => handlers[n] = f, registerVirtualModel: v => vm = v });
 	const ctx = { model: { provider: "pix-auto", id: "auto" }, sessionManager: { getSessionId: () => "s2" }, modelRegistry: { find: (provider, id) => ({ provider, id }) } };
 	const { routingFor, consumeAttempt, reportFailure } = await import("../plugins/core/auto-dispatch.ts");
-	const { readEvents } = await import("../plugins/core/route-log.ts");
+	const { readEvents } = await import("../plugins/account/route-log.ts");
 	const logged = () => readEvents(home).map(e => [e.account, e.kind, e.scope, e.model]);
 	await handlers.before_agent_start({}, ctx);
 	let r = routingFor(vm.route({}, ctx).model, "s2");

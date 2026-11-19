@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import crypto from "node:crypto";
-import { forgetUsage, inventory, choice, outcomes, ready, refreshUsage, lastAccountUsed, usage, type Account } from "./index.ts";
+import { forgetUsage, inventory, choice, outcomes, ready, refreshUsage, lastAccountUsed, usage, type Account } from "./accounts.ts";
 
 const USAGE = "Usage: accountkit list [session-id] | usage [--json] [--force] | add <id> [--label <label>] | remove <id> | disable <id> | enable <id>\n";
 const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/i;

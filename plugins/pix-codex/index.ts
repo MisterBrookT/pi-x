@@ -2,15 +2,15 @@ import { findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 // pix-codex: Pi's own OpenAI Codex models and stream, with the login of the account each request is given
-// (core/route-decide.ts) out of several local Codex CLI homes, one per ChatGPT account. This plugin sends and reports
+// (account/route-decide.ts) out of several local Codex CLI homes, one per ChatGPT account. This plugin sends and reports
 // the answer; it never picks or rests an account. ChatGPT plans only, never a
 // paid API key or credits. The built-in openai-codex provider stays untouched (rollback = switch the model back).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
-import { type Account, accounts, routable } from "../../packages/accountkit/index.ts";
+import { type Account, accounts, routable } from "../account/accounts.ts";
 import { consumeAttempt, finishDispatch, markOutput, reportOutcome, routingFor, type Routing } from "../core/auto-dispatch.ts";
 import { classifyCodex } from "../core/route-outcome.ts";
-import { pickedRequest } from "../core/route-log.ts";
+import { pickedRequest } from "../account/route-log.ts";
 import { accountIdOf, codexToken } from "./codex-auth.ts";
 
 export const PROVIDER_ID = "pix-codex";
@@ -33,7 +33,7 @@ type Deps = { accounts: () => Account[]; picked: (model: string, session?: strin
 const defaults: Deps = { accounts: () => accounts("codex"), picked: (model, session) => pickedRequest(model, "codex", session), token: (home, signal) => codexToken(home, { signal }) };
 
 /**
- * Send to the accounts the decision named, in its order (core/route-decide.ts), and report each answer. Only an error
+ * Send to the accounts the decision named, in its order (account/route-decide.ts), and report each answer. Only an error
  * before any output, that is a usage limit or an unreadable login, moves on to the next account.
  */
 export function createPixCodexStream(deps: Partial<Deps> = {}) {

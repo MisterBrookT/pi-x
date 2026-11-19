@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { classify, fromMessage, quotas, read, record, summarize } from "./index.ts";
+import { classify, fromMessage, quotas, read, record, summarize } from "../plugins/account/usage.ts";
 
 test("classify tags each coordination trigger and keeps unknown unknown", () => {
 	assert.equal(classify({ messageType: "user", prompt: "fix it", source: "interactive" }), "user");
@@ -49,7 +49,7 @@ test("quotas reads accountkit windows read-only and leaves unknowns out", () => 
 });
 
 test("backfill charges each assistant message to the last wake, plain user text stays ambiguous", async () => {
-	const { fromSessionLog } = await import("./index.ts");
+	const { fromSessionLog } = await import("../plugins/account/usage.ts");
 	const a = n => JSON.stringify({ type: "message", timestamp: "2026-11-05T10:00:00Z", message: { role: "assistant", provider: "p", model: "m", usage: { input: n, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: n } } });
 	const rs = fromSessionLog([
 		JSON.stringify({ type: "custom_message", customType: "pix-chat-check" }), a(5), a(6),
@@ -60,7 +60,7 @@ test("backfill charges each assistant message to the last wake, plain user text 
 });
 
 test("a response is a hop when it only coordinates, work when it calls any real tool", async () => {
-	const { partOf } = await import("./index.ts");
+	const { partOf } = await import("../plugins/account/usage.ts");
 	assert.equal(partOf({ content: [{ type: "text", text: "ok" }] }), "hop");
 	assert.equal(partOf({ content: [{ type: "toolCall", name: "chat" }, { type: "toolCall", name: "todo" }] }), "hop");
 	assert.equal(partOf({ content: [{ type: "toolCall", name: "chat" }, { type: "toolCall", name: "bash" }] }), "work");

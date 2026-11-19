@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { fromSessionLog, summarize } from "./index.ts";
+import { fromSessionLog, summarize } from "./usage.ts";
 
 const hours = Number(process.argv[2] ?? 24), since = Date.now() - hours * 3_600_000, root = join(homedir(), ".pi/agent/sessions");
 const rs = readdirSync(root).flatMap(d => { try { return readdirSync(join(root, d)).filter(f => f.endsWith(".jsonl")).map(f => join(root, d, f)); } catch { return []; } })

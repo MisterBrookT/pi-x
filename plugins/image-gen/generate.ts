@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, join } from "node:path";
-import { inventory } from "../../packages/accountkit/index.ts";
+import { inventory } from "../account/accounts.ts";
 
 export interface ImageRequest { prompt: string; aspect?: "square" | "landscape" | "portrait"; inputs?: string[]; n?: number }
 export interface ImageResult { path: string; width?: number; height?: number }

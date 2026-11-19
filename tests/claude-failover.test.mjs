@@ -10,9 +10,9 @@ const jiti = createJiti(import.meta.url);
 const home = mkdtempSync(join(tmpdir(), "pixh-"));
 process.env.PIX_HOME = home;
 delete process.env.PIX_CLAUDE_ROUTE;
-const k = await jiti.import("../packages/accountkit/index.ts");
-const { decide } = await import("../plugins/core/route-decide.ts");
-const { evidence, pins, readEvents } = await import("../plugins/core/route-log.ts");
+const k = await jiti.import("../plugins/account/accounts.ts");
+const { decide } = await import("../plugins/account/route-decide.ts");
+const { evidence, pins, readEvents } = await import("../plugins/account/route-log.ts");
 // The accounts a picked Claude model would try, in order: the one decision, with accountkit's data.
 const ids = (model = "m") => decide([{ model, family: "claude" }], evidence(), readEvents(home), Date.now(), [], "s", pins())?.accounts ?? [];
 

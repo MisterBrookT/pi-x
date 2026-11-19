@@ -5,8 +5,8 @@ import { Text } from "@earendil-works/pi-tui";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { AUTO_KEY } from "../core/model-auto.ts";
 import { finishDispatch } from "../core/auto-dispatch.ts";
-import { DEFAULT_MODELS, type Family, type Model } from "../core/route-decide.ts";
-import { EXHAUSTED, current, evidence, openRequest, pins, seatOf, seats } from "../core/route-log.ts";
+import { DEFAULT_MODELS, type Family, type Model } from "./route-decide.ts";
+import { EXHAUSTED, current, evidence, openRequest, pins, seatOf, seats } from "./route-log.ts";
 export { evidence, pins };
 import { CONTEXT_LIMIT, capContext, installContextCap, loadScope, overLimit, refresh } from "./context-cap.ts";
 import { modelSync, savedPicker } from "./model-sync.ts";
@@ -34,7 +34,7 @@ export const key = (m: any) => `${m?.provider}/${m?.id}`;
 
 export default function modelChain(pi: ExtensionAPI) {
 	pi.registerMessageRenderer?.("pix-model-chain", (m, _options, theme) => new Text(theme.fg("dim", String(m.content)), 0, 0));
-	// Nothing about the route is kept here: every request asks decide() again from the shared files (core/route-decide.ts, core/route-log.ts).
+	// Nothing about the route is kept here: every request asks decide() again from the shared files (route-decide.ts, route-log.ts).
 	// A session keeps only its request in flight.
 	let effective: any, registry: any;
 	let active: { token: string; modelKey: string } | undefined, hops = 0, quiet = 0;
@@ -84,7 +84,7 @@ export default function modelChain(pi: ExtensionAPI) {
 		try { registry = ctx.modelRegistry; scope = ctx; session = ctx.sessionManager?.getSessionId?.() ?? ""; const [provider, id] = now().model.split("/"); effective = capContext(ctx.modelRegistry.find(provider!, id!)); } catch { /* no route now: plain "Auto" */ }
 	});
 	pi.on("before_agent_start", () => { hops = 0; quiet = 0; failed = undefined; drop(); });
-	// What a request's accounts answered went to the shared log the moment the provider reported it (core/route-log.ts openRequest),
+	// What a request's accounts answered went to the shared log the moment the provider reported it (route-log.ts openRequest),
 	// so a limit on the first account is remembered even when the second one answered, whatever the final error text says.
 	pi.on("turn_end", (e, ctx) => {
 		const m = e.message as any;

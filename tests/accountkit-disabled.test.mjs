@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import * as kit from "./index.ts";
+import * as kit from "../plugins/account/accounts.ts";
 
 const originalHome = process.env.PIX_HOME;
 test.beforeEach(t => {

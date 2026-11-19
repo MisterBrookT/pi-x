@@ -4,7 +4,7 @@ import { mkdir, open, readFile, stat, unlink } from "node:fs/promises";
 import { homedir, platform } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { accounts, routable } from "../../packages/accountkit/index.ts";
+import { accounts, routable } from "../account/accounts.ts";
 
 
 const execFile = promisify(execFileCallback);

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPixAnthropicStream } from "../plugins/pix-anthropic/stream.ts";
 import { claudeKeychainService } from "../plugins/pix-anthropic/claude-auth.ts";
-import { usage, sessionAccounts } from "../packages/accountkit/index.ts";
+import { usage, sessionAccounts } from "../plugins/account/accounts.ts";
 import { isOAuthOrganizationDenied } from "../plugins/core/route-outcome.ts";
 
 // Only synthetic credentials are used. Each attempt goes through the real transport and profile reader.

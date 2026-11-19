@@ -6,7 +6,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "usage-plugin-"));
-const { default: usage } = await import("../plugins/usage/index.ts");
+const { default: usage } = await import("../plugins/account/turns.ts");
 
 test("each turn of a run carries the trigger that started it, and a new run resets the turn index", () => {
 	const h = {}, out = [];

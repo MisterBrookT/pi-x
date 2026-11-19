@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import * as k from "./index.ts";
+import * as k from "../plugins/account/accounts.ts";
 const now = 2_000_000_000_000;
 function fixture(t) {
 	const old = process.env.PIX_HOME,

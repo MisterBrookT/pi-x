@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const T = mkdtempSync(join(tmpdir(), "rows-")); process.env.PIX_HOME = T; process.env.PIX_HELM_SESSIONS = join(T, "helm");
-const K = await import("../packages/accountkit/index.ts");
+const K = await import("../plugins/account/accounts.ts");
 const hub = await import("../plugins/pix-anthropic/accounts-hub.ts");
 
 test("accountkit.rows: % left, state, never a token; the hub gives the same rows", () => {
