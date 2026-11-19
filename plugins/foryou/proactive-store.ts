@@ -11,7 +11,6 @@ import { addNote, isOpen, needsYou, parseInbox, paths, pendingItems, publicItem 
 import { autoLaunchAllowed } from "../core/launch-guard.ts";
 import { launchPi, type RemoteMode } from "../core/launch.ts";
 import { relayConfigPath } from "../core/hub-paths.ts";
-import { recentAutoClosed } from "../core/auto-close.ts";
 import { readForYouRules } from "./proactive-memory.ts";
 
 export function readPending(dir?: string): Item[] {
@@ -116,7 +115,6 @@ export function forYouView(dir?: string, now = Date.now()) {
 		openLoops: openLoops(dir, now),
 		watching,
 		problems,
-		autoClosed: recentAutoClosed(join(paths(dir).dir, "autoclosed.jsonl"), now).map(({ id, name, summary, at }) => ({ id, name, summary, at })),
 	};
 }
 

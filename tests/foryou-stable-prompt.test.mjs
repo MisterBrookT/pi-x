@@ -1,7 +1,7 @@
 // @area 4u @speed fast
 // brook 11-09: dynamic state in the system prompt breaks the prompt cache (4u: 7 full rewrites in 60 calls).
 // "only A, more simple": the system prompt holds only stable text; everything that changes is read with a tool on demand
-// (loops action=list for loops, lines and the card on screen; chat action=board for open and auto-closed sessions;
+// (loops action=list for loops, lines and the card on screen; chat action=board for open sessions;
 // job action=list for a line owner's line, jobs and shared memory).
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -34,7 +34,6 @@ const prompt = async (pi, id) => { let p; for (const f of pi.handlers.before_age
 test("brook 11-09: chat action=board returns the open sessions (with session id); brook 11-10: live ones only, no auto-closed list", async t => {
 	const dir = tmp("fy-board-"); process.env.PIX_PROACTIVE_DIR = dir;
 	const root = tmp("fy-board-chat-"); process.env.PIX_CHAT_DIR = root;
-	appendFileSync(join(dir, "autoclosed.jsonl"), JSON.stringify({ id: "s9", name: "documents", cwd: "/d", summary: "Saved the PDF.", at: new Date().toISOString() }) + "\n");
 	const peer = chat.join_({ name: "nd", cwd: "/x", pid: process.pid, session: "s1", at: 0, status: "busy", doing: "rescore" }, () => {}, root);
 	t.after(() => peer.close());
 	const handlers = {}, tools = {};

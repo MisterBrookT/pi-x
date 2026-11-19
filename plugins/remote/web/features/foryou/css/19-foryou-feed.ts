@@ -23,11 +23,6 @@ export default String.raw`</style><style>.fy-feedmode #form{display:none}#lvFeed
 .fj-bar{display:flex;align-items:center;gap:18px;margin:4px 0 2px;font-size:calc(13px * var(--ts,1));color:var(--muted)}.fj-bar span{display:inline-flex;align-items:center;gap:5px}.fj-bar svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7}
 .fj-bar i,.fj-q i{width:7px;height:7px;border-radius:50%;flex:none;background:var(--doing)}.fj-bar .you,.fj-q .you{color:var(--you)}.fj-bar .you i,.fj-q i{background:var(--you)}.fj-q .you{color:var(--text)}.fj-bar .doing{color:var(--doing)}
 .fp-auto{min-height:28px!important;padding:0 10px!important;font-size:calc(12px * var(--ts,1))!important;margin-left:auto}.fj-auto{margin-left:auto;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:none;color:inherit;font:inherit;font-size:calc(13px * var(--ts,1));opacity:.8}#sheetBody .mem-ln{display:flex;gap:10px;align-items:flex-start;padding:8px 16px;border-top:1px solid var(--line)}#sheetBody .mem-ln p{flex:1;min-width:0;margin:0;padding:0;font-size:calc(14px * var(--ts,1));color:var(--text)}#sheetBody .mem-ln button{display:block;width:auto;flex:none;min-height:40px;padding:0 12px;border:0;border-radius:10px;background:var(--pill);font-size:calc(13px * var(--ts,1));text-align:center}#sheetBody .mem-ask{color:var(--text);font-weight:600}.mem-tx{font-size:calc(13px * var(--ts,1));color:var(--muted);margin:4px 16px;padding:0}#sheetBody .mem-fy{display:block;border:0;padding:0}.mem-card summary small{opacity:.6}
-.fy-closed{margin:10px 16px 80px;color:var(--muted);font-size:calc(13px * var(--ts,1))}
-.fy-closed summary{min-height:40px;display:flex;align-items:center;cursor:pointer;list-style:none}
-.fy-closed summary::-webkit-details-marker{display:none}
-.fy-closed p{margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
-.fy-closed b{color:var(--text);font-weight:500}
 .acct-ring{width:18px;height:18px;flex:none;color:var(--text)}
 #accountList button{display:flex;align-items:center;gap:10px}
 #accountList button[data-account=auto]{padding-left:40px}

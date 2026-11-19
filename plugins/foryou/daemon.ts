@@ -46,7 +46,6 @@ import { readOpen } from "./proactive-store.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 import { crossReplies, DEFAULT_WORK_GROUPS, exchangeVerdict, fetchStreak, inExchange, meetingsForBrook, pastDue, peopleAliases, wechatGroupMuted } from "./source-rules.ts";
 import { memoryHome } from "./proactive-memory.ts";
-import { recordAutoClose } from "../core/auto-close.ts";
 
 const P = paths();
 const once = process.argv.includes("--once");
@@ -119,7 +118,6 @@ async function housekeeping(cfg: Config, state: Record<string, string>, work: Wo
 	if (!dry) for (const i of pastDue(parseInbox(existsSync(P.inbox) ? readFileSync(P.inbox, "utf8") : ""), now)) {
 		const r = { id: i.id, status: "resolved", at_status: new Date(now).toISOString(), closedWhy: `due ${i.due} passed` };
 		appendInbox(r); loopEvent(r);
-		try { recordAutoClose({ id: i.id, name: "4u item", cwd: "", summary: `${i.title} (due ${i.due} passed)` }, join(P.dir, "autoclosed.jsonl")); } catch { /* */ }
 		log(`auto-close: ${i.id} due ${i.due} passed`);
 	}
 	// Weekly filter review (brook 11-08): ask once when; then one card per week at that time.
