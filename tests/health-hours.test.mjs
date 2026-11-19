@@ -28,11 +28,11 @@ test("brook 11-09 'these all should be in one place': health hours come only fro
 	assert.deepEqual(R.loadConfig(), { warnAt: "18:00", restFrom: "22:00", restUntil: "06:30", overrideMinutes: 30, restDays: [1, 2, 3, 4, 5] });
 	setKnobs(undefined);
 });
-test("rest blocks all of brook's text; only slash commands and agent-to-agent text pass", () => {
-	for (const t of ["please fix the relay bug", "good night, how was your day?", "帮我改一下论文", "ok"]) assert.equal(R.isBlockedText(t), true, t);
-	assert.equal(R.isBlockedText("/goal"), false);
-	assert.equal(R.isBlockedText("[4u: brook tapped Do] fix the deploy"), false);
-	assert.equal(R.isBlockedText("[chat from pix-bell] deploy done"), false);
+test("only brook's own text warns; slash commands and agent-to-agent text never do", () => {
+	for (const t of ["please fix the relay bug", "帮我改一下论文", "ok"]) assert.equal(R.isBrookText(t), true, t);
+	assert.equal(R.isBrookText("/goal"), false);
+	assert.equal(R.isBrookText("[4u: brook tapped Do] fix the deploy"), false);
+	assert.equal(R.isBrookText("[chat from pix-bell] deploy done"), false);
 	assert.equal(R.parseWorkLate("work late"), "work late"); // brook 11-11: no reason
 	assert.equal(R.parseWorkLate("override: paper deadline"), "old");
 	assert.equal(R.parseWorkLate("I will work late tonight"), undefined);
@@ -47,71 +47,79 @@ test("status row text: warning, rest, override", () => {
 });
 
 let fakeN = 0;
+const memWarned = () => { let k = ""; return { last: () => k, mark: x => { k = x; } }; };
 function fakePi() {
-  const id = `id-${++fakeN}`;
+	const id = `id-${++fakeN}`;
 	const h = {}, sent = [], status = new Map();
 	const pi = { on: (e, f) => (h[e] = f), sendMessage: m => sent.push(m.content), getSessionName: () => "s1" };
 	const ctx = { ui: { setStatus: (k, v) => status.set(k, v) }, sessionManager: { getSessionId: () => id } };
 	return { pi, h, sent, status, ctx };
 }
-test("plugin: one 18:00 warning per day, refusal at night, override unlocks and is logged", () => {
-	let d = at(17, 59); const logs = [], f = fakePi();
-	const { tick } = health(f.pi, { now: () => d, config: () => c, log: e => logs.push(e) });
-	f.h.session_start({}, f.ctx); tick();
-	assert.equal(f.sent.length, 0);
-	d = at(18); tick(); d = at(18, 1); tick();
-	assert.equal(f.sent.length, 1); assert.match(f.sent[0], /wrap up/i);
-	assert.equal(f.status.get("pix-health"), "rest in 1h59m");
-	d = new Date(2026, 10, 5, 18); tick(); assert.equal(f.sent.length, 2, "again the next day");
-	f.h.session_shutdown();
-	const g = fakePi(); let e = at(17, 59);
-	health(g.pi, { now: () => e, config: () => c, log: x => logs.push(x) });
-	g.h.session_start({}, g.ctx);
-	assert.deepEqual(g.status.get("pix-health"), undefined);
-	e = at(20, 1);
-	assert.equal(g.h.input({ text: "fix the bug", source: "interactive" }, g.ctx).action, "handled");
-	assert.match(g.sent.at(-1), /rest time/);
-	assert.equal(g.h.input({ text: "how are you", source: "interactive" }, g.ctx).action, "handled");
-	assert.equal(g.h.input({ text: "[chat from for-you] job done", source: "extension" }, g.ctx).action, "continue");
-	assert.equal(g.h.input({ text: "work late", source: "extension" }, g.ctx).action, "handled");
-	assert.deepEqual(logs[0], { session: "s1", reason: "work late", minutes: 60, source: "extension" }); // brook 11-12: work late = 1 h
-	assert.equal(g.status.get("pix-health"), "Working late until 21:01");
-	assert.equal(g.h.input({ text: "fix the bug", source: "interactive" }, g.ctx).action, "continue");
-	e = at(21, 2);
-	assert.equal(g.h.input({ text: "fix the bug", source: "interactive" }, g.ctx).action, "handled");
-	g.h.session_shutdown();
+const say = (f, text, source = "interactive") => f.h.input({ text, source }, f.ctx).action;
+
+// brook 11-19 "after 6pm, each hour, if I send something, it shows a warning, only to me": nothing is blocked;
+// the first message in each clock hour from 18:00 to 07:00 shows one warning, shared across sessions. No timed tick message.
+test("evening: nothing is blocked; one warning per clock hour across sessions", () => {
+	let d = at(17, 59); const warned = memWarned(), store = { load: () => 0, save() {} };
+	const a = fakePi(), b = fakePi();
+	const { tick } = health(a.pi, { now: () => d, config: () => c, log: () => {}, overrides: store, warned });
+	health(b.pi, { now: () => d, config: () => c, log: () => {}, overrides: store, warned });
+	a.h.session_start({}, a.ctx); b.h.session_start({}, b.ctx);
+	assert.equal(say(a, "fix the bug"), "continue"); assert.equal(a.sent.length, 0, "no warning before 18:00");
+	d = at(18); tick(); assert.equal(a.sent.length, 0, "no tick message");
+	assert.equal(a.status.get("pix-health"), "rest in 2h0m", "status row stays");
+	d = at(21, 5);
+	assert.equal(say(a, "fix the bug"), "continue");
+	assert.deepEqual(a.sent, ["It's 21:05, past 18:00. Time to wrap up."]);
+	assert.equal(say(b, "hello"), "continue"); assert.equal(b.sent.length, 0, "same hour, other session: no repeat");
+	assert.equal(say(a, "[chat from x] done", "extension"), "continue");
+	d = at(22, 1); assert.equal(say(b, "/goal"), "continue"); assert.equal(b.sent.length, 0, "slash command never warns");
+	assert.equal(say(b, "more"), "continue"); assert.match(b.sent[0], /22:01/);
+	d = new Date(2026, 10, 5, 6, 30); assert.equal(say(a, "x"), "continue"); assert.equal(a.sent.length, 2, "early hours still warn");
+	d = new Date(2026, 10, 5, 7, 0); assert.equal(say(a, "x"), "continue"); assert.equal(a.sent.length, 2, "rest over");
+	a.h.session_shutdown(); b.h.session_shutdown();
 });
 
-test("rest blocks only brook's messages: no tool calls are ever blocked (brook 11-08)", () => {
-	let d = at(22); const f = fakePi();
-	health(f.pi, { now: () => d, config: () => c, log: () => {} });
+test("work late silences the warning for 1 h; 'override:' still replies; work late is logged", () => {
+	let d = at(20, 1); const logs = [], f = fakePi();
+	health(f.pi, { now: () => d, config: () => c, log: x => logs.push(x), overrides: { load: () => 0, save() {} }, warned: memWarned() });
+	f.h.session_start({}, f.ctx);
+	assert.equal(say(f, "override: x"), "handled"); assert.match(f.sent.at(-1), /work late/);
+	assert.equal(say(f, "work late", "extension"), "handled");
+	assert.deepEqual(logs[0], { session: "s1", reason: "work late", minutes: 60, source: "extension" });
+	assert.equal(f.status.get("pix-health"), "Working late until 21:01");
+	const n = f.sent.length;
+	d = at(20, 30); assert.equal(say(f, "fix"), "continue"); d = at(21, 0); assert.equal(say(f, "fix"), "continue");
+	assert.equal(f.sent.length, n, "silent while working late");
+	d = at(21, 2); assert.equal(say(f, "fix"), "continue"); assert.match(f.sent.at(-1), /21:02/);
+	f.h.session_shutdown();
+});
+
+test("no tool calls are ever blocked (brook 11-08)", () => {
+	const f = fakePi();
+	health(f.pi, { now: () => at(22), config: () => c, log: () => {} });
 	f.h.session_start({}, f.ctx);
 	assert.equal(f.h.tool_call, undefined, "no tool_call hook");
 });
 
-test("override survives a plugin reload until it expires (brook 11-05)", async () => {
+test("work late survives a plugin reload and counts for every session (brook 11-05, 11-10)", async () => {
 	const { mkdtempSync } = await import("node:fs"), store = R.fileOverrides(mkdtempSync("/tmp/health-ov-") + "/o.json");
-	let d = at(20, 10);
 	const a = fakePi();
-	health(a.pi, { now: () => d, config: () => c, log: () => {}, overrides: store });
+	health(a.pi, { now: () => at(20, 10), config: () => c, log: () => {}, overrides: store, warned: memWarned() });
 	a.h.session_start({}, a.ctx);
-	assert.equal(a.h.input({ text: "work late", source: "interactive" }, a.ctx).action, "handled");
+	assert.equal(say(a, "work late"), "handled");
 	a.h.session_shutdown();
-	// Reload: a brand-new plugin instance in the same session.
-	d = at(20, 30);
-	const b = fakePi(); b.ctx.sessionManager.getSessionId = a.ctx.sessionManager.getSessionId; // same session, new plugin
-	health(b.pi, { now: () => d, config: () => c, log: () => {}, overrides: store });
+	const b = fakePi(); b.ctx.sessionManager.getSessionId = () => "another-session";
+	health(b.pi, { now: () => at(20, 30), config: () => c, log: () => {}, overrides: store, warned: memWarned() });
 	b.h.session_start({}, b.ctx);
 	assert.equal(b.status.get("pix-health"), "Working late until 21:10");
-	assert.equal(b.h.input({ text: "fix the bug", source: "interactive" }, b.ctx).action, "continue", "still unlocked after reload");
-	d = at(22, 11);
-	assert.equal(b.h.input({ text: "fix the bug", source: "interactive" }, b.ctx).action, "handled", "expiry ends it");
-	b.h.session_shutdown();
-	const other = fakePi(); other.ctx.sessionManager.getSessionId = () => "other";
-	health(other.pi, { now: () => at(22, 10), config: () => c, log: () => {}, overrides: store });
-	other.h.session_start({}, other.ctx);
-	assert.equal(other.h.input({ text: "x", source: "interactive" }, other.ctx).action, "handled", "another session stays locked");
-	other.h.session_shutdown();
+	assert.equal(say(b, "fix"), "continue"); assert.equal(b.sent.length, 0, "silenced in another session too");
+});
+
+test("the last warned hour is kept on disk, shared by every store on the same file", async () => {
+	const { mkdtempSync } = await import("node:fs"), p = mkdtempSync("/tmp/health-warn-") + "/w.json";
+	R.fileWarned(p).mark("2026-11-4-21");
+	assert.equal(R.fileWarned(p).last(), "2026-11-4-21");
 });
 
 test('weekend nights are free, weekday nights rest (brook 11-09 "no rest rule on weekends")', () => {
@@ -126,30 +134,15 @@ test('weekend nights are free, weekday nights rest (brook 11-09 "no rest rule on
 	assert.equal(R.isRest(t(2026, 11, 10, 22), c), true);  // Tue 22:00
 });
 
-// brook 11-09 20:2x: "The reminder coming from the outer part, you shouldn't be influenced by it." The rest guard
-// blocked a subagent worker because it read the worker's task prompt as brook typing. A child session (spawned by a
-// session) is never brook: it runs during rest.
-test("rest never blocks a subagent child session's task prompt", () => {
+// brook 11-09 20:2x: "The reminder coming from the outer part, you shouldn't be influenced by it." A child session
+// (spawned by a session) is never brook: its task prompt never warns.
+test("a subagent child session's task prompt never warns", () => {
 	const old = process.env.PI_SUBAGENT_CHILD; process.env.PI_SUBAGENT_CHILD = "1";
 	try {
 		const f = fakePi();
-		health(f.pi, { now: () => at(22), config: () => c, log: () => {} });
+		health(f.pi, { now: () => at(22), config: () => c, log: () => {}, warned: memWarned() });
 		f.h.session_start({}, f.ctx);
-		const r = f.h.input({ text: "Repo /x. Fix the dog.", source: "rpc" }, f.ctx);
-		assert.equal(r.action, "continue");
-		assert.equal(f.sent.length, 0, "no rest reply");
+		assert.equal(say(f, "Repo /x. Fix the dog.", "rpc"), "continue");
+		assert.equal(f.sent.length, 0, "no warning");
 	} finally { if (old === undefined) delete process.env.PI_SUBAGENT_CHILD; else process.env.PI_SUBAGENT_CHILD = old; }
-});
-
-test("work late counts for every session, not just the one that typed it (brook 11-10)", async () => {
-	const { mkdtempSync } = await import("node:fs"), store = R.fileOverrides(mkdtempSync("/tmp/health-ov-") + "/o.json");
-	const d = at(20, 10);
-	const a = fakePi();
-	health(a.pi, { now: () => d, config: () => c, log: () => {}, overrides: store });
-	a.h.session_start({}, a.ctx);
-	assert.equal(a.h.input({ text: "work late", source: "interactive" }, a.ctx).action, "handled");
-	const b = fakePi(); b.ctx.sessionManager.getSessionId = () => "another-session";
-	health(b.pi, { now: () => d, config: () => c, log: () => {}, overrides: store });
-	b.h.session_start({}, b.ctx);
-	assert.equal(b.status.get("pix-health"), "Working late until 21:10");
 });

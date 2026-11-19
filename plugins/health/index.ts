@@ -3,7 +3,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Text } from "@earendil-works/pi-tui";
 import { statusOnce } from "../core/status-once.ts";
 import { dropDisplayOnly, ONLY_YOU } from "../core/display-only.ts";
-import { dayKey, fileOverrides, isRest, isWarnTime, isBlockedText, loadConfig, logOverride, parseWorkLate, restReply, OLD_FORM, WORK_LATE_MINUTES, type HealthConfig, type OverrideStore } from "./rules.ts";
+import { fileOverrides, isRest, isWarnTime, isBrookText, isEvening, hourKey, warnText, fileWarned, loadConfig, logOverride, parseWorkLate, OLD_FORM, type WarnStore, WORK_LATE_MINUTES, type HealthConfig, type OverrideStore } from "./rules.ts";
 
 export const MSG = "pix-health";
 // Rest/warn rules are by the minute (HH:MM), so check once a minute.
@@ -18,19 +18,15 @@ export function healthStatus(d: Date, c: HealthConfig, overrideUntil = 0): strin
   return "";
 }
 
-export default function health(pi: ExtensionAPI, opts: { now?: () => Date; config?: () => HealthConfig; log?: (e: Record<string, unknown>) => void; overrides?: OverrideStore } = {}) {
-  const now = opts.now ?? (() => new Date()), config = opts.config ?? (() => loadConfig()), log = opts.log ?? logOverride, overrides = opts.overrides ?? fileOverrides();
+export default function health(pi: ExtensionAPI, opts: { now?: () => Date; config?: () => HealthConfig; log?: (e: Record<string, unknown>) => void; overrides?: OverrideStore; warned?: WarnStore } = {}) {
+  const now = opts.now ?? (() => new Date()), config = opts.config ?? (() => loadConfig()), log = opts.log ?? logOverride, overrides = opts.overrides ?? fileOverrides(), warned = opts.warned ?? fileWarned();
   const sid = (ctx: any) => String(ctx?.sessionManager?.getSessionId?.() ?? pi.getSessionName?.() ?? "");
-  // "brook" while a turn started from his text runs; tool calls in such a turn are blocked once rest begins.
-  // Turns woken by other sessions or background jobs (custom messages, never "input") stay "agent" and run.
-  let turn: "brook" | "agent" = "agent";
   const statusSet = statusOnce();
-  let overrideUntil = 0, warned = "", timer: ReturnType<typeof setInterval> | undefined, ui: ExtensionContext | undefined;
+  let overrideUntil = 0, timer: ReturnType<typeof setInterval> | undefined, ui: ExtensionContext | undefined;
   const say = (text: string) => pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
   const tick = () => {
     const d = now(), c = config();
     statusSet.set(ui?.ui, MSG, healthStatus(d, c, overrideUntil) || undefined);
-    if (isWarnTime(d, c) && warned !== dayKey(d)) { warned = dayKey(d); say(`It's ${c.warnAt}. Time to wrap up: rest starts at ${c.restFrom}.`); }
   };
   pi.on("session_start", (_e, ctx) => {
     ui = ctx;
@@ -38,8 +34,6 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     const d = now(), c = config();
     // A reload starts a fresh plugin: pick the session's unexpired override back up.
     try { overrideUntil = Math.max(overrideUntil, overrides.load(sid(ctx))); } catch {}
-    // A session opened after 18:00 doesn't get the warning; the status row says it.
-    if (isWarnTime(d, c) || isRest(d, c)) warned = dayKey(d);
     tick(); clearInterval(timer); timer = setInterval(quietly(tick), TICK_MS); timer.unref?.();
   });
   pi.on("session_shutdown", () => { clearInterval(timer); timer = undefined; });
@@ -56,14 +50,13 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
       say(`Working late for 1 h (until ${hhmm(new Date(overrideUntil))}).`);
       return { action: "handled" as const };
     }
-    // brook 11-09: a subagent child's task prompt comes from a session, never from brook typing; rest does not apply.
-    if (process.env.PI_SUBAGENT_CHILD) return { action: "continue" as const };
-    if (!isBlockedText(event.text)) return { action: "continue" as const };
+    // brook 11-09: a subagent child's task prompt comes from a session, never from brook typing; it never warns.
+    if (process.env.PI_SUBAGENT_CHILD || !isBrookText(event.text) || !isEvening(d, c)) return { action: "continue" as const };
     // brook 11-10: work late typed in any session counts here too, including sessions already open.
-    if (isRest(d, c)) try { overrideUntil = Math.max(overrideUntil, overrides.load(sid(ctx))); } catch {}
-    if (!isRest(d, c) || overrideUntil > d.getTime()) { turn = "brook"; return { action: "continue" as const }; }
-    say(restReply(c));
-    return { action: "handled" as const };
+    try { overrideUntil = Math.max(overrideUntil, overrides.load(sid(ctx))); } catch {}
+    // brook 11-19: nothing is blocked; the first message in each clock hour (any session) shows one warning.
+    if (overrideUntil <= d.getTime()) try { const k = hourKey(d); if (warned.last() !== k) { warned.mark(k); say(warnText(d, c)); } } catch {}
+    return { action: "continue" as const };
   });
   // brook 11-09: health text is for brook only; no request to the model carries it.
   // brook 11-10: every display-only type (core/display-only.ts) is filtered, not just health.
@@ -75,7 +68,5 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
   });
   // brook 11-10: on the Mac, an "only you" tag and a muted colour set it apart from text the agent sees.
   pi.registerMessageRenderer?.(MSG, (m: any, _o: any, theme: any) => new Text(`${theme.bg("selectedBg", theme.fg("muted", ` ${ONLY_YOU} `))} ${theme.fg("dim", String(m.content ?? ""))}`, 0, 0));
-  pi.on("agent_end", () => { turn = "agent"; });
-  // brook 11-08: rest only blocks his own messages. Turns already running, background jobs and chat from other sessions run normally.
   return { tick };
 }

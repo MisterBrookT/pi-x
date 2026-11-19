@@ -65,13 +65,25 @@ export function parseWorkLate(text: string): "work late" | "old" | undefined {
 }
 export const OLD_FORM = 'That no longer works. Type "work late" (1 h, type it again for more).';
 
-/** Hard rule (brook 11-04): during rest ALL of brook's text is blocked, no keyword guess.
- * Passes only: slash commands and agent-to-agent text ([4u ...], [chat ...]). Override is handled before this. */
-export function isBlockedText(text: string): boolean {
+/** Agent-to-agent text ([4u ...], [chat ...]) and slash commands are not brook typing: they never warn. */
+export function isBrookText(text: string): boolean {
   const t = text.trim();
   return !(t.startsWith("/") || /^\[(4u|chat )/i.test(t));
 }
+/** From warnAt until rest ends next morning, on a rest day. */
+export const isEvening = (d: Date, c: HealthConfig) => isWarnTime(d, c) || isRest(d, c);
+export const hourKey = (d: Date) => `${dayKey(d)}-${d.getHours()}`;
+export const warnText = (d: Date, c: HealthConfig) => `It's ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}, past ${c.warnAt}. Time to wrap up.`;
+/** brook 11-19: the warning shows once per clock hour across all sessions; the last warned hour sits next to the override file. */
+export type WarnStore = { last(): string; mark(key: string): void };
+export function fileWarned(path = overridePath().replace(/\.json$/, "") + "-warned.json"): WarnStore {
+  return {
+    last: () => { try { return String(JSON.parse(readFileSync(path, "utf8")).hour ?? ""); } catch { return ""; } },
+    mark: (hour) => { mkdirSync(dirname(path), { recursive: true }); const tmp = `${path}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify({ hour })); renameSync(tmp, path); },
+  };
+}
 
+/** Old refusal text; nothing is refused since brook 11-19. */
 export function restReply(c: HealthConfig): string {
   return `It's rest time (${c.restFrom} to ${c.restUntil}). Nothing runs until morning; running jobs keep going. To work anyway, type "work late" (1 h, type it again for more).`;
 }
