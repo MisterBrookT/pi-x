@@ -3,18 +3,17 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Text } from "@earendil-works/pi-tui";
 import { statusOnce } from "../core/status-once.ts";
 import { dropDisplayOnly, ONLY_YOU } from "../core/display-only.ts";
-import { fileOverrides, isRest, isWarnTime, isBrookText, isEvening, hourKey, warnText, fileWarned, loadConfig, logOverride, parseWorkLate, OLD_FORM, type WarnStore, WORK_LATE_MINUTES, type HealthConfig, type OverrideStore } from "./rules.ts";
+import { fileOverrides, isBrookText, isEvening, hourKey, warnText, fileWarned, loadConfig, logOverride, parseWorkLate, type WarnStore, WORK_LATE_MINUTES, type HealthConfig, type OverrideStore } from "./rules.ts";
 
 export const MSG = "pix-health";
-// Rest/warn rules are by the minute (HH:MM), so check once a minute.
+// The evening is by the minute (HH:MM), so check once a minute.
 const TICK_MS = 60_000;
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 
 /** Status row text (the row above the input, Mac and phone). Empty outside the evening. */
 export function healthStatus(d: Date, c: HealthConfig, overrideUntil = 0): string {
   if (overrideUntil > d.getTime()) return `Working late until ${hhmm(new Date(overrideUntil))}`;
-  if (isRest(d, c)) return `Rest time until ${c.restUntil}`;
-  if (isWarnTime(d, c)) { const [h, m] = c.restFrom.split(":").map(Number), left = Math.max(0, h * 60 + m - d.getHours() * 60 - d.getMinutes()); return `rest in ${left >= 60 ? `${Math.floor(left / 60)}h` : ""}${left % 60}m`; }
+  if (isEvening(d, c)) return "evening: wrap up";
   return "";
 }
 
@@ -39,8 +38,6 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
   pi.on("session_shutdown", () => { clearInterval(timer); timer = undefined; });
   pi.on("input", (event, ctx) => {
     const d = now(), c = config(), ask = parseWorkLate(event.text);
-    // brook 11-11: the old "override: <reason>" grants nothing; point to "work late".
-    if (ask === "old") { say(OLD_FORM); return { action: "handled" as const }; }
     if (ask) {
       // brook 11-12: no daily limit; each "work late" gives 1 h from now.
       overrideUntil = d.getTime() + WORK_LATE_MINUTES * 60_000;
@@ -55,7 +52,7 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     // brook 11-10: work late typed in any session counts here too, including sessions already open.
     try { overrideUntil = Math.max(overrideUntil, overrides.load(sid(ctx))); } catch {}
     // brook 11-19: nothing is blocked; the first message in each clock hour (any session) shows one warning.
-    if (overrideUntil <= d.getTime()) try { const k = hourKey(d); if (warned.last() !== k) { warned.mark(k); say(warnText(d, c)); } } catch {}
+    if (overrideUntil <= d.getTime()) try { const k = hourKey(d); if (warned.last() !== k) { warned.mark(k); say(warnText(d)); } } catch {}
     return { action: "continue" as const };
   });
   // brook 11-09: health text is for brook only; no request to the model carries it.

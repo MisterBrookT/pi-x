@@ -13,11 +13,11 @@ const jiti = createJiti(import.meta.url);
 const { default: health } = await jiti.import("../plugins/health/index.ts");
 const { fileOverrides, fileWarned } = await jiti.import("../plugins/health/rules.ts");
 // Fixed hours, not the user's knobs.json (rules.ts lost its `defaults` export when settings moved to knobs, b175e43).
-const defaults = { warnAt: "18:00", restFrom: "20:00", restUntil: "07:00", overrideMinutes: 30 };
+const defaults = { evening: ["18:00", "07:00"] };
 
 // The phone/iPad path: plugins/remote delivers prompts with pi.sendUserMessage (idle, steer or followUp),
 // which Pi runs through the same "input" event with source "extension". Real Pi runtime, no mocks of it.
-// A weekday: since 8de8040 (brook 11-09) rest has no rule on weekends, and 2026-11-07 is a Saturday.
+// A weekday: since 8de8040 (brook 11-09) the evening has no rule on weekends, and 2026-11-07 is a Saturday.
 const at = (h, m = 0) => new Date(2026, 10, 9, h, m);
 // Work late is shared by all sessions (brook 11-10), so each test gets its own store; sessions inside a test share it.
 const rest = (clock) => { const dir = clock.dir ??= mkdtempSync("/tmp/health-remote-ov-"); return (pi) => health(pi, { now: () => clock.d, config: () => defaults, log: () => {}, overrides: fileOverrides(dir + "/o.json"), warned: fileWarned(dir + "/w.json") }); };
@@ -32,7 +32,7 @@ test("phone prompt in the evening reaches the model and warns once per hour acro
 	const b = await goalSession(t, () => say("ok"), { tools: [], extensions: [rest(clock)] });
 	await a.session.sendUserMessage("hello from the phone");
 	await a.until(() => a.requests.length >= 1);
-	assert.deepEqual(warnings(a), ["It's 21:05, past 18:00. Time to wrap up."]);
+	assert.deepEqual(warnings(a), ["It's 21:05, evening. Time to wrap up."]);
 	assert.doesNotMatch(JSON.stringify(a.requests), /wrap up/, "the model never sees it");
 	await b.session.sendUserMessage("hello from the phone");
 	await b.until(() => b.requests.length >= 1);

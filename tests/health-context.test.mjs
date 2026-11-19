@@ -36,7 +36,7 @@ test("compaction summaries never see display-only messages either (11-10: the su
 	const h = {};
 	health({ on: (e, f) => (h[e] = f), sendMessage() {}, getSessionName: () => "s1" }, { now: () => at(12), config: () => c, log() {}, overrides: { load: () => 0, save() {} } });
 	assert.equal(typeof h.session_before_compact, "function", "a compaction hook strips them");
-	const keep = { role: "user", content: "fix the bug" }, guard = { role: "custom", customType: "pix-health", content: "Rest time 20:00-07:00", display: true };
+	const keep = { role: "user", content: "fix the bug" }, guard = { role: "custom", customType: "pix-health", content: "evening: wrap up", display: true };
 	const preparation = { messagesToSummarize: [keep, guard], turnPrefixMessages: [guard] };
 	h.session_before_compact({ preparation });
 	assert.deepEqual(preparation.messagesToSummarize, [keep]);

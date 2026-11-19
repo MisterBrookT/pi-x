@@ -13,19 +13,23 @@ const R = await jiti.import("../plugins/health/rules.ts");
 const { default: health, healthStatus } = await jiti.import("../plugins/health/index.ts");
 const c = R.loadConfig(), at = (h, m = 0) => new Date(2026, 10, 4, h, m); // a Wednesday (weekends are free since 11-08)
 
-test("rest window crosses midnight, on weekdays", () => {
-	assert.equal(R.isRest(at(19, 59), c), false);
-	assert.equal(R.isRest(at(20), c), true);
-	assert.equal(R.isRest(at(2), c), true);
-	assert.equal(R.isRest(at(6, 59), c), true);
-	assert.equal(R.isRest(at(7), c), false);
-	assert.equal(R.isWarnTime(at(18), c) && !R.isWarnTime(at(17, 59), c) && !R.isWarnTime(at(21), c), true);
+// brook 11-19: one concept, the evening (18:00-07:00 by default); it crosses midnight, on weekdays.
+test("evening window crosses midnight, on weekdays", () => {
+	assert.equal(R.isEvening(at(17, 59), c), false);
+	assert.equal(R.isEvening(at(18), c), true);
+	assert.equal(R.isEvening(at(2), c), true);
+	assert.equal(R.isEvening(at(6, 59), c), true);
+	assert.equal(R.isEvening(at(7), c), false);
+	for (const k of ["isRest", "isWarnTime", "restReply", "isBlockedText", "OLD_FORM"]) assert.equal(R[k], undefined, `${k} is gone`);
 });
 test("brook 11-09 'these all should be in one place': health hours come only from knobs.json", async () => {
 	const { setKnobs } = await import("./helpers/knobs-file.mjs");
-	assert.deepEqual(R.loadConfig(), { warnAt: "18:00", restFrom: "20:00", restUntil: "07:00", overrideMinutes: 30, restDays: [1, 2, 3, 4, 5] });
-	setKnobs({ "health.rest": "22:00-06:30", "health.lateWorkMinutes": 30 });
-	assert.deepEqual(R.loadConfig(), { warnAt: "18:00", restFrom: "22:00", restUntil: "06:30", overrideMinutes: 30, restDays: [1, 2, 3, 4, 5] });
+	assert.deepEqual(R.loadConfig(), { evening: ["18:00", "07:00"], days: [1, 2, 3, 4, 5] });
+	setKnobs({ "health.evening": "19:00-06:30", "health.days": "Mon-Thu" });
+	assert.deepEqual(R.loadConfig(), { evening: ["19:00", "06:30"], days: [1, 2, 3, 4] });
+	// Old keys from the block era are ignored, never break loading.
+	setKnobs({ "health.warnAt": "17:00", "health.rest": "20:00-07:00", "health.restDays": "Mon", "health.lateWorkMinutes": 30 });
+	assert.deepEqual(R.loadConfig(), { evening: ["18:00", "07:00"], days: [1, 2, 3, 4, 5] });
 	setKnobs(undefined);
 });
 test("only brook's own text warns; slash commands and agent-to-agent text never do", () => {
@@ -34,15 +38,14 @@ test("only brook's own text warns; slash commands and agent-to-agent text never 
 	assert.equal(R.isBrookText("[4u: brook tapped Do] fix the deploy"), false);
 	assert.equal(R.isBrookText("[chat from pix-bell] deploy done"), false);
 	assert.equal(R.parseWorkLate("work late"), "work late"); // brook 11-11: no reason
-	assert.equal(R.parseWorkLate("override: paper deadline"), "old");
+	assert.equal(R.parseWorkLate("override: paper deadline"), undefined, "the old form is plain text now");
 	assert.equal(R.parseWorkLate("I will work late tonight"), undefined);
 });
-test("status row text: warning, rest, override", () => {
+// brook 11-19: the status row is one evening line, or the work-late time; empty outside the evening.
+test("status row text: evening, work late", () => {
 	assert.equal(healthStatus(at(12), c), "");
-	// brook 11-09: "too complicated, like wrap up, rest at 20:00 ... should be simple, only 'rest in 1h25m'".
-	assert.equal(healthStatus(at(18, 35), c), "rest in 1h25m");
-	assert.equal(healthStatus(at(19, 35), c), "rest in 25m");
-	assert.equal(healthStatus(at(23), c), "Rest time until 07:00");
+	assert.equal(healthStatus(at(18, 35), c), "evening: wrap up");
+	assert.equal(healthStatus(at(23), c), "evening: wrap up");
 	assert.equal(healthStatus(at(23), c, at(23, 45).getTime()), "Working late until 23:45");
 });
 
@@ -67,24 +70,24 @@ test("evening: nothing is blocked; one warning per clock hour across sessions", 
 	a.h.session_start({}, a.ctx); b.h.session_start({}, b.ctx);
 	assert.equal(say(a, "fix the bug"), "continue"); assert.equal(a.sent.length, 0, "no warning before 18:00");
 	d = at(18); tick(); assert.equal(a.sent.length, 0, "no tick message");
-	assert.equal(a.status.get("pix-health"), "rest in 2h0m", "status row stays");
+	assert.equal(a.status.get("pix-health"), "evening: wrap up", "status row stays");
 	d = at(21, 5);
 	assert.equal(say(a, "fix the bug"), "continue");
-	assert.deepEqual(a.sent, ["It's 21:05, past 18:00. Time to wrap up."]);
+	assert.deepEqual(a.sent, ["It's 21:05, evening. Time to wrap up."]);
 	assert.equal(say(b, "hello"), "continue"); assert.equal(b.sent.length, 0, "same hour, other session: no repeat");
 	assert.equal(say(a, "[chat from x] done", "extension"), "continue");
 	d = at(22, 1); assert.equal(say(b, "/goal"), "continue"); assert.equal(b.sent.length, 0, "slash command never warns");
 	assert.equal(say(b, "more"), "continue"); assert.match(b.sent[0], /22:01/);
 	d = new Date(2026, 10, 5, 6, 30); assert.equal(say(a, "x"), "continue"); assert.equal(a.sent.length, 2, "early hours still warn");
-	d = new Date(2026, 10, 5, 7, 0); assert.equal(say(a, "x"), "continue"); assert.equal(a.sent.length, 2, "rest over");
+	d = new Date(2026, 10, 5, 7, 0); assert.equal(say(a, "x"), "continue"); assert.equal(a.sent.length, 2, "evening over");
 	a.h.session_shutdown(); b.h.session_shutdown();
 });
 
-test("work late silences the warning for 1 h; 'override:' still replies; work late is logged", () => {
+test("work late silences the warning for 1 h; 'override:' is plain text; work late is logged", () => {
 	let d = at(20, 1); const logs = [], f = fakePi();
 	health(f.pi, { now: () => d, config: () => c, log: x => logs.push(x), overrides: { load: () => 0, save() {} }, warned: memWarned() });
 	f.h.session_start({}, f.ctx);
-	assert.equal(say(f, "override: x"), "handled"); assert.match(f.sent.at(-1), /work late/);
+	assert.equal(say(f, "override: x"), "continue");
 	assert.equal(say(f, "work late", "extension"), "handled");
 	assert.deepEqual(logs[0], { session: "s1", reason: "work late", minutes: 60, source: "extension" });
 	assert.equal(f.status.get("pix-health"), "Working late until 21:01");
@@ -122,16 +125,16 @@ test("the last warned hour is kept on disk, shared by every store on the same fi
 	assert.equal(R.fileWarned(p).last(), "2026-11-4-21");
 });
 
-test('weekend nights are free, weekday nights rest (brook 11-09 "no rest rule on weekends")', () => {
-	const c = { restFrom: "20:00", restUntil: "07:00", warnAt: "18:00" };
+test('weekend evenings are free, weekday evenings count (brook 11-09 "no rule on weekends")', () => {
+	const c = { evening: ["20:00", "07:00"] };
 	const t = (y, mo, d, h) => new Date(y, mo - 1, d, h, 0);
-	assert.equal(R.isRest(t(2026, 11, 6, 22), c), true);   // Fri 22:00
-	assert.equal(R.isRest(t(2026, 11, 7, 0), c), true);    // Sat 00:00 (Friday night)
-	assert.equal(R.isRest(t(2026, 11, 8, 2), c), false);   // Sun 02:00 (Saturday night)
-	assert.equal(R.isRest(t(2026, 11, 7, 23), c), false);  // Sat 23:00
-	assert.equal(R.isRest(t(2026, 11, 8, 22), c), false);  // Sun 22:00
-	assert.equal(R.isRest(t(2026, 11, 9, 2), c), false);   // Mon 02:00 (Sunday night)
-	assert.equal(R.isRest(t(2026, 11, 10, 22), c), true);  // Tue 22:00
+	assert.equal(R.isEvening(t(2026, 11, 6, 22), c), true);   // Fri 22:00
+	assert.equal(R.isEvening(t(2026, 11, 7, 0), c), true);    // Sat 00:00 (Friday night)
+	assert.equal(R.isEvening(t(2026, 11, 8, 2), c), false);   // Sun 02:00 (Saturday night)
+	assert.equal(R.isEvening(t(2026, 11, 7, 23), c), false);  // Sat 23:00
+	assert.equal(R.isEvening(t(2026, 11, 8, 22), c), false);  // Sun 22:00
+	assert.equal(R.isEvening(t(2026, 11, 9, 2), c), false);   // Mon 02:00 (Sunday night)
+	assert.equal(R.isEvening(t(2026, 11, 10, 22), c), true);  // Tue 22:00
 });
 
 // brook 11-09 20:2x: "The reminder coming from the outer part, you shouldn't be influenced by it." A child session
@@ -145,4 +148,16 @@ test("a subagent child session's task prompt never warns", () => {
 		assert.equal(say(f, "Repo /x. Fix the dog.", "rpc"), "continue");
 		assert.equal(f.sent.length, 0, "no warning");
 	} finally { if (old === undefined) delete process.env.PI_SUBAGENT_CHILD; else process.env.PI_SUBAGENT_CHILD = old; }
+});
+
+// brook 11-19: "Rest time until 07:00" still showed after the block went away. No user-visible health text says "rest".
+test("no status row or note says 'rest', at any evening time", () => {
+	const seen = [];
+	for (const [h, m] of [[18, 0], [19, 35], [20, 0], [21, 5], [23, 59], [2, 0], [6, 59]]) {
+		const d = at(h, m); seen.push(healthStatus(d, c), healthStatus(d, c, d.getTime() + 3600e3), R.warnText(d));
+		const f = fakePi(); health(f.pi, { now: () => d, config: () => c, log: () => {}, overrides: { load: () => 0, save() {} }, warned: memWarned() });
+		f.h.session_start({}, f.ctx); say(f, "fix"); say(f, "work late"); say(f, "override: x"); seen.push(...f.sent, ...f.status.values()); f.h.session_shutdown();
+	}
+	assert.ok(seen.filter(Boolean).length > 20);
+	for (const t of seen) assert.doesNotMatch(String(t ?? ""), /\brest\b/i, t);
 });
