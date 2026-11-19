@@ -28,9 +28,13 @@ export interface Adapter {
 }
 
 /** Feishu chat list -> one feishu source per chat. */
-export function parseFeishuChats(json: unknown): Source[] {
+export function parseFeishuChats(json: unknown, from?: Source): Source[] {
 	const list = (json as { data?: { chats?: any[] } })?.data?.chats ?? [];
-	return list.filter(c => c?.chat_id).map(c => ({ kind: "feishu", id: String(c.chat_id), name: String(c.name ?? c.chat_id).trim(), ...(c.chat_mode === "p2p" ? { chat: "private" } : {}) }));
+	return list.filter(c => c?.chat_id).map(c => ({ kind: "feishu", id: String(c.chat_id), name: String(c.name ?? c.chat_id).trim(), ...(c.chat_mode === "p2p" ? { chat: "private" } : {}), ...(from?.profile ? { profile: from.profile } : {}) }));
+}
+/** lark-cli arguments for a source: a source with `profile` reads through that Feishu account's lark-cli profile. */
+export function larkArgs(src: Source, args: string[]): string[] {
+	return typeof src.profile === "string" && src.profile ? ["--profile", src.profile, ...args] : args;
 }
 
 /** Feishu chat messages -> Msg[], oldest first. */
@@ -46,7 +50,7 @@ export function parseFeishu(json: unknown): Msg[] {
  * Thread replies, grouped by chat. Feishu's chat history only lists top-level messages, so replies inside
  * a thread ("话题") were never seen. One search per few minutes covers every chat; each chat takes its own.
  */
-let threadCache: { at: number; byChat: Map<string, Msg[]> } | undefined;
+const threadCaches = new Map<string, { at: number; byChat: Map<string, Msg[]> }>();
 export function parseFeishuThreads(json: unknown): Map<string, Msg[]> {
 	const d = (json as { data?: Record<string, unknown> })?.data ?? {};
 	const list = (Object.values(d).find(Array.isArray) ?? []) as any[];
@@ -58,14 +62,15 @@ export function parseFeishuThreads(json: unknown): Map<string, Msg[]> {
 	}
 	return by;
 }
-async function feishuThreads(now = Date.now()): Promise<Map<string, Msg[]>> {
+async function feishuThreads(src: Source, now = Date.now()): Promise<Map<string, Msg[]>> {
+	const key = String(src.profile ?? ""), threadCache = threadCaches.get(key);
 	if (threadCache && now - threadCache.at < 4 * 60_000) return threadCache.byChat;
 	const start = new Date(now - 2 * 86_400_000 + 8 * 3_600_000).toISOString().slice(0, 19) + "+08:00";
 	try {
-		const { stdout } = await run("lark-cli", ["im", "+messages-search", "--as", "user", "--start", start, "--page-size", "50", "--page-all", "--page-limit", "8", "--no-reactions"], { maxBuffer: 1 << 24, timeout: 90_000 });
-		threadCache = { at: now, byChat: parseFeishuThreads(JSON.parse(stdout)) };
-	} catch { threadCache = { at: now, byChat: threadCache?.byChat ?? new Map() }; }
-	return threadCache.byChat;
+		const { stdout } = await run("lark-cli", larkArgs(src, ["im", "+messages-search", "--as", "user", "--start", start, "--page-size", "50", "--page-all", "--page-limit", "8", "--no-reactions"]), { maxBuffer: 1 << 24, timeout: 90_000 });
+		threadCaches.set(key, { at: now, byChat: parseFeishuThreads(JSON.parse(stdout)) });
+	} catch { threadCaches.set(key, { at: now, byChat: threadCache?.byChat ?? new Map() }); }
+	return threadCaches.get(key)!.byChat;
 }
 /** Chat history plus its thread replies, oldest first by time (stable: same-minute order kept). */
 export function withThreads(msgs: Msg[], threads: Msg[] = []): Msg[] {
@@ -78,11 +83,11 @@ const feishu: Adapter = {
 	fetch: src => feishu.fetchN!(src, 30),
 	async fetchN(src, n) {
 		// lark-cli sometimes fails with "token_invalid" while it refreshes the token: retry once.
-		const args = ["im", "+chat-messages-list", "--as", "user", "--chat-id", src.id, "--order", "desc", "--no-reactions", ...(n <= 50 ? ["--page-size", String(n)] : ["--page-size", "50", "--page-all", "--page-limit", String(Math.ceil(n / 50))])];
+		const args = larkArgs(src, ["im", "+chat-messages-list", "--as", "user", "--chat-id", src.id, "--order", "desc", "--no-reactions", ...(n <= 50 ? ["--page-size", String(n)] : ["--page-size", "50", "--page-all", "--page-limit", String(Math.ceil(n / 50))])]);
 		const { stdout } = await run("lark-cli", args, { maxBuffer: 1 << 24, timeout: 60_000 }).catch(async () => { await new Promise(r => setTimeout(r, 3000)); return run("lark-cli", args, { maxBuffer: 1 << 24, timeout: 60_000 }); });
-		return withThreads(parseFeishu(JSON.parse(stdout)), (await feishuThreads()).get(src.id));
+		return withThreads(parseFeishu(JSON.parse(stdout)), (await feishuThreads(src)).get(src.id));
 	},
-	howToRead: (src, refs) => `Feishu chat ${src.id}. Read with: lark-cli im +messages-mget --as user --message-ids ${refs.join(",") || "<ids>"} (or +chat-messages-list --chat-id ${src.id}).`,
+	howToRead: (src, refs) => `Feishu chat ${src.id}. Read with: lark-cli ${larkArgs(src, []).map(a => a + " ").join("")}im +messages-mget --as user --message-ids ${refs.join(",") || "<ids>"} (or +chat-messages-list --chat-id ${src.id}).`,
 };
 
 /** Generic adapter: any command that prints JSON [{id,time,sender,text}] oldest first. */
@@ -121,9 +126,9 @@ export const docsComments: Adapter = {
 const feishuAll: Adapter = {
 	fetch: async () => [],
 	howToRead: () => "",
-	async expand() {
-		const { stdout } = await run("lark-cli", ["im", "+chat-list", "--as", "user", "--types", "p2p,group", "--exclude-muted", "--sort", "active_time", "--page-size", "100"], { maxBuffer: 1 << 24, timeout: 60_000 });
-		return parseFeishuChats(JSON.parse(stdout));
+	async expand(src) {
+		const { stdout } = await run("lark-cli", larkArgs(src, ["im", "+chat-list", "--as", "user", "--types", "p2p,group", "--exclude-muted", "--sort", "active_time", "--page-size", "100"]), { maxBuffer: 1 << 24, timeout: 60_000 });
+		return parseFeishuChats(JSON.parse(stdout), src);
 	},
 };
 

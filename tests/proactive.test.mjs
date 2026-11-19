@@ -198,3 +198,14 @@ test("firstSeen: a chat first seen mid-run judges messages since the last check,
   assert.equal(firstSeen(msgs, "2026-10-01T00:00:00Z", 8, Date.parse("2026-10-28T04:00:00Z")).cursor.id, "910");
   assert.equal(firstSeen(msgs, "2026-10-01T00:00:00Z", 8, Date.parse("2026-10-29T04:00:00Z")).cursor.id, "923");
 });
+
+// Rule: a second Feishu account is one more feishu-all source with its own lark-cli profile; its chats, reads and threads use that profile.
+test("feishu-all with a profile: its chats carry the profile and every lark-cli call passes --profile", async () => {
+	const { parseFeishuChats, larkArgs } = await import("../plugins/foryou/proactive-sources.ts");
+	const src = { kind: "feishu-all", id: "all", name: "Feishu lab", profile: "lab" };
+	assert.deepEqual(parseFeishuChats({ data: { chats: [{ chat_id: "oc_9", name: "审稿群" }] } }, src), [{ kind: "feishu", id: "oc_9", name: "审稿群", profile: "lab" }]);
+	assert.deepEqual(parseFeishuChats({ data: { chats: [{ chat_id: "oc_1", name: "A" }] } }, { kind: "feishu-all", id: "all", name: "Feishu" }), [{ kind: "feishu", id: "oc_1", name: "A" }]);
+	assert.deepEqual(larkArgs({ kind: "feishu", id: "c", name: "n", profile: "lab" }, ["im", "x"]), ["--profile", "lab", "im", "x"]);
+	assert.deepEqual(larkArgs({ kind: "feishu", id: "c", name: "n" }, ["im", "x"]), ["im", "x"]);
+	assert.match(adapters.feishu.howToRead({ kind: "feishu", id: "c", name: "n", profile: "lab" }, ["m1"]), /--profile lab/);
+});
