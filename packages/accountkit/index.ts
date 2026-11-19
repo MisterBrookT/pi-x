@@ -54,8 +54,6 @@ const routeFile = (p: Provider) => p === "claude" ? "claude-route" : `${p}-route
 const routeEnv = (p: Provider) => p === "claude" ? process.env.PIX_CLAUDE_ROUTE : process.env.PIX_CODEX_ROUTE;
 /** session-accounts.json key: Claude keeps the bare session id (existing data), others are prefixed. */
 const sessionKey = (p: Provider, session: string) => p === "claude" ? session : `${p}:${session}`;
-/** How much more % left another account needs before it is preferred (accounts.json "band", default 25). Data for decide(). */
-export const bandWidth = (): number => Number(read<{ band?: number }>("accounts.json", {}).band ?? 25);
 
 export function choice(provider: Provider = "claude"): string {
 	const v = (routeEnv(provider) ?? (() => { try { return readFileSync(join(dir(), routeFile(provider)), "utf8"); } catch { return ""; } })()).trim();

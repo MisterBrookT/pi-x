@@ -6,16 +6,16 @@ import { appendFileSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeF
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { accounts, bandWidth, choice, noteOutcome, recordAccountUsed, routable, usage } from "../../packages/accountkit/index.ts";
+import { accounts, choice, noteOutcome, recordAccountUsed, routable, sessionAccounts, usage } from "../../packages/accountkit/index.ts";
 import { createDispatch, type Routing } from "./auto-dispatch.ts";
-import { decide, validRule, type Acct, type Decision, type Ev, type Pin, type Stage } from "./route-decide.ts";
+import { decide, type Acct, type Decision, type Ev, type Family, type Model, type Pin, type Seat } from "./route-decide.ts";
 
 /** Bump when the meaning of an event line changes. */
 export const ROUTER_V = 1;
 // A failed account waits until the time the provider's answer named (retry-after, reset header), within these bounds.
 export const WAIT = { unknownMs: 30 * 60_000, minMs: 60_000, maxMs: 6 * 3600_000 };
 const KEEP_MS = 7 * 24 * 3600_000;
-export const EXHAUSTED = "Auto stopped: every stage is used up. Pick a model, or wait for an account to reset.";
+export const EXHAUSTED = "Auto stopped: no model has a usable account. Pick a model, or wait for an account to reset.";
 const logFile = (home: string) => join(home, "route-events.jsonl");
 
 /** When a failure may be over: the reset time if known, within WAIT. */
@@ -40,20 +40,20 @@ export function readEvents(home: string, now = Date.now()): Ev[] {
 	return out;
 }
 
-export interface Inputs { home: string; rule: Stage[]; accounts: Acct[]; now?: number; pin?: Pin; band?: number; find: (provider: string, id: string) => unknown }
-/** The current decision, printed to route.json when it changed. Throws when the rule is wrong or every stage is used up. */
+export interface Inputs { home: string; models: Model[]; accounts: Acct[]; seats: Seat[]; session: string; now?: number; pin?: Pin; find: (provider: string, id: string) => unknown }
+/** This session's decision, printed to route.json when it changed. Throws when a model is unknown or nothing is usable. */
 export function current(i: Inputs): Decision {
-	if (!validRule(i.rule)) throw new Error("Invalid routing policy");
-	for (const s of i.rule) { const [provider, id] = s.model.split("/"); if (!i.find(provider!, id!)) throw new Error(`Auto model unavailable: ${s.model}`); }
-	const now = i.now ?? Date.now(), d = decide(i.rule, i.accounts, readEvents(i.home, now), now, i.pin, i.band);
-	print(i.home, d, i.rule, now);
+	if (!i.models.length) throw new Error("Invalid routing policy: no Claude or Codex model in scope");
+	for (const s of i.models) { const [provider, id] = s.model.split("/"); if (!i.find(provider!, id!)) throw new Error(`Auto model unavailable: ${s.model}`); }
+	const now = i.now ?? Date.now(), d = decide(i.models, i.accounts, readEvents(i.home, now), now, i.seats, i.session, i.pin);
+	print(i.home, d, i.models, now);
 	if (!d) throw new Error(EXHAUSTED);
 	return d;
 }
 
-function print(home: string, d: Decision | undefined, rule: Stage[], now: number): void {
-	const [provider, model] = (d?.model ?? rule.at(-1)!.model).split("/");
-	const next = { provider, model, account: d?.account ?? null, accounts: d?.lead ?? {}, stage: d?.stage ?? rule.length, reason: d ? "Auto policy" : "Auto exhausted" };
+function print(home: string, d: Decision | undefined, models: Model[], now: number): void {
+	const [provider, model] = (d?.model ?? models.at(-1)!.model).split("/");
+	const next = { provider, model, account: d?.account ?? null, reason: d ? "Auto policy" : "Auto exhausted" };
 	const path = join(home, "route.json");
 	try { const { since: _s, ...was } = JSON.parse(readFileSync(path, "utf8")); if (JSON.stringify(was) === JSON.stringify(next)) return; } catch { /* missing or another shape */ }
 	const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
@@ -80,6 +80,16 @@ export function evidence(now = Date.now()): Acct[] {
 			left: use?.left, readAt: use?.checkedAt, resetAt: Date.parse(use?.resetsAt ?? "") || undefined };
 	});
 }
+/** The session a request counts as: a subagent child routes as its parent (PI_SUBAGENT_PARENT_SESSION, set by pi-subagents). */
+export const seatOf = (session?: string): string | undefined => process.env.PI_SUBAGENT_PARENT_SESSION || session;
+/** session-accounts.json as data for decide(): the account each session's last request ran on, and when. */
+export function seats(): Seat[] {
+	return Object.entries(sessionAccounts()).flatMap(([k, v]) => {
+		if (!v?.active) return [];
+		const [family, session] = k.includes(":") ? [k.slice(0, k.indexOf(":")), k.slice(k.indexOf(":") + 1)] : ["claude", k];
+		return [{ session, account: v.active, family, at: v.at ?? 0 }];
+	});
+}
 /** A pinned account (claude-route, codex-route) is an input to the decision, not a way around it. */
 export function pins(): Pin {
 	const pin: Pin = {};
@@ -92,24 +102,24 @@ export function pins(): Pin {
  * to the failure log at once; every answer is noted as the account's last one; the account that answered is the one the
  * footer shows. The provider plugin only sends and reports (core/auto-dispatch.ts).
  */
-export function openRequest(model: string, accountIds: string[], family: Stage["family"], sessionId?: string, o: { bind?: boolean; home?: string } = {}): Routing {
+export function openRequest(model: string, accountIds: string[], family: Family, sessionId?: string, o: { bind?: boolean; home?: string } = {}): Routing {
 	const home = o.home ?? pixHome();
 	return createDispatch({ modelKey: model, allowedAccountIds: accountIds, maxAttempts: accountIds.length }, o.bind === false ? undefined : sessionId, (account, outcome, meta) => {
 		if (outcome.kind === "limit" || outcome.kind === "auth") record(home, model, account, outcome);
-		if (outcome.kind === "ok" && sessionId) recordAccountUsed(sessionId, account, family);
+		if (outcome.kind === "ok" && seatOf(sessionId)) recordAccountUsed(seatOf(sessionId)!, account, family);
 		// A login that could not be read gave no answer to note.
 		if (meta.status !== undefined) noteOutcome(account, meta.status, outcome.kind === "ok" ? "ok" : outcome.kind === "limit" ? "quota" : outcome.kind === "auth" && outcome.reason !== "token" ? outcome.reason : "other", meta.requestId);
 	});
 }
 /**
- * A picked model (/model, Ctrl+P, the phone picker): the same decision with a one-stage rule, that model on every
- * account of its family. When every account has a failure on record, the best one is still tried, so the provider's own
- * answer is what the user sees. The provider closes the request itself (finishDispatch).
+ * A picked model (/model, Ctrl+P, the phone picker): the same decision for that one model, so the session keeps its
+ * account. When every account has a failure on record, the best one is still tried, so the provider's own answer is
+ * what the user sees. The provider closes the request itself (finishDispatch).
  */
-export function pickedRequest(model: string, family: Stage["family"], sessionId?: string, now = Date.now()): Routing {
-	const all = evidence(now), rule = [{ model, family, budget: Math.max(1, all.length) }], home = pixHome();
-	const d = decide(rule, all, readEvents(home, now), now, pins(), bandWidth());
+export function pickedRequest(model: string, family: Family, sessionId?: string, now = Date.now()): Routing {
+	const all = evidence(now), home = pixHome(), m = [{ model, family }], seat = seatOf(sessionId) ?? "", s = seats();
+	const d = decide(m, all, readEvents(home, now), now, s, seat, pins());
 	// Last resort: one account, the best by the same rule with the failures left out.
-	const ids = d?.accounts ?? decide(rule, all.map(a => ({ ...a, left: a.left === 0 ? undefined : a.left })), [], now, pins(), bandWidth())?.accounts.slice(0, 1) ?? [];
+	const ids = d?.accounts ?? decide(m, all.map(a => ({ ...a, left: a.left === 0 ? undefined : a.left })), [], now, s, seat, pins())?.accounts.slice(0, 1) ?? [];
 	return openRequest(model, ids, family, sessionId, { bind: false, home });
 }

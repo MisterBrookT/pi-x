@@ -1,14 +1,16 @@
 // @area models @speed fast
-// One global Auto route for every session (brook 11-09), now walked by the stage rule (brook 11-13). Manual picks stay out of it.
+// One global Auto route for every session (brook 11-09), now the scoped models with per-session accounts (brook 11-16). Manual picks stay out of it.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "route-global-"));
-const { DEFAULT_RULE } = await import("../plugins/core/route-decide.ts");
+// No scoped list here: the default order, Opus then Sol.
+process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "route-global-agent-"));
+const { DEFAULT_MODELS } = await import("../plugins/core/route-decide.ts");
 const { default: register, evidence, pins } = await import("../plugins/model-chain/index.ts");
-const [FABLE, OPUS] = DEFAULT_RULE.map(s => s.model);
+const [OPUS, SOL] = DEFAULT_MODELS.map(s => s.model);
 
 test("a manual pick: quota, 5xx and timeout errors never switch the model or write the Auto route", async () => {
 	const handlers = {}, switches = [];
@@ -24,7 +26,7 @@ test("a manual pick: quota, 5xx and timeout errors never switch the model or wri
 });
 
 test("on Auto, 5xx and timeouts never move the route; only a quota error does", async () => {
-	writeFileSync(join(process.env.PIX_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }] }));
+	writeFileSync(join(process.env.PIX_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }, { id: "cx", label: "cx", provider: "codex", dir: process.env.PIX_HOME }] })); writeFileSync(join(process.env.PIX_HOME, "auth.json"), "{}");
 	const handlers = {}; let vm;
 	register({ on: (n, f) => handlers[n] = f, registerVirtualModel: v => vm = v });
 	const ctx = { model: { provider: "pix-auto", id: "auto" }, sessionManager: { getSessionId: () => "s" }, modelRegistry: { find: (provider, id) => ({ provider, id }) } };
@@ -38,10 +40,10 @@ test("on Auto, 5xx and timeouts never move the route; only a quota error does", 
 		handlers.turn_end({ message: { role: "assistant", stopReason: "error", errorMessage }, messageEntryId: "failed" }, ctx);
 		return [`${routed.provider}/${routed.id}`, await handlers.agent_before_settle({ outcome: "error" }, ctx)];
 	};
-	for (const e of ["500 internal error", "timeout", "connection reset"]) assert.deepEqual(await turn(e), [FABLE, undefined]);
+	for (const e of ["500 internal error", "timeout", "connection reset"]) assert.deepEqual(await turn(e), [OPUS, undefined]);
 	const [, moved] = await turn("429 rate limit");
 	assert.equal(moved.continue, true);
-	assert.equal((await turn("503"))[0], OPUS);
+	assert.equal((await turn("503"))[0], SOL);
 });
 
 // A rest time in accounts-usage.json (coolUntil, written by older code) is not an input: failures live in the log.
@@ -69,7 +71,7 @@ test("a pinned account reaches the decision as an input; auto is no pin", () => 
 test("a reported failure is written at once: kept when the next account answers, on any error text, and across a side question", async () => {
 	const home = process.env.PIX_HOME;
 	for (const f of ["route.json", "route-events.jsonl", "claude-route", "accounts-health.json", "accounts-usage.json"]) rmSync(join(home, f), { force: true });
-	writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "a", label: "a" }, { id: "b", label: "b" }, { id: "c", label: "c" }] }));
+	writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "a", label: "a" }, { id: "b", label: "b" }, { id: "c", label: "c" }, { id: "cx", label: "cx", provider: "codex", dir: home }] })); writeFileSync(join(home, "auth.json"), "{}");
 	const handlers = {}; let vm;
 	register({ on: (n, f) => handlers[n] = f, registerVirtualModel: v => vm = v });
 	const ctx = { model: { provider: "pix-auto", id: "auto" }, sessionManager: { getSessionId: () => "s2" }, modelRegistry: { find: (provider, id) => ({ provider, id }) } };
@@ -78,24 +80,24 @@ test("a reported failure is written at once: kept when the next account answers,
 	const logged = () => readEvents(home).map(e => [e.account, e.kind, e.scope, e.model]);
 	await handlers.before_agent_start({}, ctx);
 	let r = routingFor(vm.route({}, ctx).model, "s2");
-	assert.deepEqual(r.allowedAccountIds, ["a", "b"]);
+	assert.deepEqual(r.allowedAccountIds, ["a", "b", "c"]);
 	consumeAttempt(r.token, "a"); reportFailure(r.token, "a", "model"); reportFailure(r.token, "a", "model");
-	assert.deepEqual(logged(), [["a", "limit", "model", FABLE]], "before the request ends, and once");
+	assert.deepEqual(logged(), [["a", "limit", "model", OPUS]], "before the request ends, and once");
 	handlers.turn_end({ message: { role: "assistant", stopReason: "stop" }, messageEntryId: "ok" }, ctx);
-	assert.deepEqual(routingFor(vm.route({}, ctx).model, "s2").allowedAccountIds, ["b"], "the next request does not start on the limited account");
+	assert.deepEqual(routingFor(vm.route({}, ctx).model, "s2").allowedAccountIds, ["b", "c"], "the next request does not start on the limited account");
 	// The main request is still open when a side question routes; its late report is still kept.
 	r = routingFor(vm.route({}, ctx).model, "s2");
 	const main = r.token;
 	consumeAttempt(main, "b");
 	vm.route({}, ctx);
 	reportFailure(main, "b", "account");
-	assert.deepEqual(logged().at(-1), ["b", "limit", "account", FABLE]);
+	assert.deepEqual(logged().at(-1), ["b", "limit", "account", OPUS]);
 	// A final error that does not read like a limit (401) still moves on, because an account reported it.
 	const routed = vm.route({}, ctx).model; r = routingFor(routed, "s2");
-	assert.deepEqual([routed.id, r.allowedAccountIds], ["claude-opus-5-5", ["a", "c"]]);
-	consumeAttempt(r.token, "a"); reportFailure(r.token, "a", "account");
+	assert.deepEqual([routed.id, r.allowedAccountIds], ["claude-opus-5-5", ["c"]]);
+	consumeAttempt(r.token, "c"); reportFailure(r.token, "c", "account");
 	handlers.turn_end({ message: { role: "assistant", stopReason: "error", errorMessage: "401 unauthorized" }, messageEntryId: "e" }, ctx);
 	const moved = await handlers.agent_before_settle({ outcome: "error" }, ctx);
 	assert.equal(moved.continue, true);
-	assert.equal(moved.entries.at(-1).content, "Auto: another account on claude-opus-5-5");
+	assert.equal(moved.entries.at(-1).content, "Auto switched to gpt-6.1-sol");
 });

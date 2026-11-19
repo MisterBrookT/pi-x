@@ -14,7 +14,7 @@ const k = await jiti.import("../packages/accountkit/index.ts");
 const { decide } = await import("../plugins/core/route-decide.ts");
 const { evidence, pins, readEvents } = await import("../plugins/core/route-log.ts");
 // The accounts a picked Claude model would try, in order: the one decision, with accountkit's data.
-const ids = (model = "m") => decide([{ model, family: "claude", budget: 9 }], evidence(), readEvents(home), Date.now(), pins(), k.bandWidth())?.accounts ?? [];
+const ids = (model = "m") => decide([{ model, family: "claude" }], evidence(), readEvents(home), Date.now(), [], "s", pins())?.accounts ?? [];
 
 const prof = join(home, "claude-mbench");
 writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "mbench", label: "mbench", configDir: prof }, { id: "own", label: "brook" }] }));

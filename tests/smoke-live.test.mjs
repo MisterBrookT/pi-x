@@ -30,7 +30,7 @@ test("a 4xx is named and fails loudly (11-12: claude_code_version_too_old)", () 
 	assert.equal(report([{ ok: true, line: "x" }]).exitCode, 0);
 });
 
-test("each model is asked directly: Pix's provider plugins only, never the fallback chain; three models, one-word prompt", async () => {
+test("each model is asked directly: Pix's provider plugins only, never the fallback chain; each default model, one-word prompt", async () => {
 	const args = smokeArgs("pix-codex/gpt-6.1-sol");
 	assert.ok(args.includes("--no-extensions") && args.includes("--no-session") && args.includes("--print"));
 	assert.ok(args.some(a => a.endsWith("plugins/pix-anthropic/index.ts")) && args.some(a => a.endsWith("plugins/pix-codex/index.ts")));
@@ -38,6 +38,6 @@ test("each model is asked directly: Pix's provider plugins only, never the fallb
 	assert.equal(args[args.indexOf("--model") + 1], "pix-codex/gpt-6.1-sol");
 	assert.equal(args.at(-1), PROMPT); assert.ok(PROMPT.length < 40);
 	const { DEFAULT_CHAIN } = await import('../plugins/model-chain/index.ts');
-	assert.equal(DEFAULT_CHAIN.length, 3, "one prompt per approved stage, no DeepSeek");
+	assert.equal(DEFAULT_CHAIN.length, 2, "one prompt per default model, no DeepSeek");
 	assert.match(readFileSync(new URL("../package.json", import.meta.url), "utf8"), /"smoke:live": "node scripts\/smoke-live.mjs"/);
 });

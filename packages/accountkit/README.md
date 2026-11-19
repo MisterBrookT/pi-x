@@ -21,11 +21,11 @@ Files in `~/.pix` (`PIX_HOME` overrides the directory):
 
 | File | What | Who writes |
 |---|---|---|
-| `accounts.json` | the accounts, switched off or not, band width | the CLI, the phone's Remove |
+| `accounts.json` | the accounts, switched off or not (their order breaks ties) | the CLI, the phone's Remove |
 | `claude-route`, `codex-route` | the pin: `auto` or an account id | `setChoice`, Kaji |
 | `accounts-usage.json` | last usage reading per account: % left, reset times, when it was read | `recordUsage` only |
 | `accounts-health.json` | last status, classification and request ID per account; never tokens or bodies | `noteOutcome` |
-| `session-accounts.json` | the account each session's last request ran on (a record, not a choice) | `recordAccountUsed` |
+| `session-accounts.json` | the account each session's last request ran on, and when; decide() reads it to keep a session on its account and to count live sessions per account | `recordAccountUsed` |
 
 One process takes usage readings: the always-running hub service (`plugins/remote/hub/hub-service.ts`), every 5 minutes, each account at most once per 4 minutes; one failure does not stop the others. Sessions and Kaji only read the file. A reading matters beyond display: it is the only proof that an account which hit a limit has quota again. So the poll renews an expired login through the official Claude CLI, at most once an hour per account, and never touches a switched-off account. A per-account `claude-renew-<id>.lock` serializes renewal across processes.
 

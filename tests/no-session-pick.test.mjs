@@ -25,12 +25,13 @@ test("accountkit has no way to choose an account, for a session or at all", () =
 	assert.equal(k.setSessionAccount, undefined, "no API to choose a session's account");
 });
 
-test("codex stream uses the route's account, not the session's, and records the one used", async () => {
+// brook 11-16: a session sticks to the account it last used (route-rotate.test.mjs); a legacy per-session pin is dropped.
+test("codex stream: the session keeps the account it used, the legacy pin is dropped, and the one used is recorded", async () => {
 	const used = [];
 	const s = createPixCodexStream({ token: async h => h, inner: (_m, _c, o) => { used.push(o.apiKey); return (async function* () { yield { type: "done", reason: "stop", message: { role: "assistant", content: [] } }; })(); } });
 	for await (const _ of s({ id: "m", provider: "pix-codex" }, { messages: [] }, { sessionId: "s1" }));
-	assert.deepEqual(used, [ax]);
-	assert.equal(k.lastAccountUsed("s1", "codex"), "ax");
+	assert.deepEqual(used, [bx]);
+	assert.equal(k.lastAccountUsed("s1", "codex"), "bx");
 	assert.equal(JSON.parse(readFileSync(join(H, "session-accounts.json"), "utf8"))["codex:s1"].pin, undefined);
 });
 

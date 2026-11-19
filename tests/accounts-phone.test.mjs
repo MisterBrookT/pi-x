@@ -23,16 +23,17 @@ const { accountRows, accountsHub, accountsRelayAllowed } = await jiti.import("..
 const { relayAllowed } = await jiti.import("../plugins/remote/relay/remote-relay-agent.ts");
 const { registerHubPlugin } = await jiti.import("../plugins/core/hub-plugin.ts");
 
-// brook 11-09: "one route, one account". accountkit only holds the data (4u 11-13: "never picks"); the one decision
-// (plugins/core/route-decide.ts) gives every session the same account, and a global pin is its input.
-test("auto: one shared pick for every session (higher band moves it); a global pin wins", async () => {
+// accountkit only holds the data (4u 11-13: "never picks"); the one decision (plugins/core/route-decide.ts) spreads
+// sessions over accounts (brook 11-16), and a global pin is its input.
+test("auto: a new session takes the account with the fewest live sessions; a global pin wins", async () => {
 	const { decide } = await jiti.import("../plugins/core/route-decide.ts");
-	const { evidence, pins } = await jiti.import("../plugins/core/route-log.ts");
-	const pick = () => decide([{ model: "m", family: "claude", budget: 9 }], evidence(), [], Date.now(), pins(), k.bandWidth())?.accounts;
+	const { evidence, pins, seats } = await jiti.import("../plugins/core/route-log.ts");
+	const pick = (s = "new") => decide([{ model: "m", family: "claude" }], evidence(), [], Date.now(), seats(), s, pins())?.accounts;
 	assert.equal(k.plan, undefined, "accountkit has no picker");
-	assert.equal(pick()[0], "mbench", "80% beats 30%");
-	k.recordUsage("mbench", { left: 40 }); k.recordUsage("own", { left: 45 });
-	assert.equal(pick()[0], "mbench", "same band: the order of accounts.json, so small changes move nothing");
+	assert.equal(pick()[0], "mbench", "no sessions: the order of accounts.json");
+	k.recordAccountUsed("s1", "mbench");
+	assert.equal(pick()[0], "own", "mbench has a live session now");
+	assert.equal(pick("s1")[0], "mbench", "s1 keeps its account");
 	process.env.PIX_CLAUDE_ROUTE = "own";
 	assert.deepEqual(pick(), ["own"]);
 	delete process.env.PIX_CLAUDE_ROUTE;

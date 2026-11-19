@@ -3,34 +3,31 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { Text } from "@earendil-works/pi-tui";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { bandWidth } from "../../packages/accountkit/index.ts";
 import { AUTO_KEY } from "../core/model-auto.ts";
 import { finishDispatch } from "../core/auto-dispatch.ts";
-import { DEFAULT_RULE, validRule, type Stage } from "../core/route-decide.ts";
-import { EXHAUSTED, current, evidence, openRequest, pins } from "../core/route-log.ts";
+import { DEFAULT_MODELS, type Family, type Model } from "../core/route-decide.ts";
+import { EXHAUSTED, current, evidence, openRequest, pins, seatOf, seats } from "../core/route-log.ts";
 export { evidence, pins };
 import { CONTEXT_LIMIT, capContext, installContextCap, loadScope, overLimit, refresh } from "./context-cap.ts";
-import { modelSync } from "./model-sync.ts";
+import { modelSync, savedPicker } from "./model-sync.ts";
 export { CONTEXT_LIMIT, capContext };
 
-export const DEFAULT_CHAIN = DEFAULT_RULE.map(s => s.model);
+export const DEFAULT_CHAIN = DEFAULT_MODELS.map(s => s.model);
 const home = () => process.env.PIX_HOME ?? join(homedir(), ".pix");
-const FAMILY: Record<string, Stage["family"]> = { "pix-anthropic": "claude", anthropic: "claude", "pix-codex": "codex", "openai-codex": "codex" };
+const FAMILY: Record<string, Family> = { "pix-anthropic": "claude", anthropic: "claude", "pix-codex": "codex", "openai-codex": "codex" };
 const familyOf = (model: string) => FAMILY[String(model).split("/")[0]!];
 
 /**
- * The routing rule: DEFAULT_RULE, or "stages" in $PIX_HOME/model-chain.json, e.g.
- * {"stages":[{"model":"pix-anthropic/claude-opus-5-5","budget":3},{"model":"pix-codex/gpt-6.1-sol","budget":2}]}
- * (an older "chain" list of model names still works, with budget 1 per entry). Only Claude and Codex models.
+ * Auto's model order (brook 11-16): the session's scoped models, top to bottom (ctx.getScopedModels, else settings.json
+ * enabledModels), Claude and Codex models only. No scoped list: DEFAULT_MODELS. Pass `list` to give the order directly.
  */
-export function config(override?: string[]): { chain: string[]; stages: Stage[] } {
-	let saved: any = {};
-	try { saved = JSON.parse(readFileSync(join(home(), "model-chain.json"), "utf8")); } catch (e: any) { if (e.code !== "ENOENT") throw new Error("Invalid model-chain.json: not JSON"); }
-	const names: string[] | undefined = override ?? (saved.stages ? undefined : saved.chain);
-	const raw: any[] = names ? (Array.isArray(names) ? names.map((model, i) => ({ model, budget: DEFAULT_RULE[i]?.model === model ? DEFAULT_RULE[i]!.budget : 1 })) : [null]) : saved.stages ?? DEFAULT_RULE;
-	const stages = Array.isArray(raw) ? raw.map(s => s && typeof s === "object" ? { model: s.model, family: familyOf(s.model), budget: s.budget } : s) : raw;
-	if (!validRule(stages)) throw new Error("Invalid routing policy: a list of {model, budget 1-10}, Claude and Codex models only, each model once");
-	return { chain: stages.map(s => s.model), stages };
+export function config(list?: string[], ctx?: any): { chain: string[]; models: Model[] } {
+	const scoped: string[] = list ?? (ctx?.getScopedModels?.() ?? []).map((s: any) => key(s.model));
+	const names = (scoped.length ? scoped : list ? [] : savedPicker()).filter(m => !m.includes("*"));
+	const picked = [...new Set(names)].filter(m => familyOf(m)).map(model => ({ model, family: familyOf(model)! }));
+	if (list && picked.length !== list.length) throw new Error("Invalid routing policy: Claude and Codex models only");
+	const models = picked.length ? picked : DEFAULT_MODELS;
+	return { chain: models.map(m => m.model), models };
 }
 export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhaust|exceed)|usage limit|no Claude account ready|account.{0,30}left\s*[=:]\s*0\b|insufficient.{0,10}(balance|credit)/i.test(text);
 export const key = (m: any) => `${m?.provider}/${m?.id}`;
@@ -44,17 +41,18 @@ export default function modelChain(pi: ExtensionAPI) {
 	// The last failed request of this turn: its transcript entry, and whether it taught the route anything.
 	let failed: { id: string; modelKey: string; learned: number; output: boolean } | undefined;
 	const drop = () => { if (active) finishDispatch(active.token); active = undefined; };
-	const now = () => current({ home: home(), rule: config().stages, accounts: evidence(), pin: pins(), band: bandWidth(), find: (p, id) => registry.find(p, id) });
+	let session = "", scope: any;
+	const now = () => current({ home: home(), models: config(undefined, scope).models, accounts: evidence(), seats: seats(), session: seatOf(session) ?? "", pin: pins(), find: (p, id) => registry.find(p, id) });
 
 	pi.events?.on("pix:auto-model:query", (q: any) => { q.model = effective; });
 	pi.registerVirtualModel?.({ provider: "pix-auto", id: "auto", name: "Auto", contextWindow: CONTEXT_LIMIT, thinkingLevels: ["off", "low", "medium", "high"],
 		route(request, ctx) {
-			registry = ctx.modelRegistry;
+			registry = ctx.modelRegistry; scope = ctx; session = ctx.sessionManager?.getSessionId?.() ?? "";
 			const d = now(), [provider, id] = d.model.split("/");
 			// An earlier request of this session may still be in flight (a side question, /btw): its allowance stays open so
 			// its late report is kept; only the newest one is `active`.
 			// This request's accounts; the provider plugin finds them by session and model (core/auto-dispatch.ts).
-			const routing = openRequest(d.model, d.accounts, config().stages[d.stage]!.family, ctx.sessionManager?.getSessionId?.(), { home: home() });
+			const routing = openRequest(d.model, d.accounts, d.family, session || undefined, { home: home() });
 			active = { token: routing.token, modelKey: d.model };
 			effective = capContext(ctx.modelRegistry.find(provider!, id!));
 			return { model: effective, thinkingLevel: request.thinkingLevel, state: { effective: key(effective) } };
@@ -83,7 +81,7 @@ export default function modelChain(pi: ExtensionAPI) {
 		if (!wrapped || over.length) ctx.ui?.notify?.(`Context cap not applied: ${wrapped ? over.slice(0, 3).join(", ") : "Pi model catalog shape changed"}`, "warning");
 		// brook 11-13 "current footer only show auto instead of auto(fable5-2)": after a start or reload no request has been
 		// routed yet, so the footer had no model to name until the next answer. Ask decide once here.
-		try { registry = ctx.modelRegistry; const [provider, id] = now().model.split("/"); effective = capContext(ctx.modelRegistry.find(provider!, id!)); } catch { /* no route now: plain "Auto" */ }
+		try { registry = ctx.modelRegistry; scope = ctx; session = ctx.sessionManager?.getSessionId?.() ?? ""; const [provider, id] = now().model.split("/"); effective = capContext(ctx.modelRegistry.find(provider!, id!)); } catch { /* no route now: plain "Auto" */ }
 	});
 	pi.on("before_agent_start", () => { hops = 0; quiet = 0; failed = undefined; drop(); });
 	// What a request's accounts answered went to the shared log the moment the provider reported it (core/route-log.ts openRequest),
@@ -103,7 +101,7 @@ export default function modelChain(pi: ExtensionAPI) {
 		const was = failed;
 		failed = undefined;
 		// Only an error before any output moves on, and one turn can never move more often than the rule has accounts.
-		if (was.output || hops >= config().stages.reduce((n, st) => n + st.budget, 0)) return;
+		if (was.output || hops >= config(undefined, scope).models.length * evidence().length) return;
 		const notice = (content: string) => ({ type: "custom_message" as const, customType: "pix-model-chain", content, display: true });
 		let next;
 		try { next = now(); }

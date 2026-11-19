@@ -684,7 +684,7 @@ export function createPixAnthropicStream(config: PixAnthropicStreamConfig = {}) 
 						if (outcome.kind !== "limit" && outcome.kind !== "auth") return res;
 					}
 					if (last) return last;
-					throw unread ?? new Error("pix-anthropic: no Claude account ready (Auto: this stage's accounts are used up)");
+					throw unread ?? new Error("pix-anthropic: no Claude account ready (Auto: every account it may try is out)");
 				};
 				let response: Response;
 				try {

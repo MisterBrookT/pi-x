@@ -26,16 +26,17 @@ test('caps scoped models at >=200K only (brook 11-15 "smaller than 200k, no need
  assert.equal(capContext({provider:'other',id:'big',contextWindow:1000000}).contextWindow,1000000,'unscoped kept');
 });
 
-// 2026-11-13 brook: "robust but elastic, easily change rule"; latest stages stop at Sol.
-test('declarative policy defaults stop at Sol, OpenRouter rejected', () => {
- assert.deepEqual(DEFAULT_CHAIN, ['pix-anthropic/claude-fable-5-2','pix-anthropic/claude-opus-5-5','pix-codex/gpt-6.1-sol']);
+// brook 11-16: the order is the session's scoped models; with none, Opus 5.5 then gpt-6.1-sol. Claude and Codex only.
+test('model order: scoped list, else Opus then Sol; OpenRouter rejected', () => {
+ assert.deepEqual(DEFAULT_CHAIN, ['pix-anthropic/claude-opus-5-5','pix-codex/gpt-6.1-sol']);
+ assert.deepEqual(config(undefined,{getScopedModels:()=>[{model:{provider:'pix-auto',id:'auto'}},{model:{provider:'pix-codex',id:'gpt-6.1-sol'}},{model:{provider:'pix-anthropic',id:'claude-fable-5-2'}}]}).chain,['pix-codex/gpt-6.1-sol','pix-anthropic/claude-fable-5-2'],'Auto itself is not a step');
  assert.deepEqual(config(DEFAULT_CHAIN).chain, DEFAULT_CHAIN);
  assert.throws(()=>config(['anthropic/a','openai-codex/b','openrouter/c']));
  assert.throws(()=>config(['openai-codex/b','anthropic/a','deepseek-official/c']));
  assert.ok(limited('pix-anthropic: no Claude account ready (see claude-route)')); assert.ok(limited('429')); assert.ok(limited('account left=0')); assert.ok(!limited('connection reset'));
 });
 
-test('one failed entry makes exactly one hop; user and tool results are not edited or resent; after the last stage Auto stops and says so', async () => {
+test('one failed entry makes exactly one hop; user and tool results are not edited or resent; after the last model Auto stops and says so', async () => {
  const { consumeAttempt, reportFailure, routingFor }=await import('../plugins/core/auto-dispatch.ts');
  for(const f of ['route.json','route-events.jsonl']) rmSync(join(process.env.PIX_HOME,f),{force:true});
  const handlers={}, sends=[], models=DEFAULT_CHAIN.map(k=>{const [provider,id]=k.split('/');return {provider,id};});
@@ -57,18 +58,16 @@ test('one failed entry makes exactly one hop; user and tool results are not edit
  assert.equal(from,DEFAULT_CHAIN[0]);
  assert.deepEqual(r.entries[0],{type:'context_edit',targetId:'failed',replacement:null});
  assert.deepEqual(r.entries[1].data,{effective:DEFAULT_CHAIN[1]});
- assert.equal(r.continue,true); assert.equal(r.entries[2].customType,'pix-model-chain'); assert.equal(r.entries[2].content,'Auto switched to claude-opus-5-5');
+ assert.equal(r.continue,true); assert.equal(r.entries[2].customType,'pix-model-chain'); assert.equal(r.entries[2].content,'Auto switched to gpt-6.1-sol');
  assert.equal(await handlers.agent_before_settle({outcome:'error'},ctx),undefined,'one hop per failure');
  assert.ok(!JSON.stringify(r).includes('secret-token'));
- [from,r]=await quota('own','failed2');
- assert.equal(from,DEFAULT_CHAIN[1]); assert.equal(r.continue,true); assert.equal(r.entries[2].content,'Auto switched to gpt-6.1-sol');
- [from,r]=await quota('cx','failed3');
- assert.equal(from,DEFAULT_CHAIN[2]);
- assert.equal(r.continue,undefined,'nothing after the last stage');
+ [from,r]=await quota('cx','failed2');
+ assert.equal(from,DEFAULT_CHAIN[1]);
+ assert.equal(r.continue,undefined,'nothing after the last model');
  assert.deepEqual(r.entries.map(e=>e.customType),['pix-model-chain']); assert.match(r.entries[0].content,/Auto stopped/);
  assert.throws(()=>vm.route({},ctx),/Auto stopped/,'the next request fails visibly instead of trying another model');
  assert.equal(switches.length,0); assert.equal(sends.length,0); assert.equal(model.id,'auto','the selection stays Auto');
- assert.equal(routingFor(models[2],'s1'),undefined,'no allowance is left open');
+ assert.equal(routingFor(models[1],'s1'),undefined,'no allowance is left open');
 });
 
 test('real runtime retries existing user and completed tool result, no double tool execution', {timeout:20000}, async t=>{
@@ -76,7 +75,7 @@ test('real runtime retries existing user and completed tool result, no double to
  for(const f of ['route.json','route-events.jsonl']) rmSync(join(process.env.PIX_HOME,f),{force:true});
  writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PIX_HOME}]}));writeFileSync(join(process.env.PIX_HOME,'auth.json'),'{}');
  const chain=['anthropic/claude-opus-4-6','anthropic/claude-sonnet-4-6','openai-codex/gpt-5.3-codex'];
- const chainFile=join(process.env.PIX_HOME,'model-chain.json'); writeFileSync(chainFile,JSON.stringify({chain})); t.after(()=>rmSync(chainFile,{force:true}));
+ const scoped=list=>writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['*',...list]})); t.after(()=>scoped([]));
  let calls=0;
  // Fresh quota state: the previous test cooled the only Claude account.
  writeFileSync(join(process.env.PIX_HOME,'accounts-usage.json'),'{}');
@@ -93,7 +92,7 @@ test('real runtime retries existing user and completed tool result, no double to
  },{extensions:[setup]});
  // The helper chooses the first Anthropic catalog model; adapt the configured first entry to it.
  const first=h.session.modelRuntime.getModels('anthropic')[0];
- writeFileSync(chainFile,JSON.stringify({chain:[`${first.provider}/${first.id}`,chain[1],chain[2]]}));
+ scoped([`${first.provider}/${first.id}`,chain[1],chain[2]]);
  await h.session.reload();
  // A new Pi session starts on Auto (first in enabledModels); the helper starts on a physical model, so pick Auto here.
  await h.session.setModel(h.session.modelRuntime.getModel('pix-auto','auto'));
@@ -153,17 +152,17 @@ test('session start and model picks never change the model, in brook\'s sessions
 
 // 11-13: "pix-anthropic: no Claude account ready (Auto: this stage's accounts are used up)" after an idle wake and after a
 // reload. A refusal that books no limit (empty receipt) must not move the route and must not show an error: the same
-// stage retries once, quietly. Real Pi runtime, both triggers.
-test('real runtime: a refusal with no receipt retries the same stage once, quietly, on idle wake and after reload', {timeout:30000}, async t=>{
+// model retries once, quietly. Real Pi runtime, both triggers.
+test('real runtime: a refusal with no receipt retries the same model once, quietly, on idle wake and after reload', {timeout:30000}, async t=>{
  for(const f of ['route.json','route-events.jsonl']) rmSync(join(process.env.PIX_HOME,f),{force:true});
  writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PIX_HOME}]}));writeFileSync(join(process.env.PIX_HOME,'auth.json'),'{}');
  writeFileSync(join(process.env.PIX_HOME,'accounts-usage.json'),'{}');
- const chainFile=join(process.env.PIX_HOME,'model-chain.json'); t.after(()=>rmSync(chainFile,{force:true}));
+ const scoped=list=>writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['*',...list]})); t.after(()=>scoped([]));
  const refuse=new Set();
  const setup=pi=>{ pi.registerProvider('openai-codex',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'gpt-5.3-codex',name:'c',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:500000,maxTokens:1000}]}); register(pi); };
  const h=await goalSession(t,({index})=>{ if(refuse.has(index)) throw new Error("pix-anthropic: no Claude account ready (Auto: this stage's accounts are used up)"); return say('ok'); },{extensions:[setup]});
  const first=h.session.modelRuntime.getModels('anthropic')[0];
- writeFileSync(chainFile,JSON.stringify({stages:[{model:`${first.provider}/${first.id}`,family:'claude',budget:1},{model:'openai-codex/gpt-5.3-codex',family:'codex',budget:1}]}));
+ scoped([`${first.provider}/${first.id}`,'openai-codex/gpt-5.3-codex']);
  await h.session.reload();
  await h.session.setModel(h.session.modelRuntime.getModel('pix-auto','auto'));
  const routeFile=join(process.env.PIX_HOME,'route.json'), readRoute=()=>JSON.parse(readFileSync(routeFile,'utf8'));
@@ -195,7 +194,7 @@ test('real runtime: a login failure mid-turn moves to the next account on the sa
  const prof=join(process.env.PIX_HOME,'claude-two'); mkdirSync(prof,{recursive:true}); writeFileSync(join(prof,'.claude.json'),JSON.stringify({oauthAccount:{accountUuid:'t'}}));
  writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'two',label:'two',configDir:prof}]}));
  writeFileSync(join(process.env.PIX_HOME,'accounts-usage.json'),'{}'); writeFileSync(join(process.env.PIX_HOME,'accounts-health.json'),'{}');
- const chainFile=join(process.env.PIX_HOME,'model-chain.json'); t.after(()=>rmSync(chainFile,{force:true}));
+ const scoped=list=>writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['*',...list]})); t.after(()=>scoped([]));
  const tried=[];
  const h=await goalSession(t,({index,model,options})=>{
   if(index===0) return call('bash',{command:'printf kept-result'});
@@ -204,7 +203,7 @@ test('real runtime: a login failure mid-turn moves to the next account on the sa
   return say('done');
  },{extensions:[register]});
  const first=h.session.modelRuntime.getModels('anthropic')[0];
- writeFileSync(chainFile,JSON.stringify({stages:[{model:`${first.provider}/${first.id}`,family:'claude',budget:2}]}));
+ scoped([`${first.provider}/${first.id}`]);
  await h.session.reload();
  await h.session.setModel(h.session.modelRuntime.getModel('pix-auto','auto'));
  await h.session.prompt('go'); await h.until(()=>h.requests.length===3); await h.session.agent.waitForIdle();
@@ -229,7 +228,7 @@ test('the footer can name Auto\'s model right after a start or reload, before an
  const auto={provider:'pix-auto',id:'auto'}, ask=()=>{const q={};bus['pix:auto-model:query'](q);return q.model;};
  assert.equal(modelLabel(auto,ask()??auto,'low'),'Auto, low','before the session starts there is nothing to name');
  handlers.session_start({reason:'reload'},{model:auto,modelRegistry:{find:(p,id)=>models.find(m=>m.provider===p&&m.id===id),getAll:()=>models}});
- assert.equal(modelLabel(auto,ask(),'low'),'Auto: claude-fable-5-2, low');
+ assert.equal(modelLabel(auto,ask(),'low'),'Auto: claude-opus-5-5, low');
 });
 
 // brook 11-14: "i reload, the footer still shows the 200000? what's wrong?" The catalog object outlives /reload and kept

@@ -1,32 +1,33 @@
-// The one routing decision (brook 11-13: "one switch, everything switch"; 4u 11-13: one pure function).
-// decide(rule, accounts, events, now, pin) -> model + account. No file, no clock, no memory: every session that reads the
-// same files gets the same answer. To change the rule, edit DEFAULT_RULE or "stages" in $PIX_HOME/model-chain.json.
+// The one routing decision (brook 11-16: "simple, easy to understand, effective"). One pure function:
+// decide(models, accounts, events, now, seats, session, pin) -> model + account. No file, no clock, no memory.
+// MODEL: the session's scoped models, top to bottom (DEFAULT_MODELS when there is none); the first with a usable account.
+// ACCOUNT: a session sticks to one account (its prompt cache is per account). Without one, it takes the usable account
+// of the family with the fewest live sessions (ties: accounts.json order). Only a session whose account is out moves.
+// A pin (claude-route / codex-route) is the only account of its family. A subagent child routes as its parent.
 export type Scope = "model" | "account";
-export interface Stage { model: string; family: "claude" | "codex"; budget: number }
-// budget = how many accounts this stage may use up before the next stage. It counts accounts, not spending.
-export const DEFAULT_RULE: Stage[] = [
-	{ model: "pix-anthropic/claude-fable-5-2", family: "claude", budget: 2 },
-	{ model: "pix-anthropic/claude-opus-5-5", family: "claude", budget: 3 },
-	{ model: "pix-codex/gpt-6.1-sol", family: "codex", budget: 2 },
+export type Family = "claude" | "codex";
+export interface Model { model: string; family: Family }
+/** With no scoped list: Opus 5.5, then gpt-6.1-sol. */
+export const DEFAULT_MODELS: Model[] = [
+	{ model: "pix-anthropic/claude-opus-5-5", family: "claude" },
+	{ model: "pix-codex/gpt-6.1-sol", family: "codex" },
 ];
+/** A session is live while its last request is this recent; only live sessions count on an account. */
+export const LIVE_MS = 30 * 60_000;
 /** One account as data: `usable` = enabled, signed in, not denied. `left` is % left, `readAt` when that was measured (epoch ms). */
 export interface Acct { id: string; family: string; usable: boolean; left?: number; readAt?: number; resetAt?: number }
 /** One reported failure. `limit` = quota or rate limit, `auth` = login refused or unreadable. `until` = when it may be over (epoch ms). */
 export interface Ev { v: number; at: number; account: string; model: string; kind: "limit" | "auth"; scope: Scope; until: number }
-export type Pin = Partial<Record<Stage["family"], string>>;
-export interface Decision { stage: number; model: string; account: string; /** this stage's accounts, in the order to try */ accounts: string[]; /** one account per family */ lead: Pin }
-
-export function validRule(p: unknown): p is Stage[] {
-	return Array.isArray(p) && p.length > 0 && p.every(s => s && typeof s.model === "string" && /^[^/]+\/[^/]+$/.test(s.model)
-		&& (s.family === "claude" || s.family === "codex") && Number.isInteger(s.budget) && s.budget >= 1 && s.budget <= 10)
-		&& new Set(p.map(s => s.model)).size === p.length;
-}
+/** The account a session's last request ran on (session-accounts.json), and when. */
+export interface Seat { session: string; account: string; family: string; at: number }
+export type Pin = Partial<Record<Family, string>>;
+export interface Decision { model: string; family: Family; account: string; /** the accounts to try, in order */ accounts: string[] }
 
 /**
  * Failures that still count. Down is immediate; up needs proof, never the clock alone: a limit of a usable account is
  * over only when a usage reading taken after `until` shows quota. Two failures can get no such proof and end at `until`:
  * a login failure (usage cannot be read without a login; the next request tries it once more), and a failure of an
- * account that is gone or switched off (so it never holds a budget slot for ever).
+ * account that is gone or switched off.
  */
 export function live(events: Ev[], accounts: Acct[], now: number): Ev[] {
 	const by = new Map(accounts.map(a => [a.id, a])), last = new Map<string, Ev>();
@@ -41,21 +42,24 @@ export function live(events: Ev[], accounts: Acct[], now: number): Ev[] {
 	});
 }
 
-/** The accounts a stage may still use, best first: highest band of % left, then the order of accounts.json. */
-function pool(stage: Stage, accounts: Acct[], failed: Ev[], pin: Pin, band: number): Acct[] {
-	const out = (id: string) => failed.some(e => e.account === id && (e.scope === "account" || e.model === stage.model));
-	const spent = new Set(failed.filter(e => e.model === stage.model).map(e => e.account)).size;
-	const b = (a: Acct) => a.left === undefined ? -1 : Math.floor(a.left / band), want = pin[stage.family];
-	return accounts.filter(a => a.family === stage.family && a.usable && a.left !== 0 && !out(a.id) && (!want || a.id === want))
-		.map((a, i) => [a, i] as const).sort((x, y) => b(y[0]) - b(x[0]) || x[1] - y[1]).map(x => x[0]).slice(0, Math.max(0, stage.budget - spent));
+/** The model's usable accounts, fewest live sessions first (this session not counted), ties in accounts.json order. */
+function pool(m: Model, accounts: Acct[], failed: Ev[], seats: Seat[], session: string, now: number, pin: Pin): string[] {
+	const out = (id: string) => failed.some(e => e.account === id && (e.scope === "account" || e.model === m.model)), want = pin[m.family];
+	const count = new Map<string, number>();
+	for (const s of seats) if (s.family === m.family && s.session !== session && now - s.at < LIVE_MS) count.set(s.account, (count.get(s.account) ?? 0) + 1);
+	return accounts.filter(a => a.family === m.family && a.usable && a.left !== 0 && !out(a.id) && (!want || a.id === want))
+		.map((a, i) => [a.id, count.get(a.id) ?? 0, i] as const).sort((x, y) => x[1] - y[1] || x[2] - y[2]).map(x => x[0]);
 }
 
-/** The first stage with an account left, or undefined when every stage is used up (the caller stops visibly). */
-export function decide(rule: Stage[], accounts: Acct[], events: Ev[], now: number, pin: Pin = {}, band = 25): Decision | undefined {
-	const failed = live(events, accounts, now), pools = rule.map(s => pool(s, accounts, failed, pin, band));
-	const stage = pools.findIndex(p => p.length > 0);
-	if (stage < 0) return undefined;
-	const lead: Pin = {};
-	for (const [i, s] of rule.entries()) if (i >= stage && pools[i]!.length && !lead[s.family]) lead[s.family] = pools[i]![0]!.id;
-	return { stage, model: rule[stage]!.model, account: pools[stage]![0]!.id, accounts: pools[stage]!.map(a => a.id), lead };
+/** The first model with a usable account, on this session's account when it is still usable; undefined when none. */
+export function decide(models: Model[], accounts: Acct[], events: Ev[], now: number, seats: Seat[], session: string, pin: Pin = {}): Decision | undefined {
+	const failed = live(events, accounts, now);
+	for (const m of models) {
+		const ids = pool(m, accounts, failed, seats, session, now, pin);
+		if (!ids.length) continue;
+		const mine = seats.filter(s => s.session === session && s.family === m.family).sort((x, y) => y.at - x.at)[0]?.account;
+		const account = mine && ids.includes(mine) ? mine : ids[0]!;
+		return { model: m.model, family: m.family, account, accounts: [account, ...ids.filter(id => id !== account)] };
+	}
+	return undefined;
 }
