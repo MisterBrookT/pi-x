@@ -69,8 +69,6 @@ export function evidence(now = Date.now()): Acct[] {
 			left: use?.left, readAt: use?.checkedAt, resetAt: Date.parse(use?.resetsAt ?? "") || undefined };
 	});
 }
-/** The session a request counts as: a subagent child routes as its parent (PI_SUBAGENT_PARENT_SESSION, set by pi-subagents). */
-export const seatOf = (session?: string): string | undefined => process.env.PI_SUBAGENT_PARENT_SESSION || session;
 /** kv "session-accounts" as data for decide(): the account each session's last request ran on, and when. */
 export function seats(): Seat[] {
 	return Object.entries(sessionAccounts()).flatMap(([k, v]) => {
@@ -95,7 +93,7 @@ export function openRequest(model: string, accountIds: string[], family: Family,
 	const home = o.home ?? pixHome();
 	return createDispatch({ modelKey: model, allowedAccountIds: accountIds, maxAttempts: accountIds.length }, o.bind === false ? undefined : sessionId, (account, outcome, meta) => {
 		if (outcome.kind === "limit" || outcome.kind === "auth") record(home, model, account, outcome);
-		if (outcome.kind === "ok" && seatOf(sessionId)) recordAccountUsed(seatOf(sessionId)!, account, family);
+		if (outcome.kind === "ok" && sessionId) recordAccountUsed(sessionId, account, family);
 		// A login that could not be read gave no answer to note.
 		if (meta.status !== undefined) noteOutcome(account, meta.status, outcome.kind === "ok" ? "ok" : outcome.kind === "limit" ? "quota" : outcome.kind === "auth" && outcome.reason !== "token" ? outcome.reason : "other", meta.requestId);
 	});
@@ -106,7 +104,7 @@ export function openRequest(model: string, accountIds: string[], family: Family,
  * what the user sees. The provider closes the request itself (finishDispatch).
  */
 export function pickedRequest(model: string, family: Family, sessionId?: string, now = Date.now()): Routing {
-	const all = evidence(now), home = pixHome(), m = [{ model, family }], seat = seatOf(sessionId) ?? "", s = seats();
+	const all = evidence(now), home = pixHome(), m = [{ model, family }], seat = sessionId ?? "", s = seats();
 	const d = decide(m, all, readEvents(home, now), now, s, seat, pins());
 	// Last resort: one account, the best by the same rule with the failures left out.
 	const ids = d?.accounts ?? decide(m, all.map(a => ({ ...a, left: a.left === 0 ? undefined : a.left })), [], now, s, seat, pins())?.accounts.slice(0, 1) ?? [];

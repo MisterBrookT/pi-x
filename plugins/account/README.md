@@ -8,8 +8,8 @@ One pure function, `route-decide.ts`, picks for every request:
 
 1. The session's scoped models, top to bottom (none: `DEFAULT_MODELS`); the first with a usable account.
 2. Each session keeps one account while it works.
-3. A new session (or one whose account hit a limit) takes the account with the fewest live sessions.
-4. A subagent uses its parent's account.
+3. A new session (or one whose account hit a limit) takes the account with the fewest live sessions, skipping accounts with ≤5% left unless none other is usable.
+4. A subagent child is its own session, so parallel subagents spread across accounts.
 5. A phone pin (Accounts view, `claude-route` / `codex-route`) overrides all of the above.
 
 Failures go to an append-only log (`route-log.ts`, `~/.pix/route-events.jsonl`); `route.json` is only a printout. `chain.ts` is the Pi extension that asks `decide()` on every request; `context-cap.ts` caps context to the model's window.

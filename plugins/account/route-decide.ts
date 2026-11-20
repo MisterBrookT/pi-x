@@ -2,8 +2,9 @@
 // decide(models, accounts, events, now, seats, session, pin) -> model + account. No file, no clock, no memory.
 // MODEL: the session's scoped models, top to bottom (DEFAULT_MODELS when there is none); the first with a usable account.
 // ACCOUNT: a session sticks to one account (its prompt cache is per account). Without one, it takes the usable account
-// of the family with the fewest live sessions (ties: config.json accounts order). Only a session whose account is out moves.
-// A pin (config.json route.claude / route.codex) is the only account of its family. A subagent child routes as its parent.
+// of the family with the fewest live sessions (ties: config.json accounts order), skipping accounts near their limit
+// (NEAR_LIMIT_LEFT) unless nothing else is usable. Only a session whose account is out moves. A subagent child is its own
+// session, so parallel children spread. A pin (config.json route.claude / route.codex) is the only account of its family.
 export type Scope = "model" | "account";
 export type Family = "claude" | "codex";
 export interface Model { model: string; family: Family }
@@ -14,6 +15,8 @@ export const DEFAULT_MODELS: Model[] = [
 ];
 /** A session is live while its last request is this recent; only live sessions count on an account. */
 export const LIVE_MS = 30 * 60_000;
+/** A new pick skips an account whose known % left is at or below this, unless no other account is usable. */
+export const NEAR_LIMIT_LEFT = 5;
 /** One account as data: `usable` = enabled, signed in, not denied. `left` is % left, `readAt` when that was measured (epoch ms). */
 export interface Acct { id: string; family: string; usable: boolean; left?: number; readAt?: number; resetAt?: number }
 /** One reported failure. `limit` = quota or rate limit, `auth` = login refused or unreadable. `until` = when it may be over (epoch ms). */
@@ -58,7 +61,8 @@ export function decide(models: Model[], accounts: Acct[], events: Ev[], now: num
 		const ids = pool(m, accounts, failed, seats, session, now, pin);
 		if (!ids.length) continue;
 		const mine = seats.filter(s => s.session === session && s.family === m.family).sort((x, y) => y.at - x.at)[0]?.account;
-		const account = mine && ids.includes(mine) ? mine : ids[0]!;
+		const near = new Set(accounts.filter(a => a.left !== undefined && a.left <= NEAR_LIMIT_LEFT).map(a => a.id));
+		const account = mine && ids.includes(mine) ? mine : ids.find(id => !near.has(id)) ?? ids[0]!;
 		return { model: m.model, family: m.family, account, accounts: [account, ...ids.filter(id => id !== account)] };
 	}
 	return undefined;

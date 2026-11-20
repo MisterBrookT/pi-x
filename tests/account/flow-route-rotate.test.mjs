@@ -3,11 +3,12 @@
 // first one with a usable account (no scoped list: Opus 5.5, then gpt-6.1-sol). ACCOUNT: each session sticks to one
 // account (its prompt cache is per account); a session without one takes the usable account of the model's family with
 // the FEWEST live sessions (ties: accounts.json order); only a session whose account hits a limit moves; the phone pin
-// overrides. Change from brook: a subagent child is not its own session: it uses its parent's account and does not add
-// to that account's count. One pure function decides (plugins/account/route-decide.ts).
+// overrides. brook 2026-11-21 01:50 (replaces "subagent children use the parent's account"): "parallel subagents spread
+// across accounts": a child routes under its OWN session id like any new session. A new pick skips accounts whose known
+// % left is at or below NEAR_LIMIT_LEFT unless nothing else is usable; a session already on one keeps it. One pure function decides (plugins/account/route-decide.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_MODELS, LIVE_MS, decide } from "../../plugins/account/route-decide.ts";
+import { DEFAULT_MODELS, LIVE_MS, NEAR_LIMIT_LEFT, decide } from "../../plugins/account/route-decide.ts";
 import { ROUTER_V } from "../../plugins/account/route-log.ts";
 
 const MIN = 60_000, NOW = 1000 * MIN;
@@ -73,11 +74,21 @@ test("codex fallback when every claude account is out; nothing usable: undefined
 	assert.equal(run("s", [], { accounts: [acct("a", "claude", { left: 0 }), acct("b", "claude", { usable: false })] }), undefined);
 });
 
-test("a subagent child uses its parent's account and does not add to that account's session count", () => {
-	// The child routes under its parent's session id (PI_SUBAGENT_PARENT_SESSION, see route-log seatOf), so it is the parent.
-	const seats = [seat("parent", "b"), seat("s2", "a")];
-	assert.equal(run("parent", seats).account, "b", "the child's request: the parent's account");
-	assert.equal(run("new", seats).account, "c", "b still counts one session");
+test("6 parallel subagent children of one parent spread over 3 accounts; with the parent 3/2/2", () => {
+	const seats = [seat("parent", "a")];
+	for (let k = 1; k <= 6; k++) seats.push(seat(`child${k}`, run(`child${k}`, seats).account));
+	const n = id => seats.filter(s => s.account === id).length;
+	assert.deepEqual(seats.slice(1).map(s => s.account), ["b", "c", "a", "b", "c", "a"]);
+	assert.deepEqual([n("a"), n("b"), n("c")], [3, 2, 2]);
+});
+
+test("a near-limit account is skipped for new picks but kept by a session already on it; all near-limit still picks", () => {
+	const low = NEAR_LIMIT_LEFT, accounts = [acct("a", "claude", { left: low }), acct("b", "claude", { left: 50 }), acct("c", "claude", { left: 50 }), acct("x", "codex")];
+	const seats = [seat("s1", "a"), seat("s2", "b"), seat("s3", "b"), seat("s4", "c"), seat("s5", "c")];
+	assert.equal(run("new", seats, { accounts }).account, "b", "a has fewest sessions but is near its limit");
+	assert.equal(run("s1", seats, { accounts }).account, "a", "s1 keeps its cache on a");
+	const allLow = [acct("a", "claude", { left: low }), acct("b", "claude", { left: 1 })];
+	assert.equal(run("new", [], { accounts: allLow, models: M(OPUS) }).account, "a");
 });
 
 test("the same inputs give the same answer; the order of the log and of seats does not matter", () => {

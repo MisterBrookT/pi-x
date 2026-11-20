@@ -6,7 +6,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { AUTO_KEY } from "../core/model-auto.ts";
 import { finishDispatch } from "../core/auto-dispatch.ts";
 import { DEFAULT_MODELS, type Family, type Model } from "./route-decide.ts";
-import { EXHAUSTED, current, evidence, openRequest, pins, seatOf, seats } from "./route-log.ts";
+import { EXHAUSTED, current, evidence, openRequest, pins, seats } from "./route-log.ts";
 export { evidence, pins };
 import { CONTEXT_LIMIT, capContext, installContextCap, loadScope, overLimit, refresh } from "./context-cap.ts";
 import { modelSync, savedPicker } from "./model-sync.ts";
@@ -42,7 +42,7 @@ export default function modelChain(pi: ExtensionAPI) {
 	let failed: { id: string; modelKey: string; learned: number; output: boolean } | undefined;
 	const drop = () => { if (active) finishDispatch(active.token); active = undefined; };
 	let session = "", scope: any;
-	const now = () => current({ home: home(), models: config(undefined, scope).models, accounts: evidence(), seats: seats(), session: seatOf(session) ?? "", pin: pins(), find: (p, id) => registry.find(p, id) });
+	const now = () => current({ home: home(), models: config(undefined, scope).models, accounts: evidence(), seats: seats(), session: session ?? "", pin: pins(), find: (p, id) => registry.find(p, id) });
 
 	pi.events?.on("pix:auto-model:query", (q: any) => { q.model = effective; });
 	pi.registerVirtualModel?.({ provider: "pix-auto", id: "auto", name: "Auto", contextWindow: CONTEXT_LIMIT, thinkingLevels: ["off", "low", "medium", "high"],
