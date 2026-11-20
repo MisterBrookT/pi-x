@@ -12,7 +12,7 @@ import { addItem } from "../../plugins/foryou/items.ts";
 const dir = () => { const d = mkdtempSync(join(tmpdir(), "fy-one-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), ""); return d; };
 
 test("the 4u badge has one source: the foryou strip count", async () => {
-	const { remoteAppHtml: web } = await import("../../plugins/remote/web/remote-web.ts");
+	const { remoteAppHtml: web } = await import("../../plugins/remote/web/build.ts");
 	const badge = web.match(/function fyBadge\(\)\{const n=([^;]*);/)[1];
 	assert.doesNotMatch(badge, /scr\('foryou'\)/, "no second count source");
 	assert.match(badge, /forYou\.macStrip\?\.count/);

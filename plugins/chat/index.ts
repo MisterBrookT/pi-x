@@ -21,7 +21,7 @@ import { Type } from "typebox";
 import { activeBoard, board, chatRoot, claimName, nameBase, nameFree, retireName, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_CHANGED, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
-import { clock } from "./check-schedule.ts";
+import { clock } from "../core/tracker.ts";
 import { coverChecks, openChatWaits, inboxHeard, closeWaits, loadWaiting, receivedNote, sameWaiting, saveWaiting, sentNote, stoppedText, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
 
 const WAIT_STATUS = "pix-chat";

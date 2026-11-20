@@ -33,7 +33,6 @@ import { setScreenPart } from "../core/screen-state.ts";
 import { STRIP_RULE, stripRule, stripPartLines, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
 import { paths } from "./proactive.ts";
 export const FOLD_KEY = "ctrl+\\";
-export { readFolded, toggleFolded } from "./for-you-list.ts";
 import { readFolded, toggleFolded } from "./for-you-list.ts";
 import { createLiveFocus, type LiveAction } from "./live-focus.ts";
 
