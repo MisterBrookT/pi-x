@@ -3,6 +3,7 @@
  * Each /btw forks the session's model context at that moment (the full conversation, plus the reply being written),
  * talks multi-turn with read-only tools, and is thrown away on Esc. It never writes to the session or its context.
  */
+import { tickSubscribe, tickUnsubscribe } from "../core/screen-tick.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { convertToLlm, createReadOnlyTools } from "@earendil-works/pi-coding-agent";
 import { Editor, Key, matchesKey } from "@earendil-works/pi-tui";
@@ -44,7 +45,7 @@ export default function (pi: ExtensionAPI) {
 				await ctx.ui.custom<void>((tui, theme, _kb, done) => {
 					const editor = new Editor(tui, { borderColor: (s: string) => theme.fg("warning", s), selectList: { selectedPrefix: (t: string) => t, selectedText: (t: string) => t, description: (t: string) => t, scrollInfo: (t: string) => t, noMatch: (t: string) => t } });
 					let busy = false, note = "", scroll: Scroll = { top: 0, follow: true }, room = 10, total = 0;
-					const timer = setInterval(() => tui.requestRender(), REPAINT_MS); timer.unref?.();
+					tickSubscribe("btw", { ms: REPAINT_MS, tui }); // brook 11-20 (one spinner): the shared screen tick, no own interval
 					// Regular mode: the terminal owns the wheel, so ask it for wheel reports while the side chat is open (fullscreen routes them to handleMouse).
 					const regular = !(tui as any).mode || (tui as any).mode !== "fullscreen";
 					if (regular) (tui as any).terminal?.write?.(MOUSE_ON);
@@ -86,7 +87,7 @@ export default function (pi: ExtensionAPI) {
 							editor.handleInput(data); tui.requestRender();
 						},
 						invalidate() { editor.invalidate?.(); },
-						dispose() { clearInterval(timer); if (regular) (tui as any).terminal?.write?.(MOUSE_OFF); },
+						dispose() { tickUnsubscribe("btw"); if (regular) (tui as any).terminal?.write?.(MOUSE_OFF); },
 					} as any;
 				}, { overlay: true, overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left", margin: 0 } });
 			} finally { ac.abort(); open = false; }
