@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { logRead as __lr, logClear as __lc } from "../plugins/core/pixdb.ts";
+const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "route-global-"));
 // No scoped list here: the default order, Opus then Sol.
 process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "route-global-agent-"));
@@ -70,7 +72,7 @@ test("a pinned account reaches the decision as an input; auto is no pin", () => 
 // text did not look like a limit, and when a side question (/btw) opened the session's next request first.
 test("a reported failure is written at once: kept when the next account answers, on any error text, and across a side question", async () => {
 	const home = process.env.PIX_HOME;
-	for (const f of ["route.json", "route-events.jsonl", "claude-route", "accounts-health.json", "accounts-usage.json"]) rmSync(join(home, f), { force: true });
+	__lc("route-event", home); for (const f of ["route.json", "claude-route", "accounts-health.json", "accounts-usage.json"]) rmSync(join(home, f), { force: true });
 	writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "a", label: "a" }, { id: "b", label: "b" }, { id: "c", label: "c" }, { id: "cx", label: "cx", provider: "codex", dir: home }] })); writeFileSync(join(home, "auth.json"), "{}");
 	const handlers = {}; let vm;
 	register({ on: (n, f) => handlers[n] = f, registerVirtualModel: v => vm = v });

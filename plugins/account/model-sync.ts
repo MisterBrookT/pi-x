@@ -1,10 +1,11 @@
 // brook 11-14: "scoped model change should be covered to all sessions" and a model switch goes to "all" sessions.
-// One shared file, $PIX_HOME/model-pick.json: {model, scope, modelAt, scopeAt}. A pick (/model, Ctrl+P, phone) or a
+// One shared value, pix.db kv "model-pick" (was model-pick.json, brook 11-20): {model, scope, modelAt, scopeAt}. A pick (/model, Ctrl+P, phone) or a
 // scope change (/scoped-models) in any of brook's sessions is written there; every other session picks it up on its next
 // tick and on start. Helper children (PI_SUBAGENT_CHILD) keep the model their parent gave them.
 // INTERNAL: Pi has no API to set the scope from a plugin; ctx.getScopedModels() returns the session's own list, which
 // is changed in place.
-import { readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { kvGet, kvSet } from "../core/pixdb.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -12,13 +13,8 @@ import { singleInterval } from "../core/single-timer.ts";
 
 export const SYNC_MS = 2000;
 type Shared = { model?: string; modelAt?: number; scope?: string[]; scopeAt?: number };
-const file = () => join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "model-pick.json");
-export const readShared = (): Shared => { try { return JSON.parse(readFileSync(file(), "utf8")); } catch { return {}; } };
-const writeShared = (patch: Shared) => {
-	const next = { ...readShared(), ...patch }, f = file(), tmp = `${f}.${process.pid}.tmp`;
-	mkdirSync(join(f, ".."), { recursive: true });
-	writeFileSync(tmp, JSON.stringify(next)); renameSync(tmp, f);
-};
+export const readShared = (): Shared => kvGet<Shared>("model-pick", {}) ?? {};
+const writeShared = (patch: Shared) => { try { kvSet("model-pick", { ...readShared(), ...patch }); } catch { /* next tick retries */ } };
 /** The picker brook saved (settings.json enabledModels). brook 11-14: a scope sync never drops one of these; it only
  * adds or reorders. model-sync never writes settings.json. */
 const settingsFile = () => join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "settings.json");

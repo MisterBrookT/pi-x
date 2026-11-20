@@ -12,6 +12,8 @@ import assert from 'node:assert/strict';
 import register, { config, limited, DEFAULT_CHAIN, capContext } from '../plugins/account/chain.ts';
 import { goalSession, call, say } from './helpers/goal-session.mjs';
 import { routingFor, consumeAttempt, reportFailure, reportOutcome } from '../plugins/core/auto-dispatch.ts';
+import { logRead as __lr, logClear as __lc } from "../plugins/core/pixdb.ts";
+const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 // The fake stream stands in for the provider: a real limit spends one allowed account and names it in the receipt.
 const authHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); const id=r?.allowedAccountIds.find(a=>consumeAttempt(r.token,a)); if(id) reportOutcome(r.token,id,{kind:'auth',scope:'account',reason:'unauthorized'},{status:401}); return id; };
 const limitHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); const id=r?.allowedAccountIds.find(a=>consumeAttempt(r.token,a)); if(id) reportFailure(r.token,id,'model'); };
@@ -38,7 +40,7 @@ test('model order: scoped list, else Opus then Sol; OpenRouter rejected', () => 
 
 test('one failed entry makes exactly one hop; user and tool results are not edited or resent; after the last model Auto stops and says so', async () => {
  const { consumeAttempt, reportFailure, routingFor }=await import('../plugins/core/auto-dispatch.ts');
- for(const f of ['route.json','route-events.jsonl']) rmSync(join(process.env.PIX_HOME,f),{force:true});
+ for(const f of ['route.json']) rmSync(join(process.env.PIX_HOME,f),{force:true}); __lc('route-event');
  const handlers={}, sends=[], models=DEFAULT_CHAIN.map(k=>{const [provider,id]=k.split('/');return {provider,id};});
  let model={provider:'pix-auto',id:'auto'}, switches=[], vm;
  register({on:(n,f)=>handlers[n]=f,registerVirtualModel:v=>vm=v,sendMessage:m=>sends.push(m),setModel:async m=>{model=m;switches.push(m);return true;}});
@@ -72,7 +74,7 @@ test('one failed entry makes exactly one hop; user and tool results are not edit
 
 test('real runtime retries existing user and completed tool result, no double tool execution', {timeout:20000}, async t=>{
  // Use three real catalog models under the required provider families, registering aliases with test-only credentials.
- for(const f of ['route.json','route-events.jsonl']) rmSync(join(process.env.PIX_HOME,f),{force:true});
+ for(const f of ['route.json']) rmSync(join(process.env.PIX_HOME,f),{force:true}); __lc('route-event');
  writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PIX_HOME}]}));writeFileSync(join(process.env.PIX_HOME,'auth.json'),'{}');
  const chain=['anthropic/claude-opus-4-6','anthropic/claude-sonnet-4-6','openai-codex/gpt-5.3-codex'];
  const scoped=list=>writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['*',...list]})); t.after(()=>scoped([]));
@@ -154,7 +156,7 @@ test('session start and model picks never change the model, in brook\'s sessions
 // reload. A refusal that books no limit (empty receipt) must not move the route and must not show an error: the same
 // model retries once, quietly. Real Pi runtime, both triggers.
 test('real runtime: a refusal with no receipt retries the same model once, quietly, on idle wake and after reload', {timeout:30000}, async t=>{
- for(const f of ['route.json','route-events.jsonl']) rmSync(join(process.env.PIX_HOME,f),{force:true});
+ for(const f of ['route.json']) rmSync(join(process.env.PIX_HOME,f),{force:true}); __lc('route-event');
  writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PIX_HOME}]}));writeFileSync(join(process.env.PIX_HOME,'auth.json'),'{}');
  writeFileSync(join(process.env.PIX_HOME,'accounts-usage.json'),'{}');
  const scoped=list=>writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['*',...list]})); t.after(()=>scoped([]));
@@ -172,7 +174,7 @@ test('real runtime: a refusal with no receipt retries the same model once, quiet
   await h.session.prompt(label); await h.session.agent.waitForIdle();
   assert.equal(h.requests.length,n+2,`${label}: one quiet retry`);
   const r=readRoute(); assert.equal(`${r.provider}/${r.model}`,`${first.provider}/${first.id}`,`${label}: the route stays`);
-  assert.equal(existsSync(join(process.env.PIX_HOME,'route-events.jsonl')),false,`${label}: nothing booked`);
+  assert.equal(routeEvents().length,0,`${label}: nothing booked`);
  };
  await turn('idle wake',false);
  await turn('after reload',true);
@@ -190,7 +192,7 @@ test('real runtime: a refusal with no receipt retries the same model once, quiet
 // 4u 11-13: "auth failure tries next account", "limit mid-turn switches with no error shown". Real Pi runtime: the first
 // account answers 401, the turn goes on with the other account on the same model, and the model never sees the error.
 test('real runtime: a login failure mid-turn moves to the next account on the same model; no error reaches the model', {timeout:30000}, async t=>{
- for(const f of ['route.json','route-events.jsonl']) rmSync(join(process.env.PIX_HOME,f),{force:true});
+ for(const f of ['route.json']) rmSync(join(process.env.PIX_HOME,f),{force:true}); __lc('route-event');
  const prof=join(process.env.PIX_HOME,'claude-two'); mkdirSync(prof,{recursive:true}); writeFileSync(join(prof,'.claude.json'),JSON.stringify({oauthAccount:{accountUuid:'t'}}));
  writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'two',label:'two',configDir:prof}]}));
  writeFileSync(join(process.env.PIX_HOME,'accounts-usage.json'),'{}'); writeFileSync(join(process.env.PIX_HOME,'accounts-health.json'),'{}');
@@ -208,7 +210,7 @@ test('real runtime: a login failure mid-turn moves to the next account on the sa
  await h.session.setModel(h.session.modelRuntime.getModel('pix-auto','auto'));
  await h.session.prompt('go'); await h.until(()=>h.requests.length===3); await h.session.agent.waitForIdle();
  assert.deepEqual(tried,['own','two'],'the second request is offered only the other account');
- const log=readFileSync(join(process.env.PIX_HOME,'route-events.jsonl'),'utf8').trim().split('\n').map(l=>JSON.parse(l));
+ const log=routeEvents(process.env.PIX_HOME);
  assert.deepEqual(log.map(e=>[e.account,e.kind,e.scope]),[['own','auth','account']]);
  const notices=h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='pix-model-chain').map(e=>e.content);
  assert.equal(notices.length,1); assert.match(notices[0],/^Auto: another account on /);
@@ -222,7 +224,7 @@ test('real runtime: a login failure mid-turn moves to the next account on the sa
 // brook 11-13: "i found current footer only show auto instead of auto(fable5-2) such feeling".
 test('the footer can name Auto\'s model right after a start or reload, before any request', async () => {
  const { modelLabel }=await import('../plugins/core/model-auto.ts');
- for(const f of ['route.json','route-events.jsonl']) rmSync(join(process.env.PIX_HOME,f),{force:true});
+ for(const f of ['route.json']) rmSync(join(process.env.PIX_HOME,f),{force:true}); __lc('route-event');
  const handlers={}, bus={}, models=DEFAULT_CHAIN.map(k=>{const [provider,id]=k.split('/');return {provider,id,name:id};});
  register({on:(n,f)=>handlers[n]=f,registerVirtualModel:()=>{},events:{on:(n,f)=>bus[n]=f}});
  const auto={provider:'pix-auto',id:'auto'}, ask=()=>{const q={};bus['pix:auto-model:query'](q);return q.model;};

@@ -11,7 +11,6 @@ process.env.PIX_HOME = mkdtempSync("/tmp/health-remote-home-"); // never touch t
 import { goalSession, say } from "./helpers/goal-session.mjs";
 const jiti = createJiti(import.meta.url);
 const { default: health } = await jiti.import("../plugins/health/index.ts");
-const { fileOverrides, fileWarned } = await jiti.import("../plugins/health/rules.ts");
 // Fixed hours, not the user's knobs.json (rules.ts lost its `defaults` export when settings moved to knobs, b175e43).
 const defaults = { evening: ["18:00", "07:00"] };
 
@@ -20,7 +19,7 @@ const defaults = { evening: ["18:00", "07:00"] };
 // A weekday: since 8de8040 (brook 11-09) the evening has no rule on weekends, and 2026-11-07 is a Saturday.
 const at = (h, m = 0) => new Date(2026, 10, 9, h, m);
 // Work late is shared by all sessions (brook 11-10), so each test gets its own store; sessions inside a test share it.
-const rest = (clock) => { const dir = clock.dir ??= mkdtempSync("/tmp/health-remote-ov-"); return (pi) => health(pi, { now: () => clock.d, config: () => defaults, log: () => {}, overrides: fileOverrides(dir + "/o.json"), warned: fileWarned(dir + "/w.json") }); };
+const rest = (clock) => { const w = clock.w ??= (() => { let k = ""; return { last: () => k, mark: x => { k = x; } }; })(); return (pi) => health(pi, { now: () => clock.d, config: () => defaults, log: () => {}, warned: w }); };
 const warnings = (h) => h.session.messages.filter((m) => m.customType === "pix-health").map((m) => String(m.content));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 

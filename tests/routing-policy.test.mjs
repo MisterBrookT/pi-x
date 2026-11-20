@@ -10,6 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_MODELS, decide, live } from "../plugins/account/route-decide.ts";
 import { EXHAUSTED, ROUTER_V, WAIT, appendEvent, current, readEvents, record, untilFor } from "../plugins/account/route-log.ts";
+import { logRead as __lr, logClear as __lc, logAdd as __la } from "../plugins/core/pixdb.ts";
+const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 
 const [OPUS, SOL] = DEFAULT_MODELS.map(s => s.model);
 const decideAt = (accounts, events, now) => decide(DEFAULT_MODELS, accounts, events, now, [], "s");
@@ -61,12 +63,12 @@ const printed = h => JSON.parse(readFileSync(join(h, "route.json"), "utf8"));
 test("the log: failures of this code version count; lines of another version, torn or wrong lines are ignored", () => {
 	const h = home();
 	appendEvent(h, ev("a", OPUS));
-	appendFileSync(join(h, "route-events.jsonl"), JSON.stringify({ ...ev("b", OPUS), v: ROUTER_V + 1 }) + "\n" + JSON.stringify({ ...ev("b", OPUS), v: 0 }) + "\n{\"v\":1,\"acc\n" + JSON.stringify({ v: ROUTER_V, account: "b" }) + "\nnot json\n");
+	for (const e of [{ ...ev("b", OPUS), v: ROUTER_V + 1 }, { ...ev("b", OPUS), v: 0 }, { v: ROUTER_V, account: "b" }, "not json"]) __la("route-event", e, NOW, h);
 	assert.deepEqual(readEvents(h, NOW).map(e => e.account), ["a"]);
 	assert.deepEqual(pick(current(inputs(h))), [OPUS, "b", ["b", "c"]], "an old session's line did not use up b");
-	const before = readFileSync(join(h, "route-events.jsonl"), "utf8");
+	const before = JSON.stringify(routeEvents(h));
 	current(inputs(h));
-	assert.equal(readFileSync(join(h, "route-events.jsonl"), "utf8"), before, "deciding never writes the log");
+	assert.equal(JSON.stringify(routeEvents(h)), before, "deciding never writes the log");
 });
 
 test("route.json is a printout: it names model and account, and deleting or corrupting it changes no decision", () => {
@@ -106,7 +108,7 @@ test("3 processes append at once: every line is whole and none is lost", async (
 	const script = `import { appendEvent } from ${JSON.stringify(join(import.meta.dirname, "../plugins/account/route-log.ts"))};
 		for (let i = 0; i < ${each}; i++) appendEvent(${JSON.stringify(h)}, { at: ${NOW}, account: process.argv[1] + "-" + i, model: ${JSON.stringify(OPUS)}, kind: "limit", scope: "model", until: ${NOW + MIN} });`;
 	await Promise.all(["p", "q", "r"].map(name => new Promise((ok, no) => execFile(process.execPath, ["--input-type=module", "-e", script, name], e => e ? no(e) : ok())))); 
-	const lines = readFileSync(join(h, "route-events.jsonl"), "utf8").split("\n").filter(Boolean);
+	const lines = routeEvents(h);
 	assert.equal(lines.length, 3 * each);
 	assert.equal(new Set(readEvents(h, NOW).map(e => e.account)).size, 3 * each, "each line parses and is its own event");
 });

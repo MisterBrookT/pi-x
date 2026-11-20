@@ -3,56 +3,36 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Text } from "@earendil-works/pi-tui";
 import { statusOnce } from "../core/status-once.ts";
 import { dropDisplayOnly, ONLY_YOU } from "../core/display-only.ts";
-import { fileOverrides, isBrookText, isEvening, hourKey, warnText, fileWarned, loadConfig, logOverride, parseWorkLate, type WarnStore, WORK_LATE_MINUTES, type HealthConfig, type OverrideStore } from "./rules.ts";
+import { isBrookText, isEvening, hourKey, warnText, dbWarned, loadConfig, logHealth, type WarnStore, type HealthConfig } from "./rules.ts";
 
 export const MSG = "pix-health";
 // The evening is by the minute (HH:MM), so check once a minute.
 const TICK_MS = 60_000;
-const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-
 /** Status row text (the row above the input, Mac and phone). Empty outside the evening. */
-export function healthStatus(d: Date, c: HealthConfig, overrideUntil = 0): string {
-  if (overrideUntil > d.getTime()) return `Working late until ${hhmm(new Date(overrideUntil))}`;
+export function healthStatus(d: Date, c: HealthConfig): string {
   if (isEvening(d, c)) return "evening: wrap up";
   return "";
 }
 
-export default function health(pi: ExtensionAPI, opts: { now?: () => Date; config?: () => HealthConfig; log?: (e: Record<string, unknown>) => void; overrides?: OverrideStore; warned?: WarnStore } = {}) {
-  const now = opts.now ?? (() => new Date()), config = opts.config ?? (() => loadConfig()), log = opts.log ?? logOverride, overrides = opts.overrides ?? fileOverrides(), warned = opts.warned ?? fileWarned();
-  const sid = (ctx: any) => String(ctx?.sessionManager?.getSessionId?.() ?? pi.getSessionName?.() ?? "");
+export default function health(pi: ExtensionAPI, opts: { now?: () => Date; config?: () => HealthConfig; log?: (e: Record<string, unknown>) => void; warned?: WarnStore } = {}) {
+  const now = opts.now ?? (() => new Date()), config = opts.config ?? (() => loadConfig()), log = opts.log ?? logHealth, warned = opts.warned ?? dbWarned();
   const statusSet = statusOnce();
-  let overrideUntil = 0, timer: ReturnType<typeof setInterval> | undefined, ui: ExtensionContext | undefined;
+  let timer: ReturnType<typeof setInterval> | undefined, ui: ExtensionContext | undefined;
   const say = (text: string) => pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
-  const tick = () => {
-    const d = now(), c = config();
-    statusSet.set(ui?.ui, MSG, healthStatus(d, c, overrideUntil) || undefined);
-  };
+  const tick = () => { statusSet.set(ui?.ui, MSG, healthStatus(now(), config()) || undefined); };
   pi.on("session_start", (_e, ctx) => {
     ui = ctx;
     statusSet.forget();
-    const d = now(), c = config();
-    // A reload starts a fresh plugin: pick the session's unexpired override back up.
-    try { overrideUntil = Math.max(overrideUntil, overrides.load(sid(ctx))); } catch {}
     tick(); clearInterval(timer); timer = setInterval(quietly(tick), TICK_MS); timer.unref?.();
   });
   pi.on("session_shutdown", () => { clearInterval(timer); timer = undefined; });
-  pi.on("input", (event, ctx) => {
-    const d = now(), c = config(), ask = parseWorkLate(event.text);
-    if (ask) {
-      // brook 11-12: no daily limit; each "work late" gives 1 h from now.
-      overrideUntil = d.getTime() + WORK_LATE_MINUTES * 60_000;
-      try { overrides.save(sid(ctx), overrideUntil, "work late"); } catch {}
-      log({ session: pi.getSessionName?.() ?? ctx.sessionManager?.getSessionId?.(), reason: "work late", minutes: WORK_LATE_MINUTES, source: event.source });
-      statusSet.set(ctx.ui, MSG, healthStatus(d, c, overrideUntil) || undefined);
-      say(`Working late for 1 h (until ${hhmm(new Date(overrideUntil))}).`);
-      return { action: "handled" as const };
-    }
+  pi.on("input", (event, _ctx) => {
+    const d = now(), c = config();
     // brook 11-09: a subagent child's task prompt comes from a session, never from brook typing; it never warns.
     if (process.env.PI_SUBAGENT_CHILD || !isBrookText(event.text) || !isEvening(d, c)) return { action: "continue" as const };
-    // brook 11-10: work late typed in any session counts here too, including sessions already open.
-    try { overrideUntil = Math.max(overrideUntil, overrides.load(sid(ctx))); } catch {}
     // brook 11-19: nothing is blocked; the first message in each clock hour (any session) shows one warning.
-    if (overrideUntil <= d.getTime()) try { const k = hourKey(d); if (warned.last() !== k) { warned.mark(k); say(warnText(d)); } } catch {}
+    // brook 11-20: no 'work late' override; health only warns.
+    try { const k = hourKey(d); if (warned.last() !== k) { warned.mark(k); say(warnText(d)); log({ warned: k, source: event.source }); } } catch {}
     return { action: "continue" as const };
   });
   // brook 11-09: health text is for brook only; no request to the model carries it.

@@ -8,6 +8,8 @@ import { createPixAnthropicStream } from "../plugins/pix-anthropic/stream.ts";
 import { claudeKeychainService } from "../plugins/pix-anthropic/claude-auth.ts";
 import { usage, sessionAccounts } from "../plugins/account/accounts.ts";
 import { isOAuthOrganizationDenied } from "../plugins/core/route-outcome.ts";
+import { logRead as __lr, logClear as __lc } from "../plugins/core/pixdb.ts";
+const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 
 // Only synthetic credentials are used. Each attempt goes through the real transport and profile reader.
 const home = mkdtempSync(join(tmpdir(), "pix-org403-"));
@@ -39,7 +41,7 @@ function inventory(accounts) {
   writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts }));
   // Each inventory fixture is a fresh scenario; organization denials now intentionally survive requests.
   for (const name of ["accounts-usage.json", "session-accounts.json", "accounts-health.json"]) writeFileSync(join(home, name), "{}");
-  rmSync(join(home, "route-events.jsonl"), { force: true });
+  __lc("route-event", home);
 }
 async function run(fetch, apiKey = "sk-ant-oat01-own") {
   let last;
@@ -113,13 +115,13 @@ test("a login that cannot be read: the next account answers, and the failure is 
   const result = await run(async (_url, init) => { seen.push(init.headers.Authorization); return success(); });
   assert.deepEqual(seen, ["Bearer sk-ant-oat01-own"]);
   assert.equal(result.type, "done");
-  const log = readFileSync(join(home, "route-events.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l));
+  const log = routeEvents(home);
   assert.deepEqual(log.map(e => [e.account, e.kind, e.scope]), [["broken", "auth", "account"]]);
   // The next request does not start on it again.
   seen.length = 0;
   await run(async (_url, init) => { seen.push(init.headers.Authorization); return success(); });
   assert.deepEqual(seen, ["Bearer sk-ant-oat01-own"]);
-  assert.equal(readFileSync(join(home, "route-events.jsonl"), "utf8").trim().split("\n").length, 1, "and it is not read again while the failure lasts");
+  assert.equal(routeEvents(home).length, 1, "and it is not read again while the failure lasts");
 });
 
 test("every login unreadable: the request fails with the login error, one try per account", async () => {
@@ -138,7 +140,7 @@ test("a picked model: a limit on the first account moves to the next, is logged,
   assert.equal((await run(fetch)).type, "done");
   assert.equal((await run(fetch)).type, "done");
   assert.deepEqual(seen, ["Bearer sk-ant-oat01-profile", "Bearer sk-ant-oat01-own", "Bearer sk-ant-oat01-own"]);
-  const [e] = readFileSync(join(home, "route-events.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l));
+  const [e] = routeEvents(home);
   assert.deepEqual([e.account, e.kind, e.scope, e.model, Math.round((e.until - e.at) / 1000)], ["profile", "limit", "model", "pix-anthropic/claude-opus-5-5", 120]);
   assert.equal(Object.values(usage()).some(u => u.coolUntil), false, "the provider rests no account itself");
 });

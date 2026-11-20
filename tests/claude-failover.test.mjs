@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
 import { createPixAnthropicStream } from "../plugins/pix-anthropic/stream.ts";
+import { logRead as __lr, logClear as __lc } from "../plugins/core/pixdb.ts";
+const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 const jiti = createJiti(import.meta.url);
 const home = mkdtempSync(join(tmpdir(), "pixh-"));
 process.env.PIX_HOME = home;
@@ -62,7 +64,7 @@ test("% left is the tighter of the 5-hour and weekly windows", () => {
 test("Fable 5.2: quota on the current account moves the same request to the next account, and is logged", async () => {
 	k.setChoice("auto");
 	k.recordUsage("mbench", { left: 60 }); k.recordUsage("own", { left: 60 });
-	rmSync(join(home, "route-events.jsonl"), { force: true });
+	__lc("route-event", home);
 	const [first, second] = ids();
 	const bodies = [];
 	const sse = [
@@ -90,7 +92,7 @@ test("Fable 5.2: quota on the current account moves the same request to the next
 	assert.deepEqual(bodies[1], bodies[0], "the same request is re-sent");
 	assert.equal(bodies[0].model, "claude-fable-5-2");
 	assert.equal(bodies[0].thinking.block_binding.prefix_mismatch_behavior, "drop_block");
-	const log = readFileSync(join(home, "route-events.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l));
+	const log = routeEvents(home);
 	assert.deepEqual(log.map(e => [e.account, e.kind]), [[first, "limit"]], "the limit is on record for the account that gave it");
 	assert.equal(ids(log[0].model)[0], second, "the next request starts on the account that answered");
 });

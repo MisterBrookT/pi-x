@@ -1,9 +1,10 @@
 // The files around decide(): the failure log it reads and the printout it writes.
-// $PIX_HOME/route-events.jsonl: append-only, one line per failure, written by any session. Each line carries the code
+// pix.db log rows of kind "route-event" (was route-events.jsonl, brook 11-20): one per failure, written by any session. Each carries the code
 //   version; lines of another version (an old session that has not reloaded) are ignored.
 // $PIX_HOME/route.json: a printout of the current decision for people and labels. Nothing decides from it.
-import { appendFileSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { logAdd, logRead } from "../core/pixdb.ts";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { accounts, choice, noteOutcome, recordAccountUsed, routable, sessionAccounts, usage } from "./accounts.ts";
@@ -16,24 +17,17 @@ export const ROUTER_V = 1;
 export const WAIT = { unknownMs: 30 * 60_000, minMs: 60_000, maxMs: 6 * 3600_000 };
 const KEEP_MS = 7 * 24 * 3600_000;
 export const EXHAUSTED = "Auto stopped: no model has a usable account. Pick a model, or wait for an account to reset.";
-const logFile = (home: string) => join(home, "route-events.jsonl");
 
 /** When a failure may be over: the reset time if known, within WAIT. */
 export const untilFor = (now: number, reset?: number) => Math.min(Math.max(Number.isFinite(reset) && reset! > now ? reset! : now + WAIT.unknownMs, now + WAIT.minMs), now + WAIT.maxMs);
 
-/** One line, one write: appends from several processes never mix (O_APPEND, far below the pipe-buffer size). */
+/** One row per failure in pix.db (SQLite WAL: many processes append safely). */
 export function appendEvent(home: string, e: Omit<Ev, "v">): void {
-	mkdirSync(home, { recursive: true });
-	appendFileSync(logFile(home), JSON.stringify({ v: ROUTER_V, ...e }) + "\n");
+	logAdd("route-event", { v: ROUTER_V, ...e }, e.at, home);
 }
 export function readEvents(home: string, now = Date.now()): Ev[] {
-	let text = "";
-	try { text = readFileSync(logFile(home), "utf8"); } catch { return []; }
 	const out: Ev[] = [];
-	for (const line of text.split("\n")) {
-		if (!line) continue;
-		let e: any;
-		try { e = JSON.parse(line); } catch { continue; /* a torn last line */ }
+	for (const { data: e } of logRead("route-event", now - KEEP_MS, home)) {
 		if (e?.v === ROUTER_V && typeof e.account === "string" && typeof e.model === "string" && (e.kind === "limit" || e.kind === "auth")
 			&& (e.scope === "model" || e.scope === "account") && Number.isFinite(e.at) && Number.isFinite(e.until) && e.at > now - KEEP_MS) out.push(e);
 	}
