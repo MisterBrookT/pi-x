@@ -1,6 +1,7 @@
 // @area 4u @speed fast
 // Open loops: a reply moves a loop instead of leaving it stale; ✕ / done / "on it" from every view.
 // brook 11-09: no later/waiting state; old ones read as pending.
+import { fyItems, fyStatus, fyClose, fyAdd } from "./helpers/fy-db.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as __m11 from "../plugins/foryou/hub.ts";
@@ -72,7 +73,7 @@ test("store: ✕ drops a loop, @ takes it 'on it'; the view splits needs-you / o
 	assert.deepEqual(v.handled.map(i => i.id), ["b"]);
 	assert.deepEqual(readOpen(dir, now).map(i => i.id).sort(), ["a", "c", "d"], "@ offers every open loop");
 	assert.equal(dismissItem("b", dir), false, "closed stays closed");
-	appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "c", status: "resolved" }) + "\n");
+	fyClose(dir, "c");
 	assert.equal(takeItem("c", "s", dir), undefined);
 });
 

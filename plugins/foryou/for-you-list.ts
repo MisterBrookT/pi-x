@@ -17,11 +17,13 @@ const whoOf = (s: string) => (s.split(":").slice(1).join(":").trim() || s).trim(
 
 /** Newest first, by time only. */
 export function forYouRows(dir?: string, now = Date.now()): ForYouRow[] {
-	const asks: ForYouRow[] = readLive(dir, now).map(a => ({ id: a.id, kind: "ask", who: a.who ?? whoOf(a.source), gist: a.gist ?? a.why, full: a.why, source: sourceName(a.source), at: Date.parse(a.at) }));
-	// brook 11-10: an item is its text; the text already says who.
-	const cards: ForYouRow[] = listItems(dir).map(it => ({ id: it.id, kind: "card", who: "", gist: it.text, full: it.text, source: sourceName(it.source), at: Date.parse(it.at) }));
+	// brook 11-20: one list, foryou.db open items. A row from a chat (with its sender) is an "ask"; 4u's own items are "card".
+	const live = new Map(readLive(dir, now).map(a => [a.id, a]));
+	const rows: ForYouRow[] = listItems(dir).map(it => { const a = live.get(it.id); return a
+		? { id: a.id, kind: "ask", who: a.who ?? whoOf(a.source), gist: a.gist ?? a.why, full: a.why, source: sourceName(a.source), at: Date.parse(a.at) }
+		: { id: it.id, kind: "card", who: "", gist: it.text, full: it.text, source: sourceName(it.source), at: Date.parse(it.at) }; });
 	// Ties (same ms) keep the later-added row first.
-	return [...asks, ...cards].map((r, i) => ({ r, i })).sort((a, b) => b.r.at - a.r.at || b.i - a.i).map(x => x.r);
+	return rows.map((r, i) => ({ r, i })).sort((a, b) => b.r.at - a.r.at || a.i - b.i).map(x => x.r);
 }
 
 /**

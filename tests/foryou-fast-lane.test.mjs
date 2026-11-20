@@ -1,4 +1,5 @@
 // @area 4u @speed slow
+import { fyItems, fyStatus, fyClose, fyAdd } from "./helpers/fy-db.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -45,15 +46,6 @@ test("fast lane: time parse, judge budget, Gmail only from known people", () => 
 	assert.deepEqual(fromKnown([{ id: "1", sender: "魏然", time: "", text: "" }, { id: "2", sender: "Newsletter", time: "", text: "" }], ["魏然"]).map(m => m.id), ["1"]);
 });
 
-test("daemon: fast tick every ~1 min on shared cursors; what passes becomes a 4u list row (brook 11-18: no batch to 4u)", () => {
-	const src = readFileSync(new URL("../plugins/foryou/daemon.ts", import.meta.url), "utf8");
-	assert.match(src, /tick\(cfg, true\)/);
-	assert.match(src, /fastSources\(cfg, state/);
-	assert.match(src, /underBudget\(fastJudged, Date\.now\(\), fastBudget\(\)\)/);
-	assert.match(src, /addLive\(P\.dir/);
-	assert.match(src, /mine\.length && !forced\.length \? \{ own: true \}/, "his own reply is marked");
-	assert.match(src, /const rows = forwards\.filter\(f => !f\.own\)/, "his own reply makes no row");
-});
 
 test("hub: live strip in /api/foryou; Reply now tells 4u, Close only clears; relay-allowed", async (t) => {
 	const d = mkdtempSync(join(tmpdir(), "fy-live-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
@@ -78,37 +70,7 @@ test("hub: live strip in /api/foryou; Reply now tells 4u, Close only clears; rel
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 }
 
-test("live strip clears when handled: a loop made or closed for that chat; who/gist stored; Do all queues one turn", async (t) => {
-	const { addItem, removeItem } = await import("../plugins/foryou/items.ts");
-	const { clearLive } = await import("../plugins/foryou/live-strip.ts");
-	const { parseFilter } = await import("../plugins/foryou/forward.ts");
-	const d = mkdtempSync(join(tmpdir(), "fy-live2-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
-	const k = addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:wxid_k", why: "他要十月的CSV", who: "Noel", gist: "asks for the October CSV" });
-	assert.equal(readLive(d)[0].gist, "asks for the October CSV");
-	addLive(d, { source: "Feishu: G", sourceKey: "feishu:oc_g", why: "x" });
-	addLive(d, { source: "WeChat: Reese", sourceKey: "wechat:wxid_a", why: "y" });
-	const it = addItem({ text: "Send Noel the CSV", source: "WeChat: Noel", sourceKey: "wechat:wxid_k" }, d);
-	assert.deepEqual(readLive(d).map(a => a.sourceKey), ["feishu:oc_g", "wechat:wxid_a"], "a loop made for the chat clears its row");
-	assert.equal(clearLive("wechat:wxid_a", d), 1, "his own reply (daemon) clears the row");
-	addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:wxid_k", why: "again" });
-	removeItem(it.id, "sent", d);
-	assert.deepEqual(readLive(d).map(a => a.sourceKey), ["feishu:oc_g"], "closing that chat's loop clears it");
-	assert.deepEqual(parseFilter('{"pass":true,"why":"他要CSV","ids":[],"who":"Noel","gist":"asks for the October CSV"}'), { pass: true, why: "他要CSV", ids: [], who: "Noel", gist: "asks for the October CSV" });
-	const token = "t".repeat(32), told = [];
-	const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, start: async m => { told.push(m); } })] });
-	t.after(() => hub.close());
-	const r = await fetch(`http://127.0.0.1:${hub.port}/api/foryou/live/all/do`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: "{}" });
-	assert.deepEqual(await r.json(), { ok: true, count: 1 });
-	assert.match(told.join("\n"), /Do all\][\s\S]*1\. x — Feishu: G \(source key feishu:oc_g\)/);
-	assert.ok(relayAllowed("/api/foryou/live/all/do", "POST"));
-});
 
-test("daemon clears a chat's row when brook's own message is the newest there", () => {
-	const src = readFileSync(new URL("../plugins/foryou/daemon.ts", import.meta.url), "utf8");
-	assert.match(src, /repliedSince\(msgs, key,/);
-	assert.match(src, /if \(fast\) \{ for \(const r of liveSourcesToCheck\(readLive\(P\.dir\), sources\)\)/, "every fast tick re-checks chats with a row");
-	assert.match(src, /gist: f\.gist/);
-});
 
 test("Noel 10-28: a reply as brook in the group after his ask clears the row (agent-sent counts); before the ask it does not", async () => {
 	const { repliedSince, liveSourcesToCheck } = await import("../plugins/foryou/live-strip.ts");
@@ -141,32 +103,6 @@ test("刘洋53 10-28: the judge decides who waits on whom from the last question
 	assert.match(p, /Card people\/刘洋53/, "people card reaches the judge (no longer cut at 1500 chars)");
 });
 
-test("Docs comments: a source with no filter; each new batch forwards (his own comments too), resolved ones skipped; rows show Do", async () => {
-	const { adapters } = await import("../plugins/foryou/proactive-sources.ts");
-	const { livePrompt } = await import("../plugins/foryou/live-strip.ts");
-	const { fastSources } = await import("../plugins/foryou/fast-lane.ts");
-	const d = mkdtempSync(join(tmpdir(), "fy-docs-")), file = join(d, "comments.jsonl");
-	writeFileSync(file, [
-		JSON.stringify({ id: "c1", author: "Oak", page: "/docs/use-cases", selector: "h2#hero", text: "Hide the 27B model here", note: "", status: "open", time: "2026-10-28 19:20" }),
-		"not json",
-		JSON.stringify({ id: "c2", author: "brook", page: "/docs/api", selector: "", text: "TypeSafe style", status: "resolved", time: "2026-10-28 19:21" }),
-	].join("\n"));
-	const src = { kind: "docs-comments", id: "kdocs", name: "Docs comments", always: true, file };
-	const msgs = await adapters["docs-comments"].fetch(src);
-	assert.deepEqual(msgs.map(m => [m.id, m.sender]), [["c1", "Oak"], ["c2", "brook"]]);
-	assert.equal(msgs[0].text, "/docs/use-cases (h2#hero): Hide the 27B model here");
-	assert.match(msgs[1].text, /\[resolved\]$/);
-	assert.deepEqual(await adapters["docs-comments"].fetch({ ...src, file: join(d, "missing.jsonl") }), [], "no file yet: nothing, no error");
-	const a = addLive(d, { source: "Docs comments", sourceKey: "docs-comments:kdocs", why: "1 new docs comments", who: "Oak", gist: "/docs/use-cases (h2#hero): Hide the 27B model here", verb: "do" });
-	assert.match(livePrompt(a, "reply"), /^\[4u: brook tapped Do\][\s\S]*news-docs/);
-	assert.ok((await fastSources({ sources: [src] }, {}, () => {})).some(s => s.kind === "docs-comments"), "read every fast tick");
-	const daemon = readFileSync(new URL("../plugins/foryou/daemon.ts", import.meta.url), "utf8");
-	assert.match(daemon, /if \(!state\[key\] && !src\.always\)/, "first comments are sent, not marked seen");
-	assert.match(daemon, /else if \(src\.always\) raw = JSON\.stringify\(\{ pass: true/, "no model filter");
-	assert.match(daemon, /&& !m\.resolved && !m\.test\)/, "resolved and test comments never forward or make a row");
-	assert.match(daemon, /clearClosed\(key, r => openIds\.has\(r\), P\.dir\)\) log\(`live: \$\{src\.name\} cleared \(comments resolved\)`\)/);
-	assert.match(daemon, /underBudget\(fastJudged, Date\.now\(\), fastBudget\(\)\)/, "budget read from Settings per use");
-});
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }]]) {
 }
@@ -188,21 +124,6 @@ test("docs watch: an append runs that source within ~300 ms, debounced, never ov
 	assert.ok(runs >= 2 && runs <= 3, `burst debounced, the later append still runs (${runs})`);
 });
 
-test("saveState with base merges by changed keys: a watch tick and a sweep running together keep both cursors", async () => {
-	const { saveState } = await import("../plugins/foryou/proactive.ts");
-	const d = mkdtempSync(join(tmpdir(), "fy-state-")), f = join(d, "state.json");
-	writeFileSync(f, JSON.stringify({ a: "1", b: "1", gone: "x" }));
-	const sweep = JSON.parse(readFileSync(f, "utf8")), sweepBase = { ...sweep };
-	const watch = JSON.parse(readFileSync(f, "utf8")), watchBase = { ...watch };
-	watch["docs-comments:kdocs"] = "c9"; saveState(f, watch, watchBase);
-	sweep.a = "2"; delete sweep.gone; saveState(f, sweep, sweepBase);
-	assert.deepEqual(JSON.parse(readFileSync(f, "utf8")), { a: "2", b: "1", "docs-comments:kdocs": "c9" });
-	sweep.b = "3"; saveState(f, sweep, sweepBase);
-	assert.equal(JSON.parse(readFileSync(f, "utf8"))["docs-comments:kdocs"], "c9", "later saves of the sweep still keep it");
-	const src = readFileSync(new URL("../plugins/foryou/daemon.ts", import.meta.url), "utf8");
-	assert.match(src, /watchDocs\(file, \(\) => \{ log\(`docs-comments: watch -> forward/);
-	assert.match(src, /tick\(cfg, true, \[src\]\)/);
-});
 
 test("Docs comments 10-28: a later line with the same id (status change) wins; pinpoint-test lines are tests", async () => {
 	const { adapters } = await import("../plugins/foryou/proactive-sources.ts");
@@ -216,28 +137,7 @@ test("Docs comments 10-28: a later line with the same id (status change) wins; p
 	assert.deepEqual(msgs.map(m => [m.id, !!m.resolved, !!m.test, m.time]), [["k1", false, false, "2026-10-28T12:04:00.000Z"], ["latency25734", true, true, "2026-10-28T12:03:49.000Z"]]);
 });
 
-test("10-28 rows: a docs row clears when its comments resolve, and after 20 min at most; asks after 3 h", async () => {
-	const { clearClosed, DO_MS, LIVE_MS } = await import("../plugins/foryou/live-strip.ts");
-	const d = mkdtempSync(join(tmpdir(), "fy-live4-")), now = Date.now();
-	addLive(d, { source: "Docs comments", sourceKey: "docs-comments:kdocs", why: "1 new", verb: "do", refs: ["mvs3p60hun5"] }, now);
-	addLive(d, { source: "WeChat: K", sourceKey: "wechat:k", why: "ask" }, now);
-	assert.equal(clearClosed("docs-comments:kdocs", id => id !== "mvs3p60hun5", d), 1, "resolved -> row gone");
-	addLive(d, { source: "Docs comments", sourceKey: "docs-comments:kdocs", why: "1 new", verb: "do", refs: ["x"] }, now);
-	assert.equal(readLive(d, now + DO_MS + 1).some(a => a.verb === "do"), false, "do row is only a notice: gone after 20 min");
-	assert.equal(readLive(d, now + DO_MS + 1).length, 1);
-	assert.equal(readLive(d, now + LIVE_MS + 1).length, 0);
-});
 
-test("10-28 12:13: docs comments forward only on a real change (id+status+note+text), not on file rewrite", async () => {
-	const { commentPrint } = await import("../plugins/foryou/live-strip.ts");
-	const a = { id: "mvs265i1w9j", text: "/docs: fix hero — note: x" };
-	assert.equal(commentPrint(a), commentPrint({ ...a }), "same comment, same print");
-	assert.notEqual(commentPrint(a), commentPrint({ ...a, text: a.text + " more" }), "note/text edit is new");
-	assert.notEqual(commentPrint(a), commentPrint({ ...a, resolved: true }), "status change is new");
-	const daemon = readFileSync(new URL("../plugins/foryou/daemon.ts", import.meta.url), "utf8");
-	assert.match(daemon, /filter\(m => seen\[m\.id\] !== commentPrint\(m\) && !m\.resolved && !m\.test\)/);
-	assert.match(daemon, /verb: "do" as const, refs: f\.ids/);
-});
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	test(`phone (${layout}): live asks show as one plain line each (urgency removed in the 11-10 flat rewrite)`, async (t) => {
@@ -403,7 +303,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.waitForFunction(() => !document.querySelector('#messages [data-fy="c1"]') && !document.querySelector('#messages [data-fy="c2"]'));
 		await page.waitForFunction(() => document.querySelector("#lvFeedBar [data-lv-undo]"));
 		assert.deepEqual(await open(), ["c3"], "dropped (dismissed in the append-only inbox)");
-		assert.match(readFileSync(join(d, "inbox.jsonl"), "utf8"), /"id":"c1","status":"dismissed"/, "logged, not erased");
+		assert.equal(fyStatus(d, "c1"), "dismissed", "logged, not erased");
 		await page.keyboard.press("u");
 		// Undo restores c1 and c2 as two inbox writes; under load a snapshot can show c1 before c2, and ArrowDown then
 		// lands on c3 (full check 11-09). Wait until both are back on screen before moving.

@@ -7,6 +7,7 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync, readdirSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import register from "../plugins/foryou/index.ts";
+import { getItem } from "../plugins/foryou/db.ts";
 import { addItem, updateItem, removeItem, listItems, migrateFlat } from "../plugins/foryou/items.ts";
 
 const dir = () => { const d = mkdtempSync(join(tmpdir(), "fy-flat-")); writeFileSync(join(d, "inbox.jsonl"), ""); return d; };
@@ -36,7 +37,7 @@ test("remove: id + why takes the row off (logged, never erased)", () => {
 	const d = dir(), it = addItem({ text: "t", source: "Pi" }, d);
 	assert.equal(removeItem(it.id, "brook replied", d), true);
 	assert.equal(listItems(d).length, 0);
-	assert.match(readFileSync(join(d, "inbox.jsonl"), "utf8"), /brook replied/);
+	assert.match(getItem(it.id, d).closed_why, /brook replied/);
 	assert.equal(removeItem(it.id, "again", d), false);
 });
 

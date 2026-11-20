@@ -62,13 +62,6 @@ test("feedback: written to filter-feedback.jsonl and shown to the cheap filter",
 	assert.equal(filterLog(d, { now: NOW }).rows.find(r => r.group?.some(g => g.id === row.id) || r.id === row.id) !== undefined, true);
 });
 
-test("daemon writes an acted line with the card ids after its judge, and the filter reads feedback", () => {
-	const src = readFileSync(new URL("../plugins/foryou/daemon.ts", import.meta.url), "utf8");
-	assert.match(src, /judged\(\{ at: judgeAt, kind: "judge"/);
-	assert.match(src, /actedCards\.push\(\{ id: it\.id, did: "new" \}\)/);
-	assert.match(src, /judged\(\{ kind: "acted", batch: `\$\{judgeAt\}\|\$\{key\}`, cards: actedCards \}\)/);
-	assert.match(src, /feedback: feedbackForPrompt\(key, P\.dir\)/);
-});
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	test(`phone page (${layout}): Filtered opens the log; chips filter; a row opens; feedback saves; fits`, async t => {

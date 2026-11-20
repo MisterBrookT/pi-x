@@ -5,7 +5,7 @@ import { addFeedback, filterLog } from "./filter-log.ts";
 import { watchFile, unwatchFile, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { forYouRows, forYouStrip, setFolded } from "./for-you-list.ts";
 import { removeItem, restoreItem } from "./items.ts";
-import { migrateFlat } from "./items.ts";
+import { dbPath } from "./db.ts";
 import type { HubPlugin } from "../core/hub-plugin.ts";
 import { avatarFile, readFileOrUndefined, sourceIconFile } from "./avatarkit.ts";
 import { paths as proactivePaths } from "./proactive.ts";
@@ -60,8 +60,6 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 	const live = () => hub.liveSessions();
 	// The page shows each loop with its real buttons and where each one goes (same as the card).
 	const pdir = proactivePaths(dir).dir;
-	// brook 11-10: open loops become flat items once (backups kept).
-	try { migrateFlat(dir); } catch { /* the old list still reads */ }
 	const forYou = () => ({ ...forYouView(dir), live: readLive(dir), macStrip: shownStrip(dir) });
 	let knownItems = new Set(forYou().pending.map(i => i.id));
 	const onProactive = () => {
@@ -71,14 +69,15 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 		knownItems = new Set(list.map(i => i.id));
 		hub.refreshSession(forYouSession.id);
 	};
-	const inbox = proactivePaths(dir).inbox, health = proactivePaths(dir).health, memLog = proactivePaths(dir).memoryLog;
+	// brook 11-20: the list is foryou.db; a write lands in its WAL file first, so watch both.
+	const inbox = `${dbPath(dir)}-wal`, dbFile = dbPath(dir), health = proactivePaths(dir).health, memLog = proactivePaths(dir).memoryLog;
 	// One 4u hub per process: drop watchers leaked by earlier instances (a hub start that lost the port race, before ac9bca3).
-	for (const f of [inbox, health, memLog, `${pdir}/live.json`, pendingFile(dir)]) unwatchFile(f);
+	for (const f of [inbox, dbFile, health, memLog, pendingFile(dir)]) unwatchFile(f);
 	watchFile(pendingFile(dir), { interval: 1000 }, onProactive);
 	watchFile(inbox, { interval: 2000 }, onProactive);
 	watchFile(health, { interval: 5000 }, onProactive);
 	watchFile(memLog, { interval: 3000 }, onProactive);
-	const liveFile = `${pdir}/live.json`, foldMark = `${pdir}/list-folded`;
+	const liveFile = dbFile, foldMark = `${pdir}/list-folded`;
 	unwatchFile(foldMark); watchFile(foldMark, { interval: 2000 }, onProactive);
 	watchFile(liveFile, { interval: 2000 }, onProactive);
 	// Parked loops come back by time, not by a file change: re-check every minute.

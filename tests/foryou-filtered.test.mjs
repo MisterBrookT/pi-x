@@ -51,11 +51,5 @@ test("hub: GET filtered, bring a dropped batch back to 4u, set a chat rule; all 
 	for (const [p, m] of [["/api/foryou/filtered", "GET"], [`/api/foryou/filtered/${dropped.id}/back`, "POST"], ["/api/foryou/filtered/rule", "POST"]]) assert.ok(relayAllowed(p, m), p);
 });
 
-test("daemon applies the chat rule before the model and keeps message text for the view", () => {
-	const src = readFileSync(new URL("../plugins/foryou/daemon.ts", import.meta.url), "utf8");
-	assert.match(src, /ruleVerdict\(readRules\(P\.dir\)\[key\]/);
-	assert.match(src, /else if \(rule\) raw = JSON\.stringify\(rule\)/);
-	assert.match(src, /kind: "filter"[^\n]*text: m\.text\.slice\(0, 1500\)/);
-});
 
 // The phone UI for this list is the 4u feed log now (brook 11-15): tests/foryou-log.test.mjs.

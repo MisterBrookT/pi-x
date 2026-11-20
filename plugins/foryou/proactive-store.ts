@@ -1,9 +1,8 @@
 import { emit as emitState, mirror } from "../../state/index.ts";
-import { clearLive } from "./live-strip.ts";
 // The one list, with IO. Every view (Mac 4u list, iPhone via the Remote hub)
 // reads and changes items only through here, so they always agree.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { appendInbox } from "./inbox-log.ts";
+import { allItems, closeItem, reopenItem, setDraft, setNote, setOwner, type DbItem } from "./db.ts";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,20 +13,16 @@ import { relayConfigPath } from "../core/hub-paths.ts";
 import { readForYouRules } from "./proactive-memory.ts";
 
 export function readPending(dir?: string): Item[] {
-	const { inbox } = paths(dir);
-	return existsSync(inbox) ? pendingItems(readFileSync(inbox, "utf8")) : [];
+	return readAll(dir).filter(i => needsYou(i)).reverse();
 }
 
-// The hub rebuilds the 4u view many times a minute; re-reading and re-parsing the 1.5 MB inbox each time kept the hub
-// session busy (brook 11-03, loud fan). Parse once per file version (size + mtime); callers get fresh item copies.
-let inboxCache: { path: string; key: string; items: Item[] } | undefined;
-const readAll = (dir?: string): Item[] => {
-	const { inbox } = paths(dir);
-	let st; try { st = statSync(inbox); } catch { return []; }
-	const key = `${st.size}:${st.mtimeMs}:${st.ino}`;
-	if (inboxCache?.path !== inbox || inboxCache.key !== key) inboxCache = { path: inbox, key, items: parseInbox(readFileSync(inbox, "utf8")) };
-	return inboxCache.items.map(i => ({ ...i }));
-};
+// brook 11-20: the one list is foryou.db items (db.ts); this maps a row to the old Item shape the views use.
+// Open with an owner session = "onit"; open = "pending"; closed = "done" (or "dismissed" when brook removed it).
+export const asItem = (r: DbItem): Item => ({ ...(r.extra ?? {}), id: r.id, at: r.created, title: r.title, why: r.why ?? "", action: r.action ?? "", refs: r.refs, source: r.source, sourceKey: r.source_key, howToRead: r.how_to_read ?? "",
+	status: r.status === "open" ? (r.owner ? "onit" : "pending") : /brook|removed|drop/i.test(r.closed_why) ? "dismissed" : "done",
+	...(r.closed ? { at_status: r.closed } : r.updated ? { at_status: r.updated } : {}), ...(r.owner ? { session: r.owner } : {}), ...(r.owner_cwd ? { sessionCwd: r.owner_cwd } : {}),
+	...(r.note ? { note: r.note } : {}), ...(r.draft ? { prepared: r.draft } : {}), ...(r.prepared_at ? { preparedAt: r.prepared_at } : {}), ...(r.who ? { who: { name: r.who } } : {}), ...(r.closed_why ? { closedWhy: r.closed_why } : {}) } as Item);
+const readAll = (dir?: string): Item[] => allItems(dir).map(asItem);
 
 /** Every open loop, needs-you first then newest: what "@" in Pi offers. */
 export function readOpen(dir?: string, now = Date.now()): Item[] {
@@ -129,24 +124,17 @@ export function loopEvent(line: Record<string, unknown>, event?: "created"): voi
 	for (const k of ["status", "line", "title", "closedWhy"]) if (line[k] !== undefined) f[k] = line[k];
 	try { emitState("loop", line.id, ev, { source: "foryou", fields: f }); } catch { /* the inbox is the record; the log is a mirror */ }
 }
-const write = (dir: string | undefined, line: Record<string, unknown>) => {
-	appendInbox({ ...line, at_status: new Date().toISOString() }, dir);
-	loopEvent(line);
-	const key = readAll(dir).find(i => i.id === line.id)?.sourceKey;
-	if (key) clearLive(key, dir);
-};
-
 /** ✕: drop a loop for good. Works on any open loop. */
 export function dismissItem(id: string, dir?: string): boolean {
-	if (!readAll(dir).some(i => i.id === id && isOpen(i))) return false;
-	write(dir, { id, status: "dismissed" });
+	if (!closeItem(id, "brook removed", dir)) return false;
+	loopEvent({ id, status: "dismissed" });
 	return true;
 }
 
-/** Undo a drop: a dismissed loop comes back as pending (the inbox is append-only, so nothing was erased). */
+/** Undo a drop. */
 export function restoreItem(id: string, dir?: string): boolean {
-	if (!readAll(dir).some(i => i.id === id && i.status === "dismissed")) return false;
-	write(dir, { id, status: "pending" });
+	if (!reopenItem(id, dir)) return false;
+	loopEvent({ id, status: "pending" });
 	return true;
 }
 
@@ -157,7 +145,7 @@ export function restoreItem(id: string, dir?: string): boolean {
 export function takeItem(id: string, session: string, dir?: string, cwd?: string): Item | undefined {
 	const it = readAll(dir).find(i => i.id === id && isOpen(i));
 	if (!it) return undefined;
-	write(dir, { id, status: "onit", session, ...(cwd ? { sessionCwd: cwd } : {}) });
+	setOwner(id, session, cwd ?? "", dir); loopEvent({ id, status: "onit" });
 	return it;
 }
 
@@ -225,7 +213,7 @@ export function trackTurn(session: { id: string; name?: string; cwd?: string }, 
 	const mine = readAll(dir).filter(i => i.session === session.id && i.status === "onit");
 	for (const i of mine) {
 		const last = i.note?.split("\n").at(-1) ?? "";
-		if (!last.endsWith(status)) write(dir, { id: i.id, note: addNote(i.note, `${session.name ?? "session"}: ${status}`, now) });
+		if (!last.endsWith(status)) setNote(i.id, addNote(i.note, `${session.name ?? "session"}: ${status}`, now), dir);
 	}
 	return mine.map(i => i.id);
 }
