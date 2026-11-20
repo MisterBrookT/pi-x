@@ -1,6 +1,8 @@
 import { quietly } from "../core/stale.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
+import { singleInterval, stopSingle } from "../core/single-timer.ts";
+import { startUsage } from "./usage.ts";
 import { statusOnce } from "../core/status-once.ts";
 import { dropDisplayOnly, ONLY_YOU } from "../core/display-only.ts";
 import { isBrookText, isEvening, hourKey, warnText, dbWarned, loadConfig, logHealth, type WarnStore, type HealthConfig } from "./rules.ts";
@@ -23,9 +25,11 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
   pi.on("session_start", (_e, ctx) => {
     ui = ctx;
     statusSet.forget();
+    // brook 11-20: CPU/memory monitor, one row a minute in pix.db (health/usage.ts).
+    if (!opts.now) try { startUsage(() => ({ session: ctx.sessionManager?.getSessionId?.(), name: ctx.sessionManager?.getSessionName?.(), cwd: ctx.cwd }), (fn, ms) => singleInterval("proc-usage", fn, ms)); } catch {}
     tick(); clearInterval(timer); timer = setInterval(quietly(tick), TICK_MS); timer.unref?.();
   });
-  pi.on("session_shutdown", () => { clearInterval(timer); timer = undefined; });
+  pi.on("session_shutdown", () => { stopSingle("proc-usage"); clearInterval(timer); timer = undefined; });
   pi.on("input", (event, _ctx) => {
     const d = now(), c = config();
     // brook 11-09: a subagent child's task prompt comes from a session, never from brook typing; it never warns.
