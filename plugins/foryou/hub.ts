@@ -2,8 +2,8 @@
 import { doAllPrompt, dropLive, livePrompt, readLive, restoreLive, takeLive } from "./live-strip.ts";
 import { bringBack, filteredView, isRule, setRule } from "./filtered.ts";
 import { addFeedback, filterLog } from "./filter-log.ts";
-import { watchFile, unwatchFile, readFileSync, writeFileSync, rmSync } from "node:fs";
-import { forYouRows, forYouStrip, setFolded } from "./for-you-list.ts";
+import { watchFile, unwatchFile } from "node:fs";
+import { forYouRows, forYouStrip } from "./for-you-list.ts";
 import { removeItem, restoreItem } from "./items.ts";
 import { dbPath } from "./db.ts";
 import type { HubPlugin } from "../core/hub-plugin.ts";
@@ -36,24 +36,14 @@ export const batchPrompt = (ids: string[], own: string, parts: string[]) =>
 	parts.map((p, i) => `--- ${i + 1}/${parts.length} ${ids[i]}\n${p}`).join("\n\n");
 
 export const forYouRelayAllowed = (path: string, method: string) =>
-	method === "POST" && (path === "/api/foryou/live/all/do" || path === "/api/foryou/fold" || path === "/api/foryou/batch" || /^\/api\/foryou\/live\/[A-Za-z0-9_-]{1,40}\/(reply|show|close|drop|restore)$/.test(path) || /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(dismiss|restore)$/.test(path)) ||
+	method === "POST" && (path === "/api/foryou/live/all/do" || path === "/api/foryou/batch" || /^\/api\/foryou\/live\/[A-Za-z0-9_-]{1,40}\/(reply|show|close|drop|restore)$/.test(path) || /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(dismiss|restore)$/.test(path)) ||
 	method === "GET" && (path === "/api/foryou/filtered" || path === "/api/filter-log") || method === "POST" && path === "/api/filter-log/feedback" || method === "POST" && (path === "/api/foryou/filtered/rule" || /^\/api\/foryou\/filtered\/[A-Za-z0-9_-]{1,300}\/back$/.test(path)) ||
 	method === "GET" && (path === "/api/foryou" || path === "/api/foryou/memory" || /^\/api\/foryou\/avatar\/[A-Za-z0-9_-]{1,400}$/.test(path)) || method === "POST" && (path === "/api/foryou/memory/seen" || path === "/api/foryou/memory/remove" || path === "/api/foryou/memory/edit") || method === "POST" && path === "/api/foryou/chat" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(dismiss|done|card)$/.test(path) || method === "GET" && path === "/api/foryou/context" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/autonomy$/.test(path);
 
-// One 4u list (11-10): rows brook just dropped on the Mac (5 s undo window) are hidden on every screen.
-// The Mac TUI and the hub may be different processes, so the pending ids live in a small file.
 // Parked loops come back by time, not by a file change; a minute is the smallest park unit.
 const WAKE_MS = 60_000;
-const pendingFile = (dir?: string) => `${proactivePaths(dir).dir}/pending-drop.json`;
-export function setPendingDrop(ids: string[], dir?: string): void {
-	try { if (ids.length) writeFileSync(pendingFile(dir), JSON.stringify(ids)); else rmSync(pendingFile(dir), { force: true }); } catch { /* best effort */ }
-}
-const pendingDrop = (dir?: string): string[] => { try { const v = JSON.parse(readFileSync(pendingFile(dir), "utf8")); return Array.isArray(v) ? v : []; } catch { return []; } };
-/** The strip every screen shows: the Mac strip minus rows pending drop. */
-export function shownStrip(dir?: string) {
-	const m = forYouStrip(dir), hide = new Set(pendingDrop(dir)), rows = m.rows.filter(x => !hide.has(x.id));
-	return { ...m, count: rows.length, rows };
-}
+/** The strip every screen shows (the Mac strip). */
+export const shownStrip = (dir?: string) => forYouStrip(dir);
 
 export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 	const dir = options.dir;
@@ -70,15 +60,12 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 		hub.refreshSession(forYouSession.id);
 	};
 	// brook 11-20: the list is foryou.db; a write lands in its WAL file first, so watch both.
-	const inbox = `${dbPath(dir)}-wal`, dbFile = dbPath(dir), health = proactivePaths(dir).health, memLog = proactivePaths(dir).memoryLog;
+	// Health problems are a column of the round row, so the db watch covers them too.
+	const inbox = `${dbPath(dir)}-wal`, liveFile = dbPath(dir), memLog = proactivePaths(dir).memoryLog;
 	// One 4u hub per process: drop watchers leaked by earlier instances (a hub start that lost the port race, before ac9bca3).
-	for (const f of [inbox, dbFile, health, memLog, pendingFile(dir)]) unwatchFile(f);
-	watchFile(pendingFile(dir), { interval: 1000 }, onProactive);
+	for (const f of [inbox, liveFile, memLog]) unwatchFile(f);
 	watchFile(inbox, { interval: 2000 }, onProactive);
-	watchFile(health, { interval: 5000 }, onProactive);
 	watchFile(memLog, { interval: 3000 }, onProactive);
-	const liveFile = dbFile, foldMark = `${pdir}/list-folded`;
-	unwatchFile(foldMark); watchFile(foldMark, { interval: 2000 }, onProactive);
 	watchFile(liveFile, { interval: 2000 }, onProactive);
 	// Parked loops come back by time, not by a file change: re-check every minute.
 	// One wake timer per process: a reload or a lost port race must not leave the old one re-reading the inbox every minute.
@@ -102,7 +89,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 		},
 		// A session joining can add a "Send to" button to the card.
 		sessionJoined: id => { if (id !== forYouSession.id) onProactive(); },
-		close: () => { unwatchFile(inbox, onProactive); unwatchFile(health, onProactive); unwatchFile(memLog, onProactive); unwatchFile(liveFile, onProactive); unwatchFile(foldMark, onProactive); unwatchFile(pendingFile(dir), onProactive); clearInterval(wake); if (g.__pixForYouWake === wake) g.__pixForYouWake = undefined; },
+		close: () => { unwatchFile(inbox, onProactive); unwatchFile(memLog, onProactive); unwatchFile(liveFile, onProactive); clearInterval(wake); if (g.__pixForYouWake === wake) g.__pixForYouWake = undefined; },
 		async route(method, path, body) {
 			if (method === "GET" && path === "/api/foryou") return { status: 200, body: forYou() };
 			// Live strip: asks that came in mid-thread. reply/show tell 4u; close drops it (undoable).
@@ -114,7 +101,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 				if (!hub.queue(forYouSession.id, text)) await (options.start ?? startForYou)(text).catch(() => {});
 				return { status: 200, body: { ok: true, count: list.length } };
 			}
-			// Drop on brook's word (long-press select on the phone): logged in live-dropped.jsonl, restore brings it back.
+			// Drop on brook's word (long-press select on the phone): the item is closed ("brook ×"), restore reopens it.
 			const dropMatch = method === "POST" && path.match(/^\/api\/foryou\/live\/([A-Za-z0-9_-]{1,40})\/(drop|restore)$/);
 			if (dropMatch) {
 				const a = dropMatch[2] === "drop" ? dropLive(dropMatch[1], dir, Date.now(), true) : restoreLive(dropMatch[1], dir);
@@ -149,12 +136,6 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 				if (!r) return { status: 404, body: { error: "no such batch" } };
 				const sent = hub.queue(forYouSession.id, r.prompt) || await (options.start ?? startForYou)(r.prompt).then(() => true, () => false);
 				return sent ? { status: 200, body: { ok: true } } : { status: 503, body: { error: "4u is not running" } };
-			}
-			// The fold is shared with the Mac (ctrl+\\): fold on one, folded on both (brook 11-09).
-			if (method === "POST" && path === "/api/foryou/fold") {
-				const input = await body();
-				setFolded(!!input?.folded, dir); onProactive();
-				return { status: 200, body: { folded: !!input?.folded } };
 			}
 			if (method === "POST" && path === "/api/foryou/filtered/rule") {
 				const input = await body();

@@ -2,7 +2,7 @@ import { emit as emitState, mirror } from "../../state/index.ts";
 // The one list, with IO. Every view (Mac 4u list, iPhone via the Remote hub)
 // reads and changes items only through here, so they always agree.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { allItems, closeItem, reopenItem, setDraft, setNote, setOwner, type DbItem } from "./db.ts";
+import { allItems, closeItem, lastProblems, reopenItem, setDraft, setNote, setOwner, type DbItem } from "./db.ts";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -100,8 +100,7 @@ export function forYouView(dir?: string, now = Date.now()) {
 	const newest = (a: Item, b: Item) => Date.parse(b.at) - Date.parse(a.at);
 	const handled = all.filter(i => !isOpen(i) && now - Date.parse(i.at_status ?? i.at) < 86_400_000).reverse().slice(0, 20);
 	const onit = all.filter(i => i.status === "onit");
-	let watching = 0, problems: { text: string; since: string }[] = [];
-	try { problems = JSON.parse(readFileSync(P.health, "utf8")).problems ?? []; } catch {}
+	let watching = 0; const problems = lastProblems(dir);
 	try { watching = JSON.parse(readFileSync(P.config, "utf8")).sources?.length ?? 0; } catch {}
 	return {
 		pending: all.filter(i => needsYou(i, now)).sort(newest).map(publicItem),

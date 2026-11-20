@@ -1,12 +1,14 @@
 // 4u's memory, as the footer and phone see it: how many lines were added since brook last looked.
 // Used by the 4u plugin (the memory view and its badge).
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { getMeta, setMeta } from "./db.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 export const proactiveDir = () => process.env.PIX_PROACTIVE_DIR ?? join(homedir(), ".pix/proactive");
-export const memorySeenAt = (dir = proactiveDir()): string => { try { return String(JSON.parse(readFileSync(join(dir, "memory-seen.json"), "utf8")).at ?? ""); } catch { return ""; } };
-export const markMemorySeen = (dir = proactiveDir(), now = new Date()) => writeFileSync(join(dir, "memory-seen.json"), JSON.stringify({ at: now.toISOString() }));
+// brook 11-20: when brook last looked is foryou.db meta `memory_seen` (was memory-seen.json).
+export const memorySeenAt = (dir = proactiveDir()): string => getMeta("memory_seen", dir) ?? "";
+export const markMemorySeen = (dir = proactiveDir(), now = new Date()) => setMeta("memory_seen", now.toISOString(), dir);
 /** Lines added to memory.log after the last look. */
 export function memoryUnseen(dir = proactiveDir()): number {
 	let text = ""; try { text = readFileSync(join(dir, "memory.log"), "utf8"); } catch { return 0; }

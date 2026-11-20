@@ -1,7 +1,6 @@
 // Proactive loop core: receive -> judge -> notify -> act.
 // Pure helpers only. Channels live in proactive-sources.ts; IO in plugins/foryou/daemon.ts,
 // the one list in proactive-store.ts (shared by the Mac 4u list and Pix Remote "4u").
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,11 +9,7 @@ export const PROACTIVE_DIR = process.env.PIX_PROACTIVE_DIR || join(homedir(), ".
 export const paths = (dir = PROACTIVE_DIR) => ({
 	dir,
 	config: join(dir, "config.json"),
-	state: join(dir, "state.json"),
-	inbox: join(dir, "inbox.jsonl"),
 	log: join(dir, "daemon.log"),
-	judgments: join(dir, "judgments.jsonl"),
-	health: join(dir, "health.json"),
 	memoryLog: join(dir, "memory.log"),
 });
 
@@ -373,11 +368,6 @@ export function silentSources(seen: Record<string, string>, kinds: string[], now
 }
 export const sourceKind = (name: string) => /^WeChat/.test(name) ? "WeChat" : /^DingTalk/.test(name) ? "DingTalk" : /meeting/i.test(name) ? "Feishu meetings" : /^Gmail/.test(name) ? "Gmail" : /^model$/.test(name) ? "" : "Feishu";
 
-/** Weekly log cleanup: keep JSON lines from the last `days` days (and any line without a readable date). */
-export function pruneLog(text: string, now: number, days = 30): string {
-	const cut = now - days * 86_400_000;
-	return text.split("\n").filter(l => { if (!l.trim()) return false; try { const t = Date.parse(JSON.parse(l).at); return Number.isNaN(t) || t >= cut; } catch { return true; } }).map(l => l + "\n").join("");
-}
 
 /** Public view of one item for the phone: no internal paths or commands. */
 export const publicItem = (i: Item) => ({ autonomy: i.autonomy ?? "", prepared: i.prepared ?? "", line: i.line ?? "", session: i.session ?? "", quiet: !!i.quiet, id: i.id, ...(i.who ? { who: i.who } : {}), title: i.title, why: i.why, action: i.action, source: i.source, kind: String(i.sourceKey ?? "").split(":")[0], project: i.project ?? "", at: i.at, status: i.status, handledAt: i.at_status ?? "", button: i.button ?? "", due: i.due ?? "", note: i.note ?? "", suggest: i.suggest && !i.suggest.answer ? { session: i.suggest.session, name: i.suggest.name ?? "" } : undefined });
@@ -432,27 +422,3 @@ After each step, decide brook's next move yourself (a short, specific button, no
   (brook gets it back once to check and close; never leave a finished loop "on it")`;
 }
 
-/**
- * Write the cursor state now (atomic: temp file + rename). Called on every cursor move, not only at the end of a
- * tick: a daemon stopped mid-tick (launchd respawn, 10-28 07:14) lost every cursor of that tick, so the next
- * process judged the same chats again ("15 new" twice, 2 min apart).
- */
-export function saveState(file: string, state: Record<string, string>, base?: Record<string, string>): void {
-	// With `base` (the state as this tick read it), only keys this tick changed are written over the file as it is
-	// now, so a tick running alongside (the docs-comments watch during a long sweep) never undoes the other's cursors.
-	let out = state;
-	if (base) {
-		let disk: Record<string, string> = {};
-		try { disk = JSON.parse(readFileSync(file, "utf8")); } catch { disk = { ...base }; }
-		out = { ...disk };
-		for (const k of new Set([...Object.keys(state), ...Object.keys(base)])) {
-			if (state[k] === base[k]) continue;
-			if (k in state) out[k] = state[k]; else delete out[k];
-		}
-		for (const k of Object.keys(state)) base[k] = state[k];
-		for (const k of Object.keys(base)) if (!(k in state)) delete base[k];
-	}
-	const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
-	writeFileSync(tmp, JSON.stringify(out, null, 2));
-	renameSync(tmp, file);
-}

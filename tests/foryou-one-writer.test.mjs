@@ -11,27 +11,10 @@ import { syncBuiltinESMExports } from "node:module";
 import { execFileSync } from "node:child_process";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
-const items = await jiti.import("../plugins/foryou/items.ts");
-const { parseInbox } = await jiti.import("../plugins/foryou/proactive.ts");
-
-test("an append that lands during the flat migration is not lost", () => {
-	const d = mkdtempSync(join(tmpdir(), "fy-1w-")), f = join(d, "inbox.jsonl");
-	writeFileSync(f, JSON.stringify({ id: "a", at: "2026-11-01T00:00:00Z", title: "Old", why: "", source: "Pi", status: "pending", autonomy: "x" }) + "\n");
-	// The daemon appends right after the migration has read the file (before any write it makes to the inbox).
-	const late = JSON.stringify({ id: "late", at: "2026-11-10T00:00:00Z", title: "From the daemon", why: "", source: "Gmail", status: "pending" }) + "\n";
-	const realRead = fs.readFileSync; let fired = false;
-	fs.readFileSync = function (p, ...r) { const out = realRead.call(this, p, ...r); if (!fired && String(p) === f) { fired = true; fs.appendFileSync(f, late); } return out; };
-	syncBuiltinESMExports();
-	try { items.migrateFlat(d, new Date("2026-11-10T08:00:00Z")); } finally { fs.readFileSync = realRead; syncBuiltinESMExports(); }
-	assert.ok(fired);
-	const ids = parseInbox(readFileSync(f, "utf8")).map(i => i.id);
-	assert.ok(ids.includes("late"), `lost line: ${ids}`);
-	assert.deepEqual(items.listItems(d).map(i => i.text).sort(), ["From the daemon", "Old"]);
-});
 
 // Allowlist: who may write these files. Any other writer must go through the owner.
 const OWNERS = {
-	"inbox.jsonl": ["plugins/foryou/inbox-log.ts", "scripts/verify-e2e-talk.mjs" /* seeds a temp dir */],
+	"inbox.jsonl": ["scripts/verify-e2e-talk.mjs" /* seeds a temp dir */], // brook 11-20: nothing writes it any more
 	"me.json": ["plugins/chat/chat.ts"],
 	"registered.json": ["plugins/core/launch-guard.ts"],
 };

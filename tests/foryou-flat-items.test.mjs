@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import register from "../plugins/foryou/index.ts";
 import { getItem } from "../plugins/foryou/db.ts";
-import { addItem, updateItem, removeItem, listItems, migrateFlat } from "../plugins/foryou/items.ts";
+import { addItem, updateItem, removeItem, listItems } from "../plugins/foryou/items.ts";
 
 const dir = () => { const d = mkdtempSync(join(tmpdir(), "fy-flat-")); writeFileSync(join(d, "inbox.jsonl"), ""); return d; };
 const tools = d => {
@@ -72,22 +72,3 @@ test("old loops tool, one release: create→add, note/prepared→update, done/dr
 	for (const a of ["choices", "next", "handoff", "line", "later", "remind"]) assert.match(await run("loops", { action: a, id }), /no longer|use the foryou tool/i, a);
 });
 
-test("migration: open loops become items (title + latest note); lines.json and the old inbox are copied to a dated backup", () => {
-	const d = mkdtempSync(join(tmpdir(), "fy-mig-"));
-	writeFileSync(join(d, "inbox.jsonl"), [
-		{ id: "a", at: "2026-11-01T00:00:00Z", title: "WISE talk", why: "w", source: "Gmail", status: "pending", note: "- 2026-11-02: slides sent\n- 2026-11-03: waiting on host", autonomy: "discuss", line: "phd", choices: [{ label: "Do", run: "here" }], due: "2026-11-20" },
-		{ id: "b", at: "2026-11-01T00:00:00Z", title: "Old", why: "w", source: "Pi", status: "done" },
-		{ id: "c", at: "2026-11-01T00:00:00Z", title: "Plain", why: "w", source: "Pi", status: "onit", session: "s1" },
-	].map(x => JSON.stringify(x)).join("\n") + "\n");
-	writeFileSync(join(d, "lines.json"), "[]");
-	const r = migrateFlat(d, new Date("2026-11-10T08:00:00Z"));
-	assert.equal(r.migrated, 2);
-	const L = listItems(d);
-	assert.deepEqual(L.map(i => i.text).sort(), ["Plain", "WISE talk: waiting on host"]);
-	for (const k of ["autonomy", "line", "choices", "due", "session"]) assert.ok(L.every(i => !(k in i)), `no ${k}`);
-	const backups = readdirSync(d).filter(f => f.includes("2026-11-10"));
-	assert.ok(backups.some(f => f.startsWith("lines.json")), JSON.stringify(backups));
-	assert.ok(backups.some(f => f.startsWith("inbox.jsonl")), JSON.stringify(backups));
-	assert.ok(existsSync(join(d, "lines.json")), "never deleted");
-	assert.equal(migrateFlat(d).migrated, 0, "runs once");
-});

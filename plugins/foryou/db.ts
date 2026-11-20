@@ -1,11 +1,13 @@
-// brook 11-20: 4u's one store. ~/.pix/proactive/foryou.db (node:sqlite, WAL). Three tables:
-//   messages  every new message a round read, with the round's verdict (pass/drop) and the item it went to
-//   items     THE list: the strip is `items where status = 'open'`
-//   rounds    one row per 10-min round: counts, errors, model latency
-// plus `sources` (last good read per source, for health) and `meta` (one-time migration marker).
-// inbox.jsonl and live.json are no longer written; they stay on disk as read-only backups (docs/data-model.md).
+// brook 11-20: 4u's one store. ~/.pix/proactive/foryou.db (node:sqlite, WAL). The only other 4u file is config.json
+// (hand-edited settings, incl. per-chat show/mute `rules`). Tables:
+//   items     THE list: the strip is `items where status = 'open'`; closed rows keep closed_why (restore = reopen)
+//   messages  every new message a round read, with the round's verdict (pass/drop), the item it went to, brook's feedback
+//   rounds    one row per 10-min round: counts, errors, health problems, model latency, the prompt and raw reply
+//   sources   per source: read cursor, last good read, last error, failures in a row
+//   meta      a few global values (last tick, weekly review, memory seen, last prune)
+// Pruned daily: messages after 30 days, round prompt/raw after 30 days, rounds after 90 days (prune()).
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { paths, parseInbox } from "./proactive.ts";
@@ -19,7 +21,7 @@ export interface DbItem {
 export interface Round {
 	id: number; started: string; ended: string; sources_read: number; msgs_read: number; passed: number; dropped: number;
 	items_open: number; added: number; merged: number; closed: number; errors: { source: string; error: string }[];
-	model: string; model_ms: number; prompt_chars: number; dry: number;
+	model: string; model_ms: number; prompt_chars: number; dry: number; problems: { text: string; since: string }[];
 }
 
 const dbs = new Map<string, DatabaseSync>();
@@ -44,6 +46,11 @@ export function db(dir?: string): DatabaseSync {
 	// brook 11-20: keep every old field (why, action, howToRead, the prepared draft, the dated notes); extra holds the rest (choices, button, project, due, line).
 	const cols = new Set((d.prepare("PRAGMA table_info(items)").all() as any[]).map(c => c.name));
 	for (const [c, def] of [["why", "''"], ["action", "''"], ["how_to_read", "''"], ["note", "''"], ["prepared_at", "''"], ["extra", "'{}'"]]) if (!cols.has(c)) d.exec(`ALTER TABLE items ADD COLUMN ${c} TEXT NOT NULL DEFAULT ${def}`);
+	// brook 11-20 (minimal model): cursors, health and the round's prompt/raw moved in from state.json, health.json, judgments.jsonl.
+	const add = (t: string, c: string, def: string) => { if (!(d!.prepare(`PRAGMA table_info(${t})`).all() as any[]).some(x => x.name === c)) d!.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`); };
+	add("sources", "cursor_id", "TEXT"); add("sources", "cursor_time", "TEXT"); add("sources", "seen", "TEXT"); add("sources", "fails", "INTEGER NOT NULL DEFAULT 0"); add("sources", "fail_since", "TEXT");
+	add("rounds", "problems", "TEXT"); add("rounds", "prompt", "TEXT"); add("rounds", "raw", "TEXT");
+	add("messages", "feedback", "TEXT NOT NULL DEFAULT ''");
 	dbs.set(p, d);
 	migrateOld(dir, d);
 	return d;
@@ -111,7 +118,7 @@ export function endRound(id: number, r: Omit<Round, "id" | "started" | "ended" |
 	db(dir).prepare("UPDATE rounds SET ended=?, sources_read=?, msgs_read=?, passed=?, dropped=?, items_open=?, added=?, merged=?, closed=?, errors=?, model=?, model_ms=?, prompt_chars=? WHERE id=?")
 		.run(now(), r.sources_read, r.msgs_read, r.passed, r.dropped, r.items_open, r.added, r.merged, r.closed, JSON.stringify(r.errors), r.model, r.model_ms, r.prompt_chars, id);
 }
-export const lastRounds = (n = 5, dir?: string): Round[] => (db(dir).prepare("SELECT * FROM rounds ORDER BY id DESC LIMIT ?").all(n) as any[]).map(r => ({ ...r, errors: JSON.parse(r.errors || "[]") }));
+export const lastRounds = (n = 5, dir?: string): Round[] => (db(dir).prepare("SELECT * FROM rounds ORDER BY id DESC LIMIT ?").all(n) as any[]).map(r => ({ ...r, errors: JSON.parse(r.errors || "[]"), problems: JSON.parse(r.problems || "[]") }));
 
 export function sourceOk(sourceKey: string, name: string, dir?: string, at = now()) {
 	db(dir).prepare("INSERT INTO sources(source_key,name,last_ok) VALUES(?,?,?) ON CONFLICT(source_key) DO UPDATE SET name=excluded.name, last_ok=excluded.last_ok").run(sourceKey, name, at);
@@ -126,7 +133,70 @@ export function staleSources(dir?: string, nowMs = Date.now(), hours = 1): { tex
 		.map(s => ({ text: `${s.name}: no good read for ${Math.round((nowMs - Date.parse(s.last_ok ?? s.error_at!)) / 3_600_000)} h (${s.last_error})`, since: s.last_ok ?? s.error_at! }));
 }
 
-/** One time: open items in inbox.jsonl and rows in live.json become items. The old files are only read, never changed. */
+/** Small global values: last tick, weekly review, memory seen, last prune, wechat fetch streaks, parity day. */
+export const getMeta = (k: string, dir?: string): string | undefined => (db(dir).prepare("SELECT v FROM meta WHERE k=?").get(k) as any)?.v ?? undefined;
+export const setMeta = (k: string, v: string, dir?: string) => { db(dir).prepare("INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(k, v); };
+
+/** Read cursor of one source: the last message id and time seen, and (docs comments) the seen fingerprints. */
+export interface Cursor { id?: string; time?: string; seen?: string }
+export function getCursor(sourceKey: string, dir?: string): Cursor {
+	const r = db(dir).prepare("SELECT cursor_id, cursor_time, seen FROM sources WHERE source_key=?").get(sourceKey) as any;
+	return r ? { ...(r.cursor_id ? { id: r.cursor_id } : {}), ...(r.cursor_time ? { time: r.cursor_time } : {}), ...(r.seen ? { seen: r.seen } : {}) } : {};
+}
+export function setCursor(sourceKey: string, c: Cursor, dir?: string, name = "") {
+	db(dir).prepare("INSERT INTO sources(source_key,name,cursor_id,cursor_time,seen) VALUES(?,?,?,?,?) ON CONFLICT(source_key) DO UPDATE SET cursor_id=coalesce(excluded.cursor_id,cursor_id), cursor_time=coalesce(excluded.cursor_time,cursor_time), seen=coalesce(excluded.seen,seen), name=coalesce(nullif(excluded.name,''),name)")
+		.run(sourceKey, name, c.id ?? null, c.time ?? null, c.seen ?? null);
+}
+
+/** Health per source name (trackHealth's state): failures in a row, since when, the short error. Rows keyed by name. */
+export interface Problem { source: string; since: string; times: number; error: string }
+export function healthState(dir?: string): Record<string, Problem> {
+	const out: Record<string, Problem> = {};
+	for (const r of db(dir).prepare("SELECT name, fails, fail_since, last_error FROM sources WHERE fails > 0").all() as any[]) out[r.name] = { source: r.name, since: r.fail_since ?? "", times: r.fails, error: r.last_error ?? "" };
+	return out;
+}
+export function saveHealth(next: Record<string, Problem>, keyOf: (name: string) => string, dir?: string) {
+	const d = db(dir);
+	d.prepare("UPDATE sources SET fails=0, fail_since=NULL WHERE fails > 0").run();
+	for (const p of Object.values(next)) d.prepare("INSERT INTO sources(source_key,name,fails,fail_since,last_error) VALUES(?,?,?,?,?) ON CONFLICT(source_key) DO UPDATE SET name=excluded.name, fails=excluded.fails, fail_since=excluded.fail_since, last_error=excluded.last_error")
+		.run(keyOf(p.source), p.source, p.times, p.since, p.error.slice(0, 300));
+}
+/** Last good read per source kind (WeChat, Feishu…), for the silence watch. */
+export function seenByKind(kindOf: (name: string) => string, dir?: string): Record<string, string> {
+	const out: Record<string, string> = {};
+	for (const s of sourceRows(dir)) { const k = s.name ? kindOf(s.name) : ""; if (k && s.last_ok && (!out[k] || s.last_ok > out[k])) out[k] = s.last_ok; }
+	return out;
+}
+/** What the health line shows: the problems of the last finished (not dry) round. */
+export function lastProblems(dir?: string): { text: string; since: string }[] {
+	const r = db(dir).prepare("SELECT problems FROM rounds WHERE ended IS NOT NULL AND dry=0 AND problems IS NOT NULL ORDER BY id DESC LIMIT 1").get() as any;
+	try { return JSON.parse(r?.problems ?? "[]"); } catch { return []; }
+}
+export function setRoundTrace(id: number, t: { prompt?: string; raw?: string; problems?: unknown }, dir?: string) {
+	db(dir).prepare("UPDATE rounds SET prompt=coalesce(?,prompt), raw=coalesce(?,raw), problems=coalesce(?,problems) WHERE id=?").run(t.prompt ?? null, t.raw ?? null, t.problems === undefined ? null : JSON.stringify(t.problems), id);
+}
+
+/** brook's word on what a round did with a chat's messages: "should-pass" (incl. brought back) or "noise". */
+export function setFeedback(round: number, sourceKey: string, label: string, dir?: string): number {
+	return Number(db(dir).prepare("UPDATE messages SET feedback=? WHERE round=? AND source_key=?").run(label, round, sourceKey).changes);
+}
+export const messagesSince = (since: string, dir?: string): { id: string; source: string; source_key: string; time: string; sender: string; text: string; verdict: string; item_id: string; round: number; feedback: string; at: string }[] =>
+	db(dir).prepare("SELECT m.*, coalesce(r.started,'') AS at FROM messages m LEFT JOIN rounds r ON r.id=m.round WHERE coalesce(r.started,'') >= ? ORDER BY m.round DESC, m.source_key").all(since) as any;
+/** Items brook closed himself (× / drop) since a time: the weekly review's "he keeps closing X". */
+export const closedByBrook = (since: string, dir?: string): DbItem[] =>
+	(db(dir).prepare("SELECT * FROM items WHERE status='done' AND closed >= ? AND closed_why LIKE 'brook%'").all(since) as any[]).map(row);
+
+/** brook 11-20: messages after 30 days, a round's prompt/raw after 30 days, rounds after 90 days. */
+export function prune(dir?: string, nowMs = Date.now()): { messages: number; traces: number; rounds: number } {
+	const d = db(dir), ago = (days: number) => new Date(nowMs - days * 86_400_000).toISOString();
+	const messages = Number(d.prepare("DELETE FROM messages WHERE round IN (SELECT id FROM rounds WHERE started < ?)").run(ago(30)).changes);
+	const traces = Number(d.prepare("UPDATE rounds SET prompt=NULL, raw=NULL WHERE started < ? AND (prompt IS NOT NULL OR raw IS NOT NULL)").run(ago(30)).changes);
+	const rounds = Number(d.prepare("DELETE FROM rounds WHERE started < ?").run(ago(90)).changes);
+	return { messages, traces, rounds };
+}
+
+/** One time, on a new db: open items in an old inbox.jsonl and rows in live.json become items (the 11-20 cutover; a no-op once
+ *  those files are in legacy-<date>/). The old files are only read, never changed. */
 const KNOWN = new Set(["id", "at", "title", "why", "action", "howToRead", "prepared", "preparedAt", "note", "source", "sourceKey", "refs", "status", "session", "sessionCwd", "who"]);
 /** An old inbox Item as a new item, every field kept (unknown ones in extra). */
 export function fromOld(i: any): NewItem & { id: string } {
@@ -136,9 +206,9 @@ export function fromOld(i: any): NewItem & { id: string } {
 }
 function migrateOld(dir: string | undefined, d: DatabaseSync) {
 	if (d.prepare("SELECT v FROM meta WHERE k='migrated'").get()) return;
-	const P = paths(dir), live = join(P.dir, "live.json");
+	const P = paths(dir), live = join(P.dir, "live.json"), inbox = join(P.dir, "inbox.jsonl");
 	let n = 0;
-	if (existsSync(P.inbox)) for (const i of parseInbox(readFileSync(P.inbox, "utf8")).filter(i => i.status === "pending" || i.status === "onit")) {
+	if (existsSync(inbox)) for (const i of parseInbox(readFileSync(inbox, "utf8")).filter(i => i.status === "pending" || i.status === "onit")) {
 		insertItem(fromOld(i), dir);
 		if (i.status === "onit") setOwner(i.id, i.session || "session", i.sessionCwd ?? "", dir);
 		n++;

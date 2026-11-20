@@ -4,33 +4,27 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { filteredView, ruleVerdict, readRules } from "../plugins/foryou/filtered.ts";
+import { filteredView, readRules } from "../plugins/foryou/filtered.ts";
+import * as db from "../plugins/foryou/db.ts";
 import { forYouHub, forYouRelayAllowed } from "../plugins/foryou/hub.ts";
 import { startRemoteHub } from "../plugins/remote/hub/remote-hub.ts";
 import { relayAllowed } from "../plugins/remote/relay/remote-relay-agent.ts";
 import { registerHubPlugin } from "../plugins/core/hub-plugin.ts";
 
+// brook 11-20 (2026-11-20): "redesign the 4u data model to be minimal": batches come from foryou.db messages, not judgments.jsonl.
 const tmp = () => {
-	const d = mkdtempSync(join(tmpdir(), "fy-filt-")); mkdirSync(join(d, "memory"), { recursive: true }); writeFileSync(join(d, "inbox.jsonl"), "");
-	const j = [
-		{ at: "2026-10-28T07:14:43.818Z", kind: "filter", source: "WeChat: 盟军四人帮", sourceKey: "wechat:10000000004@chatroom", fresh: [{ id: "36396", sender: "A", time: "15:10", text: "hello" }], raw: "{}", verdict: { pass: false, why: "闲聊", ids: [] } },
-		{ at: "2026-10-28T07:15:00.000Z", kind: "error", source: "x", error: "boom" },
-		{ at: "2026-10-28T07:16:00.000Z", kind: "filter", source: "Feishu: G", sourceKey: "feishu:oc_1", fresh: [{ id: "om_1", sender: "B" }], raw: "{}", verdict: { pass: true, why: "asks brook", ids: ["om_1"] } },
-	];
-	writeFileSync(join(d, "judgments.jsonl"), j.map(x => JSON.stringify(x)).join("\n") + "\n");
+	const d = mkdtempSync(join(tmpdir(), "fy-filt-")); mkdirSync(join(d, "memory"), { recursive: true });
+	const r1 = db.startRound(d);
+	db.saveMessages([{ id: "36396", source: "WeChat: 盟军四人帮", sourceKey: "wechat:10000000004@chatroom", time: "15:10", sender: "A", text: "hello", verdict: "drop" }], r1, d);
+	const r2 = db.startRound(d);
+	db.saveMessages([{ id: "om_1", source: "Feishu: G", sourceKey: "feishu:oc_1", time: "", sender: "B", text: "", verdict: "pass", itemId: "x1" }], r2, d);
 	return d;
 };
 
 test("filtered view lists judged batches newest first (verdict, reason, messages); errors left out", () => {
 	const v = filteredView(tmp());
-	assert.deepEqual(v.batches.map(b => [b.source, b.count, b.pass, b.why]), [["Feishu: G", 1, true, "asks brook"], ["WeChat: 盟军四人帮", 1, false, "闲聊"]]);
+	assert.deepEqual(v.batches.map(b => [b.source, b.count, b.pass, b.why]), [["Feishu: G", 1, true, "round: 1 item"], ["WeChat: 盟军四人帮", 1, false, "round: nothing for brook"]]);
 	assert.equal(v.batches[1].msgs[0].text, "hello");
-});
-
-test("chat rules: show passes before the model, mute drops, none = model decides", () => {
-	assert.deepEqual(ruleVerdict("show", ["1"]), { pass: true, why: "brook: always show this chat", ids: ["1"] });
-	assert.equal(ruleVerdict("mute", ["1"]).pass, false);
-	assert.equal(ruleVerdict(undefined, ["1"]), undefined);
 });
 
 test("hub: GET filtered, bring a dropped batch back to 4u, set a chat rule; all allowed through the relay", async (t) => {

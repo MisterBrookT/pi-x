@@ -58,14 +58,6 @@ test("judge: sees what brook is working on, may route a loop to a session, and e
 
 
 
-test("judgment log: weekly prune keeps the last 30 days and unreadable lines", async () => {
-	const { pruneLog } = await import("../plugins/foryou/proactive.ts");
-	const now = Date.parse("2026-10-12T00:00:00Z");
-	const text = [{ at: "2026-08-01T00:00:00Z", kind: "judge" }, { at: "2026-10-01T00:00:00Z", kind: "error" }].map(x => JSON.stringify(x)).join("\n") + "\nnot json\n";
-	assert.equal(pruneLog(text, now), JSON.stringify({ at: "2026-10-01T00:00:00Z", kind: "error" }) + "\nnot json\n");
-});
-
-
 test("health: a source failing 3 checks in a row shows in 4u; one success clears it", async () => {
 	const { trackHealth, healthSummary, problemText } = await import("../plugins/foryou/proactive.ts");
 	const { forYouView } = await import("../plugins/foryou/proactive-store.ts");
@@ -78,7 +70,9 @@ test("health: a source failing 3 checks in a row shows in 4u; one success clears
 	st = trackHealth(st, [], ["薛凯", "Noel"], "t3");
 	assert.deepEqual(healthSummary(st), []);
 	const d = tmp();
-	writeFileSync(join(d, "health.json"), JSON.stringify({ problems: [{ text: "Feishu: login expired (2 chats)", since: "t0" }] }));
+	const db = await import("../plugins/foryou/db.ts"), rid = db.startRound(d); // health lives on the round row (brook 11-20)
+	db.endRound(rid, { sources_read: 0, msgs_read: 0, passed: 0, dropped: 0, items_open: 0, added: 0, merged: 0, closed: 0, errors: [], model: "", model_ms: 0, prompt_chars: 0 }, d);
+	db.setRoundTrace(rid, { problems: [{ text: "Feishu: login expired (2 chats)", since: "t0" }] }, d);
 	assert.deepEqual(forYouView(d).problems, [{ text: "Feishu: login expired (2 chats)", since: "t0" }]);
 });
 
@@ -312,8 +306,9 @@ test("card prefill outcome: unchanged sends the pick, edited sends his words, no
 });
 
 
-test("Mac ↓ popup: d asks 'Drop N? y/n' for all marked rows; anything but y keeps them; y drops them, logged and reversible", async t => {
+test("Mac ↓ popup: d asks 'Drop N? y/n' for all marked rows; anything but y keeps them; y drops them at once (no undo window, brook 11-20), reversible", async t => {
  const { addLive, readLive, restoreLive } = await import("../plugins/foryou/live-strip.ts");
+ const db = await import("../plugins/foryou/db.ts");
  const { restoreItem } = await import("../plugins/foryou/proactive-store.ts");
  const d=tmp(loop("c"));addLive(d,{source:"WeChat: A",sourceKey:"wechat:a",why:"Ask a"});const b=addLive(d,{source:"WeChat: B",sourceKey:"wechat:b",why:"Ask b"});
  const f=await liveKeyboard(t,d);
@@ -322,9 +317,9 @@ test("Mac ↓ popup: d asks 'Drop N? y/n' for all marked rows; anything but y ke
  assert.equal(live().at(-1),"Drop 2? y/n");
  f.key("n");assert.equal(readLive(d).length,2,"no drop without y");assert.match(live().at(-1),/2 marked/,"marks kept");
  f.key("\x7f");assert.equal(live().at(-1),"Drop 2? y/n");f.key("y");
- assert.equal(live().filter(l=>/Ask/.test(l)).length,0,"gone on screen at once");assert.equal(live().at(-1),"removed, u undo");
+ assert.equal((live()??[]).filter(l=>/Ask/.test(l)).length,0,"gone on screen at once");
  f.pi.handlers.session_shutdown.forEach(fn=>fn({},f.ctx));
- assert.deepEqual(readLive(d),[],"dropped");assert.ok(readFileSync(join(d,"live-dropped.jsonl"),"utf8").includes("Ask b"),"logged, not erased");
+ assert.deepEqual(readLive(d),[],"dropped");assert.match(db.getItem(b.id,d).closed_why,/^brook/,"closed, not erased");
  assert.equal(restoreLive(b.id,d)?.why,"Ask b");assert.deepEqual(readLive(d).map(a=>a.why),["Ask b"],"reversible");
  assert.equal(restoreItem("c",d),false,"a card not dropped stays as it was");
 });

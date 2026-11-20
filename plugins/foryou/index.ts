@@ -13,9 +13,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Type } from "typebox";
 import { Box, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { LOOP_MESSAGE, loopMessage, loopPromptSummary, quietSummary } from "../core/loop-message.ts";
-import { appendFileSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { homedir } from "node:os";
+import { readFileSync } from "node:fs";
 import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
 import { execFile } from "node:child_process";
 import { lineMemory, memoryTarget, previewMemoryEdit, saveMemoryEdit } from "./proactive-memory.ts";
@@ -25,7 +23,7 @@ import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import { coordinatorContext, forYouSession, readOpen, trackTurn, type LiveSession } from "./proactive-store.ts";
 import { registerHubPlugin } from "../core/hub-plugin.ts";
-import { forYouHub, forYouRelayAllowed, setPendingDrop, shownStrip } from "./hub.ts";
+import { forYouHub, forYouRelayAllowed, shownStrip } from "./hub.ts";
 import { expandForYou, withForYou } from "./foryou-mention.ts";
 import { askPointers } from "../core/question-events.ts";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
@@ -34,8 +32,6 @@ import { CHIP_MARK, chipExpand, chipLabel, PREFILL_MARK } from "./card-prefill.t
 import { setScreenPart } from "../core/screen-state.ts";
 import { STRIP_RULE, stripRule, stripPartLines, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
 import { paths } from "./proactive.ts";
-/** How long "removed, u undo" stays before the removal is written. */
-export const UNDO_MS = 5_000;
 export const FOLD_KEY = "ctrl+\\";
 export { readFolded, toggleFolded } from "./for-you-list.ts";
 import { readFolded, toggleFolded } from "./for-you-list.ts";
@@ -59,10 +55,6 @@ export interface ForYouDeps { sessions?: () => Promise<LiveSession[]>; dir?: str
 /** Cmd+Shift+Y (Otty sends Cmd as super via the kitty keyboard protocol; plain Cmd+Y is Otty's Redo). */
 export const CARD_KEY = "super+shift+y";
 /** The hand icon on the 4u tab in Otty's sidebar while a card waits (like the phone). */
-/** One line per card UI event in ~/.pix/proactive/card-ui.log, so a misbehaving card can be traced later. */
-export function cardLog(dir: string | undefined, event: string, data: Record<string, unknown> = {}) {
-	try { appendFileSync(join(dir ?? join(homedir(), ".pix", "proactive"), "card-ui.log"), JSON.stringify({ at: new Date().toISOString(), pid: process.pid, event, ...data }) + "\n"); } catch { /* logging never breaks the card */ }
-}
 
 export function ottyBadge(waiting: boolean, run: (cmd: string, args: string[]) => void = (c, a) => { try { execFile(c, a, () => {}); } catch { /* no otty */ } }, pane = process.env.OTTY_PANE_ID) {
 	if (!pane) return;
@@ -175,24 +167,16 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	const removeRow = (id: string) => { if (!dropLive(id, deps.dir)) removeItem(id, "brook ×", deps.dir); };
 	// Focus stays in the existing strip; nothing changes size.
 	let liveShown = "", liveContext: ExtensionContext | undefined, removeLiveInput: (() => void) | undefined;
-	// d / Backspace removes a row at once on screen; the store changes after UNDO_MS unless u brings it back.
-	let pending: { ids: string[]; timer: ReturnType<typeof setTimeout> } | undefined;
-	const visibleRows = () => forYouOrder(forYouRows(deps.dir).filter(r => !pending?.ids.includes(r.id)));
-	const commitRemove = () => {
-		const p = pending; if (!p) return;
-		clearTimeout(p.timer); pending = undefined; setPendingDrop([], deps.dir);
-		// Dropped, never erased: a live ask goes to live-dropped.jsonl; a card is dismissed (logged, restoreItem brings it back).
-		for (const id of p.ids) removeRow(id);
-		cardLog(deps.dir, "dropped", { ids: p.ids });
-		if (liveContext) liveWidget(liveContext);
-	};
+	// brook 11-20: d / Backspace (after y) drops at once; no undo window. Dropped, never erased: the item is closed
+	// and the phone's restore reopens it.
+	const visibleRows = () => forYouOrder(forYouRows(deps.dir));
 	const liveWidget = (ctx: any) => {
 		const rows = visibleRows(), selected = liveFocus.selectedId;
 		const part = shownStrip(deps.dir);
 		setScreenPart("foryou", part);
 		const detail = liveFocus.detailId ? forYouDetail(liveFocus.detailId, deps.dir) : undefined;
 		// At rest the Mac draws the same foryou part the phone gets; choosing (a selection) opens the Mac-only popup.
-		const body = detail ?? (rows.some(x => x.id === selected) ? forYouLines(rows, selected, false, !!pending, Date.now(), liveFocus.marked, liveFocus.confirming?.length) : stripPartLines(part, !!pending)), lines = body && [STRIP_RULE, ...body], key = JSON.stringify(lines ?? null);
+		const body = detail ?? (rows.some(x => x.id === selected) ? forYouLines(rows, selected, false, false, Date.now(), liveFocus.marked, liveFocus.confirming?.length) : stripPartLines(part)), lines = body && [STRIP_RULE, ...body], key = JSON.stringify(lines ?? null);
 		if (key === liveShown || (!liveShown && !lines)) return;
 		liveShown = key;
 		// A component, so the rule spans the full pane width like the input box line (brook 11-05).
@@ -208,11 +192,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	};
 	const liveFocus = createLiveFocus({
 		rows: visibleRows,
-		remove: ids => {
-			commitRemove();
-			pending = { ids, timer: setTimeout(commitRemove, UNDO_MS) }; setPendingDrop(ids, deps.dir);
-			(pending.timer as { unref?: () => void }).unref?.();
-		},
+		remove: ids => { for (const id of ids) removeRow(id); if (liveContext) liveWidget(liveContext); },
 		render: () => { if (liveContext) liveWidget(liveContext); },
 		act: (id, verb) => { if (liveContext) actRow(id, verb, liveContext); },
 		actMany: ids => { if (liveContext) actMany(ids, liveContext); },
@@ -264,10 +244,6 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		if (!isCoordinator(ctx) || ctx.mode !== "tui" || !ctx.ui.onTerminalInput) return;
 		removeLiveInput = ctx.ui.onTerminalInput(data => {
 			if (matchesKey(data, CARD_KEY)) return undefined;
-			if (pending && matchesKey(data, "u") && (liveFocus.selectedId || !ctx.ui.getEditorText())) {
-				if (!isKeyRelease(data)) { const id = pending.ids[0]; clearTimeout(pending.timer); pending = undefined; setPendingDrop([], deps.dir); if (liveFocus.selectedId) liveFocus.select(id); liveWidget(ctx); }
-				return { consume: true };
-			}
 			if (!liveFocus.selectedId && matchesKey(data, FOLD_KEY)) {
 				if (!isKeyRelease(data)) { toggleFolded(deps.dir); liveWidget(ctx); }
 				return { consume: true };
@@ -331,7 +307,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	});
 	pi.on("session_start", (_e, ctx) => { badged = undefined; void check(ctx).catch(() => {}); });
 	pi.on("session_shutdown", () => {
-		clearInterval(timer); commitRemove();
+		clearInterval(timer);
 		removeLiveInput?.(); removeLiveInput = undefined;
 		liveContext = undefined; liveFocus.reset();
 	});

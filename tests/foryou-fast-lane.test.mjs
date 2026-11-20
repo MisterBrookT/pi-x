@@ -205,7 +205,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await liveCount(d, 1); await macSends();
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 1);
 		await page.waitForFunction(() => document.querySelector("[data-lv-undo]"));
-		assert.equal(readLive(d).length, 1); assert.match(readFileSync(join(d, "live-dropped.jsonl"), "utf8"), /G wants the deck/);
+		assert.equal(readLive(d).length, 1); assert.ok((await import("../plugins/foryou/db.ts")).allItems(d).some(i => i.status === "done" && /G wants the deck/.test(i.title)), "dropped = closed item (brook 11-20)");
 		await page.locator("[data-lv-undo]").click(); await liveCount(d, 3); await macSends();
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 3);
 		assert.deepEqual(errors, []);

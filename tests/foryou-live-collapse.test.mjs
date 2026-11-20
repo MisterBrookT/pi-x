@@ -39,8 +39,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const shut = (await strip.boundingBox()).height;
 		assert.ok(shut < 50 && shut < open / 2, `one compact row (${shut}px vs ${open}px)`);
 		assert.equal(readLive(d).length, 8, "folding drops nothing");
-		assert.deepEqual(posts.map(u => u.split("/api/foryou/")[1]), ["fold"], "folding only sets the shared fold");
-		assert.equal(readFolded(d), true, "the Mac strip folds too");
+		assert.deepEqual(posts, [], "brook 11-20: the phone fold is local; no shared marker file");
 		await page.screenshot({ path: `.shots/live-fold-shut-${layout}.png` });
 
 		// Remembered across a reload; a new arrival bumps the count but does not unfold.
@@ -56,8 +55,6 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		// Keyboard: the header is a real button; Enter unfolds and shows every row again.
 		await head.focus();
 		await page.keyboard.press("Enter");
-		for (let i = 0; i < 100 && readFolded(d) !== false; i++) await new Promise(r => setTimeout(r, 50)); /* the /fold POST lands after the redraw */
-		assert.equal(readFolded(d), false, "unfolded on the Mac too");
 		// Like the real Mac: the fold changed the strip, so its snapshot is re-sent (the last one still said folded).
 		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: true, messages: [{ id: "m", role: "assistant", text: "Morning chat" }], screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 3);

@@ -1,15 +1,11 @@
 // Live strip: asks that reached 4u while brook was mid-thread with it. The page shows them as a small
 // strip in the 4u chat ("Noel asks for the CSV": Reply now / Show / Later) instead of holding them silently.
 import { isMe, type Msg, type Source } from "./proactive.ts";
-import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
-import { paths } from "./proactive.ts";
-import { closeByKey, closeItem, getItem, insertItem, mergeInto, openItems, reopenItem, type DbItem } from "./db.ts";
+import { closeByKey, closeItem, db, getItem, insertItem, mergeInto, openItems, reopenItem, type DbItem } from "./db.ts";
 
 export interface LiveAsk { id: string; at: string; source: string; sourceKey: string; why: string; /** Short sender name. */ who?: string; /** "do": a task (review comment), shown as Do instead of Reply now. */ verb?: "do"; /** Item ids in this row (docs comment ids). */ refs?: string[]; /** Short English gist ("asks for the October CSV"); `why` is the fallback. */ gist?: string; /** Due today or someone blocked on him now: the strip marks it. */ urgent?: boolean }
-// brook 11-20: rows live in foryou.db items (db.ts); live.json is a read-only backup. A row = an open item.
-const file = (dir?: string) => join(paths(dir).dir, "live.json");
+// brook 11-20: rows live in foryou.db items (db.ts). A row = an open item; a dropped row = a closed item (restore = reopen).
 /** Kept for callers; items no longer expire by age (an open item stays until handled). */
 export const LIVE_MS = 3 * 3_600_000;
 export const DO_MS = 20 * 60_000;
@@ -21,14 +17,14 @@ export function readLive(dir?: string, _now = Date.now()): LiveAsk[] {
 
 /** Later (×) holds that chat off the strip this long, so a re-forward does not bring it straight back. */
 export const LATER_MS = 3 * 3_600_000;
-const heldFile = (dir?: string) => join(paths(dir).dir, "live-held.json");
-const readHeld = (dir?: string): Record<string, number> => { try { return JSON.parse(readFileSync(heldFile(dir), "utf8")); } catch { return {}; } };
+/** A chat is held while brook closed one of its rows with × (closed_why "brook ×") in the last LATER_MS. */
+const heldAt = (sourceKey: string, dir?: string): number => { const r = db(dir).prepare("SELECT max(closed) AS t FROM items WHERE source_key=? AND closed_why='brook ×'").get(sourceKey) as any; return r?.t ? Date.parse(r.t) : -Infinity; };
 
 /** One open row per chat: a newer ask from the same chat updates that row. */
 export function addLive(dir: string | undefined, a: Omit<LiveAsk, "id" | "at">, now = Date.now()): LiveAsk {
 	const title = (a.gist ?? a.why).replace(/\s+/g, " ").slice(0, 160);
 	const ghost: LiveAsk = { id: randomUUID().slice(0, 8), at: new Date(now).toISOString(), ...a, why: a.why.replace(/\s+/g, " ").slice(0, 160) };
-	if (now - (readHeld(dir)[a.sourceKey] ?? -Infinity) < LATER_MS) return ghost;
+	if (now - heldAt(a.sourceKey, dir) < LATER_MS) return ghost;
 	const same = openItems(dir).find(i => i.source_key === a.sourceKey);
 	if (same) { mergeInto(same.id, { refs: a.refs, title, urgency: a.urgent ? 1 : 0 }, dir); return toAsk(getItem(same.id, dir)!); }
 	return toAsk(insertItem({ id: ghost.id, created: ghost.at, title, source: a.source, sourceKey: a.sourceKey, who: a.who || a.source.split(":").slice(1).join(":").trim() || a.source, verb: a.verb, refs: a.refs, urgency: a.urgent ? 1 : 0 }, dir));
@@ -36,11 +32,10 @@ export function addLive(dir: string | undefined, a: Omit<LiveAsk, "id" | "at">, 
 export function takeLive(id: string, dir?: string, later = false, now = Date.now()): LiveAsk | undefined {
 	const it = getItem(id, dir);
 	if (!it || it.status !== "open") return undefined;
+	void now;
 	closeItem(id, later ? "brook ×" : "acted", dir);
-	if (later && it.source_key) { const h = Object.fromEntries(Object.entries(readHeld(dir)).filter(([, t]) => now - t < LATER_MS)); h[it.source_key] = now; const f = heldFile(dir), t = `${f}.${process.pid}.tmp`; writeFileSync(t, JSON.stringify(h)); renameSync(t, f); }
 	return toAsk(it);
 }
-export const liveExists = (dir?: string) => existsSync(file(dir));
 
 /** What 4u is told when brook taps a strip button. Close only removes it from the strip. */
 export function livePrompt(a: LiveAsk, verb: "reply" | "show"): string {
@@ -105,16 +100,14 @@ export function clearClosed(sourceKey: string, open: (ref: string) => boolean, d
 /** What makes a docs comment "new" to 4u: its id plus status, note and text. Same fingerprint = already sent. */
 export const commentPrint = (m: { id: string; text: string; resolved?: boolean }) => `${m.text.length}:${m.resolved ? 1 : 0}:${[...m.text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)}`;
 
-/** brook 11-09: every x is logged, never said in the 4u chat. One line per close in decisions.jsonl; the weekly review reads it. */
-export function logDecision(e: { id: string; title: string; source: string; sourceKey?: string; action: string }, dir?: string, now = Date.now()): void {
-	try { appendFileSync(join(paths(dir).dir, "decisions.jsonl"), JSON.stringify({ at: new Date(now).toISOString(), ...e }) + "\n"); } catch {}
-}
-/** Drop a live ask on brook's word: off the strip, kept in live-dropped.jsonl so it can be brought back. */
-/** hold: also keep that chat off the strip for LATER_MS (the × Close), so a re-forward does not bring it straight back. */
+/** Drop a live ask on brook's word: closed with why "brook ×" (or "brook dropped"), so restore can reopen it and the weekly review counts it.
+ *  hold: also keep that chat off the strip for LATER_MS, so a re-forward does not bring it straight back. */
 export function dropLive(id: string, dir?: string, now = Date.now(), hold = false): LiveAsk | undefined {
-	const a = takeLive(id, dir, hold, now);
-	if (a) { appendFileSync(join(paths(dir).dir, "live-dropped.jsonl"), JSON.stringify({ droppedAt: new Date(now).toISOString(), ...a }) + "\n"); logDecision({ id: a.id, title: String((a as any).gist ?? a.why ?? ""), source: a.source, sourceKey: a.sourceKey, action: "close" }, dir, now); }
-	return a;
+	const it = getItem(id, dir);
+	if (!it || it.status !== "open") return undefined;
+	if (hold) return takeLive(id, dir, true, now);
+	closeItem(id, "brook dropped", dir);
+	return toAsk(it);
 }
 /** Bring a dropped live ask back (newest drop of that id). */
 export function restoreLive(id: string, dir?: string): LiveAsk | undefined {

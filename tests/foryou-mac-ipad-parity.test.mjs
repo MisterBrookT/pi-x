@@ -82,10 +82,8 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.deepEqual(shown.map(x => x[0]), [...shown].sort((a, b) => a[1] - b[1]).map(x => x[0]), JSON.stringify(ys));
 		assert.equal(shown.at(-2)[0], "helpers", "subagent lines sit directly above the input");
 		await page.screenshot({ path: `.shots/parity-${layout}.png` });
-		// Fold is shared with the Mac: tapping folds the Mac strip too.
-		await head.click();
-		for (let i = 0; i < 100 && readFolded(d) !== true; i++) await new Promise(r => setTimeout(r, 50));
-		assert.equal(readFolded(d), true, "the Mac strip folds too");
+		// brook 11-20: the fold is no longer a shared marker file; the Mac's fold reaches the phone through its snapshot.
+		const { setFolded } = await import("../plugins/foryou/for-you-list.ts"); setFolded(true); t.after(() => setFolded(false)); /* in-process state */
 		// Like the real Mac: the fold changed the strip, so its snapshot is re-sent (the last one still said open).
 		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning" }], screen: screenRows({ todo: todoPart([{ id: "1", text: "ship parity", status: "active" }]), foryou: forYouStrip(d), subagents: sub }) }) });
 		await page.waitForFunction(() => !document.querySelector("#liveStrip .fy-row"));

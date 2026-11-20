@@ -1,17 +1,13 @@
 // Weekly filter review (brook 11-08): at a weekday and time brook picks, one card shows what the message filter
 // forwarded or dropped that week, chat by chat, with each chat's rule, so he keeps or changes each one.
-// Schedule: knobs.json 4u.weeklyAt (default Sat 20:00, Shanghai; brook 11-09); filter-review.json keeps only last.
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+// Schedule: knobs.json 4u.weeklyAt (default Sat 20:00, Shanghai; brook 11-09); foryou.db meta `review` keeps only last.
 import { knob, KNOBS, setKnob } from "../core/knobs.ts";
-import { join } from "node:path";
-import { paths } from "./proactive.ts";
-import { filteredView, type ChatRule } from "./filtered.ts";
+import { batches, readRules, type ChatRule } from "./filtered.ts";
+import { closedByBrook, getMeta, setMeta } from "./db.ts";
 
 export const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-const file = (dir?: string) => join(paths(dir).dir, "filter-review.json");
-export interface ReviewSchedule { at?: string; last?: string; asked?: string }
-export const readSchedule = (dir?: string): ReviewSchedule => { try { return JSON.parse(readFileSync(file(dir), "utf8")); } catch { return {}; } };
-const save = (s: ReviewSchedule, dir?: string) => { const f = file(dir), t = `${f}.${process.pid}.tmp`; writeFileSync(t, JSON.stringify(s, null, 2)); renameSync(t, f); };
+export interface ReviewSchedule { last?: string }
+export const readSchedule = (dir?: string): ReviewSchedule => { const last = getMeta("review", dir); return last ? { last } : {}; };
 
 /** "Mon 09:00" (any case, Monday/mon). Returns the normal form or undefined. */
 export function parseAt(s: string): string | undefined {
@@ -37,15 +33,14 @@ export function lastSlot(at: string, now: number): number {
 /** The time is knobs.json 4u.weeklyAt (brook 11-09); this file keeps only when it last ran. */
 /** Due within 3 h after the slot only, so a restart never catches up a missed week late (brook 11-09: "never on restart"). */
 export const reviewDue = (s: ReviewSchedule, now = Date.now(), at = knob("4u.weeklyAt")) => Date.parse(s.last ?? "0") < lastSlot(at, now) && now - lastSlot(at, now) < 3 * 3_600_000;
-export const markReviewed = (dir?: string, now = Date.now()) => save({ ...readSchedule(dir), last: new Date(now).toISOString() }, dir);
+export const markReviewed = (dir?: string, now = Date.now()) => setMeta("review", new Date(now).toISOString(), dir);
 
 export interface ChatWeek { source: string; sourceKey: string; passed: number; dropped: number; rule?: ChatRule }
 /** Per chat over the last 7 days: batches forwarded (passed) and dropped, and its rule. Most dropped first. */
 export function weekSummary(dir?: string, now = Date.now()): ChatWeek[] {
-	const v = filteredView(dir, 5000), by = new Map<string, ChatWeek>();
-	for (const b of v.batches) {
-		if (now - Date.parse(b.at) > 7 * DAY) continue;
-		const c = by.get(b.sourceKey) ?? { source: b.source, sourceKey: b.sourceKey, passed: 0, dropped: 0, ...(v.rules[b.sourceKey] ? { rule: v.rules[b.sourceKey] } : {}) };
+	const rules = readRules(dir), by = new Map<string, ChatWeek>();
+	for (const b of batches(dir, 7, now)) {
+		const c = by.get(b.sourceKey) ?? { source: b.source, sourceKey: b.sourceKey, passed: 0, dropped: 0, ...(rules[b.sourceKey] ? { rule: rules[b.sourceKey] } : {}) };
 		if (b.pass) c.passed++; else c.dropped++;
 		by.set(b.sourceKey, c);
 	}
@@ -58,13 +53,11 @@ export function weekText(w: ChatWeek[]): string {
 }
 
 export interface ChatClosed { source: string; sourceKey: string; closed: number }
-/** What brook closed with x in the last 7 days, per chat, most first (decisions.jsonl; brook 11-09: "he keeps dropping X from Y"). */
+/** What brook closed with x in the last 7 days, per chat, most first (items closed_why "brook…"; brook 11-09: "he keeps dropping X from Y"). */
 export function weekClosed(dir?: string, now = Date.now()): ChatClosed[] {
 	const by = new Map<string, ChatClosed>();
-	let raw = ""; try { raw = readFileSync(join(paths(dir).dir, "decisions.jsonl"), "utf8"); } catch {}
-	for (const l of raw.split("\n")) { let e: any; try { e = JSON.parse(l); } catch { continue; }
-		if (e?.action !== "close" || now - Date.parse(e.at) > 7 * DAY) continue;
-		const k = String(e.sourceKey || e.source || "?"), c = by.get(k) ?? { source: String(e.source || k), sourceKey: k, closed: 0 }; c.closed++; by.set(k, c); }
+	for (const e of closedByBrook(new Date(now - 7 * DAY).toISOString(), dir)) {
+		const k = e.source_key || e.source || "?", c = by.get(k) ?? { source: e.source || k, sourceKey: k, closed: 0 }; c.closed++; by.set(k, c); }
 	return [...by.values()].sort((a, b) => b.closed - a.closed);
 }
 export function closedText(c: ChatClosed[]): string {

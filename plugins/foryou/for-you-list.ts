@@ -4,8 +4,7 @@ import { chipLabel } from "./card-prefill.ts";
 import { readLive } from "./live-strip.ts";
 import { listItems } from "./items.ts";
 import { paths } from "./proactive.ts";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 
 export interface ForYouRow { id: string; kind: "ask" | "card"; who: string; gist: string; full: string; source: string; at: number }
 
@@ -115,10 +114,11 @@ export function forYouPopup(rows: ForYouRow[], selected: string, removed = false
 	return [...lines, keys];
 }
 
-/** ctrl+\\ (Mac) or the fold chevron (phone) folds the 4u strip; one marker file, so both fold together. */
-const foldFile = (dir?: string) => join(paths(dir).dir, "list-folded");
-export const readFolded = (dir?: string) => existsSync(foldFile(dir));
-export const setFolded = (on: boolean, dir?: string) => { if (on) writeFileSync(foldFile(dir), ""); else rmSync(foldFile(dir), { force: true }); };
+/** ctrl+\\ folds the Mac strip. brook 11-20 minimal model: no marker file; the fold lives in the Mac process and reaches
+ *  the phone through the strip snapshot (folded); a tap on the phone folds the phone only. */
+let folded = false;
+export const readFolded = (_dir?: string) => folded;
+export const setFolded = (on: boolean, _dir?: string) => { folded = on; };
 export const toggleFolded = (dir?: string) => setFolded(!readFolded(dir), dir);
 
 /**

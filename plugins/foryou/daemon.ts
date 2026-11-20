@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
-import { pageBack, newSince, saveState, firstSeen, defaultConfig, pruneLog, trackHealth, healthSummary, silentSources, sourceKind, type Problem, paths, sourceKey, type Config, type Msg, type Source } from "./proactive.ts";
+import { pageBack, newSince, firstSeen, defaultConfig, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source } from "./proactive.ts";
 import { memoryDir, memoryForPrompt } from "./proactive-memory.ts";
 import { readCacheLine } from "../core/cache-watch.ts";
 import { markReviewed, readSchedule, reviewDue as weeklyDue, setScheduleAt, weekCard, weekClosed, weekSummary } from "./filter-review.ts";
@@ -24,7 +24,9 @@ import { checkGmailAuth, gmailProblem } from "./gmail-health.ts";
 import { askWithFallback, FALLBACK_MODEL, quotaProblem } from "./model-call.ts";
 import { addItem, allOpen, removeItem, updateItem } from "./items.ts";
 import { DEFAULT_WORK_GROUPS, fetchStreak, meetingsForBrook, wechatGroupMuted } from "./source-rules.ts";
-import { endRound, lastRounds, openItems, sourceFailed, sourceOk, sourceRows, staleSources, startRound } from "./db.ts";
+import { endRound, getCursor, getMeta, healthState, lastRounds, openItems, prune, saveHealth, seenByKind, setCursor, setMeta, setRoundTrace, sourceFailed, sourceOk, sourceRows, staleSources, startRound } from "./db.ts";
+import { feedbackForPrompt } from "./filter-log.ts";
+import { migrate1120 } from "./migrate-1120.ts";
 import { applyRound, parseRound, roundPrompt, type Batch } from "./round.ts";
 
 const P = paths();
@@ -39,12 +41,15 @@ let gmail = { at: 0, state: "ok" as Awaited<ReturnType<typeof checkGmailAuth>>, 
 const blockedApps = new Set<"wechat" | "dingtalk">();
 const accessBack = async () => { for (const a of blockedApps) if (await probeApp(a) !== "ok") return false; return true; };
 const logOnce = (s: string) => { const k = s.split(":")[0]; if (lastErr.get(k) === s) return false; lastErr.set(k, s); return true; };
-const log = (s: string) => { const line = `[${new Date().toISOString()}] ${s}\n`; process.stdout.write(line); try { appendFileSync(P.log, line); } catch { /* */ } };
+// brook 11-20: one log, daemon.log. launchd's stdout goes to /dev/null, so lines are not written twice.
+const log = (s: string) => { const line = `[${new Date().toISOString()}] ${s}\n`; if (process.stdout.isTTY) process.stdout.write(line); try { appendFileSync(P.log, line); } catch { /* */ } };
 const readJson = <T>(f: string, d: T): T => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return d; } };
 
 function setup(): Config {
 	mkdirSync(P.dir, { recursive: true });
 	if (!existsSync(P.config)) writeFileSync(P.config, JSON.stringify(defaultConfig, null, 2));
+	const m = migrate1120(P.dir);
+	if (m) log(`migrated to the minimal model: ${m.cursors} cursors; ${m.moved.length} old files -> ${m.legacy ?? "(none)"}`);
 	return { ...defaultConfig, ...readJson(P.config, {}) };
 }
 
@@ -72,8 +77,6 @@ async function judgeAsk(prompt: string, cfg: Config): Promise<string> {
 	} catch (e) { if (quota) quota.fallbackOk = false; throw e; }
 }
 
-/** One line per judgment in judgments.jsonl: what the judge saw, what it said, what changed. For tuning. */
-const judged = (entry: Record<string, unknown>) => { try { appendFileSync(P.judgments, JSON.stringify({ at: new Date().toISOString(), ...entry }) + "\n"); } catch { /* */ } };
 
 /** What brook is working on: open Pi sessions from the Remote hub (name, folder, current todo, last line). */
 async function workSessions(): Promise<WorkSession[]> {
@@ -86,29 +89,25 @@ async function workSessions(): Promise<WorkSession[]> {
 }
 
 const DAY = 86_400_000;
-/**
- * Once an hour: ask the judge which open loops are finished, stale, or duplicates, and close them.
- * Logged. (The weekly memory tidy is gone, brook 11-11: memory changes are asked as questions, not queued.)
- */
-async function housekeeping(_cfg: Config, state: Record<string, string>) {
+/** Weekly review card, and once a day the prune (messages 30 d, round prompt/raw 30 d, rounds 90 d). */
+async function housekeeping(_cfg: Config) {
 	const now = Date.now();
 	// Weekly filter review (brook 11-08): one card per week at the time he picked.
 	const fr = readSchedule();
 	const open = openItems(P.dir).some(i => i.source_key === "foryou:filter-review");
 	if (weeklyDue(fr, now) && !open) { const w = weekSummary();
 		{ const c = weekCard(w, weekClosed(P.dir), readCacheLine()); addItem({ text: c.title, source: c.source, sourceKey: c.sourceKey }); } markReviewed(); log(`weekly review: ${w.length} chats`); }
-	// Weekly: the judgment log keeps the last 30 days.
-	if (now - Date.parse(state["@prune"] ?? "0") > 7 * DAY) {
-		if (existsSync(P.judgments)) { const before = readFileSync(P.judgments, "utf8"), after = pruneLog(before, now); if (after.length !== before.length) { writeFileSync(P.judgments, after); log(`judgments: pruned to last 30 days (${before.split("\n").length - 1} -> ${after.split("\n").length - 1} lines)`); } }
-		state["@prune"] = new Date(now).toISOString();
+	if (now - Date.parse(getMeta("prune", P.dir) ?? "0") > DAY) {
+		const r = prune(P.dir, now); setMeta("prune", new Date(now).toISOString(), P.dir);
+		if (r.messages || r.traces || r.rounds) log(`prune: ${r.messages} messages, ${r.traces} round traces, ${r.rounds} rounds`);
 	}
 }
 
 /** brook 11-12: 2 wechat-cli fetch errors in a row on one chat raise one alert (a strip row); a good read resets. */
-function wechatFetch(state: Record<string, string>, src: Source, ok: boolean) {
-	let streaks: Record<string, number> = {}; try { streaks = JSON.parse(state["wechat#errors"] ?? "{}"); } catch { /* */ }
+function wechatFetch(src: Source, ok: boolean) {
+	let streaks: Record<string, number> = {}; try { streaks = JSON.parse(getMeta("wechat_errors", P.dir) ?? "{}"); } catch { /* */ }
 	const r = fetchStreak(streaks, src.id, ok);
-	state["wechat#errors"] = JSON.stringify(r.streaks);
+	if (!dry) setMeta("wechat_errors", JSON.stringify(r.streaks), P.dir);
 	if (r.alert && !dry) { addLive(P.dir, { source: src.name, sourceKey: `alert:${sourceKey(src)}`, why: `WeChat: reading ${src.name.replace(/^WeChat: /, "")} failed twice in a row; its messages are not seen` }); log(`alert: ${src.name} fetch failed twice`); }
 }
 
@@ -118,10 +117,10 @@ const MAX_FRESH = 30, MAX_CONTEXT = 5;
 
 /** brook 11-20: the one path. Read every source, one model call with all new messages + open items, apply, log the round. */
 async function tick(cfg: Config) {
-	const state = readJson<Record<string, string>>(P.state, {}), base = { ...state };
-	const tickStarted = new Date().toISOString();
+	// brook 11-20: cursors are foryou.db sources rows; a dry run reads them and writes nothing.
+	const tickStarted = new Date().toISOString(), lastTick = getMeta("tick", P.dir);
 	const rid = dry ? 0 : startRound();
-	{ const day = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10); if (state.parityDay !== day) { try { runParity(); } catch { /* next tick */ } state.parityDay = day; } }
+	{ const day = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10); if (getMeta("parity_day", P.dir) !== day) { try { runParity(); } catch { /* next tick */ } if (!dry) setMeta("parity_day", day, P.dir); } }
 	const failed: { source: string; error: string }[] = [], fine: string[] = [];
 	let sources = cfg.sources;
 	try {
@@ -140,21 +139,22 @@ async function tick(cfg: Config) {
 			const adapter = adapterFor(src);
 			let msgs: Msg[];
 			try { msgs = await adapter.fetch(src); }
-			catch (e) { if (src.kind === "wechat") wechatFetch(state, src, false); throw e; }
-			if (src.kind === "wechat") wechatFetch(state, src, true);
+			catch (e) { if (src.kind === "wechat") wechatFetch(src, false); throw e; }
+			if (src.kind === "wechat") wechatFetch(src, true);
 			sourcesRead++; fine.push(src.name); if (!dry) sourceOk(key, src.name);
-			if (state[key] && !src.always) {
-				const r = await pageBack(msgs, state[key], state[`${key}@t`], adapter.fetchN && (n => adapter.fetchN!(src, n)));
+			const cur = getCursor(key, P.dir);
+			if (cur.id && !src.always) {
+				const r = await pageBack(msgs, cur.id, cur.time, adapter.fetchN && (n => adapter.fetchN!(src, n)));
 				if (r.msgs !== msgs) log(`${src.name}: paged back to ${r.msgs.length} msgs to reach the cursor`);
 				msgs = r.msgs;
 				if (r.gap) log(`${src.name}: gap ${r.gap.from} to ${r.gap.to}`);
 			}
 			const last = msgs.at(-1)?.id;
-			const mark = () => { if (last) { state[key] = last; state[`${key}@t`] = msgs.at(-1)!.time; } };
-			if (!state[key] && !src.always) {
-				const { cursor } = firstSeen(msgs, state["@tick"], -new Date().getTimezoneOffset() / 60);
+			const mark = () => { if (last && !dry) setCursor(key, { id: last, time: msgs.at(-1)!.time }, P.dir, src.name); };
+			if (!cur.id && !src.always) {
+				const { cursor } = firstSeen(msgs, lastTick, -new Date().getTimezoneOffset() / 60);
 				if (cursor.id === last || !last) { mark(); log(`${src.name}: cursor set (${msgs.length} msgs)`); continue; }
-				state[key] = cursor.id; state[`${key}@t`] = cursor.time;
+				cur.id = cursor.id; cur.time = cursor.time;
 			}
 			// His own reply after a row's ask closes that row (no model needed to see he answered).
 			if (!dry && !src.always && repliedSince(msgs, key, me, P.dir)) log(`list: ${src.name} closed (brook replied)`);
@@ -163,12 +163,12 @@ async function tick(cfg: Config) {
 				// Docs comments fold into the round: new = id+status+text changed since last seen; resolved ones close their row.
 				const openIds = new Set((msgs as Doc[]).filter(m => !m.resolved).map(m => m.id));
 				if (!dry && clearClosed(key, r => openIds.has(r), P.dir)) log(`list: ${src.name} closed (comments resolved)`);
-				const seenKey = `${key}#seen`; let seen: Record<string, string> = {}; try { seen = JSON.parse(state[seenKey] ?? "{}"); } catch { /* */ }
+				let seen: Record<string, string> = {}; try { seen = JSON.parse(cur.seen ?? "{}"); } catch { /* */ }
 				fresh = (msgs as Doc[]).filter(m => seen[m.id] !== commentPrint(m) && !m.resolved && !m.test);
 				const next = JSON.stringify(Object.fromEntries((msgs as Doc[]).map(m => [m.id, commentPrint(m)])));
-				marks.push(() => { state[seenKey] = next; });
+				marks.push(() => { if (!dry) setCursor(key, { seen: next }, P.dir, src.name); });
 			} else {
-				fresh = newSince(msgs, state[key], state[`${key}@t`]);
+				fresh = newSince(msgs, cur.id, cur.time);
 				context = msgs.slice(0, msgs.length - fresh.length).slice(-MAX_CONTEXT);
 				if (src.kind === "feishu-meeting") fresh = meetingsForBrook(fresh);
 				// brook's own rules, before the model: a muted chat, or a WeChat group not on the work list.
@@ -185,7 +185,8 @@ async function tick(cfg: Config) {
 		const open = openItems(P.dir);
 		const allMsgs = batches.flatMap(b => [...b.context, ...b.fresh]);
 		const memory = existsSync(memoryDir(P.dir)) ? memoryForPrompt(P.dir, { msgs: allMsgs, extra: open.map(i => i.title).join("\n") }) : "";
-		const prompt = roundPrompt({ me: cfg.me, memory, batches, open, now: new Date().toString() });
+		const feedback = [...new Set(batches.map(b => feedbackForPrompt(b.sourceKey, P.dir, 3)).filter(Boolean))].join("\n").slice(0, 2000);
+		const prompt = roundPrompt({ me: cfg.me, memory, batches, open, now: new Date().toString(), ...(feedback ? { feedback } : {}) });
 		promptChars = prompt.length;
 		const t0 = Date.now(); let raw = "";
 		try { raw = await judgeAsk(prompt, cfg); fine.push("model"); }
@@ -193,17 +194,17 @@ async function tick(cfg: Config) {
 		modelMs = Date.now() - t0;
 		const v = ok ? parseRound(raw) : undefined;
 		if (ok && !v) { ok = false; failed.push({ source: "model", error: `bad reply: ${raw.slice(0, 200)}` }); log(`round: bad model reply: ${raw.slice(0, 160)}`); }
-		judged({ kind: "round", round: rid, batches: batches.map(b => ({ sourceKey: b.sourceKey, fresh: b.fresh.map(m => m.id) })), open: open.map(i => i.id), raw, verdict: v, dry });
+		if (!dry) setRoundTrace(rid, { prompt, raw }, P.dir);
 		if (v && dry) log(`round (dry): ${JSON.stringify(v)}`);
 		if (v && !dry) counts = applyRound(v, batches, rid, P.dir);
 	}
 	if (ok) for (const m of marks) m();
 	log(`round ${rid}: ${sourcesRead} sources, ${msgsRead} new msgs, ${batches.length} chats -> +${counts.added} merged ${counts.merged} closed ${counts.closed}${failed.length ? `, ${failed.length} errors` : ""}`);
 	if (!dry) {
-		const old = readJson<{ state?: Record<string, Problem> }>(P.health, {}).state ?? {};
-		const next = trackHealth(old, failed.filter((f, i, a) => a.findIndex(x => x.source === f.source) === i), fine, new Date().toISOString(), sources.map(s => s.name));
-		const prev = readJson<{ seen?: Record<string, string> }>(P.health, {}).seen ?? {}, at = new Date().toISOString();
-		const seen = { ...prev }; for (const n of fine) { const k = sourceKind(n); if (k) seen[k] = at; }
+		const next = trackHealth(healthState(P.dir), failed.filter((f, i, a) => a.findIndex(x => x.source === f.source) === i), fine, new Date().toISOString(), sources.map(s => s.name));
+		const byName = new Map(sources.map(x => [x.name, sourceKey(x)]));
+		saveHealth(next, n => byName.get(n) ?? `name:${n}`, P.dir);
+		const at = new Date().toISOString(), seen = seenByKind(sourceKind, P.dir);
 		const kinds = [...new Set(cfg.sources.map(s => sourceKind(s.name)).filter(Boolean))];
 		for (const k of kinds) seen[k] ??= at;
 		const dingStale = dingLooksStale(dingNewest.at, dingSyncedAt()) ? [{ text: `DingTalk: newest message is ${Math.round((Date.now() - Date.parse(dingNewest.at)) / 3_600_000)} h old (app closed or not syncing?)`, since: dingNewest.at }] : [];
@@ -213,11 +214,11 @@ async function tick(cfg: Config) {
 		const problems = [...healthSummary(next), ...staleSources(P.dir), ...silentSources(seen, kinds, Date.now(), 6), ...dingStale, ...quitters, ...gmailProblem(gmail.state, gmail.since), ...quotaProblem(quota)];
 		blockedApps.clear();
 		for (const f of failed) if (/lost Full Disk Access/.test(f.error)) blockedApps.add(f.source.startsWith("WeChat") ? "wechat" : "dingtalk");
-		if (JSON.stringify(problems) !== JSON.stringify(readJson<{ problems?: unknown }>(P.health, {}).problems ?? [])) log(`health: ${problems.map(p => p.text).join("; ") || "all fine"}`);
-		writeFileSync(P.health, JSON.stringify({ state: next, problems, seen }, null, 2));
-		await housekeeping(cfg, state);
-		state["@tick"] = tickStarted;
-		saveState(P.state, state, base);
+		const prevProblems = lastRounds(2, P.dir).find(r => r.id !== rid)?.problems ?? [];
+		if (JSON.stringify(problems) !== JSON.stringify(prevProblems)) log(`health: ${problems.map(p => p.text).join("; ") || "all fine"}`);
+		setRoundTrace(rid, { problems }, P.dir);
+		await housekeeping(cfg);
+		setMeta("tick", tickStarted, P.dir);
 		endRound(rid, { sources_read: sourcesRead, msgs_read: msgsRead, items_open: openItems(P.dir).length, errors: failed, model: batches.length ? cfg.model : "", model_ms: modelMs, prompt_chars: promptChars, ...counts });
 	}
 	return { ok, failed };
