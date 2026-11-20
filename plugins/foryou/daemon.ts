@@ -24,10 +24,10 @@ import { checkGmailAuth, gmailProblem } from "./gmail-health.ts";
 import { askWithFallback, FALLBACK_MODEL, quotaProblem } from "./model-call.ts";
 import { addItem, allOpen, removeItem, updateItem } from "./items.ts";
 import { DEFAULT_WORK_GROUPS, fetchStreak, meetingsForBrook, wechatGroupMuted } from "./source-rules.ts";
-import { endRound, getCursor, getMeta, healthState, lastRounds, openItems, prune, saveHealth, seenByKind, setCursor, setMeta, setRoundTrace, sourceFailed, sourceOk, sourceRows, staleSources, startRound } from "./db.ts";
+import { endRound, expireItems, itemMessages, recentClosed, getCursor, getMeta, healthState, lastRounds, openItems, prune, saveHealth, seenByKind, setCursor, setMeta, setRoundTrace, sourceFailed, sourceOk, sourceRows, staleSources, startRound } from "./db.ts";
 import { feedbackForPrompt } from "./filter-log.ts";
 import { migrate1120 } from "./migrate-1120.ts";
-import { applyRound, parseRound, roundPrompt, type Batch } from "./round.ts";
+import { applyRound, parseRound, promptHash, readPromptTemplate, roundPrompt, type Batch } from "./round.ts";
 
 const P = paths();
 const once = process.argv.includes("--once");
@@ -179,6 +179,8 @@ async function tick(cfg: Config) {
 			if (fresh.length) batches.push({ source: src.name, sourceKey: key, ...(src.chat ? { chat: String(src.chat) } : {}), fresh: fresh.slice(-MAX_FRESH), context, ...(src.always ? { verb: "do" as const } : {}) });
 		} catch (e) { failed.push({ source: src.name, error: (e as Error).message }); if (!dry) sourceFailed(key, src.name, (e as Error).message); if (logOnce(`${src.name}: ${(e as Error).message}`)) log(`${src.name}: error ${(e as Error).message}`); }
 	}
+	// brook 11-20: items whose model-set expiry passed close as 'expired' (brook/session items have none).
+	if (!dry) { const gone = expireItems(P.dir); if (gone.length) log(`list: expired ${gone.join(", ")}`); }
 	// The one model call.
 	let counts = { added: 0, merged: 0, closed: 0, passed: 0, dropped: 0 }, modelMs = 0, promptChars = 0, ok = true;
 	if (batches.length) {
@@ -186,7 +188,8 @@ async function tick(cfg: Config) {
 		const allMsgs = batches.flatMap(b => [...b.context, ...b.fresh]);
 		const memory = existsSync(memoryDir(P.dir)) ? memoryForPrompt(P.dir, { msgs: allMsgs, extra: open.map(i => i.title).join("\n") }) : "";
 		const feedback = [...new Set(batches.map(b => feedbackForPrompt(b.sourceKey, P.dir, 3)).filter(Boolean))].join("\n").slice(0, 2000);
-		const prompt = roundPrompt({ me: cfg.me, memory, batches, open, now: new Date().toString(), ...(feedback ? { feedback } : {}) });
+		const template = readPromptTemplate(P.dir), hash = promptHash(template);
+		const prompt = roundPrompt({ me: cfg.me, memory, batches, open, now: new Date().toString(), template, closed: recentClosed(30, P.dir), lastMsgs: id => itemMessages(id, 3, P.dir), ...(feedback ? { feedback } : {}) });
 		promptChars = prompt.length;
 		const t0 = Date.now(); let raw = "";
 		try { raw = await judgeAsk(prompt, cfg); fine.push("model"); }
@@ -194,7 +197,7 @@ async function tick(cfg: Config) {
 		modelMs = Date.now() - t0;
 		const v = ok ? parseRound(raw) : undefined;
 		if (ok && !v) { ok = false; failed.push({ source: "model", error: `bad reply: ${raw.slice(0, 200)}` }); log(`round: bad model reply: ${raw.slice(0, 160)}`); }
-		if (!dry) setRoundTrace(rid, { prompt, raw }, P.dir);
+		if (!dry) setRoundTrace(rid, { prompt, raw, promptHash: hash }, P.dir);
 		if (v && dry) log(`round (dry): ${JSON.stringify(v)}`);
 		if (v && !dry) counts = applyRound(v, batches, rid, P.dir);
 	}

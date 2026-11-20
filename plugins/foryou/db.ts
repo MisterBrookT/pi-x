@@ -16,7 +16,7 @@ export interface DbItem {
 	id: string; title: string; status: "open" | "done"; urgency: number; draft: string; owner: string; owner_cwd: string;
 	source: string; source_key: string; source_keys: string[]; who: string; verb: string; refs: string[];
 	why: string; action: string; how_to_read: string; note: string; prepared_at: string; extra: Record<string, unknown>;
-	created: string; closed: string; closed_why: string; updated: string;
+	created: string; closed: string; closed_why: string; updated: string; expires: string;
 }
 export interface Round {
 	id: number; started: string; ended: string; sources_read: number; msgs_read: number; passed: number; dropped: number;
@@ -51,6 +51,8 @@ export function db(dir?: string): DatabaseSync {
 	add("sources", "cursor_id", "TEXT"); add("sources", "cursor_time", "TEXT"); add("sources", "seen", "TEXT"); add("sources", "fails", "INTEGER NOT NULL DEFAULT 0"); add("sources", "fail_since", "TEXT");
 	add("rounds", "problems", "TEXT"); add("rounds", "prompt", "TEXT"); add("rounds", "raw", "TEXT");
 	add("messages", "feedback", "TEXT NOT NULL DEFAULT ''");
+	// brook 11-20: model-decided expiry (ISO, '' = stays until done) and the round prompt's hash (prompt.md version).
+	add("items", "expires", "TEXT NOT NULL DEFAULT ''"); add("rounds", "prompt_hash", "TEXT");
 	dbs.set(p, d);
 	migrateOld(dir, d);
 	return d;
@@ -65,12 +67,12 @@ export const allItems = (dir?: string): DbItem[] => (db(dir).prepare("SELECT * F
 export const getItem = (id: string, dir?: string): DbItem | undefined => { const r = db(dir).prepare("SELECT * FROM items WHERE id=?").get(id); return r ? row(r) : undefined; };
 
 export interface NewItem { title: string; source: string; sourceKey?: string; who?: string; verb?: string; refs?: string[]; urgency?: number; draft?: string; id?: string; created?: string;
-	why?: string; action?: string; howToRead?: string; note?: string; preparedAt?: string; extra?: Record<string, unknown> }
+	why?: string; action?: string; howToRead?: string; note?: string; preparedAt?: string; extra?: Record<string, unknown>; expires?: string }
 export function insertItem(a: NewItem, dir?: string): DbItem {
 	const id = a.id ?? randomUUID().slice(0, 8), t = a.created ?? now(), key = a.sourceKey ?? "";
 	db(dir).prepare("INSERT INTO items(id,title,status,urgency,draft,source,source_key,source_keys,who,verb,refs,created,updated) VALUES(?,?,'open',?,?,?,?,?,?,?,?,?,?)")
 		.run(id, a.title.replace(/\s+/g, " ").trim().slice(0, 400), a.urgency ? 1 : 0, a.draft ?? "", a.source.slice(0, 80), key, JSON.stringify(key ? [key] : []), (a.who ?? "").slice(0, 30), a.verb ?? "", JSON.stringify((a.refs ?? []).map(String).slice(0, 40)), t, t);
-	db(dir).prepare("UPDATE items SET why=?, action=?, how_to_read=?, note=?, prepared_at=?, extra=? WHERE id=?").run(a.why ?? "", a.action ?? "", a.howToRead ?? "", a.note ?? "", a.preparedAt ?? "", JSON.stringify(a.extra ?? {}), id);
+	db(dir).prepare("UPDATE items SET why=?, action=?, how_to_read=?, note=?, prepared_at=?, extra=?, expires=? WHERE id=?").run(a.why ?? "", a.action ?? "", a.howToRead ?? "", a.note ?? "", a.preparedAt ?? "", JSON.stringify(a.extra ?? {}), a.expires ?? "", id);
 	return getItem(id, dir)!;
 }
 /** Append a dated note line (the loop's progress log). */
@@ -81,16 +83,33 @@ export function setTitle(id: string, title: string, dir?: string): boolean {
 	return Number(db(dir).prepare("UPDATE items SET title=?, updated=? WHERE id=? AND status='open'").run(title.replace(/\s+/g, " ").trim().slice(0, 400), now(), id).changes) > 0;
 }
 /** Merge: more messages (and maybe another chat) on an open item. */
-export function mergeInto(id: string, o: { sourceKey?: string; refs?: string[]; title?: string; urgency?: number }, dir?: string): boolean {
+export function mergeInto(id: string, o: { sourceKey?: string; refs?: string[]; title?: string; urgency?: number; expires?: string }, dir?: string): boolean {
 	const it = getItem(id, dir);
 	if (!it || it.status !== "open") return false;
 	const keys = [...new Set([...it.source_keys, ...(o.sourceKey ? [o.sourceKey] : [])])], refs = [...new Set([...it.refs, ...(o.refs ?? [])])].slice(-40);
 	db(dir).prepare("UPDATE items SET source_keys=?, refs=?, title=?, urgency=?, updated=? WHERE id=?").run(JSON.stringify(keys), JSON.stringify(refs), (o.title?.trim() || it.title).slice(0, 400), Math.max(it.urgency, o.urgency ?? 0), now(), id);
+	if (o.expires !== undefined) setExpires(id, o.expires, dir);
 	return true;
 }
 export function closeItem(id: string, why: string, dir?: string): boolean {
 	return Number(db(dir).prepare("UPDATE items SET status='done', closed=?, closed_why=?, updated=? WHERE id=? AND status='open'").run(now(), (why || "closed").slice(0, 200), now(), id).changes) > 0;
 }
+/** Set (or clear with '') when an open item stops mattering; the model decides it in the round. */
+export function setExpires(id: string, expires: string, dir?: string): boolean {
+	return Number(db(dir).prepare("UPDATE items SET expires=?, updated=? WHERE id=? AND status='open'").run(expires, now(), id).changes) > 0;
+}
+/** brook 11-20: close every open item whose expires has passed (closed_why 'expired'). Mechanical, no other rule. */
+export function expireItems(dir?: string, at = now()): string[] {
+	const ids = (db(dir).prepare("SELECT id FROM items WHERE status='open' AND expires != '' AND expires <= ?").all(at) as any[]).map(r => r.id as string);
+	for (const id of ids) closeItem(id, "expired", dir);
+	return ids;
+}
+/** The last n messages that fed an item (oldest first), for the round prompt. */
+export const itemMessages = (id: string, n = 3, dir?: string): { id: string; time: string; sender: string; text: string }[] =>
+	(db(dir).prepare("SELECT id, time, sender, text FROM messages WHERE item_id=? ORDER BY time DESC LIMIT ?").all(id, n) as any[]).reverse();
+/** brook's last n closed items (newest first): examples of what he does and does not want. */
+export const recentClosed = (n = 30, dir?: string, before?: string): DbItem[] =>
+	(db(dir).prepare("SELECT * FROM items WHERE status='done' AND closed != '' AND (? IS NULL OR closed <= ?) ORDER BY closed DESC LIMIT ?").all(before ?? null, before ?? null, n) as any[]).map(row);
 export function reopenItem(id: string, dir?: string): boolean {
 	return Number(db(dir).prepare("UPDATE items SET status='open', closed='', closed_why='', updated=? WHERE id=? AND status='done'").run(now(), id).changes) > 0;
 }
@@ -172,8 +191,8 @@ export function lastProblems(dir?: string): { text: string; since: string }[] {
 	const r = db(dir).prepare("SELECT problems FROM rounds WHERE ended IS NOT NULL AND dry=0 AND problems IS NOT NULL ORDER BY id DESC LIMIT 1").get() as any;
 	try { return JSON.parse(r?.problems ?? "[]"); } catch { return []; }
 }
-export function setRoundTrace(id: number, t: { prompt?: string; raw?: string; problems?: unknown }, dir?: string) {
-	db(dir).prepare("UPDATE rounds SET prompt=coalesce(?,prompt), raw=coalesce(?,raw), problems=coalesce(?,problems) WHERE id=?").run(t.prompt ?? null, t.raw ?? null, t.problems === undefined ? null : JSON.stringify(t.problems), id);
+export function setRoundTrace(id: number, t: { prompt?: string; raw?: string; problems?: unknown; promptHash?: string }, dir?: string) {
+	db(dir).prepare("UPDATE rounds SET prompt=coalesce(?,prompt), raw=coalesce(?,raw), problems=coalesce(?,problems), prompt_hash=coalesce(?,prompt_hash) WHERE id=?").run(t.prompt ?? null, t.raw ?? null, t.problems === undefined ? null : JSON.stringify(t.problems), t.promptHash ?? null, id);
 }
 
 /** brook's word on what a round did with a chat's messages: "should-pass" (incl. brought back) or "noise". */
