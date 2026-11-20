@@ -6,6 +6,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
+delete process.env.PI_SUBAGENT_PARENT_SESSION; // a subagent caller's parent id would route these requests as that seat (brook 11-20)
 const jiti = createJiti(import.meta.url);
 const k = await jiti.import("../../plugins/account/accounts.ts");
 const { createPixAnthropicStream } = await jiti.import("../../plugins/pix-anthropic/stream.ts");

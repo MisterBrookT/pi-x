@@ -8,6 +8,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pixState } from "../helpers/pix-state.mjs";
+delete process.env.PI_SUBAGENT_PARENT_SESSION; // a subagent caller's parent id would route these requests as that seat (brook 11-20)
 const H = mkdtempSync(join(tmpdir(), "pix-nopick-"));
 process.env.PIX_HOME = H; delete process.env.PIX_CLAUDE_ROUTE; delete process.env.PIX_CODEX_ROUTE;
 const prof = join(H, "claude-b"); mkdirSync(prof); writeFileSync(join(prof, ".claude.json"), JSON.stringify({ oauthAccount: { accountUuid: "t" } }));

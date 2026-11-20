@@ -9,6 +9,7 @@ import { claudeKeychainService } from "../../plugins/pix-anthropic/claude-auth.t
 import { usage, sessionAccounts } from "../../plugins/account/accounts.ts";
 import { isOAuthOrganizationDenied } from "../../plugins/core/route-outcome.ts";
 import { logRead as __lr, logClear as __lc } from "../../plugins/core/pixdb.ts";
+delete process.env.PI_SUBAGENT_PARENT_SESSION; // a subagent caller's parent id would route these requests as that seat (brook 11-20)
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 
 // Only synthetic credentials are used. Each attempt goes through the real transport and profile reader.
