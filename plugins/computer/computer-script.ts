@@ -233,7 +233,7 @@ export const isIrreversible = (actions: UiAction[], stateText: string): boolean 
 const MISSING_TARGET_RE = /no current controlled window/i;
 
 /** Backend errors that mean the window or page behind a state is gone or was replaced. */
-export const STALE_RE = /not owned by a running app|\bis stale\b|is no longer available|was not found\. Call|not available in this session|no current controlled window/i;
+const STALE_RE = /not owned by a running app|\bis stale\b|is no longer available|was not found\. Call|not available in this session|no current controlled window/i;
 
 /** Backend tool names the model cannot call, and the cua call that does the same thing. */
 const CUA_NAMES: Array<[RegExp, string]> = [
@@ -251,7 +251,7 @@ const CUA_NAMES: Array<[RegExp, string]> = [
 	[/launch_browser/g, "cua.look({ url })"],
 ];
 /** Reword a backend message so it names cua calls, never backend tools. */
-export const cuaTerms = (text: string): string => CUA_NAMES.reduce((t, [re, to]) => t.replace(re, to), text);
+const cuaTerms = (text: string): string => CUA_NAMES.reduce((t, [re, to]) => t.replace(re, to), text);
 const inCuaTerms = (result: ToolResultLike): ToolResultLike =>
 	result?.content ? { ...result, content: result.content.map((p) => (typeof p?.text === "string" ? { ...p, text: cuaTerms(p.text) } : p)) } : result;
 /** Wrap every backend call so its errors and text speak in cua terms. */
@@ -305,7 +305,7 @@ export const pickRoot = (rows: RootRow[], want: { pid?: number; windowId?: numbe
 };
 
 /** A browser the tool itself launched (throwaway profile, debugging port), not the user's own. */
-export const isAutomationProcess = (args: string): boolean => /--remote-debugging-port=|--user-data-dir=\S*pi-\w+-cdp-|--use-mock-keychain/.test(args);
+const isAutomationProcess = (args: string): boolean => /--remote-debugging-port=|--user-data-dir=\S*pi-\w+-cdp-|--use-mock-keychain/.test(args);
 
 /** How long a finished script waits for calls it forgot to await. */
 const SETTLE_GRACE_MS = 2_000;

@@ -16,7 +16,7 @@
 import fs from "node:fs";
 
 /** omp catalog rule: Fable/Mythos 5.1+ bind signed thinking to the exact prefix; send block_binding drop_block + beta. */
-export const prefixBound = (id: string) => /^claude-(fable|mythos)-5-([1-9]\d*)$/.test(id);
+const prefixBound = (id: string) => /^claude-(fable|mythos)-5-([1-9]\d*)$/.test(id);
 import {
 	type AssistantMessage,
 	type AssistantMessageEventStream,
@@ -90,7 +90,7 @@ const ENFORCED_HEADER_KEYS = new Set(
 	].map((k) => k.toLowerCase()),
 );
 
-export function isOAuthToken(apiKey: string): boolean {
+function isOAuthToken(apiKey: string): boolean {
 	return apiKey.includes("sk-ant-oat");
 }
 

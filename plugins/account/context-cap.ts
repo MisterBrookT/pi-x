@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-export function readContextLimit(file = join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "context-limit.json")): number {
+function readContextLimit(file = join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "context-limit.json")): number {
   try {
     const base = JSON.parse(readFileSync(file, "utf8")).base;
     if (Number.isFinite(base) && base >= 1000) return Math.floor(base);
@@ -34,7 +34,7 @@ const glob = (p: string, key: string) => { const [head, ...rest] = p.split("*");
   for (const part of rest) { const j = key.indexOf(part, i); if (j < 0) return false; i = j + part.length; }
   return p.endsWith("*") || key.endsWith(rest[rest.length - 1]!); };
 const inScope = (m: any) => !!m && [...scope].some((p) => glob(p, `${m.provider}/${m.id}`));
-export const shouldCap = (m: any) => inScope(m) && (m.contextWindow ?? 0) > CONTEXT_LIMIT;
+const shouldCap = (m: any) => inScope(m) && (m.contextWindow ?? 0) > CONTEXT_LIMIT;
 
 // Real windows by provider/id, kept the first time a model is seen: the catalog can hand out the same object the session
 // holds, so after a cap is written in place the catalog no longer knows the real value.

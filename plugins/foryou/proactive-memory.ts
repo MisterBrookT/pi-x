@@ -102,7 +102,7 @@ const summary = (text: string) => norm(text.split("\n").find(l => /^[-*] /.test(
 
 const cut = (index: string) => { const i = [MARK, OLD_GENERATED].map(g => index.indexOf(`\n${g}`)).filter(i => i >= 0); return (i.length ? index.slice(0, Math.min(...i)) : index).trimEnd(); };
 /** Rewrite the generated "## People" section of the index: one line per person in people.md. */
-export function withCardList(index: string, cards: Card[]): string {
+function withCardList(index: string, cards: Card[]): string {
 	const list = cards.map(c => `- ${c.name.slice("people/".length)}: ${summary(c.text)}`).join("\n");
 	return `${cut(index)}\n\n${GENERATED} (generated from people.md; edit people.md, not this list)\n${list || "(none yet)"}\n`;
 }
@@ -185,7 +185,7 @@ export function logCardChanges(file: string, changes: { card: string; added: str
 
 // What brook sees: recent memory changes (from memory.log), how many he has not looked at, and removing one.
 export interface MemoryChange { at: string; card: string; op: "+" | "-"; line: string }
-export function memoryChanges(dir: string, limit = 40): MemoryChange[] {
+function memoryChanges(dir: string, limit = 40): MemoryChange[] {
 	let text = ""; try { text = readFileSync(join(dir, "memory.log"), "utf8"); } catch { return []; }
 	const out: MemoryChange[] = [];
 	for (const l of text.split("\n")) {

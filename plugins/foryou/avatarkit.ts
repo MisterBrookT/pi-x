@@ -24,7 +24,7 @@ export function sourceOf(x: { kind?: string; source?: string; sourceKey?: string
 	return /gmail|mail/i.test(k) ? "gmail" : /wechat/i.test(k) ? "wechat" : /dingtalk/i.test(k) ? "dingtalk" : /feishu|lark/i.test(k) ? "feishu" : "pi";
 }
 
-export const avatarKey = (w0: Who) => { const w = resolveWho(w0); return createHash("sha1").update(`${w.source ?? ""}:${w.id || w.name}`).digest("hex").slice(0, 16); };
+const avatarKey = (w0: Who) => { const w = resolveWho(w0); return createHash("sha1").update(`${w.source ?? ""}:${w.id || w.name}`).digest("hex").slice(0, 16); };
 
 function sh(cmd: string, args: string[], timeout = 15_000): string {
 	try { return execFileSync(cmd, args, { encoding: "utf8", timeout, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 8 << 20 }); } catch { return ""; }
@@ -40,7 +40,7 @@ function wechatContactDb(): string | undefined {
 }
 
 /** WeChat: exact wxid, else remark/nickname match (exact first, then prefix). Returns the head image URL. */
-export function wechatHead(w: Who): string | undefined {
+function wechatHead(w: Who): string | undefined {
 	const db = wechatContactDb(); if (!db) return undefined;
 	const exact = (w as any).exact, where = w.id ? `username=${sqlQuote(w.id)}` : exact ? `remark=${sqlQuote(w.name)} OR nick_name=${sqlQuote(w.name)}` : `remark=${sqlQuote(w.name)} OR nick_name=${sqlQuote(w.name)} OR remark LIKE ${sqlQuote(w.name + "%")}`;
 	const row = sh("sqlite3", [db, `select coalesce(nullif(big_head_url,''),small_head_url) from contact where (${where}) and username not like '%@chatroom' and coalesce(small_head_url,'')<>'' limit 1`], 5000).trim();
@@ -54,7 +54,7 @@ function feishuExact(w: Who): string | undefined {
 }
 
 /** Feishu: user search (search/v1/user) returns the photo; match the open_id when known, else the first hit by name. */
-export function feishuHead(w: Who): string | undefined {
+function feishuHead(w: Who): string | undefined {
 	try {
 		const users: any[] = JSON.parse(sh("lark-cli", ["api", "GET", "/open-apis/search/v1/user", "--as", "user", "--params", JSON.stringify({ query: w.name })]) || "{}").data?.users ?? [];
 		const u = users.find(x => w.id && x.open_id === w.id) ?? users[0];

@@ -10,7 +10,7 @@
 import { type CuaRuntime, DEFAULT_BUDGET, type ScriptOutcome, ScriptHaltedError, renderOutcome } from "./computer-script.ts";
 
 /** Hard ceiling for one script: the action budget's time limit plus a margin for its last call to return. */
-export const WALL_CLOCK_MS = (DEFAULT_BUDGET.maxDurationMs ?? 120_000) + 30_000;
+const WALL_CLOCK_MS = (DEFAULT_BUDGET.maxDurationMs ?? 120_000) + 30_000;
 
 export class ScriptCompileError extends Error {}
 

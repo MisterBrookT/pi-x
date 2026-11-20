@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 
-export const appData: Record<string, string> = {
+const appData: Record<string, string> = {
 	wechat: join(homedir(), "Library/Containers/com.tencent.xinWeChat/Data/Documents"),
 	dingtalk: join(homedir(), "Library/Containers/5ZSL2CJU2T.com.dingtalk.mac/Data"),
 };

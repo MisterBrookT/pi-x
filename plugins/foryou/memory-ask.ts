@@ -7,7 +7,7 @@
 // typed "Something else" on the Mac and the phone card. A typed answer is not applied; it goes back to the asking agent.
 import { askQuestion } from "../core/ask-question.ts";
 
-export const SAVE = "Save", DONT = "Don't save";
+const SAVE = "Save", DONT = "Don't save";
 export type Answer = { kind: "save" | "no" | "noui" } | { kind: "typed"; text: string };
 type Ask = { id: string; question: string; context: string; events?: any };
 

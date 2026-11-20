@@ -8,7 +8,7 @@ import type { Item, Msg, Source } from "./proactive.ts";
 import { defaultMeAliases, isMe } from "./proactive.ts";
 
 /** 1. Today in Shanghai (YYYY-MM-DD); a due date before it has passed. */
-export const shanghaiDay = (now = Date.now()) => new Date(now + 8 * 3_600_000).toISOString().slice(0, 10);
+const shanghaiDay = (now = Date.now()) => new Date(now + 8 * 3_600_000).toISOString().slice(0, 10);
 /** Open items whose explicit `due` date is before today. Items without a due date are never returned. */
 export function pastDue<T extends Pick<Item, "status" | "due">>(items: T[], now = Date.now()): T[] {
 	const today = shanghaiDay(now);
@@ -54,7 +54,7 @@ export function peopleAliases(peopleMd: string): string[][] {
 	}).filter(n => n.length);
 }
 /** The names a chat partner goes by: the chat name plus any people.md aliases that match it. */
-export function namesFor(chatName: string, people: string[][]): string[] {
+function namesFor(chatName: string, people: string[][]): string[] {
 	const n = chatName.replace(/^[^:]+:\s*/, "").replace(/(老师|\s+\S*)$/, "").trim() || chatName;
 	const hit = people.find(p => p.some(a => n.includes(a) || a.includes(n)));
 	return [...new Set([n, ...(hit ?? [])])].filter(x => x.length >= 2);
@@ -76,7 +76,7 @@ export function crossReplies(o: { items: Item[]; src: Source; key: string; fresh
  * brook 11-13: a row came up for a message in a WeChat 1:1 he was writing in himself, one minute after his reply.
  * He is in the exchange when one of his own messages is within EXCHANGE_S before the newest new message.
  */
-export const EXCHANGE_S = 10 * 60;
+const EXCHANGE_S = 10 * 60;
 const unix = (t: string, tzHours = 8) => { const m = t.match(/^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?$/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0)) / 1000 - tzHours * 3600 : Date.parse(t) / 1000 || 0; };
 export function inExchange(o: { src: Pick<Source, "kind" | "chat">; msgs: Msg[]; fresh: Msg[]; me: string; tzHours?: number }): boolean {
 	if (o.src.kind !== "wechat" || o.src.chat !== "private") return false;

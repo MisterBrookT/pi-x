@@ -15,7 +15,7 @@ export function readLive(dir?: string, _now = Date.now()): LiveAsk[] {
 }
 
 /** Later (×) holds that chat off the strip this long, so a re-forward does not bring it straight back. */
-export const LATER_MS = 3 * 3_600_000;
+const LATER_MS = 3 * 3_600_000;
 /** A chat is held while brook closed one of its rows with × (closed_why "brook ×") in the last LATER_MS. */
 const heldAt = (sourceKey: string, dir?: string): number => { const r = db(dir).prepare("SELECT max(closed) AS t FROM items WHERE source_key=? AND closed_why='brook ×'").get(sourceKey) as any; return r?.t ? Date.parse(r.t) : -Infinity; };
 

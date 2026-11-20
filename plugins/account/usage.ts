@@ -17,7 +17,7 @@ export interface TurnRecord {
 }
 
 /** Tools that only pass messages or bookkeeping between sessions: a response using only these is overhead, not work. */
-export const COORDINATION_TOOLS = new Set(["chat", "todo", "question"]);
+const COORDINATION_TOOLS = new Set(["chat", "todo", "question"]);
 export function partOf(m: any): "hop" | "work" {
 	const tools = (Array.isArray(m?.content) ? m.content : []).filter((c: any) => c?.type === "toolCall").map((c: any) => String(c.name));
 	return tools.every((t: string) => COORDINATION_TOOLS.has(t)) ? "hop" : "work";

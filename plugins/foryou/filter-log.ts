@@ -34,7 +34,7 @@ export function shortError(e: unknown): string {
 }
 
 /** Feedback per batch id. */
-export function readFeedback(dir?: string): Map<string, "should-pass" | "noise"> {
+function readFeedback(dir?: string): Map<string, "should-pass" | "noise"> {
 	return new Map(batches(dir).filter(b => b.feedback === "should-pass" || b.feedback === "noise").map(b => [b.id, b.feedback as "should-pass" | "noise"]));
 }
 

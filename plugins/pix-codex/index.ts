@@ -22,7 +22,7 @@ const piAi = async (rel: string) => import(pathToFileURL(join(piAiDir(), "dist",
 type CodexStream = (model: any, context: any, options: any) => AsyncIterable<any>;
 let codexStreamSimple: CodexStream | undefined;
 const loadCodexStream = async (): Promise<CodexStream> => codexStreamSimple ??= (await piAi("api/openai-codex-responses.js")).streamSimple;
-export const loadCodexModels = async (): Promise<any[]> => Object.values((await piAi("providers/openai-codex.models.js")).OPENAI_CODEX_MODELS);
+const loadCodexModels = async (): Promise<any[]> => Object.values((await piAi("providers/openai-codex.models.js")).OPENAI_CODEX_MODELS);
 const BASE_URL = "https://chatgpt.com/backend-api";
 const homeOf = (a: Account) => a.dir!;
 

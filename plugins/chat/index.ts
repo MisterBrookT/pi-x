@@ -27,7 +27,7 @@ import { coverChecks, openChatWaits, inboxHeard, closeWaits, loadWaiting, receiv
 const WAIT_STATUS = "pix-chat";
 /** Every chat message to a live session arrives like a user steer (brook 11-09: "only steer is needed, that is much
  *  more simple"): busy, at its next step mid-job; idle, it starts a turn. */
-export const DELIVERY = { triggerTurn: true, deliverAs: "steer" as const };
+const DELIVERY = { triggerTurn: true, deliverAs: "steer" as const };
 const WAITS_STATUS = "pix-chat-waits";  // the footer shows this on its own line
 const STOPPED_STATUS = "pix-chat-stopped";  // "pix stopped without replying": the status row, never "Waiting on"
 const TICK_MS = 30_000;  // safety net only: waits and busy all move on events first
@@ -41,7 +41,7 @@ const OFF = new Set<string>();
 export function format(n: Pick<Note, "from" | "text">): string {
   return `[chat from "${n.from}"]\n\n${n.text}\n\n${replyLine(n.from)}`;
 }
-export const replyLine = (from: string) => `Answer with chat send to="${from}" if needed; no reply needed when nothing is open.`;
+const replyLine = (from: string) => `Answer with chat send to="${from}" if needed; no reply needed when nothing is open.`;
 
 export default function (pi: ExtensionAPI) {
   let me: Peer | undefined;

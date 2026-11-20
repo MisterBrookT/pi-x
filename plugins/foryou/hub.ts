@@ -29,7 +29,7 @@ export function avatarRoute(path: string): { status: number; body: unknown } {
 
 /** Phone requests the relay may forward for 4u. */
 /** One message for a multi-select answer: every loop id up top, his instruction once, then each loop's own context. */
-export const batchPrompt = (ids: string[], own: string, parts: string[]) =>
+const batchPrompt = (ids: string[], own: string, parts: string[]) =>
 	`[4u: brook selected ${ids.length} and answered them together] ${ids.join(", ")}.\n` +
 	(own ? `brook's instruction (once, for all of them): ${own}\n` : "brook tapped Do on all of them.\n") +
 	`Handle them as one batch: one plan, one short report. Close each loop with its own id.\n\n` +

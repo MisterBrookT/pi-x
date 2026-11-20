@@ -167,7 +167,7 @@ const MODELS: ModelSpec[] = [
 ];
 
 /** Providers brook retired (11-04: pix-claude-cli). A session pinned to one moves to pix-anthropic with the same model. */
-export const RETIRED_PROVIDERS = ["pix-claude-cli"];
+const RETIRED_PROVIDERS = ["pix-claude-cli"];
 export function retiredTarget(model: { provider: string; id: string } | undefined, ids = MODELS.map(m => m.id)): string | undefined {
 	return model && RETIRED_PROVIDERS.includes(model.provider) && ids.includes(model.id) ? model.id : undefined;
 }

@@ -9,7 +9,7 @@
  * The database is read-only here. Nothing in this module attempts a write.
  */
 
-export const HELPER_BUNDLE_ID = "com.injaneity.pi-computer-use";
+const HELPER_BUNDLE_ID = "com.injaneity.pi-computer-use";
 
 const SYSTEM_TCC_DB = "/Library/Application Support/com.apple.TCC/TCC.db";
 

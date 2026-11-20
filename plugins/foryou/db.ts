@@ -300,7 +300,7 @@ export function prune(dir?: string, nowMs = Date.now()): { messages: number; tra
  *  those files are in legacy-<date>/). The old files are only read, never changed. */
 const KNOWN = new Set(["id", "at", "title", "why", "action", "howToRead", "prepared", "preparedAt", "note", "source", "sourceKey", "refs", "status", "session", "sessionCwd", "who"]);
 /** An old inbox Item as a new item, every field kept (unknown ones in extra). */
-export function fromOld(i: any): NewItem & { id: string } {
+function fromOld(i: any): NewItem & { id: string } {
 	const extra = Object.fromEntries(Object.entries(i).filter(([k]) => !KNOWN.has(k)));
 	return { id: i.id, title: i.title ?? "", source: i.source ?? "", sourceKey: i.sourceKey ?? "", refs: i.refs, created: i.at, who: i.who?.name ?? (typeof i.who === "string" ? i.who : undefined),
 		why: i.why ?? "", action: i.action ?? "", howToRead: i.howToRead ?? "", draft: i.prepared ?? "", preparedAt: i.preparedAt ?? "", note: i.note ?? "", extra };

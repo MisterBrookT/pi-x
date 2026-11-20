@@ -47,7 +47,7 @@ export function bashTarget(command: string): string | undefined {
 const sha = (t: string) => createHash("sha256").update(t).digest("hex").slice(0, 16);
 
 /** Apply exact-text edits like the edit tool: each oldText must occur exactly once in the original. */
-export function applyEdits(text: string, edits: { oldText: string; newText: string }[]): string | undefined {
+function applyEdits(text: string, edits: { oldText: string; newText: string }[]): string | undefined {
 	const spans: [number, number, string][] = [];
 	for (const e of edits) {
 		const at = text.indexOf(e.oldText);
@@ -125,7 +125,7 @@ export function snapshotProtected(roots = protectedRoots(), extra: string[] = []
 const pending = new Map<string, { snap: Snap; command: string; extra: string[] }>();
 
 /** The tool_call side of the process guard: snapshot protected files before any bash call runs. */
-export function snapshotBashCall(event: { toolName: string; toolCallId?: string; input: any }, roots = protectedRoots(), extra: string[] = []): void {
+function snapshotBashCall(event: { toolName: string; toolCallId?: string; input: any }, roots = protectedRoots(), extra: string[] = []): void {
 	if (event.toolName !== "bash" || !event.toolCallId) return;
 	pending.set(event.toolCallId, { snap: snapshotProtected(roots, extra), command: String(event.input?.command ?? ""), extra });
 }

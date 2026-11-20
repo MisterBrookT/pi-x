@@ -47,7 +47,7 @@ export function weekSummary(dir?: string, now = Date.now()): ChatWeek[] {
 	return [...by.values()].sort((a, b) => b.dropped + b.passed - a.dropped - a.passed);
 }
 const ruleName = (r?: ChatRule) => r === "show" ? "always show" : r === "mute" ? "always mute" : "filter decides";
-export function weekText(w: ChatWeek[]): string {
+function weekText(w: ChatWeek[]): string {
 	if (!w.length) return "Nothing went through the filter this week.";
 	return w.slice(0, 30).map(c => `${c.source}: ${c.passed} forwarded, ${c.dropped} dropped (${ruleName(c.rule)})`).join("\n") + (w.length > 30 ? `\n+${w.length - 30} more chats` : "");
 }
@@ -60,7 +60,7 @@ export function weekClosed(dir?: string, now = Date.now()): ChatClosed[] {
 		const k = e.source_key || e.source || "?", c = by.get(k) ?? { source: e.source || k, sourceKey: k, closed: 0 }; c.closed++; by.set(k, c); }
 	return [...by.values()].sort((a, b) => b.closed - a.closed);
 }
-export function closedText(c: ChatClosed[]): string {
+function closedText(c: ChatClosed[]): string {
 	if (!c.length) return "Closed by brook: nothing this week.";
 	return ["Closed by brook this week (mute a chat he keeps closing):", ...c.slice(0, 20).map(x => `${x.source}: closed ${x.closed}`)].join("\n");
 }

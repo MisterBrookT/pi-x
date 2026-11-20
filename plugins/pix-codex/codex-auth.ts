@@ -14,7 +14,7 @@ const MARGIN_MS = 5 * 60_000;
 
 interface CodexAuthFile { auth_mode?: string; tokens?: { access_token?: string; refresh_token?: string; id_token?: string; account_id?: string }; last_refresh?: string; [k: string]: unknown }
 
-export function jwtClaims(token: string): Record<string, any> | undefined {
+function jwtClaims(token: string): Record<string, any> | undefined {
 	try { return JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString("utf8")); } catch { return undefined; }
 }
 export const accountIdOf = (access: string): string | undefined => jwtClaims(access)?.[AUTH_CLAIM]?.chatgpt_account_id;

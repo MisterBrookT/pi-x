@@ -25,7 +25,7 @@ export function forYouRows(dir?: string, now = Date.now()): ForYouRow[] {
 	return rows.map((r, i) => ({ r, i })).sort((a, b) => b.r.at - a.r.at || a.i - b.i).map(x => x.r);
 }
 
-export const CHOOSE_HINT = "enter do  space mark  s show  d drop  u undo  esc";
+const CHOOSE_HINT = "enter do  space mark  s show  d drop  u undo  esc";
 
 /** Plain full detail for s: title, source, the whole text, prepared draft, latest notes. Wrapped to 72, at most 10 lines. */
 export function forYouDetail(id: string, dir?: string, now = Date.now()): string[] | undefined {
@@ -37,7 +37,7 @@ export function forYouDetail(id: string, dir?: string, now = Date.now()): string
 	const head = "esc back", room = 9;
 	return [head, ...(lines.length > room ? [...lines.slice(0, room - 1), cut(lines[room - 1], W - 4) + " ..."] : lines)];
 }
-export const REMOVED_NOTE = "removed, u undo";
+const REMOVED_NOTE = "removed, u undo";
 const W = 72;
 
 // 4u's own cards carry no sender: the text alone (brook 11-03).
@@ -73,7 +73,7 @@ export function stripPartLines(part: { count: number; folded: boolean; max?: num
 	return lines;
 }
 /** Pi shows at most 10 widget lines: the two rules plus 8 rows. */
-export const STRIP_MAX = 3;
+const STRIP_MAX = 3;
 /** brook 11-12: the strip row cap is config.json "stripMax" (default 3), then "+N more"; never a bare count. */
 export function stripMax(dir?: string): number {
 	try { const n = JSON.parse(readFileSync(paths(dir).config, "utf8")).stripMax; return Number.isInteger(n) && n >= 1 && n <= 8 ? n : STRIP_MAX; } catch { return STRIP_MAX; }
@@ -91,13 +91,13 @@ export const STRIP_RULE = `\x1b[2m${"─".repeat(W)}\x1b[22m`;
 /** The same rule at the pane's full width, like the input box line (brook 11-05). */
 export const stripRule = (width: number) => `\x1b[2m${"─".repeat(Math.max(1, width))}\x1b[22m`;
 /** Pi shows at most 10 widget lines ("... (widget truncated)" after): the rule, at most 8 rows, the keys line. */
-export const POPUP_ROOM = 8;
+const POPUP_ROOM = 8;
 
 /**
  * ↓ (brook 11-03): every open row at once, flat (brook 11-10), the selected one marked "›".
  * Arrows move, Enter does it, s shows, d removes, Esc closes. Long lists scroll around the selection.
  */
-export function forYouPopup(rows: ForYouRow[], selected: string, removed = false, now = Date.now(), marks: string[] = [], confirm?: number): string[] {
+function forYouPopup(rows: ForYouRow[], selected: string, removed = false, now = Date.now(), marks: string[] = [], confirm?: number): string[] {
 	const body: { text: string; id?: string }[] = forYouOrder(rows, now).map(r => ({ text: rowLine(r, now), id: r.id }));
 	const at = Math.max(0, body.findIndex(b => b.id === selected));
 	const start = body.length <= POPUP_ROOM ? 0 : Math.min(Math.max(0, at - Math.floor(POPUP_ROOM / 2)), body.length - POPUP_ROOM);

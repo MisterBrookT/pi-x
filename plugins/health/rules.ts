@@ -18,7 +18,7 @@ export function isEvening(d: Date, c: HealthConfig): boolean {
   if (!(c.days ?? [1, 2, 3, 4, 5]).includes(start)) return false;
   return a <= b ? n >= a && n < b : n >= a || n < b;
 }
-export const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 
 /** Agent-to-agent text ([4u ...], [chat ...]) and slash commands are not brook typing: they never warn. */
 export function isBrookText(text: string): boolean {

@@ -107,8 +107,8 @@ const command: Adapter = {
  * Website review comments (news-docs writes one JSON line each: id, author, page, selector, text, note, status).
  * A source in the generic model: no filter (`always`), every new batch goes to 4u; ones already resolved are not sent.
  */
-export const docsCommentsFile = (src: Source) => String(src.file ?? join(homedir(), ".pix/kdocs/comments.jsonl"));
-export const docsComments: Adapter = {
+const docsCommentsFile = (src: Source) => String(src.file ?? join(homedir(), ".pix/kdocs/comments.jsonl"));
+const docsComments: Adapter = {
 	async fetch(src) {
 		const file = docsCommentsFile(src);
 		if (!existsSync(file)) return [];
@@ -455,7 +455,7 @@ export function adapterFor(src: Source): Adapter {
 }
 
 /** Undefined when the app's data can be read; otherwise why not (sealed by a lock or a pending macOS prompt). */
-export async function guardApp(app: string): Promise<string | undefined> {
+async function guardApp(app: string): Promise<string | undefined> {
 	const a = await probeApp(app);
 	return a === "sealed" ? sealedReason(app, await isLocked()) : undefined;
 }

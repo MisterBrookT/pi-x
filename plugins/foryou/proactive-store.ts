@@ -199,7 +199,7 @@ export function contextSections(prompt: string): { title: string; tokens: number
 }
 
 /** One line from a turn's last reply: its first sentence or line, plain. */
-export const turnStatus = (text: string) => text.replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim().split(/(?<=[.!?。！？])\s/)[0].slice(0, 200);
+const turnStatus = (text: string) => text.replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim().split(/(?<=[.!?。！？])\s/)[0].slice(0, 200);
 
 /**
  * Tracking without asking the agent: when a session that owns open loops ends a turn, each loop gets a short note
@@ -222,7 +222,7 @@ export function trackTurn(session: { id: string; name?: string; cwd?: string }, 
  * The 4u system prompt (brook 11-10): 4u-prompt.md + 4u.md (hub) + people one-liners, nothing else. No live items,
  * lines or card state: 4u reads them with foryou list. SKILL.md is a skill and loads when needed (prompt audit item 7).
  */
-export const PROMPT_FILE = fileURLToPath(new URL("./4u-prompt.md", import.meta.url));
+const PROMPT_FILE = fileURLToPath(new URL("./4u-prompt.md", import.meta.url));
 /** brook 11-18: people live in the about-me skill (loaded when needed), not in 4u's prompt. */
 export function coordinatorContext(dir?: string): string {
 	return [readFileSync(PROMPT_FILE, "utf8").trim(), readForYouRules(paths(dir).dir).trim()].filter(Boolean).join("\n\n");

@@ -12,11 +12,11 @@ export interface ImageRequest { prompt: string; aspect?: "square" | "landscape" 
 export interface ImageResult { path: string; width?: number; height?: number }
 export type Runner = (args: string[], env: NodeJS.ProcessEnv, timeoutMs: number) => Promise<{ code: number | null; stdout: string }>;
 
-export const IMAGE_TIMEOUT_MS = 180_000;
+const IMAGE_TIMEOUT_MS = 180_000;
 const SIZES = { square: "1024x1024", landscape: "1536x1024", portrait: "1024x1536" } as const;
 
 /** The active Codex login: an enabled AccountKit codex account with a dir, else Codex's default home. */
-export function codexHome(): string {
+function codexHome(): string {
   const a = inventory().find(x => x.provider === "codex" && x.dir && !(x as { disabled?: boolean }).disabled);
   return a?.dir ?? process.env.CODEX_HOME ?? join(homedir(), ".codex");
 }

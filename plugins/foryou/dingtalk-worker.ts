@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readDingTalk, type DingChat } from "./dingtalk-local.ts";
 
-export const dingWorkerTimeoutMs = 60_000;
+const dingWorkerTimeoutMs = 60_000;
 const self = fileURLToPath(import.meta.url);
 
 export function readDingTalkIsolated(root?: string, account?: string, opts: { timeoutMs?: number; workerPath?: string } = {}): Promise<DingChat[]> {

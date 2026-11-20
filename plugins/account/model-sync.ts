@@ -11,9 +11,9 @@ import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { singleInterval } from "../core/single-timer.ts";
 
-export const SYNC_MS = 2000;
+const SYNC_MS = 2000;
 type Shared = { model?: string; modelAt?: number; scope?: string[]; scopeAt?: number };
-export const readShared = (): Shared => kvGet<Shared>("model-pick", {}) ?? {};
+const readShared = (): Shared => kvGet<Shared>("model-pick", {}) ?? {};
 const writeShared = (patch: Shared) => { try { kvSet("model-pick", { ...readShared(), ...patch }); } catch { /* next tick retries */ } };
 /** The picker brook saved (settings.json enabledModels). brook 11-14: a scope sync never drops one of these; it only
  * adds or reorders. model-sync never writes settings.json. */

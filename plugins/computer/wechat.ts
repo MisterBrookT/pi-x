@@ -62,7 +62,7 @@ const noBackend = new Proxy({}, {
 }) as ComputerOperations;
 
 /** Why a WeChat capture is not WeChat (no sidebar Search box), or "" when it looks right. */
-export const ocrProblem = (c: ScreenCapture): string => {
+const ocrProblem = (c: ScreenCapture): string => {
 	if (!c.lines.length) return "OCR read nothing";
 	const search = c.lines.some((l) => /^(search|搜索)$/i.test(l.text.trim()) && l.x < c.window.w * 0.45 && l.y < 80);
 	return search ? "" : `no Search box in the WeChat window; OCR read: ${c.lines.slice(0, 4).map((l) => l.text).join(" / ").slice(0, 80)}`;

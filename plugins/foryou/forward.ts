@@ -13,9 +13,9 @@ export interface FilterVerdict { pass: boolean; why: string; ids: string[]; urge
  * offices, and his reviewer/PC duties. brook missed a PacificVis reviewer discussion and an advisor funding notice
  * because the filter read "not addressed to him by name" as noise. Extra patterns: config "passList" (regex strings).
  */
-export const DEFAULT_PASS = ["advisor", "school\\.edu\\.cn", "某大学", "PacificVis", "\\bPCS\\b", "precisionconference", "\\[submission \\d+\\]", "reviewer", "审稿", "研究生院|yjsy", "财务|cwc@", "基金|funding", "invitation to chair|invit(e|ation) to (review|serve|speak)"];
+const DEFAULT_PASS = ["advisor", "school\\.edu\\.cn", "某大学", "PacificVis", "\\bPCS\\b", "precisionconference", "\\[submission \\d+\\]", "reviewer", "审稿", "研究生院|yjsy", "财务|cwc@", "基金|funding", "invitation to chair|invit(e|ation) to (review|serve|speak)"];
 /** Words that are everywhere in chats (class groups, signups): they force mail through, but in a chat the filter model decides. */
-export const MAIL_ONLY_PASS = ["deadline|\\bddl\\b|截止|前反馈|@所有人|@all\\b"];
+const MAIL_ONLY_PASS = ["deadline|\\bddl\\b|截止|前反馈|@所有人|@all\\b"];
 /**
  * Mail and messages that always pass, before the model. Never brook's own message: his WeChat name contains
  * 某大学, so his own "哇塞" in a friends' group was forced through (11-03).

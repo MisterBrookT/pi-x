@@ -44,7 +44,7 @@ export function filteredView(dir?: string, limit = 200): { batches: (FilteredBat
 }
 
 /** The text sent to 4u when brook brings a dropped batch back (4u then decides, as for any pass). */
-export function bringBackPrompt(b: FilteredBatch): string {
+function bringBackPrompt(b: FilteredBatch): string {
 	const msgs = b.msgs.map(m => `  [${m.id}] ${m.time ?? ""} ${m.sender}: ${(m.text ?? "(text not kept; read it from the source)").replace(/\s+/g, " ")}`).join("\n");
 	return `brook brought back a batch the round dropped. Treat it as passed: decide what, if anything, he should see or do.
 

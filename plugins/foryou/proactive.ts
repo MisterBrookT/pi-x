@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const PROACTIVE_DIR = process.env.PIX_PROACTIVE_DIR || join(homedir(), ".pix", "proactive");
+const PROACTIVE_DIR = process.env.PIX_PROACTIVE_DIR || join(homedir(), ".pix", "proactive");
 export const paths = (dir = PROACTIVE_DIR) => ({
 	dir,
 	config: join(dir, "config.json"),
@@ -44,7 +44,7 @@ export interface Alert { title: string; why: string; action: string; refs: strin
  */
 export interface Choice { label: string; run: string; prompt?: string }
 /** Keep only well-formed buttons: short label, a known kind of target, at most 3. */
-export function cleanChoices(x: unknown): Choice[] | undefined {
+function cleanChoices(x: unknown): Choice[] | undefined {
 	if (!Array.isArray(x)) return undefined;
 	const out = x.filter((c: any) => c && typeof c.label === "string" && c.label.trim() && typeof c.run === "string" && /^[\w.-]{1,80}$/.test(c.run) && c.run !== "la" + "ter")
 		.slice(0, 3).map((c: any) => ({ label: c.label.trim().slice(0, 40), run: c.run, ...(typeof c.prompt === "string" && c.prompt.trim() ? { prompt: c.prompt.trim().slice(0, 600) } : {}) }));
@@ -80,7 +80,7 @@ export interface Item extends Alert { autonomy?: "do" | "prepare" | "discuss"; a
 	suggest?: { session: string; name?: string; at: string; answer?: "do" | "discuss" | "no" | "notnow" | "else"; text?: string; answeredAt?: string; by?: string } }
 
 /** The daemon script: work sessions call its `note` verb to leave progress on a loop. */
-export const daemonScript = fileURLToPath(new URL("./daemon.ts", import.meta.url));
+const daemonScript = fileURLToPath(new URL("./daemon.ts", import.meta.url));
 
 export const isOpen = (i: Pick<Item, "status">) => i.status === "pending" || i.status === "onit";
 /** Shown as "needs you": every pending loop. `now` is kept for callers; nothing is time-hidden any more. */

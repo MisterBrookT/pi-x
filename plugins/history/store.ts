@@ -10,7 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
-export const SNIPPET = 300, TOTAL = 3000, READ_CAP = 4000;
+const SNIPPET = 300, TOTAL = 3000, READ_CAP = 4000;
 export const sessionsDir = () => process.env.PIX_SESSIONS_DIR ?? join(homedir(), ".pi", "agent", "sessions");
 const dbPath = () => process.env.PIX_HISTORY_DB ?? join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "history.db");
 
@@ -102,7 +102,7 @@ export function indexFile(path: string): number {
 	return added;
 }
 
-export function allSessionFiles(root = sessionsDir()): string[] {
+function allSessionFiles(root = sessionsDir()): string[] {
 	const out: string[] = [];
 	const walk = (dir: string) => { let es; try { es = readdirSync(dir, { withFileTypes: true }); } catch { return; } for (const e of es) { const p = join(dir, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".jsonl")) out.push(p); } };
 	walk(root);

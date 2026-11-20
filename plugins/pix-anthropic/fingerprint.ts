@@ -20,13 +20,13 @@ import nodeCrypto from "node:crypto";
 
 /** Claude Code version pinned by OMP c4da0d08. */
 export const claudeCodeVersion = "2.1.322";
-export const claudeCodeSdkVersion = "0.112.1";
+const claudeCodeSdkVersion = "0.112.1";
 
 /** User-Agent emitted by Claude Code's CLI inference entrypoint. */
 export const coworkUserAgent = `claude-cli/${claudeCodeVersion} (external, cli)`;
 
 /** Prefix used to isolate custom Anthropic OAuth tools from built-in tools. */
-export const claudeToolPrefix = "_";
+const claudeToolPrefix = "_";
 
 /** Identity block prepended by Claude Code's CLI runtime. */
 export const claudeCodeSystemInstruction =
@@ -108,7 +108,7 @@ export function buildBetaHeader(
 // Stainless / Cowork static headers (omp: anthropic.ts lines ~505-533)
 // ---------------------------------------------------------------------------
 
-export function mapStainlessArch(arch: string): "x64" | "arm64" | "x86" | `other::${string}` {
+function mapStainlessArch(arch: string): "x64" | "arm64" | "x86" | `other::${string}` {
 	switch (arch.toLowerCase()) {
 		case "amd64":
 		case "x64":
@@ -125,7 +125,7 @@ export function mapStainlessArch(arch: string): "x64" | "arm64" | "x86" | `other
 	}
 }
 
-export function mapStainlessOs(platform: string): "MacOS" | "Windows" | "Linux" | "FreeBSD" | `Other::${string}` {
+function mapStainlessOs(platform: string): "MacOS" | "Windows" | "Linux" | "FreeBSD" | `Other::${string}` {
 	switch (platform.toLowerCase()) {
 		case "darwin": return "MacOS";
 		case "win32": return "Windows";
@@ -262,7 +262,7 @@ export function xxHash64(input: Uint8Array, seed: bigint): bigint {
  * cch attestation: XXHash64(body_with_placeholder, seed) low-20-bits, 5 hex chars,
  * written back over the placeholder in place (matches Claude Code's behaviour).
  */
-export function patchCch(body: Uint8Array): "patched" | "no-billing-header" | "unanchored" {
+function patchCch(body: Uint8Array): "patched" | "no-billing-header" | "unanchored" {
 	const view = Buffer.from(body.buffer, body.byteOffset, body.byteLength);
 
 	const markerIdx = view.indexOf(BILLING_SYSTEM_MARKER);
