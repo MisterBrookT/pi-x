@@ -13,6 +13,7 @@ import register, { config, limited, DEFAULT_CHAIN, capContext } from '../plugins
 import { goalSession, call, say } from './helpers/goal-session.mjs';
 import { routingFor, consumeAttempt, reportFailure, reportOutcome } from '../plugins/core/auto-dispatch.ts';
 import { logRead as __lr, logClear as __lc } from "../plugins/core/pixdb.ts";
+import { pixState } from "./helpers/pix-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 // The fake stream stands in for the provider: a real limit spends one allowed account and names it in the receipt.
 const authHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); const id=r?.allowedAccountIds.find(a=>consumeAttempt(r.token,a)); if(id) reportOutcome(r.token,id,{kind:'auth',scope:'account',reason:'unauthorized'},{status:401}); return id; };
@@ -132,7 +133,7 @@ test('real runtime retries existing user and completed tool result, no double to
  await h.session.reload();
  assert.equal(`${h.session.model.provider}/${h.session.model.id}`,'openai-codex/gpt-5.3-codex','a physical pick stays selected');
  assert.equal(h.session.model.contextWindow,220000,'a picked model is capped too');
- assert.equal(JSON.parse((await import('node:fs')).readFileSync(join(process.env.PIX_HOME,'route.json'),'utf8')).provider,'openai-codex','global route moved down twice');
+ assert.equal(pixState(process.env.PIX_HOME, "route.json").provider,'openai-codex','global route moved down twice');
  assert.equal(h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='pix-model-chain').length,2,'later turns/reload never switch back');
 });
 
@@ -167,7 +168,7 @@ test('real runtime: a refusal with no receipt retries the same model once, quiet
  scoped([`${first.provider}/${first.id}`,'openai-codex/gpt-5.3-codex']);
  await h.session.reload();
  await h.session.setModel(h.session.modelRuntime.getModel('pix-auto','auto'));
- const routeFile=join(process.env.PIX_HOME,'route.json'), readRoute=()=>JSON.parse(readFileSync(routeFile,'utf8'));
+ const routeFile=join(process.env.PIX_HOME,'route.json'), readRoute=()=>pixState(process.env.PIX_HOME,'route.json'); void routeFile;
  const turn=async(label,reload)=>{
   if(reload) await h.session.reload();
   const n=h.requests.length; refuse.add(n);
@@ -217,7 +218,7 @@ test('real runtime: a login failure mid-turn moves to the next account on the sa
  const seen=h.sm.buildSessionProjection().entries.flatMap(e=>e.messages);
  assert.equal(seen.filter(m=>m.stopReason==='error').length,0,'no error in what the model sees');
  assert.equal(h.requests[2].messages.filter(m=>m.role==='toolResult').length,1,'the tool result is kept, not run again');
- assert.equal(JSON.parse(readFileSync(join(process.env.PIX_HOME,'route.json'),'utf8')).account,'two','the printout names the account now in use');
+ assert.equal(pixState(process.env.PIX_HOME, "route.json").account,'two','the printout names the account now in use');
  assert.deepEqual(h.extensionErrors,[]);
 });
 

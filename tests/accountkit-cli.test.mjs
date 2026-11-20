@@ -6,6 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+import { pixState } from "./helpers/pix-state.mjs";
 
 const cli = new URL("../plugins/account/accounts-cli.ts", import.meta.url).pathname;
 
@@ -19,7 +20,7 @@ function sandbox() {
     chmodSync(join(bin, name), 0o755);
   }
   const run = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, PIX_HOME: pix } });
-  const json = f => JSON.parse(readFileSync(join(pix, f), "utf8"));
+  const json = f => pixState(pix, f); // brook 11-20: config.json + pix.db kv (tests/helpers/pix-state.mjs)
   const put = (f, v) => writeFileSync(join(pix, f), JSON.stringify(v));
   return { home, pix, trap, run, json, put };
 }
@@ -37,7 +38,7 @@ test("add creates the profile dir, appends the account, keeps other fields and p
   assert.deepEqual(file.accounts.slice(0, 2), [{ id: "own", label: "brook", extra: 1 }, { id: "cx", label: "Codex", provider: "codex", dir: "/x" }]);
   assert.deepEqual(file.accounts[2], { id: "work2", label: "brook's work", configDir: dir });
   assert.ok(r.stdout.includes(`CLAUDE_CONFIG_DIR='${dir}' claude`), r.stdout);
-  assert.equal(statSync(join(s.pix, "accounts.json")).mode & 0o777, 0o600);
+  assert.equal(statSync(join(s.pix, "config.json")).mode & 0o777, 0o600);
   assert.equal(existsSync(s.trap), false);
 });
 
@@ -56,7 +57,7 @@ test("invalid ids and options are refused without writing", () => {
     const r = s.run(...args);
     assert.notEqual(r.status, 0, args.join(" "));
   }
-  assert.equal(existsSync(join(s.pix, "accounts.json")), false);
+  assert.equal(existsSync(join(s.pix, "config.json")), false);
   assert.equal(existsSync(join(s.home, ".claude-..")), false);
 });
 
@@ -75,7 +76,7 @@ test("remove prunes every reference, keeps the profile and only prints the keych
   assert.deepEqual(s.json("accounts-usage.json"), { own: { left: 9 } });
   assert.deepEqual(s.json("accounts-health.json"), { own: { reason: "ok" } });
   assert.deepEqual(s.json("session-accounts.json"), { s3: { pin: "own" }, s4: { active: "own" }, s5: { at: 1, extra: "keep" }, s6: { at: 2, extra: "keep" } });
-  assert.equal(readFileSync(join(s.pix, "claude-route"), "utf8").trim(), "auto");
+  assert.equal(s.json("claude-route"), "auto");
   const hash = createHash("sha256").update(dir).digest("hex").slice(0, 8);
   assert.ok(r.stdout.includes(`security delete-generic-password -s 'Claude Code-credentials-${hash}'`), r.stdout);
   assert.ok(existsSync(join(dir, ".credentials.json")), "profile must stay");
@@ -113,22 +114,17 @@ test("remove prints the plain keychain command for the default profile, a resolv
   assert.equal(existsSync(s.trap), false);
 });
 
+// brook 2026-11-20: the account records are pix.db kv (always valid JSON); the one hand-edited file is config.json.
 test("malformed metadata stops every mutation before any write, naming only the file", () => {
-  for (const bad of ["accounts.json", "accounts-usage.json", "accounts-health.json", "session-accounts.json"]) {
+  {
     const s = sandbox();
-    s.put("accounts.json", { accounts: [{ id: "a", label: "A" }, { id: "b", label: "B" }] });
-    s.put("accounts-usage.json", { a: { left: 1 } });
-    s.put("accounts-health.json", { a: { reason: "ok" } });
-    s.put("session-accounts.json", { s1: { pin: "a" } });
-    writeFileSync(join(s.pix, bad), '{"secret-ish": tok');
-    const before = Object.fromEntries(["accounts.json", "accounts-usage.json", "accounts-health.json", "session-accounts.json"].map(f => [f, readFileSync(join(s.pix, f), "utf8")]));
-    const cmds = bad === "accounts.json" ? [["remove", "a"], ["add", "c"], ["disable", "a"]] : [["remove", "a"]];
-    for (const c of cmds) {
+    writeFileSync(join(s.pix, "config.json"), '{"secret-ish": tok');
+    for (const c of [["remove", "a"], ["add", "c"], ["disable", "a"]]) {
       const r = s.run(...c);
-      assert.notEqual(r.status, 0, `${bad} ${c}`);
-      assert.ok(r.stderr.includes(bad) && !r.stderr.includes("tok") && !r.stderr.includes("secret"), r.stderr);
+      assert.notEqual(r.status, 0, `${c}`);
+      assert.ok(r.stderr.includes("config.json") && !r.stderr.includes("tok") && !r.stderr.includes("secret"), r.stderr);
     }
-    for (const [f, v] of Object.entries(before)) assert.equal(readFileSync(join(s.pix, f), "utf8"), v, `${bad} changed ${f}`);
+    assert.equal(readFileSync(join(s.pix, "config.json"), "utf8"), '{"secret-ish": tok');
   }
   const s = sandbox();
   s.put("accounts.json", { accounts: "nope" });

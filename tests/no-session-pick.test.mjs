@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pixState } from "./helpers/pix-state.mjs";
 const H = mkdtempSync(join(tmpdir(), "pix-nopick-"));
 process.env.PIX_HOME = H; delete process.env.PIX_CLAUDE_ROUTE; delete process.env.PIX_CODEX_ROUTE;
 const prof = join(H, "claude-b"); mkdirSync(prof); writeFileSync(join(prof, ".claude.json"), JSON.stringify({ oauthAccount: { accountUuid: "t" } }));
@@ -32,7 +33,7 @@ test("codex stream: the session keeps the account it used, the legacy pin is dro
 	for await (const _ of s({ id: "m", provider: "pix-codex" }, { messages: [] }, { sessionId: "s1" }));
 	assert.deepEqual(used, [bx]);
 	assert.equal(k.lastAccountUsed("s1", "codex"), "bx");
-	assert.equal(JSON.parse(readFileSync(join(H, "session-accounts.json"), "utf8"))["codex:s1"].pin, undefined);
+	assert.equal(pixState(H, "session-accounts.json")["codex:s1"].pin, undefined);
 });
 
 test("footer label shows the account actually used; no endpoint sets a session's account", async () => {

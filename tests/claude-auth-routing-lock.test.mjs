@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { pixState } from "./helpers/pix-state.mjs";
 const exec = promisify(execFile);
 const auth = resolve(
 	process.env.PIX_TEST_AUTH_MODULE || "plugins/pix-anthropic/claude-auth.ts",
@@ -128,9 +129,7 @@ test("usage poll reads every logged-in account (brook 11-04: not only the first)
 	await f.run(
 		`const {pollAccountUsage}=await import(${JSON.stringify(resolve("plugins/pix-anthropic/account-usage.ts"))});let calls=0;globalThis.fetch=async()=>{calls++;return Response.json({five_hour:{utilization:20},seven_day:{utilization:45}});};await pollAccountUsage(new AbortController().signal);await pollAccountUsage(new AbortController().signal);assert.equal(calls,2);`,
 	);
-	const usage = JSON.parse(
-		await readFile(join(f.pix, "accounts-usage.json"), "utf8"),
-	);
+	const usage = pixState(f.pix, "accounts-usage.json");
 	assert.equal(usage.good.left, 55);
 	assert.equal(usage.other.left, 55);
 	assert.equal(usage.own, undefined);

@@ -2,10 +2,10 @@ import { emit as emitState, mirror } from "../../state/index.ts";
 /**
  * accountkit: the accounts as data. It never picks one.
  *
- * Accounts are Claude Code and Codex logins on this Mac, one config dir each. ~/.pix/accounts.json lists them and
- * whether each is switched off; ~/.pix/claude-route / codex-route hold a pin ("auto" or an account id);
- * ~/.pix/accounts-usage.json holds the last usage reading per account (% left, reset times, when it was read);
- * ~/.pix/accounts-health.json the last answer each gave. Which account a request uses is decided in one place,
+ * Accounts are Claude Code and Codex logins on this Mac, one config dir each. brook 11-20: ~/.pix/config.json (hand-edited)
+ * lists them under "accounts" and holds the pin under "route" ({claude, codex}: "auto" or an account id). Code-written
+ * records are pix.db kv: "accounts-usage" (last usage reading per account), "accounts-health" (the last answer each gave),
+ * "session-accounts" (the account each session last ran on). Which account a request uses is decided in one place,
  * route-decide.ts, from this data and the failure log.
  */
 
@@ -17,16 +17,10 @@ import { join, resolve } from "node:path";
 export interface Account { id: string; label: string; provider?: string; configDir?: string; dir?: string; disabled?: boolean; disabledReason?: string; disabledAt?: number }
 export interface Usage { left?: number; resetsAt?: string; fiveHourResetsAt?: string; sevenDayResetsAt?: string; checkedAt?: number }
 
-const dir = () => process.env.PIX_HOME ?? join(homedir(), ".pix");
-const read = <T>(f: string, d: T): T => { try { return JSON.parse(readFileSync(join(dir(), f), "utf8")); } catch { return d; } };
-// A unique temporary file avoids concurrent Pi processes overwriting each other's pending rename.
-const atomicWrite = (f: string, content: string) => {
-	mkdirSync(dir(), { recursive: true });
-	const p = join(dir(), f), tmp = `${p}.${process.pid}.${crypto.randomUUID()}.tmp`;
-	try { writeFileSync(tmp, content, { mode: 0o600, flag: "wx" }); renameSync(tmp, p); }
-	finally { try { unlinkSync(tmp); } catch { /* renamed or never created */ } }
-};
-const write = (f: string, v: unknown) => atomicWrite(f, JSON.stringify(v, null, 2));
+import { kvGet, kvSet } from "../core/pixdb.ts";
+import { patchConfig, readConfigStrict } from "../core/config.ts";
+const read = <T>(k: string, d: T): T => kvGet<T>(k, d);
+const write = (k: string, v: unknown) => kvSet(k, v);
 
 const DEFAULTS: Account[] = [
 	{ id: "mbench", label: "mbench", configDir: join(homedir(), ".claude-mbench") },
@@ -34,15 +28,15 @@ const DEFAULTS: Account[] = [
 ];
 /** No file: the two built-in logins. A file that cannot be read: no accounts, so a switched-off one is never used by mistake. */
 export const inventory = (): Account[] => {
-	let raw: string;
-	try { raw = readFileSync(join(dir(), "accounts.json"), "utf8"); } catch { return DEFAULTS; }
-	try { const list = JSON.parse(raw)?.accounts; return Array.isArray(list) ? list : DEFAULTS; } catch { return []; }
+	const { data, bad } = readConfigStrict();
+	if (bad) return [];
+	if (data.accounts === undefined) return DEFAULTS;
+	return Array.isArray(data.accounts) ? data.accounts as Account[] : [];
 };
 /** Unregister locally only: leaves provider login, Keychain, auth files and profile folders untouched. */
 export function removeRegistration(id: string): boolean {
-	const config = read<{ accounts?: Account[]; [key: string]: unknown }>("accounts.json", {});
 	const list = inventory(); if (!list.some(a => a.id === id)) return false;
-	write("accounts.json", { ...config, accounts: list.filter(a => a.id !== id) });
+	patchConfig(c => { c.accounts = list.filter(a => a.id !== id); });
 	return true;
 }
 /** Which login family a routing call is about. Claude is the default everywhere, so existing callers are unchanged. */
@@ -50,31 +44,32 @@ export type Provider = "claude" | "codex";
 /** Logins of one provider. Claude never sees a Codex entry and the reverse. */
 export const accounts = (provider: Provider = "claude"): Account[] =>
 	inventory().filter(a => provider === "claude" ? !a.provider || a.provider === "claude" : a.provider === provider);
-const routeFile = (p: Provider) => p === "claude" ? "claude-route" : `${p}-route`;
 const routeEnv = (p: Provider) => p === "claude" ? process.env.PIX_CLAUDE_ROUTE : process.env.PIX_CODEX_ROUTE;
-/** session-accounts.json key: Claude keeps the bare session id (existing data), others are prefixed. */
+/** kv session-accounts key: Claude keeps the bare session id (existing data), others are prefixed. */
 const sessionKey = (p: Provider, session: string) => p === "claude" ? session : `${p}:${session}`;
 
 export function choice(provider: Provider = "claude"): string {
-	const v = (routeEnv(provider) ?? (() => { try { return readFileSync(join(dir(), routeFile(provider)), "utf8"); } catch { return ""; } })()).trim();
+	const v = (routeEnv(provider) ?? String(readConfigStrict().data.route?.[provider] ?? "")).trim();
 	return accounts(provider).some(a => a.id === v) ? v : "auto";
 }
-export function setChoice(v: string, provider: Provider = "claude"): void { atomicWrite(routeFile(provider), v + "\n"); }
+export function setChoice(v: string, provider: Provider = "claude"): void { patchConfig(c => { c.route = { ...(c.route ?? {}), [provider]: v }; }); }
+/** Width of a % left band for auto (config.json "band", default 25). */
+export const bandWidth = (): number => { const b = readConfigStrict().data.band; return typeof b === "number" && b > 0 && b <= 100 ? b : 25; };
 
-export const usage = (): Record<string, Usage> => read("accounts-usage.json", {});
+export const usage = (): Record<string, Usage> => read("accounts-usage", {});
 /** A usage reading. One process writes these: the always-running hub service (plugins/remote/hub/usage-poll.ts). */
 export function recordUsage(id: string, u: Usage): void {
 	const at = Date.now(), all = usage() as Record<string, Usage & { coolUntil?: number }>;
 	for (const k of Object.keys(all)) if (k.startsWith("_active")) delete all[k]; // pointers of older code
 	const { coolUntil: _old, ...prev } = all[id] ?? {};
-	all[id] = { ...prev, ...u, checkedAt: at }; write("accounts-usage.json", all);
+	all[id] = { ...prev, ...u, checkedAt: at }; write("accounts-usage", all);
 	accountEvent(id, "usage", { left: u.left ?? null, resetsAt: u.resetsAt ?? null, checkedAt: at });
 }
 /** Drop the reading of an account that was removed. */
 export function forgetUsage(id: string): void {
 	const all = usage() as Record<string, unknown>;
 	delete all[id]; for (const k of Object.keys(all)) if (k.startsWith("_active")) delete all[k];
-	write("accounts-usage.json", all);
+	write("accounts-usage", all);
 }
 /** Mirror into the one event log (statekit kind=account). Never under a test without its own STATE_EVENTS root. */
 function accountEvent(id: string, event: "usage", fields: Record<string, unknown>) {
@@ -100,9 +95,9 @@ export function routable(a: Account, now = Date.now()): boolean {
 }
 
 /** A record, not a choice (brook 11-09): `active` = the account a session's last request actually ran on.
- * A legacy `pin` field is ignored and dropped on the next write. ~/.pix/session-accounts.json */
+ * A legacy `pin` field is ignored and dropped on the next write. pix.db kv "session-accounts" */
 export interface SessionAccount { active?: string; at?: number }
-export const sessionAccounts = (): Record<string, SessionAccount> => read("session-accounts.json", {});
+export const sessionAccounts = (): Record<string, SessionAccount> => read("session-accounts", {});
 export function recordAccountUsed(session: string, id: string, provider: Provider = "claude"): void {
 	const k = sessionKey(provider, session), all = sessionAccounts() as Record<string, SessionAccount & { pin?: string }>;
 	const { pin: _legacy, ...prev } = all[k] ?? {};
@@ -110,7 +105,7 @@ export function recordAccountUsed(session: string, id: string, provider: Provide
 	all[k] = cur;
 	// Keep the file small: newest 300 sessions.
 	const keep = Object.entries(all).sort((x, y) => (y[1].at ?? 0) - (x[1].at ?? 0)).slice(0, 300);
-	write("session-accounts.json", Object.fromEntries(keep));
+	write("session-accounts", Object.fromEntries(keep));
 	mirror("session", session, "account", { provider, active: id }, "accountkit");
 }
 /** The account a session's last request actually ran on, if that account is still usable. */
@@ -121,12 +116,12 @@ export function lastAccountUsed(session: string, provider: Provider = "claude", 
 
 export interface AccountOutcome { status: number; reason: "ok" | "quota" | "oauth_org_denied" | "unauthorized" | "other"; requestId?: string; at: number }
 /** Last response per account, metadata only. No response bodies or credential material. */
-export const outcomes = (): Record<string, AccountOutcome> => read("accounts-health.json", {});
+export const outcomes = (): Record<string, AccountOutcome> => read("accounts-health", {});
 /** Note the last answer an account gave. Data only: routable() reads the organization denial from it. */
 export function noteOutcome(id: string, status: number, reason: AccountOutcome["reason"], requestId?: string | null): void {
 	const all = outcomes();
 	all[id] = { status, reason, at: Date.now(), ...(requestId && /^[A-Za-z0-9_-]{1,200}$/.test(requestId) ? { requestId } : {}) };
-	write("accounts-health.json", all);
+	write("accounts-health", all);
 	mirror("account", id, "outcome", { status, reason, requestId: all[id]!.requestId ?? null }, "accountkit");
 }
 /** % left from Anthropic's /api/oauth/usage: the tighter of the 5-hour and weekly windows. */

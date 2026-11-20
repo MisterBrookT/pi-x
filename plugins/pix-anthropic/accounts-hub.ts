@@ -1,4 +1,4 @@
-// Accounts on the phone: Kaji's numbers (same files: ~/.pix/accounts.json, accounts-usage.json written by
+// Accounts on the phone: Kaji's numbers (same data: ~/.pix/config.json accounts, pix.db kv accounts-usage written by
 // Kaji's quota.py and by pix-anthropic's poll; Codex from Kaji's ~/.helm/sessions cache), which account each
 // session last ran on (a record: one route, one account, brook 11-09; no per-session pick). Never any token: only ids, labels and percents.
 import type { HubPlugin } from "../core/hub-plugin.ts";

@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { logRead as __lr, logClear as __lc } from "../plugins/core/pixdb.ts";
+import { pixState } from "./helpers/pix-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "route-global-"));
 // No scoped list here: the default order, Opus then Sol.
@@ -24,7 +25,7 @@ test("a manual pick: quota, 5xx and timeout errors never switch the model or wri
 		assert.equal(await handlers.agent_before_settle({ outcome: "error" }, ctx), undefined);
 	}
 	assert.deepEqual(switches, []);
-	assert.equal(existsSync(join(process.env.PIX_HOME, "route.json")), false);
+	assert.equal((pixState(process.env.PIX_HOME, "route.json") !== undefined), false);
 });
 
 test("on Auto, 5xx and timeouts never move the route; only a quota error does", async () => {

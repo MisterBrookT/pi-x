@@ -5,8 +5,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pixState } from "./helpers/pix-state.mjs";
 
 const root = join(import.meta.dirname, "..");
 const home = mkdtempSync(join(tmpdir(), "pix-usage-one-"));
@@ -18,8 +20,9 @@ const { pollAccountUsage } = await import("../plugins/pix-anthropic/account-usag
 const walk = (dir, out = []) => { for (const f of readdirSync(dir)) { if (f === "node_modules" || f === ".build") continue; const p = join(dir, f); if (statSync(p).isDirectory()) walk(p, out); else out.push(p); } return out; };
 const sources = ["plugins", "packages", "apps", "state", "scripts"].flatMap(d => walk(join(root, d))).filter(p => /\.(ts|mjs|py|swift|sh)$/.test(p) && !/\.test\.|\/Tests\/|test_/.test(p));
 
-test("accounts-usage.json has one writer, accountkit; Kaji and the CLI write nothing to it", () => {
-	const writers = sources.filter(p => { const s = readFileSync(p, "utf8"); return /accounts-usage\.json/.test(s) && /write\("accounts-usage\.json"|accounts-usage\.json["'][^\n]*(write_text|os\.replace|atomically)|def record_account_usage/.test(s); }).map(p => p.slice(root.length + 1));
+// brook 11-20: usage readings are pix.db kv "accounts-usage" (was accounts-usage.json).
+test("accounts-usage has one writer, accountkit; Kaji and the CLI write nothing to it", () => {
+	const writers = sources.filter(p => { const s = readFileSync(p, "utf8"); return /write\("accounts-usage"|kvSet\("accounts-usage"|accounts-usage\.json["'][^\n]*(write_text|os\.replace|atomically)|def record_account_usage/.test(s); }).map(p => p.slice(root.length + 1));
 	assert.deepEqual(writers, ["plugins/account/accounts.ts"]);
 	assert.doesNotMatch(readFileSync(join(root, "apps/kaji/Resources/quota.py"), "utf8"), /record_account_usage/);
 });
@@ -51,7 +54,7 @@ test("the hub's poll runs soon after start, then on its interval, one at a time,
 test("a reading replaces the account's record and clears what older code left (rest time, pointers); other accounts stay", () => {
 	writeFileSync(join(home, "accounts-usage.json"), JSON.stringify({ a: { left: 0, coolUntil: 9e12, checkedAt: 1 }, b: { left: 40, checkedAt: 2 }, _active: { id: "a" }, _active_codex: { id: "x" } }));
 	kit.recordUsage("a", { left: 70 });
-	const u = JSON.parse(readFileSync(join(home, "accounts-usage.json"), "utf8"));
+	const u = pixState(home, "accounts-usage.json");
 	assert.deepEqual(Object.keys(u).sort(), ["a", "b"]);
 	assert.equal(u.a.left, 70); assert.equal(u.a.coolUntil, undefined); assert.ok(u.a.checkedAt > 2);
 	assert.deepEqual(u.b, { left: 40, checkedAt: 2 });
@@ -80,10 +83,12 @@ test("the poll renews an expired login to read it, at most once an hour per acco
 });
 
 // Audit, lower: "bad accounts.json falls back to defaults and drops disabled flags".
-test("an accounts.json that cannot be read means no accounts, never the built-in ones", () => {
-	writeFileSync(join(home, "accounts.json"), '{"accounts": [{"id":"own","disabled":true},');
+// brook 11-20: the accounts list is in the one hand-edited ~/.pix/config.json.
+test("a config.json that cannot be read means no accounts, never the built-in ones", () => {
+	writeFileSync(join(home, "config.json"), '{"accounts": [{"id":"own","disabled":true},');
 	assert.deepEqual(kit.inventory(), []);
 	assert.deepEqual(kit.accounts(), []);
+	rmSync(join(home, "config.json"));
 });
 
 // 11-13: after every session reloaded, no reading arrived any more. The hub service is plain Node: its fetch ignored

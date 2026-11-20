@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { setChoice, choice, recordUsage, usage } from '../plugins/account/accounts.ts';
+import { pixState } from "./helpers/pix-state.mjs";
 
 test('route and usage writes replace whole files without leftover temporary files', async t => {
   const home = await mkdtemp(join(tmpdir(), 'pix-accountkit-'));
@@ -20,8 +21,8 @@ test('route and usage writes replace whole files without leftover temporary file
   recordUsage('own', { left: 42 });
   recordUsage('own', { coolUntil: 100 });
   assert.equal(choice(), 'auto');
-  assert.equal(await readFile(join(home, 'claude-route'), 'utf8'), 'auto\n');
+  assert.equal((pixState(home, "claude-route") + "\n"), 'auto\n');
   assert.equal(usage().own.left, 42);
   assert.equal(usage().own.coolUntil, 100);
-  assert.deepEqual((await readdir(home)).sort(), ['accounts-usage.json', 'claude-route']);
+  assert.deepEqual((await readdir(home)).filter(f => !f.startsWith('pix.db')).sort(), ['config.json'], 'brook 11-20: the pin in config.json, readings in pix.db');
 });

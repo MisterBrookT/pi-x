@@ -1,7 +1,7 @@
 import { dayList, knob, eveningHours } from "../core/knobs.ts";
 import { kvGet, kvSet, logAdd } from "../core/pixdb.ts";
 
-/** brook 11-19: one concept, the evening (knobs health.evening, health.days in ~/.pix/knobs.json). Nothing is blocked; it only warns. */
+/** brook 11-19: one concept, the evening (knobs health.evening, health.days in ~/.pix/config.json "knobs"). Nothing is blocked; it only warns. */
 export type HealthConfig = { evening: [string, string]; days?: number[] };
 // brook 11-20: no 'work late' override any more (health only warns). State lives in pix.db: the warned hour in kv,
 // events in the log table.

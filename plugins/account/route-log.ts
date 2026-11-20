@@ -1,11 +1,9 @@
 // The files around decide(): the failure log it reads and the printout it writes.
 // pix.db log rows of kind "route-event" (was route-events.jsonl, brook 11-20): one per failure, written by any session. Each carries the code
 //   version; lines of another version (an old session that has not reloaded) are ignored.
-// $PIX_HOME/route.json: a printout of the current decision for people and labels. Nothing decides from it.
-import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+// pix.db kv "route" (was $PIX_HOME/route.json): a printout of the current decision for people and labels. Nothing decides from it.
 import { join } from "node:path";
-import { logAdd, logRead } from "../core/pixdb.ts";
-import { randomUUID } from "node:crypto";
+import { kvGet, kvSet, logAdd, logRead } from "../core/pixdb.ts";
 import { homedir } from "node:os";
 import { accounts, choice, noteOutcome, recordAccountUsed, routable, sessionAccounts, usage } from "./accounts.ts";
 import { createDispatch, type Routing } from "../core/auto-dispatch.ts";
@@ -35,7 +33,7 @@ export function readEvents(home: string, now = Date.now()): Ev[] {
 }
 
 export interface Inputs { home: string; models: Model[]; accounts: Acct[]; seats: Seat[]; session: string; now?: number; pin?: Pin; find: (provider: string, id: string) => unknown }
-/** This session's decision, printed to route.json when it changed. Throws when a model is unknown or nothing is usable. */
+/** This session's decision, printed to pix.db kv "route" when it changed. Throws when a model is unknown or nothing is usable. */
 export function current(i: Inputs): Decision {
 	if (!i.models.length) throw new Error("Invalid routing policy: no Claude or Codex model in scope");
 	for (const s of i.models) { const [provider, id] = s.model.split("/"); if (!i.find(provider!, id!)) throw new Error(`Auto model unavailable: ${s.model}`); }
@@ -48,12 +46,9 @@ export function current(i: Inputs): Decision {
 function print(home: string, d: Decision | undefined, models: Model[], now: number): void {
 	const [provider, model] = (d?.model ?? models.at(-1)!.model).split("/");
 	const next = { provider, model, account: d?.account ?? null, reason: d ? "Auto policy" : "Auto exhausted" };
-	const path = join(home, "route.json");
-	try { const { since: _s, ...was } = JSON.parse(readFileSync(path, "utf8")); if (JSON.stringify(was) === JSON.stringify(next)) return; } catch { /* missing or another shape */ }
-	const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
-	try { mkdirSync(home, { recursive: true }); writeFileSync(tmp, JSON.stringify({ ...next, since: now }, null, 2)); renameSync(tmp, path); }
-	catch { /* a printout: a failed write changes no decision */ }
-	finally { try { unlinkSync(tmp); } catch { /* renamed */ } }
+	const was = kvGet<any>("route", undefined, home);
+	if (was) { const { since: _s, ...w } = was; if (JSON.stringify(w) === JSON.stringify(next)) return; }
+	try { kvSet("route", { ...next, since: now }, home); } catch { /* a printout: a failed write changes no decision */ }
 }
 
 /** Record one reported failure of an account on a model. `reset` = the time the provider's answer named, if any. */
@@ -76,7 +71,7 @@ export function evidence(now = Date.now()): Acct[] {
 }
 /** The session a request counts as: a subagent child routes as its parent (PI_SUBAGENT_PARENT_SESSION, set by pi-subagents). */
 export const seatOf = (session?: string): string | undefined => process.env.PI_SUBAGENT_PARENT_SESSION || session;
-/** session-accounts.json as data for decide(): the account each session's last request ran on, and when. */
+/** kv "session-accounts" as data for decide(): the account each session's last request ran on, and when. */
 export function seats(): Seat[] {
 	return Object.entries(sessionAccounts()).flatMap(([k, v]) => {
 		if (!v?.active) return [];
@@ -84,7 +79,7 @@ export function seats(): Seat[] {
 		return [{ session, account: v.active, family, at: v.at ?? 0 }];
 	});
 }
-/** A pinned account (claude-route, codex-route) is an input to the decision, not a way around it. */
+/** A pinned account (config.json "route") is an input to the decision, not a way around it. */
 export function pins(): Pin {
 	const pin: Pin = {};
 	for (const family of ["claude", "codex"] as const) { const c = choice(family); if (c !== "auto") pin[family] = c; }

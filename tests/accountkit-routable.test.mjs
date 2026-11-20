@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as k from "../plugins/account/accounts.ts";
+import { pixState } from "./helpers/pix-state.mjs";
 const now = 2_000_000_000_000;
 function fixture(t) {
 	const old = process.env.PIX_HOME,
@@ -20,7 +21,7 @@ function fixture(t) {
 		rmSync(root, { recursive: true, force: true });
 	});
 	const put = (f, v) => writeFileSync(join(root, f), JSON.stringify(v));
-	const get = (f) => JSON.parse(readFileSync(join(root, f), "utf8"));
+	const get = (f) => pixState(root, f); // brook 11-20: config.json + pix.db kv
 	put("accounts.json", {
 		accounts: [
 			{ id: "disabled", disabled: true },

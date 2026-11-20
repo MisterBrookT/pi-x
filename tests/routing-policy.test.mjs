@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { DEFAULT_MODELS, decide, live } from "../plugins/account/route-decide.ts";
 import { EXHAUSTED, ROUTER_V, WAIT, appendEvent, current, readEvents, record, untilFor } from "../plugins/account/route-log.ts";
 import { logRead as __lr, logClear as __lc, logAdd as __la } from "../plugins/core/pixdb.ts";
+import { pixState } from "./helpers/pix-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 
 const [OPUS, SOL] = DEFAULT_MODELS.map(s => s.model);
@@ -58,7 +59,7 @@ test("a newer failure of the same account replaces the older one", () => {
 
 const home = () => mkdtempSync(join(tmpdir(), "routing-"));
 const inputs = (h, more = {}) => ({ home: h, models: DEFAULT_MODELS, accounts: ACCTS(), seats: [], session: "s", now: NOW, find: () => ({}), ...more });
-const printed = h => JSON.parse(readFileSync(join(h, "route.json"), "utf8"));
+const printed = h => pixState(h, "route.json");
 
 test("the log: failures of this code version count; lines of another version, torn or wrong lines are ignored", () => {
 	const h = home();
@@ -90,7 +91,7 @@ test("a model missing from the registry, or no model, fails before anything is w
 	const h = home();
 	assert.throws(() => current(inputs(h, { find: (p, id) => id === "gpt-6.1-sol" ? undefined : {} })), /Auto model unavailable: pix-codex\/gpt-6.1-sol/);
 	assert.throws(() => current(inputs(h, { models: [] })), /Invalid routing policy/);
-	assert.equal(existsSync(join(h, "route.json")), false);
+	assert.equal((pixState(h, "route.json") !== undefined), false);
 	assert.throws(() => current(inputs(h, { accounts: [] })), new RegExp(EXHAUSTED.slice(0, 20)));
 	assert.equal(printed(h).reason, "Auto exhausted");
 });

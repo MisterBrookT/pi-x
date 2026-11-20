@@ -1,3 +1,4 @@
+import { kvGet } from "../core/pixdb.ts";
 // usagekit: record token usage per session, model and turn, tagged by what woke the run, and report which triggers burn most.
 // Recording only: nothing here changes coordination. Unknown stays "unknown"; missing counts stay absent, never 0.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -121,7 +122,7 @@ export function summarize(rs: TurnRecord[], by: (r: TurnRecord) => string = r =>
 /** Per-account quota as last seen by accountkit (windows, resets, cooldown after 429). Read-only; absent fields stay absent. */
 export function quotas(pixHome = process.env.PIX_HOME ?? join(homedir(), ".pix")): { id: string; left?: number; fiveHourResetsAt?: string; sevenDayResetsAt?: string; coolUntil?: string; checkedAt?: string }[] {
 	let u: Record<string, any> = {};
-	try { u = JSON.parse(readFileSync(join(pixHome, "accounts-usage.json"), "utf8")); } catch { return []; }
+	try { u = kvGet("accounts-usage", {}, pixHome); } catch { return []; }
 	return Object.entries(u).filter(([k]) => !k.startsWith("_")).map(([id, v]) => ({ id, ...(num(v?.left) !== undefined ? { left: v.left } : {}), ...(v?.fiveHourResetsAt ? { fiveHourResetsAt: v.fiveHourResetsAt } : {}), ...(v?.sevenDayResetsAt ? { sevenDayResetsAt: v.sevenDayResetsAt } : {}), ...(v?.coolUntil ? { coolUntil: new Date(v.coolUntil).toISOString() } : {}), ...(v?.checkedAt ? { checkedAt: new Date(v.checkedAt).toISOString() } : {}) }));
 }
 

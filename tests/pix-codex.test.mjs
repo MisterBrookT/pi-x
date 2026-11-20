@@ -6,6 +6,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { logRead as __lr, logClear as __lc } from "../plugins/core/pixdb.ts";
+import { pixState } from "./helpers/pix-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "pix-codex-"));
 const kit = await import("../plugins/account/accounts.ts");
@@ -80,7 +81,7 @@ test("stream: a usage limit before any output moves to the next account in the s
   assert.equal(out[1].message.provider, PROVIDER_ID, "events carry this provider");
   assert.equal(kit.usage().apple.coolUntil, undefined, "the provider rests no account itself");
   assert.deepEqual(routeEvents(H).map(e => [e.account, e.kind, e.scope]), [["apple", "limit", "model"]], "it reports the limit");
-  assert.equal(JSON.parse(readFileSync(join(H, "session-accounts.json"), "utf8"))["codex:S"].active, "crew");
+  assert.equal(pixState(H, "session-accounts.json")["codex:S"].active, "crew");
 });
 
 test("stream: other errors, or errors after output, are passed through without rotating", async () => {

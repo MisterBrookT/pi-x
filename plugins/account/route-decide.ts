@@ -2,8 +2,8 @@
 // decide(models, accounts, events, now, seats, session, pin) -> model + account. No file, no clock, no memory.
 // MODEL: the session's scoped models, top to bottom (DEFAULT_MODELS when there is none); the first with a usable account.
 // ACCOUNT: a session sticks to one account (its prompt cache is per account). Without one, it takes the usable account
-// of the family with the fewest live sessions (ties: accounts.json order). Only a session whose account is out moves.
-// A pin (claude-route / codex-route) is the only account of its family. A subagent child routes as its parent.
+// of the family with the fewest live sessions (ties: config.json accounts order). Only a session whose account is out moves.
+// A pin (config.json route.claude / route.codex) is the only account of its family. A subagent child routes as its parent.
 export type Scope = "model" | "account";
 export type Family = "claude" | "codex";
 export interface Model { model: string; family: Family }
@@ -18,7 +18,7 @@ export const LIVE_MS = 30 * 60_000;
 export interface Acct { id: string; family: string; usable: boolean; left?: number; readAt?: number; resetAt?: number }
 /** One reported failure. `limit` = quota or rate limit, `auth` = login refused or unreadable. `until` = when it may be over (epoch ms). */
 export interface Ev { v: number; at: number; account: string; model: string; kind: "limit" | "auth"; scope: Scope; until: number }
-/** The account a session's last request ran on (session-accounts.json), and when. */
+/** The account a session's last request ran on (pix.db kv session-accounts), and when. */
 export interface Seat { session: string; account: string; family: string; at: number }
 export type Pin = Partial<Record<Family, string>>;
 export interface Decision { model: string; family: Family; account: string; /** the accounts to try, in order */ accounts: string[] }
@@ -42,7 +42,7 @@ export function live(events: Ev[], accounts: Acct[], now: number): Ev[] {
 	});
 }
 
-/** The model's usable accounts, fewest live sessions first (this session not counted), ties in accounts.json order. */
+/** The model's usable accounts, fewest live sessions first (this session not counted), ties in config.json accounts order. */
 function pool(m: Model, accounts: Acct[], failed: Ev[], seats: Seat[], session: string, now: number, pin: Pin): string[] {
 	const out = (id: string) => failed.some(e => e.account === id && (e.scope === "account" || e.model === m.model)), want = pin[m.family];
 	const count = new Map<string, number>();
