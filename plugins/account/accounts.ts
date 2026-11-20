@@ -1,6 +1,6 @@
 import { emit as emitState, mirror } from "../../state/index.ts";
 /**
- * accountkit: the accounts as data. It never picks one.
+ * account: the accounts as data. It never picks one.
  *
  * Accounts are Claude Code and Codex logins on this Mac, one config dir each. brook 11-20: ~/.pix/config.json (hand-edited)
  * lists them under "accounts" and holds the pin under "route" ({claude, codex}: "auto" or an account id). Code-written
@@ -71,7 +71,7 @@ export function forgetUsage(id: string): void {
 	delete all[id]; for (const k of Object.keys(all)) if (k.startsWith("_active")) delete all[k];
 	write("accounts-usage", all);
 }
-/** Mirror into the one event log (statekit kind=account). Never under a test without its own STATE_EVENTS root. */
+/** Mirror into the one event log (state/, kind=account). Never under a test without its own STATE_EVENTS root. */
 function accountEvent(id: string, event: "usage", fields: Record<string, unknown>) {
 	if (process.env.NODE_TEST_CONTEXT && !process.env.STATE_EVENTS) return;
 	try { emitState("account", id.replace(/[\/\\]/g, "_") || "unknown", event, { source: "accountkit", fields }); } catch { /* the usage file is the record */ }

@@ -15,7 +15,7 @@ delete process.env.PIX_CLAUDE_ROUTE;
 const k = await jiti.import("../../plugins/account/accounts.ts");
 const { decide } = await import("../../plugins/account/route-decide.ts");
 const { evidence, pins, readEvents } = await import("../../plugins/account/route-log.ts");
-// The accounts a picked Claude model would try, in order: the one decision, with accountkit's data.
+// The accounts a picked Claude model would try, in order: the one decision, with plugins/account's data.
 const ids = (model = "m") => decide([{ model, family: "claude" }], evidence(), readEvents(home), Date.now(), [], "s", pins())?.accounts ?? [];
 
 const prof = join(home, "claude-mbench");

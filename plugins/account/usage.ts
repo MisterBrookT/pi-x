@@ -1,5 +1,5 @@
 import { kvGet } from "../core/pixdb.ts";
-// usagekit: record token usage per session, model and turn, tagged by what woke the run, and report which triggers burn most.
+// usage: record token usage per session, model and turn, tagged by what woke the run, and report which triggers burn most.
 // Recording only: nothing here changes coordination. Unknown stays "unknown"; missing counts stay absent, never 0.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { emit as emitState, read as readEvents, root as stateRoot, subjects, type Event as StateEvent } from "../../state/index.ts";
@@ -119,7 +119,7 @@ export function summarize(rs: TurnRecord[], by: (r: TurnRecord) => string = r =>
 	return all.sort((a, b) => b.total - a.total);
 }
 
-/** Per-account quota as last seen by accountkit (windows, resets, cooldown after 429). Read-only; absent fields stay absent. */
+/** Per-account quota as last seen by accounts.ts (windows, resets, cooldown after 429). Read-only; absent fields stay absent. */
 export function quotas(pixHome = process.env.PIX_HOME ?? join(homedir(), ".pix")): { id: string; left?: number; fiveHourResetsAt?: string; sevenDayResetsAt?: string; coolUntil?: string; checkedAt?: string }[] {
 	let u: Record<string, any> = {};
 	try { u = kvGet("accounts-usage", {}, pixHome); } catch { return []; }

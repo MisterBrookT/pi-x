@@ -21,7 +21,7 @@ const walk = (dir, out = []) => { for (const f of readdirSync(dir)) { if (f === 
 const sources = ["plugins", "packages", "apps", "state", "scripts"].flatMap(d => walk(join(root, d))).filter(p => /\.(ts|mjs|py|swift|sh)$/.test(p) && !/\.test\.|\/Tests\/|test_/.test(p));
 
 // brook 11-20: usage readings are pix.db kv "accounts-usage" (was accounts-usage.json).
-test("accounts-usage has one writer, accountkit; Kaji and the CLI write nothing to it", () => {
+test("accounts-usage has one writer, plugins/account; Kaji and the CLI write nothing to it", () => {
 	const writers = sources.filter(p => { const s = readFileSync(p, "utf8"); return /write\("accounts-usage"|kvSet\("accounts-usage"|accounts-usage\.json["'][^\n]*(write_text|os\.replace|atomically)|def record_account_usage/.test(s); }).map(p => p.slice(root.length + 1));
 	assert.deepEqual(writers, ["plugins/account/accounts.ts"]);
 	assert.doesNotMatch(readFileSync(join(root, "apps/kaji/Resources/quota.py"), "utf8"), /record_account_usage/);
@@ -33,7 +33,7 @@ test("only the hub service takes usage readings: no session plugin polls", () =>
 	for (const f of ["plugins/pix-anthropic/index.ts", "plugins/pix-codex/index.ts"]) assert.doesNotMatch(readFileSync(join(root, f), "utf8"), /setInterval|recordUsage/, f);
 });
 
-test("accountkit is data only: nothing in it picks, orders or rests an account", () => {
+test("plugins/account is data only: nothing in it picks, orders or rests an account", () => {
 	for (const gone of ["plan", "setActive", "coolDown", "attemptAccounts", "isQuota", "refreshAll", "mirrorUsageFile"]) assert.equal(kit[gone], undefined, gone);
 	const src = readFileSync(join(root, "plugins/account/accounts.ts"), "utf8");
 	assert.doesNotMatch(src, /route\.json|sticky/);

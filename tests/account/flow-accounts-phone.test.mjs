@@ -23,13 +23,13 @@ const { accountRows, accountsHub, accountsRelayAllowed } = await jiti.import("..
 const { relayAllowed } = await jiti.import("../../plugins/remote/relay/remote-relay-agent.ts");
 const { registerHubPlugin } = await jiti.import("../../plugins/core/hub-plugin.ts");
 
-// accountkit only holds the data (4u 11-13: "never picks"); the one decision (plugins/account/route-decide.ts) spreads
+// plugins/account only holds the data (4u 11-13: "never picks"); the one decision (plugins/account/route-decide.ts) spreads
 // sessions over accounts (brook 11-16), and a global pin is its input.
 test("auto: a new session takes the account with the fewest live sessions; a global pin wins", async () => {
 	const { decide } = await jiti.import("../../plugins/account/route-decide.ts");
 	const { evidence, pins, seats } = await jiti.import("../../plugins/account/route-log.ts");
 	const pick = (s = "new") => decide([{ model: "m", family: "claude" }], evidence(), [], Date.now(), seats(), s, pins())?.accounts;
-	assert.equal(k.plan, undefined, "accountkit has no picker");
+	assert.equal(k.plan, undefined, "plugins/account has no picker");
 	assert.equal(pick()[0], "mbench", "no sessions: the order of accounts.json");
 	k.recordAccountUsed("s1", "mbench");
 	assert.equal(pick()[0], "own", "mbench has a live session now");

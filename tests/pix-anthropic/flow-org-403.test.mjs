@@ -49,7 +49,7 @@ async function run(fetch, apiKey = "sk-ant-oat01-own") {
   return last;
 }
 
-test("AccountKit classifies only the exact organization OAuth denial, not general permission or quota", () => {
+test("the account plugin classifies only the exact organization OAuth denial, not general permission or quota", () => {
   assert.ok(isOAuthOrganizationDenied(403, denied));
   assert.ok(isOAuthOrganizationDenied(403, JSON.stringify({ details: { error_code: "oauth_not_allowed_for_organization" } })));
   assert.equal(isOAuthOrganizationDenied(403, unrelated), false);

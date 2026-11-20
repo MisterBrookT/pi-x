@@ -113,7 +113,7 @@ export function forYouView(dir?: string, now = Date.now()) {
 }
 
 // A loop changing state (done, dropped, routed, answered…) means its chat was handled: its live-strip row goes.
-/** Mirror a loop change into the one event log (statekit, kind=loop). Status, line or note; other edits are not events.
+/** Mirror a loop change into the one event log (state/, kind=loop). Status, line or note; other edits are not events.
  *  Skipped under tests that set no STATE_EVENTS root of their own, so the real log only gets real loops. */
 export function loopEvent(line: Record<string, unknown>, event?: "created"): void {
 	if (typeof line.id !== "string" || (process.env.NODE_TEST_CONTEXT && !process.env.STATE_EVENTS)) return;

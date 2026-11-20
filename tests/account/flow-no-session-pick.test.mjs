@@ -21,7 +21,7 @@ const k = await import("../../plugins/account/accounts.ts");
 const { accountsHub, accountsRelayAllowed } = await import("../../plugins/pix-anthropic/accounts-hub.ts");
 const { createPixCodexStream } = await import("../../plugins/pix-codex/index.ts");
 
-test("accountkit has no way to choose an account, for a session or at all", () => {
+test("plugins/account has no way to choose an account, for a session or at all", () => {
 	assert.equal(k.plan, undefined);
 	assert.equal(k.setSessionAccount, undefined, "no API to choose a session's account");
 });

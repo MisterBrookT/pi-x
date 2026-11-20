@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Metadata only. AccountKit never prints or stores bearer tokens, and never runs security or claude: it prints the commands for brook.
+// Metadata only. plugins/account never prints or stores bearer tokens, and never runs security or claude: it prints the commands for brook.
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -8,7 +8,7 @@ import { kvGet, kvSet } from "../core/pixdb.ts";
 import { patchConfig, readConfigStrict } from "../core/config.ts";
 import { forgetUsage, inventory, choice, setChoice, outcomes, ready, refreshUsage, lastAccountUsed, usage, type Account } from "./accounts.ts";
 
-const USAGE = "Usage: accountkit list [session-id] | usage [--json] [--force] | add <id> [--label <label>] | remove <id> | disable <id> | enable <id>\n";
+const USAGE = "Usage: accounts-cli list [session-id] | usage [--json] [--force] | add <id> [--label <label>] | remove <id> | disable <id> | enable <id>\n";
 const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
 const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const fail = (msg: string): never => { process.stderr.write(msg.endsWith("\n") ? msg : msg + "\n"); process.exit(2); };

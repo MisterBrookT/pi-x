@@ -93,7 +93,7 @@ export function claudeKeychainService(configDir = process.env.CLAUDE_CONFIG_DIR)
 		: "Claude Code-credentials";
 }
 
-/** configDir: a profile's Claude Code dir (accountkit); default = Claude Code's own. */
+/** configDir: a profile's Claude Code dir (plugins/account); default = Claude Code's own. */
 export async function readClaudeToken(configDir = process.env.CLAUDE_CONFIG_DIR): Promise<string> {
 	profileAccountId(configDir);
 	let token = await readCredentialToken(configDir);

@@ -8,8 +8,8 @@ import { live } from "../account/route-decide.ts";
 import { evidence, readEvents } from "../account/route-log.ts";
 import { removeRegistration, choice, lastAccountUsed, rows, sessionAccounts, type AccountRow } from "../account/accounts.ts";
 
-/** accountkit's rows (data) plus what the failure log says: an account with a limit or login failure on record shows
- * when it may be tried again. The log is the only place that knows (accountkit holds no rest times). */
+/** The account rows (data) plus what the failure log says: an account with a limit or login failure on record shows
+ * when it may be tried again. The log is the only place that knows (plugins/account holds no rest times). */
 export function accountRows(now = Date.now()): AccountRow[] {
 	const failed = live(readEvents(process.env.PIX_HOME ?? join(homedir(), ".pix"), now), evidence(now), now);
 	return rows(now).map(r => {

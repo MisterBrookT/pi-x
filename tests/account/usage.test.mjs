@@ -40,7 +40,7 @@ test("records round-trip and the heaviest trigger comes first with its share", (
 });
 const require_append = () => "not json\n";
 
-test("quotas reads accountkit windows read-only and leaves unknowns out", () => {
+test("quotas reads account windows read-only and leaves unknowns out", () => {
 	const d = mkdtempSync(join(tmpdir(), "usagekit-q-"));
 	writeFileSync(join(d, "accounts-usage.json"), JSON.stringify({ a: { left: 34, fiveHourResetsAt: "2026-11-05T10:00:00Z", coolUntil: 1 }, b: {}, _active: { id: "a" } }));
 	const q = quotas(d);

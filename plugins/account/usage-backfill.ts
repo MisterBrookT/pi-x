@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// usagekit backfill [hours=24]: rebuild trigger-tagged usage from Pi session logs (read-only) and print the trigger table.
+// usage-backfill [hours=24]: rebuild trigger-tagged usage from Pi session logs (read-only) and print the trigger table.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
