@@ -10,8 +10,8 @@ const jiti = createJiti(import.meta.url);
 const root = mkdtempSync(join(tmpdir(), "history-"));
 process.env.PIX_HISTORY_DB = join(root, "history.db");
 process.env.PIX_SESSIONS_DIR = join(root, "sessions");
-const store = await jiti.import("../plugins/history/store.ts");
-const { default: registerHistory } = await jiti.import("../plugins/history/index.ts");
+const store = await jiti.import("../../plugins/history/store.ts");
+const { default: registerHistory } = await jiti.import("../../plugins/history/index.ts");
 
 let n = 0;
 const line = (o) => JSON.stringify({ id: `e${++n}`, timestamp: new Date(Date.UTC(2026, 10, 1, 0, n)).toISOString(), ...o }) + "\n";

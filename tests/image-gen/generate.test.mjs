@@ -5,8 +5,8 @@ import { mkdirSync, mkdtempSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "imggen-pix-"));
-const { generateImages, buildPrompt, imageSize } = await import("../plugins/image-gen/generate.ts");
-const { default: register } = await import("../plugins/image-gen/index.ts");
+const { generateImages, buildPrompt, imageSize } = await import("../../plugins/image-gen/generate.ts");
+const { default: register } = await import("../../plugins/image-gen/index.ts");
 
 const png = (w, h) => { const b = Buffer.alloc(33); b.writeUInt32BE(0x89504e47, 0); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b; };
 function fakeCodex({ files = [[1024, 1024]], code = 0 } = {}) {

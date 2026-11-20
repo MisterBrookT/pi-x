@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bodyLines, forkMessages, layout, runTurn, saveNotes, scrollBy } from "../plugins/btw/btw.ts";
-import registerBtw from "../plugins/btw/index.ts";
+import { bodyLines, forkMessages, layout, runTurn, saveNotes, scrollBy } from "../../plugins/btw/btw.ts";
+import registerBtw from "../../plugins/btw/index.ts";
 
 const id = s => s, paint = { bar: id, q: id, dim: id };
 const user = t => ({ role: "user", content: [{ type: "text", text: t }], timestamp: 1 });
