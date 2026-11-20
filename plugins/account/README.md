@@ -50,4 +50,4 @@ An `accounts.json` that exists but cannot be read means no accounts, never the b
 
 - Account % left: `accounts-usage.json` above (`node accounts-cli.ts usage`).
 - Tokens per agent turn, tagged by what started it: `turns.ts` writes `~/.pix/usage-turns.jsonl` through `usage.ts`. Report: `node usage-cli.ts`; rebuild from session logs: `node usage-backfill.ts`.
-- API call cost and latency (Python, `mk usage`): `packages/usagekit/py`, left there because mlkit imports it by that path and rsyncs it to DGX/A800.
+- API call cost and latency (Python, `mk usage`): lives in mlkit (`opskit/usagekit`, import `mlkit.usagekit`), its only user.
