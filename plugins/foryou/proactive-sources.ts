@@ -107,7 +107,7 @@ const command: Adapter = {
  * Website review comments (news-docs writes one JSON line each: id, author, page, selector, text, note, status).
  * A source in the generic model: no filter (`always`), every new batch goes to 4u; ones already resolved are not sent.
  */
-export const docsCommentsFile = (src: Source) => String(src.file ?? join(homedir(), "workspace/tools/kdocs/comments.jsonl"));
+export const docsCommentsFile = (src: Source) => String(src.file ?? join(homedir(), ".pix/kdocs/comments.jsonl"));
 export const docsComments: Adapter = {
 	async fetch(src) {
 		const file = docsCommentsFile(src);
@@ -119,7 +119,7 @@ export const docsComments: Adapter = {
 			.map(c => ({ id: String(c.id), time: String(c.time ?? c.at ?? c.created ?? ""), ...(/^(resolved|done|closed|wontfix)$/i.test(String(c.status ?? "")) ? { resolved: true } : {}), ...(/test$|^test/i.test(String(c.author ?? "")) ? { test: true } : {}), sender: String(c.author ?? "?").trim(),
 				text: [`${c.page ?? "?"}${c.selector ? ` (${c.selector})` : ""}: ${String(c.text ?? "")}`, c.note ? `note: ${c.note}` : "", /^(resolved|done|closed|wontfix)$/i.test(String(c.status ?? "")) ? "[resolved]" : ""].filter(Boolean).join(" — ").slice(0, 1500) }));
 	},
-	howToRead: (src, refs) => `Website review comments in ${String(src.file ?? "~/workspace/tools/kdocs/comments.jsonl")} (one JSON line each; news-docs owns the site). Comment ids: ${refs.join(", ") || "n/a"}.`,
+	howToRead: (src, refs) => `Website review comments in ${String(src.file ?? "~/.pix/kdocs/comments.jsonl")} (one JSON line each; news-docs owns the site). Comment ids: ${refs.join(", ") || "n/a"}.`,
 };
 
 /** Every unmuted Feishu chat (groups and direct messages). Muted chats are skipped: mute = not important. */
