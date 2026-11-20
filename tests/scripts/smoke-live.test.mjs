@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { verdict, report, smokeArgs, PROMPT } from "../scripts/smoke-live.mjs";
+import { verdict, report, smokeArgs, PROMPT } from "../../scripts/smoke-live.mjs";
 
 test("ok only when pi exits 0 and answers the one word", () => {
 	assert.deepEqual(verdict("a/m", { status: 0, stdout: "OK\n", ms: 1234 }), { ok: true, line: "ok     a/m  1.2s" });
@@ -37,7 +37,7 @@ test("each model is asked directly: Pix's provider plugins only, never the fallb
 	assert.equal(args.some(a => /model-chain/.test(a)), false, "a fallback would hide the broken model");
 	assert.equal(args[args.indexOf("--model") + 1], "pix-codex/gpt-6.1-sol");
 	assert.equal(args.at(-1), PROMPT); assert.ok(PROMPT.length < 40);
-	const { DEFAULT_CHAIN } = await import('../plugins/account/chain.ts');
+	const { DEFAULT_CHAIN } = await import('../../plugins/account/chain.ts');
 	assert.equal(DEFAULT_CHAIN.length, 2, "one prompt per default model, no DeepSeek");
-	assert.match(readFileSync(new URL("../package.json", import.meta.url), "utf8"), /"smoke:live": "node scripts\/smoke-live.mjs"/);
+	assert.match(readFileSync(new URL("../../package.json", import.meta.url), "utf8"), /"smoke:live": "node scripts\/smoke-live.mjs"/);
 });
