@@ -8,7 +8,6 @@ export interface LiveAsk { id: string; at: string; source: string; sourceKey: st
 // brook 11-20: rows live in foryou.db items (db.ts). A row = an open item; a dropped row = a closed item (restore = reopen).
 /** Kept for callers; items no longer expire by age (an open item stays until handled). */
 export const LIVE_MS = 3 * 3_600_000;
-export const DO_MS = 20 * 60_000;
 const toAsk = (i: DbItem): LiveAsk => ({ id: i.id, at: i.created, source: i.source, sourceKey: i.source_key, why: i.title, ...(i.who ? { who: i.who } : {}), ...(i.verb === "do" ? { verb: "do" as const } : {}), ...(i.refs.length ? { refs: i.refs } : {}), gist: i.title, ...(i.urgency ? { urgent: true } : {}) });
 /** Ask rows: open items made from a person's message (they carry who; docs rows carry verb), oldest first. Items 4u or a session added are cards. */
 export function readLive(dir?: string, _now = Date.now()): LiveAsk[] {

@@ -25,14 +25,6 @@ export function forYouRows(dir?: string, now = Date.now()): ForYouRow[] {
 	return rows.map((r, i) => ({ r, i })).sort((a, b) => b.r.at - a.r.at || a.i - b.i).map(x => x.r);
 }
 
-/**
- * The 4u strip's cards, the one source for the Mac strip and the phone strip (brook 11-07: iPad showed 19, Mac 3).
- * Every open loop, one row each (brook 11-09: all shown, count = open loops), in Mac strip order.
- */
-export function stripCards(dir?: string, now = Date.now()): { id: string; title: string }[] {
-	return forYouOrder(forYouRows(dir, now), now).filter(r => r.kind === "card").map(r => ({ id: r.id, title: r.gist }));
-}
-
 export const CHOOSE_HINT = "enter do  space mark  s show  d drop  u undo  esc";
 
 /** Plain full detail for s: title, source, the whole text, prepared draft, latest notes. Wrapped to 72, at most 10 lines. */
@@ -47,8 +39,6 @@ export function forYouDetail(id: string, dir?: string, now = Date.now()): string
 }
 export const REMOVED_NOTE = "removed, u undo";
 const W = 72;
-
-export const SHOWN = 1;
 
 // 4u's own cards carry no sender: the text alone (brook 11-03).
 const whoPart = (r: ForYouRow) => { if (!r.who) return ""; const n = nameOf(r.who); return /^(for you|4u)$/i.test(n) ? "" : `${short(n, 12)}  `; };

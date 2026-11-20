@@ -5,7 +5,7 @@
  * a "[4u]" batch dump is kept as a one-line stub. Incremental per file by byte offset: only new complete
  * lines are read, so a 300 MB session is parsed once.
  */
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readSync, statSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -41,7 +41,6 @@ function open(): DatabaseSync {
 		CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(text, content='docs', content_rowid='rowid', tokenize='trigram');`);
 	return db;
 }
-export function closeHistory() { db?.close(); db = undefined; opened = ""; }
 
 /** The searchable text of one jsonl entry, or undefined if it is not conversation. */
 export function entryText(e: any): { role: string; text: string } | undefined {

@@ -2,8 +2,6 @@
 // WeChat private chats and groups that @ him, Gmail from people 4u knows). The full sweep stays every
 // ~10 min. Both use the same cursors, so a batch judged here is never judged again by the sweep.
 import { execFile } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { promisify } from "node:util";
 import { defaultMeAliases, type Msg, type Source } from "./proactive.ts";
 
@@ -38,7 +36,6 @@ export function wechatAskChats(json: unknown, cursorUnix: (key: string) => numbe
 
 /** Gmail: only messages from a person 4u has a memory card for count as an ask in the fast lane. */
 export const fromKnown = (msgs: Msg[], people: string[]) => msgs.filter(m => people.some(p => p.length >= 2 && m.sender.toLowerCase().includes(p.toLowerCase())));
-export const knownPeople = (memoryDir: string): string[] => { try { return [...readFileSync(join(memoryDir, "people.md"), "utf8").matchAll(/^## ([^(,，\n]+)/gm)].map(m => m[1].trim()); } catch { return []; } };
 
 /** "2026-10-28 16:17" (local, as the chat tools print it) or ISO -> unix seconds; 0 when unknown. */
 export const toUnix = (t: string | undefined, tzHours = 8) => {

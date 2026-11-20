@@ -1,12 +1,12 @@
 import { emit as emitState, mirror } from "../../state/index.ts";
 // The one list, with IO. Every view (Mac 4u list, iPhone via the Remote hub)
 // reads and changes items only through here, so they always agree.
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { allItems, closeItem, lastProblems, reopenItem, setDraft, setNote, setOwner, type DbItem } from "./db.ts";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { allItems, closeItem, lastProblems, reopenItem, setNote, setOwner, type DbItem } from "./db.ts";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { addNote, isOpen, needsYou, parseInbox, paths, pendingItems, publicItem as basePublic, type Item } from "./proactive.ts";
+import { addNote, isOpen, needsYou, paths, publicItem as basePublic, type Item } from "./proactive.ts";
 import { autoLaunchAllowed } from "../core/launch-guard.ts";
 import { launchPi, type RemoteMode } from "../core/launch.ts";
 import { relayConfigPath } from "../core/hub-paths.ts";
@@ -178,7 +178,6 @@ export function moveForYouSession(home = homedir(), agentDir = join(home, ".pi",
 /** A Pi session connected to Remote, as the hub knows it. */
 export interface LiveSession { id: string; name: string; cwd: string; busy?: boolean; /** Its open question (hub). */ asks?: string }
 
-export const expandHome = (p: string, home = homedir()) => resolve(p.replace(/^~(?=\/|$)/, home));
 /** Start (or resume) the 4u session with a prompt, when it is not open. */
 export async function startForYou(prompt: string, options: { mode?: RemoteMode; launch?: typeof launchPi; home?: string; allowed?: (id: string) => boolean } = {}) {
 	// Automatic: at most once per cooldown, and after a boot only if 4u was registered before it.

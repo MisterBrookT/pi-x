@@ -379,28 +379,6 @@ export function addNote(old: string | undefined, text: string, now = new Date())
 }
 
 /** The task a session gets for a loop: the loop, its brief so far, and how to leave progress behind. */
-/**
- * Proactive, not only a notice: when a new loop arrives, 4u prepares the next step read-only
- * (reads the messages and files, drafts the reply, finds the facts) and puts the result on the card.
- */
-export function preparePrompt(it: Item): string {
-	return `New loop ${it.id} from ${it.source}${it.project ? ` (project: ${it.project})` : ""}: **${it.title}**
-Why: ${it.why}
-Suggested next step: ${it.action}
-Original items: ${it.howToRead}
-
-Prepare this under the hood before brook looks, read-only: read the original messages and any project files you need,
-then draft the reply / find the facts / outline the plan, so he only has to check and confirm.
-Do not send, submit, or change anything outside; no long or expensive runs.
-When ready, call the loops tool: action "prepared", id ${it.id}, text = the result he will see (the draft itself, or the
-facts in 1-5 short lines). Then ALWAYS set his buttons with action "choices", built from what you found: the 1-3 next
-moves your preparation points to, best first. If an open Pi session already works on this (e.g. a project session that
-has the data), one choice should run there, labelled with what it will do (e.g. "Ask Mango to confirm data").
-Not generic buttons. Each "prompt" is one plain line brook reads (the outcome), never internal steps or file paths.
-If this loop belongs with others in the same line of work (see the loop list), say so in the prepared text and make the
-choices cover them together. Use what you know about brook and earlier work on this line (memory, line state, notes). Then end your turn.`
-}
-
 export function actPrompt(it: Item, dir = PROACTIVE_DIR): string {
 	const cli = `${dir === join(homedir(), ".pix", "proactive") ? "" : `PIX_PROACTIVE_DIR=${dir} `}node ${daemonScript}`;
 	return `${it.session && it.status === "onit" ? `(Picked up again; earlier work is in Pi session ${it.session}.)\n\n` : ""}A proactive loop from ${it.source}${it.project ? ` (project: ${it.project})` : ""}:

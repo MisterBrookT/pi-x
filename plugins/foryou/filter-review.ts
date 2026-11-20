@@ -76,4 +76,3 @@ export function weekCard(w: ChatWeek[], closed: ChatClosed[] = [], cache = "") {
 		choices: [{ label: "Keep all rules", run: "here", prompt: "brook keeps every filter rule as it is. Close this loop." }, { label: "Change some", run: "discuss", prompt: "Go through the chats with brook one by one; for each, keep or set always show / always mute / filter decides (POST /api/foryou/filtered/rule or the Filtered page)." }],
 	};
 }
-export const hasSchedule = (_dir?: string) => true;
