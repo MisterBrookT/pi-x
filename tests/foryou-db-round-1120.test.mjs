@@ -76,7 +76,7 @@ test("round: one verdict adds, merges, updates, closes; every message is logged 
 	const v = round.parseRound(JSON.stringify({ add: [{ title: "Ann asks for a PR review today", source_key: "feishu:a", msg_ids: ["m2"], urgent: true }], merge: [{ item_id: old.id, msg_ids: ["m1"] }], update: [{ item_id: old.id, title: "Noel asks for the October CSV" }], close: [{ item_id: gone.id, why: "brook sent them" }] }));
 	const rid = db.startRound(dir);
 	const r = round.applyRound(v, batches, rid, dir);
-	assert.deepEqual(r, { added: 1, merged: 1, closed: 1, passed: 2, dropped: 1 });
+	assert.deepEqual(r, { added: 1, merged: 1, closed: 1, passed: 2, dropped: 1, lineOps: [] });
 	const open = db.openItems(dir);
 	assert.equal(open.length, 2);
 	assert.equal(db.getItem(old.id, dir).title, "Noel asks for the October CSV");

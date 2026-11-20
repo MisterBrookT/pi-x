@@ -24,7 +24,7 @@ import { checkGmailAuth, gmailProblem } from "./gmail-health.ts";
 import { askWithFallback, FALLBACK_MODEL, quotaProblem } from "./model-call.ts";
 import { addItem, allOpen, removeItem, updateItem } from "./items.ts";
 import { DEFAULT_WORK_GROUPS, fetchStreak, meetingsForBrook, wechatGroupMuted } from "./source-rules.ts";
-import { endRound, expireItems, itemMessages, recentClosed, getCursor, getMeta, healthState, lastRounds, openItems, prune, saveHealth, seenByKind, setCursor, setMeta, setRoundTrace, sourceFailed, sourceOk, sourceRows, staleSources, startRound } from "./db.ts";
+import { activeLines, sourceLine, endRound, expireItems, itemMessages, recentClosed, getCursor, getMeta, healthState, lastRounds, openItems, prune, saveHealth, seenByKind, setCursor, setMeta, setRoundTrace, sourceFailed, sourceOk, sourceRows, staleSources, startRound } from "./db.ts";
 import { feedbackForPrompt } from "./filter-log.ts";
 import { migrate1120 } from "./migrate-1120.ts";
 import { applyRound, parseRound, promptHash, readPromptTemplate, roundPrompt, type Batch } from "./round.ts";
@@ -176,30 +176,33 @@ async function tick(cfg: Config) {
 				marks.push(mark);
 			}
 			msgsRead += fresh.length;
-			if (fresh.length) batches.push({ source: src.name, sourceKey: key, ...(src.chat ? { chat: String(src.chat) } : {}), fresh: fresh.slice(-MAX_FRESH), context, ...(src.always ? { verb: "do" as const } : {}) });
+			if (fresh.length) batches.push({ source: src.name, sourceKey: key, ...(src.chat ? { chat: String(src.chat) } : {}), fresh: fresh.slice(-MAX_FRESH), context, ...(sourceLine(key, P.dir) ? { line: sourceLine(key, P.dir) } : {}), ...(src.always ? { verb: "do" as const } : {}) });
 		} catch (e) { failed.push({ source: src.name, error: (e as Error).message }); if (!dry) sourceFailed(key, src.name, (e as Error).message); if (logOnce(`${src.name}: ${(e as Error).message}`)) log(`${src.name}: error ${(e as Error).message}`); }
 	}
 	// brook 11-20: items whose model-set expiry passed close as 'expired' (brook/session items have none).
 	if (!dry) { const gone = expireItems(P.dir); if (gone.length) log(`list: expired ${gone.join(", ")}`); }
 	// The one model call.
-	let counts = { added: 0, merged: 0, closed: 0, passed: 0, dropped: 0 }, modelMs = 0, promptChars = 0, ok = true;
+	let counts: { added: number; merged: number; closed: number; passed: number; dropped: number } = { added: 0, merged: 0, closed: 0, passed: 0, dropped: 0 }, modelMs = 0, promptChars = 0, ok = true;
 	if (batches.length) {
 		const open = openItems(P.dir);
 		const allMsgs = batches.flatMap(b => [...b.context, ...b.fresh]);
 		const memory = existsSync(memoryDir(P.dir)) ? memoryForPrompt(P.dir, { msgs: allMsgs, extra: open.map(i => i.title).join("\n") }) : "";
 		const feedback = [...new Set(batches.map(b => feedbackForPrompt(b.sourceKey, P.dir, 3)).filter(Boolean))].join("\n").slice(0, 2000);
 		const template = readPromptTemplate(P.dir), hash = promptHash(template);
-		const prompt = roundPrompt({ me: cfg.me, memory, batches, open, now: new Date().toString(), template, closed: recentClosed(30, P.dir), lastMsgs: id => itemMessages(id, 3, P.dir), ...(feedback ? { feedback } : {}) });
+		const prompt = roundPrompt({ me: cfg.me, memory, batches, open, now: new Date().toString(), template, closed: recentClosed(30, P.dir), lastMsgs: id => itemMessages(id, 3, P.dir),
+			lines: activeLines(P.dir), closedOfLine: l => recentClosed(5, P.dir, undefined, l), ...(feedback ? { feedback } : {}) });
 		promptChars = prompt.length;
 		const t0 = Date.now(); let raw = "";
 		try { raw = await judgeAsk(prompt, cfg); fine.push("model"); }
 		catch (e) { ok = false; failed.push({ source: "model", error: (e as Error).message }); log(`round: model failed, cursors kept for the next round: ${(e as Error).message.slice(0, 200)}`); }
 		modelMs = Date.now() - t0;
+		// An empty or unparseable reply is retried once (a model hiccup, not a verdict).
+		if (ok && !parseRound(raw)) { log(`round: unparseable reply (${raw.trim().slice(0, 80) || "empty"}), asking once more`); try { raw = await judgeAsk(prompt, cfg); } catch (e) { log(`round: retry failed: ${(e as Error).message.slice(0, 200)}`); } modelMs = Date.now() - t0; }
 		const v = ok ? parseRound(raw) : undefined;
 		if (ok && !v) { ok = false; failed.push({ source: "model", error: `bad reply: ${raw.slice(0, 200)}` }); log(`round: bad model reply: ${raw.slice(0, 160)}`); }
 		if (!dry) setRoundTrace(rid, { prompt, raw, promptHash: hash }, P.dir);
 		if (v && dry) log(`round (dry): ${JSON.stringify(v)}`);
-		if (v && !dry) counts = applyRound(v, batches, rid, P.dir);
+		if (v && !dry) { const r = applyRound(v, batches, rid, P.dir); counts = r; setRoundTrace(rid, { lines: r.lineOps }, P.dir); if (r.lineOps.length) log(`lines: ${r.lineOps.map(o => o.op).join(", ")}`); }
 	}
 	if (ok) for (const m of marks) m();
 	log(`round ${rid}: ${sourcesRead} sources, ${msgsRead} new msgs, ${batches.length} chats -> +${counts.added} merged ${counts.merged} closed ${counts.closed}${failed.length ? `, ${failed.length} errors` : ""}`);

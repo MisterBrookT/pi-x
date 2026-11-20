@@ -6,10 +6,10 @@ import { clearLive } from "./live-strip.ts";
 import { loopEvent } from "./proactive-store.ts";
 import { isBacklog } from "./source-rules.ts";
 
-export interface FlatItem { id: string; at: string; text: string; source: string; refs?: string[]; sourceKey?: string }
+export interface FlatItem { id: string; at: string; text: string; source: string; refs?: string[]; sourceKey?: string; line?: string }
 
 // brook 11-20: items live in foryou.db (db.ts); the list is every open item.
-const flat = (i: DbItem): FlatItem => ({ id: i.id, at: i.created, text: i.title, source: i.source, ...(i.refs.length ? { refs: i.refs } : {}), ...(i.source_key ? { sourceKey: i.source_key } : {}) });
+const flat = (i: DbItem): FlatItem => ({ id: i.id, at: i.created, text: i.title, source: i.source, ...(i.refs.length ? { refs: i.refs } : {}), ...(i.source_key ? { sourceKey: i.source_key } : {}), ...(i.line ? { line: i.line } : {}) });
 const backlog = (i: DbItem) => isBacklog({ source: i.source, sourceKey: i.source_key });
 
 /** Every item on brook's list (the strip), newest first.

@@ -6,7 +6,7 @@ import { listItems } from "./items.ts";
 import { paths } from "./proactive.ts";
 import { readFileSync } from "node:fs";
 
-export interface ForYouRow { id: string; kind: "ask" | "card"; who: string; gist: string; full: string; source: string; at: number }
+export interface ForYouRow { id: string; kind: "ask" | "card"; who: string; gist: string; full: string; source: string; at: number; /** brook 11-20: the item's line ('' = none); the strip groups rows by it. */ line?: string }
 
 const DAY = 86_400_000;
 const short = (t: string, n: number) => { const s = t.replace(/\s+/g, " ").trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
@@ -19,8 +19,8 @@ export function forYouRows(dir?: string, now = Date.now()): ForYouRow[] {
 	// brook 11-20: one list, foryou.db open items. A row from a chat (with its sender) is an "ask"; 4u's own items are "card".
 	const live = new Map(readLive(dir, now).map(a => [a.id, a]));
 	const rows: ForYouRow[] = listItems(dir).map(it => { const a = live.get(it.id); return a
-		? { id: a.id, kind: "ask", who: a.who ?? whoOf(a.source), gist: a.gist ?? a.why, full: a.why, source: sourceName(a.source), at: Date.parse(a.at) }
-		: { id: it.id, kind: "card", who: "", gist: it.text, full: it.text, source: sourceName(it.source), at: Date.parse(it.at) }; });
+		? { id: a.id, kind: "ask", who: a.who ?? whoOf(a.source), gist: a.gist ?? a.why, full: a.why, source: sourceName(a.source), at: Date.parse(a.at), ...(it.line ? { line: it.line } : {}) }
+		: { id: it.id, kind: "card", who: "", gist: it.text, full: it.text, source: sourceName(it.source), at: Date.parse(it.at), ...(it.line ? { line: it.line } : {}) }; });
 	// Ties (same ms) keep the later-added row first.
 	return rows.map((r, i) => ({ r, i })).sort((a, b) => b.r.at - a.r.at || a.i - b.i).map(x => x.r);
 }
@@ -89,8 +89,12 @@ export function stripMax(dir?: string): number {
 	try { const n = JSON.parse(readFileSync(paths(dir).config, "utf8")).stripMax; return Number.isInteger(n) && n >= 1 && n <= 8 ? n : STRIP_MAX; } catch { return STRIP_MAX; }
 }
 
-/** One flat list, newest first (brook 11-10: no groups, no due dates). */
-export function forYouOrder(rows: ForYouRow[], _now = Date.now()): ForYouRow[] { return rows; }
+/** Newest first, rows of one line kept together (brook 11-20: group by line; a line sits where its newest row is). No due dates. */
+export function forYouOrder(rows: ForYouRow[], _now = Date.now()): ForYouRow[] {
+	const rank = new Map<string, number>();
+	rows.forEach((r, i) => { const k = r.line || `#${r.id}`; if (!rank.has(k)) rank.set(k, i); });
+	return rows.map((r, i) => ({ r, i })).sort((a, b) => rank.get(a.r.line || `#${a.r.id}`)! - rank.get(b.r.line || `#${b.r.id}`)! || a.i - b.i).map(x => x.r);
+}
 
 /** A thin dim rule that sets the strip apart from the todo list above it (brook 11-03). */
 export const STRIP_RULE = `\x1b[2m${"─".repeat(W)}\x1b[22m`;

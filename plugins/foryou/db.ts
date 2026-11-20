@@ -4,6 +4,7 @@
 //   messages  every new message a round read, with the round's verdict (pass/drop), the item it went to, brook's feedback
 //   rounds    one row per 10-min round: counts, errors, health problems, model latency, the prompt and raw reply
 //   sources   per source: read cursor, last good read, last error, failures in a row
+//   lines     brook's lines of work (kestrel, phd…): name, the model's short memory, active|retired, merged_into
 //   meta      a few global values (last tick, weekly review, memory seen, last prune)
 // Pruned daily: messages after 30 days, round prompt/raw after 30 days, rounds after 90 days (prune()).
 import { DatabaseSync } from "node:sqlite";
@@ -16,7 +17,7 @@ export interface DbItem {
 	id: string; title: string; status: "open" | "done"; urgency: number; draft: string; owner: string; owner_cwd: string;
 	source: string; source_key: string; source_keys: string[]; who: string; verb: string; refs: string[];
 	why: string; action: string; how_to_read: string; note: string; prepared_at: string; extra: Record<string, unknown>;
-	created: string; closed: string; closed_why: string; updated: string; expires: string;
+	created: string; closed: string; closed_why: string; updated: string; expires: string; line: string;
 }
 export interface Round {
 	id: number; started: string; ended: string; sources_read: number; msgs_read: number; passed: number; dropped: number;
@@ -53,10 +54,88 @@ export function db(dir?: string): DatabaseSync {
 	add("messages", "feedback", "TEXT NOT NULL DEFAULT ''");
 	// brook 11-20: model-decided expiry (ISO, '' = stays until done) and the round prompt's hash (prompt.md version).
 	add("items", "expires", "TEXT NOT NULL DEFAULT ''"); add("rounds", "prompt_hash", "TEXT");
+	// brook 11-20: lines (categories of his work), decided by the model; items/sources point at a line id; rounds log line ops.
+	d.exec("CREATE TABLE IF NOT EXISTS lines(id TEXT PRIMARY KEY, name TEXT NOT NULL, memory TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'active', created TEXT NOT NULL, merged_into TEXT NOT NULL DEFAULT '')");
+	add("items", "line", "TEXT NOT NULL DEFAULT ''"); add("sources", "line", "TEXT NOT NULL DEFAULT ''"); add("rounds", "lines", "TEXT");
+	seedLines(d);
 	dbs.set(p, d);
 	migrateOld(dir, d);
 	return d;
 }
+/** One-time seed of the first lines (names only; the model writes their memory and makes new ones). Obvious sources get a line. */
+export const SEED_LINES = ["kestrel", "phd", "pix", "personal"];
+function seedLines(d: DatabaseSync) {
+	if (d.prepare("SELECT v FROM meta WHERE k='lines_seeded'").get()) return;
+	const t = now();
+	for (const n of SEED_LINES) d.prepare("INSERT OR IGNORE INTO lines(id,name,memory,status,created) VALUES(?,?,'','active',?)").run(n, n, t);
+	d.prepare("UPDATE sources SET line='kestrel' WHERE line='' AND name LIKE '%Kestrel%'").run();
+	d.prepare("UPDATE sources SET line='phd' WHERE line='' AND (name LIKE '%数据分析%' OR name LIKE '%VAI%' OR name LIKE '%实验室%' OR name LIKE '%课题组%')").run();
+	d.prepare("INSERT INTO meta(k,v) VALUES('lines_seeded', ?)").run(t);
+}
+export interface Line { id: string; name: string; memory: string; status: "active" | "retired"; created: string; merged_into: string; open: number; closed: number }
+export const activeLines = (dir?: string): Line[] => db(dir).prepare(`SELECT l.*, (SELECT count(*) FROM items i WHERE i.line=l.id AND i.status='open') AS open,
+	(SELECT count(*) FROM items i WHERE i.line=l.id AND i.status='done') AS closed FROM lines l WHERE status='active' ORDER BY created, id`).all() as any;
+export const getLine = (id: string, dir?: string): Line | undefined => db(dir).prepare("SELECT * FROM lines WHERE id=?").get(id) as any;
+/** A line id or name the model gave -> the active line's id ('' = none). */
+export function lineId(ref: string | undefined, dir?: string): string {
+	const r = (ref ?? "").trim().toLowerCase();
+	if (!r) return "";
+	return (db(dir).prepare("SELECT id FROM lines WHERE status='active' AND (lower(id)=? OR lower(name)=?)").get(r, r) as any)?.id ?? "";
+}
+export const setItemLine = (id: string, line: string, dir?: string): boolean => Number(db(dir).prepare("UPDATE items SET line=?, updated=? WHERE id=?").run(line, now(), id).changes) > 0;
+export const sourceLine = (sourceKey: string, dir?: string): string => (db(dir).prepare("SELECT line FROM sources WHERE source_key=?").get(sourceKey) as any)?.line ?? "";
+export const setSourceLine = (sourceKey: string, line: string, dir?: string) => { db(dir).prepare("INSERT INTO sources(source_key,name,line) VALUES(?,'',?) ON CONFLICT(source_key) DO UPDATE SET line=excluded.line").run(sourceKey, line); };
+const slug = (n: string) => n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 30) || "line";
+/** A line op as applied, with what undo needs. */
+export type LineOp =
+	| { op: "create"; id: string; name: string; memory: string }
+	| { op: "retire"; id: string; why: string }
+	| { op: "merge"; from: string; into: string; items: string[]; sources: string[] }
+	| { op: "update_memory"; id: string; memory: string; before: string };
+export function createLine(name: string, memory: string, dir?: string): LineOp | undefined {
+	const n = name.replace(/\s+/g, " ").trim().slice(0, 40);
+	if (!n || lineId(n, dir)) return undefined;
+	let id = slug(n); for (let k = 2; getLine(id, dir); k++) id = `${slug(n)}-${k}`;
+	db(dir).prepare("INSERT INTO lines(id,name,memory,status,created) VALUES(?,?,?,'active',?)").run(id, n, memory.slice(0, 600), now());
+	return { op: "create", id, name: n, memory: memory.slice(0, 600) };
+}
+export function retireLine(id: string, why: string, dir?: string): LineOp | undefined {
+	return Number(db(dir).prepare("UPDATE lines SET status='retired' WHERE id=? AND status='active'").run(id).changes) ? { op: "retire", id, why } : undefined;
+}
+/** Merge: from's items (all) and sources move into `into`; from is retired with merged_into. */
+export function mergeLines(from: string, into: string, dir?: string): LineOp | undefined {
+	if (!from || !into || from === into || !getLine(into, dir) || getLine(into, dir)!.status !== "active" || getLine(from, dir)?.status !== "active") return undefined;
+	const d = db(dir), items = (d.prepare("SELECT id FROM items WHERE line=?").all(from) as any[]).map(r => r.id), sources = (d.prepare("SELECT source_key FROM sources WHERE line=?").all(from) as any[]).map(r => r.source_key);
+	d.prepare("UPDATE items SET line=? WHERE line=?").run(into, from); d.prepare("UPDATE sources SET line=? WHERE line=?").run(into, from);
+	d.prepare("UPDATE lines SET status='retired', merged_into=? WHERE id=?").run(into, from);
+	return { op: "merge", from, into, items, sources };
+}
+export function setLineMemory(id: string, memory: string, dir?: string): LineOp | undefined {
+	const l = getLine(id, dir);
+	if (!l || l.status !== "active") return undefined;
+	db(dir).prepare("UPDATE lines SET memory=? WHERE id=?").run(memory.slice(0, 600), id);
+	return { op: "update_memory", id, memory: memory.slice(0, 600), before: l.memory };
+}
+/** Undo a line op (brook × on its strip item). */
+export function undoLineOp(o: LineOp, dir?: string) {
+	const d = db(dir);
+	if (o.op === "create") { d.prepare("UPDATE items SET line='' WHERE line=?").run(o.id); d.prepare("UPDATE sources SET line='' WHERE line=?").run(o.id); d.prepare("DELETE FROM lines WHERE id=?").run(o.id); }
+	else if (o.op === "retire") d.prepare("UPDATE lines SET status='active' WHERE id=?").run(o.id);
+	else if (o.op === "merge") {
+		d.prepare("UPDATE lines SET status='active', merged_into='' WHERE id=?").run(o.from);
+		for (const i of o.items) d.prepare("UPDATE items SET line=? WHERE id=?").run(o.from, i);
+		for (const s of o.sources) d.prepare("UPDATE sources SET line=? WHERE source_key=?").run(o.from, s);
+	} else d.prepare("UPDATE lines SET memory=? WHERE id=?").run(o.before, o.id);
+}
+export const lineOpTitle = (o: LineOp, dir?: string): string => {
+	const n = (id: string) => getLine(id, dir)?.name ?? id;
+	return o.op === "create" ? `new line: ${o.name}` : o.op === "retire" ? `line retired: ${n(o.id)} (${o.why})` : o.op === "merge" ? `line merged: ${n(o.from)} into ${n(o.into)}` : `line note: ${n(o.id)}: ${o.memory}`;
+};
+/** The quiet strip item for a line op: who 4u; brook's × on it undoes the op (closeItem). Gone by itself after a day. */
+export function lineOpItem(o: LineOp, dir?: string, at = Date.now()): DbItem {
+	return insertItem({ title: lineOpTitle(o, dir), source: "4u", sourceKey: `line:${o.op === "merge" ? o.into : o.id}`, who: "4u", line: o.op === "merge" ? o.into : o.id, extra: { lineOp: o }, expires: new Date(at + 86_400_000).toISOString() }, dir);
+}
+
 export function closeDb(dir?: string) { const p = dbPath(dir); dbs.get(p)?.close(); dbs.delete(p); }
 
 const row = (r: any): DbItem => ({ ...r, source_keys: JSON.parse(r.source_keys || "[]"), refs: JSON.parse(r.refs || "[]"), extra: JSON.parse(r.extra || "{}") });
@@ -67,12 +146,12 @@ export const allItems = (dir?: string): DbItem[] => (db(dir).prepare("SELECT * F
 export const getItem = (id: string, dir?: string): DbItem | undefined => { const r = db(dir).prepare("SELECT * FROM items WHERE id=?").get(id); return r ? row(r) : undefined; };
 
 export interface NewItem { title: string; source: string; sourceKey?: string; who?: string; verb?: string; refs?: string[]; urgency?: number; draft?: string; id?: string; created?: string;
-	why?: string; action?: string; howToRead?: string; note?: string; preparedAt?: string; extra?: Record<string, unknown>; expires?: string }
+	why?: string; action?: string; howToRead?: string; note?: string; preparedAt?: string; extra?: Record<string, unknown>; expires?: string; line?: string }
 export function insertItem(a: NewItem, dir?: string): DbItem {
 	const id = a.id ?? randomUUID().slice(0, 8), t = a.created ?? now(), key = a.sourceKey ?? "";
 	db(dir).prepare("INSERT INTO items(id,title,status,urgency,draft,source,source_key,source_keys,who,verb,refs,created,updated) VALUES(?,?,'open',?,?,?,?,?,?,?,?,?,?)")
 		.run(id, a.title.replace(/\s+/g, " ").trim().slice(0, 400), a.urgency ? 1 : 0, a.draft ?? "", a.source.slice(0, 80), key, JSON.stringify(key ? [key] : []), (a.who ?? "").slice(0, 30), a.verb ?? "", JSON.stringify((a.refs ?? []).map(String).slice(0, 40)), t, t);
-	db(dir).prepare("UPDATE items SET why=?, action=?, how_to_read=?, note=?, prepared_at=?, extra=?, expires=? WHERE id=?").run(a.why ?? "", a.action ?? "", a.howToRead ?? "", a.note ?? "", a.preparedAt ?? "", JSON.stringify(a.extra ?? {}), a.expires ?? "", id);
+	db(dir).prepare("UPDATE items SET why=?, action=?, how_to_read=?, note=?, prepared_at=?, extra=?, expires=?, line=? WHERE id=?").run(a.why ?? "", a.action ?? "", a.howToRead ?? "", a.note ?? "", a.preparedAt ?? "", JSON.stringify(a.extra ?? {}), a.expires ?? "", a.line ?? "", id);
 	return getItem(id, dir)!;
 }
 /** Append a dated note line (the loop's progress log). */
@@ -92,6 +171,9 @@ export function mergeInto(id: string, o: { sourceKey?: string; refs?: string[]; 
 	return true;
 }
 export function closeItem(id: string, why: string, dir?: string): boolean {
+	// brook 11-20: × on a line-op item undoes the op; the close (why "brook × (undid line op)") is his feedback in the next prompts.
+	const it = /^brook/.test(why) ? getItem(id, dir) : undefined, op = it?.status === "open" ? it.extra?.lineOp as LineOp | undefined : undefined;
+	if (op) { undoLineOp(op, dir); why = `${why} (undid line op)`; }
 	return Number(db(dir).prepare("UPDATE items SET status='done', closed=?, closed_why=?, updated=? WHERE id=? AND status='open'").run(now(), (why || "closed").slice(0, 200), now(), id).changes) > 0;
 }
 /** Set (or clear with '') when an open item stops mattering; the model decides it in the round. */
@@ -108,8 +190,8 @@ export function expireItems(dir?: string, at = now()): string[] {
 export const itemMessages = (id: string, n = 3, dir?: string): { id: string; time: string; sender: string; text: string }[] =>
 	(db(dir).prepare("SELECT id, time, sender, text FROM messages WHERE item_id=? ORDER BY time DESC LIMIT ?").all(id, n) as any[]).reverse();
 /** brook's last n closed items (newest first): examples of what he does and does not want. */
-export const recentClosed = (n = 30, dir?: string, before?: string): DbItem[] =>
-	(db(dir).prepare("SELECT * FROM items WHERE status='done' AND closed != '' AND (? IS NULL OR closed <= ?) ORDER BY closed DESC LIMIT ?").all(before ?? null, before ?? null, n) as any[]).map(row);
+export const recentClosed = (n = 30, dir?: string, before?: string, line?: string): DbItem[] =>
+	(db(dir).prepare("SELECT * FROM items WHERE status='done' AND closed != '' AND (? IS NULL OR closed <= ?) AND (? IS NULL OR line = ?) ORDER BY closed DESC LIMIT ?").all(before ?? null, before ?? null, line ?? null, line ?? null, n) as any[]).map(row);
 export function reopenItem(id: string, dir?: string): boolean {
 	return Number(db(dir).prepare("UPDATE items SET status='open', closed='', closed_why='', updated=? WHERE id=? AND status='done'").run(now(), id).changes) > 0;
 }
@@ -191,8 +273,8 @@ export function lastProblems(dir?: string): { text: string; since: string }[] {
 	const r = db(dir).prepare("SELECT problems FROM rounds WHERE ended IS NOT NULL AND dry=0 AND problems IS NOT NULL ORDER BY id DESC LIMIT 1").get() as any;
 	try { return JSON.parse(r?.problems ?? "[]"); } catch { return []; }
 }
-export function setRoundTrace(id: number, t: { prompt?: string; raw?: string; problems?: unknown; promptHash?: string }, dir?: string) {
-	db(dir).prepare("UPDATE rounds SET prompt=coalesce(?,prompt), raw=coalesce(?,raw), problems=coalesce(?,problems), prompt_hash=coalesce(?,prompt_hash) WHERE id=?").run(t.prompt ?? null, t.raw ?? null, t.problems === undefined ? null : JSON.stringify(t.problems), t.promptHash ?? null, id);
+export function setRoundTrace(id: number, t: { prompt?: string; raw?: string; problems?: unknown; promptHash?: string; lines?: LineOp[] }, dir?: string) {
+	db(dir).prepare("UPDATE rounds SET prompt=coalesce(?,prompt), raw=coalesce(?,raw), problems=coalesce(?,problems), prompt_hash=coalesce(?,prompt_hash), lines=coalesce(?,lines) WHERE id=?").run(t.prompt ?? null, t.raw ?? null, t.problems === undefined ? null : JSON.stringify(t.problems), t.promptHash ?? null, t.lines === undefined ? null : JSON.stringify(t.lines), id);
 }
 
 /** brook's word on what a round did with a chat's messages: "should-pass" (incl. brought back) or "noise". */
