@@ -22,7 +22,7 @@ flowchart LR
 | Filter | `forward.ts`, `model-call.ts` | One cheap call per batch: pass becomes a 4u list row (`live-strip.ts`), drop goes to judgments; quota errors fall back to another model |
 | Coordinator | `index.ts`, `4u-prompt.md` | The 4u session: `foryou` tool (list, add, update, remove, remember) |
 | List | `items.ts`, `inbox-log.ts`, `proactive-store.ts` | An item is text + source + refs. `inbox-log.ts` is the only writer (append-only) |
-| Memory | `memory-ask.ts` | Any change to brook's memory is asked as a normal question: Save / Don't save |
+| Memory | `memory-ask.ts` | The foryou `remember` action asks a normal question: Save / Don't save. Agents' direct edits to hub or memory files are not gated (memory guard removed 11-20) |
 
 ## Rules that matter
 

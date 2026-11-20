@@ -18,7 +18,6 @@ import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
 import { execFile } from "node:child_process";
 import { lineMemory, memoryTarget, previewMemoryEdit, saveMemoryEdit } from "./proactive-memory.ts";
 import { askBrook, declinedText, noUiText, typedText } from "./memory-ask.ts";
-import { guardBashResult, guardToolCall } from "./memory-guard.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import { coordinatorContext, forYouSession, readOpen, trackTurn, type LiveSession } from "./proactive-store.ts";
@@ -69,18 +68,6 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	const isCoordinator = (ctx: any) => ctx?.sessionManager?.getSessionId?.() === forYouSession.id;
 	let isForYouProcess = false;
 	const sessions = deps.sessions ?? hubSessions;
-
-	// Memory gate, guard D (brook 11-05; 11-11 asked now): in every session, an agent's write to memory, rules,
-	// AGENTS.md or about-me is asked as a Save / Don't save question first; no UI or Don't save blocks it.
-	pi.on("tool_call", async (event: any, ctx: any) => {
-		try { return await guardToolCall(event, { dir: memoryDirOf(deps.dir), cwd: ctx?.cwd ?? process.cwd(), by: ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "a session", ctx, events: pi.events }); }
-		catch { return { block: true, reason: "Not written: this targets brook's memory or rule files, and asking brook failed. Ask him in your reply; do not retry." }; }
-	});
-	// brook 11-10: any process a bash call runs (node, python…) that wrote those files is asked about (11-11), undone unless brook taps Save.
-	pi.on("tool_result", async (event: any, ctx: any) => {
-		try { return await guardBashResult(event, { dir: memoryDirOf(deps.dir), by: ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "a session", ctx, events: pi.events }); }
-		catch { return undefined; }
-	});
 
 	// brook 11-10: one tool, flat items. add / update / remove / list. 11-11: remember asks brook now as a normal question (Save / Don't save / his own words: not written, sent back).
 	const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });

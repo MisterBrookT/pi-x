@@ -31,9 +31,3 @@ export const typedText = (id: string, text: string) => `Not saved: brook answere
 export const noUiText = "Not saved: this session cannot ask brook (no UI). Nothing was written. Ask brook in your reply, with the exact lines; do not retry or work around this.";
 export const declinedText = "Not saved: brook chose Don't save. Nothing was written; do not retry.";
 
-/** Lines removed and added, in order (a set diff is enough for short rule files; whitespace-only lines skipped). */
-export function lineDiff(before: string, after: string): string {
-	const b = before.split("\n"), a = after.split("\n"), bs = new Set(b), as = new Set(a);
-	const out = [...b.filter(l => l.trim() && !as.has(l)).map(l => `- ${l}`), ...a.filter(l => l.trim() && !bs.has(l)).map(l => `+ ${l}`)];
-	return out.length ? out.slice(0, 40).join("\n") + (out.length > 40 ? `\n… ${out.length - 40} more` : "") : "(no visible change)";
-}

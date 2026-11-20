@@ -6,7 +6,7 @@ process.env.PIX_HOME = __mk(__tmp() + "/pix-online-");
 (await import("../../plugins/core/ask-timeout.ts")).markBrookMessage(Date.now());
 // brook, 2026-11-11: "change the 4u memory adding approach, not in 4u, instead, they should just as a normal question.
 // you know. so that i can decide instantly. this make whole thing more simple."
-// remember (and the memory guard) ask brook right away in the calling session: Save writes, Don't save writes nothing.
+// remember ask brook right away in the calling session: Save writes, Don't save writes nothing.
 // With no UI nothing is written and nothing is queued; the agent is told to ask brook in its reply.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -14,7 +14,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import register from "../../plugins/foryou/index.ts";
-import { guardToolCall, protectedRoots } from "../../plugins/foryou/memory-guard.ts";
 
 const fixture = () => {
 	const d = mkdtempSync(join(tmpdir(), "fy-ask-")); mkdirSync(join(d, "memory"));
@@ -73,23 +72,11 @@ test("tool description and prompt no longer send memory to 4u for approval", () 
 	for (const f of ["memory-proposals.ts", "memory-proposal-rows.ts"]) assert.ok(!existsSync(new URL(`../../plugins/foryou/${f}`, import.meta.url)), `${f} removed`);
 });
 
-const guardSetup = () => {
-	const home = mkdtempSync(join(tmpdir(), "pix-guard-ask-")), pro = join(home, ".pix/proactive"), hub = join(home, "workspace/hub");
-	mkdirSync(join(pro, "memory"), { recursive: true }); mkdirSync(join(hub, "skills/about-me"), { recursive: true }); mkdirSync(join(home, ".pi/agent/skills"), { recursive: true });
-	writeFileSync(join(hub, "AGENTS.md"), "# rules\nold\n");
-	symlinkSync(join(hub, "AGENTS.md"), join(home, ".pi/agent/AGENTS.md"));
-	return { home, pro, hub, o: ctx => ({ dir: pro, cwd: home, by: "pix", roots: protectedRoots(home, pro), ctx }) };
-};
-
-test("guard: a protected edit asks with the diff; Save lets it run, Don't save and no UI block without queuing", async () => {
-	const s = guardSetup(), edit = { toolName: "edit", input: { path: join(s.hub, "AGENTS.md"), edits: [{ oldText: "old", newText: "Rest from 20:00" }] } };
-	const yes = ui("Save");
-	assert.equal(await guardToolCall(edit, s.o(yes.ctx)), undefined, "Save: the edit goes through");
-	assert.match(yes.asked[0].title, /AGENTS[\s\S]*− old\n\s*\+ Rest from 20:00/);
-	const no = await guardToolCall(edit, s.o(ui("Don't save").ctx));
-	assert.equal(no.block, true); assert.match(no.reason, /Don't save/);
-	const none = await guardToolCall(edit, s.o({ hasUI: false }));
-	assert.equal(none.block, true); assert.match(none.reason, /ask brook in your reply/i);
-	assert.equal(readFileSync(join(s.hub, "AGENTS.md"), "utf8"), "# rules\nold\n", "the guard itself never writes");
-	assert.ok(!existsSync(join(s.pro, "memory-proposals.jsonl")));
+// brook, 2026-11-20 (via 4u): "remove the memory-guard question entirely". No tool_call/tool_result hook asks about
+// edits to the hub or memory files; agents write them like any file. No replacement gate, no flag.
+test("no memory guard: the guard file is gone and foryou registers no tool_call / tool_result hook", () => {
+	assert.ok(!existsSync(new URL("../../plugins/foryou/memory-guard.ts", import.meta.url)));
+	const hooks = [];
+	register({ on: (ev) => hooks.push(ev), registerTool() {}, registerCommand() {}, registerShortcut() {}, registerMessageRenderer() {}, events: { on: () => () => {}, emit() {} }, getSessionName: () => "x" }, { dir: mkdtempSync(join(tmpdir(), "fy-noguard-")) });
+	assert.ok(!hooks.includes("tool_call") && !hooks.includes("tool_result"), hooks.join(","));
 });
