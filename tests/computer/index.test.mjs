@@ -3,13 +3,13 @@
 import { mkdtempSync as __mk } from "node:fs";
 import { tmpdir as __tmp } from "node:os";
 process.env.PIX_HOME = __mk(__tmp() + "/pix-online-");
-(await import("../plugins/core/ask-timeout.ts")).markBrookMessage(Date.now());
+(await import("../../plugins/core/ask-timeout.ts")).markBrookMessage(Date.now());
 import assert from "node:assert/strict";
 import test from "node:test";
 import { validateToolArguments } from "@earendil-works/pi-ai";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
-import { capabilityActions } from "../plugins/core/capability-actions.ts";
-import registerComputer from "../plugins/computer/index.ts";
+import { capabilityActions } from "../../plugins/core/capability-actions.ts";
+import registerComputer from "../../plugins/computer/index.ts";
 
 const okResult = (text, stateId) => ({
 	content: [{ type: "text", text }],

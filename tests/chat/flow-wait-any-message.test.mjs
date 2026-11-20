@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "chat-knobs-"));
-const W = await createJiti(import.meta.url).import("../plugins/chat/waiting.ts");
+const W = await createJiti(import.meta.url).import("../../plugins/chat/waiting.ts");
 const M = 60_000, empty = { waits: [], notices: [] };
 const ask = (at = 0) => W.sentNote(empty, { to: "pix", at }, true);
 const busy = (w) => W.tick(w, new Map([["pix", "busy"]]), M);

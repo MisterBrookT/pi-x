@@ -9,8 +9,8 @@ import { createJiti } from "jiti";
 import { mkdtempSync as tmpHome } from "node:fs";
 process.env.PIX_HOME = tmpHome("/tmp/health-home-"); // never touch the real ~/.pix override file
 const jiti = createJiti(import.meta.url);
-const R = await jiti.import("../plugins/health/rules.ts");
-const { default: health, healthStatus } = await jiti.import("../plugins/health/index.ts");
+const R = await jiti.import("../../plugins/health/rules.ts");
+const { default: health, healthStatus } = await jiti.import("../../plugins/health/index.ts");
 const c = R.loadConfig(), at = (h, m = 0) => new Date(2026, 10, 4, h, m); // a Wednesday (weekends are free since 11-08)
 
 // brook 11-19: one concept, the evening (18:00-07:00 by default); it crosses midnight, on weekdays.
@@ -23,7 +23,7 @@ test("evening window crosses midnight, on weekdays", () => {
 	for (const k of ["isRest", "isWarnTime", "restReply", "isBlockedText", "OLD_FORM"]) assert.equal(R[k], undefined, `${k} is gone`);
 });
 test("brook 11-09 'these all should be in one place': health hours come only from knobs.json", async () => {
-	const { setKnobs } = await import("./helpers/knobs-file.mjs");
+	const { setKnobs } = await import("../helpers/knobs-file.mjs");
 	assert.deepEqual(R.loadConfig(), { evening: ["18:00", "07:00"], days: [1, 2, 3, 4, 5] });
 	setKnobs({ "health.evening": "19:00-06:30", "health.days": "Mon-Thu" });
 	assert.deepEqual(R.loadConfig(), { evening: ["19:00", "06:30"], days: [1, 2, 3, 4] });

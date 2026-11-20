@@ -9,9 +9,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
-const chat = await jiti.import("../plugins/chat/chat.ts");
-const { tick } = await jiti.import("../plugins/chat/waiting.ts");
-const { BACKGROUND_STATE_QUERY, BACKGROUND_CHANGED } = await jiti.import("../plugins/core/background-state.ts");
+const chat = await jiti.import("../../plugins/chat/chat.ts");
+const { tick } = await jiti.import("../../plugins/chat/waiting.ts");
+const { BACKGROUND_STATE_QUERY, BACKGROUND_CHANGED } = await jiti.import("../../plugins/core/background-state.ts");
 
 function bus() {
   const hs = {};
@@ -21,7 +21,7 @@ function bus() {
 test("receiver with a running background job or subagent stays busy after its turn; stopped only after they end", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "chat-busy-"));
   process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
-  const registerChat = await jiti.import("../plugins/chat/index.ts", { default: true });
+  const registerChat = await jiti.import("../../plugins/chat/index.ts", { default: true });
   const events = bus();
   let jobs = 0;  // stands in for the background plugin's job registry
   events.on(BACKGROUND_STATE_QUERY, (q) => { q.running += jobs; });
@@ -62,7 +62,7 @@ test("receiver with a running background job or subagent stays busy after its tu
 test("a worker known only to the background plugin (after reload) keeps the receiver busy; no stopped wake", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "chat-busy2-"));
   process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
-  const registerChat = await jiti.import("../plugins/chat/index.ts", { default: true });
+  const registerChat = await jiti.import("../../plugins/chat/index.ts", { default: true });
   const events = bus();
   let helpers = 0;
   events.on(BACKGROUND_STATE_QUERY, (q) => { q.subagents = (q.subagents ?? 0) + helpers; });

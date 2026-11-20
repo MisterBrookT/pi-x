@@ -6,8 +6,8 @@ import test from "node:test";
 import { createJiti } from "jiti";
 import { visibleWidth } from "@earendil-works/pi-tui";
 const j = createJiti(import.meta.url);
-const { default: registerChat, format } = await j.import("../plugins/chat/index.ts");
-const { remoteMessages } = await j.import("../plugins/remote/session/remote-state.ts");
+const { default: registerChat, format } = await j.import("../../plugins/chat/index.ts");
+const { remoteMessages } = await j.import("../../plugins/remote/session/remote-state.ts");
 const theme = { fg: (_c, s) => s, bg: (_c, s) => `[bg]${s}`, bold: s => s };
 const note = { id: "55a46519", from: "for-you", at: 0, text: "brook OK'd: retire Kestrel dev on 3300.\nThen point the pin at 3301 and tell news-infra.\nThird line." };
 

@@ -1,8 +1,8 @@
 // @area tools @speed fast
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ConfirmationRequiredError, TargetMismatchError, createCuaRuntime, outlineHasTitle, urlMatches } from "../plugins/computer/computer-script.ts";
-import { keystrokeScript, normalizeName, screenOutline, titleMatches } from "../plugins/computer/computer-screen.ts";
+import { ConfirmationRequiredError, TargetMismatchError, createCuaRuntime, outlineHasTitle, urlMatches } from "../../plugins/computer/computer-script.ts";
+import { keystrokeScript, normalizeName, screenOutline, titleMatches } from "../../plugins/computer/computer-screen.ts";
 
 const line = (text, x, y, w = 80, h = 16) => ({ text, x, y, w, h });
 
@@ -146,7 +146,7 @@ test("key chords map to System Events lines", () => {
 });
 
 test("WeChat search: only an exact Contacts/Group/Most-used row is picked, never web or chat history", async () => {
-	const { pickExactResult } = await import("../plugins/computer/computer-screen.ts");
+	const { pickExactResult } = await import("../../plugins/computer/computer-screen.ts");
 	const cap = (lines) => ({ app: "WeChat", window: { x: 0, y: 0, w: 1000, h: 800 }, lines });
 	const results = cap([
 		line("Group Chats", 40, 60), line("VAG 报销小分队", 120, 90),
@@ -192,18 +192,18 @@ const fakeWeChatApp = ({ opensAs, flipAfterPaste, dropDraft, cmdFDead } = {}) =>
 };
 
 test("no exact match suggests close names", async () => {
-	const { runWeChat } = await import("../plugins/computer/wechat.ts");
+	const { runWeChat } = await import("../../plugins/computer/wechat.ts");
 	const { screen } = fakeWeChatApp();
 	const out = [];
 	assert.equal(await runWeChat(["find", "某大 许晴"], screen, (l) => out.push(l)), 3);
 	assert.match(out.join("\n"), /Close matches: '某大 许晴 报销'/);
-	const { nearMisses } = await import("../plugins/computer/computer-screen.ts");
+	const { nearMisses } = await import("../../plugins/computer/computer-screen.ts");
 	const cap = { app: "x", window: { x: 0, y: 0, w: 1000, h: 800 }, lines: [line("brookk", 0, 0), line("Search", 0, 0), line("brookzz 2", 0, 0)] };
 	assert.deepEqual(nearMisses(cap, "brookzz").slice(0, 2).sort(), ["brookk", "brookzz 2"]);
 });
 
 test("key chords map to background key codes", async () => {
-	const { keyArgs } = await import("../plugins/computer/computer-screen.ts");
+	const { keyArgs } = await import("../../plugins/computer/computer-screen.ts");
 	assert.deepEqual(keyArgs(["cmd", "v"]), ["code", "9", "cmd"]);
 	assert.deepEqual(keyArgs(["Enter"]), ["code", "36"]);
 	assert.deepEqual(keyArgs(["command", "shift", "a"]), ["code", "0", "cmd", "shift"]);
@@ -211,15 +211,15 @@ test("key chords map to background key codes", async () => {
 
 test("screen capture reads the app's own windows, so the Pix privacy cover cannot blank it (WeChat OCR read the wallpaper, 10-28)", async () => {
 	const { readFileSync } = await import("node:fs");
-	const src = readFileSync(new URL("../plugins/computer/computer-screen.ts", import.meta.url), "utf8");
+	const src = readFileSync(new URL("../../plugins/computer/computer-screen.ts", import.meta.url), "utf8");
 	assert.match(src, /helper\("appshot"\)/, "capture goes through the per-app helper first");
-	const swift = readFileSync(new URL("../plugins/computer/native/appshot.swift", import.meta.url), "utf8");
+	const swift = readFileSync(new URL("../../plugins/computer/native/appshot.swift", import.meta.url), "utf8");
 	assert.match(swift, /kCGWindowOwnerPID/, "only the app's windows");
 	assert.match(swift, /"-l\\\(part\.id\)"/, "each captured by window id, pop-ups included");
 });
 
 test("wechat find: when cmd+f does not focus search (WeChat in the background), click the Search box and type again", async () => {
-	const { runWeChat } = await import("../plugins/computer/wechat.ts");
+	const { runWeChat } = await import("../../plugins/computer/wechat.ts");
 	const { screen, log } = fakeWeChatApp({ cmdFDead: true });
 	const out = [];
 	assert.equal(await runWeChat(["find", "brookzz"], screen, (l) => out.push(l)), 0, out.join("\n"));
@@ -228,7 +228,7 @@ test("wechat find: when cmd+f does not focus search (WeChat in the background), 
 });
 
 test("wechat check: real WeChat OCR passes; the privacy-cover wallpaper read (StU/Font/eCrazU) fails loudly; nothing typed", async () => {
-	const { runWeChat } = await import("../plugins/computer/wechat.ts");
+	const { runWeChat } = await import("../../plugins/computer/wechat.ts");
 	const log = [];
 	const mk = (lines) => ({ activate: async () => log.push("activate"), capture: async () => ({ app: "WeChat", window: { x: 0, y: 0, w: 1164, h: 866 }, lines }), click: async () => log.push("click"), keys: async () => log.push("keys"), paste: async () => log.push("paste"), background: true });
 	const out = [];
@@ -241,13 +241,13 @@ test("wechat check: real WeChat OCR passes; the privacy-cover wallpaper read (St
 });
 
 test("capture picks the app's largest window, not a small pop-up listed first", async () => {
-	const { mainWindow } = await import("../plugins/computer/computer-screen.ts");
+	const { mainWindow } = await import("../../plugins/computer/computer-screen.ts");
 	assert.deepEqual(mainWindow("523,809,259,131,84,77,1164,866"), [259, 131, 1164, 866]);
 	assert.deepEqual(mainWindow("259,131,1164,866"), [259, 131, 1164, 866]);
 });
 
 test("screen tools run under a bare launchd PATH (screencapture lives in /usr/sbin)", async () => {
 	const { readFileSync } = await import("node:fs");
-	const src = readFileSync(new URL("../plugins/computer/computer-screen.ts", import.meta.url), "utf8");
+	const src = readFileSync(new URL("../../plugins/computer/computer-screen.ts", import.meta.url), "utf8");
 	assert.match(src, /PATH: `\$\{process\.env\.PATH \?\? ""\}:\/usr\/bin:\/bin:\/usr\/sbin:\/sbin`/);
 });

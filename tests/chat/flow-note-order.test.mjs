@@ -5,7 +5,7 @@ import test from "node:test";
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-const C = await import("../plugins/chat/chat.ts");
+const C = await import("../../plugins/chat/chat.ts");
 
 test("two notes sent in the same millisecond arrive in the order sent", () => {
 	const root = mkdtempSync(join(tmpdir(), "chat-order-")), real = Date.now;

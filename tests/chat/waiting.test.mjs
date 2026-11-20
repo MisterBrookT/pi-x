@@ -1,6 +1,6 @@
 // @area chat @speed slow
 import assert from "node:assert/strict";
-import { sessionHub } from "./helpers/session-hub.mjs";
+import { sessionHub } from "../helpers/session-hub.mjs";
 import test from "node:test";
 import { mkdtempSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,10 +8,10 @@ import { join } from "node:path";
 import { createJiti } from "jiti";
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "chat-knobs-")); // defaults, never brook's ~/.pix/knobs.json
 const jiti = createJiti(import.meta.url);
-const C = await jiti.import("../plugins/core/check-clock.ts");
-const W = await jiti.import("../plugins/chat/waiting.ts");
-const chat = await jiti.import("../plugins/chat/chat.ts");
-const registerChat = await jiti.import("../plugins/chat/index.ts", { default: true });
+const C = await jiti.import("../../plugins/core/check-clock.ts");
+const W = await jiti.import("../../plugins/chat/waiting.ts");
+const chat = await jiti.import("../../plugins/chat/chat.ts");
+const registerChat = await jiti.import("../../plugins/chat/index.ts", { default: true });
 
 const empty = { waits: [], notices: [] };
 const H = 3600_000;
@@ -66,7 +66,7 @@ test("chat plugin: sending an ask shows 'Waiting for pix', survives reload, clea
 
 test("phone: a session waiting on another shows the same quiet 'Waiting for pix' in the list and the chat", async (t) => {
   const { chromium, devices } = await import("playwright");
-  const { startRemoteHub } = await import("../plugins/remote/hub/remote-hub.ts");
+  const { startRemoteHub } = await import("../../plugins/remote/hub/remote-hub.ts");
   const token = "chat-wait-token-1234567890";
   const home = mkdtempSync(join(tmpdir(), "chat-wait-hub-"));
   const hub = await startRemoteHub({ token, port: 0, home });
@@ -94,8 +94,8 @@ test("real Pi session: an ask sent with the chat tool reaches the phone as peerW
   const { createAgentSessionRuntime, createAgentSessionServices, createAgentSessionFromServices, ModelRuntime, SessionManager, SettingsManager } = await import("@earendil-works/pi-coding-agent");
   const { InMemoryCredentialStore } = await import("@earendil-works/pi-ai");
   const { readFile } = await import("node:fs/promises");
-  const { startRemoteHub } = await import("../plugins/remote/hub/remote-hub.ts");
-  const registerRemote = (await import("../plugins/remote/index.ts")).default;
+  const { startRemoteHub } = await import("../../plugins/remote/hub/remote-hub.ts");
+  const registerRemote = (await import("../../plugins/remote/index.ts")).default;
   const dir = mkdtempSync(join(tmpdir(), "chat-wait-rt-")), root = join(dir, "chat");
   process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
   const peer = chat.join_({ name: "pix", cwd: "/x", pid: process.pid, at: 0, status: "idle", doing: "" }, () => {}, root);

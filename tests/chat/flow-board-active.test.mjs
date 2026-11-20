@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
-const chat = await jiti.import("../plugins/chat/chat.ts");
+const chat = await jiti.import("../../plugins/chat/chat.ts");
 
 const H = 3600_000, now = 1_800_000_000_000;
 const put = (root, p) => { mkdirSync(join(root, p.name), { recursive: true }); writeFileSync(join(root, p.name, "me.json"), JSON.stringify({ cwd: "/x", pid: process.pid, status: "idle", doing: "", ...p })); };

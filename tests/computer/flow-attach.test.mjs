@@ -10,7 +10,7 @@ import test from "node:test";
 import { createJiti } from "jiti";
 
 const jiti = createJiti(import.meta.url);
-const { createCuaRuntime, parseRoots, pickRoot } = await jiti.import("../plugins/computer/computer-script.ts");
+const { createCuaRuntime, parseRoots, pickRoot } = await jiti.import("../../plugins/computer/computer-script.ts");
 
 // Two processes named "Google Chrome": brook's (pid 19112) and one the tool launched with a throwaway profile (82641).
 const ROOTS = [
@@ -89,17 +89,17 @@ test("fix 2: screen mode targets the chosen pid when two processes share the app
 });
 
 test("fix 3+docs: the API doc names state methods (s.eval / s.navigate), never an undefined `page`", () => {
-	const index = readFileSync(new URL("../plugins/computer/index.ts", import.meta.url), "utf8");
+	const index = readFileSync(new URL("../../plugins/computer/index.ts", import.meta.url), "utf8");
 	const api = /const API_DOC = `([\s\S]*?)`\.trim/.exec(index)[1];
 	assert.doesNotMatch(api, /\bpage\./);
 	assert.match(api, /s\.eval\(/);
 	assert.match(api, /\{ pid \}/);
-	const script = readFileSync(new URL("../plugins/computer/computer-script.ts", import.meta.url), "utf8");
+	const script = readFileSync(new URL("../../plugins/computer/computer-script.ts", import.meta.url), "utf8");
 	assert.doesNotMatch(script, /"page\.(eval|navigate)/);
 });
 
 // Backend patch: the fixes inside @injaneity/pi-computer-use live in patches/, applied by a script with tests.
-const PATCH = new URL("../patches/pi-computer-use+0.5.1.patch", import.meta.url);
+const PATCH = new URL("../../patches/pi-computer-use+0.5.1.patch", import.meta.url);
 test("fix 3: the backend patch exists and covers search after wait, launch load-wait, and expand on browser states", () => {
 	const patch = readFileSync(PATCH, "utf8");
 	assert.match(patch, /waitForPageLoad/);
@@ -108,7 +108,7 @@ test("fix 3: the backend patch exists and covers search after wait, launch load-
 });
 
 test("patch script: applies to a pristine tree, is idempotent, and is a no-op when the backend is absent", async (t) => {
-	const { applyComputerUsePatch, backendDir, touchedFiles } = await import("../scripts/apply-pi-computer-use-patch.mjs");
+	const { applyComputerUsePatch, backendDir, touchedFiles } = await import("../../scripts/apply-pi-computer-use-patch.mjs");
 	assert.equal(applyComputerUsePatch({ dir: join(tmpdir(), "no-such-pi-computer-use") }), "absent");
 	const installed = backendDir();
 	if (!existsSync(join(installed, "package.json"))) return t.skip("backend not installed");
@@ -125,14 +125,14 @@ test("patch script: applies to a pristine tree, is idempotent, and is a no-op wh
 });
 
 test("the installed backend carries the patch (skip when not installed here)", async (t) => {
-	const { applyComputerUsePatch, backendDir } = await import("../scripts/apply-pi-computer-use-patch.mjs");
+	const { applyComputerUsePatch, backendDir } = await import("../../scripts/apply-pi-computer-use-patch.mjs");
 	const dir = backendDir();
 	if (!existsSync(join(dir, "package.json"))) return t.skip("backend not installed");
 	assert.equal(applyComputerUsePatch({ dir, check: true }), "already-applied");
 });
 
 test("fix 3 (backend): waitForPageLoad waits past about:blank and loading, then returns", async (t) => {
-	const { backendDir } = await import("../scripts/apply-pi-computer-use-patch.mjs");
+	const { backendDir } = await import("../../scripts/apply-pi-computer-use-patch.mjs");
 	if (!existsSync(join(backendDir(), "package.json"))) return t.skip("backend not installed");
 	let b;
 	try { b = await jiti.import(join(backendDir(), "src/bridge.ts")); }

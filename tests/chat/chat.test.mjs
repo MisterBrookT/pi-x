@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
-const chat = await jiti.import("../plugins/chat/chat.ts");
-const { format } = await jiti.import("../plugins/chat/index.ts");
+const chat = await jiti.import("../../plugins/chat/chat.ts");
+const { format } = await jiti.import("../../plugins/chat/index.ts");
 // Waits past chat.ts's 5 s drain poll: fs.watch can miss an event under full-suite load, and a 2 s cap failed then
 // (1 in 3 on main, 11-10; 4u: no flaky tests, fix the cause).
 const wait = async (f) => { for (let i = 0; i < 350 && !f(); i++) await new Promise((r) => setTimeout(r, 20)); };
@@ -65,7 +65,7 @@ test("names: a session gets its own board name back by session id; a numbered fa
 test("title: the terminal tab shows the board name, '<name>' with no prefix, and is re-applied when Pi resets it", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "chat-title-"));
   process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
-  const registerChat = await jiti.import("../plugins/chat/index.ts", { default: true });
+  const registerChat = await jiti.import("../../plugins/chat/index.ts", { default: true });
   const handlers = {}, titles = [];
   registerChat({ events: { on() {}, emit() {} }, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool() {}, registerMessageRenderer() {}, sendMessage() {}, getSessionName: () => "mango" });
   const ctx = { cwd: "/w/mango", hasUI: true, sessionManager: { getSessionId: () => "S1" }, ui: { setStatus() {}, setTitle: (x) => titles.push(x) } };
@@ -116,9 +116,9 @@ test("chat delivery is a steer: busy receiver gets it before its turn ends; idle
   const root = mkdtempSync(join(tmpdir(), "chat-steer-"));
   process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
   process.env.PIX_HOME = root;  // talk state file stays in the temp dir
-  const { setTalk } = await jiti.import("../plugins/core/talk.ts");
+  const { setTalk } = await jiti.import("../../plugins/core/talk.ts");
   setTalk(false);
-  const registerChat = await jiti.import("../plugins/chat/index.ts", { default: true });
+  const registerChat = await jiti.import("../../plugins/chat/index.ts", { default: true });
   // A receiver shaped like Pi's sendCustomMessage: streaming + steer -> next step; streaming + followUp -> after the turn.
   const rx = { streaming: false, steps: [], turns: [], after: [] };
   const sendMessage = (m, o) => {

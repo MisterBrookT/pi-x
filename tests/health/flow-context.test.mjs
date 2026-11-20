@@ -8,8 +8,8 @@ import { mkdtempSync } from "node:fs";
 delete process.env.PI_SUBAGENT_CHILD; // the test may run inside a subagent
 process.env.PIX_HOME = mkdtempSync("/tmp/health-home-");
 const jiti = createJiti(import.meta.url);
-const R = await jiti.import("../plugins/health/rules.ts");
-const { default: health } = await jiti.import("../plugins/health/index.ts");
+const R = await jiti.import("../../plugins/health/rules.ts");
+const { default: health } = await jiti.import("../../plugins/health/index.ts");
 const c = R.loadConfig(), at = (h, m = 0) => new Date(2026, 10, 4, h, m);
 const LEAK = /wrap up|work(ing)? late|07:00|20:00/i;
 

@@ -10,9 +10,9 @@ import { join } from "node:path";
 import { createJiti } from "jiti";
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "chat-simple-home-"));
 const jiti = createJiti(import.meta.url);
-const W = await jiti.import("../plugins/chat/waiting.ts");
-const chat = await jiti.import("../plugins/chat/chat.ts");
-const { default: registerChat, format } = await jiti.import("../plugins/chat/index.ts", {});
+const W = await jiti.import("../../plugins/chat/waiting.ts");
+const chat = await jiti.import("../../plugins/chat/chat.ts");
+const { default: registerChat, format } = await jiti.import("../../plugins/chat/index.ts", {});
 const M = 60_000, empty = { waits: [], notices: [] };
 const until = async (f) => { for (let i = 0; i < 350 && !f(); i++) await new Promise((r) => setTimeout(r, 20)); };
 

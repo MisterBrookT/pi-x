@@ -8,9 +8,9 @@ import test from "node:test";
 import { createJiti } from "jiti";
 import { mkdtempSync } from "node:fs";
 process.env.PIX_HOME = mkdtempSync("/tmp/health-remote-home-"); // never touch the real ~/.pix override file
-import { goalSession, say } from "./helpers/goal-session.mjs";
+import { goalSession, say } from "../helpers/goal-session.mjs";
 const jiti = createJiti(import.meta.url);
-const { default: health } = await jiti.import("../plugins/health/index.ts");
+const { default: health } = await jiti.import("../../plugins/health/index.ts");
 // Fixed hours, not the user's knobs.json (rules.ts lost its `defaults` export when settings moved to knobs, b175e43).
 const defaults = { evening: ["18:00", "07:00"] };
 

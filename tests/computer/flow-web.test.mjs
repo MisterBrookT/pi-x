@@ -7,11 +7,11 @@ import test from "node:test";
 
 test("recipe layer is gone: no recipes dir, no cua.recipe, no doc line; WeChat find lives in wechat.ts", async () => {
 	assert.ok(!existsSync("plugins/computer/recipes"), "plugins/computer/recipes removed");
-	const { createCuaRuntime } = await import("../plugins/computer/computer-script.ts");
+	const { createCuaRuntime } = await import("../../plugins/computer/computer-script.ts");
 	const { cua } = createCuaRuntime({ operations: {}, confirm: async () => false });
 	assert.equal(typeof cua.recipe, "undefined");
 	for (const f of ["plugins/computer/index.ts", "plugins/computer/computer-script.ts", "plugins/computer/wechat.ts"]) assert.doesNotMatch(readFileSync(f, "utf8"), /recipe/i, f);
-	const w = await import("../plugins/computer/wechat.ts");
+	const w = await import("../../plugins/computer/wechat.ts");
 	assert.equal(typeof w.findChat, "function");
 	assert.equal(typeof w.Refused, "function");
 });
@@ -35,7 +35,7 @@ const fakeBackend = ({ staleTimes = 1 } = {}) => {
 };
 
 test("look({ app }) re-finds the window once when its root went stale", async () => {
-	const { createCuaRuntime } = await import("../plugins/computer/computer-script.ts");
+	const { createCuaRuntime } = await import("../../plugins/computer/computer-script.ts");
 	const { ops, calls } = fakeBackend();
 	const { cua } = createCuaRuntime({ operations: ops });
 	const s = await cua.look({ app: "Notes" });
@@ -44,7 +44,7 @@ test("look({ app }) re-finds the window once when its root went stale", async ()
 });
 
 test("act on a stale window re-finds it by app and retries once", async () => {
-	const { createCuaRuntime } = await import("../plugins/computer/computer-script.ts");
+	const { createCuaRuntime } = await import("../../plugins/computer/computer-script.ts");
 	const { ops, calls, hook } = fakeBackend({ staleTimes: 0 });
 	const { cua } = createCuaRuntime({ operations: ops });
 	const s = await cua.look({ app: "Notes" });
@@ -57,7 +57,7 @@ test("act on a stale window re-finds it by app and retries once", async () => {
 });
 
 test("still stale after one re-find: a clear error in cua terms", async () => {
-	const { createCuaRuntime } = await import("../plugins/computer/computer-script.ts");
+	const { createCuaRuntime } = await import("../../plugins/computer/computer-script.ts");
 	const { ops, hook } = fakeBackend({ staleTimes: 0 });
 	const { cua } = createCuaRuntime({ operations: ops });
 	const s = await cua.look({ app: "Notes" });
@@ -66,7 +66,7 @@ test("still stale after one re-find: a clear error in cua terms", async () => {
 });
 
 test("browser eval on a stale page re-finds the window by url and retries", async () => {
-	const { createCuaRuntime } = await import("../plugins/computer/computer-script.ts");
+	const { createCuaRuntime } = await import("../../plugins/computer/computer-script.ts");
 	const { ops, calls, hook } = fakeBackend({ staleTimes: 0 });
 	const { cua } = createCuaRuntime({ operations: ops });
 	const page = await cua.look({ url: "https://example.com/" });
@@ -87,7 +87,7 @@ test("tool text documents only look/act/eval/navigate", () => {
 });
 
 test("old and new calls mix: an old-style state accepts look/act, and old shims still run", async () => {
-	const { createCuaRuntime } = await import("../plugins/computer/computer-script.ts");
+	const { createCuaRuntime } = await import("../../plugins/computer/computer-script.ts");
 	const { ops } = fakeBackend({ staleTimes: 0 });
 	const { cua } = createCuaRuntime({ operations: ops });
 	const roots = await cua.roots({ app: "Notes" });
@@ -103,7 +103,7 @@ test("old and new calls mix: an old-style state accepts look/act, and old shims 
 });
 
 test("backend errors and hints name cua calls, never observe_ui/find_roots", async () => {
-	const { createCuaRuntime } = await import("../plugins/computer/computer-script.ts");
+	const { createCuaRuntime } = await import("../../plugins/computer/computer-script.ts");
 	const { ops } = fakeBackend({ staleTimes: 0 });
 	ops.search = async () => { throw new Error("No current controlled window. Call observe_ui first to choose a target window."); };
 	ops.observe = async () => { throw new Error("Root query 'x' did not match any current root. Call find_roots to inspect roots."); };
@@ -117,8 +117,8 @@ test("backend errors and hints name cua calls, never observe_ui/find_roots", asy
 
 // 4. web: get_search_content has ~5 fields, old calls still validate; one settings module; one render helper
 test("get_search_content has 5 fields and old-style calls are mapped onto them", async () => {
-	const { getSearchContentTool } = await import("../plugins/web/tools.ts");
-	const { clearRecords, store } = await import("../plugins/web/storage.ts");
+	const { getSearchContentTool } = await import("../../plugins/web/tools.ts");
+	const { clearRecords, store } = await import("../../plugins/web/storage.ts");
 	const { validateToolArguments } = await import("@earendil-works/pi-ai");
 	const tool = getSearchContentTool(() => ({}));
 	assert.deepEqual(Object.keys(tool.parameters.properties).sort(), ["find", "item", "limit", "offset", "responseId"]);
@@ -146,7 +146,7 @@ test("get_search_content has 5 fields and old-style calls are mapped onto them",
 
 test("web settings live in config.ts; one renderCall helper", async () => {
 	assert.ok(!existsSync("plugins/web/web-settings.ts"));
-	const cfg = await import("../plugins/web/config.ts");
+	const cfg = await import("../../plugins/web/config.ts");
 	for (const k of ["readWebConfig", "updateWebSettings", "setAllowRanges", "setMaxInlineChars", "configureWeb"]) assert.equal(typeof cfg[k], "function", k);
 	const src = readFileSync("plugins/web/tools.ts", "utf8");
 	assert.equal(src.match(/new Text\(/g)?.length, 1, "one shared render line");
@@ -157,8 +157,8 @@ const allText = (t) => [t.description, t.promptSnippet, ...(t.promptGuidelines ?
 const registered = async () => {
 	const tools = [];
 	const host = { registerTool: (t) => tools.push(t), on() {}, events: { on: () => () => {}, emit() {} } };
-	(await import("../plugins/web/tools.ts")).registerWebTools(host, () => ({}));
-	(await import("../plugins/computer/index.ts")).default(host, { backend: {} });
+	(await import("../../plugins/web/tools.ts")).registerWebTools(host, () => ({}));
+	(await import("../../plugins/computer/index.ts")).default(host, { backend: {} });
 	return Object.fromEntries(tools.map((t) => [t.name, t]));
 };
 
