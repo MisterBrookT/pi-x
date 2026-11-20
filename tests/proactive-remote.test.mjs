@@ -1,4 +1,5 @@
 // @area 4u @speed slow
+import { fyItems, fyStatus, fyClose, fyAdd } from "./helpers/fy-db.mjs";
 import test from "node:test";
 import { forYouHub, forYouRelayAllowed } from "../plugins/foryou/hub.ts";
 import assert from "node:assert/strict";
@@ -98,20 +99,20 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) hub: 4u
   writeFileSync(join(dir, "health.json"), JSON.stringify({ state: {}, problems: [] }));
   await page.locator(".fy-warn").waitFor({ state: "detached", timeout: 12000 });
   await page.locator("#closeForYou").click();
-  appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("n1", { at: new Date(Date.now() + 1000).toISOString() })) + "\n");
+  fyAdd(dir, item("n1", { at: new Date(Date.now() + 1000).toISOString() }));
   await page.evaluate(() => setDrawer(true));
   await page.locator("#forYouRow").click();
-  appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "n1", status: "dismissed" }) + "\n");
+  fyClose(dir, "n1");
   await page.locator('[data-fy="n1"]').waitFor({ state: "detached", timeout: 8000 });
   pushes.length = 0;
 
   // A new item appears on the Mac side: the phone list updates and a push goes out.
-  appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("b", { source: "DingTalk: Research", sourceKey: "dingtalk:research" })) + "\n");
+  fyAdd(dir, item("b", { source: "DingTalk: Research", sourceKey: "dingtalk:research" }));
   await page.getByText("Title b").waitFor({ timeout: 8000 });
   assert.deepEqual(pushes.map(p => [p.body, p.foryou]), [["Title b", true]], "push opens 4u");
   assert.equal(await page.locator('[data-fy-tab]').count(), 0, "one feed, no tabs");
   // Transparency: an open row says where it came from, and each button says where it runs and what it does.
-  appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("c", { button: "Start test", due: "2099-01-20", project: "~/w/nd", choices: [{ label: "Start test", run: "new", prompt: "Run the Databento test" }] })) + "\n");
+  fyAdd(dir, item("c", { button: "Start test", due: "2099-01-20", project: "~/w/nd", choices: [{ label: "Start test", run: "new", prompt: "Run the Databento test" }] }));
   await page.locator('.tl-post[data-fy="c"]').waitFor({ timeout: 8000 });
   assert.match(await page.locator('.tl-post[data-fy="c"] .tl-meta').textContent(), /via Feishu[\s\S]*(now|\dm)[\s\S]*due/);
   assert.match(await page.locator('.tl-post[data-fy="c"] .tl-act.main').textContent(), /Start test/, "the loop's own choice is the post's main action");
@@ -131,7 +132,7 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) hub: 4u
   await openPost(page, "b");
   await page.locator('.fd [data-fy="b"] [data-fy-act="dismiss"]').click();
   await page.locator('.tl-post[data-fy="b"]').waitFor({ state: "detached" });
-  assert.match(readFileSync(join(dir, "inbox.jsonl"), "utf8"), /"id":"b","status":"dismissed"/);
+  assert.equal(fyStatus(dir, "b"), "dismissed");
 
   await openPost(page, "a");
   const label = (await page.locator('.fd [data-fy="a"] [data-fy-choice="0"]').textContent()).trim();
@@ -149,11 +150,11 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) hub: 4u
   assert.equal(await page.locator(".fp:not(.fw)", { hasText: "Title c" }).count(), 0, "parked loops leave the feed");
 
   // ✓ Done on a card closes it as "done" (he handled it), not "dismissed".
-  appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("d")) + "\n");
+  fyAdd(dir, item("d"));
   await openPost(page, "d");
   await page.locator('.fd .tl-post[data-fy="d"] [data-fy-act="done"]').click();
   await page.locator('.tl-post[data-fy="d"]').waitFor({ state: "detached" });
-  assert.match(readFileSync(join(dir, "inbox.jsonl"), "utf8"), /"id":"d","status":"done"/);
+  assert.equal(fyStatus(dir, "d"), "done");
   assert.equal(await page.locator('.tl-post[data-fy="d"]').count(), 0, "closed loops leave the timeline");
   assert.deepEqual(errors, []);
 });
@@ -171,7 +172,7 @@ test("hub: × on a card (answer no) closes it silently: nothing reaches the 4u c
   assert.equal((await fetch(`${base}/api/foryou/a/card`, { method: "POST", headers: auth, body: JSON.stringify({ answer: "no" }) })).status, 200);
   const quiet = await (await fetch(`${base}/agent/pix-foryou/next?wait=0`, { headers: auth })).json();
   assert.ok(!JSON.stringify(quiet).includes("[decision]"), "no message for x");
-  assert.equal(parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8")).find(i => i.id === "a").status, "dismissed");
+  assert.equal(fyItems(dir).find(i => i.id === "a").status, "dismissed");
   assert.equal(launched, 0, "no tab started or resumed");
 });
 
@@ -255,7 +256,7 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) 4u is a
   const next = fetch(`${base}/agent/s1/next`, { headers: auth }).then(r => r.json());
   await post.locator(".tl-act.main").click();
   assert.match((await next).prompts[0], /Package the newest data/);
-  const [it] = parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8"));
+  const [it] = fyItems(dir);
   assert.equal(it.status, "onit"); assert.equal(it.session, "s1");
   assert.deepEqual(errors, []);
 });
@@ -271,7 +272,7 @@ test.skip("(superseded: brook asked for one item = one post, never grouped) rela
   assert.equal(cards[0].line, "News bench");
   const r = answerCard("g1", "choice", { choice: 0, dir });
   assert.match(r.here, /also covers these related asks[\s\S]*id=g2/);
-  const st = Object.fromEntries(parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8")).map(i => [i.id, i.status]));
+  const st = Object.fromEntries(fyItems(dir).map(i => [i.id, i.status]));
   assert.deepEqual(st, { g1: "onit", g2: "onit", g3: "pending" });
   answerCard("g3", "later", { dir });
   assert.equal(waitingCards(dir).length, 0);
@@ -373,13 +374,13 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) feed in
   await touch("touchstart", 0); for (const dx of [20, 80, 160, 260]) await touch("touchmove", dx); await touch("touchend", 260);
   await page.waitForTimeout(800);
   assert.equal(await card.count(), 1, "swipe does not remove");
-  assert.doesNotMatch(readFileSync(join(dir, "inbox.jsonl"), "utf8"), /"id":"p2","status":"dismissed"/);
+  assert.notEqual(fyStatus(dir, "p2"), "dismissed");
   assert.equal(await page.locator("[data-fy-swipe]").count(), 0);
   await page.evaluate(() => document.body.classList.remove("open", "files-open"));
   await openPost(page.locator("#messages"), "p2");
   await page.locator('#messages .fd [data-fy="p2"] [data-fy-act="dismiss"]').click();
   await page.locator('#messages .tl-post[data-fy="p2"]').waitFor({ state: "detached" });
-  assert.match(readFileSync(join(dir, "inbox.jsonl"), "utf8"), /"id":"p2","status":"dismissed"/);
+  assert.equal(fyStatus(dir, "p2"), "dismissed");
   // Lines of work can still be retired (not deleted).
   assert.equal((await fetch(`${base}/api/foryou/line/bench/hide`, { method: "POST", headers: auth })).status, 200);
   assert.equal(JSON.parse(readFileSync(join(dir, "lines.json"), "utf8"))[0].hidden, true);

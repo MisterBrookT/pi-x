@@ -5,36 +5,40 @@ import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } f
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { paths } from "./proactive.ts";
+import { closeByKey, closeItem, getItem, insertItem, mergeInto, openItems, reopenItem, type DbItem } from "./db.ts";
 
 export interface LiveAsk { id: string; at: string; source: string; sourceKey: string; why: string; /** Short sender name. */ who?: string; /** "do": a task (review comment), shown as Do instead of Reply now. */ verb?: "do"; /** Item ids in this row (docs comment ids). */ refs?: string[]; /** Short English gist ("asks for the October CSV"); `why` is the fallback. */ gist?: string; /** Due today or someone blocked on him now: the strip marks it. */ urgent?: boolean }
+// brook 11-20: rows live in foryou.db items (db.ts); live.json is a read-only backup. A row = an open item.
 const file = (dir?: string) => join(paths(dir).dir, "live.json");
-/** An ask stays on the strip for 6 h unless brook acts on it. */
+/** Kept for callers; items no longer expire by age (an open item stays until handled). */
 export const LIVE_MS = 3 * 3_600_000;
-/** A "do" row (review comments) is already with 4u, which hands it on at once; it is only a notice. */
 export const DO_MS = 20 * 60_000;
-
-export function readLive(dir?: string, now = Date.now()): LiveAsk[] {
-	try { return (JSON.parse(readFileSync(file(dir), "utf8")) as LiveAsk[]).filter(a => now - Date.parse(a.at) < (a.verb === "do" ? DO_MS : LIVE_MS)); } catch { return []; }
+const toAsk = (i: DbItem): LiveAsk => ({ id: i.id, at: i.created, source: i.source, sourceKey: i.source_key, why: i.title, ...(i.who ? { who: i.who } : {}), ...(i.verb === "do" ? { verb: "do" as const } : {}), ...(i.refs.length ? { refs: i.refs } : {}), gist: i.title, ...(i.urgency ? { urgent: true } : {}) });
+/** Ask rows: open items made from a person's message (they carry who; docs rows carry verb), oldest first. Items 4u or a session added are cards. */
+export function readLive(dir?: string, _now = Date.now()): LiveAsk[] {
+	return openItems(dir).filter(i => i.who || i.verb).reverse().map(toAsk);
 }
-const write = (list: LiveAsk[], dir?: string) => { const f = file(dir), t = `${f}.${process.pid}.tmp`; writeFileSync(t, JSON.stringify(list, null, 2)); renameSync(t, f); };
 
-/** One entry per chat: a newer ask from the same chat replaces the older one. */
 /** Later (×) holds that chat off the strip this long, so a re-forward does not bring it straight back. */
 export const LATER_MS = 3 * 3_600_000;
 const heldFile = (dir?: string) => join(paths(dir).dir, "live-held.json");
 const readHeld = (dir?: string): Record<string, number> => { try { return JSON.parse(readFileSync(heldFile(dir), "utf8")); } catch { return {}; } };
 
+/** One open row per chat: a newer ask from the same chat updates that row. */
 export function addLive(dir: string | undefined, a: Omit<LiveAsk, "id" | "at">, now = Date.now()): LiveAsk {
-	const it = { id: randomUUID().slice(0, 8), at: new Date(now).toISOString(), ...a, why: a.why.replace(/\s+/g, " ").slice(0, 160), ...(a.who ? { who: a.who.slice(0, 30) } : {}), ...(a.gist ? { gist: a.gist.slice(0, 80) } : {}), ...(a.verb ? { verb: a.verb } : {}), ...(a.urgent ? { urgent: true } : {}), ...(a.refs?.length ? { refs: a.refs.slice(0, 40) } : {}) };
-	if (now - (readHeld(dir)[a.sourceKey] ?? -Infinity) < LATER_MS) return it;
-	write([...readLive(dir, now).filter(x => x.sourceKey !== a.sourceKey), it].slice(-12), dir);
-	return it;
+	const title = (a.gist ?? a.why).replace(/\s+/g, " ").slice(0, 160);
+	const ghost: LiveAsk = { id: randomUUID().slice(0, 8), at: new Date(now).toISOString(), ...a, why: a.why.replace(/\s+/g, " ").slice(0, 160) };
+	if (now - (readHeld(dir)[a.sourceKey] ?? -Infinity) < LATER_MS) return ghost;
+	const same = openItems(dir).find(i => i.source_key === a.sourceKey);
+	if (same) { mergeInto(same.id, { refs: a.refs, title, urgency: a.urgent ? 1 : 0 }, dir); return toAsk(getItem(same.id, dir)!); }
+	return toAsk(insertItem({ id: ghost.id, created: ghost.at, title, source: a.source, sourceKey: a.sourceKey, who: a.who || a.source.split(":").slice(1).join(":").trim() || a.source, verb: a.verb, refs: a.refs, urgency: a.urgent ? 1 : 0 }, dir));
 }
 export function takeLive(id: string, dir?: string, later = false, now = Date.now()): LiveAsk | undefined {
-	const list = readLive(dir), hit = list.find(a => a.id === id);
-	if (hit) write(list.filter(a => a.id !== id), dir);
-	if (hit && later) { const h = Object.fromEntries(Object.entries(readHeld(dir)).filter(([, t]) => now - t < LATER_MS)); h[hit.sourceKey] = now; const f = heldFile(dir), t = `${f}.${process.pid}.tmp`; writeFileSync(t, JSON.stringify(h)); renameSync(t, f); }
-	return hit;
+	const it = getItem(id, dir);
+	if (!it || it.status !== "open") return undefined;
+	closeItem(id, later ? "brook ×" : "acted", dir);
+	if (later && it.source_key) { const h = Object.fromEntries(Object.entries(readHeld(dir)).filter(([, t]) => now - t < LATER_MS)); h[it.source_key] = now; const f = heldFile(dir), t = `${f}.${process.pid}.tmp`; writeFileSync(t, JSON.stringify(h)); renameSync(t, f); }
+	return toAsk(it);
 }
 export const liveExists = (dir?: string) => existsSync(file(dir));
 
@@ -48,9 +52,10 @@ export function livePrompt(a: LiveAsk, verb: "reply" | "show"): string {
 
 /** Handled elsewhere (his own reply, a loop made or closed, 4u acted): drop that chat's rows. */
 export function clearLive(sourceKey: string, dir?: string): number {
-	const list = readLive(dir), keep = list.filter(a => a.sourceKey !== sourceKey);
-	if (keep.length !== list.length) write(keep, dir);
-	return list.length - keep.length;
+	// Only that chat's ask rows (from a message, with a sender); cards made for the chat stay.
+	const ids = openItems(dir).filter(i => i.source_key === sourceKey && (i.who || i.verb)).map(i => i.id);
+	for (const id of ids) closeItem(id, "handled", dir);
+	return ids.length;
 }
 
 /** "Do all": one 4u turn for every row. Rows stay until handled (auto-clear) so nothing vanishes unseen. */
@@ -76,7 +81,7 @@ export function repliedSince(msgs: Msg[], sourceKey: string, me: string, dir?: s
 	let ask = -1;
 	msgs.forEach((m, i) => { if (!isMe(m.sender, me) && msgMs(m.time, tz) <= made) ask = i; });
 	if (ask < 0 || !msgs.slice(ask + 1).some(m => isMe(m.sender, me))) return false;
-	return clearLive(sourceKey, dir) > 0;
+	return closeByKey(sourceKey, "brook replied", dir) > 0;
 }
 
 /** Chats with a live row that this tick does not already fetch (Feishu and WeChat; source key "kind:id"). */
@@ -92,9 +97,9 @@ export function liveSourcesToCheck(rows: LiveAsk[], fetched: Source[]): Source[]
 
 /** Rows whose items are all closed (e.g. every comment resolved) are done: drop them. Returns how many. */
 export function clearClosed(sourceKey: string, open: (ref: string) => boolean, dir?: string): number {
-	const list = readLive(dir), keep = list.filter(a => a.sourceKey !== sourceKey || !a.refs?.length || a.refs.some(open));
-	if (keep.length !== list.length) write(keep, dir);
-	return list.length - keep.length;
+	const done = readLive(dir).filter(a => a.sourceKey === sourceKey && a.refs?.length && !a.refs.some(open));
+	for (const a of done) closeItem(a.id, "comments resolved", dir);
+	return done.length;
 }
 
 /** What makes a docs comment "new" to 4u: its id plus status, note and text. Same fingerprint = already sent. */
@@ -113,8 +118,5 @@ export function dropLive(id: string, dir?: string, now = Date.now(), hold = fals
 }
 /** Bring a dropped live ask back (newest drop of that id). */
 export function restoreLive(id: string, dir?: string): LiveAsk | undefined {
-	let hit: LiveAsk | undefined;
-	try { for (const l of readFileSync(join(paths(dir).dir, "live-dropped.jsonl"), "utf8").split("\n")) { try { const x = JSON.parse(l); if (x.id === id) { const { droppedAt: _d, ...a } = x; hit = a; } } catch { /* skip */ } } } catch { return undefined; }
-	if (hit && !readLive(dir).some(a => a.id === id)) write([...readLive(dir), { ...hit, at: new Date().toISOString() }], dir);
-	return hit;
+	return reopenItem(id, dir) ? toAsk(getItem(id, dir)!) : undefined;
 }

@@ -1,6 +1,7 @@
 // @area 4u @speed fast
 // 4u redesign: memory cards, work context + "to" routing, job cards (nothing runs without brook's tap),
 // the daily pile check, and the judgment log.
+import { fyItems, fyStatus, fyClose, fyAdd } from "./helpers/fy-db.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as __m8 from "../plugins/foryou/hub.ts";
@@ -82,7 +83,7 @@ test("health: a source failing 3 checks in a row shows in 4u; one success clears
 });
 
 
-const inbox = d => parseInbox(readFileSync(join(d, "inbox.jsonl"), "utf8"));
+const inbox = d => fyItems(d);
 const live = [{ id: "pix-foryou", name: "4u", cwd: "/h" }, { id: "s1", name: "backtest", cwd: "/w/nd" }, { id: "s2", name: "mango", cwd: "/w/other" }, { id: "s3", name: "pix", cwd: "/w/pix" }];
 
 
@@ -154,7 +155,7 @@ test("Otty sidebar: the 4u tab shows the hand icon while a card waits, and clear
 	await pi.handlers.agent_end[0]({}, ctx); await new Promise(r => setTimeout(r, 20));
 	await pi.handlers.agent_end[0]({}, ctx); await new Promise(r => setTimeout(r, 20));
 	assert.deepEqual(badges, [true], "set once, not on every check");
-	writeFileSync(join(d, "inbox.jsonl"), "");
+	fyClose(d, "a");
 	await pi.handlers.agent_end[0]({}, ctx); await new Promise(r => setTimeout(r, 20));
 	assert.deepEqual(badges, [true, false]);
 	const { ottyBadge } = await import("../plugins/foryou/index.ts");

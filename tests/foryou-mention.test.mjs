@@ -1,4 +1,5 @@
 // @area 4u @speed fast
+import { fyItems, fyClose } from "./helpers/fy-db.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -32,9 +33,9 @@ test("submitting a mention expands the task and moves the loop to \"on it\" ever
 	const out = expandForYou("please @foryou:251a4abe now", "sess-1", dir);
 	assert.match(out, /Noel 提醒核对回测设置/); assert.match(out, /HOW/); assert.match(out, /may go out directly[\s\S]*new recipient/);
 	assert.deepEqual(readPending(dir), []);
-	const [it] = parseInbox(readFileSync(join(dir, "inbox.jsonl"), "utf8"));
+	const [it] = fyItems(dir);
 	assert.equal(it.status, "onit", "@ means \"on it\", not done"); assert.equal(it.session, "sess-1");
 	assert.match(expandForYou("again @foryou:251a4abe", "s", dir), /Picked up again; earlier work is in Pi session sess-1/);
-	appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "251a4abe", status: "resolved" }) + "\n");
+	fyClose(dir, "251a4abe");
 	assert.equal(expandForYou("x @foryou:251a4abe", "s", dir), "x @foryou:251a4abe", "closed ids stay as typed");
 });

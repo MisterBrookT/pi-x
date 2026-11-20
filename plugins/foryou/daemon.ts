@@ -1,19 +1,8 @@
 #!/usr/bin/env node
-// Proactive daemon: receive (any source adapter) -> judge (one model call) -> the one list.
-// Views (Mac 4u list, Pix Remote "4u") read the list; this process never shows UI itself.
+// 4u daemon (brook 11-20): one round every config.intervalSec (default 600 s): read every source, one model call with all
+// new messages + every open item -> add / merge / update / close on foryou.db (db.ts). Rounds are logged in the db.
 // Usage: node plugins/foryou/daemon.ts [--once] [--dry-run]
-//        node plugins/foryou/daemon.ts act <id>      mark "on it", start a Pi session on the next step
-//        node plugins/foryou/daemon.ts later <id>    same as dismiss (no Later state since 11-08)
-//        node plugins/foryou/daemon.ts note <id> "<progress>"  add a line to the loop's brief
-//        node plugins/foryou/daemon.ts next <id> "<button>" "<next step>" ["<what is done>"]  step done; next one is brook's
-//        node plugins/foryou/daemon.ts finished <id> "<what was done>"  whole loop done; brook checks and closes it
-//        node plugins/foryou/daemon.ts done <id>     brook handled it himself
-//        node plugins/foryou/daemon.ts now <id>      bring an "on it" loop back to brook now
-//        node plugins/foryou/daemon.ts open <id>     show the session that is on it
-//        node plugins/foryou/daemon.ts dismiss <id>  drop for good
-//        node plugins/foryou/daemon.ts list          print open loops (id, status, title) and exit
-/** 4u reads every source into the quiet pile this often (brook 11-09: hardcoded, the knob was never tuned). */
-const SWEEP_MIN = 10;
+//        node plugins/foryou/daemon.ts list | db | update <id> <text> | remove <id> [why] | filter-review-at "<when>"
 import { runParity } from "../../state/parity.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -22,30 +11,21 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
-import { pageBack, isMe, newSince, saveState, firstSeen, preparePrompt, defaultConfig, isOpen, judgePrompt, parseInbox, pruneLog, trackHealth, healthSummary, silentSources, sourceKind, type Problem, planBatch, parseVerdict, paths, sourceKey, underLimit, updateLine, type Config, type Item, type Msg, type Source, type WorkSession } from "./proactive.ts";
-import { cardsForSource, listCards, memoryDir, memoryForPrompt } from "./proactive-memory.ts";
-import { loopEvent } from "./proactive-store.ts";
-import { feedbackForPrompt } from "./filter-log.ts";
-import { appendInbox } from "./inbox-log.ts";
+import { pageBack, newSince, saveState, firstSeen, defaultConfig, pruneLog, trackHealth, healthSummary, silentSources, sourceKind, type Problem, paths, sourceKey, type Config, type Msg, type Source } from "./proactive.ts";
+import { memoryDir, memoryForPrompt } from "./proactive-memory.ts";
 import { readCacheLine } from "../core/cache-watch.ts";
 import { markReviewed, readSchedule, reviewDue as weeklyDue, setScheduleAt, weekCard, weekClosed, weekSummary } from "./filter-review.ts";
 import { ensureUnlocked } from "./unlock.ts";
-import { filterPrompt, forcedRow, mineClosing, mustPass, parseFilter, type Forward } from "./forward.ts";
-import { readRules, ruleVerdict } from "./filtered.ts";
-import { fastSources, fromKnown, knownPeople, underBudget } from "./fast-lane.ts";
-import { watchDocs } from "./docs-watch.ts";
-import { docsCommentsFile } from "./proactive-sources.ts";
-import { addLive, clearClosed, clearLive, commentPrint, liveSourcesToCheck, readLive, repliedSince } from "./live-strip.ts";
+import { readRules } from "./filtered.ts";
+import { addLive, clearClosed, commentPrint, repliedSince } from "./live-strip.ts";
 import { adapterFor, autoQuitApps, magicQuitList, dingLooksStale, dingNewest, dingSyncedAt, expandSources } from "./proactive-sources.ts";
 import { probeApp } from "./access.ts";
 import { checkGmailAuth, gmailProblem } from "./gmail-health.ts";
-import { whoFor } from "./who.ts";
 import { askWithFallback, FALLBACK_MODEL, quotaProblem } from "./model-call.ts";
-import { ackSeen } from "./feishu-ack.ts";
-import { readOpen } from "./proactive-store.ts";
-import { addItem, listItems, removeItem, updateItem } from "./items.ts";
-import { crossReplies, DEFAULT_WORK_GROUPS, exchangeVerdict, fetchStreak, inExchange, meetingsForBrook, pastDue, peopleAliases, wechatGroupMuted } from "./source-rules.ts";
-import { memoryHome } from "./proactive-memory.ts";
+import { addItem, allOpen, removeItem, updateItem } from "./items.ts";
+import { DEFAULT_WORK_GROUPS, fetchStreak, meetingsForBrook, wechatGroupMuted } from "./source-rules.ts";
+import { endRound, lastRounds, openItems, sourceFailed, sourceOk, sourceRows, staleSources, startRound } from "./db.ts";
+import { applyRound, parseRound, roundPrompt, type Batch } from "./round.ts";
 
 const P = paths();
 const once = process.argv.includes("--once");
@@ -56,8 +36,6 @@ const lastErr = new Map<string, string>();
 /** Apps whose data was blocked last round (lost Full Disk Access); rechecked every 30 s until readable. */
 // Gmail login: checked at most hourly; a failure is one stable health entry.
 let gmail = { at: 0, state: "ok" as Awaited<ReturnType<typeof checkGmailAuth>>, since: "" };
-const fastBudget = () => 20; // fast-lane judge batches per hour (internal; brook 11-09 kept only knobs a person changes)
-const fastJudged: number[] = [];
 const blockedApps = new Set<"wechat" | "dingtalk">();
 const accessBack = async () => { for (const a of blockedApps) if (await probeApp(a) !== "ok") return false; return true; };
 const logOnce = (s: string) => { const k = s.split(":")[0]; if (lastErr.get(k) === s) return false; lastErr.set(k, s); return true; };
@@ -112,25 +90,16 @@ const DAY = 86_400_000;
  * Once an hour: ask the judge which open loops are finished, stale, or duplicates, and close them.
  * Logged. (The weekly memory tidy is gone, brook 11-11: memory changes are asked as questions, not queued.)
  */
-async function housekeeping(cfg: Config, state: Record<string, string>, work: WorkSession[]) {
+async function housekeeping(_cfg: Config, state: Record<string, string>) {
 	const now = Date.now();
-	// brook 11-12: an item with an explicit due date closes once that date has passed (never by age).
-	if (!dry) for (const i of pastDue(parseInbox(existsSync(P.inbox) ? readFileSync(P.inbox, "utf8") : ""), now)) {
-		const r = { id: i.id, status: "resolved", at_status: new Date(now).toISOString(), closedWhy: `due ${i.due} passed` };
-		appendInbox(r); loopEvent(r);
-		log(`auto-close: ${i.id} due ${i.due} passed`);
-	}
-	// Weekly filter review (brook 11-08): ask once when; then one card per week at that time.
-	if (!dry) { const fr = readSchedule();
-		const open = readOpen().some(i => i.sourceKey === "foryou:filter-review");
-		// brook 11-09: one weekly card with the filter and memory, Sunday 20:00 unless he picked a time.
-		if (weeklyDue(fr, now) && !open) { const w = weekSummary();
-			{ const c = weekCard(w, weekClosed(P.dir), readCacheLine()); addItem({ text: c.title, source: c.source, sourceKey: c.sourceKey }); } markReviewed(); log(`weekly review: ${w.length} chats`); } }
-	// brook 11-16: "cancel the morning summary, no need for it. drop the service." No nightly pile run.
-	// brook 11-18: the hourly loop review (judge mode only) is gone; 4u acts when brook picks an item.
+	// Weekly filter review (brook 11-08): one card per week at the time he picked.
+	const fr = readSchedule();
+	const open = openItems(P.dir).some(i => i.source_key === "foryou:filter-review");
+	if (weeklyDue(fr, now) && !open) { const w = weekSummary();
+		{ const c = weekCard(w, weekClosed(P.dir), readCacheLine()); addItem({ text: c.title, source: c.source, sourceKey: c.sourceKey }); } markReviewed(); log(`weekly review: ${w.length} chats`); }
 	// Weekly: the judgment log keeps the last 30 days.
 	if (now - Date.parse(state["@prune"] ?? "0") > 7 * DAY) {
-		if (existsSync(P.judgments) && !dry) { const before = readFileSync(P.judgments, "utf8"), after = pruneLog(before, now); if (after.length !== before.length) { writeFileSync(P.judgments, after); log(`judgments: pruned to last 30 days (${before.split("\n").length - 1} -> ${after.split("\n").length - 1} lines)`); } }
+		if (existsSync(P.judgments)) { const before = readFileSync(P.judgments, "utf8"), after = pruneLog(before, now); if (after.length !== before.length) { writeFileSync(P.judgments, after); log(`judgments: pruned to last 30 days (${before.split("\n").length - 1} -> ${after.split("\n").length - 1} lines)`); } }
 		state["@prune"] = new Date(now).toISOString();
 	}
 }
@@ -143,209 +112,116 @@ function wechatFetch(state: Record<string, string>, src: Source, ok: boolean) {
 	if (r.alert && !dry) { addLive(P.dir, { source: src.name, sourceKey: `alert:${sourceKey(src)}`, why: `WeChat: reading ${src.name.replace(/^WeChat: /, "")} failed twice in a row; its messages are not seen` }); log(`alert: ${src.name} fetch failed twice`); }
 }
 
-async function tick(cfg: Config, fast = false, only?: Source[]) {
+type Doc = Msg & { resolved?: boolean; test?: boolean };
+/** Per batch, at most this many new messages and context lines go into the round's one prompt. */
+const MAX_FRESH = 30, MAX_CONTEXT = 5;
+
+/** brook 11-20: the one path. Read every source, one model call with all new messages + open items, apply, log the round. */
+async function tick(cfg: Config) {
 	const state = readJson<Record<string, string>>(P.state, {}), base = { ...state };
 	const tickStarted = new Date().toISOString();
-	// Parity of the old stores vs the log, once a Shanghai day (step 2 of docs/archive/architecture-map.md); results are watchdog events.
+	const rid = dry ? 0 : startRound();
 	{ const day = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10); if (state.parityDay !== day) { try { runParity(); } catch { /* next tick */ } state.parityDay = day; } }
-	const work = await workSessions();
 	const failed: { source: string; error: string }[] = [], fine: string[] = [];
 	let sources = cfg.sources;
-	const forwards: Forward[] = [];
-	const pendingMarks: (() => void)[] = [];
-	if (only) sources = only;
-	else if (fast) sources = await fastSources(cfg, state, (w, e) => { if (logOnce(`fast ${w}: ${e.message}`)) log(`fast ${w}: ${e.message.slice(0, 160)}`); });
-	// Each fast tick also looks at every chat with a live-strip row, so a reply as brook there (typed, or an agent
-	// answering as him) clears it within a minute even when that chat has no new ask.
-	if (fast) { for (const r of liveSourcesToCheck(readLive(P.dir), sources)) {
-		try { const msgs = await adapterFor(r).fetch(r); if (repliedSince(msgs, sourceKey(r), String(r.me ?? cfg.me), P.dir)) log(`live: ${r.name} cleared (brook replied)`); }
-		catch (e) { if (logOnce(`live check ${r.name}`)) log(`live check ${r.name}: ${(e as Error).message.slice(0, 120)}`); }
-	} }
-	else try {
+	try {
 		if (!dry && cfg.sources.some(x => /wechat|dingtalk/i.test(x.kind))) { const u = await ensureUnlocked(); if (u !== "open") log(`mac: ${u}`); }
 		sources = await expandSources(cfg.sources, {
 			onSuccess: src => fine.push(src.name),
-			onError: (src, e) => { failed.push({ source: src.name, error: e.message }); if (logOnce(`${src.name}: ${e.message}`)) log(`${src.name}: expand error ${e.message}`); judged({ kind: "error", source: src.name, sourceKey: sourceKey(src), error: e.message.slice(0, 2000) }); },
+			onError: (src, e) => { failed.push({ source: src.name, error: e.message }); if (!dry) sourceFailed(sourceKey(src), src.name, e.message); if (logOnce(`${src.name}: ${e.message}`)) log(`${src.name}: expand error ${e.message}`); },
 		});
-	} catch (e) { log(`expand sources: ${(e as Error).message}`); judged({ kind: "error", source: "expand sources", error: (e as Error).message.slice(0, 2000) }); sources = cfg.sources.filter(s => !adapterFor(s).expand); }
+	} catch (e) { log(`expand sources: ${(e as Error).message}`); failed.push({ source: "expand sources", error: (e as Error).message }); sources = cfg.sources.filter(s => !adapterFor(s).expand); }
+	const batches: Batch[] = [], marks: (() => void)[] = [];
+	const optIn = (cfg as { wechatWorkGroups?: string[] }).wechatWorkGroups ?? DEFAULT_WORK_GROUPS, rules = readRules(P.dir);
+	let msgsRead = 0, sourcesRead = 0;
 	for (const src of sources) {
+		const key = sourceKey(src), me = String(src.me ?? cfg.me);
 		try {
 			const adapter = adapterFor(src);
 			let msgs: Msg[];
 			try { msgs = await adapter.fetch(src); }
 			catch (e) { if (src.kind === "wechat") wechatFetch(state, src, false); throw e; }
 			if (src.kind === "wechat") wechatFetch(state, src, true);
-			// More than one window piled up since the cursor: page back to it (cap 300); deeper than that, tell 4u.
-			if (state[sourceKey(src)] && !src.always) {
-				const r = await pageBack(msgs, state[sourceKey(src)], state[`${sourceKey(src)}@t`], adapter.fetchN && (n => adapter.fetchN!(src, n)));
+			sourcesRead++; fine.push(src.name); if (!dry) sourceOk(key, src.name);
+			if (state[key] && !src.always) {
+				const r = await pageBack(msgs, state[key], state[`${key}@t`], adapter.fetchN && (n => adapter.fetchN!(src, n)));
 				if (r.msgs !== msgs) log(`${src.name}: paged back to ${r.msgs.length} msgs to reach the cursor`);
 				msgs = r.msgs;
-				if (r.gap && !dry) { log(`${src.name}: gap ${r.gap.from} to ${r.gap.to}`); judged({ kind: "gap", source: src.name, sourceKey: sourceKey(src), ...r.gap }); }
+				if (r.gap) log(`${src.name}: gap ${r.gap.from} to ${r.gap.to}`);
 			}
-			// Fast lane: Gmail only from people 4u knows; the rest waits for the full sweep (cursor not moved).
-			if (fast && src.fastKnownOnly) { const known = fromKnown(newSince(msgs, state[sourceKey(src)], state[`${sourceKey(src)}@t`]), knownPeople(memoryDir(P.dir))); if (!known.length) continue; }
-			if (fast && !underBudget(fastJudged, Date.now(), fastBudget())) { if (logOnce("fast: budget")) log(`fast: judge budget (${fastBudget()}/h) used; the rest waits for the full sweep`); break; }
-			fine.push(src.name);
-			const key = sourceKey(src);
 			const last = msgs.at(-1)?.id;
-			const mark = () => { if (last) { state[key] = last; state[`${key}@t`] = msgs.at(-1)!.time; if (!dry) saveState(P.state, state, base); } };
-			if (!state[key] && !src.always) { // new chat (unfiltered sources send every open item the first time): the first daemon run marks all seen; later, judge what came since the last check
+			const mark = () => { if (last) { state[key] = last; state[`${key}@t`] = msgs.at(-1)!.time; } };
+			if (!state[key] && !src.always) {
 				const { cursor } = firstSeen(msgs, state["@tick"], -new Date().getTimezoneOffset() / 60);
 				if (cursor.id === last || !last) { mark(); log(`${src.name}: cursor set (${msgs.length} msgs)`); continue; }
 				state[key] = cursor.id; state[`${key}@t`] = cursor.time;
-				log(`${src.name}: new chat, judging ${msgs.length - 1 - msgs.findIndex(m => m.id === cursor.id)} recent msgs`);
 			}
-			const items = parseInbox(existsSync(P.inbox) ? readFileSync(P.inbox, "utf8") : "");
-			// brook 11-12: his reply to the same person in another channel marks that person's open items (4u's review closes them).
-			if (!dry && !src.always) { const people = peopleAliases((() => { try { return readFileSync(memoryHome(P.dir).people, "utf8"); } catch { return ""; } })());
-				for (const c of crossReplies({ items, src, key, fresh: newSince(msgs, state[key], state[`${key}@t`]), me: String(src.me ?? cfg.me), people })) {
-					const it = items.find(i => i.id === c.id)!; const note = `${it.note ? `${it.note}\n` : ""}- ${c.replied.at.slice(0, 10)}: brook replied in ${c.replied.channel}: ${c.replied.text}`;
-					if (!String(it.note ?? "").includes(c.replied.text)) { appendInbox({ id: c.id, note, repliedElsewhere: c.replied, at_status: new Date().toISOString() }); log(`cross-channel: ${c.id} marked (brook replied in ${c.replied.channel})`); } } }
-			const { fresh: fresh0, context: ctx, judge: judge0 } = planBatch(msgs, state[key], String(src.me ?? cfg.me), items.filter(i => isOpen(i) && i.sourceKey === key).length, state[`${key}@t`], src.chat === "private");
-			// Unfiltered sources (review comments): his own comments count too; already-resolved ones are not sent.
-			// A comment resolved since its row was made clears that row (the strip shows only open comments).
-type Doc = Msg & { resolved?: boolean; test?: boolean };
-			const openIds = new Set((msgs as Doc[]).filter(m => !m.resolved).map(m => m.id));
-			if (src.always && !dry && clearClosed(key, r => openIds.has(r), P.dir)) log(`live: ${src.name} cleared (comments resolved)`);
-			// Docs comments: "new" = a comment whose id+status+note+text changed since it was last seen (the file is
-			// rewritten and lines move, so a position cursor re-sent old ones, 10-28 12:13). Seen prints live in state.
-			const seenKey = `${key}#seen`, seen: Record<string, string> = src.always ? (() => { try { return JSON.parse(state[seenKey] ?? "{}"); } catch { return {}; } })() : {};
-			const fresh = src.always ? (msgs as Doc[]).filter(m => seen[m.id] !== commentPrint(m) && !m.resolved && !m.test) : fresh0, judge = src.always ? fresh.length > 0 : judge0;
-			if (src.always) { const prev = state[seenKey]; state[seenKey] = JSON.stringify(Object.fromEntries((msgs as Doc[]).map(m => [m.id, commentPrint(m)]))); if (!fresh.length && prev !== state[seenKey] && !dry) saveState(P.state, state, base); }
-			// His own message is the newest here: he has handled this chat; its live-strip row goes.
-			if (!dry && repliedSince(msgs, key, String(src.me ?? cfg.me), P.dir)) log(`live: ${src.name} cleared (brook replied)`);
-			// Advance the cursor only once the batch is judged; a failed model call retries next tick.
-			if (!judge) { if (fresh.length) judged({ kind: "skip", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh: fresh.map(m => ({ id: m.id, sender: m.sender })), why: "only his own messages and no open loop here" }); mark(); continue; }
-			// New flow: the cheap model only filters; what passes goes to 4u, which decides.
-			if (cfg.mode === "forward") {
-				const memory = existsSync(memoryDir(P.dir)) ? memoryForPrompt(P.dir, { msgs: [...ctx, ...fresh], source: src }) : "";
-				// brook 11-13: the person is matched by the chat's id (wxid), not the display name, and comes first in the prompt.
-				const person = existsSync(memoryDir(P.dir)) ? cardsForSource(listCards(P.dir), src).map(c => c.text.trim()).join("\n\n") : "";
-				const prompt = filterPrompt({ me: String(src.me ?? cfg.me), source: src, context: ctx, fresh, memory, lines: "", person, feedback: feedbackForPrompt(key, P.dir) });
-				let raw = "";
-				// Meeting notes brook attended always go to 4u: the summary and 待办 are his to sort, not the cheap filter's.
-				// brook 11-12: WeChat groups are muted unless opted in (config wechatWorkGroups).
-				const optIn = (cfg as { wechatWorkGroups?: string[] }).wechatWorkGroups ?? DEFAULT_WORK_GROUPS;
-				// brook 11-12: a meeting goes on only with a todo for brook, and through the filter like any batch.
-				const meetFresh = src.kind === "feishu-meeting" ? meetingsForBrook(fresh) : fresh;
-				const forced = src.kind === "feishu-meeting" ? [] : fresh.filter(m => mustPass(m, (cfg as { passList?: string[] }).passList, { me: String(src.me ?? cfg.me), mail: /gmail|mail/i.test(src.kind) }));
-				// brook's per-chat rule from the Filtered view: always show / always mute, before the model.
-				const rule = ruleVerdict(readRules(P.dir)[key], fresh.map(m => m.id));
-				// His own reply in a chat with an open item is how that item gets closed: always forward it, never let the filter drop it.
-				const mine = mineClosing(fresh, String(src.me ?? cfg.me), items.filter(i => isOpen(i) && i.sourceKey === key).length);
-				if (mine.length && !forced.length) raw = JSON.stringify({ pass: true, why: `brook replied here; ${items.filter(i => isOpen(i) && i.sourceKey === key).length} open item(s) here may be done`, ids: mine.map(m => m.id) });
-				else if (forced.length) { const r = forcedRow(forced); raw = JSON.stringify({ pass: true, why: `${r.who}: ${r.gist}`, ids: forced.map(m => m.id), ...r }); log(`${src.name}: pass list (${forced.map(m => m.sender).slice(0, 3).join(", ")})`); }
-				else if (rule) raw = JSON.stringify(rule);
-				else if (src.always) raw = JSON.stringify({ pass: true, why: `${fresh.length} new ${src.name.toLowerCase()}`, ids: fresh.map(m => m.id), who: [...new Set(fresh.map(m => m.sender))].slice(0, 2).join(", "), gist: fresh.length === 1 ? fresh[0].text.slice(0, 80) : `${fresh.length} review comments` })
-				else if (src.kind === "feishu-meeting" && !meetFresh.length) raw = JSON.stringify({ pass: false, why: "meeting notes: no todo for brook", ids: [] });
-				else if (!mine.length && wechatGroupMuted(src, optIn)) raw = JSON.stringify({ pass: false, why: "WeChat group not on the work list (wechatWorkGroups)", ids: [] });
-				else try { raw = await judgeAsk(src.kind === "feishu-meeting" ? filterPrompt({ me: String(src.me ?? cfg.me), source: src, context: ctx, fresh: meetFresh, memory, lines: "" }) + "\nMeeting notes: pass at most one summary for brook's own todos (⭐); ids = that meeting." : prompt, cfg); } catch (e) { failed.push({ source: "model", error: (e as Error).message }); judged({ kind: "filter", source: src.name, sourceKey: key, error: (e as Error).message.slice(0, 2000) }); continue; }
-				fine.push("model");
-				if (fast) fastJudged.push(Date.now());
-				// brook 11-13: he is writing in this WeChat 1:1 himself: only an urgent pass from the model raises a row.
-				const model = !(mine.length && !forced.length) && !forced.length && !rule && !src.always;
-				const v0 = parseFilter(raw), v = v0 && model ? exchangeVerdict(v0, inExchange({ src, msgs, fresh, me: String(src.me ?? cfg.me), tzHours: -new Date().getTimezoneOffset() / 60 })) : v0;
-				judged({ kind: "filter", source: src.name, sourceKey: key, fresh: fresh.map(m => ({ id: m.id, sender: m.sender, time: m.time, text: m.text.slice(0, 1500) })), raw, verdict: v });
-				if (!v) { log(`${src.name}: ${fresh.length} new -> bad filter reply: ${raw.slice(0, 120)}`); continue; }
-				log(`${src.name}: ${fresh.length} new -> ${v.pass ? "PASS" : "drop"}: ${v.why}`);
-				if (v.pass && src.kind === "feishu-meeting") v.ids = [v.ids.find(id => meetFresh.some(m => m.id === id)) ?? meetFresh[0].id];
-				if (v.pass) forwards.push({ source: src, sourceKey: key, fresh, context: ctx, why: v.why, ids: v.ids, urgent: v.urgent, who: v.who, gist: v.gist, ...(mine.length && !forced.length ? { own: true } : {}), howToRead: adapter.howToRead(src, v.ids.length ? v.ids : fresh.map(m => m.id)) });
-				else mark();
-				if (v.pass) pendingMarks.push(mark);
-				// Seen reaction on Feishu: off by default (brook 11-03, no auto OK reactions). Opt in with cfg.feishuSeenReaction=true.
-				if (v.pass && !dry && src.kind === "feishu" && (cfg as { feishuSeenReaction?: boolean }).feishuSeenReaction === true) {
-					const done = new Set<string>(JSON.parse(state["feishu-seen"] ?? "[]"));
-					const added = await ackSeen({ lark: async a => (await new Promise<string>((ok, no) => execFile("lark-cli", a, { timeout: 30_000, maxBuffer: 1 << 22 }, (e, out) => e ? no(e) : ok(out)))), src, fresh, ids: v.ids.length ? v.ids : fresh.map(m => m.id), me: String(src.me ?? cfg.me), done, log });
-					state["feishu-seen"] = JSON.stringify([...done].slice(-500));
-					if (added.length) log(`${src.name}: seen reaction on ${added.length}`);
-				}
-				continue;
+			// His own reply after a row's ask closes that row (no model needed to see he answered).
+			if (!dry && !src.always && repliedSince(msgs, key, me, P.dir)) log(`list: ${src.name} closed (brook replied)`);
+			let fresh: Msg[], context: Msg[] = [];
+			if (src.always) {
+				// Docs comments fold into the round: new = id+status+text changed since last seen; resolved ones close their row.
+				const openIds = new Set((msgs as Doc[]).filter(m => !m.resolved).map(m => m.id));
+				if (!dry && clearClosed(key, r => openIds.has(r), P.dir)) log(`list: ${src.name} closed (comments resolved)`);
+				const seenKey = `${key}#seen`; let seen: Record<string, string> = {}; try { seen = JSON.parse(state[seenKey] ?? "{}"); } catch { /* */ }
+				fresh = (msgs as Doc[]).filter(m => seen[m.id] !== commentPrint(m) && !m.resolved && !m.test);
+				const next = JSON.stringify(Object.fromEntries((msgs as Doc[]).map(m => [m.id, commentPrint(m)])));
+				marks.push(() => { state[seenKey] = next; });
+			} else {
+				fresh = newSince(msgs, state[key], state[`${key}@t`]);
+				context = msgs.slice(0, msgs.length - fresh.length).slice(-MAX_CONTEXT);
+				if (src.kind === "feishu-meeting") fresh = meetingsForBrook(fresh);
+				// brook's own rules, before the model: a muted chat, or a WeChat group not on the work list.
+				if (rules[key] === "mute" || wechatGroupMuted(src, optIn)) fresh = [];
+				marks.push(mark);
 			}
-			// All open loops from every source, so a reply here can move a loop and duplicates merge.
-			const pending = items.filter(isOpen).slice(-20);
-			const feedback = items.filter(i => !isOpen(i)).slice(-10);
-			const cards = existsSync(memoryDir(P.dir));
-			const memory = cards ? memoryForPrompt(P.dir, { msgs: [...ctx, ...fresh], source: src, extra: pending.map(p => p.title).join("\n") }) : "";
-			const prompt = judgePrompt({ lines: "", me: String(src.me ?? cfg.me), memory, source: src, context: ctx, fresh, pending, feedback, now: new Date().toString(), work, cards });
-			let raw = "";
-			try { raw = await judgeAsk(prompt, cfg); } catch (e) { failed.push({ source: "model", error: (e as Error).message }); judged({ kind: "judge", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh, context: ctx, prompt, error: (e as Error).message }); throw e; }
-			fine.push("model");
-			const v = parseVerdict(raw);
-			// brook 11-11: memory changes are asked as a question in a session, never queued; the judge's suggestions are only logged.
-			const changes = v ? [...(cards ? v.cards : []), ...(!cards && (v.memory.add.length || v.memory.remove.length) ? [{ card: "index", ...v.memory }] : [])].filter(e => e.add.length || e.remove.length).map(e => `${e.card} +${e.add.length} -${e.remove.length}`) : [];
-			if (changes.length) log(`memory suggestions (not saved): ${changes.join(", ")}`);
-			mark();
-			const judgeAt = new Date().toISOString();
-			judged({ at: judgeAt, kind: "judge", source: src.name, sourceKey: key, me: String(src.me ?? cfg.me), fresh, context: ctx, pending: pending.map(p => p.id), work: work.map(w => w.id), memoryChars: memory.length, prompt, raw, verdict: v, cardChanges: changes, dry });
-			if (!v) { log(`${src.name}: ${fresh.length} new -> bad verdict: ${raw.slice(0, 120)}`); continue; }
-			const open = new Set(pending.map(p => p.id));
-			const close = v.close.filter(id => open.has(id));
-			const update = v.update.filter(u => open.has(u.id) && !close.includes(u.id));
-			log(`${src.name}: ${fresh.length} new -> ${v.alerts.length ? v.alerts.map(a => `ALERT ${a.title}`).join("; ") : "nothing"}${update.length ? `, updated ${update.map(u => `${u.id}${u.state ? `→${u.state}` : ""}`).join(",")}` : ""}${close.length ? `, resolved ${close.join(",")}` : ""}`);
-			if (dry) continue;
-			const now = Date.now(), stamp = new Date(now).toISOString();
-			for (const id of close) { const r = { id, status: "resolved", at_status: stamp }; appendInbox(r); loopEvent(r); }
-			for (const u of update) { const r = updateLine(pending.find(p => p.id === u.id)!, u, now); appendInbox(r); loopEvent(r as any); }
-			// brook 11-15 (feed log): which cards this batch made or changed, keyed by the judge line's time, so the log links exactly.
-			const actedCards: { id: string; did: "new" | "updated" | "removed" }[] = [...close.map(id => ({ id, did: "removed" as const })), ...update.map(u => ({ id: u.id, did: "updated" as const }))];
-			const listed = [...items];
-			for (const { state, to, ...a } of v.alerts) {
-				// Over the hourly limit an alert still enters the list, just without a push (quiet).
-				// Every new loop is open and on brook's list (brook 11-09: nothing parked).
-				void state;
-				const it: Item = { ...a, ...(a.who ? { who: whoFor(a.who.name, String(src.name), key) } : {}), id: randomUUID().slice(0, 8), at: stamp, source: src.name, sourceKey: key, project: src.project ?? a.project, howToRead: adapter.howToRead(src, a.refs), status: "pending", ...(underLimit(listed, cfg.maxPerHour) ? {} : { quiet: true }) };
-				listed.push(it);
-				appendInbox(it);
-				loopEvent({ id: it.id, status: it.status ?? "pending", line: it.line, title: it.title }, "created");
-				actedCards.push({ id: it.id, did: "new" });
-				clearLive(key, P.dir);
-				// The judge thinks a live session is already on this: offer a job card there (brook decides).
-				const target = to ? work.find(w => w.id === to) : undefined;
-				if (target) log(`card: ${it.id} -> ${target.name}`);
-				// Proactive: 4u prepares the next step now, so the card brings a draft, not only a notice.
-			}
-			if (actedCards.length) judged({ kind: "acted", batch: `${judgeAt}|${key}`, cards: actedCards });
-		} catch (e) { failed.push({ source: src.name, error: (e as Error).message }); log(`${src.name}: error ${(e as Error).message}`); judged({ kind: "error", source: src.name, sourceKey: sourceKey(src), error: (e as Error).message.slice(0, 2000) }); }
+			msgsRead += fresh.length;
+			if (fresh.length) batches.push({ source: src.name, sourceKey: key, ...(src.chat ? { chat: String(src.chat) } : {}), fresh: fresh.slice(-MAX_FRESH), context, ...(src.always ? { verb: "do" as const } : {}) });
+		} catch (e) { failed.push({ source: src.name, error: (e as Error).message }); if (!dry) sourceFailed(key, src.name, (e as Error).message); if (logOnce(`${src.name}: ${(e as Error).message}`)) log(`${src.name}: error ${(e as Error).message}`); }
 	}
-	// brook 11-18: what passes the filter becomes a 4u list row; no batch text goes to 4u (the held queue is gone).
-	if (forwards.length && !dry) {
-		const rows = forwards.filter(f => !f.own);
-		for (const f of rows) addLive(P.dir, { source: f.source.name, sourceKey: f.sourceKey, why: f.why, ...(f.source.always ? { verb: "do" as const, refs: f.ids } : {}), ...(f.who ? { who: f.who } : {}), ...(f.gist ? { gist: f.gist } : {}), ...(f.urgent ? { urgent: true } : {}) });
-		for (const m of pendingMarks) m();
-		log(`forward: ${rows.map(f => f.source.name).join(", ")} -> list ${rows.length}`);
+	// The one model call.
+	let counts = { added: 0, merged: 0, closed: 0, passed: 0, dropped: 0 }, modelMs = 0, promptChars = 0, ok = true;
+	if (batches.length) {
+		const open = openItems(P.dir);
+		const allMsgs = batches.flatMap(b => [...b.context, ...b.fresh]);
+		const memory = existsSync(memoryDir(P.dir)) ? memoryForPrompt(P.dir, { msgs: allMsgs, extra: open.map(i => i.title).join("\n") }) : "";
+		const prompt = roundPrompt({ me: cfg.me, memory, batches, open, now: new Date().toString() });
+		promptChars = prompt.length;
+		const t0 = Date.now(); let raw = "";
+		try { raw = await judgeAsk(prompt, cfg); fine.push("model"); }
+		catch (e) { ok = false; failed.push({ source: "model", error: (e as Error).message }); log(`round: model failed, cursors kept for the next round: ${(e as Error).message.slice(0, 200)}`); }
+		modelMs = Date.now() - t0;
+		const v = ok ? parseRound(raw) : undefined;
+		if (ok && !v) { ok = false; failed.push({ source: "model", error: `bad reply: ${raw.slice(0, 200)}` }); log(`round: bad model reply: ${raw.slice(0, 160)}`); }
+		judged({ kind: "round", round: rid, batches: batches.map(b => ({ sourceKey: b.sourceKey, fresh: b.fresh.map(m => m.id) })), open: open.map(i => i.id), raw, verdict: v, dry });
+		if (v && dry) log(`round (dry): ${JSON.stringify(v)}`);
+		if (v && !dry) counts = applyRound(v, batches, rid, P.dir);
 	}
-	// The fast lane stops here: health and housekeeping belong to the full sweep
-	// (its source list is partial, so health would wrongly drop chats).
-	if (fast) { if (!dry) saveState(P.state, state, base); return; }
-	// Sources that keep failing show at the top of 4u (phone and Mac) until they work again.
+	if (ok) for (const m of marks) m();
+	log(`round ${rid}: ${sourcesRead} sources, ${msgsRead} new msgs, ${batches.length} chats -> +${counts.added} merged ${counts.merged} closed ${counts.closed}${failed.length ? `, ${failed.length} errors` : ""}`);
 	if (!dry) {
 		const old = readJson<{ state?: Record<string, Problem> }>(P.health, {}).state ?? {};
 		const next = trackHealth(old, failed.filter((f, i, a) => a.findIndex(x => x.source === f.source) === i), fine, new Date().toISOString(), sources.map(s => s.name));
-		// Last good read per source kind; a kind silent for 6+ h is a problem even when failures look sporadic.
 		const prev = readJson<{ seen?: Record<string, string> }>(P.health, {}).seen ?? {}, at = new Date().toISOString();
 		const seen = { ...prev }; for (const n of fine) { const k = sourceKind(n); if (k) seen[k] = at; }
 		const kinds = [...new Set(cfg.sources.map(s => sourceKind(s.name)).filter(Boolean))];
-		for (const k of kinds) seen[k] ??= at;  // start the clock for a kind never seen
-		// A read that works on a stale local DB is not "seen": DingTalk counts only up to its newest message.
-		// Quiet nights are normal, so this uses 24 h, not the silence window.
+		for (const k of kinds) seen[k] ??= at;
 		const dingStale = dingLooksStale(dingNewest.at, dingSyncedAt()) ? [{ text: `DingTalk: newest message is ${Math.round((Date.now() - Date.parse(dingNewest.at)) / 3_600_000)} h old (app closed or not syncing?)`, since: dingNewest.at }] : [];
 		if (dingNewest.launched) { log("DingTalk was not running: started it (open -ga DingTalk)"); dingNewest.launched = false; }
 		if (Date.now() - gmail.at > 3_600_000) { const st = await checkGmailAuth(); gmail = { at: Date.now(), state: st === "unknown" ? gmail.state : st, since: st === "ok" ? "" : gmail.since || at }; }
 		const quitters = autoQuitApps(await magicQuitList()).map(a => ({ text: `MagicQuit quits ${a} after idling; 4u misses its messages. Turn it off for ${a} in MagicQuit.`, since: at }));
-		const problems = [...healthSummary(next), ...silentSources(seen, kinds, Date.now(), 6), ...dingStale, ...quitters, ...gmailProblem(gmail.state, gmail.since), ...quotaProblem(quota)];
+		const problems = [...healthSummary(next), ...staleSources(P.dir), ...silentSources(seen, kinds, Date.now(), 6), ...dingStale, ...quitters, ...gmailProblem(gmail.state, gmail.since), ...quotaProblem(quota)];
 		blockedApps.clear();
 		for (const f of failed) if (/lost Full Disk Access/.test(f.error)) blockedApps.add(f.source.startsWith("WeChat") ? "wechat" : "dingtalk");
 		if (JSON.stringify(problems) !== JSON.stringify(readJson<{ problems?: unknown }>(P.health, {}).problems ?? [])) log(`health: ${problems.map(p => p.text).join("; ") || "all fine"}`);
 		writeFileSync(P.health, JSON.stringify({ state: next, problems, seen }, null, 2));
+		await housekeeping(cfg, state);
+		state["@tick"] = tickStarted;
+		saveState(P.state, state, base);
+		endRound(rid, { sources_read: sourcesRead, msgs_read: msgsRead, items_open: openItems(P.dir).length, errors: failed, model: batches.length ? cfg.model : "", model_ms: modelMs, prompt_chars: promptChars, ...counts });
 	}
-	await housekeeping(cfg, state, work);
-	state["@tick"] = tickStarted;
-	if (!dry) saveState(P.state, state, base);
-	log(`checked ${sources.length} sources`);
+	return { ok, failed };
 }
-
-
-
 
 const [verb, itemId] = process.argv.slice(2);
 // brook 11-10: flat items. update <id> <text>, remove <id> <why>; old note/finished/done/dismiss map onto them.
@@ -364,7 +240,19 @@ if (verb === "filter-review-at") {
 	process.exit(0);
 }
 if (verb === "list") {
-	for (const i of listItems()) console.log(`${i.id}\t${i.source}\t${i.text}`);
+	for (const i of allOpen()) console.log(`${i.id}\t${i.source}\t${i.text}`);
+	process.exit(0);
+}
+// brook 11-20: `pix db`: open items, the last rounds, and each source's last good read.
+if (verb === "db") {
+	const ago = (t?: string | null) => t ? `${Math.round((Date.now() - Date.parse(t)) / 60_000)} min ago` : "never";
+	const open = openItems();
+	console.log(`Open items (${open.length})`);
+	for (const i of open) console.log(`  ${i.id}  ${i.created.slice(5, 16).replace("T", " ")}  ${i.urgency ? "! " : ""}${i.title}  (${i.source})`);
+	console.log("\nLast rounds");
+	for (const r of lastRounds(8)) console.log(`  #${r.id} ${String(r.started).slice(5, 16).replace("T", " ")}${r.dry ? " dry" : ""}  sources ${r.sources_read ?? "-"}  msgs ${r.msgs_read ?? "-"}  pass ${r.passed ?? "-"} drop ${r.dropped ?? "-"}  +${r.added ?? 0} merged ${r.merged ?? 0} closed ${r.closed ?? 0}  open ${r.items_open ?? "-"}  model ${r.model_ms ?? 0} ms  errors ${r.errors.length}`);
+	console.log("\nSources (last good read)");
+	for (const s of sourceRows()) console.log(`  ${ago(s.last_ok).padEnd(16)} ${s.name}${s.error_at && (!s.last_ok || s.last_ok < s.error_at) ? `  FAILING: ${s.last_error}` : ""}`);
 	process.exit(0);
 }
 // Only a bare run (or flags) starts the daemon loop; a mistyped verb must not hang the caller forever.
@@ -372,29 +260,15 @@ if (verb && !verb.startsWith("--")) { console.error(`unknown command: ${verb} (s
 
 const cfg = setup();
 if (!cfg.sources.length) { log(`no sources; edit ${P.config}`); process.exit(once ? 0 : 1); }
-const fastSec = () => 60; // fast lane: asks to brook land on the 4u list within a minute (not a setting, brook 11-09)
-// --fast --once: one fast-lane tick (measure it: node daemon.ts --fast --once --dry-run).
-if (process.argv.includes("--fast")) { const t = Date.now(); await tick(cfg, true); log(`fast tick: ${Date.now() - t} ms`); process.exit(0); }
-// Loop ticks run one at a time. The docs-comments watch runs alongside (a sweep can take minutes); saveState
-// merges by changed keys, and watchDocs never overlaps itself.
-let chain: Promise<unknown> = Promise.resolve();
-const serial = (f: () => Promise<unknown>) => (chain = chain.then(f, f).catch(e => log(`tick: ${(e as Error).message}`)));
-// Docs comments: a new line in the file runs that source at once (no model), so a Pinpoint comment reaches
-// 4u within seconds; the 60 s fast tick stays as the backup.
-if (!once && !dry) for (const src of cfg.sources.filter(s => s.kind === "docs-comments")) {
-	const file = docsCommentsFile(src);
-	watchDocs(file, () => { log(`docs-comments: watch -> forward (${src.name})`); return tick(cfg, true, [src]).catch(e => log(`docs-comments: ${(e as Error).message}`)); });
-}
+// brook 11-20: one knob, config intervalSec (default 600): one round, then wait. While WeChat/DingTalk is blocked,
+// look every 30 s so a fix in System Settings takes effect without waiting for the round.
+const every = Math.max(60, Number(cfg.intervalSec) || 600) * 1000;
 do {
-	await serial(() => tick(cfg));
+	try { await tick(cfg); } catch (e) { log(`round: ${(e as Error).stack ?? (e as Error).message}`); }
 	if (once) break;
-	let nextFast = Date.now() + fastSec() * 1000;
-	// While WeChat/DingTalk is blocked, look again every 30 s (one cheap folder listing), so a fix in
-	// System Settings takes effect within a minute, with no restart.
-	const until = Date.now() + SWEEP_MIN * 60 * 1000;
+	const until = Date.now() + every;
 	while (Date.now() < until) {
-		await new Promise(r => setTimeout(r, Math.min(30_000, Math.max(0, until - Date.now(), 0), Math.max(1000, nextFast - Date.now()))));
-		if (fastSec() > 0 && Date.now() >= nextFast && until - Date.now() > 20_000) { await serial(() => tick(cfg, true)); nextFast = Date.now() + fastSec() * 1000; }
+		await new Promise(r => setTimeout(r, Math.min(30_000, Math.max(1000, until - Date.now()))));
 		if (blockedApps.size && await accessBack()) { log(`access back: ${[...blockedApps].join(", ")}; checking now`); blockedApps.clear(); break; }
 	}
 } while (true);
