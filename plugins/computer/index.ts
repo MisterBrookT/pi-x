@@ -1,6 +1,6 @@
 import { brookOnline, BROOK_ONLINE_MIN } from "../core/ask-timeout.ts";
 /**
- * `computer` — a Codex-style script surface over @injaneity/pi-computer-use.
+ * `computer` — a Codex-style script surface over packages/computer-use (Pix's own copy of @injaneity/pi-computer-use).
  *
  * The model writes one JavaScript program instead of one tool call per UI step,
  * so loops and extraction cost a single round trip. Every backend call is
@@ -14,7 +14,6 @@ import { brookOnline, BROOK_ONLINE_MIN } from "../core/ask-timeout.ts";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
@@ -27,7 +26,7 @@ import { registerCapabilityAction } from "../core/capability-actions.ts";
 import { withSpecialistExposure } from "../core/tool-discovery.ts";
 import { checkPermissions, renderReport } from "./computer-permissions.ts";
 
-const BACKEND = "@injaneity/pi-computer-use";
+const BACKEND = "packages/computer-use";
 
 const API_DOC = `
 Write JavaScript with \`cua\`, \`log(...)\`, \`signal\`; \`return\` the result. One browser launch per script. Keep scripts short: they hold pointer, keyboard, and focus, and stop after two minutes.
@@ -81,54 +80,15 @@ type BackendExecutor = (
 	ctx: ExtensionContext,
 ) => Promise<{ content?: Array<{ type?: string; text?: string }>; details?: unknown }>;
 
-const BRIDGE = `${BACKEND}/src/bridge.ts`;
+// brook 11-21: Pix owns its copy of the backend (packages/computer-use, from @injaneity/pi-computer-use 0.5.1 + Pix fixes).
+const BRIDGE = new URL("../../packages/computer-use/src/bridge.ts", import.meta.url).href;
 
-/**
- * Roots to search when the bare specifier does not resolve.
- *
- * pix may be loaded from a working copy outside the tree that holds the
- * backend, in which case the bare specifier fails even though the backend is
- * installed. Node also refuses to type-strip files under `node_modules`, so
- * this import only succeeds inside pi's loader, which is the only place it runs.
- */
-const candidateRoots = (): string[] => {
-	const roots = [
-		join(homedir(), ".pi", "agent", "npm", "node_modules"),
-		join(process.cwd(), "node_modules"),
-	];
-	const extra = process.env.PI_AGENT_DIR;
-	if (extra) roots.unshift(join(extra, "npm", "node_modules"));
-	return roots;
-};
-
-/** Pi installs the backend itself; apply pix's patch (patches/pi-computer-use+*.patch) before loading it. */
-const patchBackend = async () => {
+const loadBackend = async (bridge = BRIDGE): Promise<BackendModule | undefined> => {
 	try {
-		const url = new URL("../../scripts/apply-pi-computer-use-patch.mjs", import.meta.url).href;
-		const { applyComputerUsePatch } = (await import(url)) as { applyComputerUsePatch: () => string };
-		applyComputerUsePatch();
+		return (await import(bridge)) as unknown as BackendModule;
 	} catch {
-		// A version without a patch, or no git: the backend still loads, unpatched.
+		return undefined;
 	}
-};
-
-const loadBackend = async (): Promise<BackendModule | undefined> => {
-	await patchBackend();
-	try {
-		return (await import(BRIDGE)) as unknown as BackendModule;
-	} catch {
-		// fall through to explicit roots
-	}
-	for (const root of candidateRoots()) {
-		const path = join(root, BACKEND, "src", "bridge.ts");
-		if (!existsSync(path)) continue;
-		try {
-			return (await import(pathToFileURL(path).href)) as unknown as BackendModule;
-		} catch {
-			// try the next root
-		}
-	}
-	return undefined;
 };
 
 /** Bind the backend's executors to one tool call's id, signal, and context. */
@@ -197,10 +157,10 @@ export function plainValue(v: unknown): unknown {
 	try { const s = JSON.stringify(v, (_k, x) => x instanceof Promise ? "[Promise: not awaited]" : typeof x === "function" ? undefined : typeof x === "bigint" ? String(x) : x); return s === undefined ? String(v) : JSON.parse(s); } catch { return String(v); }
 }
 
-export default function computer(pi: ExtensionAPI, options?: { backend?: BackendModule }) {
+export default function computer(pi: ExtensionAPI, options?: { backend?: BackendModule; bridge?: string }) {
 	let backendPromise: Promise<BackendModule | undefined> | undefined;
 	const backendOnce = () => {
-		backendPromise ??= options?.backend ? Promise.resolve(options.backend) : loadBackend();
+		backendPromise ??= options?.backend ? Promise.resolve(options.backend) : loadBackend(options?.bridge);
 		return backendPromise;
 	};
 
@@ -269,7 +229,7 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 					content: [
 						{
 							type: "text",
-							text: `${BACKEND} is not installed. Run: pi install npm:${BACKEND}`,
+							text: `The computer-use backend (${BACKEND}) failed to load; run npm install in the Pix folder.`,
 						},
 					],
 					isError: true,

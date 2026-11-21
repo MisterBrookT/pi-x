@@ -98,44 +98,20 @@ test("fix 3+docs: the API doc names state methods (s.eval / s.navigate), never a
 	assert.doesNotMatch(script, /"page\.(eval|navigate)/);
 });
 
-// Backend patch: the fixes inside @injaneity/pi-computer-use live in patches/, applied by a script with tests.
-const PATCH = new URL("../../patches/pi-computer-use+0.5.1.patch", import.meta.url);
-test("fix 3: the backend patch exists and covers search after wait, launch load-wait, and expand on browser states", () => {
-	const patch = readFileSync(PATCH, "utf8");
-	assert.match(patch, /waitForPageLoad/);
-	assert.match(patch, /!isBrowserContextId\(state\.contextId\) && state\.currentTarget && shouldEscalateSearchOCR/);
-	assert.match(patch, /\(target\.truncated \|\| regionChanged\) && !isBrowserContextId/);
-});
-
-test("patch script: applies to a pristine tree, is idempotent, and is a no-op when the backend is absent", async (t) => {
-	const { applyComputerUsePatch, backendDir, touchedFiles } = await import("../../scripts/apply-pi-computer-use-patch.mjs");
-	assert.equal(applyComputerUsePatch({ dir: join(tmpdir(), "no-such-pi-computer-use") }), "absent");
-	const installed = backendDir();
-	if (!existsSync(join(installed, "package.json"))) return t.skip("backend not installed");
-	// A copy of the installed files, un-patched: apply -> applied, again -> already-applied.
-	const dir = mkdtempSync(join(tmpdir(), "pix-cu-"));
-	writeFileSync(join(dir, "package.json"), readFileSync(join(installed, "package.json")));
-	for (const f of touchedFiles(PATCH.pathname)) { mkdirSync(join(dir, f, ".."), { recursive: true }); writeFileSync(join(dir, f), readFileSync(join(installed, f))); }
-	const { execFileSync } = await import("node:child_process");
-	const git = (args) => execFileSync("git", ["apply", ...args, PATCH.pathname], { cwd: dir, stdio: "pipe", env: { ...process.env, GIT_DIR: "/nonexistent" } });
-	try { git(["--reverse", "--check"]); git(["--reverse"]); } catch {}
-	assert.equal(applyComputerUsePatch({ dir, check: true }), "not-applied");
-	assert.equal(applyComputerUsePatch({ dir, patchFile: PATCH.pathname }), "applied");
-	assert.equal(applyComputerUsePatch({ dir, patchFile: PATCH.pathname }), "already-applied");
-});
-
-test("the installed backend carries the patch (skip when not installed here)", async (t) => {
-	const { applyComputerUsePatch, backendDir } = await import("../../scripts/apply-pi-computer-use-patch.mjs");
-	const dir = backendDir();
-	if (!existsSync(join(dir, "package.json"))) return t.skip("backend not installed");
-	assert.equal(applyComputerUsePatch({ dir, check: true }), "already-applied");
+// brook 11-21: no patches on node_modules. Pix owns the backend (packages/computer-use); its fixes are plain code.
+const BRIDGE_SRC = new URL("../../packages/computer-use/src/bridge.ts", import.meta.url);
+test("fix 3: Pix's backend copy skips desktop OCR/recapture on browser states and waits for page load at launch", () => {
+	const src = readFileSync(BRIDGE_SRC, "utf8");
+	assert.match(src, /if \(requestedUrl\) await waitForPageLoad\(page\.contextId, signal\)/);
+	assert.match(src, /!isBrowserContextId\(state\.contextId\) && state\.currentTarget && shouldEscalateSearchOCR/);
+	assert.match(src, /\(target\.truncated \|\| regionChanged\) && !isBrowserContextId/);
+	const backend = readFileSync(new URL("../../packages/computer-use/src/platform/macos/backend.ts", import.meta.url), "utf8");
+	assert.match(backend, /request\.target\.windowId > 0 \? request\.target\.windowId : undefined/, "windowId 0 means no window");
 });
 
 test("fix 3 (backend): waitForPageLoad waits past about:blank and loading, then returns", async (t) => {
-	const { backendDir } = await import("../../scripts/apply-pi-computer-use-patch.mjs");
-	if (!existsSync(join(backendDir(), "package.json"))) return t.skip("backend not installed");
 	let b;
-	try { b = await jiti.import(join(backendDir(), "src/bridge.ts")); }
+	try { b = await jiti.import(BRIDGE_SRC.pathname); }
 	catch (e) { if (e?.code === "MODULE_NOT_FOUND") return t.skip("backend needs the Pi runtime to load"); throw e; }
 	const seq = ["blank", "loading", "interactive", "complete"];
 	let i = 0;

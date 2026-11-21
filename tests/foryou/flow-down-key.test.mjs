@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import register from "../../plugins/foryou/index.ts";
 import { createJiti } from "jiti";
-const { SubagentFleetStatus } = await createJiti(import.meta.url).import("../../node_modules/pi-subagents/src/tui/fleet-status.js");
+const { SubagentFleetStatus } = await createJiti(import.meta.url).import("../../packages/subagents/src/tui/fleet-status.js");
 
 const DOWN = "\x1b[B", LEFT = "\x1b[D";
 

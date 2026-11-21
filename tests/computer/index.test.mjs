@@ -54,7 +54,7 @@ const createFakeBackend = () => {
 	};
 };
 
-const harness = ({ backend, mode = "tui", confirmAnswer = true, tcc = "kTCCServiceAccessibility|2\nkTCCServiceScreenCapture|2" } = {}) => {
+const harness = ({ backend, bridge, mode = "tui", confirmAnswer = true, tcc = "kTCCServiceAccessibility|2\nkTCCServiceScreenCapture|2" } = {}) => {
 	let tool;
 	const commands = new Map();
 	const handlers = new Map();
@@ -65,7 +65,7 @@ const harness = ({ backend, mode = "tui", confirmAnswer = true, tcc = "kTCCServi
 		on: (event, handler) => handlers.set(event, handler),
 		exec: async () => ({ code: 0, stdout: tcc, stderr: "" }),
 	};
-	registerComputer(pi, backend ? { backend } : undefined);
+	registerComputer(pi, backend ? { backend } : bridge ? { bridge } : undefined);
 	const confirms = [];
 	const ctx = {
 		mode,
@@ -119,10 +119,10 @@ test("guidelines, if any, name the tool and do not repeat the description (each 
 });
 
 test("reports a clear install hint when the backend is absent", async () => {
-	const { tool, ctx } = harness();
+	const { tool, ctx } = harness({ bridge: "file:///no-such-pix-backend/bridge.ts" });
 	const result = await tool.execute("call-1", { script: "return 1;" }, undefined, undefined, ctx);
 	assert.equal(result.isError, true);
-	assert.match(result.content[0].text, /pi install npm:@injaneity\/pi-computer-use/);
+	assert.match(result.content[0].text, /packages\/computer-use.*npm install/);
 });
 
 test("runs a script against the backend and returns its value", async () => {
@@ -280,7 +280,7 @@ test("the check action reports backend and permission state together", async () 
 	const h = harness({ backend: backend.module });
 	await h.action("check");
 	assert.equal(h.notices[0].level, "info");
-	assert.match(h.notices[0].message, /Backend @injaneity\/pi-computer-use loaded/);
+	assert.match(h.notices[0].message, /Backend packages\/computer-use loaded/);
 	assert.match(h.notices[0].message, /Computer use is ready/);
 });
 
