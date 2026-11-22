@@ -4,6 +4,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { forYouLines, stripRule } from "../../plugins/foryou/for-you-list.ts";
+// brook 2026-11-22 (/strip): these rules describe the full strip; lean (the default) folds it to one line each.
+{ const { createJiti: cj } = await import("jiti"); (await cj(import.meta.url).import("../../plugins/core/strip-registry.ts")).applyStripPreset("full", false); }
 
 const now = Date.parse("2026-11-05T12:00:00Z");
 const r = (id, h) => ({ id, kind: "card", who: "W" + id, gist: "G" + id, full: "", source: "s", at: now - h * 3600e3, urgent: false });

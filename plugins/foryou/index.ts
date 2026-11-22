@@ -29,6 +29,10 @@ import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
 import { CHIP_MARK, chipExpand, chipLabel, PREFILL_MARK } from "./card-prefill.ts";
 import { setScreenPart } from "../core/screen-state.ts";
+import { onStripChange, stripValue, stripWidth } from "../core/strip-registry.ts";
+import { wordCut } from "../core/strip-render.ts";
+/** "when new" in /strip: rows that arrived within this long. */
+const NEW_MS = 3_600_000;
 import { STRIP_RULE, stripRule, stripPartLines, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
 import { paths } from "./proactive.ts";
 export const FOLD_KEY = "ctrl+\\";
@@ -162,7 +166,12 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		setScreenPart("foryou", part);
 		const detail = liveFocus.detailId ? forYouDetail(liveFocus.detailId, deps.dir) : undefined;
 		// At rest the Mac draws the same foryou part the phone gets; choosing (a selection) opens the Mac-only popup.
-		const body = detail ?? (rows.some(x => x.id === selected) ? forYouLines(rows, selected, false, false, Date.now(), liveFocus.marked, liveFocus.confirming?.length) : stripPartLines(part)), lines = body && [STRIP_RULE, ...body], key = JSON.stringify(lines ?? null);
+		// brook 2026-11-22 (/strip): 4u off hides the strip at rest; "when new" shows only rows from the last hour;
+		// the max width cuts each row at a word. Choosing (a selection) and detail always show.
+		const mode = stripValue("foryou"), fresh = new Set(rows.filter(r => Date.now() - r.at < NEW_MS).map(r => r.id));
+		const restPart = mode === "off" ? undefined : mode === "when new" && part ? { ...part, rows: part.rows.filter(r => fresh.has(r.id)) } : part;
+		const atRest = () => stripPartLines(restPart)?.map(l => wordCut(l, stripWidth("foryou")));
+		const body = detail ?? (rows.some(x => x.id === selected) ? forYouLines(rows, selected, false, false, Date.now(), liveFocus.marked, liveFocus.confirming?.length) : atRest()), lines = body && [STRIP_RULE, ...body], key = JSON.stringify(lines ?? null);
 		if (key === liveShown || (!liveShown && !lines)) return;
 		liveShown = key;
 		// A component, so the rule spans the full pane width like the input box line (brook 11-05).
@@ -272,6 +281,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		return { action: "handled" as const };
 	});
 	pi.on("session_start", (_e, ctx) => {
+		onStripChange("foryou", () => { liveShown = ""; liveWidget(ctx); });
 		isForYouProcess = isCoordinator(ctx);
 		apply(ctx);
 		installLiveInput(ctx);
