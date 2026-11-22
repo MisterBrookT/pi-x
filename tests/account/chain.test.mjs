@@ -20,7 +20,7 @@ const authHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); c
 const limitHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); const id=r?.allowedAccountIds.find(a=>consumeAttempt(r.token,a)); if(id) reportFailure(r.token,id,'model'); };
 
 test('caps scoped models at >=200K only (brook 11-15 "smaller than 200k, no need ... only for scoped model")',async()=>{
- const { setScope, CONTEXT_LIMIT } = await import('../../plugins/account/context-cap.ts');
+ const { setScope, contextLimit } = await import('../../plugins/account/context-cap.ts'); const CONTEXT_LIMIT=contextLimit();
  setScope(['pix-anthropic/claude-opus-5-5','pix-codex/*']);
  assert.equal(capContext({provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:1000000}).contextWindow,CONTEXT_LIMIT);
  assert.equal(capContext({provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:200000}).contextWindow,200000,'brook 11-15 "minimal (maxcontext, 220k)": never raised');
@@ -237,7 +237,7 @@ test('the footer can name Auto\'s model right after a start or reload, before an
 // brook 11-14: "i reload, the footer still shows the 200000? what's wrong?" The catalog object outlives /reload and kept
 // the first wrap, built with the old limit. A wrap with another limit is redone, on the catalog's own methods.
 test('context cap: a wrap left by older code (other limit) is replaced on reload, not stacked', async()=>{
- const { installContextCap, CONTEXT_LIMIT } = await import('../../plugins/account/context-cap.ts');
+ const { installContextCap, contextLimit } = await import('../../plugins/account/context-cap.ts'); const CONTEXT_LIMIT=contextLimit();
  class Models { getModels(){ return [{provider:'p',id:'big',contextWindow:1000000},{provider:'p',id:'small',contextWindow:200000}]; } getAllModels(){ return this.getModels(); } }
  const models=new Models(), W=Symbol.for('pix.contextCap');
  // What the old code left: own-property wrappers capping at 200K, mark true, originals not kept.
@@ -316,4 +316,22 @@ test('real runtime: after a reload and a synced pick, a stale 200k model object 
  await h.session.prompt('turn');
  assert.equal(h.session.model.contextWindow,want,'compaction reads min(real, 220K) (brook 11-15)');
  assert.equal(h.session.getContextUsage().contextWindow,want,'footer');
+});
+
+// brook 11-22 "i reload, still 220k": raising hub/context.json base must reach sessions without a restart, Auto included
+// (the cap only lowers, and Auto was registered with the old number).
+test("context limit follows edits to context-limit.json; Auto's window rises with it", async () => {
+	const { mkdtempSync, writeFileSync, utimesSync } = await import("node:fs");
+	const { tmpdir } = await import("node:os");
+	const { join } = await import("node:path");
+	const dir = mkdtempSync(join(tmpdir(), "pix-cap-")), file = join(dir, "context-limit.json"), old = process.env.PI_CODING_AGENT_DIR;
+	process.env.PI_CODING_AGENT_DIR = dir;
+	try {
+		const { contextLimit, capContext } = await import("../../plugins/account/context-cap.ts");
+		writeFileSync(file, JSON.stringify({ base: 220000 })); utimesSync(file, 1, 1);
+		assert.equal(contextLimit(), 220000);
+		writeFileSync(file, JSON.stringify({ base: 250000 })); utimesSync(file, 2, 2);
+		assert.equal(contextLimit(), 250000);
+		assert.equal(capContext({ provider: "pix-auto", id: "auto", contextWindow: 220000 }).contextWindow, 250000);
+	} finally { if (old === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = old; }
 });
