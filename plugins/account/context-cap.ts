@@ -48,6 +48,9 @@ const shouldCap = (m: any) => inScope(m) && (m.contextWindow ?? 0) > contextLimi
 
 // Real windows by provider/id, kept the first time a model is seen: the catalog can hand out the same object the session
 // holds, so after a cap is written in place the catalog no longer knows the real value.
+// The real window also rides on the object a cap lowered in place: the catalog can hand out that same object, so after a
+// cap neither it nor a stale map knows the true size (brook 11-22, found by the real-runtime test below the fix).
+const OWN = Symbol.for("pix.contextCap.own");
 const REAL: Map<string, number> = ((globalThis as any)[Symbol.for("pix.contextCap.real")] ??= new Map());
 // Keep the largest seen: a long-lived process could first see a model already capped in place (220k) and keep that as
 // "real", so a raised limit never applied (brook 11-22: fresh pi read 250k, his running sessions stayed at 220k).
@@ -55,7 +58,7 @@ const remember = (m: any) => { const k = `${m?.provider}/${m?.id}`; if (m && typ
 
 export function capContext<T extends { contextWindow?: number }>(model: T): T {
   remember(model);
-  if (shouldCap(model)) model.contextWindow = contextLimit();
+  if (shouldCap(model)) { (model as any)[OWN] = Math.max((model as any)[OWN] ?? 0, model.contextWindow!); model.contextWindow = contextLimit(); }
   // Auto is a virtual model whose window IS the limit (registered with the number of its time): follow it both ways,
   // or a raised limit (220k -> 250k) never reaches it, since the cap only lowers.
   else if ((model as any)?.provider === "pix-auto") model.contextWindow = contextLimit();
@@ -99,7 +102,7 @@ export function realWindow(registry: any, m: any): number | undefined {
   let fromCatalog: number | undefined;
   if (typeof get === "function") try { fromCatalog = get.apply(models).find((x: any) => x.provider === m.provider && x.id === m.id)?.contextWindow; } catch { /* none */ }
   const known = REAL.get(`${m.provider}/${m.id}`);
-  const best = Math.max(known ?? 0, fromCatalog ?? 0);
+  const best = Math.max(known ?? 0, fromCatalog ?? 0, m[OWN] ?? 0);
   return best > 0 ? best : undefined;
 }
 
@@ -108,6 +111,6 @@ export function realWindow(registry: any, m: any): number | undefined {
 export function refresh(m: any, registry?: any) {
   if (!m) return m;
   const real = realWindow(registry, m);
-  if (real !== undefined) m.contextWindow = real;
+  if (real !== undefined) { m.contextWindow = real; delete m[OWN]; }
   return capContext(m);
 }

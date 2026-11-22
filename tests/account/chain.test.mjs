@@ -1,5 +1,5 @@
 // @area models @speed fast
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 process.env.PIX_HOME=mkdtempSync(join(tmpdir(),'pix-chain-isolated-'));
@@ -350,4 +350,32 @@ test("context cap: a model first seen capped in place still rises when the catal
 	refresh(stale, registry);
 	assert.equal(contextLimit(), 250000);
 	assert.equal(stale.contextWindow, 250000);
+});
+
+// brook 11-22 "now it works. take the experience into the test": two fixes passed unit tests while his live session still
+// read 220k after /reload. Lessons kept here, end to end on a real Pi session:
+// 1. module state survives /reload (a number read at import; a globalThis map), so test the edit -> reload -> next turn path,
+//    not just the function;
+// 2. a long-lived process may have first seen the model already capped in place, so the "real window" memory starts stale;
+// 3. check what the footer reads (getContextUsage), not only the model object;
+// 4. the catalog can hand out the very object a cap lowered in place, so the true size must ride on that object
+//    (writing this test found it: unit tests with fresh objects passed).
+test("real runtime: raising context-limit.json 220k -> 250k reaches a running session after /reload, even with a stale memory", {timeout:30000}, async t=>{
+ const lim=join(process.env.PI_CODING_AGENT_DIR,'context-limit.json'), set=(base,ms)=>{ writeFileSync(lim,JSON.stringify({base})); utimesSync(lim,ms,ms); };
+ t.after(()=>rmSync(lim,{force:true}));
+ set(220000,1);
+ const h=await goalSession(t,()=>say('ok'),{extensions:[register]});
+ const { realWindow } = await import('../../plugins/account/context-cap.ts');
+ const m=h.session.model, real=realWindow(h.session.modelRegistry,m) ?? m.contextWindow;
+ assert.ok(real>250000,'the test model must be bigger than both limits');
+ await h.session.prompt('turn 1');
+ assert.equal(h.session.getContextUsage().contextWindow,220000,'footer before');
+ // Lesson 2: the process-wide memory (survives /reload) holds the capped 220k as the model's "real" window, as in his
+ // long-lived sessions; the provider's catalog still knows the true size.
+ globalThis[Symbol.for('pix.contextCap.real')]?.set(`${m.provider}/${m.id}`,220000);
+ set(250000,2);
+ await h.session.reload();
+ await h.session.prompt('turn 2');
+ assert.equal(h.session.model.contextWindow,250000,'compaction reads the raised limit');
+ assert.equal(h.session.getContextUsage().contextWindow,250000,'footer reads the raised limit');
 });
