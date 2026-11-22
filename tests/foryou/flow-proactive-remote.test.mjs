@@ -240,7 +240,7 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) 4u is a
   assert.match(await page.locator("#messages .fd .tl-c-prepared").textContent(), /Found tracks.json/, "the draft is a comment");
   assert.match(await post.locator(".tl-act.main").textContent(), /Ask Mango/);
   for (const b of await post.locator("button:visible").all()) assert.ok((await b.boundingBox()).height >= 40, "touch-sized");
-  if (process.env.PIX_SHOT) { await page.waitForTimeout(600); await page.screenshot({ path: process.env.PIX_SHOT }); }
+  if (process.env.PIX_SHOT) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: process.env.PIX_SHOT }); }
   // "Chat" (top right) opens the chat (the composer talks to 4u); "Feed" goes back.
   assert.equal(await page.getByRole("button", { name: "Back to the chat" }).boundingBox().then(b => b.height >= 38), true);
   await page.getByRole("button", { name: "Back to the chat" }).click();
@@ -305,7 +305,7 @@ test.skip("(superseded: brook asked for one item = one post, never grouped) rela
   await page.locator("#messages [data-fy-back]").click();
   await page.locator('#messages [data-tl-line="bench"]').click();
   await page.locator('#messages .tl-post[data-fy="h2"]').waitFor();
-  if (process.env.PIX_SHOT) { await page.waitForTimeout(500); await page.screenshot({ path: process.env.PIX_SHOT }); }
+  if (process.env.PIX_SHOT) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: process.env.PIX_SHOT }); }
 });
 
 test("4u at work: one steady status line (doing, waiting on, cards); no tool rows, no lines box", async t => {
@@ -333,7 +333,7 @@ test("4u at work: one steady status line (doing, waiting on, cards); no tool row
   // brook 11-02: waits never show above the input (one spinner, like the Mac); the feed keeps its one status line.
   await page.waitForTimeout(300); assert.equal(await page.locator("#phoneWaits .sr-t").textContent(), "");
   assert.equal(await page.locator("#messages .fy-status").count(), 1, "one steady row, updated in place");
-  if (process.env.PIX_SHOT) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.PIX_SHOT }); }
+  if (process.env.PIX_SHOT) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: process.env.PIX_SHOT }); }
 });
 
 test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) feed in the 4u chat: posts like a social timeline; Reply is a comment to 4u; Working tab", async t => {
@@ -360,7 +360,7 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) feed in
   assert.match(await post.locator(".tl-meta").textContent(), /千羽[\s\S]*via WeChat[\s\S]*(now|\dm)/);
   assert.equal(await page.locator("#messages .tl-post").count(), 3, "one post per open loop, in progress included");
   assert.match(await page.locator('#messages .tl-post[data-fy="p3"]').textContent(), /Backtest fixes[\s\S]*3 of 5 fixed/, "in-progress posts show the latest note");
-  if (process.env.PIX_SHOT) { await page.waitForTimeout(300); await page.screenshot({ path: process.env.PIX_SHOT }); }
+  if (process.env.PIX_SHOT) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: process.env.PIX_SHOT }); }
   // Ask Pi = a comment under the post: it goes to 4u as brook's instruction.
   await post.locator("[data-tl-ask]").click();
   await post.locator(".tl-reply textarea").fill("Say OK, I'll be there at 18:30");

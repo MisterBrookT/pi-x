@@ -75,7 +75,7 @@ test("phone: Memory link is plain (no +N), opens the view with recent changes, R
   await page.locator(".mem-fy .mem-ln").first().waitFor();
   assert.match(await page.locator(".mem-fy").textContent(), /Finish the current thread first/, "4u's own rules show in their own section, editable");
   assert.equal(await page.locator(".mem-fy [data-mem-ed]").count(), 1);
-  if (process.env.PIX_SHOT) { await page.waitForTimeout(600); await page.screenshot({ path: process.env.PIX_SHOT }); }
+  if (process.env.PIX_SHOT) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: process.env.PIX_SHOT }); }
   await page.locator("[data-mem-rm=index]").first().click();
   await page.locator(".mem-ch p.gone").first().waitFor();
   assert.doesNotMatch(readFileSync(join(d, "memory", "SKILL.md"), "utf8"), /em dashes/);
