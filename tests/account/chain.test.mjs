@@ -335,3 +335,19 @@ test("context limit follows edits to context-limit.json; Auto's window rises wit
 		assert.equal(capContext({ provider: "pix-auto", id: "auto", contextWindow: 220000 }).contextWindow, 250000);
 	} finally { if (old === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = old; }
 });
+
+// brook 11-22: a running session whose model was first seen already capped (220k) must still rise to a raised limit.
+test("context cap: a model first seen capped in place still rises when the catalog knows the real window", async (t) => {
+	const { refresh, installContextCap, setScope, contextLimit } = await import("../../plugins/account/context-cap.ts");
+	setScope(["px/stale-*"]);
+	const lim = join(process.env.PI_CODING_AGENT_DIR, "context-limit.json"); writeFileSync(lim, JSON.stringify({ base: 250000 }));
+	t.after(() => rmSync(lim, { force: true }));
+	const stale = { provider: "px", id: "stale-1", contextWindow: 220000 };
+	refresh(stale); // first sight: already capped
+	const models = { getModels: () => [{ provider: "px", id: "stale-1", contextWindow: 1000000 }], getAllModels() { return this.getModels(); } };
+	const registry = { runtime: { models } };
+	installContextCap(registry);
+	refresh(stale, registry);
+	assert.equal(contextLimit(), 250000);
+	assert.equal(stale.contextWindow, 250000);
+});

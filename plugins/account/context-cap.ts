@@ -49,7 +49,9 @@ const shouldCap = (m: any) => inScope(m) && (m.contextWindow ?? 0) > contextLimi
 // Real windows by provider/id, kept the first time a model is seen: the catalog can hand out the same object the session
 // holds, so after a cap is written in place the catalog no longer knows the real value.
 const REAL: Map<string, number> = ((globalThis as any)[Symbol.for("pix.contextCap.real")] ??= new Map());
-const remember = (m: any) => { const k = `${m?.provider}/${m?.id}`; if (m && typeof m.contextWindow === "number" && !REAL.has(k)) REAL.set(k, m.contextWindow); };
+// Keep the largest seen: a long-lived process could first see a model already capped in place (220k) and keep that as
+// "real", so a raised limit never applied (brook 11-22: fresh pi read 250k, his running sessions stayed at 220k).
+const remember = (m: any) => { const k = `${m?.provider}/${m?.id}`; if (m && typeof m.contextWindow === "number" && m.contextWindow > (REAL.get(k) ?? 0)) REAL.set(k, m.contextWindow); };
 
 export function capContext<T extends { contextWindow?: number }>(model: T): T {
   remember(model);
@@ -94,9 +96,11 @@ export function overLimit(registry: any): string[] {
 export function realWindow(registry: any, m: any): number | undefined {
   const models = registry?.runtime?.models, get = models?.[ORIG]?.getAllModels ?? models?.[ORIG]?.getModels;
   if (!m) return undefined;
-  const known = REAL.get(`${m.provider}/${m.id}`); if (known !== undefined) return known;
-  if (typeof get !== "function") return undefined;
-  try { return get.apply(models).find((x: any) => x.provider === m.provider && x.id === m.id)?.contextWindow; } catch { return undefined; }
+  let fromCatalog: number | undefined;
+  if (typeof get === "function") try { fromCatalog = get.apply(models).find((x: any) => x.provider === m.provider && x.id === m.id)?.contextWindow; } catch { /* none */ }
+  const known = REAL.get(`${m.provider}/${m.id}`);
+  const best = Math.max(known ?? 0, fromCatalog ?? 0);
+  return best > 0 ? best : undefined;
 }
 
 /** Put a session's model object back to what the catalog says: min(real, contextLimit()) if scoped, else real.
