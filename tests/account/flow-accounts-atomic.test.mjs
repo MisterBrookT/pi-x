@@ -14,7 +14,7 @@ test('route and usage writes replace whole files without leftover temporary file
   t.after(async () => {
     if (previous === undefined) delete process.env.PIX_HOME;
     else process.env.PIX_HOME = previous;
-    await rm(home, { recursive: true, force: true });
+    await rm(home, { recursive: true, force: true, maxRetries: 5 });
   });
   setChoice('own');
   setChoice('auto');

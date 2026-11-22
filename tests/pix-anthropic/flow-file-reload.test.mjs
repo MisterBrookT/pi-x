@@ -12,7 +12,7 @@ import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager
 // module next to it so edits exercise the loader's dependency cache.
 test("file-based Pi session reload refreshes pix-anthropic's changed auth module", { timeout: 20000 }, async t => {
 	const dir = await mkdtemp(join(tmpdir(), "pix-anthropic-reload-"));
-	t.after(() => rm(dir, { recursive: true, force: true }));
+	t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
 	const entry = join(dir, "index.ts");
 	const auth = join(dir, "claude-auth.ts");
 	const stream = fileURLToPath(new URL("../../plugins/pix-anthropic/stream.ts", import.meta.url));

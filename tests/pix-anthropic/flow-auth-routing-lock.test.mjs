@@ -24,7 +24,7 @@ async function fixture(
 	{ expires = 0, disabled = false, denied = false } = {},
 ) {
 	const root = await mkdtemp(join(tmpdir(), "auth-routing-lock-"));
-	t.after(() => rm(root, { recursive: true, force: true }));
+	t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5 }));
 	const pix = join(root, "pix"),
 		profile = join(root, "profile"),
 		bin = join(root, "bin");

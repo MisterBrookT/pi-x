@@ -33,7 +33,7 @@ test("loopThread: capped to keep the payload small, keeping the source", () => {
 });
 
 test("forYouView: every item carries its thread for the phone post page", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "pix-thread-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await mkdtemp(join(tmpdir(), "pix-thread-")); t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
   writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ ...base, note: "- 2026-10-20: looked it up" }) + "\n");
   const v = forYouView(dir);
   assert.deepEqual(v.pending[0].thread.map(e => e.text), ["She waits for your OK", "looked it up"]);

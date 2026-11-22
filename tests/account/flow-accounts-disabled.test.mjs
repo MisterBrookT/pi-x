@@ -11,7 +11,7 @@ test.beforeEach(t => {
   const home = mkdtempSync(join(tmpdir(), "accountkit-disabled-")); process.env.PIX_HOME = home;
   // A Pi shell exports PIX_CLAUDE_ROUTE=auto, which overrides setChoice(); these tests own the route.
   const route = process.env.PIX_CLAUDE_ROUTE; delete process.env.PIX_CLAUDE_ROUTE;
-  t.after(() => { if (route !== undefined) process.env.PIX_CLAUDE_ROUTE = route; rmSync(home, { recursive: true, force: true }); if (originalHome === undefined) delete process.env.PIX_HOME; else process.env.PIX_HOME = originalHome; });
+  t.after(() => { if (route !== undefined) process.env.PIX_CLAUDE_ROUTE = route; rmSync(home, { recursive: true, force: true, maxRetries: 5 }); if (originalHome === undefined) delete process.env.PIX_HOME; else process.env.PIX_HOME = originalHome; });
   writeFileSync(join(home, "accounts.json"), JSON.stringify({ band: 25, extra: "preserve", accounts: [{ id: "blocked", label: "Blocked", disabled: true, disabledReason: "oauth_org_denied" }, { id: "ok", label: "Working" }, { id: "gpt", label: "GPT", provider: "codex", dir: home }] }));
   kit.recordUsage("blocked", { left: 99 }); kit.recordUsage("ok", { left: 30 });
 });

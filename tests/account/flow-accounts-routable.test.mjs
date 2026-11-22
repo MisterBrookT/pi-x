@@ -18,7 +18,7 @@ function fixture(t) {
 		else process.env.PIX_HOME = old;
 		if (route === undefined) delete process.env.PIX_CLAUDE_ROUTE;
 		else process.env.PIX_CLAUDE_ROUTE = route;
-		rmSync(root, { recursive: true, force: true });
+		rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 	});
 	const put = (f, v) => writeFileSync(join(root, f), JSON.stringify(v));
 	const get = (f) => pixState(root, f); // brook 11-20: config.json + pix.db kv

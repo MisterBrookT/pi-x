@@ -17,7 +17,7 @@ const legacy = { type: "oauth", access: "old", refresh: "old-refresh", expires: 
 
 async function harness(t) {
   const dir = await mkdtemp(join(tmpdir(), "pix-claude-auth-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
   const authPath = join(dir, "auth.json");
   const configDir = join(dir, "claude");
   await mkdir(configDir);
@@ -187,7 +187,7 @@ test("globally bundled Pi lists Pix models with isolated Claude credentials", as
   const { promisify } = await import("node:util");
   const { resolve } = await import("node:path");
   const dir = await mkdtemp(join(tmpdir(), "pix-global-cli-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
   const configDir = join(dir, "claude");
   await mkdir(configDir);
   await credential(configDir);
