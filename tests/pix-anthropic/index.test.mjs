@@ -1,4 +1,4 @@
-// @area models @speed fast
+// @area models @speed fast @mac
 import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -1,4 +1,4 @@
-// @area models @speed fast
+// @area models @speed fast @mac
 // brook 11-09: "why this fixes so long time? check if cache is still bad." While a background job ran, every call read only
 // the ~12K system prompt from cache and re-wrote the whole conversation: the [ACTIVE BACKGROUND WORK] status the context
 // hook appends to each request carried the last cache breakpoint, and the next request replaced it, so no earlier cache

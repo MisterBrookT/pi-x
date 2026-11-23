@@ -1,4 +1,4 @@
-// @area models @speed fast
+// @area models @speed fast @mac
 /**
  * Wire-level test for the pix-anthropic port.
  *
