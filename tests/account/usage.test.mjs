@@ -62,7 +62,7 @@ test("backfill charges each assistant message to the last wake, plain user text 
 test("a response is a hop when it only coordinates, work when it calls any real tool", async () => {
 	const { partOf } = await import("../../plugins/account/usage.ts");
 	assert.equal(partOf({ content: [{ type: "text", text: "ok" }] }), "hop");
-	assert.equal(partOf({ content: [{ type: "toolCall", name: "chat" }, { type: "toolCall", name: "question" }] }), "hop");
+	assert.equal(partOf({ content: [{ type: "toolCall", name: "chat" }, { type: "toolCall", name: "todo" }] }), "hop");
 	assert.equal(partOf({ content: [{ type: "toolCall", name: "chat" }, { type: "toolCall", name: "bash" }] }), "work");
 	const rows = summarize([
 		fromMessage({ content: [{ type: "toolCall", name: "chat" }], usage: { totalTokens: 10 } }, { session: "s", trigger: "chat-note", turn: 0 }),

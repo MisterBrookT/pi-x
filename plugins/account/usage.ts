@@ -12,12 +12,12 @@ export interface TurnRecord {
 	at: string; session: string; trigger: Trigger; provider: string; model: string; turn: number;
 	input?: number; output?: number; cacheRead?: number; cacheWrite?: number; total?: number; cost?: number;
 	account?: string; stop?: string; limited?: boolean;
-	/** hop = the response only coordinated (no tools, or only chat/question); work = it called any other tool. */
+	/** hop = the response only coordinated (no tools, or only chat/todo/question); work = it called any other tool. */
 	part?: "hop" | "work";
 }
 
 /** Tools that only pass messages or bookkeeping between sessions: a response using only these is overhead, not work. */
-const COORDINATION_TOOLS = new Set(["chat", "question"]);
+const COORDINATION_TOOLS = new Set(["chat", "todo", "question"]);
 export function partOf(m: any): "hop" | "work" {
 	const tools = (Array.isArray(m?.content) ? m.content : []).filter((c: any) => c?.type === "toolCall").map((c: any) => String(c.name));
 	return tools.every((t: string) => COORDINATION_TOOLS.has(t)) ? "hop" : "work";
