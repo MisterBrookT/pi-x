@@ -34,6 +34,7 @@ const { forYouHub, forYouRelayAllowed } = await import("../plugins/foryou/hub.ts
 const { forYouStrip } = await import("../plugins/foryou/for-you-list.ts");
 const { readRemoteToken, startRemoteHub } = await import("../plugins/remote/hub/remote-hub.ts");
 import { readRelayKey, startRemoteRelayAgent } from "../plugins/remote/relay/remote-relay-agent.ts";
+import { flat } from "../tests/helpers/session-read.mjs";
 const { readRelayOrigin } = await import("../plugins/remote/relay/remote-relay-agent.ts");
 const { piSession, say } = await import("../tests/helpers/pi-session.mjs");
 
@@ -66,7 +67,7 @@ try {
 	const id = h.session.sessionManager.getSessionId();
 	const token = readFileSync(tokenPath, "utf8").trim();
 	const base = `http://127.0.0.1:${port}`, auth = { authorization: `Bearer ${token}` };
-	const snapshot = async () => (await fetch(`${base}/api/sessions/${id}`, { headers: auth })).json();
+	const snapshot = async () => (await fetch(`${base}/api/sessions/${id}?after=0&all=1`, { headers: auth })).json().then(flat);
 	const until = async (what, f, ms = 15_000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { if ((v = await f())) return v; await new Promise(r => setTimeout(r, 150)); } throw Error(`timed out: ${what}`); };
 	const userTexts = () => h.session.messages.filter(m => m.role === "user").map(m => typeof m.content === "string" ? m.content : m.content.map(p => p.text ?? "").join(""));
 	const url = local ? `${base}/#token=${token}` : `${relayOrigin}/#key=${readFileSync(relayKeyPath, "utf8").trim()}`;

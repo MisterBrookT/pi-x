@@ -6,6 +6,7 @@ import { mkdtempSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
+import { flat } from "../helpers/session-read.mjs";
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "chat-knobs-")); // defaults, never brook's ~/.pix/knobs.json
 const jiti = createJiti(import.meta.url);
 const C = await jiti.import("../../plugins/core/check-clock.ts");
@@ -119,7 +120,7 @@ test("real Pi session: an ask sent with the chat tool reaches the phone as peerW
   await runtime.session.prompt("/rc tailnet");
   const headers = { authorization: `Bearer ${(await readFile(tokenPath, "utf8")).trim()}` };
   const id = runtime.session.sessionManager.getSessionId();
-  const get = async () => { try { return await (await fetch(`http://127.0.0.1:${port}/api/sessions/${id}`, { headers })).json(); } catch { return {}; } };
+  const get = async () => { try { return await (await fetch(`http://127.0.0.1:${port}/api/sessions/${id}?after=0&all=1`, { headers })).json().then(flat); } catch { return {}; } };
   const until = async (p, what) => { for (let i = 0; i < 200; i++) { const s = await get(); if (p(s)) return s; await new Promise(r => setTimeout(r, 50)); } assert.fail(what); };
   const tool = runtime.session.extensionRunner.getAllRegisteredTools().find(x => x.definition.name === "chat").definition;
   const me = chat.board(root).find(x => x.name !== "pix").name;
