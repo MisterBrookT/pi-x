@@ -14,7 +14,7 @@ import { addLive } from "../../plugins/foryou/live-strip.ts";
 import { addItem } from "../../plugins/foryou/items.ts";
 import { forYouLines, forYouRows, forYouStrip, readFolded } from "../../plugins/foryou/for-you-list.ts";
 import { forYouHub } from "../../plugins/foryou/hub.ts";
-import { screenRows, todoPart } from "../../plugins/core/screen-state.ts";
+import { screenRows } from "../../plugins/core/screen-state.ts";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
 import { currentSubagentRows, subagentLine } from "../../plugins/core/subagent-line.ts";
 // brook 2026-11-22 (/strip): these rules describe the full strip; lean (the default) folds it to one line each.
@@ -62,7 +62,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`;
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning" }], screen: screenRows({ todo: todoPart([{ id: "1", text: "ship parity", status: "active" }]), foryou: forYouStrip(d), subagents: sub }) }) });
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning" }], screen: screenRows({ foryou: forYouStrip(d), subagents: sub }) }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; localStorage.pixLiveFold = "1"; });
@@ -78,8 +78,8 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		// the glyph is checked in subagent-rows-one-check.test.mjs, the line text after it here.
 		const saText = (await page.locator("#helpers .sa-row").allTextContents()).map(s => s.replace(/\s+/g, " ").trim().replace(/^[\u2800-\u28ff✓✗■] /, ""));
 		assert.deepEqual(saText.map(s => s.replace(/\d+m\d+s|\d+s/, "T")), macSub.map(s => s.replace(/\s+/g, " ").replace(/\d+m\d+s|\d+s/, "T")));
-		// Order: todo, 4u, status, subagents, input.
-		const ys = await page.evaluate(() => ["todoBar", "liveStrip", "phoneWaits", "helpers", "input"].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return [id, r.top, r.height]; }));
+		// Order: 4u, status, subagents, input.
+		const ys = await page.evaluate(() => ["liveStrip", "phoneWaits", "helpers", "input"].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return [id, r.top, r.height]; }));
 		const shown = ys.filter(([, , h]) => h > 0);
 		assert.deepEqual(shown.map(x => x[0]), [...shown].sort((a, b) => a[1] - b[1]).map(x => x[0]), JSON.stringify(ys));
 		assert.equal(shown.at(-2)[0], "helpers", "subagent lines sit directly above the input");
@@ -87,7 +87,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		// brook 11-20: the fold is no longer a shared marker file; the Mac's fold reaches the phone through its snapshot.
 		const { setFolded } = await import("../../plugins/foryou/for-you-list.ts"); setFolded(true); t.after(() => setFolded(false)); /* in-process state */
 		// Like the real Mac: the fold changed the strip, so its snapshot is re-sent (the last one still said open).
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning" }], screen: screenRows({ todo: todoPart([{ id: "1", text: "ship parity", status: "active" }]), foryou: forYouStrip(d), subagents: sub }) }) });
+		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning" }], screen: screenRows({ foryou: forYouStrip(d), subagents: sub }) }) });
 		await page.waitForFunction(() => !document.querySelector("#liveStrip .fy-row"));
 		assert.deepEqual(errors, []);
 	});

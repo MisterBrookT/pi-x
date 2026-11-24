@@ -8,7 +8,7 @@ import test from "node:test";
 import { createJiti } from "jiti";
 import { mkdtempSync } from "node:fs";
 process.env.PIX_HOME = mkdtempSync("/tmp/health-remote-home-"); // never touch the real ~/.pix override file
-import { goalSession, say } from "../helpers/goal-session.mjs";
+import { piSession, say } from "../helpers/pi-session.mjs";
 const jiti = createJiti(import.meta.url);
 const { default: health } = await jiti.import("../../plugins/health/index.ts");
 // Fixed hours, not the user's knobs.json (rules.ts lost its `defaults` export when settings moved to knobs, b175e43).
@@ -27,8 +27,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // the model; the first one in a clock hour (across sessions) shows one display-only warning that the model never sees.
 test("phone prompt in the evening reaches the model and warns once per hour across sessions", async (t) => {
 	const clock = { d: at(21, 5) };
-	const a = await goalSession(t, () => say("ok"), { tools: [], extensions: [rest(clock)] });
-	const b = await goalSession(t, () => say("ok"), { tools: [], extensions: [rest(clock)] });
+	const a = await piSession(t, () => say("ok"), { tools: [], extensions: [rest(clock)] });
+	const b = await piSession(t, () => say("ok"), { tools: [], extensions: [rest(clock)] });
 	await a.session.sendUserMessage("hello from the phone");
 	await a.until(() => a.requests.length >= 1);
 	assert.deepEqual(warnings(a), ["It's 21:05, evening. Time to wrap up."]);
@@ -46,7 +46,7 @@ test("phone steer and follow-up at 20:01 still reach the model", async (t) => {
 	const clock = { d: at(17, 59) };
 	let release;
 	const gate = new Promise((r) => (release = r));
-	const h = await goalSession(t, async ({ index }) => { if (index === 0) await gate; return say("done"); }, { tools: [], extensions: [rest(clock)] });
+	const h = await piSession(t, async ({ index }) => { if (index === 0) await gate; return say("done"); }, { tools: [], extensions: [rest(clock)] });
 	const first = h.session.prompt("start before 18:00");
 	await h.until(() => h.requests.length === 1);
 	clock.d = at(20, 1);

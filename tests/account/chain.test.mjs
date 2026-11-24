@@ -10,7 +10,7 @@ writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({account
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import register, { config, limited, DEFAULT_CHAIN, capContext } from '../../plugins/account/chain.ts';
-import { goalSession, call, say } from '../helpers/goal-session.mjs';
+import { piSession, call, say } from '../helpers/pi-session.mjs';
 import { routingFor, consumeAttempt, reportFailure, reportOutcome } from '../../plugins/core/auto-dispatch.ts';
 import { logRead as __lr, logClear as __lc } from "../../plugins/core/pixdb.ts";
 import { pixState } from "../helpers/pix-state.mjs";
@@ -87,7 +87,7 @@ test('real runtime retries existing user and completed tool result, no double to
   pi.registerProvider('deepseek-official',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'test',name:'test',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:1000000,maxTokens:1000}]});
   register(pi);
  };
- const h=await goalSession(t,({index,model,options})=>{
+ const h=await piSession(t,({index,model,options})=>{
   calls++;
   if(index===0)return call('bash',{command:'printf saved-tool-result'});
   if(index===1 || index===2){ limitHit(model,options); throw new Error('429 rate limit'); }
@@ -163,7 +163,7 @@ test('real runtime: a refusal with no receipt retries the same model once, quiet
  const scoped=list=>writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['*',...list]})); t.after(()=>scoped([]));
  const refuse=new Set();
  const setup=pi=>{ pi.registerProvider('openai-codex',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'gpt-5.3-codex',name:'c',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:500000,maxTokens:1000}]}); register(pi); };
- const h=await goalSession(t,({index})=>{ if(refuse.has(index)) throw new Error("pix-anthropic: no Claude account ready (Auto: this stage's accounts are used up)"); return say('ok'); },{extensions:[setup]});
+ const h=await piSession(t,({index})=>{ if(refuse.has(index)) throw new Error("pix-anthropic: no Claude account ready (Auto: this stage's accounts are used up)"); return say('ok'); },{extensions:[setup]});
  const first=h.session.modelRuntime.getModels('anthropic')[0];
  scoped([`${first.provider}/${first.id}`,'openai-codex/gpt-5.3-codex']);
  await h.session.reload();
@@ -199,7 +199,7 @@ test('real runtime: a login failure mid-turn moves to the next account on the sa
  writeFileSync(join(process.env.PIX_HOME,'accounts-usage.json'),'{}'); writeFileSync(join(process.env.PIX_HOME,'accounts-health.json'),'{}');
  const scoped=list=>writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['*',...list]})); t.after(()=>scoped([]));
  const tried=[];
- const h=await goalSession(t,({index,model,options})=>{
+ const h=await piSession(t,({index,model,options})=>{
   if(index===0) return call('bash',{command:'printf kept-result'});
   if(index===1){ tried.push(authHit(model,options)); throw new Error('Anthropic API error 401: {"type":"error","error":{"type":"authentication_error","message":"Invalid authentication credentials"}}'); }
   tried.push(routingFor(model,options?.sessionId)?.allowedAccountIds.join());
@@ -304,7 +304,7 @@ test('model sync: a pick or a scope change in one session reaches the others; he
 
 // brook 11-14 "last night I changed context to 220k, now the footer still shows 200k, seems reload changed something".
 test('real runtime: after a reload and a synced pick, a stale 200k model object reads 220k again by the next turn (footer and compaction)', {timeout:30000}, async t=>{
- const h=await goalSession(t,()=>say('ok'),{extensions:[register]});
+ const h=await piSession(t,()=>say('ok'),{extensions:[register]});
  await h.session.reload();
  const first=h.session.modelRuntime.getModels('anthropic')[0];
  // The synced pick (model-sync.ts) calls pi.setModel; here the session picks the same way.
@@ -364,7 +364,7 @@ test("real runtime: raising context-limit.json 220k -> 250k reaches a running se
  const lim=join(process.env.PI_CODING_AGENT_DIR,'context-limit.json'), set=(base,ms)=>{ writeFileSync(lim,JSON.stringify({base})); utimesSync(lim,ms,ms); };
  t.after(()=>rmSync(lim,{force:true}));
  set(220000,1);
- const h=await goalSession(t,()=>say('ok'),{extensions:[register]});
+ const h=await piSession(t,()=>say('ok'),{extensions:[register]});
  const { realWindow } = await import('../../plugins/account/context-cap.ts');
  const m=h.session.model, real=realWindow(h.session.modelRegistry,m) ?? m.contextWindow;
  assert.ok(real>250000,'the test model must be bigger than both limits');

@@ -1,6 +1,6 @@
 // @area background/subagents @speed fast
 // brook 11-10 ("cool. do it"), on ~/Desktop/pix-prompt-audit.md items 1-6: trim the tool schemas and prompt text
-// every session carries. No bg_wait tool (the tracker wakes on end), no todo alias, no "ignored" fields in chat and
+// every session carries. No bg_wait tool (the tracker wakes on end), no "ignored" fields in chat and
 // background (old calls with them still validate). Items 5-6 (question, addendum) wait for brook's review.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -37,13 +37,6 @@ test("background schema has no reminder/intervalSeconds, and an old call carryin
 	for (const f of ["reminder", "intervalSeconds"]) assert.ok(!props(bg).includes(f), f);
 	const args = { action: "start", command: "true", reminder: "off", intervalSeconds: 60 };
 	assert.equal(validateToolArguments(bg, { name: "background", arguments: args }).command, "true");
-});
-
-test("no hidden todo alias; update_plan stays", async () => {
-	const { default: reg } = await jiti.import("../../plugins/todo/index.ts", {});
-	const tools = collect(reg);
-	assert.ok(!("todo" in tools));
-	assert.ok("update_plan" in tools);
 });
 
 test("child runtime registers no bg_wait tool", async () => {

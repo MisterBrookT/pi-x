@@ -6,18 +6,18 @@ import { emit as emitState, read as readEvents, root as stateRoot, subjects, typ
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-export type Trigger = "user" | "hourly-review" | "filter-batch" | "wait-check" | "chat-note" | "watchdog" | "reload-resume" | "background-job" | "goal-wake" | "loop" | "foryou-note" | "unknown" | `custom:${string}`;
+export type Trigger = "user" | "hourly-review" | "filter-batch" | "wait-check" | "chat-note" | "watchdog" | "reload-resume" | "background-job" | "loop" | "foryou-note" | "unknown" | `custom:${string}`;
 
 export interface TurnRecord {
 	at: string; session: string; trigger: Trigger; provider: string; model: string; turn: number;
 	input?: number; output?: number; cacheRead?: number; cacheWrite?: number; total?: number; cost?: number;
 	account?: string; stop?: string; limited?: boolean;
-	/** hop = the response only coordinated (no tools, or only chat/todo/question); work = it called any other tool. */
+	/** hop = the response only coordinated (no tools, or only chat/question); work = it called any other tool. */
 	part?: "hop" | "work";
 }
 
 /** Tools that only pass messages or bookkeeping between sessions: a response using only these is overhead, not work. */
-const COORDINATION_TOOLS = new Set(["chat", "todo", "question"]);
+const COORDINATION_TOOLS = new Set(["chat", "question"]);
 export function partOf(m: any): "hop" | "work" {
 	const tools = (Array.isArray(m?.content) ? m.content : []).filter((c: any) => c?.type === "toolCall").map((c: any) => String(c.name));
 	return tools.every((t: string) => COORDINATION_TOOLS.has(t)) ? "hop" : "work";
@@ -27,7 +27,7 @@ export const file = () => join(process.env.PIX_HOME ?? join(homedir(), ".pix"), 
 
 const CUSTOM: Record<string, Trigger> = {
 	"pix-chat": "chat-note", "pix-chat-check": "wait-check", "pix-watchdog": "watchdog", "pix-resume": "reload-resume",
-	"pix-background": "background-job", "pix-background-health": "background-job", "pix-goal-wake": "goal-wake", "pix-loop": "loop", "pix-foryou-note": "foryou-note",
+	"pix-background": "background-job", "pix-background-health": "background-job", "pix-loop": "loop", "pix-foryou-note": "foryou-note",
 };
 
 /** What started a run: a custom message type, or a user prompt (text prefixes mark 4u's automated prompts). */

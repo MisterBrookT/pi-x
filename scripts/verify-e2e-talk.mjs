@@ -35,7 +35,7 @@ const { forYouStrip } = await import("../plugins/foryou/for-you-list.ts");
 const { readRemoteToken, startRemoteHub } = await import("../plugins/remote/hub/remote-hub.ts");
 import { readRelayKey, startRemoteRelayAgent } from "../plugins/remote/relay/remote-relay-agent.ts";
 const { readRelayOrigin } = await import("../plugins/remote/relay/remote-relay-agent.ts");
-const { goalSession, say } = await import("../tests/helpers/goal-session.mjs");
+const { piSession, say } = await import("../tests/helpers/pi-session.mjs");
 
 const local = process.env.PIX_E2E_LOCAL === "1";
 const relayOrigin = local ? undefined : await readRelayOrigin();
@@ -45,7 +45,7 @@ mkdirSync(output, { recursive: true });
 const report = { origin: relayOrigin ?? "local hub page", output, checks: [], screenshots: [], browserErrors: [], status: "failed" };
 const check = (name, ok, detail = "") => { report.checks.push(`${ok ? "ok  " : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`); assert.ok(ok, `${name}${detail ? `: ${detail}` : ""}`); };
 
-// A minimal node:test-like context for goalSession.
+// A minimal node:test-like context for piSession.
 const cleanups = [];
 const t = { after: f => cleanups.push(f), signal: new AbortController().signal };
 let release; const gate = () => new Promise(r => { release = r; });
@@ -57,11 +57,11 @@ try {
 	const hubToken = await readRemoteToken(tokenPath), hub = await startRemoteHub({ token: hubToken, port: 0 }), port = hub.port;
 	if (relayOrigin && !local) { const agent = startRemoteRelayAgent({ origin: relayOrigin, secret: await readRelayKey(relayKeyPath), localBase: `http://127.0.0.1:${port}`, localToken: hubToken }); agent.ready.catch(() => {}); cleanups.push(() => agent.stop()); }
 	cleanups.push(() => hub.close());
-	const h = await goalSession(t, async ({ context }) => {
+	const h = await piSession(t, async ({ context }) => {
 		const last = context.messages.at(-1).content.map(p => p.text ?? "").join("");
 		if (last.includes("work a while")) await gate();
 		return say(`echo: ${last}`);
-	}, { tools: [], extensions: [pi => registerRemote(pi, { port, tokenPath, relayKeyPath, ...(relayOrigin ? { relayUrl: relayOrigin } : {}) }), registerChat], goalExtensionPath: footerPath });
+	}, { tools: [], extensions: [pi => registerRemote(pi, { port, tokenPath, relayKeyPath, ...(relayOrigin ? { relayUrl: relayOrigin } : {}) }), registerChat], extensionPath: footerPath });
 	if (local) await h.session.prompt("/rc tailnet"); else await h.session.prompt("/rc");
 	const id = h.session.sessionManager.getSessionId();
 	const token = readFileSync(tokenPath, "utf8").trim();

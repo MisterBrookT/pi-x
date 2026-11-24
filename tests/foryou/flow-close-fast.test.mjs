@@ -12,7 +12,6 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { chromium } from "playwright";
-process.env.PIX_ARTIFACTS_DIR = mkdtempSync(join(tmpdir(), "pix-fc-"));
 const { remoteAppHtml } = await import("../../plugins/remote/web/build.ts");
 const { remoteRelayWebScript } = await import("../../plugins/remote/web/remote-relay-web.ts");
 const { startRemoteRelayAgent } = await import("../../plugins/remote/relay/remote-relay-agent.ts");
