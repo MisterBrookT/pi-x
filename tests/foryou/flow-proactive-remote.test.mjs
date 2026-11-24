@@ -70,7 +70,7 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) hub: 4u
   // Main chat stays clean: no bell in the header (brook 11-03: removed); 4u opens from the sidebar row.
   assert.equal(await page.locator("#forYouOpen, #forYouDot, .bell").count(), 0, "no bell");
   await page.evaluate(() => setDrawer(true));
-  await page.locator("#forYouRow").click();
+  await page.locator("#sessions .row[data-id=pix-foryou]").click();
   await page.getByText("Title a").waitFor();
   assert.equal(await page.locator("#form #forYou").count(), 0, "not in the composer");
   // Cards: each loop shows source, why, and its buttons at once (brook prefers cards to bare rows).
@@ -101,7 +101,7 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) hub: 4u
   await page.locator("#closeForYou").click();
   fyAdd(dir, item("n1", { at: new Date(Date.now() + 1000).toISOString() }));
   await page.evaluate(() => setDrawer(true));
-  await page.locator("#forYouRow").click();
+  await page.locator("#sessions .row[data-id=pix-foryou]").click();
   fyClose(dir, "n1");
   await page.locator('[data-fy="n1"]').waitFor({ state: "detached", timeout: 8000 });
   pushes.length = 0;
@@ -226,10 +226,10 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) 4u is a
   await page.getByText("hello there").waitFor();
   assert.equal(await page.locator("#messages .fp, #messages [data-job]").count(), 0, "work sessions show no posts");
   await page.evaluate(() => setDrawer(true));
-  await page.locator("#forYouRow").waitFor();
-  assert.equal(await page.locator("#forYouCount").textContent(), "1");
+  await page.locator("#sessions .row[data-id=pix-foryou]").waitFor();
+  assert.equal(await page.locator("#sessions .row[data-id=pix-foryou] .row-count").textContent(), "1");
   assert.equal(await page.locator('#sessions .row[data-id="pix-foryou"]').count(), 0, "not mixed with sessions");
-  await page.locator("#forYouRow").click();
+  await page.locator("#sessions .row[data-id=pix-foryou]").click();
   await page.locator('#messages .tl-post[data-fy="j1"]').waitFor();
   assert.equal(await page.locator("#forYouPage").isHidden(), true, "one page: the 4u chat itself");
   const post = await openPost(page.locator("#messages"), "j1");
@@ -353,7 +353,7 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) feed in
   await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
   const errors = []; page.on("pageerror", e => errors.push(e.message));
   await page.goto(`${base}/#token=${token}`);
-  await page.evaluate(() => document.getElementById("forYouRow").click());
+  await page.evaluate(() => document.querySelector("#sessions .row[data-id=pix-foryou]").click());
   const post = page.locator('#messages .tl-post[data-fy="p1"]');
   await post.waitFor();
   assert.equal(await page.locator("#forYouPage").isHidden(), true, "one page: the bell opens the 4u chat");
@@ -402,7 +402,7 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) phone: 
   const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PIX_DARK ? "dark" : "light" });
   await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
   await page.goto(`${base}/#token=${token}`);
-  await page.evaluate(() => document.getElementById("forYouRow").click());
+  await page.evaluate(() => document.querySelector("#sessions .row[data-id=pix-foryou]").click());
   const k1 = await openPost(page.locator("#forYouPage"), "k1");
   assert.equal(await k1.locator(".tl-act.main").textContent(), "Fix it", "only the named session's move");
   assert.equal(await k1.locator("[data-fy-choice]").count(), 1);
@@ -432,7 +432,7 @@ test.skip("(superseded: brook asked for one item = one post, never grouped) job:
   const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PIX_DARK ? "dark" : "light" });
   await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
   await page.goto(`${base}/#token=${token}`);
-  await page.evaluate(() => document.getElementById("forYouRow").click());
+  await page.evaluate(() => document.querySelector("#sessions .row[data-id=pix-foryou]").click());
   const job = page.locator('#forYouPage .tl-group[data-fy-detail="l:kestrel-launch"]');
   await job.waitFor({ timeout: 12000 });
   assert.equal(await page.locator("#forYouPage .tl-post").count(), 1, "the merged job is one post");
@@ -446,10 +446,12 @@ test("4u count matches the rows the list shows: one per open loop", async t => {
   writeFileSync(join(dir, "inbox.jsonl"), ["a", "b", "c"].map(id => JSON.stringify(item(id, { line: "kestrel" }))).join("\n") + "\n" + JSON.stringify(item("d")) + "\n");
   const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
   t.after(() => hub.close());
+  // 4u is an ordinary session row (brook 11-23); its count is the row's unread badge.
+  await fetch(`http://127.0.0.1:${hub.port}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", cwd: dir, messages: [] }) });
   const browser = await chromium.launch({ headless: true, ...(process.env.PIX_TEST_BROWSER_PATH ? { executablePath: process.env.PIX_TEST_BROWSER_PATH } : {}) });
   t.after(() => browser.close());
   const page = await browser.newPage({ ...devices["iPhone 13"] });
   await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
-  await page.locator("#forYouCount:not([hidden])").waitFor({ state: "attached" });
-  assert.equal(await page.locator("#forYouCount").textContent(), "4");
+  await page.locator("#sessions .row[data-id=pix-foryou] .row-count:not([hidden])").waitFor({ state: "attached" });
+  assert.equal(await page.locator("#sessions .row[data-id=pix-foryou] .row-count").textContent(), "4");
 });
