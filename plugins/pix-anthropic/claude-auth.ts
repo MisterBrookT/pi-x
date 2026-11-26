@@ -141,12 +141,17 @@ export const claudeAuth = {
 		// renewal (a slow `claude -p`) belongs to resolve() at request time. Renewing here made
 		// model switches fail when several sessions checked at once after the token expired.
 		try {
-			const account = accounts().find(a => routable(a));
-			if (!account) return undefined;
-			try { await readCredentialToken(account.configDir); }
-			catch { await new Promise(r => setTimeout(r, 300)); await readCredentialToken(account.configDir); } // keychain hiccup
-			signal.throwIfAborted();
-			return { type: "api_key" as const, source: "Claude Code" };
+			// brook 11-26: the first account's login was signed out (empty keychain item), so new sessions and 4u's helpers
+			// said "No API key found for pix-anthropic" while the other two logins were fine. Any one login will do, as in resolve().
+			const ready = accounts().filter(a => routable(a));
+			for (const account of ready) {
+				try { await readCredentialToken(account.configDir); signal.throwIfAborted(); return { type: "api_key" as const, source: "Claude Code" }; } catch { signal.throwIfAborted(); }
+			}
+			await new Promise(r => setTimeout(r, 300)); // keychain hiccup: one more pass
+			for (const account of ready) {
+				try { await readCredentialToken(account.configDir); return { type: "api_key" as const, source: "Claude Code" }; } catch {}
+			}
+			return undefined;
 		} catch {
 			signal.throwIfAborted();
 			return undefined;

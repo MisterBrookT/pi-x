@@ -55,7 +55,7 @@ async function fixture(
 		}),
 	);
 	const calls = join(root, "calls");
-	const security = `#!${process.execPath}\nconst fs=require('fs');if(process.argv[4]==='Claude Code-credentials')process.exit(9);process.stdout.write(fs.readFileSync(${JSON.stringify(join(profile, ".credentials.json"))},'utf8'));`;
+	const security = `#!${process.execPath}\nconst fs=require('fs');if(process.argv[4]==='Claude Code-credentials')process.exit(9);try{if(fs.readFileSync(${JSON.stringify(join(root, "dead-service"))},'utf8')===process.argv[4])process.exit(0)}catch{}process.stdout.write(fs.readFileSync(${JSON.stringify(join(profile, ".credentials.json"))},'utf8'));`;
 	await writeFile(join(bin, "security"), security);
 	await chmod(join(bin, "security"), 0o700);
 	await writeFile(
@@ -92,6 +92,16 @@ test("native auth resolves/checks the routable profile, never the disabled defau
 		`assert.ok(await claudeAuth.check({signal:new AbortController().signal}));assert.equal((await claudeAuth.resolve({signal:new AbortController().signal})).auth.apiKey,'sk-ant-oat01-fixture-old');`,
 	);
 	assert.equal(await f.renewCount(), 0);
+});
+// brook 11-26: the first routable login was signed out (empty keychain item); check() looked only at it, so new sessions
+// and 4u's helpers said "No API key found for pix-anthropic" while two other logins were fine. Any ready login counts.
+test("check passes when the first routable login is signed out but another is ready", async (t) => {
+	const f = await fixture(t, { expires: Date.now() + 3600000 });
+	const dead = join(f.root, "dead"); await mkdir(dead); await writeFile(join(dead, ".claude.json"), JSON.stringify({ oauthAccount: { emailAddress: "x@y" } }));
+	const { claudeKeychainService } = await import(auth);
+	await writeFile(join(f.root, "dead-service"), claudeKeychainService(dead)); /* the fake keychain prints "" for it */
+	await writeFile(join(f.pix, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", disabled: true }, { id: "dead", configDir: dead }, { id: "good", configDir: f.profile }] }));
+	await f.run(`assert.ok(await claudeAuth.check({signal:new AbortController().signal}));`);
 });
 test("a token within 120 seconds of expiry is renewed, not sent into a stream", async (t) => {
 	const f = await fixture(t, { expires: Date.now() + 60000 });
