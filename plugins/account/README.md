@@ -51,3 +51,8 @@ An `accounts.json` that exists but cannot be read means no accounts, never the b
 - Account % left: `accounts-usage.json` above (`node accounts-cli.ts usage`).
 - Tokens per agent turn, tagged by what started it: `turns.ts` writes `~/.pix/usage-turns.jsonl` through `usage.ts`. Report: `node usage-cli.ts`; rebuild from session logs: `node usage-backfill.ts`.
 - API call cost and latency (Python, `mk usage`): lives in mlkit (`opskit/usagekit`, import `mlkit.usagekit`), its only user.
+
+## Ownership
+
+- **Writes:** ~/.pix/accounts.json, claude-route, codex-route, accounts-usage.json, accounts-health.json, session-accounts.json (accounts.ts); ~/.pix/usage-turns.jsonl (usage.ts); ~/.pix/route-events.jsonl and route.json (route-log.ts).
+- **Check:** `node scripts/test-run.mjs --area models`; CLIs `node plugins/account/accounts-cli.ts list`, `node plugins/account/usage-cli.ts`.

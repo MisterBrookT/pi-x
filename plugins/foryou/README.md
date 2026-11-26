@@ -1,0 +1,24 @@
+# foryou (4u)
+
+Watches mail/chats (daemon dev.brook.pix-proactive), finds what needs brook, the 4u list, memory (`remember` asks Save / Don't save; no guard on direct edits).
+Replay a past round through the current prompt (dry): `node scripts/foryou-replay.mjs <round id>`.
+
+## How it is built
+
+`index.ts` is the Pi extension (4u list on the Mac, `remember`); `daemon.ts` is the launchd daemon that runs rounds.
+
+```mermaid
+flowchart LR
+  src[mail imap.ts / Feishu / DingTalk / WeChat] --> sources[proactive-sources.ts] --> round[round.ts + 4u-prompt.md]
+  round --> model[model-call.ts] --> items[items.ts] --> db[(foryou.db via db.ts)]
+  db --> hub[hub.ts: phone 4u view] & mac[index.ts: Mac strip]
+```
+
+- Store: `db.ts` (only writer), `proactive-store.ts`, `items.ts`
+- Filters and rules: `source-rules.ts`, `filter*.ts`, `fast-lane.ts`, `who.ts`
+- Memory: `proactive-memory.ts`, `memory-*.ts`
+
+## Ownership
+
+- **Writes:** ~/.pix/proactive/foryou.db (items, messages, rounds, sources, meta; db.ts only). Hand-edited: config.json (settings + chat rules) and prompt.md (the round prompt, seeded if missing). daemon.log is a log, memory/ is the 4u memory.
+- **Check:** `npm run doctor` (4u daemon, data files); ~/.pix/proactive/daemon.log; `node scripts/test-run.mjs --area 4u`.
