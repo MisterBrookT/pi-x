@@ -55,7 +55,7 @@ test("11-09 brook 'we do have 3 4u items, it only showed 2 cards': one strip mod
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	// Rule (brook, AGENTS.md before 11-09): every phone-page change works in all three layouts brook uses: iPhone ~402px,
 	// iPad ~1180px, iPad with an external monitor 1920px+; one case per layout.
-	test(`11-09 brook 'the page structure, this detail, should aligned' (${layout}): same 4u rows open, same subagent lines, Mac order above the input`, { timeout: 60_000 }, async t => {
+	test(`11-09 brook 'the page structure, this detail, should aligned' (${layout}): same 4u rows open, same subagent lines, Mac rows in the inspector, counts above the input`, { timeout: 60_000 }, async t => {
 		const { chromium } = await import("playwright");
 		const { d, macSub, sub } = state();
 		const token = "p".repeat(32), hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, start: async () => {} })] });
@@ -65,7 +65,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning" }], screen: screenRows({ todo: todoPart([{ id: "1", text: "ship parity", status: "active" }]), foryou: forYouStrip(d), subagents: sub }) }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
-		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; localStorage.pixLiveFold = "1"; });
+		await page.addInitScript(() => { localStorage.pixWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; localStorage.pixLiveFold = "1"; });
 		await page.goto(`${base}/#token=${token}`);
 		const rows = page.locator("#liveStrip .fy-row");
 		await rows.nth(2).waitFor({ timeout: 12000 });
@@ -80,9 +80,10 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.deepEqual(saText.map(s => s.replace(/\d+m\d+s|\d+s/, "T")), macSub.map(s => s.replace(/\s+/g, " ").replace(/\d+m\d+s|\d+s/, "T")));
 		// Order: todo, 4u, status, subagents, input.
 		const ys = await page.evaluate(() => ["todoBar", "liveStrip", "phoneWaits", "helpers", "input"].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return [id, r.top, r.height]; }));
-		const shown = ys.filter(([, , h]) => h > 0);
-		assert.deepEqual(shown.map(x => x[0]), [...shown].sort((a, b) => a[1] - b[1]).map(x => x[0]), JSON.stringify(ys));
-		assert.equal(shown.at(-2)[0], "helpers", "subagent lines sit directly above the input");
+		// brook 11-26: todo, 4u and helper rows moved to the inspector (sections in that order: Helpers, Cron jobs, Todo, 4u);
+		// above the input only the counts line stays.
+		assert.ok(await page.evaluate(() => ["todoBar", "liveStrip", "helpers"].every(id => document.getElementById(id).closest("#inspector"))), JSON.stringify(ys));
+		assert.ok(await page.isVisible("#wsStrip"), "the counts line above the input");
 		await page.screenshot({ path: `.shots/parity-${layout}.png` });
 		// brook 11-20: the fold is no longer a shared marker file; the Mac's fold reaches the phone through its snapshot.
 		const { setFolded } = await import("../../plugins/foryou/for-you-list.ts"); setFolded(true); t.after(() => setFolded(false)); /* in-process state */

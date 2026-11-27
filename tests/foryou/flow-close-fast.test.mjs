@@ -54,7 +54,7 @@ async function rig(t, { fail = false } = {}) {
 async function openStrip(t, r, width) {
 	const browser = await chromium.launch(); t.after(() => browser.close());
 	const page = await (await browser.newContext({ viewport: { width, height: 844 }, hasTouch: true })).newPage();
-	await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyChat = "1"; localStorage.pixLiveFold = "0"; });
+	await page.addInitScript(() => { localStorage.pixWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyChat = "1"; localStorage.pixLiveFold = "0"; });
 	await page.goto(`${r.origin}/#key=${r.secret}`);
 	await page.waitForSelector(`#liveStrip [data-strip-card="${r.items[0].id}"]`, { timeout: 20000 });
 	return page;

@@ -11,7 +11,7 @@ import { forYouHub } from "../../plugins/foryou/hub.ts";
 import { addItem } from "../../plugins/foryou/items.ts";
 
 const lastBottom = () => { const w = document.createTreeWalker(document.getElementById("messages"), 4); let n; while ((n = w.nextNode())) if (n.data.includes("LASTLINE")) { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect().bottom; } return -1; };
-const stackTop = () => Math.min(...["#liveStrip", "#phoneWaits", "#input", "#form"].map(s => document.querySelector(s)).filter(e => e && e.getBoundingClientRect().height > 0).map(e => e.getBoundingClientRect().top));
+const stackTop = () => Math.min(...["#liveStrip", "#phoneWaits", "#input", "#form"].map(s => document.querySelector(s)).filter(e => e && e.closest("#form") /* brook 11-26: the strip may sit in the inspector */ && e.getBoundingClientRect().height > 0).map(e => e.getBoundingClientRect().top));
 
 for (const [layout, viewport] of [["iPad", { width: 1180, height: 820 }], ["iPad 820", { width: 820, height: 1180 }]]) {
   test(`4u chat (${layout}): with the card strip, a 4-line draft keeps the last line of the last reply visible`, async t => {
@@ -24,7 +24,7 @@ for (const [layout, viewport] of [["iPad", { width: 1180, height: 820 }], ["iPad
     messages.push({ id: "last", role: "assistant", text: "Summary:\n\n- one\n- two\n- LASTLINE" });
     await fetch(`http://127.0.0.1:${hub.port}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages, footer: { waits: "news-running: Kestrel docs" } }) });
     const page = await browser.newPage({ viewport, hasTouch: true });
-    await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
+    await page.addInitScript(() => { localStorage.pixWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
     await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
     await page.locator("#liveStrip [data-strip-card]").waitFor({ timeout: 12000 });
     await page.getByText("LASTLINE").waitFor(); await page.waitForTimeout(400);

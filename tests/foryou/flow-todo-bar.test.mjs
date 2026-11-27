@@ -25,7 +25,7 @@ test("4u session shows its todo bar when it has a plan (iPad 1180)", { timeout: 
 	await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning" }], screen: screenRows({ todo, foryou: forYouStrip(d) }) }) });
 	const page = await browser.newPage({ viewport: { width: 1180, height: 820 }, hasTouch: true });
 	const errors = []; page.on("pageerror", e => errors.push(e.message));
-	await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
+	await page.addInitScript(() => { localStorage.pixWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
 	await page.goto(`${base}/#token=${token}`);
 	await page.locator("#todoBar").waitFor({ state: "visible", timeout: 12000 });
 	assert.equal(await page.locator("#todoCount").textContent(), "1/3");

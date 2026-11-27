@@ -44,7 +44,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
     const messages = Array.from({ length: 60 }, (_, i) => ({ id: "m" + i, role: i % 2 ? "assistant" : "user", text: "line " + i + " ".repeat(3) + "words ".repeat(30) }));
     await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages }) });
     const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
-    await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
+    await page.addInitScript(() => { localStorage.pixWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
     await page.goto(`${base}/#token=${token}`);
     page.setDefaultTimeout(8000);
     await page.locator("#liveStrip .lv").waitFor();
@@ -52,7 +52,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
     await page.waitForTimeout(200);
     await page.evaluate(() => setFollow(false));
     const x = await page.locator('#liveStrip [aria-label="Close"]').boundingBox(), s = await page.locator("#liveStrip").boundingBox(), b = await page.locator("#toBottom").boundingBox();
-    assert.ok(b.y + b.height <= s.y + 1, `↓ sits above the strip (↓ bottom ${b.y + b.height}, strip top ${s.y}, × at ${x.y})`);
+    /* brook 11-26: the strip is in the inspector now; ↓ must not cover its × (no overlap). */assert.ok(b.x + b.width <= s.x + 1 || b.y >= s.y + s.height - 1 || b.y + b.height <= s.y + 1, `↓ does not cover the strip (↓ bottom ${b.y + b.height}, strip top ${s.y}, × at ${x.y})`);
     await page.screenshot({ path: `.shots/live-x-${layout}.png` });
     const closed = page.waitForResponse(r => r.url().includes("/api/foryou/live/") && r.request().method() === "POST");
     await page.locator('#liveStrip [aria-label="Close"]').click();

@@ -26,7 +26,7 @@ test("phone 4u strip: closed stays closed and open stays open across agent snaps
 	await push(false);
 	const page = await browser.newPage({ viewport: { width: 402, height: 874 }, hasTouch: true });
 	const errors = []; page.on("pageerror", e => errors.push(e.message));
-	await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
+	await page.addInitScript(() => { localStorage.pixWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
 	await page.goto(`${base}/#token=${token}`);
 	const strip = page.locator("#liveStrip"), rows = strip.locator(".lv"), head = strip.locator("[data-lv-fold]");
 	await rows.first().waitFor();

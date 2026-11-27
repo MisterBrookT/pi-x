@@ -35,7 +35,7 @@ for (const width of [390, 1180]) {
 		const base = `http://127.0.0.1:${hub.port}`;
 		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", cwd: "/tmp", busy: false, messages: [{ id: "1-1", role: "assistant", text: "flat strip" }], screen: [{ kind: "foryou", foryou: part }] }) });
 		const page = await (await browser.newContext({ viewport: { width, height: 844 }, hasTouch: true })).newPage();
-		await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyChat = "1"; });
+		await page.addInitScript(() => { localStorage.pixWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyChat = "1"; });
 		await page.goto(`${base}/#token=${token}`); await page.getByText("flat strip").waitFor();
 		await page.locator("#liveStrip .fy-row").first().waitFor();
 		const got = await page.evaluate(() => [...document.querySelectorAll("#liveStrip .fy-row")].map(e => ({ text: e.querySelector(".sr-t").textContent, buttons: [...e.querySelectorAll("button")].map(b => b.getAttribute("aria-label")), imgs: e.querySelectorAll("img,.fy-av").length })));

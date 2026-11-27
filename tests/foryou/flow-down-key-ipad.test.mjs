@@ -27,7 +27,7 @@ test("iPad 1180: ↓ on the empty composer selects the 4u strip's first item; �
 	const errors = []; page.on("pageerror", e => errors.push(e.message));
 	await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
 	await page.goto(`${base}/#token=${token}`);
-	await page.locator("#liveStrip .lv").nth(1).waitFor();
+	await page.locator("#liveStrip .lv").nth(1).waitFor({ state: "attached" }); /* brook 11-26: the strip lives in the inspector; ↓ opens it */
 	const cur = () => page.locator("#liveStrip .lv-cur").count();
 	await page.locator("#input").fill("draft"); await page.locator("#input").focus();
 	await page.keyboard.press("ArrowDown");
