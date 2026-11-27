@@ -1,6 +1,6 @@
 // @area models @speed fast
-// brook 2026-11-27: "/account slash command ...: one table of every managed account (Claude + Codex): id, state
-// (ok / signed out / disabled), 5h % left and reset, 7d % left and reset ..., and login end date (refreshTokenExpiresAt)
+// brook 2026-11-27: "/account slash command ...: one table of every managed account (Claude + Codex): account, state
+// (ok / signed out; disabled ones are not listed), 5h % left and reset, 7d % left and reset ..., and login end date (refreshTokenExpiresAt)
 // with days left. Plain, footer-like text: no decorative dots/glyphs, no emoji. For a signed-out account print the exact
 // sign-in command: `CLAUDE_CONFIG_DIR=<dir> claude auth login`."
 import test from "node:test";
@@ -28,14 +28,33 @@ test("the table lists every account, plain text, with sign-in commands for signe
 		{ id: "old", provider: "claude", state: "disabled", usage: {}, loginEndsAt: now - 6 * day },
 	], now, "UTC");
 	const lines = text.split("\n");
-	assert.match(lines[0], /^id\s+kind\s+state\s+5h left\s+5h reset\s+7d left\s+7d reset\s+login ends$/);
+	assert.match(lines[0], /^account\s+kind\s+state\s+5h left\s+5h reset\s+7d left\s+7d reset\s+login ends$/);
 	assert.match(text, /^work\s+claude\s+ok\s+72%\s+Nov 27 12:30\s+41%\s+Nov 30 08:00\s+Dec 11 \(14d\)$/m);
 	assert.match(text, /^acme-me\s+claude\s+signed out\s+-\s+-\s+-\s+-\s+-$/m);
-	assert.match(text, /^old\s+claude\s+disabled.*Nov 21 \(ended\)$/m);
-	assert.match(text, /^cx\s+codex\s+disabled\s+-\s+-\s+5%/m);
+	assert.ok(!/^(old|cx)\s/m.test(text), "disabled accounts are not listed");
 	assert.ok(text.includes("Sign in acme-me: CLAUDE_CONFIG_DIR=/Users/b/.claude-acme-me claude auth login"), text);
 	assert.ok(!text.includes("Sign in work"));
 	assert.ok(!/[^\x20-\x7e\n]/.test(text), "plain ASCII: no glyphs, dots or emoji");
+});
+
+// brook 11-27: "remove disabled accounts" and "the id, better just use the email". A row is named by its login's email
+// (Claude: .claude.json oauthAccount; Codex: the id token), falling back to the id; switched-off accounts are not listed.
+test("rows are named by email; disabled accounts are left out", () => {
+	const text = accountTable([
+		{ id: "acme-3", email: "work2@example.com", provider: "claude", state: "ok", usage: { fiveHourLeft: 81 } },
+		{ id: "apple", email: "x@relay.example", provider: "codex", state: "ok", usage: {} },
+		{ id: "noemail", provider: "codex", state: "ok", usage: {} },
+		{ id: "gone", email: "gone@x.io", provider: "claude", state: "disabled", usage: {} },
+		{ id: "out", email: "out@x.io", provider: "claude", state: "signedOut", configDir: "/Users/b/.claude-out", usage: {} },
+	], now, "UTC");
+	const lines = text.split("\n");
+	assert.match(lines[0], /^account\s+kind\s+state/);
+	assert.match(text, /^work2@example\.com\s+claude\s+ok\s+81%/m);
+	assert.match(text, /^x@relay\.example\s+codex\s+ok/m);
+	assert.match(text, /^noemail\s+codex\s+ok/m);
+	assert.ok(!text.includes("gone"), text);
+	assert.ok(!/disabled/.test(text), text);
+	assert.ok(text.includes("Sign in out@x.io: CLAUDE_CONFIG_DIR=/Users/b/.claude-out claude auth login"), text);
 });
 
 test("the default login's sign-in command needs no config dir; columns line up", () => {
@@ -56,7 +75,7 @@ test("the account plugin registers /account; its message never reaches the model
 	assert.ok(commands.account, "/account registered");
 	await commands.account.handler("", {});
 	assert.equal(sent[0].customType, "pix-account");
-	assert.match(sent[0].content, /^id\s+kind\s+state/);
+	assert.match(sent[0].content, /^account\s+kind\s+state/);
 	const out = hooks.context.map(f => f({ messages: [{ role: "user" }, sent[0]] })).find(Boolean);
 	assert.deepEqual(out.messages, [{ role: "user" }]);
 });

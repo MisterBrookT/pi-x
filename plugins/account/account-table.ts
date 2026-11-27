@@ -1,7 +1,7 @@
 // /account: one plain table of every managed login (Claude and Codex). Metadata only, never tokens.
-import { inventory, loginState, ready, refreshUsage, usage, type Account, type Usage } from "./accounts.ts";
+import { inventory, loginEmail, loginState, ready, refreshUsage, usage, type Account, type Usage } from "./accounts.ts";
 
-export interface TableRow { id: string; provider: "claude" | "codex"; state: "ok" | "signedOut" | "disabled"; configDir?: string; dir?: string; usage: Usage; loginEndsAt?: number }
+export interface TableRow { id: string; email?: string; provider: "claude" | "codex"; state: "ok" | "signedOut" | "disabled"; configDir?: string; dir?: string; usage: Usage; loginEndsAt?: number }
 
 const STATE = { ok: "ok", signedOut: "signed out", disabled: "disabled" } as const;
 const shellWord = (s: string) => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
@@ -13,7 +13,8 @@ export function tableRows(now = Date.now()): TableRow[] {
 		const provider = a.provider === "codex" ? "codex" : "claude";
 		const login = provider === "claude" ? loginState(a, now) : { ended: false };
 		const state = a.disabled ? "disabled" : ready(a) ? "ok" : "signedOut";
-		return { id: a.id, provider, state, ...(a.configDir ? { configDir: a.configDir } : {}), ...(a.dir ? { dir: a.dir } : {}), usage: u[a.id] ?? {}, ...(login.loginEndsAt ? { loginEndsAt: login.loginEndsAt } : {}) };
+		const email = loginEmail(a);
+		return { id: a.id, ...(email ? { email } : {}), provider, state, ...(a.configDir ? { configDir: a.configDir } : {}), ...(a.dir ? { dir: a.dir } : {}), usage: u[a.id] ?? {}, ...(login.loginEndsAt ? { loginEndsAt: login.loginEndsAt } : {}) };
 	});
 }
 
@@ -26,17 +27,18 @@ export function accountTable(rows: TableRow[], now = Date.now(), timeZone?: stri
 	};
 	const day = (t: number) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone, month: "short", day: "numeric" }).formatToParts(new Date(t)).map(x => [x.type, x.value])); return `${p.month} ${p.day}`; };
 	const pct = (n?: number) => n === undefined ? "-" : `${Math.round(n)}%`;
-	const table = [["id", "kind", "state", "5h left", "5h reset", "7d left", "7d reset", "login ends"]];
-	for (const r of rows) {
+	const shown = rows.filter(r => r.state !== "disabled"), name = (r: TableRow) => r.email ?? r.id;
+	const table = [["account", "kind", "state", "5h left", "5h reset", "7d left", "7d reset", "login ends"]];
+	for (const r of shown) {
 		const out = r.state === "signedOut", u = r.usage;
 		const ends = out || !r.loginEndsAt ? "-" : `${day(r.loginEndsAt)} (${r.loginEndsAt <= now ? "ended" : `${Math.floor((r.loginEndsAt - now) / 86400_000)}d`})`;
-		table.push([r.id, r.provider, STATE[r.state], out ? "-" : pct(u.fiveHourLeft), out ? "-" : when(u.fiveHourResetsAt), out ? "-" : pct(u.sevenDayLeft), out ? "-" : when(u.sevenDayResetsAt), ends]);
+		table.push([name(r), r.provider, STATE[r.state], out ? "-" : pct(u.fiveHourLeft), out ? "-" : when(u.fiveHourResetsAt), out ? "-" : pct(u.sevenDayLeft), out ? "-" : when(u.sevenDayResetsAt), ends]);
 	}
 	const w = table[0].map((_, i) => Math.max(...table.map(r => r[i].length)));
 	const lines = table.map(r => r.map((c, i) => c.padEnd(w[i])).join("  ").trimEnd());
-	const signIn = rows.filter(r => r.state === "signedOut").map(r => r.provider === "claude"
-		? `Sign in ${r.id}: ${r.configDir ? `CLAUDE_CONFIG_DIR=${shellWord(r.configDir)} ` : ""}claude auth login`
-		: `Sign in ${r.id}: ${r.dir ? `CODEX_HOME=${shellWord(r.dir)} ` : ""}codex login`);
+	const signIn = shown.filter(r => r.state === "signedOut").map(r => r.provider === "claude"
+		? `Sign in ${name(r)}: ${r.configDir ? `CLAUDE_CONFIG_DIR=${shellWord(r.configDir)} ` : ""}claude auth login`
+		: `Sign in ${name(r)}: ${r.dir ? `CODEX_HOME=${shellWord(r.dir)} ` : ""}codex login`);
 	return [...lines, ...(signIn.length ? ["", ...signIn] : [])].join("\n");
 }
 

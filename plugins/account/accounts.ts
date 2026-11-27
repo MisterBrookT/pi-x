@@ -34,6 +34,20 @@ export const inventory = (): Account[] => {
 	if (data.accounts === undefined) return DEFAULTS;
 	return Array.isArray(data.accounts) ? data.accounts as Account[] : [];
 };
+/** The email a login is signed in as, read from the login itself (never stored): Claude's .claude.json oauthAccount,
+ * Codex's id token in auth.json. Undefined when it cannot be read. */
+export function loginEmail(a: Account): string | undefined {
+	try {
+		if (a.provider === "codex") {
+			const token = JSON.parse(readFileSync(join(a.dir ?? join(homedir(), ".codex"), "auth.json"), "utf8"))?.tokens?.id_token;
+			const part = typeof token === "string" ? token.split(".")[1] : undefined;
+			const email = part ? JSON.parse(Buffer.from(part, "base64url").toString("utf8"))?.email : undefined;
+			return typeof email === "string" ? email : undefined;
+		}
+		const email = JSON.parse(readFileSync(join(a.configDir ?? homedir(), ".claude.json"), "utf8"))?.oauthAccount?.emailAddress;
+		return typeof email === "string" ? email : undefined;
+	} catch { return undefined; }
+}
 /** Unregister locally only: leaves provider login, Keychain, auth files and profile folders untouched. */
 export function removeRegistration(id: string): boolean {
 	const list = inventory(); if (!list.some(a => a.id === id)) return false;
