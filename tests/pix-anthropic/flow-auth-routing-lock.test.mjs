@@ -6,11 +6,13 @@ import {
 	mkdir,
 	writeFile,
 	readFile,
+	appendFile,
 	chmod,
 	rm,
 	utimes,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -50,23 +52,29 @@ async function fixture(
 		JSON.stringify({
 			claudeAiOauth: {
 				accessToken: "sk-ant-oat01-fixture-old",
+				refreshToken: "sk-ant-ort01-fixture",
 				expiresAt: expires,
 			},
 		}),
 	);
 	const calls = join(root, "calls");
-	const security = `#!${process.execPath}\nconst fs=require('fs');if(process.argv[4]==='Claude Code-credentials')process.exit(9);try{if(fs.readFileSync(${JSON.stringify(join(root, "dead-service"))},'utf8')===process.argv[4])process.exit(0)}catch{}process.stdout.write(fs.readFileSync(${JSON.stringify(join(profile, ".credentials.json"))},'utf8'));`;
+	// brook 11-27: renewal is a direct POST to the token endpoint (fake server below), written back through `security -i`.
+	const cred = join(profile, ".credentials.json");
+	const security = `#!${process.execPath}\nconst fs=require('fs');const a=process.argv.slice(2);if(a[0]==='-i'){let i='';process.stdin.on('data',d=>i+=d);process.stdin.on('end',()=>{const m=/-X ([0-9a-f]+)/.exec(i);fs.writeFileSync(${JSON.stringify(cred)},Buffer.from(m[1],'hex').toString())});return}if(!a.includes('-w')){process.stdout.write('"acct"<blob>="x"\\n');process.exit(0)}if(process.argv[4]==='Claude Code-credentials')process.exit(9);try{if(fs.readFileSync(${JSON.stringify(join(root, "dead-service"))},'utf8')===process.argv[4])process.exit(0)}catch{}process.stdout.write(fs.readFileSync(${JSON.stringify(cred)},'utf8'));`;
 	await writeFile(join(bin, "security"), security);
 	await chmod(join(bin, "security"), 0o700);
-	await writeFile(
-		join(bin, "claude"),
-		`#!${process.execPath}
-const fs=require('fs');fs.appendFileSync(${JSON.stringify(calls)},'renew\\n');
-setTimeout(()=>{const p=${JSON.stringify(join(profile, ".credentials.json"))};fs.writeFileSync(p+'.new',JSON.stringify({claudeAiOauth:{accessToken:'sk-ant-oat01-fixture-fresh',expiresAt:Date.now()+3600000}}));fs.renameSync(p+'.new',p);},400);
-`,
-	);
+	await writeFile(join(bin, "claude"), `#!/bin/sh\necho claude >> '${calls}.claude'\n`);
 	await chmod(join(bin, "claude"), 0o700);
-	const env = { PATH: bin + ":" + process.env.PATH, HOME: root, PIX_HOME: pix };
+	const server = createServer((req, res) => {
+		let b = ""; req.on("data", d => b += d); req.on("end", async () => {
+			await appendFile(calls, "renew\n");
+			const [status, body] = await (f.reply ?? (() => [200, { access_token: "sk-ant-oat01-fixture-fresh", refresh_token: "r2", expires_in: 3600 }]))();
+			setTimeout(() => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); }, 300);
+		});
+	});
+	await new Promise(r => server.listen(0, "127.0.0.1", r));
+	t.after(() => server.close());
+	const env = { PATH: bin + ":" + process.env.PATH, HOME: root, PIX_HOME: pix, PIX_CLAUDE_TOKEN_URL: `http://127.0.0.1:${server.address().port}/t` };
 	const run = (body) =>
 		exec(
 			process.execPath,
@@ -84,7 +92,8 @@ setTimeout(()=>{const p=${JSON.stringify(join(profile, ".credentials.json"))};fs
 			return 0;
 		}
 	};
-	return { root, pix, profile, env, run, renewCount };
+	const f = { root, pix, profile, env, run, renewCount, claudeRan: () => readFile(calls + ".claude", "utf8").then(() => true, () => false) };
+	return f;
 }
 test("native auth resolves/checks the routable profile, never the disabled default login", async (t) => {
 	const f = await fixture(t, { expires: Date.now() + 3600000 });
@@ -103,8 +112,8 @@ test("check passes when the first routable login is signed out but another is re
 	await writeFile(join(f.pix, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", disabled: true }, { id: "dead", configDir: dead }, { id: "good", configDir: f.profile }] }));
 	await f.run(`assert.ok(await claudeAuth.check({signal:new AbortController().signal}));`);
 });
-test("a token within 120 seconds of expiry is renewed, not sent into a stream", async (t) => {
-	const f = await fixture(t, { expires: Date.now() + 60000 });
+test("a token within 5 minutes of expiry is renewed, not sent into a stream", async (t) => {
+	const f = await fixture(t, { expires: Date.now() + 4 * 60000 });
 	await f.run(
 		`assert.equal(await readClaudeToken(${JSON.stringify(f.profile)}),'sk-ant-oat01-fixture-fresh');`,
 	);
@@ -153,27 +162,22 @@ test("an empty routable plan fails without falling back to the disabled default 
 	assert.equal(await f.renewCount(), 0);
 });
 
-test("failed CLI renewal releases its lock and hides subprocess output", async (t) => {
+test("failed renewal releases its lock and hides the server's answer", async (t) => {
 	const f = await fixture(t);
-	await writeFile(
-		join(f.root, "bin/claude"),
-		"#!/bin/sh\nprintf 'private-subprocess-output' >&2\nexit 1\n",
-	);
+	f.reply = () => [500, { error: "server_error", error_description: "private-server-output" }];
 	await f.run(
-		`await assert.rejects(readClaudeToken(${JSON.stringify(f.profile)}),error=>/renewal failed/.test(error.message)&&!error.message.includes('private-subprocess-output'));`,
+		`await assert.rejects(readClaudeToken(${JSON.stringify(f.profile)}),error=>/refresh failed/.test(error.message)&&!error.message.includes('private-server-output'));`,
 	);
 	await assert.rejects(readFile(join(f.pix, "claude-renew-good.lock")), {
 		code: "ENOENT",
 	});
+	assert.equal(await f.claudeRan(), false);
 });
 
 test("renewal cleanup cannot remove a replacement owner's lock", async (t) => {
 	const f = await fixture(t),
 		lock = join(f.pix, "claude-renew-good.lock");
-	await writeFile(
-		join(f.root, "bin/claude"),
-		`#!${process.execPath}\nconst fs=require('fs');fs.writeFileSync(${JSON.stringify(join(f.profile, ".credentials.json"))},JSON.stringify({claudeAiOauth:{accessToken:'sk-ant-oat01-fixture-fresh',expiresAt:Date.now()+3600000}}));fs.writeFileSync(${JSON.stringify(lock)},'replacement-owner');`,
-	);
+	f.reply = async () => { await writeFile(lock, "replacement-owner"); return [200, { access_token: "sk-ant-oat01-fixture-fresh", expires_in: 3600 }]; };
 	await f.run(`await readClaudeToken(${JSON.stringify(f.profile)});`);
 	assert.equal(await readFile(lock, "utf8"), "replacement-owner");
 });

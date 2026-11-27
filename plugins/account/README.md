@@ -30,6 +30,10 @@ node accounts-cli.ts enable work
 node accounts-cli.ts remove work
 ```
 
+`/account` (Mac TUI, and the phone, whose slash commands run Mac commands) prints one plain table of every account: id, kind, state (ok / signed out / disabled), 5h and 7d % left with resets, and the login end date with days left. It refreshes stale Claude readings first and prints `CLAUDE_CONFIG_DIR=<dir> claude auth login` for each signed-out Claude account (`account-table.ts`).
+
+A Claude login has a fixed end (~30 days after `claude auth login`; refreshing never extends it). `ready()` reads the stored credential read-only (`loginState`, cached 30 s): `loginEnded`, empty access and refresh tokens, or `refreshTokenExpiresAt` in the past mean signed out, so routing and the auth check skip it.
+
 `add` creates a separate Claude profile and prints its login command. `remove` prunes its routing metadata but keeps its profile and Keychain login; it prints the credential-deletion command for you to run yourself. No command runs Claude or deletes credentials. `list` prints account metadata, not credentials.
 
 Files in `~/.pix` (`PIX_HOME` overrides the directory):
@@ -42,7 +46,7 @@ Files in `~/.pix` (`PIX_HOME` overrides the directory):
 | `accounts-health.json` | last status, classification and request ID per account; never tokens or bodies | `noteOutcome` |
 | `session-accounts.json` | the account each session's last request ran on, and when; decide() reads it to keep a session on its account and to count live sessions per account | `recordAccountUsed` |
 
-One process takes usage readings: the always-running hub service (`plugins/remote/hub/hub-service.ts`), every 5 minutes, each account at most once per 4 minutes; one failure does not stop the others. Sessions and Kaji only read the file. A reading matters beyond display: it is the only proof that an account which hit a limit has quota again. So the poll renews an expired login through the official Claude CLI, at most once an hour per account, and never touches a switched-off account. A per-account `claude-renew-<id>.lock` serializes renewal across processes.
+One process takes usage readings: the always-running hub service (`plugins/remote/hub/hub-service.ts`), every 5 minutes, each account at most once per 4 minutes; one failure does not stop the others. Sessions and Kaji only read the file. A reading matters beyond display: it is the only proof that an account which hit a limit has quota again. So the poll renews an expired login (direct OAuth refresh in `pix-anthropic/claude-auth.ts`), at most once an hour per account, and never touches a switched-off account. A per-account `claude-renew-<id>.lock` serializes renewal across processes.
 
 An `accounts.json` that exists but cannot be read means no accounts, never the built-in defaults, so a switched-off account is not used by mistake.
 

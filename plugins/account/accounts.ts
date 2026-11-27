@@ -10,12 +10,13 @@ import { emit as emitState, mirror } from "../../state/index.ts";
  */
 
 import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 export interface Account { id: string; label: string; provider?: string; configDir?: string; dir?: string; disabled?: boolean; disabledReason?: string; disabledAt?: number }
-export interface Usage { left?: number; resetsAt?: string; fiveHourResetsAt?: string; sevenDayResetsAt?: string; checkedAt?: number }
+export interface Usage { left?: number; resetsAt?: string; fiveHourLeft?: number; fiveHourResetsAt?: string; sevenDayLeft?: number; sevenDayResetsAt?: string; checkedAt?: number }
 
 import { kvGet, kvSet } from "../core/pixdb.ts";
 import { patchConfig, readConfigStrict } from "../core/config.ts";
@@ -79,14 +80,55 @@ function accountEvent(id: string, event: "usage", fields: Record<string, unknown
 
 /** A profile is ready once its Claude Code login exists (own always is). Claude Code writes .claude.json on first
  * launch, before any login, so the file alone is not a login: it must carry oauthAccount (brook 11-04: a never-logged-in
- * profile listed as ready cost an hour). */
+ * profile listed as ready cost an hour). A login whose stored credential has ended is signed out (brook 11-27). */
 export function ready(a: Account): boolean {
 	if (a.disabled) return false;
 	if (a.provider === "codex") return !!a.dir && existsSync(join(a.dir, "auth.json"));
+	if (loginState(a).ended) return false;
 	if (!a.configDir) return true;
 	if (existsSync(join(a.configDir, ".credentials.json"))) return true;
 	try { return !!JSON.parse(readFileSync(join(a.configDir, ".claude.json"), "utf8"))?.oauthAccount; } catch { return false; }
 }
+
+export function claudeKeychainService(configDir?: string): string {
+	return configDir ? `Claude Code-credentials-${crypto.createHash("sha256").update(resolve(configDir)).digest("hex").slice(0, 8)}` : "Claude Code-credentials";
+}
+/** Anthropic logins have a fixed end (~30 days after `claude auth login`); refreshing never extends it. Ended: Claude
+ * Code's loginEnded mark (or ours after invalid_grant), emptied tokens, or refreshTokenExpiresAt in the past. */
+export function loginEnded(o: Record<string, any> | undefined, now = Date.now()): boolean {
+	if (!o || typeof o !== "object") return true;
+	if (o.loginEnded) return true;
+	if (!o.accessToken && !o.refreshToken) return true;
+	return typeof o.refreshTokenExpiresAt === "number" && o.refreshTokenExpiresAt > 0 && o.refreshTokenExpiresAt <= now;
+}
+/** Read-only: the stored Claude credential JSON (file, else keychain), or undefined when there is none. Never logged. */
+function storedClaudeCredential(a: Account): string | undefined {
+	const file = join(a.configDir ?? join(homedir(), ".claude"), ".credentials.json");
+	if (existsSync(file)) return readFileSync(file, "utf8");
+	if (process.platform !== "darwin") return undefined;
+	try { return execFileSync("security", ["find-generic-password", "-s", claudeKeychainService(a.configDir), "-w"], { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"] }); }
+	catch { return undefined; } // no item (or keychain hiccup): fall back to the profile files
+}
+export interface LoginState { ended: boolean; loginEndsAt?: number }
+const loginCache = new Map<string, { at: number; state: LoginState }>();
+/** Whether a Claude login has ended, and when it will (refreshTokenExpiresAt). Cached 30 s: routing asks per request. */
+export function loginState(a: Account, now = Date.now()): LoginState {
+	if (a.provider === "codex") return { ended: false };
+	const key = a.configDir ? resolve(a.configDir) : "";
+	const hit = loginCache.get(key);
+	if (hit && now - hit.at < 30_000) return hit.state;
+	let state: LoginState = { ended: false };
+	const raw = storedClaudeCredential(a);
+	if (raw !== undefined) {
+		let o: any; try { o = raw.trim() ? JSON.parse(raw)?.claudeAiOauth ?? null : null; } catch { o = null; }
+		// null: no OAuth login in it (blank, unparsable, other keys): no verdict here, the profile files decide.
+		if (o !== null) state = { ended: loginEnded(o, now), ...(typeof o?.refreshTokenExpiresAt === "number" && o.refreshTokenExpiresAt > 0 ? { loginEndsAt: o.refreshTokenExpiresAt } : {}) };
+	}
+	loginCache.set(key, { at: now, state });
+	return state;
+}
+/** Forget cached login states (after a refresh wrote a new credential). */
+export const forgetLoginStates = () => loginCache.clear();
 
 /** Disabled/unready profiles and a recent OAuth organization denial are not usable logins. */
 export function routable(a: Account, now = Date.now()): boolean {
@@ -127,42 +169,38 @@ export function noteOutcome(id: string, status: number, reason: AccountOutcome["
 /** % left from Anthropic's /api/oauth/usage: the tighter of the 5-hour and weekly windows. */
 export function leftFromUsage(d: Record<string, { utilization?: number | null; resets_at?: string } | unknown>): Usage {
 	let left: number | undefined, resetsAt: string | undefined;
-	const at: Record<string, string | undefined> = {};
+	const at: Record<string, string | undefined> = {}, each: Record<string, number | undefined> = {};
 	for (const k of ["five_hour", "seven_day"]) {
 		const w = d[k] as { utilization?: number | null; resets_at?: string } | null;
 		at[k] = w?.resets_at ?? undefined;
-		if (w && typeof w.utilization === "number") { const l = Math.max(0, 100 - w.utilization); if (left === undefined || l < left) { left = l; resetsAt = w.resets_at; } }
+		if (w && typeof w.utilization === "number") { const l = Math.max(0, 100 - w.utilization); each[k] = l; if (left === undefined || l < left) { left = l; resetsAt = w.resets_at; } }
 	}
-	return { left, resetsAt, ...(at.five_hour ? { fiveHourResetsAt: at.five_hour } : {}), ...(at.seven_day ? { sevenDayResetsAt: at.seven_day } : {}) };
+	return { left, resetsAt, ...(each.five_hour !== undefined ? { fiveHourLeft: each.five_hour } : {}), ...(at.five_hour ? { fiveHourResetsAt: at.five_hour } : {}),
+		...(each.seven_day !== undefined ? { sevenDayLeft: each.seven_day } : {}), ...(at.seven_day ? { sevenDayResetsAt: at.seven_day } : {}) };
 }
 
 /** % left from ChatGPT's backend-api/wham/usage: the tighter of its windows (5h and/or weekly); 0 once a limit is reached. */
 export function leftFromCodexUsage(d: { rate_limit?: { limit_reached?: boolean; primary_window?: { used_percent?: number; reset_at?: number } | null; secondary_window?: { used_percent?: number; reset_at?: number } | null } | null }): Usage {
 	let left: number | undefined, resetsAt: string | undefined;
-	const rl = d?.rate_limit;
-	for (const w of [rl?.primary_window, rl?.secondary_window]) {
+	const rl = d?.rate_limit, out: Usage = {};
+	// primary = the 5-hour window, secondary = the weekly one.
+	for (const [w, name] of [[rl?.primary_window, "fiveHour"], [rl?.secondary_window, "sevenDay"]] as const) {
 		if (w && typeof w.used_percent === "number") {
-			const l = Math.max(0, 100 - w.used_percent);
-			if (left === undefined || l < left) { left = l; resetsAt = typeof w.reset_at === "number" ? new Date(w.reset_at * 1000).toISOString() : undefined; }
+			const l = Math.max(0, 100 - w.used_percent), at = typeof w.reset_at === "number" ? new Date(w.reset_at * 1000).toISOString() : undefined;
+			out[`${name}Left`] = l; if (at) out[`${name}ResetsAt`] = at;
+			if (left === undefined || l < left) { left = l; resetsAt = at; }
 		}
 	}
 	if (rl?.limit_reached) left = 0;
-	return { left, resetsAt };
+	return { left, resetsAt, ...out };
 }
 
 /** Stored Claude Code OAuth token of a profile, read-only: <configDir>/.credentials.json, else the macOS keychain
  * item Claude Code uses. Never renews (no claude run); the value never leaves the caller. */
 export async function storedClaudeToken(a: Account): Promise<{ value: string; expires: number }> {
-	let raw: string | undefined;
-	const file = join(a.configDir ?? join(homedir(), ".claude"), ".credentials.json");
-	if (existsSync(file)) raw = readFileSync(file, "utf8");
-	else if (process.platform === "darwin") {
-		const { execFileSync } = await import("node:child_process");
-		const service = a.configDir ? `Claude Code-credentials-${crypto.createHash("sha256").update(resolve(a.configDir)).digest("hex").slice(0, 8)}` : "Claude Code-credentials";
-		raw = execFileSync("security", ["find-generic-password", "-s", service, "-w"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] });
-	}
+	const raw = storedClaudeCredential(a);
 	const o = raw ? JSON.parse(raw)?.claudeAiOauth : undefined;
-	if (typeof o?.accessToken !== "string" || typeof o?.expiresAt !== "number") throw new Error("no login");
+	if (loginEnded(o) || typeof o?.accessToken !== "string" || typeof o?.expiresAt !== "number") throw new Error("no login");
 	return { value: o.accessToken, expires: o.expiresAt };
 }
 

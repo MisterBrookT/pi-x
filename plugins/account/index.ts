@@ -2,8 +2,20 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import chain from "./chain.ts";
 import turns from "./turns.ts";
+import { accountReport } from "./account-table.ts";
+
+const MSG = "pix-account";
 
 export default function account(pi: ExtensionAPI) {
 	chain(pi);
 	turns(pi);
+	// /account: every login, its state, % left per window and when its login ends (brook 11-27). Shown, never sent to the model.
+	pi.registerCommand?.("account", { description: "Accounts: state, 5h/7d % left and resets, login end dates, sign-in commands", handler: async () => {
+		let text: string; try { text = await accountReport(); } catch (e: any) { text = `account report failed: ${e?.message ?? e}`; }
+		pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
+	} });
+	pi.on("context", (event: any) => {
+		const kept = event.messages.filter((m: any) => m?.customType !== MSG);
+		return kept.length === event.messages.length ? undefined : { messages: kept };
+	});
 }

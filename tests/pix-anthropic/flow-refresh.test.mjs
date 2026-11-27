@@ -131,42 +131,19 @@ cat "${join(h.configDir, ".credentials.json")}"
   await assert.rejects(readClaudeToken(), /Sign in with Claude Code/);
   await writeFile(join(h.configDir, ".credentials.json"), "secret-invalid-json");
   await assert.rejects(readClaudeToken(), e => /malformed/.test(e.message) && !e.message.includes("secret-invalid-json"));
-  await credential(h.configDir, "sk-ant-oat01-secret", 0);
-  const cli = join(h.configDir, "claude");
-  await writeFile(cli, '#!/bin/sh\nexit 1\n');
-  await chmod(cli, 0o700);
-  const path = process.env.PATH;
-  process.env.PATH = `${h.configDir}:${path}`;
-  t.after(() => { process.env.PATH = path; });
-  await assert.rejects(h.runtime.getAuth(provider), e => /renewal failed/.test(e.message) && !e.message.includes("secret"));
-  await writeFile(cli, '#!/bin/sh\nexit 0\n');
+  // brook 11-27: renewal is a direct POST to the token endpoint, never a `claude` run.
+  await writeFile(join(h.configDir, ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: "sk-ant-oat01-secret", refreshToken: "sk-ant-ort01-secret", expiresAt: 0 } }));
+  const { createServer } = await import("node:http");
+  let answer = [500, { error: "server_error" }];
+  const server = createServer((req, res) => { req.resume(); req.on("end", () => { res.writeHead(answer[0], { "content-type": "application/json" }); res.end(JSON.stringify(answer[1])); }); });
+  await new Promise(r => server.listen(0, "127.0.0.1", r));
+  const url = process.env.PIX_CLAUDE_TOKEN_URL;
+  process.env.PIX_CLAUDE_TOKEN_URL = `http://127.0.0.1:${server.address().port}/t`;
+  t.after(() => { server.close(); if (url === undefined) delete process.env.PIX_CLAUDE_TOKEN_URL; else process.env.PIX_CLAUDE_TOKEN_URL = url; });
+  await assert.rejects(h.runtime.getAuth(provider), e => /refresh failed/.test(e.message) && !e.message.includes("secret"));
+  answer = [200, { access_token: "sk-ant-oat01-secret", expires_in: -1 }];
+  if (process.platform === "darwin") await writeFile(join(h.configDir, "security"), `#!/bin/sh\n[ "$1" = -i ] && exit 0\ncat "${join(h.configDir, ".credentials.json")}"\n`);
   await assert.rejects(readClaudeToken(), e => /remains expired/.test(e.message) && !e.message.includes("secret"));
-});
-
-test("expired Claude credentials renew once through Claude CLI for concurrent callers", async (t) => {
-  const h = await harness(t);
-  const old = process.env.CLAUDE_CONFIG_DIR;
-  const path = process.env.PATH;
-  process.env.CLAUDE_CONFIG_DIR = h.configDir;
-  process.env.PATH = `${h.configDir}:${path}`;
-  t.after(() => { process.env.CLAUDE_CONFIG_DIR = old; process.env.PATH = path; });
-  await credential(h.configDir, "sk-ant-oat01-old", 0);
-  const cli = join(h.configDir, "claude");
-  await writeFile(cli, `#!/bin/sh
-[ "$1" = -p ] && [ "$2" = 'Reply only AUTH_OK' ] && [ "$3" = --model ] && [ "$4" = haiku ] && [ "$5" = --max-turns ] && [ "$6" = 1 ] && [ "$7" = --tools ] && [ "$8" = '' ] || exit 2
-[ -z "$CLAUDECODE" ] && [ -z "$ANTHROPIC_API_KEY" ] || exit 3
-echo call >> "${join(h.configDir, "calls")}" 
-sleep 0.1
-printf '%s' '{"claudeAiOauth":{"accessToken":"sk-ant-oat01-renewed","expiresAt":9999999999999}}' > "${join(h.configDir, ".credentials.json")}" 
-`);
-  await chmod(cli, 0o700);
-  if (process.platform === "darwin") {
-    const bin = join(h.configDir, "security");
-    await writeFile(bin, `#!/bin/sh\ncat "${join(h.configDir, ".credentials.json")}"\n`);
-    await chmod(bin, 0o700);
-  }
-  assert.deepEqual(await Promise.all([readClaudeToken(), readClaudeToken()]), ["sk-ant-oat01-renewed", "sk-ant-oat01-renewed"]);
-  assert.equal((await readFile(join(h.configDir, "calls"), "utf8")).trim(), "call");
 });
 
 test("Claude config directory gives a distinct stable Keychain service", () => {

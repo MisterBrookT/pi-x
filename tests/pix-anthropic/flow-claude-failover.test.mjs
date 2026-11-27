@@ -56,7 +56,7 @@ test("exhausted pinned account explains auto recovery without retrying another a
 
 test("% left is the tighter of the 5-hour and weekly windows", () => {
 	const u = k.leftFromUsage({ five_hour: { utilization: 63, resets_at: "a" }, seven_day: { utilization: 99, resets_at: "b" }, extra: null });
-	assert.deepEqual(u, { left: 1, resetsAt: "b", fiveHourResetsAt: "a", sevenDayResetsAt: "b" });
+	assert.deepEqual(u, { left: 1, resetsAt: "b", fiveHourLeft: 37, fiveHourResetsAt: "a", sevenDayLeft: 1, sevenDayResetsAt: "b" }); // brook 11-27: per window too, for /account
 });
 
 

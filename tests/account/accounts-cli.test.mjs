@@ -14,9 +14,10 @@ function sandbox() {
   const root = mkdtempSync(join(tmpdir(), "accountkit-cli-"));
   const home = join(root, "home"), pix = join(root, "pix"), bin = join(root, "bin"), trap = join(root, "trap");
   for (const d of [home, pix, bin]) mkdirSync(d, { recursive: true });
-  // Any call to security or claude is a failure: the CLI must only print commands.
+  // Any call to claude, or to security other than a read-only lookup, is a failure: the CLI must only print commands.
+  // brook 11-27: reading a profile's keychain item (find-generic-password) tells a live login from an ended one.
   for (const name of ["security", "claude"]) {
-    writeFileSync(join(bin, name), `#!/bin/sh\necho ${name} >> '${trap}'\n`);
+    writeFileSync(join(bin, name), `#!/bin/sh\n${name === "security" ? '[ "$1" = find-generic-password ] && exit 44\n' : ""}echo ${name} >> '${trap}'\n`);
     chmodSync(join(bin, name), 0o755);
   }
   const run = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, PIX_HOME: pix } });

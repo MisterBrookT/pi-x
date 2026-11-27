@@ -29,7 +29,8 @@ test("accounts-usage has one writer, plugins/account; Kaji and the CLI write not
 
 test("only the hub service takes usage readings: no session plugin polls", () => {
 	const callers = sources.filter(p => /\b(pollAccountUsage|pollCodexUsage|refreshUsage)\(/.test(readFileSync(p, "utf8"))).map(p => p.slice(root.length + 1)).sort();
-	assert.deepEqual(callers, ["plugins/account/accounts-cli.ts", "plugins/account/accounts.ts", "plugins/pix-anthropic/account-usage.ts", "plugins/pix-codex/usage.ts", "plugins/remote/hub/hub-service.ts"]);
+	// brook 11-27: /account (account-table.ts) refreshes stale readings on demand, as `accounts-cli usage` does.
+	assert.deepEqual(callers, ["plugins/account/account-table.ts", "plugins/account/accounts-cli.ts", "plugins/account/accounts.ts", "plugins/pix-anthropic/account-usage.ts", "plugins/pix-codex/usage.ts", "plugins/remote/hub/hub-service.ts"]);
 	for (const f of ["plugins/pix-anthropic/index.ts", "plugins/pix-codex/index.ts"]) assert.doesNotMatch(readFileSync(join(root, f), "utf8"), /setInterval|recordUsage/, f);
 });
 
