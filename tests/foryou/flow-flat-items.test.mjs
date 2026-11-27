@@ -72,3 +72,21 @@ test("old loops tool, one release: create→add, note/prepared→update, done/dr
 	for (const a of ["choices", "next", "handoff", "line", "later", "remind"]) assert.match(await run("loops", { action: a, id }), /no longer|use the foryou tool/i, a);
 });
 
+
+// brook 11-27 (via learn): any session lists, adds and updates 4u items directly (same foryou.db, no messaging 4u).
+// The tool is active in every session; an add records the session as `by` and uses its name when no source is given.
+test("foryou tool is active in every session; an add records the adding session", async () => {
+	const d = dir(), t = {}, handlers = {}; let active = ["read"];
+	const pi = { registerTool: x => { t[x.name] = x; }, registerShortcut() {}, registerCommand() {}, registerMessageRenderer() {}, registerMarkdownTransformer() {}, sendMessage() {}, sendUserMessage() {},
+		getActiveTools: () => active, setActiveTools: a => { active = a; }, on: (e, h) => { (handlers[e] ??= []).push(h); }, getSessionName: () => "learn" };
+	register(pi, { dir: d, sessions: async () => [], cardPollMs: 60_000, badge: () => {} });
+	const ctx = { sessionManager: { getSessionId: () => "some-other-session", getSessionName: () => "learn" }, ui: { setWidget() {}, notify() {}, setStatus() {}, onTerminalInput: () => () => {} }, hasUI: false, isIdle: () => true };
+	for (const h of handlers.session_start ?? []) await h({}, ctx);
+	assert.ok(active.includes("foryou"), "foryou is active outside the 4u session");
+	assert.ok(!active.includes("loops"), "the old alias stays 4u's");
+	const out = (await t.foryou.execute("x", { action: "add", text: "Read later: Flyleaf review" }, undefined, undefined, ctx)).content[0].text;
+	const id = /Added (\w+)/.exec(out)[1];
+	assert.equal(getItem(id, d).source, "learn");
+	assert.equal(getItem(id, d).extra.by, "learn");
+	assert.deepEqual(listItems(d).map(i => i.text), ["Read later: Flyleaf review"], "on brook's list, not the backlog");
+});

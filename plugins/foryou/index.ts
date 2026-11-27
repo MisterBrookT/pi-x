@@ -91,7 +91,14 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		saveMemoryEdit(dir, t, add, rm, by);
 		return say(`Saved to ${label} memory:\n${lines}`);
 	};
-	const add = (p: { text?: string; source?: string; refs?: string[]; sourceKey?: string }) => { const it = addItem({ text: p.text ?? "", source: p.source ?? "", refs: p.refs, sourceKey: p.sourceKey }, deps.dir); return say(it ? `Added ${it.id}.` : "add needs text and source."); };
+	// brook 11-27: every session reads and writes the same list (no messaging 4u). The adding session is recorded as `by`;
+	// with no source given, the source is that session's name.
+	const sessionName = (ctx: any) => ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "";
+	const add = (p: { text?: string; source?: string; refs?: string[]; sourceKey?: string }, ctx?: any) => {
+		const by = sessionName(ctx);
+		const it = addItem({ text: p.text ?? "", source: p.source || by, refs: p.refs, sourceKey: p.sourceKey, by }, deps.dir);
+		return say(it ? `Added ${it.id}.` : "add needs text (and a source when the session has no name).");
+	};
 	const update = (id?: string, text?: string) => say(id && updateItem(id, text ?? "", deps.dir) ? `Updated ${id}.` : `No item ${id}, or empty text.`);
 	const remove = (id?: string, why?: string) => say(id && removeItem(id, why ?? "", deps.dir) ? `Removed ${id}.` : `No item ${id}.`);
 	const memoryParams = {
@@ -103,12 +110,12 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	pi.registerTool({
 		name: TOOL,
 		label: "4u",
-		description: "brook's 4u list: one flat list of items (text + source). list: read it. add: text, source, refs. update: id, text. remove: id, why. remember: asks brook now (Save / Don't save) to add or remove memory lines; Save writes at once.",
+		description: "brook's 4u list, shared by every session: one flat list of items (text + source). list: read it. add: text, source (default: this session's name), refs. update: id, text. remove: id, why. remember: asks brook now (Save / Don't save) to add or remove memory lines; Save writes at once.",
 		parameters: Type.Object({
 			action: StringEnum(["list", "add", "update", "remove", "remember"] as const),
 			id: Type.Optional(Type.String({ description: "update, remove: item id" })),
 			text: Type.Optional(Type.String({ description: "add, update: one short line, who + what" })),
-			source: Type.Optional(Type.String({ description: "add: where it came from (chat or mail name)" })),
+			source: Type.Optional(Type.String({ description: "add: where it came from (chat or mail name); default this session" })),
 			sourceKey: Type.Optional(Type.String({ description: "add: the source key, as in the item brook picked" })),
 			refs: Type.Optional(Type.Array(Type.String(), { description: "add: message ids" })),
 			why: Type.Optional(Type.String({ description: "remove: why (handled by brook, by a session, not his)" })),
@@ -117,7 +124,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		async execute(_id, p, _signal, _update, ctx) {
 			if (p.action === "list") return say(listText());
 			if (p.action === "remember") return rememberFact(p, ctx, _id);
-			if (p.action === "add") return add(p);
+			if (p.action === "add") return add(p, ctx);
 			if (p.action === "update") return update(p.id, p.text);
 			return remove(p.id, p.why);
 		},
@@ -145,7 +152,9 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 
 	const apply = (ctx: any) => {
 		const active = new Set(pi.getActiveTools());
-		for (const t of [TOOL, OLD_TOOL]) if (isCoordinator(ctx)) active.add(t); else active.delete(t);
+		// foryou is in every session (brook 11-27); the old loops alias stays 4u's only.
+		active.add(TOOL);
+		if (isCoordinator(ctx)) active.add(OLD_TOOL); else active.delete(OLD_TOOL);
 		active.delete("memory"); active.delete("job");
 		pi.setActiveTools([...active]);
 	};
