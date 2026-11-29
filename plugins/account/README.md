@@ -6,7 +6,7 @@ Everything about which login a request runs on: the accounts, their usage readin
 
 One pure function, `route-decide.ts`, picks for every request:
 
-1. The session's scoped models, top to bottom (none: `DEFAULT_MODELS`); the first with a usable account.
+1. The session's scoped models, top to bottom (none: the `main` then `fallback` roles of `core/models.ts`, overridable in `~/.pix/config.json` `models`); the first with a usable account.
 2. Each session keeps one account while it works.
 3. A new session (or one whose account hit a limit) takes the account with the fewest live sessions, skipping accounts with ≤5% left unless none other is usable.
 4. A subagent child is its own session, so parallel subagents spread across accounts.

@@ -89,7 +89,7 @@ test("route.json is a printout: it names model and account, and deleting or corr
 
 test("a model missing from the registry, or no model, fails before anything is written; nothing usable stops with the notice", () => {
 	const h = home();
-	assert.throws(() => current(inputs(h, { find: (p, id) => id === "gpt-6.1-sol" ? undefined : {} })), /Auto model unavailable: pix-codex\/gpt-6.1-sol/);
+	assert.throws(() => current(inputs(h, { find: (p, id) => id === "gpt-6.2-sol" ? undefined : {} })), /Auto model unavailable: pix-codex\/gpt-6.2-sol/);
 	assert.throws(() => current(inputs(h, { models: [] })), /Invalid routing policy/);
 	assert.equal((pixState(h, "route.json") !== undefined), false);
 	assert.throws(() => current(inputs(h, { accounts: [] })), new RegExp(EXHAUSTED.slice(0, 20)));

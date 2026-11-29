@@ -29,9 +29,9 @@ test('caps scoped models at >=200K only (brook 11-15 "smaller than 200k, no need
  assert.equal(capContext({provider:'other',id:'big',contextWindow:1000000}).contextWindow,1000000,'unscoped kept');
 });
 
-// brook 11-16: the order is the session's scoped models; with none, Opus 5.5 then gpt-6.1-sol. Claude and Codex only.
+// brook 11-16: the order is the session's scoped models; with none, Opus 5.5 then the newest sol. Claude and Codex only.
 test('model order: scoped list, else Opus then Sol; OpenRouter rejected', () => {
- assert.deepEqual(DEFAULT_CHAIN, ['pix-anthropic/claude-opus-5-5','pix-codex/gpt-6.1-sol']);
+ assert.deepEqual(DEFAULT_CHAIN, ['pix-anthropic/claude-opus-5-5','pix-codex/gpt-6.2-sol']);
  assert.deepEqual(config(undefined,{getScopedModels:()=>[{model:{provider:'pix-auto',id:'auto'}},{model:{provider:'pix-codex',id:'gpt-6.1-sol'}},{model:{provider:'pix-anthropic',id:'claude-fable-5-2'}}]}).chain,['pix-codex/gpt-6.1-sol','pix-anthropic/claude-fable-5-2'],'Auto itself is not a step');
  assert.deepEqual(config(DEFAULT_CHAIN).chain, DEFAULT_CHAIN);
  assert.throws(()=>config(['anthropic/a','openai-codex/b','openrouter/c']));
@@ -61,7 +61,7 @@ test('one failed entry makes exactly one hop; user and tool results are not edit
  assert.equal(from,DEFAULT_CHAIN[0]);
  assert.deepEqual(r.entries[0],{type:'context_edit',targetId:'failed',replacement:null});
  assert.deepEqual(r.entries[1].data,{effective:DEFAULT_CHAIN[1]});
- assert.equal(r.continue,true); assert.equal(r.entries[2].customType,'pix-model-chain'); assert.equal(r.entries[2].content,'Auto switched to gpt-6.1-sol');
+ assert.equal(r.continue,true); assert.equal(r.entries[2].customType,'pix-model-chain'); assert.equal(r.entries[2].content,'Auto switched to gpt-6.2-sol');
  assert.equal(await handlers.agent_before_settle({outcome:'error'},ctx),undefined,'one hop per failure');
  assert.ok(!JSON.stringify(r).includes('secret-token'));
  [from,r]=await quota('cx','failed2');

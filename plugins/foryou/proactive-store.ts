@@ -11,6 +11,7 @@ import { autoLaunchAllowed } from "../core/launch-guard.ts";
 import { launchPi, type RemoteMode } from "../core/launch.ts";
 import { relayConfigPath } from "../core/hub-paths.ts";
 import { readForYouRules } from "./proactive-memory.ts";
+import { modelFor } from "../core/models.ts";
 
 export function readPending(dir?: string): Item[] {
 	return readAll(dir).filter(i => needsYou(i)).reverse();
@@ -149,7 +150,7 @@ export function takeItem(id: string, session: string, dir?: string, cwd?: string
 }
 
 /** The coordinator: one Pi session that sees every loop, does small ones itself, and hands big ones to work sessions. */
-export const forYouSession = { id: "pix-foryou", name: "4u", model: "openai-codex/gpt-6.1-sol" };
+export const forYouSession = { id: "pix-foryou", name: "4u", get model() { return modelFor("4u"); } };
 
 /** Where the coordinator runs: ~/4u, whose AGENTS.md holds its rules (brook 11-08). It reaches projects by path. */
 export const forYouFolder = (home = homedir()) => join(home, "4u");

@@ -1,6 +1,6 @@
 // @area models @speed fast
 // brook 2026-11-16: "simple, easy to understand, effective". MODEL: the session's scoped models, top to bottom; the
-// first one with a usable account (no scoped list: Opus 5.5, then gpt-6.1-sol). ACCOUNT: each session sticks to one
+// first one with a usable account (no scoped list: Opus 5.5, then the newest sol). ACCOUNT: each session sticks to one
 // account (its prompt cache is per account); a session without one takes the usable account of the model's family with
 // the FEWEST live sessions (ties: accounts.json order); only a session whose account hits a limit moves; the phone pin
 // overrides. brook 2026-11-21 01:50 (replaces "subagent children use the parent's account"): "parallel subagents spread
@@ -12,7 +12,7 @@ import { DEFAULT_MODELS, LIVE_MS, NEAR_LIMIT_LEFT, decide } from "../../plugins/
 import { ROUTER_V } from "../../plugins/account/route-log.ts";
 
 const MIN = 60_000, NOW = 1000 * MIN;
-const OPUS = "pix-anthropic/claude-opus-5-5", FABLE = "pix-anthropic/claude-fable-5-2", SOL = "pix-codex/gpt-6.1-sol";
+const OPUS = "pix-anthropic/claude-opus-5-5", FABLE = "pix-anthropic/claude-fable-5-2", SOL = "pix-codex/gpt-6.2-sol";
 const M = (...ms) => ms.map(model => ({ model, family: model.startsWith("pix-codex") ? "codex" : "claude" }));
 const acct = (id, family = "claude", more = {}) => ({ id, family, usable: true, ...more });
 const ACCTS = () => [acct("a"), acct("b"), acct("c"), acct("x", "codex"), acct("y", "codex")];
@@ -20,7 +20,7 @@ const ev = (account, model, more = {}) => ({ v: ROUTER_V, at: NOW - MIN, account
 const seat = (session, account, family = "claude", at = NOW - MIN) => ({ session, account, family, at });
 const run = (session, seats = [], o = {}) => decide(o.models ?? M(OPUS, SOL), o.accounts ?? ACCTS(), o.events ?? [], NOW, seats, session, o.pin);
 
-test("no scoped list: Opus 5.5 then gpt-6.1-sol, no Fable", () => {
+test("no scoped list: Opus 5.5 then the newest sol (gpt-6.2-sol today), no Fable", () => {
 	assert.deepEqual(DEFAULT_MODELS.map(m => m.model), [OPUS, SOL]);
 	assert.ok(LIVE_MS >= 5 * MIN);
 });

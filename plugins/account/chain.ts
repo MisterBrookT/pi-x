@@ -5,7 +5,7 @@ import { Text } from "@earendil-works/pi-tui";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { AUTO_KEY } from "../core/model-auto.ts";
 import { finishDispatch } from "../core/auto-dispatch.ts";
-import { DEFAULT_MODELS, type Family, type Model } from "./route-decide.ts";
+import { DEFAULT_MODELS, defaultModels, type Family, type Model } from "./route-decide.ts";
 import { EXHAUSTED, current, evidence, openRequest, pins, seats } from "./route-log.ts";
 export { evidence, pins };
 import { CONTEXT_LIMIT, contextLimit, capContext, installContextCap, loadScope, overLimit, refresh } from "./context-cap.ts";
@@ -26,7 +26,7 @@ export function config(list?: string[], ctx?: any): { chain: string[]; models: M
 	const names = (scoped.length ? scoped : list ? [] : savedPicker()).filter(m => !m.includes("*"));
 	const picked = [...new Set(names)].filter(m => familyOf(m)).map(model => ({ model, family: familyOf(model)! }));
 	if (list && picked.length !== list.length) throw new Error("Invalid routing policy: Claude and Codex models only");
-	const models = picked.length ? picked : DEFAULT_MODELS;
+	const models = picked.length ? picked : defaultModels();
 	return { chain: models.map(m => m.model), models };
 }
 export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhaust|exceed)|usage limit|no Claude account ready|account.{0,30}left\s*[=:]\s*0\b|insufficient.{0,10}(balance|credit)/i.test(text);

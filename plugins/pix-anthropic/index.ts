@@ -27,6 +27,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerHubPlugin } from "../core/hub-plugin.ts";
+import { piCatalog } from "../core/models.ts";
 import { accountsHub, accountsRelayAllowed } from "./accounts-hub.ts";
 import { claudeAuth } from "./claude-auth.ts";
 import { createPixAnthropicStream } from "./stream.ts";
@@ -45,126 +46,35 @@ type ModelSpec = {
 };
 
 /**
- * Catalog tracks OMP's current Anthropic model set needed by Pix, so
- * `/model pix-anthropic/<id>` offers the same set you already have.
- * `maxTokens` stays at the true model ceiling — the OAuth 64k clamp is applied
- * per-request in stream.ts, exactly as omp does it, so API-key users keep the
- * full ceiling.
+ * The model list is Pi's own Anthropic catalog (pi-ai dist/providers/data/anthropic.json), so a new Claude model shows
+ * up here with a Pi update and no code change (brook 11-27). Dated snapshots (…-20251001) are left out. Only Pix's own
+ * differences are kept below. `maxTokens` stays at the true model ceiling; the OAuth 64k clamp is per request (stream.ts).
  */
-const MODELS: ModelSpec[] = [
-	{
-		id: "claude-fable-5-2",
-		name: "Claude Fable 5.2 (pix)",
-		contextWindow: 1000000,
-		maxTokens: 128000,
-		cost: { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 },
-		compat: { forceAdaptiveThinking: true, supportsTemperature: false, supportsStrictTools: true },
-	},
-	{
-		id: "claude-fable-5-1",
-		name: "Claude Fable 5.1 (pix)",
-		contextWindow: 1000000,
-		maxTokens: 128000,
-		cost: { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
-		compat: { forceAdaptiveThinking: true, supportsTemperature: false, supportsStrictTools: true },
-	},
-	{
-		id: "claude-fable-5",
-		name: "Claude Fable 5 (pix)",
-		contextWindow: 1000000,
-		maxTokens: 128000,
-		cost: { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
-		compat: { forceAdaptiveThinking: true, supportsTemperature: false, supportsStrictTools: true },
-	},
-	{
-		id: "claude-mythos-5",
-		name: "Claude Mythos 5 (pix)",
-		contextWindow: 1000000,
-		maxTokens: 128000,
-		cost: { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
-		compat: { forceAdaptiveThinking: true, supportsTemperature: false, supportsStrictTools: true },
-	},
-	{
-		id: "claude-opus-5-5",
-		name: "Claude Opus 5.5 (pix)",
-		contextWindow: 1000000,
-		maxTokens: 128000,
-		cost: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
-		compat: { forceAdaptiveThinking: true, supportsTemperature: false, supportsStrictTools: true },
-	},
-	{
-		id: "claude-opus-5",
-		name: "Claude Opus 5 (pix)",
-		contextWindow: 1000000,
-		maxTokens: 128000,
-		cost: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
-		compat: { forceAdaptiveThinking: true, supportsTemperature: false, supportsStrictTools: true },
-	},
-	{
-		id: "claude-opus-4-8",
-		name: "Claude Opus 4.8 (pix)",
-		contextWindow: 1000000,
-		maxTokens: 128000,
-		cost: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
-		compat: { forceAdaptiveThinking: true, supportsTemperature: false, supportsStrictTools: true },
-	},
-	{
-		id: "claude-opus-4-7",
-		name: "Claude Opus 4.7 (pix)",
-		contextWindow: 1000000,
-		maxTokens: 128000,
-		cost: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
-		compat: { forceAdaptiveThinking: true, supportsTemperature: false, supportsStrictTools: true },
-	},
-	{
-		id: "claude-opus-4-6",
-		name: "Claude Opus 4.6 (pix)",
-		contextWindow: 1000000,
-		maxTokens: 128000,
-		cost: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
-		compat: { forceAdaptiveThinking: true, supportsStrictTools: true },
-	},
-	{
-		id: "claude-opus-4-5",
-		name: "Claude Opus 4.5 (pix)",
-		contextWindow: 200000,
-		maxTokens: 64000,
-		cost: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
-		compat: { supportsStrictTools: true },
-	},
-	{
-		id: "claude-sonnet-5",
-		name: "Claude Sonnet 5 (pix)",
-		contextWindow: 1000000,
-		maxTokens: 128000,
-		cost: { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
-		compat: { forceAdaptiveThinking: true, supportsStrictTools: true },
-	},
-	{
-		id: "claude-sonnet-4-6",
-		name: "Claude Sonnet 4.6 (pix)",
-		contextWindow: 1000000,
-		maxTokens: 128000,
-		cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
-		compat: { forceAdaptiveThinking: true, supportsStrictTools: true },
-	},
-	{
-		id: "claude-sonnet-4-5",
-		name: "Claude Sonnet 4.5 (pix)",
-		contextWindow: 1000000,
-		maxTokens: 64000,
-		cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
-		compat: { supportsStrictTools: true },
-	},
-	{
-		id: "claude-haiku-4-5",
-		name: "Claude Haiku 4.5 (pix)",
-		contextWindow: 200000,
-		maxTokens: 64000,
-		cost: { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 },
-		compat: { supportsStrictTools: true },
-	},
+const COMPAT_KEYS = ["forceAdaptiveThinking", "supportsTemperature", "supportsStrictTools"];
+/** Pix-only differences from the catalog, by id. */
+const OVERRIDES: Record<string, Partial<ModelSpec> & { compat?: Record<string, unknown> }> = {
+	"claude-fable-5-2": { compat: { supportsTemperature: false } },
+	"claude-fable-5-1": { compat: { supportsTemperature: false } },
+	"claude-fable-5": { compat: { supportsTemperature: false } },
+	"claude-sonnet-5": { compat: { supportsTemperature: undefined } },
+	"claude-sonnet-4-5": { contextWindow: 1000000 },
+};
+/** Models Pix offers that the catalog does not list (yet). */
+const EXTRA: ModelSpec[] = [
+	{ id: "claude-mythos-5", name: "Claude Mythos 5 (pix)", contextWindow: 1000000, maxTokens: 128000, cost: { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 }, compat: { forceAdaptiveThinking: true, supportsTemperature: false, supportsStrictTools: true } },
 ];
+export function claudeModels(catalog: any[] = piCatalog("anthropic")): ModelSpec[] {
+	const fromCatalog = catalog.filter(m => /^claude-/.test(m.id) && !/-\d{8}$/.test(m.id)).map((m): ModelSpec => {
+		const o = OVERRIDES[m.id] ?? {}, { tiers: _t, ...cost } = m.cost ?? {};
+		const compat: Record<string, unknown> = {};
+		for (const k of COMPAT_KEYS) if (m.compat && k in m.compat) compat[k] = m.compat[k];
+		for (const [k, v] of Object.entries(o.compat ?? {})) { if (v === undefined) delete compat[k]; else compat[k] = v; }
+		const name = `${String(m.name).replace(/ \(latest\)$/, "")} (pix)`;
+		return { id: m.id, name, contextWindow: o.contextWindow ?? m.contextWindow, maxTokens: o.maxTokens ?? m.maxTokens, cost, compat };
+	});
+	return [...fromCatalog, ...EXTRA.filter(e => !fromCatalog.some(m => m.id === e.id))];
+}
+const MODELS: ModelSpec[] = claudeModels();
 
 /** Providers brook retired (11-04: pix-claude-cli). A session pinned to one moves to pix-anthropic with the same model. */
 const RETIRED_PROVIDERS = ["pix-claude-cli"];

@@ -2,8 +2,10 @@
 // failed for 37 h (messages read, never judged). Now a quota error moves the call to a fallback model on the Claude
 // subscription, and the quota itself is reported as a blocker, so it is never silent again.
 
+import { modelFor } from "../core/models.ts";
+
 /** Used when the main model is out of quota (the cheap Haiku on brook's Claude subscription, through pix-anthropic). */
-export const FALLBACK_MODEL = "pix-anthropic/claude-haiku-4-5";
+export const FALLBACK_MODEL = modelFor("helper-fallback");
 
 /** A model error that will not go away by retrying: usage limit, rate limit, out of credits. */
 export const isQuota = (error: string) => /usage limit|rate.?limit|quota|insufficient.?(credit|balance)|exceeded your|\b429\b|extra usage/i.test(error);

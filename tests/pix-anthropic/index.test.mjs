@@ -104,7 +104,7 @@ test("registers an isolated Pix provider using Pi's current provider contract", 
   ]) {
     assert.ok(ids.has(id), `missing current OMP model ${id}`);
   }
-  assert.equal(registration.config.getModels().length, 14);
+  assert.equal(registration.config.getModels().length, 16, "the catalog adds claude-haiku-5-5 and claude-sonnet-5-5");
 });
 
 test("subscription transport reports Anthropic cache usage exactly", async () => {
@@ -328,4 +328,15 @@ test("subscription transport does not retry unrelated server errors", async () =
   assert.equal(events.at(-1).type, "error");
   assert.match(events.at(-1).error.errorMessage, /Anthropic API error 500/);
   setFastModeEnabled(false);
+});
+
+// brook 2026-11-27: the Claude list comes from Pi's catalog, so a new Claude model needs no code change.
+test("the Claude list is derived from Pi's catalog and includes claude-haiku-5-5", async () => {
+	const { claudeModels } = await import("../../plugins/pix-anthropic/index.ts");
+	const list = claudeModels(), ids = list.map(m => m.id);
+	assert.ok(ids.includes("claude-haiku-5-5"));
+	assert.ok(!ids.some(id => /-\d{8}$/.test(id)), "no dated snapshots");
+	assert.deepEqual(list.find(m => m.id === "claude-opus-5-5"), { id: "claude-opus-5-5", name: "Claude Opus 5.5 (pix)", contextWindow: 1000000, maxTokens: 128000, cost: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }, compat: { forceAdaptiveThinking: true, supportsTemperature: false, supportsStrictTools: true } });
+	assert.equal(list.find(m => m.id === "claude-sonnet-4-5").contextWindow, 1000000);
+	assert.ok(!("supportsTemperature" in list.find(m => m.id === "claude-sonnet-5").compat));
 });

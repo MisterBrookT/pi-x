@@ -5,14 +5,13 @@
 // of the family with the fewest live sessions (ties: config.json accounts order), skipping accounts near their limit
 // (NEAR_LIMIT_LEFT) unless nothing else is usable. Only a session whose account is out moves. A subagent child is its own
 // session, so parallel children spread. A pin (config.json route.claude / route.codex) is the only account of its family.
+import { modelFor } from "../core/models.ts";
 export type Scope = "model" | "account";
 export type Family = "claude" | "codex";
 export interface Model { model: string; family: Family }
-/** With no scoped list: Opus 5.5, then gpt-6.1-sol. */
-export const DEFAULT_MODELS: Model[] = [
-	{ model: "pix-anthropic/claude-opus-5-5", family: "claude" },
-	{ model: "pix-codex/gpt-6.1-sol", family: "codex" },
-];
+/** With no scoped list: the `main` role, then `fallback` (core/models.ts; config.json `models` overrides). */
+export const defaultModels = (): Model[] => (["main", "fallback"] as const).map(r => modelFor(r)).map(model => ({ model, family: /claude/.test(model) ? "claude" : "codex" }));
+export const DEFAULT_MODELS: Model[] = defaultModels();
 /** A session is live while its last request is this recent; only live sessions count on an account. */
 export const LIVE_MS = 30 * 60_000;
 /** A new pick skips an account whose known % left is at or below this, unless no other account is usable. */

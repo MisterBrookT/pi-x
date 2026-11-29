@@ -4,6 +4,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { modelFor } from "../core/models.ts";
 
 const PROACTIVE_DIR = process.env.PIX_PROACTIVE_DIR || join(homedir(), ".pix", "proactive");
 export const paths = (dir = PROACTIVE_DIR) => ({
@@ -18,7 +19,7 @@ export interface Source { kind: string; id: string; name: string; project?: stri
 export interface Config { me: string; sources: Source[]; intervalSec: number; model: string; maxPerHour: number;
 	/** "forward": the cheap model only filters and 4u decides (default: the old judge). */
 	mode?: "judge" | "forward" }
-export const defaultConfig: Config = { me: "", sources: [], intervalSec: 600, model: "openai-codex/gpt-6-luna", maxPerHour: 4 };
+export const defaultConfig: Config = { me: "", sources: [], intervalSec: 600, model: modelFor("4u-round"), maxPerHour: 4 };
 
 export interface Msg { id: string; time: string; sender: string; text: string }
 /** Memory edits proposed by the judge: lines to add, and existing lines (exact text) to remove. */

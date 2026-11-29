@@ -102,5 +102,5 @@ test("a reported failure is written at once: kept when the next account answers,
 	handlers.turn_end({ message: { role: "assistant", stopReason: "error", errorMessage: "401 unauthorized" }, messageEntryId: "e" }, ctx);
 	const moved = await handlers.agent_before_settle({ outcome: "error" }, ctx);
 	assert.equal(moved.continue, true);
-	assert.equal(moved.entries.at(-1).content, "Auto switched to gpt-6.1-sol");
+	assert.equal(moved.entries.at(-1).content, "Auto switched to gpt-6.2-sol");
 });

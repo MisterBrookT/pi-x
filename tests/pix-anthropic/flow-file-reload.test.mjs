@@ -19,7 +19,8 @@ test("file-based Pi session reload refreshes pix-anthropic's changed auth module
 	const source = (await readFile(new URL("../../plugins/pix-anthropic/index.ts", import.meta.url), "utf8"))
 		.replace('"./stream.ts"', JSON.stringify(stream))
 		.replace('"./accounts-hub.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/pix-anthropic/accounts-hub.ts", import.meta.url))))
-		.replace('"../core/hub-plugin.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/core/hub-plugin.ts", import.meta.url))));
+		.replace('"../core/hub-plugin.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/core/hub-plugin.ts", import.meta.url))))
+		.replace('"../core/models.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/core/models.ts", import.meta.url))));
 	await writeFile(entry, source);
 	// Polling is tested separately; this fixture isolates transitive auth-module reloading.
 	await writeFile(join(dir, "account-usage.ts"), "export async function pollAccountUsage() {}\n");
