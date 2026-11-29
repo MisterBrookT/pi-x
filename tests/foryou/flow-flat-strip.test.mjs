@@ -1,4 +1,5 @@
 // @area 4u @speed deploy
+// The 4u phone smoke of the pre-push deploy set (iPad 1180, iPhone 390); the Mac half is in flow-strip.test.mjs (brook 11-27).
 // brook 11-10: "one flat list; each row is text plus x. Tap/Enter puts the text in the input. x removes the row.
 // No buttons, statuses, line groups or avatars. Mac and phone render the same screen-state model."
 // The Mac strip lines and the phone rows (390 and 1180 wide) come from one forYouStrip() part, row for row.
@@ -10,7 +11,7 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
 import { addItem, removeItem } from "../../plugins/foryou/items.ts";
-import { forYouStrip, stripPartLines } from "../../plugins/foryou/for-you-list.ts";
+import { forYouStrip } from "../../plugins/foryou/for-you-list.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "fy-flat-strip-"));
 writeFileSync(join(dir, "inbox.jsonl"), "");
@@ -19,14 +20,6 @@ addItem({ text: "WISE talk: waiting on host", source: "Gmail" }, dir);
 const c = addItem({ text: "Gone row", source: "Gmail" }, dir);
 removeItem(c.id, "test", dir);
 const part = forYouStrip(dir);
-
-test("Mac: the strip is the flat list, text only, no groups or statuses", () => {
-	assert.deepEqual(part.rows.map(r => r.text).sort(), ["Parker: confirm the Thursday demo", "WISE talk: waiting on host"]);
-	const lines = stripPartLines(part).join("\n");
-	assert.match(lines, /Parker: confirm the Thursday demo/);
-	assert.match(lines, /WISE talk: waiting on host/);
-	assert.doesNotMatch(lines, /Overdue|Today|Older|urgent|due |on it|Do it|Gone row/);
-});
 
 for (const width of [390, 1180]) {
 	test(`phone ${width}: same rows as the Mac, each text + x; tap fills the input; x removes`, async t => {
