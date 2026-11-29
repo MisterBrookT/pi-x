@@ -13,7 +13,7 @@
 // Also brook 11-12: the strip shows at most stripMax rows (config, default 3) then "+N more", on the phone too.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chromium } from "playwright";
+import { useBrowser } from "../helpers/browser.mjs";
 import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,9 +23,7 @@ import { addItem, removeItem } from "../../plugins/foryou/items.ts";
 import { forYouStrip, stripPartLines, readFolded } from "../../plugins/foryou/for-you-list.ts";
 import { addLive, dropLive, readLive, restoreLive, takeLive } from "../../plugins/foryou/live-strip.ts";
 
-let browser;
-test.before(async () => { browser = await chromium.launch(); });
-test.after(() => browser?.close());
+const browser = useBrowser();
 
 { // flow-strip-grow
 const lastBottom = () => { const w = document.createTreeWalker(document.getElementById("messages"), 4); let n; while ((n = w.nextNode())) if (n.data.includes("LASTLINE")) { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect().bottom; } return -1; };
