@@ -1,7 +1,15 @@
 // @area models @speed fast
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPixAnthropicStream } from "../../plugins/pix-anthropic/stream.ts";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fakeClaudeLogin } from "./fake-claude-login.mjs";
+// Own account list with a fixture login: the default list reads the Mac's real Claude logins.
+process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "pix-delta-usage-"));
+writeFileSync(join(process.env.PIX_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "own", configDir: fakeClaudeLogin(process.env.PIX_HOME) }] }));
+delete process.env.PIX_CLAUDE_ROUTE;
+const { createPixAnthropicStream } = await import("../../plugins/pix-anthropic/stream.ts");
 const model = {
 	id: "fixture",
 	provider: "pix-anthropic",

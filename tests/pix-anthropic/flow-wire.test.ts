@@ -12,11 +12,15 @@
  */
 
 import http from "node:http";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+// @ts-ignore test helper
+import { fakeClaudeLogin } from "./fake-claude-login.mjs";
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "pix-wire-test-"));
 delete process.env.PIX_CLAUDE_ROUTE;
+// Own account list with a fixture login: the default list reads the Mac's real Claude logins.
+writeFileSync(join(process.env.PIX_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "own", configDir: fakeClaudeLogin(process.env.PIX_HOME) }] }));
 import { createPixAnthropicStream } from "../../plugins/pix-anthropic/stream.ts";
 import { CLAUDE_BILLING_HEADER_PREFIX, xxHash64 } from "../../plugins/pix-anthropic/fingerprint.ts";
 

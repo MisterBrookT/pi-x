@@ -6,10 +6,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { noClaudeLogin } from "./fake-claude-login.mjs";
 import { createAgentSessionServices, resolveCliModel, resolveModelScopeWithDiagnostics } from "@earendil-works/pi-coding-agent";
 
 const agentDir = join(homedir(), ".pi/agent");
+// Real installed config, never real credentials: an empty Pix home and a keychain that has no login.
+process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "pix-installed-"));
+noClaudeLogin(process.env.PIX_HOME);
 test("installed Pi: no pix-claude-cli models; a bare claude-opus-5-5 resolves to pix-anthropic", { skip: !existsSync(join(agentDir, "settings.json")) && "no installed Pi config", timeout: 60_000 }, async () => {
   const services = await createAgentSessionServices({ cwd: homedir(), agentDir });
   const rt = services.modelRuntime, s = services.settingsManager;

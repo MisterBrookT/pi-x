@@ -3,10 +3,11 @@ import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeClaudeLogin } from "./fake-claude-login.mjs";
 process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "pix-transport-test-"));
 // Own account list: the default one starts with a profile under the real ~/.claude-*, so the OAuth case would read the
 // Mac's Keychain (and may run `claude -p` to renew it) instead of the fake token, and fail under load or when logged out.
-writeFileSync(join(process.env.PIX_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "brook" }] }));
+writeFileSync(join(process.env.PIX_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "brook", configDir: fakeClaudeLogin(process.env.PIX_HOME) }] }));
 delete process.env.PIX_CLAUDE_ROUTE;
 import assert from "node:assert/strict";
 import { getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";

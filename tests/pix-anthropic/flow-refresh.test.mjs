@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { noClaudeLogin } from "./fake-claude-login.mjs";
 import test from "node:test";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import registerPixAnthropic from "../../plugins/pix-anthropic/index.ts";
@@ -12,6 +13,7 @@ import { claudeKeychainService, readClaudeToken } from "../../plugins/pix-anthro
 // One login that follows CLAUDE_CONFIG_DIR, as these tests set it.
 process.env.PIX_HOME = await mkdtemp(join(tmpdir(), "pix-anthropic-home-"));
 await writeFile(join(process.env.PIX_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }] }));
+noClaudeLogin(process.env.PIX_HOME); // a test without its own stub finds no login, never the Mac's
 const provider = "pix-anthropic";
 const legacy = { type: "oauth", access: "old", refresh: "old-refresh", expires: 0 };
 

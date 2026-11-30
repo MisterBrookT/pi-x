@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeClaudeLogin } from "./fake-claude-login.mjs";
 import { createJiti } from "jiti";
 delete process.env.PI_SUBAGENT_PARENT_SESSION; // a subagent caller's parent id would route these requests as that seat (brook 11-20)
 const jiti = createJiti(import.meta.url);
@@ -29,9 +30,9 @@ test.beforeEach(t => {
   process.env.PIX_HOME = home; process.env.PIX_HELM_SESSIONS = join(home, "helm"); delete process.env.PIX_CLAUDE_ROUTE;
   mkdirSync(process.env.PIX_HELM_SESSIONS);
   writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [
-    { id: "mbench", label: "Old team", disabled: true },
-    { id: "own", label: "Old personal", disabled: true },
-    { id: "acme-me", label: "acme working" },
+    { id: "mbench", label: "Old team", configDir: fakeClaudeLogin(home, { name: "mbench" }), disabled: true },
+    { id: "own", label: "Old personal", configDir: fakeClaudeLogin(home, { name: "own" }), disabled: true },
+    { id: "acme-me", label: "acme working", configDir: fakeClaudeLogin(home, { name: "acme-me" }) },
   ] }));
   k.recordUsage("mbench", { left: 99 }); k.recordUsage("own", { left: 99 }); k.recordUsage("acme-me", { left: 10 });
   t.after(() => {
