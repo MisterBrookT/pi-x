@@ -1,5 +1,5 @@
 // @area 4u @speed deploy
-// The 4u phone smoke of the pre-push deploy set (iPad 1180, iPhone 390); the Mac half is in flow-strip.test.mjs (brook 11-27).
+// The 4u phone smoke of the deploy set (pre-commit, touched areas) (iPad 1180, iPhone 390); the Mac half is in flow-strip.test.mjs (brook 11-27).
 // brook 11-10: "one flat list; each row is text plus x. Tap/Enter puts the text in the input. x removes the row.
 // No buttons, statuses, line groups or avatars. Mac and phone render the same screen-state model."
 // The Mac strip lines and the phone rows (390 and 1180 wide) come from one forYouStrip() part, row for row.
