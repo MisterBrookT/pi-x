@@ -1,4 +1,4 @@
-// @area tools @speed fast
+// @area tools @group commit
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync, existsSync } from "node:fs";

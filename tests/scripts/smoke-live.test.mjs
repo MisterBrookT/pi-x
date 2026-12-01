@@ -1,4 +1,4 @@
-// @area models @speed fast
+// @area models @group commit
 // brook 11-12 (via 4u): "launch all jobs tonight": a small live smoke, because three bugs passed tests but were wrong
 // live. `npm run smoke:live` sends one real one-word prompt per DEFAULT_CHAIN model; this tests its logic only
 // (no network): one line per model, a 4xx is named and fails loudly, and a fallback cannot hide a broken model.

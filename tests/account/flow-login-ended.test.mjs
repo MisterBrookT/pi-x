@@ -1,4 +1,4 @@
-// @area models @speed fast
+// @area models @group commit
 // brook 2026-11-27: "Ended/empty logins are signed out: ready()/routable() ... treat a Claude profile whose stored
 // credential has loginEnded, or empty access+refresh tokens, or refreshTokenExpiresAt in the past, as not ready;
 // routing skips it; check() never counts it." (11-26: acme-me's login ended but still counted as ready.)

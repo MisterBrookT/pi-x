@@ -1,4 +1,4 @@
-// @area models @speed slow
+// @area models @group nightly @real (12-02: needs real pi, keychain, ffmpeg or live runtime; fails without them on the DGX runner)
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

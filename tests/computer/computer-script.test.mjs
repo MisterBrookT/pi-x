@@ -1,4 +1,4 @@
-// @area tools @speed fast
+// @area tools @group pr
 import assert from "node:assert/strict";
 import test from "node:test";
 import {

@@ -1,4 +1,4 @@
-// @area 4u @speed fast
+// @area 4u @group commit
 // @passes-on-base allOpen alias renamed to listItems (knip cleanup)
 // brook 11-20 (2026-11-20): "SQLite store via node:sqlite at ~/.pix/proactive/foryou.db ... strip = items where open.
 // Remove the old inbox.jsonl list as source of truth and live.json as separate store; migrate the currently-open old

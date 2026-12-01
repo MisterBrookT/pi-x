@@ -1,4 +1,4 @@
-// @area 4u @speed slow
+// @area 4u @group pr
 // brook 2026-12-01: "Phone: a People list on the 4u page, searchable (keep it simple; one layout test per width per AGENTS.md)."
 import test from "node:test";
 import assert from "node:assert/strict";

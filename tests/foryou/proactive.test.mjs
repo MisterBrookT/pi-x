@@ -1,4 +1,4 @@
-// @area 4u @speed fast
+// @area 4u @group commit
 import assert from "node:assert/strict";
 import test from "node:test";
 import { actPrompt, judgePrompt, newSince, parseInbox, parseVerdict, underLimit } from "../../plugins/foryou/proactive.ts";

@@ -1,4 +1,4 @@
-// @area chat @speed fast
+// @area chat @group commit
 // brook 11-04: a message from another session was a one-line cut-off label. It is a card like a tool call:
 // collapsed = sender + first line, expanded = the full text. Same on the Mac (Pi's box) and the phone (details.tool).
 import assert from "node:assert/strict";

@@ -1,4 +1,4 @@
-// @area health @speed fast
+// @area health @group commit
 // brook 11-10 "do them all" (flaky tests): run from inside a Pi subagent, PI_SUBAGENT_CHILD=1 leaked in and the plugin
 // under test acted as a child (health lets children through; subagents registers no subagent tool), so these failed
 // whenever the suite ran from a worker. This file tests a top-level session: clear it before any plugin loads.

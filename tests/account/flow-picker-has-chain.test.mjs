@@ -1,4 +1,4 @@
-// @area models @speed fast
+// @area models @group commit
 // brook 11-12: Claude, GPT and DeepSeek defaults must be in the model picker so he can switch by hand when one errors.
 import test from "node:test"; import assert from "node:assert/strict"; import { readFileSync } from "node:fs"; import { join } from "node:path";
 import { DEFAULT_CHAIN } from "../../plugins/account/chain.ts";

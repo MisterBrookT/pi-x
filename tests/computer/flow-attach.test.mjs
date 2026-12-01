@@ -1,4 +1,4 @@
-// @area tools @speed fast
+// @area tools @group pr
 // brook 2026-11-11: "Why does it seem that our computer use is not stable... not very robust. I hope it can do it
 // automatically, so this is a good case for testing it." (log in to gitlab.acme.dev behind Cloudflare Access with his
 // real, already signed-in Chrome).

@@ -1,4 +1,4 @@
-// @area 4u @speed fast
+// @area 4u @group commit
 // brook 11-09: dynamic state in the system prompt breaks the prompt cache (4u: 7 full rewrites in 60 calls).
 // "only A, more simple": the system prompt holds only stable text; everything that changes is read with a tool on demand
 // (loops action=list for loops, lines and the card on screen; chat action=board for open sessions;

@@ -1,4 +1,4 @@
-// @area 4u @speed fast
+// @area 4u @group commit
 // brook 11-10: "4u item only have two status: comment (select, add to input box, discuss/do) and drop." "simple is greatest".
 // One tool `foryou`: add(text, source, refs?), update(id, text), remove(id, why), list. Old `loops` stays one release as an alias.
 import assert from "node:assert/strict";

@@ -1,4 +1,4 @@
-// @area 4u @speed fast
+// @area 4u @group commit
 import { fyItems, fyClose } from "../helpers/fy-db.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";

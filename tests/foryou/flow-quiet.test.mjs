@@ -1,4 +1,4 @@
-// @area 4u @speed fast
+// @area 4u @group commit
 import test from "node:test";
 import assert from "node:assert/strict";
 import { quietSummary } from "../../plugins/core/loop-message.ts";

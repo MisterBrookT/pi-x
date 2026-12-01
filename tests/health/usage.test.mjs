@@ -1,4 +1,4 @@
-// @area health @speed fast
+// @area health @group commit
 // brook 2026-11-20: "CPU/memory monitor: each Pix (pi) process records its own CPU % and memory (RSS, heap) into pix.db log,
 // e.g. once a minute, with session id/name and cwd ... Keep ~7 days (prune with the existing prune)."
 import test from "node:test";

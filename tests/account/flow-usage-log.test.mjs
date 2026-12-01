@@ -1,4 +1,4 @@
-// @area health @speed fast
+// @area health @group commit
 // Migration step 4: usage.ts reads session.turn events from the log, the jsonl fills the gaps, and a one-time
 // backfill copies the jsonl into the log. USAGE_SOURCE=file is the rollback, =log the post-parity switch.
 import test from "node:test";

@@ -1,4 +1,4 @@
-// @area health @speed fast
+// @area health @group commit
 // Real Pi extension shape: before_agent_start tags the run, every assistant turn_end is recorded with that tag.
 import test from "node:test";
 import assert from "node:assert/strict";

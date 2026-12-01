@@ -1,4 +1,4 @@
-// @area models @speed slow
+// @area models @group pr
 // brook 2026-11-27: "Refresh directly: replace renewWithClaude's `claude -p` with a direct POST to
 // https://platform.claude.com/v1/oauth/token ... Write the new access_token, refresh_token, expiresAt ... back into the SAME
 // place Claude Code reads ... merging over the existing JSON ... invalid_grant (except account_on_hold) = login ended."

@@ -1,4 +1,4 @@
-// @area 4u @speed slow
+// @area 4u @group pr
 // brook 11-09: "ipad side, you could see the inconsistency. currently we do have 3 4u items, right? it only showed 2 cards.
 // while not showing them default. they fold into '2 cards' right now, that is bad. also, the worker in the ipad not same on
 // mac... the page structure, this detail, should aligned. add tests".

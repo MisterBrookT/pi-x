@@ -1,4 +1,4 @@
-// @area models @speed fast
+// @area models @group commit
 // One global Auto route for every session (brook 11-09), now the scoped models with per-session accounts (brook 11-16). Manual picks stay out of it.
 import test from "node:test";
 import assert from "node:assert/strict";

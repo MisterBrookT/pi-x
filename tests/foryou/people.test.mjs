@@ -1,4 +1,4 @@
-// @area 4u @speed fast
+// @area 4u @group commit
 // brook 2026-12-01: "Build a People store: table people in ~/.pix/proactive/foryou.db: id, name, aliases (other names,
 // Feishu/WeChat ids, for matching), background (short profile, 1-3 sentences), last_at + last_note (last connection),
 // updated_at. Expect 1000+ rows: index name/aliases. No approval step: 4u writes people directly ('no need to agree by

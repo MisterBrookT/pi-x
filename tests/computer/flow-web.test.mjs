@@ -1,4 +1,4 @@
-// @area tools @speed fast
+// @area tools @group commit
 // brook 11-10: "Make the computer and web tool fixes" (audit ~/Desktop/pix-computer-web-audit.md, approved "okay").
 // 1. delete the never-called recipe layer, keep WeChat find in wechat.ts
 import assert from "node:assert/strict";

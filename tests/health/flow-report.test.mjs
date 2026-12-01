@@ -1,4 +1,4 @@
-// @area health @speed fast
+// @area health @group commit
 // brook 2026-11-23: /health measures, never judges or changes anything: sleep (the longest quiet stretch ending that day and
 // starting before its 06:00), active time (dive-ins: messages under 10 min apart), free blocks (quiet >= 60 min in the
 // day), messages after 22:00, rhythm (dive-ins and how long agents run alone after), rest days (< 2 h active). One row per

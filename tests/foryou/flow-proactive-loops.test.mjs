@@ -1,4 +1,4 @@
-// @area 4u @speed fast
+// @area 4u @group commit
 // Open loops: a reply moves a loop instead of leaving it stale; ✕ / done / "on it" from every view.
 // brook 11-09: no later/waiting state; old ones read as pending.
 import { fyItems, fyStatus, fyClose, fyAdd } from "../helpers/fy-db.mjs";

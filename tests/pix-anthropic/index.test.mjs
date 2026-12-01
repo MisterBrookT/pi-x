@@ -1,4 +1,4 @@
-// @area models @speed fast @mac
+// @area models @group commit @mac
 import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

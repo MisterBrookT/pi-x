@@ -1,4 +1,4 @@
-// @area models @speed fast @mac
+// @area models @group commit @mac
 /**
  * Wire-level test for the pix-anthropic port.
  *

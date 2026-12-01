@@ -1,4 +1,4 @@
-// @area chat @speed fast
+// @area chat @group commit
 // brook 11-10 ("yes, that's feel right. ship it"): "one conversation per pair of sessions, like a WeChat chat.
 // If the last message is mine, I'm waiting, so checks run." The chat tool has send, close and board; no threads,
 // no wait/kind/keep/grant/label, no hop limit, no FYI rule. Old fields are not in the schema (11-10) but calls carrying them still work.

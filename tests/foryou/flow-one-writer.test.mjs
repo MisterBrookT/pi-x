@@ -1,4 +1,4 @@
-// @area 4u @speed fast
+// @area 4u @group commit
 // brook 11-10, on pix-architecture-review item 1: "one writer, i agree. this ensures cleaner code."
 // inbox.jsonl had three writers (plugin, 4u daemon, migrateFlat's whole-file rewrite); an append landing between
 // the rewrite's read and write was lost. Now the inbox is append-only through plugins/foryou/inbox-log.ts.

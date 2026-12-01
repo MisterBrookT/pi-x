@@ -1,4 +1,4 @@
-// @area tools @speed fast
+// @area tools @group commit
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ConfirmationRequiredError, TargetMismatchError, createCuaRuntime, outlineHasTitle, urlMatches } from "../../plugins/computer/computer-script.ts";

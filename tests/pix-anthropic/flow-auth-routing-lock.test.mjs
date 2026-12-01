@@ -1,4 +1,4 @@
-// @area models @speed slow
+// @area models @group pr
 import test from "node:test";
 import assert from "node:assert/strict";
 import {

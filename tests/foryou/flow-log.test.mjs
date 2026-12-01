@@ -1,4 +1,4 @@
-// @area 4u @speed slow
+// @area 4u @group pr
 // brook 11-15: "use it as some log, like to see what messages come in, how they filtered, which dropped, which in, how
 // updated, so that i can know how to iterate". The 4u feed page IS the log: one row per batch, newest first, PASSED /
 // MODEL DROP / RULE DROP / ERROR with the why and what 4u did (exact from the daemon's "acted" line, else marked likely).
