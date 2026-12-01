@@ -15,15 +15,28 @@ test("add, update, find, show, list, rm", () => {
 	const run = sandbox();
 	assert.equal(run("add", "--name", "Noel", "--alias", "徐涛", "--alias", "ou_00000000000000000000000000000001", "--background", "Kestrel teammate.").stdout, "Saved Noel.\n");
 	assert.equal(run("update", "徐涛", "--background", "Builds the News Copilot.", "--alias", "Ouyang").stdout, "Updated Noel.\n");
-	assert.match(run("find", "copilot").stdout, /^Noel \(徐涛, ou_00000000000000000000000000000001, Ouyang\)\n  Builds the News Copilot\.\n$/);
+	assert.match(run("find", "copilot").stdout, /^Noel \(徐涛, Ouyang\)\n  Builds the News Copilot\.\n$/);
 	const show = run("show", "Noel").stdout;
-	assert.match(show, /aliases: +徐涛, ou_af0f.*, Ouyang/); assert.match(show, /background: Builds the News Copilot\./);
+	assert.match(show, /aliases: +徐涛, Ouyang$/m); assert.match(show, /background: Builds the News Copilot\./);
 	assert.equal(JSON.parse(run("list", "--json").stdout)[0].name, "Noel");
 	assert.equal(run("rm", "Noel").stdout, "Removed Noel.\n");
 	assert.equal(run("list").stdout, "(none)\n");
 	const bad = run("rm", "Noel"); assert.equal(bad.status, 2); assert.match(bad.stderr, /no person Noel/);
 	assert.equal(run("add").status, 2);
 	assert.equal(run("nope").status, 2);
+});
+
+// brook 2026-12-02: "people list/find/show shows Feishu/WeChat ids (ou_..., oc_..., wxid_..., WeChat talker ids) next to
+// names; hide id-like aliases in human output (keep them stored for matching; --ids shows them)."
+test("ids: hidden in list/find/show, still matched and in --json, shown with --ids", () => {
+	const run = sandbox();
+	run("add", "--name", "刘洋53", "--alias", "Long", "--alias", "ou_00000000000000000000000000000001", "--alias", "oc_1234abcd5678ef90", "--alias", "wxid_person26", "--alias", "48977291234@chatroom");
+	for (const out of [run("list").stdout, run("find", "Long").stdout, run("show", "刘洋53").stdout]) {
+		assert.match(out, /Long/); assert.doesNotMatch(out, /ou_|oc_|wxid_|@chatroom/);
+	}
+	assert.match(run("show", "wxid_person26").stdout, /^刘洋53\n/);
+	assert.equal(JSON.parse(run("list", "--json").stdout)[0].aliases.length, 5);
+	assert.match(run("list", "--ids").stdout, /^刘洋53 \(Long, ou_af0f\w+, oc_1234abcd5678ef90, wxid_person26, 48977291234@chatroom\)\n$/);
 });
 
 test("import: the old people.md once; a second run adds nothing", () => {

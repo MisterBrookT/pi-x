@@ -6,14 +6,15 @@ import { addPerson, findPeople, importPeople, parsePeopleMd, getPerson, listPeop
 
 const USAGE = `Usage: people add --name <name> [--alias <a>]... [--background <text>]
        people update <name> [--name <new>] [--alias <a>]... [--background <text>] [--last-at <date>] [--last-note <text>]
-       people rm <name> | find <text> | show <name> | list [--json]
+       people rm <name> | find <text> | show <name> | list [--json] [--ids]
+       (Feishu/WeChat ids stay stored for matching; --ids shows them)
        people import <people.md>   (one-time move from the old about-me people.md)
 `;
 const out = (s: string) => process.stdout.write(s.endsWith("\n") ? s : `${s}\n`);
 const fail = (s: string): never => { process.stderr.write(s.endsWith("\n") ? s : `${s}\n`); process.exit(2); };
 
-function flags(args: string[]): { rest: string[]; f: PersonInput; json: boolean } {
-	const rest: string[] = [], f: PersonInput = {}; let json = false;
+function flags(args: string[]): { rest: string[]; f: PersonInput; json: boolean; ids: boolean } {
+	const rest: string[] = [], f: PersonInput = {}; let json = false, ids = false;
 	for (let i = 0; i < args.length; i++) {
 		const a = args[i], v = () => args[++i] ?? fail(`${a} needs a value`);
 		if (a === "--name") f.name = v();
@@ -22,16 +23,20 @@ function flags(args: string[]): { rest: string[]; f: PersonInput; json: boolean 
 		else if (a === "--last-at") f.last_at = v();
 		else if (a === "--last-note") f.last_note = v();
 		else if (a === "--json") json = true;
+		else if (a === "--ids") ids = true;
 		else if (a.startsWith("--")) fail(`unknown flag ${a}\n${USAGE}`);
 		else rest.push(a);
 	}
-	return { rest, f, json };
+	return { rest, f, json, ids };
 }
-const line = (p: Person) => `${p.name}${p.aliases.length ? ` (${p.aliases.join(", ")})` : ""}${p.last_at ? `  last ${p.last_at}` : ""}${p.background ? `\n  ${p.background}` : ""}`;
-const show = (p: Person) => [`${p.name}`, `aliases:    ${p.aliases.join(", ") || "-"}`, `background: ${p.background || "-"}`, `last:       ${p.last_at ? `${p.last_at} ${p.last_note}` : "-"}`, `updated:    ${p.updated_at}`].join("\n");
+// Feishu open/chat/union ids, WeChat wxid_/gh_ ids and group talkers (...@chatroom): for matching, not for reading.
+const ID_RE = /^(?:o[ucn]_[0-9a-z]{8,}|wxid_\w+|gh_\w+|\S+@chatroom|\d{6,})$/i;
+const names = (p: Person) => (ids ? p.aliases : p.aliases.filter((a) => !ID_RE.test(a.trim())));
+const line = (p: Person) => `${p.name}${names(p).length ? ` (${names(p).join(", ")})` : ""}${p.last_at ? `  last ${p.last_at}` : ""}${p.background ? `\n  ${p.background}` : ""}`;
+const show = (p: Person) => [`${p.name}`, `aliases:    ${names(p).join(", ") || "-"}`, `background: ${p.background || "-"}`, `last:       ${p.last_at ? `${p.last_at} ${p.last_note}` : "-"}`, `updated:    ${p.updated_at}`].join("\n");
 
 const [cmd, ...args] = process.argv.slice(2);
-const { rest, f, json } = flags(args);
+const { rest, f, json, ids } = flags(args);
 if (cmd === "add") {
 	if (!f.name) fail(USAGE);
 	const p = addPerson(f) ?? fail("not added");
