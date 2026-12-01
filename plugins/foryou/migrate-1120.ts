@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { db, getMeta, setCursor, setMeta, setRoundTrace } from "./db.ts";
 import { paths } from "./proactive.ts";
 
+/** @public used by tests via jiti */
 export const OLD = ["state.json", "rules.json", "filter-review.json", "memory-seen.json", "judgments.jsonl", "health.json", "live-held.json", "live-dropped.jsonl",
 	"decisions.jsonl", "filter-feedback.jsonl", "brought-back.json", "pending-drop.json", "card-ui.log", "list-folded", "flat-migrated", "launchd.out", "launchd.err",
 	"live.json", "inbox.jsonl", "autoclosed.jsonl", "activity.jsonl", "status.json", "memory.md", "lines.json"];

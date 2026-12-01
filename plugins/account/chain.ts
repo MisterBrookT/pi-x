@@ -8,9 +8,9 @@ import { finishDispatch } from "../core/auto-dispatch.ts";
 import { DEFAULT_MODELS, defaultModels, type Family, type Model } from "./route-decide.ts";
 import { EXHAUSTED, current, evidence, openRequest, pins, seats } from "./route-log.ts";
 export { evidence, pins };
-import { CONTEXT_LIMIT, contextLimit, capContext, installContextCap, loadScope, overLimit, refresh } from "./context-cap.ts";
+import { contextLimit, capContext, installContextCap, loadScope, overLimit, refresh } from "./context-cap.ts";
 import { modelSync, savedPicker } from "./model-sync.ts";
-export { CONTEXT_LIMIT, capContext };
+export { capContext };
 
 export const DEFAULT_CHAIN = DEFAULT_MODELS.map(s => s.model);
 const home = () => process.env.PIX_HOME ?? join(homedir(), ".pix");
@@ -30,6 +30,7 @@ export function config(list?: string[], ctx?: any): { chain: string[]; models: M
 	return { chain: models.map(m => m.model), models };
 }
 export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhaust|exceed)|usage limit|no Claude account ready|account.{0,30}left\s*[=:]\s*0\b|insufficient.{0,10}(balance|credit)/i.test(text);
+/** @public used by tests via jiti */
 export const key = (m: any) => `${m?.provider}/${m?.id}`;
 
 export default function modelChain(pi: ExtensionAPI) {

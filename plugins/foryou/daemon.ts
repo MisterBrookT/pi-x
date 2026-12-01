@@ -22,7 +22,7 @@ import { adapterFor, autoQuitApps, magicQuitList, dingLooksStale, dingNewest, di
 import { probeApp } from "./access.ts";
 import { checkGmailAuth, gmailProblem } from "./gmail-health.ts";
 import { askWithFallback, FALLBACK_MODEL, quotaProblem } from "./model-call.ts";
-import { addItem, allOpen, removeItem, updateItem } from "./items.ts";
+import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 import { DEFAULT_WORK_GROUPS, fetchStreak, meetingsForBrook, wechatGroupMuted } from "./source-rules.ts";
 import { activeLines, sourceLine, endRound, expireItems, itemMessages, recentClosed, getCursor, getMeta, healthState, lastRounds, openItems, prune, saveHealth, seenByKind, setCursor, setMeta, setRoundTrace, sourceFailed, sourceOk, sourceRows, staleSources, startRound } from "./db.ts";
 import { feedbackForPrompt } from "./filter-log.ts";
@@ -247,7 +247,7 @@ if (verb === "filter-review-at") {
 	process.exit(0);
 }
 if (verb === "list") {
-	for (const i of allOpen()) console.log(`${i.id}\t${i.source}\t${i.text}`);
+	for (const i of listItems()) console.log(`${i.id}\t${i.source}\t${i.text}`);
 	process.exit(0);
 }
 // brook 11-20: `pix db`: open items, the last rounds, and each source's last good read.

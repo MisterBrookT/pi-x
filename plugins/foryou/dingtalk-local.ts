@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Msg } from "./proactive.ts";
 
-export const dingRoot = join(homedir(), "Library/Containers/5ZSL2CJU2T.com.dingtalk.mac/Data/Library/Application Support/DingTalkMac");
+const dingRoot = join(homedir(), "Library/Containers/5ZSL2CJU2T.com.dingtalk.mac/Data/Library/Application Support/DingTalkMac");
 export function dingKey(uid: string, salt: string): Buffer {
 	return Buffer.from(createHash("md5").update(pbkdf2Sync(uid + salt, "666DingT", 1000, 32, "sha1")).digest("hex").slice(0, 16));
 }

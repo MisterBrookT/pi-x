@@ -67,7 +67,7 @@ Reply with JSON only:
 (merge and update may also carry "line". Leave out any list with nothing in it.)
 `;
 
-export const promptPath = (dir?: string) => join(paths(dir).dir, "prompt.md");
+const promptPath = (dir?: string) => join(paths(dir).dir, "prompt.md");
 /** prompt.md, created with DEFAULT_PROMPT if missing. */
 export function readPromptTemplate(dir?: string): string {
 	const p = promptPath(dir);
@@ -102,7 +102,7 @@ ${b.context.length ? `Earlier (context only):\n${b.context.map(fmt).join("\n")}\
 /** An expiry the model gave: ISO, or "" (stays until done). Unparseable = undefined (not given). */
 const exp = (x: unknown): string | undefined => { if (typeof x !== "string") return undefined; if (!x.trim()) return ""; const t = Date.parse(x); return Number.isNaN(t) ? undefined : new Date(t).toISOString(); };
 /** Default for a chat-made item when the model gave none: 1 h after its last message. */
-export function defaultExpires(msgs: Msg[], nowMs = Date.now()): string {
+function defaultExpires(msgs: Msg[], nowMs = Date.now()): string {
 	const t = Math.max(...msgs.map(m => Date.parse(m.time.includes("T") || /Z|[+-]\d\d:?\d\d$/.test(m.time) ? m.time : m.time.replace(" ", "T"))).filter(n => !Number.isNaN(n)), -Infinity);
 	return new Date((Number.isFinite(t) ? t : nowMs) + 3_600_000).toISOString();
 }

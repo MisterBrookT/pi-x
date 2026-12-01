@@ -3,11 +3,11 @@
 // Rows keep 7 days (pixdb LOG_KEEP_KIND_MS); `npm run usage` prints per-session avg/max over the last hour and day.
 import { logAdd, prune } from "../core/pixdb.ts";
 
-export const USAGE_KIND = "proc-usage";
-export const USAGE_MS = 60_000;
+const USAGE_KIND = "proc-usage";
+const USAGE_MS = 60_000;
 export type UsageRow = { pid: number; session?: string; name?: string; cwd: string; cpu: number; rss: number; heap: number; child?: boolean };
 
-/** A sampler: each call returns CPU % since the previous call (100 = one full core) and memory in MB. */
+/** A sampler: each call returns CPU % since the previous call (100 = one full core) and memory in MB. @public */
 export function usageSampler(cpu = () => process.cpuUsage(), mem = () => process.memoryUsage(), clock = () => performance.now()) {
 	let lastCpu = cpu(), lastT = clock();
 	return () => {
@@ -19,6 +19,7 @@ export function usageSampler(cpu = () => process.cpuUsage(), mem = () => process
 	};
 }
 
+/** @public used by tests via jiti */
 export function recordUsage(sample: ReturnType<ReturnType<typeof usageSampler>>, who: { session?: string; name?: string; cwd?: string }, at = Date.now(), h?: string): UsageRow {
 	const row: UsageRow = { pid: process.pid, session: who.session, name: who.name, cwd: who.cwd ?? process.cwd(), ...sample, ...(process.env.PI_SUBAGENT_CHILD ? { child: true } : {}) };
 	logAdd(USAGE_KIND, row, at, h);

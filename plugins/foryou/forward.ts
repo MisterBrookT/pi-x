@@ -73,6 +73,6 @@ export function parseFilter(raw: string): FilterVerdict | undefined {
 	} catch { return undefined; }
 }
 
-export interface Forward { source: Source; sourceKey: string; fresh: Msg[]; context: Msg[]; why: string; ids: string[]; howToRead: string; urgent?: boolean; who?: string; gist?: string; /** Passed only because brook replied here (may close a loop); not an ask. */ own?: boolean }
+interface Forward { source: Source; sourceKey: string; fresh: Msg[]; context: Msg[]; why: string; ids: string[]; howToRead: string; urgent?: boolean; who?: string; gist?: string; /** Passed only because brook replied here (may close a loop); not an ask. */ own?: boolean }
 
 

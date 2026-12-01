@@ -23,8 +23,6 @@ export function contextLimit(): number {
   if (cached?.key !== key) cached = { key, value: readContextLimit(limitFile()) };
   return cached.value;
 }
-/** The limit at import; prefer contextLimit(), which follows edits. */
-export const CONTEXT_LIMIT = contextLimit();
 const WRAPPED = Symbol.for("pix.contextCap");
 
 // brook 11-15: "only for scoped model" and "minimal (maxcontext, 220k)": a scoped model (settings.json enabledModels) reads

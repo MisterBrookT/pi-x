@@ -6,8 +6,6 @@ import { closeByKey, closeItem, db, getItem, insertItem, mergeInto, openItems, r
 
 export interface LiveAsk { id: string; at: string; source: string; sourceKey: string; why: string; /** Short sender name. */ who?: string; /** "do": a task (review comment), shown as Do instead of Reply now. */ verb?: "do"; /** Item ids in this row (docs comment ids). */ refs?: string[]; /** Short English gist ("asks for the October CSV"); `why` is the fallback. */ gist?: string; /** Due today or someone blocked on him now: the strip marks it. */ urgent?: boolean }
 // brook 11-20: rows live in foryou.db items (db.ts). A row = an open item; a dropped row = a closed item (restore = reopen).
-/** Kept for callers; items no longer expire by age (an open item stays until handled). */
-export const LIVE_MS = 3 * 3_600_000;
 const toAsk = (i: DbItem): LiveAsk => ({ id: i.id, at: i.created, source: i.source, sourceKey: i.source_key, why: i.title, ...(i.who ? { who: i.who } : {}), ...(i.verb === "do" ? { verb: "do" as const } : {}), ...(i.refs.length ? { refs: i.refs } : {}), gist: i.title, ...(i.urgency ? { urgent: true } : {}) });
 /** Ask rows: open items made from a person's message (they carry who; docs rows carry verb), oldest first. Items 4u or a session added are cards. */
 export function readLive(dir?: string, _now = Date.now()): LiveAsk[] {

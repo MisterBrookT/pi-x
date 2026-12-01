@@ -111,6 +111,7 @@ export function retireName(old: string, now: string, session?: string, root = ch
   return true;
 }
 
+/** @public used by tests via jiti */
 export function forward(name: string, root = chatRoot()): string {
   for (let i = 0, n = name; i < 5; i++) { const m = readJson<Peer>(join(root, n, "me.json"))?.movedTo; if (!m) return n; n = m; }
   return name;
@@ -137,7 +138,7 @@ export function send(from: string, to: string, text: string, root = chatRoot()):
 }
 
 /** One shared transcript of every message (~/.pi/agent/chat/log.md), so brook can read all session talk in one place. */
-export const logPath = (root = chatRoot()) => join(root, "log.md");
+const logPath = (root = chatRoot()) => join(root, "log.md");
 function logLine(root: string, n: Note, to: string) {
   try { appendFileSync(logPath(root), `\n### ${new Date(n.at).toLocaleString("sv-SE")}, ${n.from} → ${to}\n\n${n.text}\n`); } catch {}
 }

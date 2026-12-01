@@ -23,6 +23,7 @@ export function partOf(m: any): "hop" | "work" {
 	return tools.every((t: string) => COORDINATION_TOOLS.has(t)) ? "hop" : "work";
 }
 
+/** @public used by tests via jiti */
 export const file = () => join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "usage-turns.jsonl");
 
 const CUSTOM: Record<string, Trigger> = {
@@ -60,6 +61,7 @@ export function record(r: TurnRecord, path = file()): void {
 	appendFileSync(path, JSON.stringify(r) + "\n");
 }
 
+/** @public used by tests via jiti */
 export function readFile(path = file(), since = 0): TurnRecord[] {
 	if (!existsSync(path)) return [];
 	return readFileSync(path, "utf8").split("\n").filter(Boolean).flatMap(l => { try { return [JSON.parse(l) as TurnRecord]; } catch { return []; } }).filter(r => Date.parse(r.at) >= since);

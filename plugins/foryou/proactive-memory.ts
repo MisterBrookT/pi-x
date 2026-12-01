@@ -51,7 +51,7 @@ export function cardName(raw: unknown): string | undefined {
  *   people.md  one "## Name" section per person (cards "people/<name>")
  * The real proactive folder uses ~/workspace/hub/skills/about-me; PIX_ABOUT_ME overrides; any other folder
  * (tests, PIX_PROACTIVE_DIR) keeps the three files under <dir>/memory.
- */
+ * @public */
 export function memoryHome(dir: string, home = homedir()) {
 	const root = process.env.PIX_ABOUT_ME ?? (resolve(dir) === join(home, ".pix", "proactive") ? join(home, "workspace", "hub", "skills", "about-me") : join(dir, "memory"));
 	return { root, index: join(root, "SKILL.md"), foryou: join(root, "4u.md"), people: join(root, "people.md") };
@@ -135,7 +135,7 @@ export function memoryForPrompt(dir: string, o: { msgs: Msg[]; source?: Source; 
 	return [index || "(empty)", ...hits.map(c => `### Person ${c.name.slice("people/".length)}\n${c.text.trim()}`)].join("\n\n");
 }
 
-/** Everything (index + every card): for the 4u coordinator, which may work on any loop. */
+/** Everything (index + every card): for the 4u coordinator, which may work on any loop. @public */
 export function memoryAll(dir: string): string {
 	const cards = listCards(dir);
 	return [withCardList(readIndex(dir), cards).trim(), ...cards.map(c => `### Person ${c.name.slice("people/".length)}\n${c.text.trim()}`)].filter(Boolean).join("\n\n");
@@ -194,7 +194,7 @@ function memoryChanges(dir: string, limit = 40): MemoryChange[] {
 	}
 	return out.slice(-limit).reverse();
 }
-export { markMemorySeen, memorySeenAt, memoryUnseen };
+export { markMemorySeen, memoryUnseen };
 
 /** The Memory view: every card (index first) and the recent changes. Only this folder; nothing else is readable. */
 export function memoryView(dir: string) {

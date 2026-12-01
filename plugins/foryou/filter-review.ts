@@ -5,7 +5,7 @@ import { knob, KNOBS, setKnob } from "../core/knobs.ts";
 import { batches, readRules, type ChatRule } from "./filtered.ts";
 import { closedByBrook, getMeta, setMeta } from "./db.ts";
 
-export const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 export interface ReviewSchedule { last?: string }
 export const readSchedule = (dir?: string): ReviewSchedule => { const last = getMeta("review", dir); return last ? { last } : {}; };
 

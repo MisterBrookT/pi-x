@@ -11,13 +11,13 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { isBrookText } from "./rules.ts";
 
-export const BLOCK_MIN = 60, DIVE_GAP_MIN = 10, REST_ACTIVE_H = 2, CELL_MIN = 15;
+const BLOCK_MIN = 60, DIVE_GAP_MIN = 10, REST_ACTIVE_H = 2, CELL_MIN = 15;
 const MIN = 60_000, DAY = 24 * 60 * MIN;
 
 export type Rows = { mine: number[]; agent: number[] };
 
 /** Read message times (ms) since `from`. */
-export function readRows(from: number, db = process.env.PIX_HISTORY_DB ?? join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "history.db")): Rows {
+function readRows(from: number, db = process.env.PIX_HISTORY_DB ?? join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "history.db")): Rows {
 	const d = new DatabaseSync(db, { readOnly: true });
 	try {
 		const since = new Date(from).toISOString();
@@ -99,4 +99,3 @@ export function renderReport(rows: Rows, n = 14, now = Date.now()): string[] {
 }
 
 export const reportText = (n = 14, now = Date.now()) => renderReport(readRows(localMidnight(now) - (n + 1) * DAY), n, now).join("\n");
-export { hhmm };

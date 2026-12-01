@@ -7,7 +7,7 @@ const STATE = { ok: "ok", signedOut: "signed out", disabled: "disabled" } as con
 const shellWord = (s: string) => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
 
 /** The rows from the account data: state, last readings, and when each Claude login ends. */
-export function tableRows(now = Date.now()): TableRow[] {
+function tableRows(now = Date.now()): TableRow[] {
 	const u = usage();
 	return inventory().map((a: Account) => {
 		const provider = a.provider === "codex" ? "codex" : "claude";

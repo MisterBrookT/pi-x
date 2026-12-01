@@ -1,11 +1,7 @@
 // Fast lane: every ~1 min, look only for asks to brook (Feishu @mentions and DMs via one messages-search,
 // WeChat private chats and groups that @ him, Gmail from people 4u knows). The full sweep stays every
 // ~10 min. Both use the same cursors, so a batch judged here is never judged again by the sweep.
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { defaultMeAliases, type Msg, type Source } from "./proactive.ts";
-
-const run = promisify(execFile);
 
 /** Feishu messages-search result -> one feishu source per chat with an ask newer than its cursor time. */
 export function feishuAskChats(json: unknown, cursorTime: (key: string) => string | undefined): Source[] {
@@ -51,29 +47,3 @@ export function underBudget(log: number[], now: number, perHour: number): boolea
 	return log.length < perHour;
 }
 
-/** The ask sources for one fast tick. Errors in one app do not stop the others. */
-export async function fastSources(cfg: { sources: Source[] }, state: Record<string, string>, onError: (what: string, e: Error) => void): Promise<Source[]> {
-	const out: Source[] = [];
-	const tz = -new Date().getTimezoneOffset() / 60;
-	const since = new Date(Date.now() - 30 * 60_000 + tz * 3_600_000).toISOString().slice(0, 19) + `${tz >= 0 ? "+" : "-"}${String(Math.abs(tz)).padStart(2, "0")}:00`;
-	if (cfg.sources.some(s => s.kind === "feishu-all" || s.kind === "feishu")) {
-		const cur = (k: string) => state[`${k}@t`];
-		for (const extra of [["--is-at-me"], ["--chat-type", "p2p"]]) {
-			try {
-				const { stdout } = await run("lark-cli", ["im", "+messages-search", "--as", "user", ...extra, "--start", since, "--page-size", "50", "--no-reactions"], { maxBuffer: 1 << 23, timeout: 30_000 });
-				for (const s of feishuAskChats(JSON.parse(stdout), cur)) if (!out.some(o => o.kind === s.kind && o.id === s.id)) out.push(s);
-			} catch (e) { onError("Feishu", e as Error); }
-		}
-	}
-	const wx = cfg.sources.find(s => s.kind === "wechat-all");
-	if (wx) {
-		try {
-			const { stdout } = await run("wechat-cli", ["msg", "get_msg_chat_list", "{}"], { maxBuffer: 1 << 23, timeout: 20_000 });
-			out.push(...wechatAskChats(JSON.parse(stdout), k => toUnix(state[`${k}@t`], tz), [...defaultMeAliases, String(wx.me ?? "")].filter(Boolean), (wx.exclude as string[]) ?? []).map(s => ({ ...s, ...(wx.me ? { me: wx.me } : {}) })));
-		} catch (e) { onError("WeChat", e as Error); }
-	}
-	for (const g of cfg.sources.filter(s => s.kind === "gmail")) out.push({ ...g, fastKnownOnly: true });
-	// Unfiltered local sources (website review comments) are cheap to read: every fast tick.
-	out.push(...cfg.sources.filter(s => s.always));
-	return out;
-}

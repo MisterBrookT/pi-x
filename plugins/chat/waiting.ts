@@ -11,19 +11,20 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { WAIT_CHECKS } from "../core/tracker.ts";
-export { WAIT_CHECKS };
 
 const M = 60_000;
+/** @public used by tests via jiti */
 export const NOTICE_MS = 10 * M;          // how long "X left" stays
+/** @public used by tests via jiti */
 export const IDLE_GRACE_MS = M;           // idle this long after working, with no reply -> "stopped without replying"
-/** A Pix reload takes every session off the board for seconds; only a longer absence means it left. */
+/** A Pix reload takes every session off the board for seconds; only a longer absence means it left. @public */
 export const GONE_GRACE_MS = 3 * M;
 
 export type Wait = { to: string; at: number; live: boolean; what?: string;
 	busySeen?: boolean; idleSince?: number; goneSince?: number;
 	/** The receiver ended its turn without replying: "X stopped without replying" instead of "Waiting on X". */
 	stopped?: boolean };
-export type Notice = { to: string; text: string; at: number };
+type Notice = { to: string; text: string; at: number };
 export type Waiting = { waits: Wait[]; notices: Notice[] };
 
 
@@ -111,7 +112,7 @@ export function coverChecks(w: Waiting, now = Date.now(), status: Map<string, st
 	});
 }
 
-/** The footer label: the first sentence of the message, ≤40 chars, with boilerplate removed ("[chat …]", "brook's request (…):", "Please"). */
+/** The footer label: the first sentence of the message, ≤40 chars, with boilerplate removed ("[chat …]", "brook's request (…):", "Please"). @public */
 export function gist(message: string, label?: string): string {
 	const cut = (t: string) => t.length > 40 ? t.slice(0, 39).trimEnd() + "…" : t;
 	if (label?.trim()) return cut(label.trim().replace(/\s+/g, " "));

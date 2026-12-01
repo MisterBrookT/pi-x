@@ -11,6 +11,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
 const SNIPPET = 300, TOTAL = 3000, READ_CAP = 4000;
+/** @public used by tests via jiti */
 export const sessionsDir = () => process.env.PIX_SESSIONS_DIR ?? join(homedir(), ".pi", "agent", "sessions");
 const dbPath = () => process.env.PIX_HISTORY_DB ?? join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "history.db");
 
@@ -22,7 +23,7 @@ const SECRETS: [RegExp, string][] = [
 	[/\b((?:api[_-]?key|access[_-]?key|secret(?:[_-]?key)?|client[_-]?secret|token|access[_-]?token|refresh[_-]?token|auth|password|passwd|pwd|密码|口令)["']?\s*[:=：]\s*["']?)[^\s"',;]{4,}/gi, "$1[redacted]"],
 	[/(\/\/[^/\s:@]+:)[^@\s/]{3,}@/g, "$1[redacted]@"],
 ];
-export const redact = (s: string) => SECRETS.reduce((t, [re, to]) => t.replace(re, to), s);
+const redact = (s: string) => SECRETS.reduce((t, [re, to]) => t.replace(re, to), s);
 
 export interface Hit { id: string; session: string; file: string; at: string; role: string; snippet: string }
 
@@ -42,7 +43,7 @@ function open(): DatabaseSync {
 	return db;
 }
 
-/** The searchable text of one jsonl entry, or undefined if it is not conversation. */
+/** The searchable text of one jsonl entry, or undefined if it is not conversation. @public */
 export function entryText(e: any): { role: string; text: string } | undefined {
 	if (e?.type === "compaction" && typeof e.summary === "string") return { role: "summary", text: e.summary };
 	if (e?.type === "branch_summary" && typeof e.summary === "string") return { role: "summary", text: e.summary };

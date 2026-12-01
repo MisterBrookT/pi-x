@@ -5,10 +5,10 @@
 import { batchKey, batches } from "./filtered.ts";
 import { db, getItem, setFeedback } from "./db.ts";
 
-export type LogKind = "passed" | "model" | "rule" | "error";
-export interface LogMsg { sender: string; time?: string; text?: string }
+type LogKind = "passed" | "model" | "rule" | "error";
+interface LogMsg { sender: string; time?: string; text?: string }
 /** What 4u did with a batch. exact = the daemon wrote the card id; otherwise the first card from that chat until its next batch. */
-export interface LogAct { id: string; title: string; did: "new" | "updated" | "removed"; exact: boolean }
+interface LogAct { id: string; title: string; did: "new" | "updated" | "removed"; exact: boolean }
 export interface LogRow { id: string; at: string; source: string; sourceKey: string; kind: LogKind; why: string; count: number; msgs: LogMsg[]; acts: LogAct[]; feedback?: "should-pass" | "noise"; group?: { id: string; at: string; source: string; count: number }[] }
 export interface LogStats { in: number; batches: number; passed: number; model: number; rule: number; cards: number; errors: number }
 

@@ -17,7 +17,6 @@ const backlog = (i: DbItem) => isBacklog({ source: i.source, sourceKey: i.source
 export function listItems(dir?: string): FlatItem[] {
 	return openItems(dir).filter(i => !backlog(i)).map(flat);
 }
-export const allOpen = listItems;
 export function backlogItems(dir?: string): FlatItem[] {
 	return openItems(dir).filter(backlog).map(flat);
 }

@@ -13,7 +13,7 @@ const HELPER_BUNDLE_ID = "com.injaneity.pi-computer-use";
 
 const SYSTEM_TCC_DB = "/Library/Application Support/com.apple.TCC/TCC.db";
 
-export interface PermissionInfo {
+interface PermissionInfo {
 	/** TCC service key. */
 	service: string;
 	/** Name as it appears in System Settings. */

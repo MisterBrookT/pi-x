@@ -1,4 +1,5 @@
 // @area 4u @speed fast
+// @passes-on-base allOpen alias renamed to listItems (knip cleanup)
 // brook 11-20 (2026-11-20): "SQLite store via node:sqlite at ~/.pix/proactive/foryou.db ... strip = items where open.
 // Remove the old inbox.jsonl list as source of truth and live.json as separate store; migrate the currently-open old
 // items + live rows ... Keep the 4u tool API (foryou list/add/update/remove) working on the new store.
@@ -39,7 +40,7 @@ test("migration: open inbox items and live rows become items; the old files are 
 test("tool API: add / update / remove / restore on the db, nothing written to inbox.jsonl", () => {
 	const dir = tmp();
 	const it = items.addItem({ text: "Reply to Noel", source: "WeChat: Noel", sourceKey: "wechat:k" }, dir);
-	assert.ok(items.allOpen(dir).some(x => x.id === it.id));
+	assert.ok(items.listItems(dir).some(x => x.id === it.id));
 	assert.ok(items.updateItem(it.id, "Reply to Noel today", dir));
 	assert.equal(db.getItem(it.id, dir).title, "Reply to Noel today");
 	assert.ok(items.removeItem(it.id, "done", dir));

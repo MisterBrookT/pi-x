@@ -10,7 +10,7 @@
 import { type CuaApi, createCuaRuntime, type ComputerOperations } from "./computer-script.ts";
 import { type ScreenCapture, type ScreenOperations, headerLines, macScreenOperations, nearMisses, normalizeName, pickExactResult } from "./computer-screen.ts";
 
-export const APP = "WeChat";
+const APP = "WeChat";
 
 /** No exact contact, or the wrong chat is open. Nothing was sent. */
 export class Refused extends Error {}

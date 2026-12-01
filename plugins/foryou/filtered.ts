@@ -6,7 +6,7 @@ import { paths } from "./proactive.ts";
 import { messagesSince, setFeedback } from "./db.ts";
 
 export type ChatRule = "show" | "mute";
-export interface FilteredMsg { id: string; sender: string; time?: string; text?: string }
+interface FilteredMsg { id: string; sender: string; time?: string; text?: string }
 export interface FilteredBatch { at: string; round: number; source: string; sourceKey: string; count: number; pass: boolean; why: string; msgs: FilteredMsg[]; rule?: ChatRule; broughtBack?: boolean; items: string[]; feedback?: string }
 
 const readConfig = (dir?: string): Record<string, any> => { try { return JSON.parse(readFileSync(paths(dir).config, "utf8")); } catch { return {}; } };
@@ -22,7 +22,7 @@ export function setRule(sourceKey: string, rule: ChatRule | "none", dir?: string
 export const isRule = (v: unknown): v is ChatRule | "none" => v === "show" || v === "mute" || v === "none";
 
 /** The id of one batch: its round and chat. */
-export const batchId = (b: { round: number; sourceKey: string }) => Buffer.from(`${b.round}|${b.sourceKey}`).toString("base64url");
+const batchId = (b: { round: number; sourceKey: string }) => Buffer.from(`${b.round}|${b.sourceKey}`).toString("base64url");
 const unId = (id: string) => { const [r, ...k] = Buffer.from(id, "base64url").toString("utf8").split("|"); return { round: Number(r), sourceKey: k.join("|") }; };
 
 /** Every chat batch of the last `days` days, newest first. */

@@ -23,12 +23,12 @@ export const defaultConfig: Config = { me: "", sources: [], intervalSec: 600, mo
 
 export interface Msg { id: string; time: string; sender: string; text: string }
 /** Memory edits proposed by the judge: lines to add, and existing lines (exact text) to remove. */
-export interface MemoryEdit { add: string[]; remove: string[] }
+interface MemoryEdit { add: string[]; remove: string[] }
 /**
  * One open loop: something unfinished between brook and someone else. `button` names the prepared
  * next step ("Draft reply"); `due` is a date when something is owed.
  */
-export interface Alert { title: string; why: string; action: string; refs: string[]; button?: string; due?: string; project?: string;
+interface Alert { title: string; why: string; action: string; refs: string[]; button?: string; due?: string; project?: string;
 	/** A live Pi session the judge thinks should do the next step (offered on the card). */
 	to?: string;
 	/** The card's main buttons, written by the judge for this loop. */
@@ -43,7 +43,7 @@ export interface Alert { title: string; why: string; action: string; refs: strin
  * "no" = close the loop.
  * `prompt` is what that session is told to do (default: the loop's next step).
  */
-export interface Choice { label: string; run: string; prompt?: string }
+interface Choice { label: string; run: string; prompt?: string }
 /** Keep only well-formed buttons: short label, a known kind of target, at most 3. */
 function cleanChoices(x: unknown): Choice[] | undefined {
 	if (!Array.isArray(x)) return undefined;
@@ -54,7 +54,7 @@ function cleanChoices(x: unknown): Choice[] | undefined {
 /** One Pi session open right now, as the judge sees it: what brook is working on. */
 export interface WorkSession { id: string; name: string; cwd: string; busy?: boolean; todo?: string; preview?: string }
 /** Where a loop stands, as the judge sees it. Every open loop is shown to brook (brook 11-09: "no later shit. Only simple: do it or delete it. They should all seen by me"). */
-export type LoopState = "needs";
+type LoopState = "needs";
 /** A change to an existing loop (any source), e.g. after brook replied or a duplicate showed up elsewhere. */
 export interface LoopUpdate extends Partial<Omit<Alert, "refs">> { id: string; state?: LoopState }
 /** The judge's answer for one batch: new loops, updated loops, finished loops, and memory edits. */
@@ -64,7 +64,7 @@ export interface Verdict { alerts: (Alert & { state?: LoopState })[]; update: Lo
 /**
  * Status: pending = needs brook; onit = a Pi session took it; done/dismissed/resolved = closed. Nothing is ever parked
  * or hidden (brook 11-09: "do it or delete it. They should all seen by me"). `quiet` = kept but not pushed.
- */
+ * @public */
 export type Status = "pending" | "onit" | "done" | "dismissed" | "resolved";
 export interface Item extends Alert { autonomy?: "do" | "prepare" | "discuss"; autonomyWhy?: string; id: string; at: string; source: string; sourceKey: string; howToRead: string; status: Status; quiet?: boolean; session?: string; at_status?: string;
 	/** Folder of the session working on it, so a closed session can be resumed there. */
