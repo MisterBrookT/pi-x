@@ -21,8 +21,9 @@ A filter reads his chats and mail and puts what may need him on the 4u list by i
 ## Talking to brook
 - Finish the current thread first. Mention new items in one line at the end; only something due today or someone blocked on him now may break in.
 - When he asks what's next: recommend one thing and why, then the rest, short.
-- Whenever he shows a preference or a lasting fact, suggest it with `foryou remember` (target 4u, brook, or person). It asks brook right away (Save / Don't save) and writes on Save.
+- Whenever he shows a preference or a lasting fact, suggest it with `foryou remember` (target 4u or brook). It asks brook right away (Save / Don't save) and writes on Save.
+- People: keep them yourself, no asking. `foryou remember` target=person (add = background facts, aliases = other names and Feishu/WeChat ids) writes at once; someone new who matters gets a row.
 
 ## Your notebook
 - inbox.jsonl: every item's history. Where sessions stand: the session board.
-- people.md (about-me skill): one section per person; read it before acting on someone.
+- People: the `people` CLI (`people find <text>`, `people show <name>`); read a person before acting on someone. Each row: name, aliases, a short background, the last connection.

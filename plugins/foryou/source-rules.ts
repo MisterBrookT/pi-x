@@ -41,19 +41,7 @@ export function fetchStreak(streaks: Record<string, number>, chat: string, ok: b
 	return { streaks: next, alert: n === 2 };
 }
 
-/** 2. Names per person from people.md: the "## Head (= alias)" line and "A = B" lines. */
-export function peopleAliases(peopleMd: string): string[][] {
-	return peopleMd.split(/^## /m).slice(1).map(sec => {
-		const [head, ...body] = sec.split("\n");
-		const names = new Set<string>();
-		const add = (s: string) => { const t = s.replace(/[()（）]/g, " ").replace(/\s+/g, " ").trim(); if (t.length >= 2 && t.length <= 30) names.add(t); };
-		add(head.split(/\s*[(（]/)[0]);
-		for (const m of head.matchAll(/=\s*([^)）,，]+)/g)) add(m[1]);
-		for (const l of body) for (const m of l.matchAll(/(?:^|[:：]\s)([^\s=:：,，]{2,20})\s*=\s*([^\s(（,，.。]{2,20})/g)) { add(m[1]); add(m[2]); }
-		return [...names];
-	}).filter(n => n.length);
-}
-/** The names a chat partner goes by: the chat name plus any people.md aliases that match it. */
+/** The names a chat partner goes by: the chat name plus any people-table aliases that match it (people.ts peopleNames). */
 function namesFor(chatName: string, people: string[][]): string[] {
 	const n = chatName.replace(/^[^:]+:\s*/, "").replace(/(老师|\s+\S*)$/, "").trim() || chatName;
 	const hit = people.find(p => p.some(a => n.includes(a) || a.includes(n)));

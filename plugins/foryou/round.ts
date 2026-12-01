@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { paths } from "./proactive.ts";
+import { addPersonFromItem, touchPeople } from "./people.ts";
 import { activeLines, closeItem, createLine, insertItem, lineId, lineOpItem, mergeInto, mergeLines, openItems, retireLine, saveMessages, setExpires, setItemLine, setLineMemory, setTitle, sourceLine, setSourceLine, type DbItem, type Line, type LineOp } from "./db.ts";
 
 export interface Batch { source: string; sourceKey: string; chat?: string; fresh: Msg[]; context: Msg[]; /** Docs comments: "do" rows. */ verb?: "do"; /** The chat's line, if known. */ line?: string }
@@ -166,7 +167,11 @@ export function applyRound(v: RoundVerdict, batches: Batch[], round: number, dir
 			line: lineId(a.line, dir) || lineId(b.line ?? sourceLine(b.sourceKey, dir), dir), expires: a.expires ?? (b.verb === "do" ? "" : defaultExpires(b.fresh.filter(m => a.msg_ids.includes(m.id)).length ? b.fresh.filter(m => a.msg_ids.includes(m.id)) : b.fresh)) }, dir);
 		if (it.line && !sourceLine(b.sourceKey, dir)) setSourceLine(b.sourceKey, it.line, dir);
 		added++; for (const id of a.msg_ids) itemOf.set(id, it.id);
+		// brook 12-01: someone new who needs brook becomes a person (no approval).
+		if (a.who) addPersonFromItem(a.who, b, a.title, dir);
 	}
+	// brook 12-01: every known person among the new messages gets their last connection updated.
+	touchPeople(batches, dir);
 	const rows = batches.flatMap(b => b.fresh.map(m => ({ id: m.id, source: b.source, sourceKey: b.sourceKey, time: m.time, sender: m.sender, text: m.text, verdict: itemOf.has(m.id) ? "pass" : "drop", itemId: itemOf.get(m.id) })));
 	saveMessages(rows, round, dir);
 	const passed = rows.filter(r => r.verdict === "pass").length;

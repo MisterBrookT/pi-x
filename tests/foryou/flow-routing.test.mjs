@@ -10,7 +10,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { judgePrompt, parseInbox, parseVerdict, publicItem } from "../../plugins/foryou/proactive.ts";
-import { applyCardEdits, cardName, listCards, memoryForPrompt, readIndex, relevantCards } from "../../plugins/foryou/proactive-memory.ts";
+import { applyCardEdits, cardName } from "../../plugins/foryou/proactive-memory.ts";
 import * as __m9 from "../../plugins/foryou/proactive-store.ts";
 const { answerCard, cardChoices, currentCard, sendTargets, suggestItem } = __m9;
 import register, * as __fy from "../../plugins/foryou/index.ts";
@@ -21,28 +21,17 @@ const { CARD_ALL, CARD_ELSE, CARD_NO, choiceLabel } = __fy;
 const loop = (id, extra = {}) => ({ id, at: "2026-10-09T08:34:00Z", title: `Loop ${id}`, why: "W", action: "Switch loader", refs: [], source: "Noel", sourceKey: "feishu:a", howToRead: "", status: "pending", ...extra });
 const tmp = (...items) => { const d = mkdtempSync(join(tmpdir(), "pix-fy-")); writeFileSync(join(d, "inbox.jsonl"), items.map(i => JSON.stringify(i)).join("\n") + (items.length ? "\n" : "")); return d; };
 
-test("memory: the judge gets the index plus only the cards the messages touch", () => {
-	const d = tmp();
-	applyCardEdits(d, [{ card: "people/Noel", add: ["data sources"], remove: [] }, { card: "people/Parker", add: ["design lead"], remove: [] }]);
-	const msgs = [{ id: "1", time: "", sender: "Noel", text: "doc is ready" }];
-	assert.deepEqual(relevantCards(listCards(d), { msgs }).map(c => c.name), ["people/Noel"]);
-	const m = memoryForPrompt(d, { msgs });
-	assert.match(m, /### Person Noel/); // brook 11-10: the list is "People"
-	assert.doesNotMatch(m, /### Person Parker/);
-	assert.match(m, /## People[^\n]*\n[\s\S]*- Parker: .*design lead/, "the index still lists every person");
-});
-
 test("memory: card edits are dated and sourced, dedupe, remove by text, and reject unsafe names", () => {
 	const d = tmp();
 	const now = new Date("2026-10-12T10:00:00Z");
-	let ch = applyCardEdits(d, [{ card: "people/newsapp", add: ["Live Arena demo is the goal", "Live Arena demo is the goal"], remove: [] }], { source: "新闻群", now });
+	let ch = applyCardEdits(d, [{ card: "index", add: ["Live Arena demo is the goal", "Live Arena demo is the goal"], remove: [] }], { source: "新闻群", now });
 	assert.deepEqual(ch[0].added, ["- 2026-10-12: Live Arena demo is the goal (from 新闻群)"]);
-	ch = applyCardEdits(d, [{ card: "people/newsapp", add: ["Live Arena demo is the goal"], remove: [] }]);
+	ch = applyCardEdits(d, [{ card: "index", add: ["Live Arena demo is the goal"], remove: [] }]);
 	assert.equal(ch.length, 0, "same fact again is not added");
-	ch = applyCardEdits(d, [{ card: "people/newsapp", add: [], remove: ["Live Arena demo is the goal"] }]);
+	ch = applyCardEdits(d, [{ card: "index", add: [], remove: ["Live Arena demo is the goal"] }]);
 	assert.equal(ch[0].removed.length, 1);
 	assert.equal(cardName("../etc/passwd"), undefined);
-	assert.equal(cardName("people/../../x"), "people/x");
+	assert.equal(cardName("people/../../x"), undefined);
 	assert.equal(cardName("notes/x"), undefined);
 });
 

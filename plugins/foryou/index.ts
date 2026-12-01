@@ -17,6 +17,7 @@ import { readFileSync } from "node:fs";
 import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
 import { execFile } from "node:child_process";
 import { lineMemory, memoryTarget, previewMemoryEdit, saveMemoryEdit } from "./proactive-memory.ts";
+import { rememberPerson } from "./people.ts";
 import { askBrook, declinedText, noUiText, typedText } from "./memory-ask.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 import { paths as proactivePaths } from "./proactive.ts";
@@ -76,13 +77,15 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	// brook 11-10: one tool, flat items. add / update / remove / list. 11-11: remember asks brook now as a normal question (Save / Don't save / his own words: not written, sent back).
 	const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 	const listText = () => listItems(deps.dir).map(i => `- ${i.id}  ${i.text}  (${i.source})`).join("\n") || "(empty)";
-	const rememberFact = async (p: { target?: string; person?: string; add?: string[]; remove?: string[] }, ctx: any, id = "remember") => {
+	const rememberFact = async (p: { target?: string; person?: string; aliases?: string[]; add?: string[]; remove?: string[] }, ctx: any, id = "remember") => {
+		// brook 12-01: people are written directly to the people table, no Save / Don't save.
+		if (String(p.target ?? "").toLowerCase() === "person" || (!p.target && p.person)) return say(rememberPerson(p, deps.dir));
 		const t = memoryTarget(p as any), dir = memoryDirOf(deps.dir), add = p.add ?? [], rm = p.remove ?? [];
 		if (!t || !(add.length + rm.length)) return say("Nothing saved (target brook|4u|person with person=<name>, and lines to add or remove).");
 		const by = ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "4u";
 		const c = previewMemoryEdit(dir, t, add, rm, by);
 		if (!c) return say("Nothing to save: already there, or the lines to remove were not found.");
-		const label = t === "index" ? "brook" : t === "4u" ? "4u" : `person ${t.slice("people/".length)}`;
+		const label = t === "index" ? "brook" : "4u";
 		const lines = [...c.removed.map(l => `- ${l}`), ...c.added.map(l => `+ ${l}`)].join("\n");
 		const a = await askBrook(ctx, { id, question: `${by} wants to remember this in ${label} memory. Save it?`, context: lines, events: pi.events });
 		if (a.kind === "noui") return say(noUiText);
@@ -104,13 +107,14 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	const memoryParams = {
 		target: Type.Optional(StringEnum(["brook", "4u", "person"] as const, { description: "remember: 4u (how you work with brook), brook (facts about him), person (with person=<name>)" })),
 		person: Type.Optional(Type.String({ description: "remember, target=person: the person's name" })),
+		aliases: Type.Optional(Type.Array(Type.String(), { description: "remember, target=person: other names, Feishu/WeChat ids" })),
 		add: Type.Optional(Type.Array(Type.String(), { description: "remember: short lasting facts to add" })),
 		remove: Type.Optional(Type.Array(Type.String(), { description: "remember: exact lines no longer true" })),
 	};
 	pi.registerTool({
 		name: TOOL,
 		label: "4u",
-		description: "brook's 4u list, shared by every session: one flat list of items (text + source). list: read it. add: text, source (default: this session's name), refs. update: id, text. remove: id, why. remember: asks brook now (Save / Don't save) to add or remove memory lines; Save writes at once.",
+		description: "brook's 4u list, shared by every session: one flat list of items (text + source). list: read it. add: text, source (default: this session's name), refs. update: id, text. remove: id, why. remember: brook/4u targets ask brook now (Save / Don't save) to add or remove memory lines; target=person writes the people table directly, no question (add = facts appended to the background, remove = text dropped from it, aliases = other names or ids).",
 		parameters: Type.Object({
 			action: StringEnum(["list", "add", "update", "remove", "remember"] as const),
 			id: Type.Optional(Type.String({ description: "update, remove: item id" })),

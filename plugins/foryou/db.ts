@@ -5,6 +5,7 @@
 //   rounds    one row per 10-min round: counts, errors, health problems, model latency, the prompt and raw reply
 //   sources   per source: read cursor, last good read, last error, failures in a row
 //   lines     brook's lines of work (kestrel, phd…): name, the model's short memory, active|retired, merged_into
+//   people    who brook deals with: name, aliases (other names, Feishu/WeChat ids), background, last connection (people.ts)
 //   meta      a few global values (last tick, weekly review, memory seen, last prune)
 // Pruned daily: messages after 30 days, round prompt/raw after 30 days, rounds after 90 days (prune()).
 import { DatabaseSync } from "node:sqlite";
@@ -57,6 +58,12 @@ export function db(dir?: string): DatabaseSync {
 	// brook 11-20: lines (categories of his work), decided by the model; items/sources point at a line id; rounds log line ops.
 	d.exec("CREATE TABLE IF NOT EXISTS lines(id TEXT PRIMARY KEY, name TEXT NOT NULL, memory TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'active', created TEXT NOT NULL, merged_into TEXT NOT NULL DEFAULT '')");
 	add("items", "line", "TEXT NOT NULL DEFAULT ''"); add("sources", "line", "TEXT NOT NULL DEFAULT ''"); add("rounds", "lines", "TEXT");
+	// brook 12-01: people (who brook deals with), 4u writes them directly. people_alias = one row per name/id, for indexed lookups.
+	d.exec(`CREATE TABLE IF NOT EXISTS people(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, aliases TEXT NOT NULL DEFAULT '[]', background TEXT NOT NULL DEFAULT '',
+			last_at TEXT NOT NULL DEFAULT '', last_note TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL);
+		CREATE UNIQUE INDEX IF NOT EXISTS people_name ON people(name COLLATE NOCASE);
+		CREATE TABLE IF NOT EXISTS people_alias(alias TEXT NOT NULL COLLATE NOCASE, person_id INTEGER NOT NULL, PRIMARY KEY(alias, person_id));
+		CREATE INDEX IF NOT EXISTS people_alias_person ON people_alias(person_id);`);
 	seedLines(d);
 	dbs.set(p, d);
 	migrateOld(dir, d);

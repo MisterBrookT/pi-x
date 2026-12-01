@@ -48,9 +48,9 @@ test("remember asks at once with the target and exact lines; Save writes and log
 
 test("remember: Don't save writes nothing; the result says so", async () => {
 	const d = fixture(), run = tools(d), { ctx } = ui("Don't save");
-	const out = await run("foryou", { action: "remember", target: "person", person: "Parker", add: ["leads evals"] }, ctx);
+	const out = await run("foryou", { action: "remember", target: "brook", add: ["leads evals"] }, ctx);
 	assert.match(out, /^Not saved: brook chose Don't save/);
-	assert.ok(!existsSync(join(d, "memory", "people.md")));
+	assert.doesNotMatch(readFileSync(join(d, "memory", "SKILL.md"), "utf8"), /leads evals/);
 	assert.ok(!existsSync(join(d, "memory-proposals.jsonl")));
 });
 
@@ -68,7 +68,7 @@ test("tool description and prompt no longer send memory to 4u for approval", () 
 	const idx = readFileSync(new URL("../../plugins/foryou/index.ts", import.meta.url), "utf8");
 	const prompt = readFileSync(new URL("../../plugins/foryou/4u-prompt.md", import.meta.url), "utf8");
 	assert.doesNotMatch(idx + prompt, /approves|approve in 4u|Save \/ Don't save\)\. Continue/);
-	assert.match(idx, /remember: [^"]*asks brook now/);
+	assert.match(idx, /remember: [^"]*ask brook now/);
 	for (const f of ["memory-proposals.ts", "memory-proposal-rows.ts"]) assert.ok(!existsSync(new URL(`../../plugins/foryou/${f}`, import.meta.url)), `${f} removed`);
 });
 

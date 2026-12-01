@@ -1,7 +1,7 @@
 // @area 4u @speed fast
 // brook 2026-11-12, Pix 4u source fixes, picked "All 5" (no age-based expiry):
 // "1. Date-bound items auto-close once their date has passed (only items with an explicit date/deadline; never by age).
-//  2. Cross-channel close: check brook's recent replies to the same person in any channel (name or memory alias match, people.md).
+//  2. Cross-channel close: check brook's recent replies to the same person in any channel (name or alias match, people table).
 //  3. Items made by 4u/sessions (not from a person's message) go to a separate backlog, not the 4u list brook sees.
 //  4. Feishu meeting notes go through the filter; at most one summary item per meeting, none if no todo for brook.
 //  5. WeChat groups default muted unless marked work/lab (opt-in list in config); after 2 consecutive wechat-cli fetch errors on one chat, raise one alert."
@@ -11,7 +11,7 @@ import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pastDue, isBacklog, meetingsForBrook, wechatGroupMuted, fetchStreak, peopleAliases, crossReplies, DEFAULT_WORK_GROUPS } from "../../plugins/foryou/source-rules.ts";
+import { pastDue, isBacklog, meetingsForBrook, wechatGroupMuted, fetchStreak, crossReplies, DEFAULT_WORK_GROUPS } from "../../plugins/foryou/source-rules.ts";
 import { addItem, listItems, backlogItems } from "../../plugins/foryou/items.ts";
 import { stripMax, stripPartLines, forYouStrip } from "../../plugins/foryou/for-you-list.ts";
 
@@ -61,8 +61,12 @@ test("5. two fetch errors in a row on one chat raise one alert, not repeated; a 
 	let r = fetchStreak(s, "c", false); r = fetchStreak(r.streaks, "c", false); assert.equal(r.alert, true, "a new streak after recovery alerts again");
 });
 
-test("2. brook's reply in another channel marks open items about the same person (name or people.md alias)", () => {
-	const people = peopleAliases("# People\n\n## Noel (= 徐涛)\n- teammate\n\n## Quinn\n- 2026-11-03: Quinn = 马超 (Zhu) in Feishu.\n");
+test("2. brook's reply in another channel marks open items about the same person (name or people-table alias)", async () => {
+	const { addPerson, peopleNames } = await import("../../plugins/foryou/people.ts");
+	const d = mkdtempSync(join(tmpdir(), "fy-names-"));
+	addPerson({ name: "Noel", aliases: ["徐涛", "ou_00000000000000000000000000000001"] }, d); addPerson({ name: "Quinn", aliases: ["马超"] }, d);
+	const people = peopleNames(d);
+	assert.ok(people.every(p => !p.some(a => a.startsWith("ou_"))), "ids are not names");
 	assert.ok(people.some(p => p.includes("Noel") && p.includes("徐涛")));
 	assert.ok(people.some(p => p.includes("Quinn") && p.includes("马超")));
 	const items = [it({ id: "k1", title: "徐涛 asks for the CSV", sourceKey: "feishu:g" }), it({ id: "o", title: "Oak: demo", sourceKey: "feishu:g" }), it({ id: "same", title: "Noel: x", sourceKey: "wechat:Noel" })];

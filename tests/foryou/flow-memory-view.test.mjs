@@ -16,10 +16,10 @@ const remember = (d, card, add, at) => logCardChanges(join(d, "memory.log"), app
 
 test("memory view: cards (index first), recent changes newest first, +N until seen", () => {
   const d = tmp();
-  remember(d, "people/Oak", ["Wants raw backtest data"], new Date("2026-10-18T08:00:00Z"));
+  remember(d, "4u", ["Wants raw backtest data"], new Date("2026-10-18T08:00:00Z"));
   remember(d, "index", ["Dislikes em dashes"], new Date("2026-10-18T09:00:00Z"));
   const v = memoryView(d);
-  assert.deepEqual(v.cards.map(c => c.name), ["index", "people/Oak"]);
+  assert.deepEqual(v.cards.map(c => c.name), ["4u", "index"], "brook 12-01: people are the People list, not memory cards");
   assert.match(v.changes[0].line, /Dislikes em dashes \(from 4u\)/);
   assert.equal(v.changes[0].card, "index");
   assert.equal(memoryUnseen(d), 2);

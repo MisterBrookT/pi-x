@@ -11,7 +11,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CHIP_MARK, chipExpand, chipItem, chipLabel } from "../../plugins/foryou/card-prefill.ts";
-import { cardsForSource, listCards, relevantCards } from "../../plugins/foryou/proactive-memory.ts";
+import { addPerson, personForSource, personText, relevantPeople } from "../../plugins/foryou/people.ts";
 import { filterPrompt } from "../../plugins/foryou/forward.ts";
 import { exchangeVerdict, inExchange } from "../../plugins/foryou/source-rules.ts";
 import { createImageLabel } from "../../plugins/editor/smart-editor.ts";
@@ -38,23 +38,24 @@ test("chip: what 4u receives carries id, source, who and gist; his own text stay
 	assert.equal(chipExpand(`${chipLabel(two[1])}\n${chipLabel(two[0])}\nboth`, two), `${chipItem(two[1])}\n${chipItem(two[0])}\nboth`, "a label that starts like another is not cut");
 });
 
+// brook 12-01: people are foryou.db rows (people.ts), matched by the chat id first.
 const people = () => {
-	const d = mkdtempSync(join(tmpdir(), "fy-people-")); mkdirSync(join(d, "memory"), { recursive: true });
-	writeFileSync(join(d, "memory", "people.md"), "# People\n\n## 刘洋53\n- 2026-10-28: 陈静 (WeChat wxid_person26) is one of brook's best friends. Personal chats: never a work card; brook handles them himself.\n\n## Noel\n- data sources\n");
-	writeFileSync(join(d, "memory", "SKILL.md"), "# About me\n");
+	const d = mkdtempSync(join(tmpdir(), "fy-people-"));
+	addPerson({ name: "刘洋53", aliases: ["陈静", "wxid_person26"], background: "One of brook's best friends. Personal chats: never a work card; brook handles them himself." }, d);
+	addPerson({ name: "Noel", background: "data sources" }, d);
 	return d;
 };
 const src = { kind: "wechat", id: "wxid_person26", name: "WeChat: 鲨鱼 212", chat: "private" };
 const m = (id, time, sender, text = "hi") => ({ id, time, sender, text });
 
 test("(a) the person is found by the chat's id after she renamed herself; the filter is told who the chat is with", () => {
-	const cards = listCards(people());
+	const d = people();
 	const msgs = [m("1", "2026-11-13 18:47", "鲨鱼 212", "帮我看看论文的措辞")];
-	assert.deepEqual(cardsForSource(cards, src).map(c => c.name), ["people/刘洋53"]);
-	assert.deepEqual(relevantCards(cards, { msgs, source: src }).map(c => c.name), ["people/刘洋53"], "the name no longer matches; the id does");
-	assert.deepEqual(cardsForSource(cards, { id: "wxid_person27" }), []);
-	assert.deepEqual(cardsForSource(cards, { id: "" }), []);
-	const person = cardsForSource(cards, src).map(c => c.text.trim()).join("\n\n");
+	assert.equal(personForSource(src, d).name, "刘洋53");
+	assert.deepEqual(relevantPeople(d, { msgs, source: src }).map(p => p.name), ["刘洋53"], "the name no longer matches; the id does");
+	assert.equal(personForSource({ ...src, id: "wxid_person27" }, d), undefined);
+	assert.equal(personForSource({ ...src, id: "" }, d), undefined);
+	const person = personText(personForSource(src, d));
 	const p = filterPrompt({ me: "brook", source: src, context: [], fresh: msgs, memory: "x".repeat(9000), lines: "", person });
 	assert.ok(p.indexOf("never a work card") > 0 && p.indexOf("never a work card") < p.indexOf("About brook and the people here"), "before the long memory, which is cut at 4000");
 	assert.match(p, /follow it/);

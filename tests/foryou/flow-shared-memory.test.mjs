@@ -23,7 +23,7 @@ function fixture() {
 
 test("no line cards (brook 11-08): lines/<id> is not a card name; a line session reads only about brook (its folder's AGENTS.md carries the line's rules)", () => {
   assert.equal(mem.cardName("lines/kestrel-launch"), undefined);
-  assert.equal(mem.cardName("people/Oak"), "people/Oak");
+  assert.equal(mem.cardName("people/Oak"), undefined, "brook 12-01: people are table rows, not cards");
   const text = mem.lineMemory(fixture(), "kestrel-launch");
   assert.match(text, /brook is a PhD student/);
   assert.doesNotMatch(text, /Oak wants charts named Kestrel|AAAI rebuttal/, "old line cards are not read");

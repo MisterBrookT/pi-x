@@ -9,6 +9,7 @@ import { dbPath } from "./db.ts";
 import type { HubPlugin } from "../core/hub-plugin.ts";
 import { avatarFile, readFileOrUndefined, sourceIconFile } from "./avatarkit.ts";
 import { paths as proactivePaths } from "./proactive.ts";
+import { listPeople } from "./people.ts";
 import { editMemoryLine, markMemorySeen, memoryUnseen, memoryView, removeMemoryLine } from "./proactive-memory.ts";
 import { contextSections, coordinatorContext, startForYou, forYouSession, forYouView } from "./proactive-store.ts";
 
@@ -38,7 +39,7 @@ const batchPrompt = (ids: string[], own: string, parts: string[]) =>
 export const forYouRelayAllowed = (path: string, method: string) =>
 	method === "POST" && (path === "/api/foryou/live/all/do" || path === "/api/foryou/batch" || /^\/api\/foryou\/live\/[A-Za-z0-9_-]{1,40}\/(reply|show|close|drop|restore)$/.test(path) || /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(dismiss|restore)$/.test(path)) ||
 	method === "GET" && (path === "/api/foryou/filtered" || path === "/api/filter-log") || method === "POST" && path === "/api/filter-log/feedback" || method === "POST" && (path === "/api/foryou/filtered/rule" || /^\/api\/foryou\/filtered\/[A-Za-z0-9_-]{1,300}\/back$/.test(path)) ||
-	method === "GET" && (path === "/api/foryou" || path === "/api/foryou/memory" || /^\/api\/foryou\/avatar\/[A-Za-z0-9_-]{1,400}$/.test(path)) || method === "POST" && (path === "/api/foryou/memory/seen" || path === "/api/foryou/memory/remove" || path === "/api/foryou/memory/edit") || method === "POST" && path === "/api/foryou/chat" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(dismiss|done|card)$/.test(path) || method === "GET" && path === "/api/foryou/context" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/autonomy$/.test(path);
+	method === "GET" && (path === "/api/foryou" || path === "/api/foryou/memory" || path === "/api/foryou/people" || /^\/api\/foryou\/avatar\/[A-Za-z0-9_-]{1,400}$/.test(path)) || method === "POST" && (path === "/api/foryou/memory/seen" || path === "/api/foryou/memory/remove" || path === "/api/foryou/memory/edit") || method === "POST" && path === "/api/foryou/chat" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(dismiss|done|card)$/.test(path) || method === "GET" && path === "/api/foryou/context" || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/autonomy$/.test(path);
 
 // Parked loops come back by time, not by a file change; a minute is the smallest park unit.
 const WAKE_MS = 60_000;
@@ -145,6 +146,8 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 			// A post's person photo or app badge, as JSON so it passes the relay. 404 = initials / no badge.
 			if (method === "GET" && /^\/api\/foryou\/avatar\/[A-Za-z0-9_-]{1,400}$/.test(path)) return avatarRoute(path);
 			// Memory: what 4u learned, readable and removable by brook. Only the memory folder.
+			// brook 12-01: the People list (foryou.db people), searched on the phone.
+			if (method === "GET" && path === "/api/foryou/people") return { status: 200, body: { people: listPeople(dir) } };
 			if (method === "GET" && path === "/api/foryou/memory") return { status: 200, body: memoryView(pdir) };
 			if (method === "POST" && path === "/api/foryou/memory/edit") {
 				const input = await body().catch(() => ({})) as any;
