@@ -285,8 +285,9 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [] }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
-		await page.addInitScript(() => { localStorage.pixWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "feed"; });
+		await page.addInitScript(() => { localStorage.pixWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.pixRemoteSession = "pix-foryou"; });
 		await page.goto(`${base}/#token=${token}`);
+		await page.waitForFunction(() => current?.id === "pix-foryou"); await page.evaluate(() => { fyChat = false; renderChat(true); }); // brook 12-02: the Feed pill is gone; the feed view is opened in code
 		await page.locator('#messages [data-fy="c3"]').waitFor({ timeout: 12000 });
 		await page.locator("#input").focus();
 		const curId = () => page.evaluate(() => document.querySelector("[data-fy].lv-cur")?.dataset.fy);

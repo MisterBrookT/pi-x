@@ -88,7 +88,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.ok(db.db(d).prepare("SELECT 1 FROM messages WHERE feedback='should-pass'").get(), "saved in foryou.db");
 		const over = await page.evaluate(w => [...document.querySelectorAll(".lg-row")].filter(r => r.offsetParent && r.getBoundingClientRect().right > w + 1).length, viewport.width);
 		assert.equal(over, 0, "fits the width");
-		const chips = await page.locator(".lg-chips:visible").boundingBox(), back = await page.locator(".fy-back:visible, #closeForYou:visible").first().boundingBox().catch(() => null);
+		const chips = await page.locator(".lg-chips:visible").boundingBox(), back = await page.locator("#closeForYou:visible").first().boundingBox().catch(() => null);
 		if (back && chips) assert.ok(chips.y >= back.y + back.height - 1 || chips.y + chips.height <= back.y + 1 || back.x >= chips.x + chips.width, "chips do not run under the Feed button");
 		await page.locator('.lg:visible [data-lg-kind="all"]').click();
 		await page.screenshot({ path: `.shots/feedlog-${layout}-${viewport.width}.png` });

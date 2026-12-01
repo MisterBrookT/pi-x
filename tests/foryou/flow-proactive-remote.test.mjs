@@ -319,9 +319,9 @@ test("4u at work: one steady status line (doing, waiting on, cards); no tool row
   await put([{ id: "t2", name: "chat", label: "send to pix" }]);
   const browser = await launch(); t.after(() => browser.close());
   const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PIX_DARK ? "dark" : "light" });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
   await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; });
   await page.goto(`${base}/#token=${token}`);
+  await page.waitForFunction(() => current?.id === "pix-foryou"); await page.evaluate(() => { fyChat = false; renderChat(true); });
   const st = page.locator("#messages .fy-status");
   await st.waitFor();
   assert.match(await st.textContent(), /^Messaging a session…$/);

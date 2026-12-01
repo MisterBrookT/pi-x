@@ -18,7 +18,7 @@ type Post = (url: string, body: string) => Promise<{ status: number; body: strin
 
 const curlPost: Post = (url, body) => new Promise(res => {
 	// The body (with the token) goes through stdin, never the process list.
-	const p = execFile("/usr/bin/curl", ["-sS", "-m", "15", "-w", "\n%{http_code}", "-X", "POST", "-H", "content-type: application/x-www-form-urlencoded", "--data-binary", "@-", url], { timeout: 20_000, env: { ...process.env, HTTPS_PROXY: process.env.HTTPS_PROXY ?? "http://127.0.0.1:7890" } }, (_e, stdout) => {
+	const p = execFile("/usr/bin/curl", ["-sS", "-m", "15", "-w", "\n%{http_code}", "-X", "POST", "-H", "content-type: application/x-www-form-urlencoded", "--data-binary", "@-", url], { timeout: 20_000 }, (_e, stdout) => {
 		const out = String(stdout ?? ""), i = out.lastIndexOf("\n");
 		res({ status: Number(out.slice(i + 1)) || 0, body: out.slice(0, Math.max(0, i)) });
 	});

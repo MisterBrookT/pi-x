@@ -241,7 +241,7 @@ export function parseGmail(msgs: any[]): Msg[] {
 }
 
 const GMAIL_DIR = process.env.PIX_GMAIL_DIR || join(homedir(), ".gmail-mcp");
-const proxy = process.env.HTTPS_PROXY || process.env.https_proxy || "http://127.0.0.1:7890";
+const proxy = process.env.HTTPS_PROXY || process.env.https_proxy || ""; // from mk net (launchd sources ~/.mlkit/net-init.sh); never hard-coded
 async function curl(args: string[]) {
 	const { stdout } = await run("curl", ["-sS", "-m", "30", ...(proxy ? ["-x", proxy] : []), ...args], { maxBuffer: 1 << 24, timeout: 45_000 });
 	const j = JSON.parse(stdout);
