@@ -82,7 +82,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.equal(await rows.count(), 3);
 		assert.match(await rows.first().textContent(), /MODEL DROP/);
 		await rows.first().locator(".lg-sum").click();
-		await page.getByText("[Updated] fixed log").first().waitFor();
+		await rows.first().getByText("[Updated] fixed log").waitFor();
 		await rows.first().getByRole("button", { name: "Should have passed" }).click();
 		await page.waitForFunction(() => [...document.querySelectorAll("[data-lg-fb]")].some(b => b.textContent === "Marked"));
 		assert.ok(db.db(d).prepare("SELECT 1 FROM messages WHERE feedback='should-pass'").get(), "saved in foryou.db");

@@ -24,7 +24,7 @@ return '<div class="lg"><div class="fy-chips lg-chips" role="tablist">'+chip('al
 (s?'<p class="lg-stats">Last 24 h: <b>'+s.in+'</b> messages in, <b>'+s.batches+'</b> batches, <b>'+s.passed+'</b> passed, <b>'+s.model+'</b> model drops, <b>'+s.rule+'</b> rule drops, <b>'+s.cards+'</b> cards, <b>'+s.errors+'</b> errors</p>':'')+
 (fyLog.error?'<p class="mem-hint">'+esc(fyLog.error)+'</p>':'')+(rows.length?rows.slice(0,200).map(fyLogRow).join(''):'<p class="mem-hint">Nothing here yet.</p>')+'</div>'}
 /* Drawer "Filtered": the same log, in the 4u feed view. */
-async function openFeedLog(){setDrawer(false);sheet('');fyLog=null;const live=sessions.find(s=>s.id==='pix-foryou');if(live){fyChat=false;await open(live.id);renderChat(true)}else{setForYou(true);renderForYou()}}
+/* brook 12-04: the feed is a tab of the inspector (Work | Files | Feed). */async function openFeedLog(){setDrawer(false);sheet('');fyLog=null;if(typeof inspGo==='function'){$('inspFeed').innerHTML='';inspGo({type:'tab',tab:'feed'});return}setForYou(true);renderForYou()}
 document.addEventListener('change',e=>{const s=e.target.closest('.lg-srcsel');if(s){fyLogSrc=s.value;fyLogPaint()}});
 document.addEventListener('click',async e=>{const k=e.target.closest('[data-lg-kind]');if(k){fyLogKind=k.dataset.lgKind;fyLogPaint();return}
 const f=e.target.closest('[data-lg-fb]');if(f){f.disabled=true;try{await api('/api/filter-log/feedback',{method:'POST',body:JSON.stringify({batch:f.dataset.lgId,label:f.dataset.lgFb})});const r=fyLog?.rows?.find(x=>x.id===f.dataset.lgId);if(r)r.feedback=f.dataset.lgFb;f.textContent='Marked'}catch(err){f.disabled=false;composerStatus(err.message||'Could not save')}return}

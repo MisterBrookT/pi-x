@@ -15,7 +15,7 @@ let lvSel=new Set(),lvConfirm=false,lvLong=0,lvDropped=null,lvKey=false,lvCur=0;
 const lvFolded=()=>{try{return localStorage.pixLiveFold==='1'}catch{return false}};
 /* Hardware keyboard (iPad Combo Touch, brook 11-03): the same keys as the Mac list. ↓ on the empty input (brook 11-10: "4u items use down arrow, because that's more frequent") or ⌘⇧Y enters the strip;
    ↑↓ move, Space marks, Enter does the marked (or the current) into the input, d/Backspace asks Drop N? and y drops, u undoes, Esc leaves. */
-function lvKeyDown(e){const L=lvItems();const enter=e.metaKey&&e.shiftKey&&!e.ctrlKey&&!e.altKey&&(e.code==='KeyY'||e.key.toLowerCase()==='y');if(!enter&&(e.metaKey||e.ctrlKey||e.altKey)||e.isComposing)return;
+function lvKeyDown(e){const L=lvItems();const enter=keyIs(e,'foryouKeys');if(!enter&&(e.metaKey||e.ctrlKey||e.altKey)||e.isComposing)return;
 if(!lvKey){if(e.key==='u'&&lvDropped&&(document.activeElement===$('input')&&!$('input').value||document.activeElement===document.body)){e.preventDefault();lvUndo();return}
 const ae=document.activeElement,free=ae===$('input')&&!$('input').value||!ae||ae===document.body,down=e.key==='ArrowDown'&&!e.shiftKey&&ae===$('input')&&!$('input').value&&$('mentionList').hidden;if(!(enter||down)||!L.length||!$('sheet')?.hidden&&$('sheet'))return;e.preventDefault();e.stopImmediatePropagation();lvKey=true;lvCur=0;/* brook 11-26: the strip lives in the inspector; the keys open it. */if(typeof ws!=='undefined'&&!wsState.insp)ws.toggleInspector(true);renderLive();return}
 e.preventDefault();e.stopImmediatePropagation();const k=e.key;
