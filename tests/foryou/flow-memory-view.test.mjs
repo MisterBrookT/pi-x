@@ -63,11 +63,9 @@ test("phone: Memory link is plain (no +N), opens the view with recent changes, R
   t.after(() => browser.close());
   const page = await browser.newPage({ ...devices["iPhone 13"] });
   await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
-  await page.keyboard.press("Meta+Shift+KeyO"); // Folder (brook 11-17: keys, no top bar)
-  await page.locator("#memoryLink").waitFor();
-  assert.equal(await page.locator("#memoryLink").textContent(), "Memory");
-  await page.locator("#memoryLink").evaluate(el => el.scrollIntoView());
-  await page.locator("#memoryLink").click();
+  // brook 12-04: the Links section (Memory) under Files is gone; Memory opens from its own entry points.
+  await page.waitForFunction(() => typeof openMemory === "function");
+  await page.evaluate(() => openMemory());
   await page.locator(".mem-ch.new").waitFor();
   assert.match(await page.locator(".mem-ch").first().textContent(), /Added, .*, index[\s\S]*Dislikes em dashes/);
   remember(d, "4u", ["Finish the current thread first"], new Date());
