@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base the refresh-failure test covers existing code (coverage floor); no behavior changed
 // pix-codex: several local ChatGPT (Codex CLI) logins routed like Claude's. No real network or real credentials.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -61,6 +62,20 @@ test("token: a fresh token is used as is; an expiring one is refreshed once, wri
 test("token: an API-key Codex home is refused (no paid fallback)", async () => {
   const k = home("key", tok("x", later), { auth_mode: "apikey" });
   await assert.rejects(codexToken(k), /not a ChatGPT login/);
+});
+
+// 2026-12-01 (nightly: account-routing coverage 83.4% < floor 83.5%): every way a refresh can fail names the fix
+// (sign in again) and writes nothing back.
+test("token refresh failures: no refresh token, a refused refresh, an empty answer; auth.json untouched", async () => {
+  const soon = Math.floor(Date.now() / 1000) + 60;
+  const noRefresh = home("norefresh", tok("acct-n", soon)), f = join(noRefresh, "auth.json"), j = JSON.parse(readFileSync(f, "utf8"));
+  delete j.tokens.refresh_token; writeFileSync(f, JSON.stringify(j));
+  await assert.rejects(codexToken(noRefresh, { fetch: () => assert.fail("no request without a refresh token") }), /no refresh token.*codex login --device-auth/);
+  const refused = home("refused", tok("acct-r", soon)), before = readFileSync(join(refused, "auth.json"), "utf8");
+  await assert.rejects(codexToken(refused, { fetch: async () => new Response("no", { status: 401 }) }), /token refresh failed \(401\).*codex login/);
+  await assert.rejects(codexToken(refused, { fetch: async () => new Response("{}") }), /returned no access token/);
+  assert.equal(readFileSync(join(refused, "auth.json"), "utf8"), before, "nothing written on a failed refresh");
+  assert.equal((await import("../../plugins/pix-codex/codex-auth.ts")).accountIdOf("not-a-jwt"), undefined);
 });
 
 const model = { id: "gpt-6-astra", api: "openai-codex-responses", provider: PROVIDER_ID, baseUrl: "https://chatgpt.com/backend-api" };
