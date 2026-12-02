@@ -34,3 +34,22 @@ export function quotaProblem(q: { model: string; since: string; fallbackOk: bool
 	if (!q) return [];
 	return [{ text: `Quota: ${q.model} reached its usage limit; ${q.fallbackOk ? `messages are filtered by ${FALLBACK_MODEL} meanwhile` : "the fallback failed too, messages are not being filtered"}`, since: q.since }];
 }
+
+/**
+ * brook 12-02: the round's model failed with one same error for hours (a stale login) and only showed as a health line.
+ * The same error 3 rounds in a row raises one alert; a success or a different error restarts the count.
+ */
+export function modelErrorStreak(prev: { error: string; n: number } | undefined, error: string | undefined): { streak?: { error: string; n: number }; alert: boolean } {
+	if (!error) return { alert: false };
+	const n = prev?.error === error ? prev.n + 1 : 1;
+	return { streak: { error, n }, alert: n === 3 };
+}
+
+/** Chars of chat batches one round sends; a normal round's whole prompt is ~13k. */
+export const BATCH_BUDGET = 8_000;
+/** brook 12-02: the chats that fit in `budget` chars (always at least one) go now, the rest later, so a backlog never times out. */
+export function takeBudget<T>(batches: T[], budget: number): { now: T[]; later: T[] } {
+	let used = 0, i = 0;
+	for (; i < batches.length; i++) { const n = JSON.stringify(batches[i]).length; if (i && used + n > budget) break; used += n; }
+	return { now: batches.slice(0, i), later: batches.slice(i) };
+}

@@ -21,7 +21,7 @@ import { addLive, clearClosed, commentPrint, repliedSince } from "./live-strip.t
 import { adapterFor, autoQuitApps, magicQuitList, dingLooksStale, dingNewest, dingSyncedAt, expandSources } from "./proactive-sources.ts";
 import { probeApp } from "./access.ts";
 import { checkGmailAuth, gmailProblem } from "./gmail-health.ts";
-import { askWithFallback, FALLBACK_MODEL, quotaProblem } from "./model-call.ts";
+import { modelErrorStreak, askWithFallback, FALLBACK_MODEL, quotaProblem, takeBudget, BATCH_BUDGET } from "./model-call.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 import { DEFAULT_WORK_GROUPS, fetchStreak, meetingsForBrook, wechatGroupMuted } from "./source-rules.ts";
 import { activeLines, sourceLine, endRound, expireItems, itemMessages, recentClosed, getCursor, getMeta, healthState, lastRounds, openItems, prune, saveHealth, seenByKind, setCursor, setMeta, setRoundTrace, sourceFailed, sourceOk, sourceRows, staleSources, startRound } from "./db.ts";
@@ -33,6 +33,8 @@ const P = paths();
 const once = process.argv.includes("--once");
 const dry = process.argv.includes("--dry-run");
 const pixAnthropic = join(dirname(fileURLToPath(import.meta.url)), "..", "pix-anthropic", "index.ts");
+// brook 12-02: pix-codex reads and refreshes the ~/.codex login per call; Pi's own openai-codex copy went stale and failed every round.
+const pixCodex = join(dirname(fileURLToPath(import.meta.url)), "..", "pix-codex", "index.ts");
 /** A repeating error is logged when it starts and when it changes, not every round. */
 const lastErr = new Map<string, string>();
 /** Apps whose data was blocked last round (lost Full Disk Access); rechecked every 30 s until readable. */
@@ -55,7 +57,7 @@ function setup(): Config {
 
 /** One tool-less, sessionless model call through Pi, so any provider Pi is logged into works. */
 async function ask(prompt: string, model: string): Promise<string> {
-	const ext = model.startsWith("pix-anthropic/") ? ["-e", pixAnthropic] : [];
+	const ext = model.startsWith("pix-anthropic/") ? ["-e", pixAnthropic] : model.startsWith("pix-codex/") ? ["-e", pixCodex] : [];
 	const child = execFile("pi", ["-p", "--no-session", "-nt", "-ne", ...ext, "--model", model, "--thinking", "low"], { maxBuffer: 1 << 22, timeout: 120_000 });
 	child.stdin?.end(prompt);
 	let out = "", err = ""; child.stdout?.on("data", d => (out += d)); child.stderr?.on("data", d => (err += d));
@@ -111,6 +113,15 @@ function wechatFetch(src: Source, ok: boolean) {
 	if (r.alert && !dry) { addLive(P.dir, { source: src.name, sourceKey: `alert:${sourceKey(src)}`, why: `WeChat: reading ${src.name.replace(/^WeChat: /, "")} failed twice in a row; its messages are not seen` }); log(`alert: ${src.name} fetch failed twice`); }
 }
 
+/** brook 12-02: the same model error 3 rounds in a row raises one 4u alert instead of failing silently for hours. */
+function modelAlert(error: string | undefined) {
+	let prev; try { prev = JSON.parse(getMeta("model_error", P.dir) ?? "null") ?? undefined; } catch { /* */ }
+	const r = modelErrorStreak(prev, error);
+	if (dry) return;
+	setMeta("model_error", JSON.stringify(r.streak ?? null), P.dir);
+	if (r.alert) { addLive(P.dir, { source: "4u", sourceKey: "alert:4u-model", why: `4u: the model step failed 3 rounds in a row, no cards are made: ${error!.slice(0, 160)}` }); log("alert: 4u model failed 3 rounds in a row"); }
+}
+
 type Doc = Msg & { resolved?: boolean; test?: boolean };
 /** Per batch, at most this many new messages and context lines go into the round's one prompt. */
 const MAX_FRESH = 30, MAX_CONTEXT = 5;
@@ -130,7 +141,7 @@ async function tick(cfg: Config) {
 			onError: (src, e) => { failed.push({ source: src.name, error: e.message }); if (!dry) sourceFailed(sourceKey(src), src.name, e.message); if (logOnce(`${src.name}: ${e.message}`)) log(`${src.name}: expand error ${e.message}`); },
 		});
 	} catch (e) { log(`expand sources: ${(e as Error).message}`); failed.push({ source: "expand sources", error: (e as Error).message }); sources = cfg.sources.filter(s => !adapterFor(s).expand); }
-	const batches: Batch[] = [], marks: (() => void)[] = [];
+	const batches: Batch[] = [], marks: { key: string; mark: () => void }[] = [];
 	const optIn = (cfg as { wechatWorkGroups?: string[] }).wechatWorkGroups ?? DEFAULT_WORK_GROUPS, rules = readRules(P.dir);
 	let msgsRead = 0, sourcesRead = 0;
 	for (const src of sources) {
@@ -166,14 +177,14 @@ async function tick(cfg: Config) {
 				let seen: Record<string, string> = {}; try { seen = JSON.parse(cur.seen ?? "{}"); } catch { /* */ }
 				fresh = (msgs as Doc[]).filter(m => seen[m.id] !== commentPrint(m) && !m.resolved && !m.test);
 				const next = JSON.stringify(Object.fromEntries((msgs as Doc[]).map(m => [m.id, commentPrint(m)])));
-				marks.push(() => { if (!dry) setCursor(key, { seen: next }, P.dir, src.name); });
+				marks.push({ key, mark: () => { if (!dry) setCursor(key, { seen: next }, P.dir, src.name); } });
 			} else {
 				fresh = newSince(msgs, cur.id, cur.time);
 				context = msgs.slice(0, msgs.length - fresh.length).slice(-MAX_CONTEXT);
 				if (src.kind === "feishu-meeting") fresh = meetingsForBrook(fresh);
 				// brook's own rules, before the model: a muted chat, or a WeChat group not on the work list.
 				if (rules[key] === "mute" || wechatGroupMuted(src, optIn)) fresh = [];
-				marks.push(mark);
+				marks.push({ key, mark });
 			}
 			msgsRead += fresh.length;
 			if (fresh.length) batches.push({ source: src.name, sourceKey: key, ...(src.chat ? { chat: String(src.chat) } : {}), fresh: fresh.slice(-MAX_FRESH), context, ...(sourceLine(key, P.dir) ? { line: sourceLine(key, P.dir) } : {}), ...(src.always ? { verb: "do" as const } : {}) });
@@ -183,6 +194,10 @@ async function tick(cfg: Config) {
 	if (!dry) { const gone = expireItems(P.dir); if (gone.length) log(`list: expired ${gone.join(", ")}`); }
 	// The one model call.
 	let counts: { added: number; merged: number; closed: number; passed: number; dropped: number } = { added: 0, merged: 0, closed: 0, passed: 0, dropped: 0 }, modelMs = 0, promptChars = 0, ok = true;
+	// brook 12-02: after an outage the backlog (857 msgs, 104k chars) timed out every call. A round sends normal-size
+	// chats only; the rest keep their cursors and go in the next rounds.
+	const { later } = takeBudget(batches, BATCH_BUDGET), deferred = new Set(later.map(b => b.sourceKey));
+	if (later.length) { batches.splice(0, batches.length, ...batches.filter(b => !deferred.has(b.sourceKey))); log(`round: backlog, ${later.length} chats wait for the next rounds`); }
 	if (batches.length) {
 		const open = openItems(P.dir);
 		const allMsgs = batches.flatMap(b => [...b.context, ...b.fresh]);
@@ -196,6 +211,7 @@ async function tick(cfg: Config) {
 		try { raw = await judgeAsk(prompt, cfg); fine.push("model"); }
 		catch (e) { ok = false; failed.push({ source: "model", error: (e as Error).message }); log(`round: model failed, cursors kept for the next round: ${(e as Error).message.slice(0, 200)}`); }
 		modelMs = Date.now() - t0;
+		modelAlert(failed.find(f => f.source === "model")?.error);
 		// An empty or unparseable reply is retried once (a model hiccup, not a verdict).
 		if (ok && !parseRound(raw)) { log(`round: unparseable reply (${raw.trim().slice(0, 80) || "empty"}), asking once more`); try { raw = await judgeAsk(prompt, cfg); } catch (e) { log(`round: retry failed: ${(e as Error).message.slice(0, 200)}`); } modelMs = Date.now() - t0; }
 		const v = ok ? parseRound(raw) : undefined;
@@ -204,7 +220,7 @@ async function tick(cfg: Config) {
 		if (v && dry) log(`round (dry): ${JSON.stringify(v)}`);
 		if (v && !dry) { const r = applyRound(v, batches, rid, P.dir); counts = r; setRoundTrace(rid, { lines: r.lineOps }, P.dir); if (r.lineOps.length) log(`lines: ${r.lineOps.map(o => o.op).join(", ")}`); }
 	}
-	if (ok) for (const m of marks) m();
+	if (ok) for (const m of marks) if (!deferred.has(m.key)) m.mark();
 	log(`round ${rid}: ${sourcesRead} sources, ${msgsRead} new msgs, ${batches.length} chats -> +${counts.added} merged ${counts.merged} closed ${counts.closed}${failed.length ? `, ${failed.length} errors` : ""}`);
 	if (!dry) {
 		const next = trackHealth(healthState(P.dir), failed.filter((f, i, a) => a.findIndex(x => x.source === f.source) === i), fine, new Date().toISOString(), sources.map(s => s.name));

@@ -108,6 +108,9 @@ export default async function (pi: ExtensionAPI) {
 		stream: stream as any,
 		getModels: () => codexModels.map((m: any) => ({ ...m, provider: PROVIDER_ID, name: `${m.name} (pix)` })),
 	} as any);
+	// brook 12-02: pi-ai keeps the Codex WebSocket open 5 min for reuse; in `pi -p` (the 4u round) that held the child
+	// alive past its 120 s cap and every round "failed". Close the sockets when the session ends.
+	pi.on("session_shutdown", async () => { try { (await piAi("api/openai-codex-responses.js")).closeOpenAICodexWebSocketSessions?.(); } catch { /* best effort */ } });
 
 	// Usage is read by the always-running hub service (usage.ts), not by each session.
 }

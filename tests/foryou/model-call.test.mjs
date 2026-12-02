@@ -38,3 +38,45 @@ test("quota shows as a blocker on 4u, not a vague 'model call failed'", () => {
   assert.match(quotaProblem({ model: "m", since: "t", fallbackOk: false })[0].text, /not being filtered/);
   assert.deepEqual(quotaProblem(undefined), []);
 });
+
+// brook 12-02: "the 4u model step has failed every round since ~18:22 today ... a run of identical errors must raise one
+// 4u/health alert, not fail silently for hours." Also: the 4u pi child must use the login that refreshes (~/.codex via pix-codex).
+import { modelErrorStreak } from "../../plugins/foryou/model-call.ts";
+import { MODEL_DEFAULTS } from "../../plugins/core/models.ts";
+
+test("4u model roles go through pix-codex, which reads and refreshes the ~/.codex login (not Pi's stale openai-codex copy)", () => {
+  assert.match(MODEL_DEFAULTS["4u"], /^pix-codex\//);
+  assert.match(MODEL_DEFAULTS["4u-round"], /^pix-codex\//);
+});
+
+test("3 identical model errors in a row raise exactly one alert; a success resets", () => {
+  const err = "pi exited 1: Your authentication token has expired.";
+  let s, alerts = 0;
+  for (let i = 0; i < 6; i++) { const r = modelErrorStreak(s, err); s = r.streak; if (r.alert) alerts++; }
+  assert.equal(alerts, 1);
+  s = modelErrorStreak(s, undefined).streak;
+  assert.equal(s, undefined);
+  let r = modelErrorStreak(undefined, "a"); r = modelErrorStreak(r.streak, "b"); r = modelErrorStreak(r.streak, "b");
+  assert.equal(r.alert, false, "different errors restart the count");
+  assert.equal(modelErrorStreak(r.streak, "b").alert, true);
+});
+
+// brook 12-02 (lead): "after an outage, split the backlog into normal-size batches ... keeping the 120 s cap."
+import { takeBudget, BATCH_BUDGET } from "../../plugins/foryou/model-call.ts";
+import { readFileSync } from "node:fs";
+test("a backlog goes over several rounds in normal-size pieces; one huge chat still goes alone", () => {
+  const chat = i => ({ sourceKey: `c${i}`, fresh: "x".repeat(3000) });
+  const all = Array.from({ length: 31 }, (_, i) => chat(i));
+  const r = takeBudget(all, BATCH_BUDGET);
+  assert.ok(r.now.length >= 1 && JSON.stringify(r.now).length <= BATCH_BUDGET + 100);
+  assert.equal(r.now.length + r.later.length, 31);
+  assert.equal(takeBudget([{ fresh: "x".repeat(50_000) }], BATCH_BUDGET).now.length, 1);
+  const d = readFileSync(new URL("../../plugins/foryou/daemon.ts", import.meta.url), "utf8");
+  assert.match(d, /timeout: 120_000/, "the 120 s cap stays");
+  assert.match(d, /!deferred\.has\(m\.key\)/, "deferred chats keep their cursors");
+});
+
+test("pix-codex closes the cached Codex WebSocket on shutdown, so a `pi -p` child exits right after answering", () => {
+  const src = readFileSync(new URL("../../plugins/pix-codex/index.ts", import.meta.url), "utf8");
+  assert.match(src, /session_shutdown[\s\S]{0,200}closeOpenAICodexWebSocketSessions/);
+});
