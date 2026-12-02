@@ -53,3 +53,26 @@ test("phone: post photos come through the relay as JSON; the route is allow-list
   process.env.PIX_HOME_OVERRIDE = mkdtempSync(join(tmpdir(), "ak-"));
   try { assert.equal(avatarRoute(key("badge=nope")).status, 404); } finally { delete process.env.PIX_HOME_OVERRIDE; }
 });
+
+// brook 2026-12-01 (nightly coverage under the floor): the real WeChat lookup reads wx-cli's contact cache — exact wxid,
+// else remark/nickname; never a group chat. Feishu needs lark-cli; here it is absent, so it falls back to WeChat by exact name.
+test("WeChat photo: wxid or exact name from wx-cli's contact cache, never a chatroom; unknown -> initials", { skip: !(await import("node:child_process")).spawnSync("sqlite3", ["-version"]).stdout?.length && "no sqlite3" }, async () => {
+	const { execFileSync } = await import("node:child_process"), { mkdirSync } = await import("node:fs");
+	const home = mkdtempSync(join(tmpdir(), "fy-av-wx-")), cache = join(home, ".wx-cli", "cache"); mkdirSync(cache, { recursive: true });
+	execFileSync("sqlite3", [join(cache, "c.db"), `create table contact(username, remark, nick_name, big_head_url, small_head_url);
+		insert into contact values('wxid_amy','Amy','amy99','https://img/amy-big','https://img/amy');
+		insert into contact values('g1@chatroom','Team','Team','','https://img/team');
+		insert into contact values('wxid_bob','','Bob','','https://img/bob');`]);
+	const saved = process.env.PIX_HOME_OVERRIDE, savedPath = process.env.PATH; process.env.PIX_HOME_OVERRIDE = home;
+	process.env.PATH = savedPath.split(":").filter(p => !existsSync(join(p, "lark-cli"))).join(":");
+	try {
+		const urls = [], fetchUrl = u => { urls.push(u); return Buffer.alloc(300, 1); };
+		assert.ok(kit.avatarFile({ name: "x", source: "wechat", id: "wxid_amy" }, { fetchUrl }));
+		assert.ok(kit.avatarFile({ name: "Bob", source: "wechat" }, { fetchUrl }));
+		assert.ok(kit.avatarFile({ name: "Amy", source: "gmail" }, { fetchUrl }), "another app: exact name only");
+		assert.equal(kit.avatarFile({ name: "Team", source: "wechat" }, { fetchUrl }), undefined, "a group chat is not a person");
+		assert.equal(kit.avatarFile({ name: "Nobody", source: "feishu" }, { fetchUrl }), undefined);
+		assert.deepEqual(urls, ["https://img/amy-big", "https://img/bob", "https://img/amy-big"]);
+		assert.equal(kit.sourceIconFile("nope"), undefined);
+	} finally { saved === undefined ? delete process.env.PIX_HOME_OVERRIDE : (process.env.PIX_HOME_OVERRIDE = saved); process.env.PATH = savedPath; }
+});

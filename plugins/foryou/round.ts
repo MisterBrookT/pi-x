@@ -168,7 +168,7 @@ export function applyRound(v: RoundVerdict, batches: Batch[], round: number, dir
 		if (it.line && !sourceLine(b.sourceKey, dir)) setSourceLine(b.sourceKey, it.line, dir);
 		added++; for (const id of a.msg_ids) itemOf.set(id, it.id);
 		// brook 12-01: someone new who needs brook becomes a person (no approval).
-		if (a.who) addPersonFromItem(a.who, b, a.title, dir);
+		if (a.who) addPersonFromItem(a.who, b, a.title, dir, (b.fresh.find(m => a.msg_ids.includes(m.id)) ?? b.fresh.at(-1))?.time); // last_at = the message day, not today
 	}
 	// brook 12-01: every known person among the new messages gets their last connection updated.
 	touchPeople(batches, dir);
