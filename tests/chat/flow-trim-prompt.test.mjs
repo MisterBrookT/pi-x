@@ -1,4 +1,4 @@
-// @area background/subagents @group commit
+// @area background/subagents @speed ci
 // brook 11-10 ("cool. do it"), on ~/Desktop/pix-prompt-audit.md items 1-6: trim the tool schemas and prompt text
 // every session carries. No bg_wait tool (the tracker wakes on end), no todo alias, no "ignored" fields in chat and
 // background (old calls with them still validate). Items 5-6 (question, addendum) wait for brook's review.

@@ -1,4 +1,4 @@
-// @area 4u @group commit
+// @area 4u @speed commit
 // brook 11-10 (via 4u): "remove autonomy rules … everything added to skill or memory should be approved first, and you
 // can automatically suggest." And the generated "Cards" list should be called "People".
 import test from "node:test";

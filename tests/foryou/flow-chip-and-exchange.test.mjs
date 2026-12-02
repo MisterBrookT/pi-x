@@ -1,4 +1,4 @@
-// @area 4u @group commit
+// @area 4u @speed commit
 // brook 11-13 (~19:45), two things:
 // 1. "i think the input box should add a little decoration for 4u item, so that it is very easy to see it. like
 //    [the image chip] we do for image." A picked item sits in the input as a chip; 4u still receives the item.

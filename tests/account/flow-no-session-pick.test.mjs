@@ -1,4 +1,4 @@
-// @area models @group commit
+// @area models @speed commit
 // brook 11-09 (4u): "remove the phone per-session account pin entirely: one route, one account. Keep the footer
 // account label and stream.ts recording which account was used (those show facts, not choices). Codex per-session
 // accounts: same rule, so the route picks the account."

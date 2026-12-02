@@ -1,4 +1,4 @@
-// @area models @group commit
+// @area models @speed commit
 // @passes-on-base flake fix (condition wait instead of a fixed window); same behaviour checked
 // Audit 11-13 (bugs 1 and 5) and 4u 11-13: "one reader/one writer of the usage file", "Kaji = display only: reads,
 // writes nothing to accounts-usage.json", "accountkit = data only ... never picks". A reading is the only proof an

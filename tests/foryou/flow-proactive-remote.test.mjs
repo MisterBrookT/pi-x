@@ -1,4 +1,4 @@
-// @area 4u @group pr
+// @area 4u @speed ci
 import { fyItems, fyStatus, fyClose, fyAdd } from "../helpers/fy-db.mjs";
 import test from "node:test";
 import { forYouHub, forYouRelayAllowed } from "../../plugins/foryou/hub.ts";

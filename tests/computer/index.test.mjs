@@ -1,4 +1,4 @@
-// @area tools @group commit @mac
+// @area tools @speed commit @mac
 // brook 11-11: asks wait only while brook is online (a message in the last 30 min); these tests answer as him.
 import { mkdtempSync as __mk } from "node:fs";
 import { tmpdir as __tmp } from "node:os";

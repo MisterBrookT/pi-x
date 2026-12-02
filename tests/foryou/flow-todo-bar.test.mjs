@@ -1,4 +1,4 @@
-// @area 4u @group pr
+// @area 4u @speed ci
 // brook 2026-11-25: "todo is absolutely good" ... "remember todo in 4u!!" PR #14 removed todo with goal and pins; todo
 // comes back everywhere it was, 4u included. Rule: the 4u session with a plan shows its todo bar on the phone (iPad 1180),
 // in the chat view, above the 4u strip and the input, with the Mac's count and current step.

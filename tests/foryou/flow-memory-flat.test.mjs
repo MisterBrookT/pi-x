@@ -1,4 +1,4 @@
-// @area 4u @group commit
+// @area 4u @speed commit
 // brook 11-10 ("agreed", via 4u): flatten memory into the hub about-me skill, no nesting: SKILL.md (who brook is),
 // 4u.md (how 4u works). brook 12-01: people moved to the foryou.db people table (tests/foryou/people.test.mjs). Every change is logged.
 // brook 11-10 (later): "everything added to skill or memory should be approved first, and you can automatically suggest."

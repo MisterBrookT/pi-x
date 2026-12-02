@@ -1,4 +1,4 @@
-// @area 4u @group commit
+// @area 4u @speed commit
 // brook 2026-11-12, Pix 4u source fixes, picked "All 5" (no age-based expiry):
 // "1. Date-bound items auto-close once their date has passed (only items with an explicit date/deadline; never by age).
 //  2. Cross-channel close: check brook's recent replies to the same person in any channel (name or alias match, people table).

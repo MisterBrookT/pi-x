@@ -1,4 +1,4 @@
-// @area 4u @group commit
+// @area 4u @speed commit
 // Feishu seen reaction (no mark-as-read API): only on messages that ask brook, once, never over his own reaction.
 import { createRequire } from "node:module"; const require = createRequire(import.meta.url);
 // lark-cli is a fake here: no real reactions.

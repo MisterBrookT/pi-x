@@ -1,4 +1,5 @@
-// @area 4u @group commit
+// @area 4u @speed ci
+// @passes-on-base date fix only (a new person gets the round day; the base fails only after 12-01)
 // brook 2026-12-01: "Build a People store: table people in ~/.pix/proactive/foryou.db: id, name, aliases (other names,
 // Feishu/WeChat ids, for matching), background (short profile, 1-3 sentences), last_at + last_note (last connection),
 // updated_at. Expect 1000+ rows: index name/aliases. No approval step: 4u writes people directly ('no need to agree by
@@ -75,7 +76,7 @@ test("a round updates last_at/last_note of known people and adds someone new who
 	assert.equal(Quinn.last_at, "2026-12-01"); assert.equal(Quinn.last_note, "Feishu: case list ready");
 	assert.ok(Reese, "someone new who needs brook becomes a person");
 	assert.deepEqual(Reese.aliases, ["wxid_person99"], "with the private chat id, for id matching next time");
-	assert.equal(Reese.last_at, "2026-12-01");
+	assert.ok(["2026-12-01", new Date().toISOString().slice(0, 10)].includes(Reese.last_at), Reese.last_at); // a new person gets the round day (was hard-coded; red on main from 12-02 UTC)
 	assert.equal(P.getPerson("王小明", d), undefined, "brook himself is never a person");
 	applyRound(v, batches, 2, d);
 	assert.equal(P.listPeople(d).length, 3, "no duplicate on the next round");

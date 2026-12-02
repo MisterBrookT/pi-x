@@ -1,4 +1,4 @@
-// @area chat @group pr
+// @area chat @speed ci
 import assert from "node:assert/strict";
 import { sessionHub } from "../helpers/session-hub.mjs";
 import test from "node:test";

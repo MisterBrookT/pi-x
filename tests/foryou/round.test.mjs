@@ -1,4 +1,4 @@
-// @area 4u @group commit
+// @area 4u @speed commit
 // brook 11-20 (2026-11-20): "Model-decided expiry: add `expires` to items ... the model decides ... default when unsure
 // = 1 h after the last message for chat-made items. The daemon closes items whose expires passed with closed_why
 // 'expired' ... Items made by brook/sessions never auto-expire. Tunable prompt: ~/.pix/proactive/prompt.md (hand-edited;

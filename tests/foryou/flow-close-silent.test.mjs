@@ -1,4 +1,4 @@
-// @area 4u @group commit
+// @area 4u @speed commit
 // brook 11-09: "tapping x on a 4u row must NOT send a '[decision] brook removed it...' message into the 4u chat". It closes
 // silently; the item is closed with why "brook ×" in foryou.db (decisions.jsonl is gone, brook 11-20 (2026-11-20): "redesign the 4u data model to be minimal ... 4u keeps state in exactly TWO places: foryou.db and config.json".). The Saturday weekly
 // review reads those closes to tune the filter ("he keeps dropping X from Y, so stop forwarding it").

@@ -1,4 +1,4 @@
-// @area 4u @group commit
+// @area 4u @speed commit
 // Strip and line cards must show the same loops (brook 11-05: strip showed 1 while 19 were open).
 import assert from "node:assert/strict";
 import test from "node:test";

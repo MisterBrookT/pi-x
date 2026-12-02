@@ -1,4 +1,4 @@
-// @area 4u @group pr
+// @area 4u @speed ci
 // 4u strip on the phone page (brook 11-27, test audit step 5: merged from four browser files; flow-flat-strip.test.mjs is the deploy-set smoke, one browser per file).
 // from flow-strip-grow:
 // brook 11-02 (iPad, 4u chat): with the card strip showing, a several-line draft hid the end of the last reply.

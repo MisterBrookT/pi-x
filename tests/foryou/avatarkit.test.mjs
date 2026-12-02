@@ -1,4 +1,4 @@
-// @area 4u @group commit
+// @area 4u @speed commit
 // @passes-on-base removed the tests of the deleted dead file plugins/foryou/who.ts (knip cleanup)
 import test from "node:test";
 import assert from "node:assert/strict";

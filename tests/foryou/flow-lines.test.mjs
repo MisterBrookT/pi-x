@@ -1,4 +1,4 @@
-// @area 4u @group commit
+// @area 4u @speed commit
 // brook 11-20 (2026-11-20): "'lines' (categories of his work) decided by the model, not hard-coded. foryou.db: table
 // lines(id, name, memory, status active|retired, created, merged_into); items.line and sources.line. Seed once: kestrel,
 // phd, pix, personal. Round: the prompt shows active lines and each open item's line; the reply may set line on

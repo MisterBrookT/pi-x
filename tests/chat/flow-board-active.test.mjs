@@ -1,4 +1,4 @@
-// @area chat @group commit
+// @area chat @speed commit
 // brook 11-17 ~14:20: "our chatboard, what is it right now? current active only have pix and 4u and kestrel, right?
 // I see much about mango, so maybe something error here. Only active needed. If need check old one, maybe another
 // command like --all."

@@ -1,4 +1,4 @@
-// @area 4u @group commit
+// @area 4u @speed commit
 // brook 11-10 (prompt audit items 7-8): 4u's prompt does not carry the about-me SKILL.md (it is a skill and loads when
 // needed): 4u gets 4u-prompt.md and 4u.md only (brook 11-18: people live in the about-me skill). The Gmail MCP tools stay deferred in 4u
 // (found with tool_search), never switched on up front by the foryou plugin.

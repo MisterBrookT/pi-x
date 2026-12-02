@@ -1,4 +1,4 @@
-// @area 4u @group commit
+// @area 4u @speed commit
 import test from "node:test";
 import assert from "node:assert/strict";
 import { pageBack, newSince, PAGE_CAP } from "../../plugins/foryou/proactive.ts";

@@ -1,4 +1,4 @@
-// @area models @group commit
+// @area models @speed commit
 // Migration step 3: plugins/account owns the phone rows (rows) and the usage refresh (refreshAll); the old pix-anthropic
 // paths call into it (brook 11-09: the old accountkit.ts re-export shim is gone).
 import test from "node:test";

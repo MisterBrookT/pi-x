@@ -1,4 +1,4 @@
-// @area 4u @group pr
+// @area 4u @speed ci
 // 4u redesign: memory cards, work context + "to" routing, job cards (nothing runs without brook's tap),
 // the daily pile check, and the judgment log.
 import { fyItems, fyStatus, fyClose, fyAdd } from "../helpers/fy-db.mjs";

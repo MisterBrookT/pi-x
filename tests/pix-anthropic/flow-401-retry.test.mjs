@@ -1,4 +1,4 @@
-// @area models @group commit
+// @area models @speed commit
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, mkdirSync, writeFileSync } from "node:fs";

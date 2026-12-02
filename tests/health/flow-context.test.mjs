@@ -1,4 +1,4 @@
-// @area health @group commit
+// @area health @speed commit
 // brook 11-09 23:4x: the rest guard "will ban me, instead of influencing your behavior":
 // its replies are display-only for brook and never reach any session's model context.
 import test from "node:test";

@@ -1,4 +1,4 @@
-// @area 4u @group commit
+// @area 4u @speed ci
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

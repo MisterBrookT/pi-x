@@ -1,4 +1,4 @@
-// @area 4u @group commit
+// @area 4u @speed ci
 // 4u strip model, no browser (brook 11-27, test audit step 5: seven strip files merged into this one and
 // flow-strip-browser.test.mjs; every rule comment kept).
 // from flow-strip-layout:

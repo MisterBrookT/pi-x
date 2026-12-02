@@ -1,4 +1,4 @@
-// @area 4u @group pr @deploy
+// @area 4u @speed ci @deploy
 // The 4u phone smoke of the deploy set (pre-commit, touched areas) (iPad 1180, iPhone 390); the Mac half is in flow-strip.test.mjs (brook 11-27).
 // brook 11-10: "one flat list; each row is text plus x. Tap/Enter puts the text in the input. x removes the row.
 // No buttons, statuses, line groups or avatars. Mac and phone render the same screen-state model."

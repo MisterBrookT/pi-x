@@ -1,4 +1,4 @@
-// @area chat @group commit
+// @area chat @speed ci
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync } from "node:fs";

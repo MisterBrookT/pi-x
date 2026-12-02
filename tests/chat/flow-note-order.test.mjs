@@ -1,4 +1,4 @@
-// @area chat @group commit
+// @area chat @speed commit
 // Notes between sessions keep the order they were sent in, also within one millisecond.
 import assert from "node:assert/strict";
 import test from "node:test";

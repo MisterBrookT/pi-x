@@ -1,4 +1,4 @@
-// @area models @group commit
+// @area models @speed commit
 // brook 2026-11-16: "simple, easy to understand, effective". MODEL: the session's scoped models, top to bottom; the
 // first one with a usable account (no scoped list: Opus 5.5, then the newest sol). ACCOUNT: each session sticks to one
 // account (its prompt cache is per account); a session without one takes the usable account of the model's family with
