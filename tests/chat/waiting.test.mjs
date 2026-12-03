@@ -1,4 +1,5 @@
 // @area chat @speed ci
+// @passes-on-base brook 12-03 strip wording update (waits drop the quoted message, Mac row = phone strip); the failing-first check is tests/core/flow-mac-phone-strip.test.mjs
 import assert from "node:assert/strict";
 import { sessionHub } from "../helpers/session-hub.mjs";
 import test from "node:test";
@@ -52,7 +53,7 @@ test("chat plugin: sending an ask shows 'Waiting for pix', survives reload, clea
   };
   let s = start();
   await s.tools.chat.execute("1", { action: "send", to: "pix", message: "status?" }, undefined, undefined, s.ctx);
-  assert.match(s.status.get("pix-chat-waits"), /^pix \(status\?\)$/);
+  assert.match(s.status.get("pix-chat-waits"), /^pix$/);
   assert.equal(s.status.get("pix-chat"), undefined, "not squeezed beside remote/memory");
   const file = W.waitingPath(root, "for-you");
   assert.ok(existsSync(file));
@@ -143,7 +144,7 @@ test("chat plugin: a message carries the check schedule; when the receiver leave
   t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
   const r = await tools.chat.execute("1", { action: "send", to: "mango-2", message: "vLLM batching. Batch it." }, undefined, undefined, ctx);
   assert.match(r.content[0].text, /Next check \d\d:\d\d if no reply/);
-  assert.match(status.get("pix-chat-waits"), /^mango-2 \(vLLM batching\)$/);
+  assert.match(status.get("pix-chat-waits"), /^mango-2$/);
   peer.close();
   // The plugin's own tick (every 30 s) notices; trigger it the way a reload would. A short absence is grace (a Pix reload).
   for (const f of handlers.session_start) f({}, ctx);

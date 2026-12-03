@@ -30,6 +30,7 @@ import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
 import { CHIP_MARK, chipExpand, chipLabel, PREFILL_MARK } from "./card-prefill.ts";
 import { setScreenPart } from "../core/screen-state.ts";
+import { setForYouCount } from "../core/strip-line.ts";
 import { onStripChange, stripValue, stripWidth } from "../core/strip-registry.ts";
 import { wordCut } from "../core/strip-render.ts";
 /** "when new" in /strip: rows that arrived within this long. */
@@ -229,6 +230,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	};
 	let asksShown = "";
 	const check = async (ctx: any) => {
+		try { setForYouCount(readOpen(deps.dir).filter(i => i.status === "pending").length); } catch { /* the strip count is best effort */ }
 		if (!isCoordinator(ctx) || !ctx.hasUI) return;
 		liveWidget(ctx);
 		// brook 11-17: other sessions' open questions show here as pointers (from the hub), never as copies.

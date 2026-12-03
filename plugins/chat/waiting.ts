@@ -127,18 +127,11 @@ export function gist(message: string, label?: string): string {
 	return "";
 }
 
-/** The waits in one short form for the status row: "pix (spinner fix), 4u (review)"; the one check time is the clock's. */
+/** The waits for the status row: just the session names, "pix, 4u" (brook 12-03: "waiting on <session>", the message is not
+ * quoted); the one check time is the clock's. */
 export function waitingLines(all: Waiting, _now = Date.now()): string | undefined {
-	const waits = all.waits.filter(x => !x.stopped);
-	const names = [...new Set(waits.map(x => x.to))].map(n => {
-		const labels = waits.filter(x => x.to === n).sort((a, b) => b.at - a.at).map(x => x.what).filter(Boolean) as string[];
-		if (!labels.length) return n;
-		const shown: string[] = []; for (const l of labels) { if (shown.length && [...shown, l].join(", ").length > 40) break; shown.push(l); }
-		const more = labels.length - shown.length;
-		return `${n} (${shown.join(", ")}${more ? ` +${more}` : ""})`;
-	});
-	if (!names.length) return undefined;
-	return names.join(", ");
+	const names = [...new Set(all.waits.filter(x => !x.stopped).map(x => x.to))];
+	return names.length ? names.join(", ") : undefined;
 }
 
 /** "pix stopped without replying", for waits whose receiver ended its turn without replying. */

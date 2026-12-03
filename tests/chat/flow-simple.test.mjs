@@ -1,4 +1,5 @@
 // @area chat @speed commit
+// @passes-on-base brook 12-03 strip wording update (waits drop the quoted message, Mac row = phone strip); the failing-first check is tests/core/flow-mac-phone-strip.test.mjs
 // brook 11-10 ("yes, that's feel right. ship it"): "one conversation per pair of sessions, like a WeChat chat.
 // If the last message is mine, I'm waiting, so checks run." The chat tool has send, close and board; no threads,
 // no wait/kind/keep/grant/label, no hop limit, no FYI rule. Old fields are not in the schema (11-10) but calls carrying them still work.
@@ -92,7 +93,7 @@ test("plugin: send waits and shows the label; the peer's reply ends it; close en
   assert.match(out.content[0].text, /^Sent to beta\. .*Next check \d\d:\d\d/);
   assert.doesNotMatch(out.content[0].text, /thread/);
   assert.deepEqual(a.waits().map(x => [x.to, x.what]), [["beta", "restyle the leaderboard"]], "wait=false and label are ignored; the label comes from the message");
-  assert.match(a.status.get("pix-chat-waits"), /^beta \(restyle the leaderboard\)$/);
+  assert.match(a.status.get("pix-chat-waits"), /^beta$/);
   await until(() => b.got.length);
   assert.equal(b.got[0].m.content, '[chat from "alpha"]\n\nPlease restyle the leaderboard. Details follow.\n\nAnswer with chat send to="alpha" if needed; no reply needed when nothing is open.');
   assert.deepEqual(b.got[0].o, { triggerTurn: true, deliverAs: "steer" });
