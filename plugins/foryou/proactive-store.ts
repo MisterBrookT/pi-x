@@ -1,7 +1,7 @@
 import { emit as emitState, mirror } from "../../state/index.ts";
 // The one list, with IO. Every view (Mac 4u list, iPhone via the Remote hub)
 // reads and changes items only through here, so they always agree.
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { allItems, closeItem, lastProblems, reopenItem, setNote, setOwner, type DbItem } from "./db.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -176,6 +176,70 @@ export function moveForYouSession(home = homedir(), agentDir = join(home, ".pi",
 	return to;
 }
 
+/** Lines of a file read in chunks: a session file can pass V8's 512 MB string limit. */
+function* fileLines(file: string): Generator<string> {
+	const fd = openSync(file, "r"), buf = Buffer.alloc(1 << 20);
+	let rest = "";
+	try {
+		for (let n; (n = readSync(fd, buf, 0, buf.length, null)) > 0;) {
+			const parts = (rest + buf.toString("utf8", 0, n)).split("\n");
+			rest = parts.pop() ?? "";
+			yield* parts;
+		}
+		if (rest) yield rest;
+	} finally { closeSync(fd); }
+}
+
+/** 4u's session file cap (brook 12-03, 4u 03334d2b): Pi holds every entry in memory; a 539 MB file cost 744 MB RSS. */
+export const FORYOU_SESSION_CAP = 20e6;
+
+/**
+ * Cut a session file over `cap` bytes to what the model still sees: the header, then everything from the last
+ * compaction's first kept entry on (that entry becomes the root). Assumes one linear branch, as 4u's is.
+ * Returns true when the file was cut.
+ */
+/** The id of the last compaction's first kept entry, or undefined. */
+function lastKeptId(file: string): string | undefined {
+	let id: string | undefined;
+	for (const line of fileLines(file)) {
+		if (!line.includes('"type":"compaction"')) continue;
+		try { const e = JSON.parse(line); if (e.type === "compaction") id = e.firstKeptEntryId; } catch { /* skip */ }
+	}
+	return id;
+}
+
+/** Write the header and the entries from `keepFrom` on (it becomes the root) to `out`; false if never found. */
+function writeTail(file: string, keepFrom: string, out: string): boolean {
+	const fd = openSync(out, "w");
+	let keeping = false, header = true;
+	try {
+		for (const line of fileLines(file)) {
+			if (!line.trim()) continue;
+			if (header || keeping) { writeSync(fd, line + "\n"); header = false; continue; }
+			if (!line.includes(`"id":"${keepFrom}"`)) continue;
+			const e = JSON.parse(line);
+			if (e.id !== keepFrom) continue;
+			keeping = true;
+			writeSync(fd, JSON.stringify({ ...e, parentId: null }) + "\n");
+		}
+	} finally { closeSync(fd); }
+	return keeping;
+}
+
+export function trimForYouSession(file: string, cap = FORYOU_SESSION_CAP): boolean {
+	try { if (statSync(file).size <= cap) return false; } catch { return false; }
+	const keepFrom = lastKeptId(file);
+	if (!keepFrom) return false;
+	const tmp = `${file}.trim`;
+	if (!writeTail(file, keepFrom, tmp)) { unlinkSync(tmp); return false; }
+	renameSync(tmp, file);
+	return true;
+}
+
+/** Where 4u's session file can live: ~/4u's session dir, or the home dir's (older launches). */
+const forYouSessionDirs = (home = homedir()) => [forYouFolder(home), home].map(cwd => join(home, ".pi", "agent", "sessions", `--${cwd.replace(/^\//, "").replace(/[\/:]/g, "-")}--`));
+const readdirSafe = (d: string) => { try { return readdirSync(d); } catch { return []; } };
+
 /** A Pi session connected to Remote, as the hub knows it. */
 export interface LiveSession { id: string; name: string; cwd: string; busy?: boolean; /** Its open question (hub). */ asks?: string }
 
@@ -184,7 +248,7 @@ export async function startForYou(prompt: string, options: { mode?: RemoteMode; 
 	// Automatic: at most once per cooldown, and after a boot only if 4u was registered before it.
 	if (!(options.allowed ?? autoLaunchAllowed)(forYouSession.id)) throw new Error("auto-launch held by launch guard");
 	const mode = options.mode ?? (existsSync(relayConfigPath) ? "relay" : "tailnet");
-	if (!options.launch) moveForYouSession();
+	if (!options.launch) { moveForYouSession(); for (const dir of forYouSessionDirs()) for (const f of readdirSafe(dir)) if (f.endsWith(`_${forYouSession.id}.jsonl`)) trimForYouSession(join(dir, f)); }
 	await (options.launch ?? launchPi)(forYouFolder(options.home), mode, { prompt, sessionId: forYouSession.id, name: forYouSession.name, model: forYouSession.model, focus: false });
 }
 
