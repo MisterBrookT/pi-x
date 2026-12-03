@@ -81,8 +81,9 @@ test("phone: a session waiting on another shows the same quiet 'Waiting for pix'
   const page = await browser.newPage({ ...devices["iPhone 13"] });
   await page.addInitScript(() => { localStorage.pixRemoteSession = "s1"; });
   await page.goto(`${base}/#token=${token}`);
-  // brook 11-02: idle, the wait shows on the one Thinking line in the chat, like the Mac's status row; nothing above the input.
-  await page.locator("#thinking:not([hidden])").getByText("Waiting for pix").waitFor();
+  // brook 12-03: the wait rides the one strip under the messages; the spinner keeps only Pi's working text.
+  await page.waitForFunction(() => /waiting for pix/i.test(document.getElementById("wsStrip")?.textContent || ""));
+  assert.doesNotMatch(await page.locator("#thinking").textContent(), /Waiting/);
   assert.equal(await page.locator("#phoneWaits .sr-t").textContent(), "");
   assert.equal(await page.locator(".peer-wait-line").count(), 0);
   if (process.env.PIX_SHOT) await page.screenshot({ path: process.env.PIX_SHOT });
