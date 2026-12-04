@@ -1,3 +1,4 @@
+import { registerMessageRenderer } from "../core/shown-renderers.ts";
 import { quietly } from "../core/stale.ts";
 import { setInjected } from "../core/injected-context.ts";
 import { singleInterval } from "../core/single-timer.ts";
@@ -278,7 +279,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		const f = loopPromptSummary(md);
 		return f ? `↳ loop **${f.title}**${f.you ? `, you: ${f.you}` : ""}` : md;
 	});
-	pi.registerMessageRenderer(LOOP_MESSAGE, (message, { expanded, outputPad }, theme) => {
+	registerMessageRenderer(pi, LOOP_MESSAGE, (message: any, { expanded, outputPad }: any, theme: any) => {
 		const s = (message.details ?? {}) as { title?: string; you?: string };
 		const head = `${theme.fg("accent", "↳ loop")} ${theme.bold(s.title ?? "")}${s.you ? theme.fg("dim", `, you: ${s.you}`) : ""}`;
 		const box = new Box(outputPad, 0, (t: string) => theme.bg("customMessageBg", t));

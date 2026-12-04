@@ -1,3 +1,4 @@
+import { registerMessageRenderer } from "../core/shown-renderers.ts";
 import { quietly } from "../core/stale.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
@@ -56,6 +57,6 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     for (const k of ["messagesToSummarize", "turnPrefixMessages"]) if (Array.isArray(p[k])) p[k] = dropDisplayOnly(p[k])?.messages ?? p[k];
   });
   // brook 11-10: on the Mac, an "only you" tag and a muted colour set it apart from text the agent sees.
-  pi.registerMessageRenderer?.(MSG, (m: any, _o: any, theme: any) => new Text(`${theme.bg("selectedBg", theme.fg("muted", ` ${ONLY_YOU} `))} ${theme.fg("dim", String(m.content ?? ""))}`, 0, 0));
+  registerMessageRenderer(pi, MSG, (m: any, _o: any, theme: any) => new Text(`${theme.bg("selectedBg", theme.fg("muted", ` ${ONLY_YOU} `))} ${theme.fg("dim", String(m.content ?? ""))}`, 0, 0));
   return { tick };
 }

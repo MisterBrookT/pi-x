@@ -1,3 +1,4 @@
+import { registerMessageRenderer } from "../core/shown-renderers.ts";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -34,7 +35,7 @@ export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhau
 export const key = (m: any) => `${m?.provider}/${m?.id}`;
 
 export default function modelChain(pi: ExtensionAPI) {
-	pi.registerMessageRenderer?.("pix-model-chain", (m, _options, theme) => new Text(theme.fg("dim", String(m.content)), 0, 0));
+	registerMessageRenderer(pi, "pix-model-chain", (m: any, _options: any, theme: any) => new Text(theme.fg("dim", String(m.content)), 0, 0));
 	// Nothing about the route is kept here: every request asks decide() again from the shared files (route-decide.ts, route-log.ts).
 	// A session keeps only its request in flight.
 	let effective: any, registry: any;

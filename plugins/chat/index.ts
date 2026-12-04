@@ -5,6 +5,7 @@
  * I'm waiting, so checks run."): send, close (stop waiting on a peer), board (live sessions and what they do).
  * Waiting is computed: I wait on a peer exactly when the last message between us is mine and I have not closed it.
  */
+import { registerMessageRenderer } from "../core/shown-renderers.ts";
 import { quietly } from "../core/stale.ts";
 import { nativeCallText } from "../core/tool-summary.ts";
 import { singleInterval } from "../core/single-timer.ts";
@@ -102,7 +103,7 @@ export default function (pi: ExtensionAPI) {
   const talkStatus = () => { talkUi?.setStatus?.(TALK_STATUS, talkText() || undefined); talkUi?.setStatus?.(TALK_QUEUE_STATUS, talkQueueText() || undefined); };
   onTalkChange(talkStatus);
   // brook 11-11: the batch delivered when talk ends is one injection row; talk_queue lets the agent peek meanwhile.
-  pi.registerMessageRenderer?.(TALK_QUEUE_MSG, renderInjection as never);
+  registerMessageRenderer(pi, TALK_QUEUE_MSG, renderInjection);
   pi.registerTool({
     name: "talk_queue",
     label: "Talk queue",
@@ -183,7 +184,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("agent_end", () => { working = false; publish(); check(); checks.hold(false); });
   pi.on("session_shutdown", () => { checks.drop("chat"); clearInterval(timer); timer = undefined; room?.close(); room = undefined; });
 
-  pi.registerMessageRenderer(MSG, (message, { expanded }, theme) => {
+  registerMessageRenderer(pi, MSG, (message: any, { expanded }: any, theme: any) => {
     const n = message.details as Note;
     // brook 11-05: a card like a tool call (Pi's box): the sender on top, the message as markdown below (all of it,
     // as Pi shows it), and the reply line only when expanded (ctrl+o).
