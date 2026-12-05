@@ -7,7 +7,7 @@ export interface StoredState<T> {
 	value: T;
 }
 
-export class StaleResourceStateError extends Error {
+class StaleResourceStateError extends Error {
 	constructor(readonly resourceKey: string, readonly expectedEpoch: number, readonly actualEpoch: number) {
 		super(`State is stale for ${resourceKey}: expected epoch ${expectedEpoch}, current epoch ${actualEpoch}.`);
 		this.name = "StaleResourceStateError";

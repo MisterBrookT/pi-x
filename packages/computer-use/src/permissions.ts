@@ -3,10 +3,10 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 // Which process identity the permission answers reflect. Platforms may
 // attribute grants to a responsible parent process rather than the helper
 // executable itself.
-export type PermissionAttribution = "helper-app" | "caller";
+type PermissionAttribution = "helper-app" | "caller";
 export type PermissionKind = "accessibility" | "screenRecording";
 
-export interface PermissionSource {
+interface PermissionSource {
 	attribution: PermissionAttribution;
 	pid?: number;
 	parentPid?: number;

@@ -2,9 +2,8 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { LookResponse } from "../outline.ts";
 import type { PermissionStatus } from "../permissions.ts";
 
-export type PlatformName = "macos" | "windows" | "linux";
 export type NativeInputDelivery = "hid" | "pid";
-export type ActOutcome = "worked" | "didnt" | "unknown";
+type ActOutcome = "worked" | "didnt" | "unknown";
 /**
  * Best-effort presentation hint for a root. The seam guarantees only the
  * `window` vs transient distinction; specific transient kinds are display hints
@@ -108,7 +107,7 @@ export interface HelperActPerformed {
 	focused?: boolean;
 }
 
-export interface PlatformRootDelta {
+interface PlatformRootDelta {
 	change: "appeared" | "closed" | "focused";
 	kind: string;
 	ref?: string;
@@ -144,13 +143,13 @@ export interface PlatformObserveRequest {
 	includeImage?: boolean;
 }
 
-export type PlatformActTarget = { ref: string } | { x: number; y: number } | { focus: PlatformPoint };
+type PlatformActTarget = { ref: string } | { x: number; y: number } | { focus: PlatformPoint };
 type PlatformDeliveryPolicy = "ax_only" | "background" | "default" | "foreground";
 type PlatformMouseButton = "left" | "right" | "middle";
 type PlatformActDeliveryParam = { delivery?: NativeInputDelivery };
-export type PlatformPoint = { x: number; y: number };
+type PlatformPoint = { x: number; y: number };
 
-export interface PlatformActRequestBase {
+interface PlatformActRequestBase {
 	lookId: string;
 	pid?: number;
 	target: PlatformActTarget;
@@ -202,9 +201,6 @@ export interface PlatformWaitForResponse {
 }
 
 export interface ComputerUsePlatformBackend {
-	name: PlatformName;
-	/** Release process-local resources when the Pi session is torn down. */
-	shutdown?(): void | Promise<void>;
 	ensureReady(ctx: ExtensionContext, state: PlatformReadyState, signal?: AbortSignal): Promise<PlatformReadyState>;
 	listApps(signal?: AbortSignal): Promise<PlatformApp[]>;
 	listRoots(query: PlatformRootQuery, signal?: AbortSignal): Promise<PlatformRoot[]>;
@@ -212,8 +208,6 @@ export interface ComputerUsePlatformBackend {
 	focusWindow(target: PlatformTarget, signal?: AbortSignal): Promise<PlatformFocusWindowResult>;
 	observe(request: PlatformObserveRequest, options?: { timeoutMs?: number; signal?: AbortSignal }): Promise<LookResponse>;
 	act(request: PlatformActRequest, options?: { timeoutMs?: number; signal?: AbortSignal }): Promise<HelperActResult>;
-	/** Execute one-resource actions with one root baseline and one final settle. */
-	actBatch?(requests: PlatformActRequest[], options?: { timeoutMs?: number; signal?: AbortSignal }): Promise<HelperActResult>;
 	readText(args: PlatformReadTextRequest, options?: { timeoutMs?: number; signal?: AbortSignal }): Promise<PlatformReadTextResponse>;
 	waitFor(args: PlatformWaitForRequest, options?: { timeoutMs?: number; signal?: AbortSignal }): Promise<PlatformWaitForResponse>;
 	isBrowserApp(appName: string, bundleId?: string): boolean;

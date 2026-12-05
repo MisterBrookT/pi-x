@@ -1,36 +1,34 @@
 import { spawn } from "node:child_process";
 import { constants as fsConstants } from "node:fs";
-import { access, mkdir, realpath } from "node:fs/promises";
+import { access, mkdir, realpath, rm } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { toBoolean, toFiniteNumber, toOptionalString } from "../coerce.ts";
 import type { PlatformDiagnostics } from "../types.ts";
-import { resolveMacosHelperAppPath } from "./helper-path.mjs";
 
 const COMMAND_TIMEOUT_MS = 15_000;
 const HELPER_PROTOCOL_VERSION = 6;
 const HELPER_SETUP_TIMEOUT_MS = 60_000;
+const LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 
-export const HELPER_BUNDLE_ID = "com.injaneity.pi-computer-use";
-export const HELPER_APP_PATH = resolveMacosHelperAppPath();
-export const HELPER_APP_EXECUTABLE_PATH = path.join(HELPER_APP_PATH, "Contents", "MacOS", "bridge");
-const DEFAULT_HELPER_SOCKET_PATH = path.join(os.homedir(), "Library", "Caches", "pi-computer-use", "bridge.sock");
-export const HELPER_SOCKET_PATH = process.env.PI_CU_SOCKET_PATH ?? DEFAULT_HELPER_SOCKET_PATH;
-const usingExternalHelperSocket = HELPER_SOCKET_PATH !== DEFAULT_HELPER_SOCKET_PATH;
+export const HELPER_APP_PATH = path.join(os.homedir(), "Applications", "pi-computer-use.app");
+const HELPER_APP_EXECUTABLE_PATH = path.join(HELPER_APP_PATH, "Contents", "MacOS", "bridge");
+const HELPER_SOCKET_PATH = path.join(os.homedir(), "Library", "Caches", "pi-computer-use", "bridge.sock");
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const SETUP_HELPER_SCRIPT = path.join(PACKAGE_ROOT, "scripts", "setup-helper.mjs");
+/** The release-signed helper bundle shipped with Pix; copied byte for byte so its TCC grants hold. */
+const BUNDLED_HELPER_APP = path.join(PACKAGE_ROOT, "prebuilt", "macos", "universal", "pi-computer-use.app");
 
-export class HelperTransportError extends Error {
+class HelperTransportError extends Error {
 	constructor(message: string) {
 		super(message);
 		this.name = "HelperTransportError";
 	}
 }
 
-export class HelperCommandError extends Error {
+class HelperCommandError extends Error {
 	readonly code?: string;
 
 	constructor(message: string, code?: string) {
@@ -136,7 +134,7 @@ export async function runProcess(
 	});
 }
 
-export class MacosHelperClient {
+class MacosHelperClient {
 	private daemonAvailable = false;
 	private requestSequence = 0;
 	private diagnosticsCache?: PlatformDiagnostics;
@@ -146,7 +144,6 @@ export class MacosHelperClient {
 	}
 
 	async ensureInstalled(signal?: AbortSignal): Promise<void> {
-		if (usingExternalHelperSocket) return;
 		// Installation is a deployment/repair operation, not part of every new
 		// agent process's hot path. Protocol compatibility is checked against the
 		// live daemon immediately afterwards.
@@ -154,12 +151,12 @@ export class MacosHelperClient {
 			return;
 		}
 
-		// Re-enter Electron and Bun standalone hosts as their JavaScript runtimes.
-		await runProcess(process.execPath, [SETUP_HELPER_SCRIPT, "--runtime"], HELPER_SETUP_TIMEOUT_MS, signal, {
-			...process.env,
-			ELECTRON_RUN_AS_NODE: "1",
-			BUN_BE_BUN: "1",
-		});
+		await mkdir(path.dirname(HELPER_APP_PATH), { recursive: true });
+		// A broken signature would burn the user's TCC grants on an identity that can never validate.
+		await runProcess("codesign", ["--verify", "--strict", BUNDLED_HELPER_APP], HELPER_SETUP_TIMEOUT_MS, signal);
+		await rm(HELPER_APP_PATH, { force: true, recursive: true });
+		await runProcess("/usr/bin/ditto", [BUNDLED_HELPER_APP, HELPER_APP_PATH], HELPER_SETUP_TIMEOUT_MS, signal);
+		await runProcess(LSREGISTER, ["-f", HELPER_APP_PATH], COMMAND_TIMEOUT_MS, signal).catch(() => undefined);
 
 		if (!(await isExecutable(HELPER_APP_EXECUTABLE_PATH))) {
 			throw new Error(`Failed to install pi-computer-use helper app at ${HELPER_APP_PATH}.`);
@@ -167,7 +164,6 @@ export class MacosHelperClient {
 	}
 
 	async launchDaemon(signal?: AbortSignal): Promise<void> {
-		if (usingExternalHelperSocket) throw new HelperTransportError(`External helper socket is unavailable at ${HELPER_SOCKET_PATH}.`);
 		await mkdir(path.dirname(HELPER_SOCKET_PATH), { recursive: true });
 		// Open the resolved bundle directly so a legacy system-wide copy with the
 		// same bundle id cannot win LaunchServices resolution.

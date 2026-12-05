@@ -1,17 +1,17 @@
-export interface OutlineRect {
+interface OutlineRect {
 	x: number;
 	y: number;
 	w: number;
 	h: number;
 }
 
-export interface OutlineText {
+interface OutlineText {
 	string: string;
 	confidence: number;
 	rect?: OutlineRect;
 }
 
-export interface OutlineScrollExtent {
+interface OutlineScrollExtent {
 	seen: number;
 	total: number;
 }
@@ -52,14 +52,14 @@ export interface Outline {
 	wireRefToRef: Map<string, string>;
 }
 
-export interface LookImage {
+interface LookImage {
 	jpegBase64: string;
 	mimeType?: "image/jpeg" | "image/png";
 	width: number;
 	height: number;
 }
 
-export interface LookWindow {
+interface LookWindow {
 	windowId: number;
 	rootRef?: string;
 	kind?: string;
@@ -495,12 +495,6 @@ export function searchOutline(outline: Outline, text?: string, role?: string, ac
 export function serializeOutlineSearchMatch(match: OutlineSearchMatch): SerializedOutlineSearchMatch {
 	const { node: _node, ...serialized } = match;
 	return serialized;
-}
-
-export function countOutlineNodes(root: OutlineNode): number {
-	let count = 1;
-	for (const child of root.children) count += countOutlineNodes(child);
-	return count;
 }
 
 export function serializeOutline(outline: Outline): SerializedOutline {

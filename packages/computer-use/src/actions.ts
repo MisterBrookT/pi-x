@@ -2,7 +2,7 @@ import type { MouseButtonName, UiAction } from "./contract.ts";
 import type { OutlineNode } from "./outline.ts";
 import { toFiniteNumber } from "./platform/coerce.ts";
 
-export type ActionTarget = { ref: string } | { x: number; y: number } | { focus: { x: number; y: number } };
+type ActionTarget = { ref: string } | { x: number; y: number } | { focus: { x: number; y: number } };
 
 export type PreparedAction =
 	| { action: "press" | "click"; target: ActionTarget; params: { button?: MouseButtonName; clickCount?: number }; establishesFocus: boolean; usesCurrentFocus: false; needsForeground: boolean }
@@ -19,7 +19,6 @@ export interface ActionState {
 }
 
 export interface ActionEnvironment {
-	headless: boolean;
 	image?: { width: number; height: number };
 	node(ref: string): OutlineNode;
 	center(node: OutlineNode): { x: number; y: number };
@@ -92,10 +91,10 @@ function containsEditable(node: OutlineNode): boolean {
 
 export function prepareAction(action: UiAction, state: ActionState, env: ActionEnvironment): PreparedAction {
 	const operation = action.action;
-	const usesCurrentFocus = !env.headless && state.currentFocus && !action.ref && (operation === "typeText" || operation === "keypress");
+	const usesCurrentFocus = state.currentFocus && !action.ref && (operation === "typeText" || operation === "keypress");
 	const target = usesCurrentFocus ? focusedTarget(env) : nativeTarget(action, operation, env);
-	const establishesFocus = !env.headless && Boolean(action.ref) && (operation === "click" || operation === "press") && containsEditable(env.node(action.ref!));
-	const needsForeground = !env.headless && (operation === "click" || operation === "press") && "x" in target;
+	const establishesFocus = Boolean(action.ref) && (operation === "click" || operation === "press") && containsEditable(env.node(action.ref!));
+	const needsForeground = (operation === "click" || operation === "press") && "x" in target;
 
 	switch (operation) {
 		case "press":
@@ -109,8 +108,8 @@ export function prepareAction(action: UiAction, state: ActionState, env: ActionE
 	}
 }
 
-export function canRetryInForeground(action: PreparedAction, outcome: "worked" | "didnt" | "unknown", headless: boolean): boolean {
-	return !headless && outcome === "didnt" && (action.action === "typeText" || action.action === "keypress");
+export function canRetryInForeground(action: PreparedAction, outcome: "worked" | "didnt" | "unknown"): boolean {
+	return outcome === "didnt" && (action.action === "typeText" || action.action === "keypress");
 }
 
 export function outcomeAfterCheck(current: "worked" | "didnt" | "unknown", check: "verified" | "preexisting" | "failed"): "worked" | "didnt" | "unknown" {
