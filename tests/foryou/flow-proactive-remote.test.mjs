@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { chromium, devices } from "playwright";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
 import { dismissItem, readPending } from "../../plugins/foryou/proactive-store.ts";
-import { relayAllowed } from "../../plugins/remote/relay/remote-relay-agent.ts";
+import { relayAllowed } from "../../plugins/remote/transports/cloudflare/relay-agent.ts";
 import { parseInbox } from "../../plugins/foryou/proactive.ts";
 
 const token = "foryou-token-1234567890";

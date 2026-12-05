@@ -8,7 +8,7 @@ import { chromium, devices } from "playwright";
 import { applyCardEdits, logCardChanges, memoryView, removeMemoryLine, memoryUnseen, markMemorySeen } from "../../plugins/foryou/proactive-memory.ts";
 import { forYouHub, forYouRelayAllowed } from "../../plugins/foryou/hub.ts";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
-import { relayAllowed } from "../../plugins/remote/relay/remote-relay-agent.ts";
+import { relayAllowed } from "../../plugins/remote/transports/cloudflare/relay-agent.ts";
 import { registerHubPlugin } from "../../plugins/core/hub-plugin.ts";
 
 const tmp = () => { const d = mkdtempSync(join(tmpdir(), "fy-mem-")); mkdirSync(join(d, "memory"), { recursive: true }); return d; };

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { judgePrompt, needsYou, parseInbox, parseVerdict, pendingItems, updateLine } from "../../plugins/foryou/proactive.ts";
 import * as __m12 from "../../plugins/foryou/proactive-store.ts";
 const { actItem, answerCard, dismissItem, forYouView, readOpen, takeItem } = __m12;
-import { relayAllowed } from "../../plugins/remote/relay/remote-relay-agent.ts";
+import { relayAllowed } from "../../plugins/remote/transports/cloudflare/relay-agent.ts";
 
 const DAY = 86_400_000;
 const now = Date.parse("2026-10-09T10:00:00Z");

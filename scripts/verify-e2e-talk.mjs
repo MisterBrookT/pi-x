@@ -5,6 +5,7 @@
 // snapshot, never in the row above the input, never a '/talk' bubble or a 'Steering:' row; one sent message is one bubble,
 // also after a reload; the 4u count equals the open loops (old 'later'/'waiting' lines count as open).
 // Usage: node scripts/verify-e2e-talk.mjs   (exit 0 = passed). Screenshots: .private/var/runs/test-ui/e2e-talk-<ts>/
+import { cloudflare, cloudflareOrigin } from "../plugins/remote/transports/cloudflare/index.ts";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -33,13 +34,13 @@ const { registerHubPlugin } = await import("../plugins/core/hub-plugin.ts");
 const { forYouHub, forYouRelayAllowed } = await import("../plugins/foryou/hub.ts");
 const { forYouStrip } = await import("../plugins/foryou/for-you-list.ts");
 const { readRemoteToken, startRemoteHub } = await import("../plugins/remote/hub/remote-hub.ts");
-import { readRelayKey, startRemoteRelayAgent } from "../plugins/remote/relay/remote-relay-agent.ts";
+import { readRelayKey, startRemoteRelayAgent } from "../plugins/remote/transports/cloudflare/relay-agent.ts";
 import { flat } from "../tests/helpers/session-read.mjs";
-const { readRelayOrigin } = await import("../plugins/remote/relay/remote-relay-agent.ts");
+
 const { piSession, say } = await import("../tests/helpers/pi-session.mjs");
 
 const local = process.env.PIX_E2E_LOCAL === "1";
-const relayOrigin = local ? undefined : await readRelayOrigin();
+const relayOrigin = local ? undefined : cloudflareOrigin();
 if (!local && (!relayOrigin || new URL(relayOrigin).origin !== "https://rc.brooktang.fun")) throw Error("Expected the deployed https://rc.brooktang.fun relay origin");
 const output = new URL(`../.private/var/runs/test-ui/e2e-talk-${Date.now()}/`, import.meta.url).pathname;
 mkdirSync(output, { recursive: true });
@@ -62,8 +63,8 @@ try {
 		const last = context.messages.at(-1).content.map(p => p.text ?? "").join("");
 		if (last.includes("work a while")) await gate();
 		return say(`echo: ${last}`);
-	}, { tools: [], extensions: [pi => registerRemote(pi, { port, tokenPath, relayKeyPath, ...(relayOrigin ? { relayUrl: relayOrigin } : {}) }), registerChat], extensionPath: footerPath });
-	if (local) await h.session.prompt("/rc tailnet"); else await h.session.prompt("/rc");
+	}, { tools: [], extensions: [pi => registerRemote(pi, { port, tokenPath, transports: relayOrigin ? [cloudflare({ origin: relayOrigin }, relayKeyPath)] : [] }), registerChat], extensionPath: footerPath });
+	await h.session.prompt("/rc");
 	const id = h.session.sessionManager.getSessionId();
 	const token = readFileSync(tokenPath, "utf8").trim();
 	const base = `http://127.0.0.1:${port}`, auth = { authorization: `Bearer ${token}` };

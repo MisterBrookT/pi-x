@@ -20,7 +20,7 @@ writeFileSync(join(helm, "claude-limits-cache.json"), JSON.stringify({ five_hour
 writeFileSync(join(helm, "codex-limits-cache.json"), JSON.stringify({ seven_day_used_percent: 1, seven_day_resets_at: Math.round(now / 1000) + 86400 }));
 const k = await jiti.import("../../plugins/account/accounts.ts");
 const { accountRows, accountsHub, accountsRelayAllowed } = await jiti.import("../../plugins/pix-anthropic/accounts-hub.ts");
-const { relayAllowed } = await jiti.import("../../plugins/remote/relay/remote-relay-agent.ts");
+const { relayAllowed } = await jiti.import("../../plugins/remote/transports/cloudflare/relay-agent.ts");
 const { registerHubPlugin } = await jiti.import("../../plugins/core/hub-plugin.ts");
 
 // plugins/account only holds the data (4u 11-13: "never picks"); the one decision (plugins/account/route-decide.ts) spreads

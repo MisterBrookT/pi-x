@@ -113,13 +113,13 @@ test("real Pi session: an ask sent with the chat tool reaches the phone as peerW
   const createRuntime = async ({ cwd, sessionManager, sessionStartEvent }) => {
     const services = await createAgentSessionServices({ cwd, agentDir: dir, settingsManager, modelRuntime, resourceLoaderOptions: {
       noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true,
-      extensionFactories: [pi => registerRemote(pi, { port, tokenPath, relayUrl: "" }), pi => registerChat(pi)] } });
+      extensionFactories: [pi => registerRemote(pi, { port, tokenPath, transports: [] }), pi => registerChat(pi)] } });
     return { ...(await createAgentSessionFromServices({ services, sessionManager, sessionStartEvent, model, tools: [] })), services, diagnostics: services.diagnostics };
   };
   const runtime = await createAgentSessionRuntime(createRuntime, { cwd: dir, agentDir: dir, sessionManager });
   await runtime.session.bindExtensions({ mode: "rpc", commandContextActions: { waitForIdle: () => runtime.session.waitForIdle(), newSession: async () => ({ cancelled: true }), fork: async () => ({ cancelled: true }), navigateTree: async () => ({ cancelled: true }), switchSession: async () => ({ cancelled: true }), reload: async () => {} } });
   t.after(async () => { await runtime.session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" }); await runtime.dispose(); });
-  await runtime.session.prompt("/rc tailnet");
+  await runtime.session.prompt("/rc");
   const headers = { authorization: `Bearer ${(await readFile(tokenPath, "utf8")).trim()}` };
   const id = runtime.session.sessionManager.getSessionId();
   const get = async () => { try { return await (await fetch(`http://127.0.0.1:${port}/api/sessions/${id}?after=0&all=1`, { headers })).json().then(flat); } catch { return {}; } };

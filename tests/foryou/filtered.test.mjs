@@ -8,7 +8,7 @@ import { filteredView, readRules } from "../../plugins/foryou/filtered.ts";
 import * as db from "../../plugins/foryou/db.ts";
 import { forYouHub, forYouRelayAllowed } from "../../plugins/foryou/hub.ts";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
-import { relayAllowed } from "../../plugins/remote/relay/remote-relay-agent.ts";
+import { relayAllowed } from "../../plugins/remote/transports/cloudflare/relay-agent.ts";
 import { registerHubPlugin } from "../../plugins/core/hub-plugin.ts";
 
 // brook 11-20 (2026-11-20): "redesign the 4u data model to be minimal": batches come from foryou.db messages, not judgments.jsonl.

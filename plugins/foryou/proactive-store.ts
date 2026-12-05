@@ -9,7 +9,6 @@ import { fileURLToPath } from "node:url";
 import { addNote, isOpen, needsYou, paths, publicItem as basePublic, type Item } from "./proactive.ts";
 import { autoLaunchAllowed } from "../core/launch-guard.ts";
 import { launchPi, type RemoteMode } from "../core/launch.ts";
-import { relayConfigPath } from "../core/hub-paths.ts";
 import { readForYouRules } from "./proactive-memory.ts";
 import { modelFor } from "../core/models.ts";
 
@@ -247,9 +246,8 @@ export interface LiveSession { id: string; name: string; cwd: string; busy?: boo
 export async function startForYou(prompt: string, options: { mode?: RemoteMode; launch?: typeof launchPi; home?: string; allowed?: (id: string) => boolean } = {}) {
 	// Automatic: at most once per cooldown, and after a boot only if 4u was registered before it.
 	if (!(options.allowed ?? autoLaunchAllowed)(forYouSession.id)) throw new Error("auto-launch held by launch guard");
-	const mode = options.mode ?? (existsSync(relayConfigPath) ? "relay" : "tailnet");
 	if (!options.launch) { moveForYouSession(); for (const dir of forYouSessionDirs()) for (const f of readdirSafe(dir)) if (f.endsWith(`_${forYouSession.id}.jsonl`)) trimForYouSession(join(dir, f)); }
-	await (options.launch ?? launchPi)(forYouFolder(options.home), mode, { prompt, sessionId: forYouSession.id, name: forYouSession.name, model: forYouSession.model, focus: false });
+	await (options.launch ?? launchPi)(forYouFolder(options.home), options.mode ?? "1", { prompt, sessionId: forYouSession.id, name: forYouSession.name, model: forYouSession.model, focus: false });
 }
 
 /**
