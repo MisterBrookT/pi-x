@@ -3,7 +3,7 @@
 //  2. brook's reply to the same person in another channel marks the item
 //  3. items made by 4u/sessions (no person's message) go to a backlog, not brook's list
 //  4. meeting notes: only meetings with a todo for brook go on, to the filter
-//  5. WeChat groups muted unless opted in (config wechatWorkGroups); 2 fetch errors in a row on one chat = one alert
+//  5. WeChat groups muted unless opted in (config wechatWorkGroups); a chat that cannot be read is the health runner's (sources)
 import type { Item, Msg, Source } from "./proactive.ts";
 import { defaultMeAliases, isMe } from "./proactive.ts";
 
@@ -34,13 +34,6 @@ export function wechatGroupMuted(src: Pick<Source, "kind" | "id" | "name" | "cha
 	const name = String(src.name ?? "").replace(/^WeChat:\s*/, "");
 	return !optIn.some(p => p && (src.id === p || name.toLowerCase().includes(p.toLowerCase())));
 }
-/** 5. Fetch-error streaks per WeChat chat: alert once at the 2nd error in a row; a success resets. */
-export function fetchStreak(streaks: Record<string, number>, chat: string, ok: boolean): { streaks: Record<string, number>; alert: boolean } {
-	const n = ok ? 0 : (streaks[chat] ?? 0) + 1, next = { ...streaks };
-	if (n) next[chat] = n; else delete next[chat];
-	return { streaks: next, alert: n === 2 };
-}
-
 /** The names a chat partner goes by: the chat name plus any people-table aliases that match it (people.ts peopleNames). */
 function namesFor(chatName: string, people: string[][]): string[] {
 	const n = chatName.replace(/^[^:]+:\s*/, "").replace(/(老师|\s+\S*)$/, "").trim() || chatName;

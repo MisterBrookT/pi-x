@@ -2,11 +2,11 @@ import { emit as emitState, mirror } from "../../state/index.ts";
 // The one list, with IO. Every view (Mac 4u list, iPhone via the Remote hub)
 // reads and changes items only through here, so they always agree.
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
-import { allItems, closeItem, lastProblems, reopenItem, setNote, setOwner, type DbItem } from "./db.ts";
+import { allItems, closeItem, lastProblems, reopenItem, setOwner, type DbItem } from "./db.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { addNote, isOpen, needsYou, paths, publicItem as basePublic, type Item } from "./proactive.ts";
+import { isOpen, needsYou, paths, publicItem as basePublic, type Item } from "./proactive.ts";
 import { autoLaunchAllowed } from "../core/launch-guard.ts";
 import { launchPi, type RemoteMode } from "../core/launch.ts";
 import { readForYouRules } from "./proactive-memory.ts";
@@ -18,10 +18,10 @@ export function readPending(dir?: string): Item[] {
 
 // brook 11-20: the one list is foryou.db items (db.ts); this maps a row to the old Item shape the views use.
 // Open with an owner session = "onit"; open = "pending"; closed = "done" (or "dismissed" when brook removed it).
-export const asItem = (r: DbItem): Item => ({ ...(r.extra ?? {}), id: r.id, at: r.created, title: r.title, why: r.why ?? "", action: r.action ?? "", refs: r.refs, source: r.source, sourceKey: r.source_key, howToRead: r.how_to_read ?? "",
+export const asItem = (r: DbItem): Item => ({ ...(r.extra ?? {}), id: r.id, at: r.created, title: r.title, why: "", action: "", refs: r.refs, source: r.source, sourceKey: r.source_key, howToRead: "",
 	status: r.status === "open" ? (r.owner ? "onit" : "pending") : /brook|removed|drop/i.test(r.closed_why) ? "dismissed" : "done",
 	...(r.closed ? { at_status: r.closed } : r.updated ? { at_status: r.updated } : {}), ...(r.owner ? { session: r.owner } : {}), ...(r.owner_cwd ? { sessionCwd: r.owner_cwd } : {}),
-	...(r.note ? { note: r.note } : {}), ...(r.draft ? { prepared: r.draft } : {}), ...(r.prepared_at ? { preparedAt: r.prepared_at } : {}), ...(r.who ? { who: { name: r.who } } : {}), ...(r.closed_why ? { closedWhy: r.closed_why } : {}) } as Item);
+	...(r.who ? { who: { name: r.who } } : {}), ...(r.closed_why ? { closedWhy: r.closed_why } : {}) } as Item);
 const readAll = (dir?: string): Item[] => allItems(dir).map(asItem);
 
 /** Every open loop, needs-you first then newest: what "@" in Pi offers. */
@@ -260,26 +260,6 @@ export function contextSections(prompt: string): { title: string; tokens: number
 	const tok = (s: string) => Math.round((s.match(/[\u3000-\u9fff]/g)?.length ?? 0) + s.replace(/[\u3000-\u9fff]/g, "").length / 4);
 	return prompt.split(/\n(?=#{2,3} )/).map(s => s.trim()).filter(Boolean).map(s => ({ title: s.match(/^#{2,3} (.+)/)?.[1] ?? "(top)", tokens: tok(s), text: s.slice(0, 4000) }));
 }
-
-/** One line from a turn's last reply: its first sentence or line, plain. */
-const turnStatus = (text: string) => text.replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim().split(/(?<=[.!?。！？])\s/)[0].slice(0, 200);
-
-/**
- * Tracking without asking the agent: when a session that owns open loops ends a turn, each loop gets a short note
- * of where it stands, and its line records this session as owner with the same status. Returns the loop ids touched.
- */
-export function trackTurn(session: { id: string; name?: string; cwd?: string }, lastText: string, dir?: string, now = new Date()): string[] {
-	const status = turnStatus(lastText);
-	if (!status) return [];
-	const mine = readAll(dir).filter(i => i.session === session.id && i.status === "onit");
-	for (const i of mine) {
-		const last = i.note?.split("\n").at(-1) ?? "";
-		if (!last.endsWith(status)) setNote(i.id, addNote(i.note, `${session.name ?? "session"}: ${status}`, now), dir);
-	}
-	return mine.map(i => i.id);
-}
-
-
 
 /**
  * The 4u system prompt (brook 11-10): 4u-prompt.md + 4u.md (hub) + people one-liners, nothing else. No live items,

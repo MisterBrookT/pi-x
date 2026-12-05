@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base 12-05 B v2: only tests of removed code (card prefill, trackTurn, fetch streak, card fields) were deleted
 // brook 2026-11-12, Pix 4u source fixes, picked "All 5" (no age-based expiry):
 // "1. Date-bound items auto-close once their date has passed (only items with an explicit date/deadline; never by age).
 //  2. Cross-channel close: check brook's recent replies to the same person in any channel (name or alias match, people table).
@@ -11,7 +12,7 @@ import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pastDue, isBacklog, meetingsForBrook, wechatGroupMuted, fetchStreak, crossReplies, DEFAULT_WORK_GROUPS } from "../../plugins/foryou/source-rules.ts";
+import { pastDue, isBacklog, meetingsForBrook, wechatGroupMuted, crossReplies, DEFAULT_WORK_GROUPS } from "../../plugins/foryou/source-rules.ts";
 import { addItem, listItems, backlogItems } from "../../plugins/foryou/items.ts";
 import { stripMax, stripPartLines, forYouStrip } from "../../plugins/foryou/for-you-list.ts";
 
@@ -51,14 +52,6 @@ test("5. WeChat groups are muted unless opted in; private chats and other kinds 
 	assert.equal(wechatGroupMuted({ kind: "wechat", id: "w", name: "WeChat: 胡军", chat: "private" }), false);
 	assert.equal(wechatGroupMuted({ kind: "feishu", id: "f", name: "x", chat: "group" }), false);
 	assert.ok(DEFAULT_WORK_GROUPS.includes("Mango"));
-});
-
-test("5. two fetch errors in a row on one chat raise one alert, not repeated; a good read resets", () => {
-	let s = {}, alerts = 0;
-	for (const ok of [false, false, false, false]) { const r = fetchStreak(s, "c", ok); s = r.streaks; alerts += r.alert ? 1 : 0; }
-	assert.equal(alerts, 1);
-	s = fetchStreak(s, "c", true).streaks; assert.deepEqual(s, {});
-	let r = fetchStreak(s, "c", false); r = fetchStreak(r.streaks, "c", false); assert.equal(r.alert, true, "a new streak after recovery alerts again");
 });
 
 test("2. brook's reply in another channel marks open items about the same person (name or people-table alias)", async () => {

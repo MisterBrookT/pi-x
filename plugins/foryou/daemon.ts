@@ -17,17 +17,17 @@ import { readCacheLine } from "../core/cache-watch.ts";
 import { markReviewed, readSchedule, reviewDue as weeklyDue, setScheduleAt, weekCard, weekClosed, weekSummary } from "./filter-review.ts";
 import { ensureUnlocked } from "./unlock.ts";
 import { readRules } from "./filtered.ts";
-import { addLive, clearClosed, commentPrint, repliedSince } from "./live-strip.ts";
+import { clearClosed, commentPrint, repliedSince } from "./live-strip.ts";
 import { adapterFor, autoQuitApps, magicQuitList, dingLooksStale, dingNewest, dingSyncedAt, expandSources } from "./proactive-sources.ts";
 import { probeApp } from "./access.ts";
 import { checkGmailAuth, gmailProblem } from "./gmail-health.ts";
 import { modelErrorStreak, askWithFallback, FALLBACK_MODEL, quotaProblem, takeBudget, BATCH_BUDGET } from "./model-call.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
-import { DEFAULT_WORK_GROUPS, fetchStreak, meetingsForBrook, wechatGroupMuted } from "./source-rules.ts";
+import { DEFAULT_WORK_GROUPS, meetingsForBrook, wechatGroupMuted } from "./source-rules.ts";
 import { activeLines, sourceLine, endRound, expireItems, itemMessages, recentClosed, getCursor, getMeta, healthState, lastRounds, openItems, prune, saveHealth, seenByKind, setCursor, setMeta, setRoundTrace, sourceFailed, sourceOk, sourceRows, staleSources, startRound } from "./db.ts";
 import { feedbackForPrompt } from "./filter-log.ts";
 import { migrate1120 } from "./migrate-1120.ts";
-import { applyRound, parseRound, promptHash, readPromptTemplate, roundPrompt, type Batch } from "./round.ts";
+import { applyRound, isChannelItem, parseRound, promptHash, readPromptTemplate, roundPrompt, type Batch } from "./round.ts";
 
 const P = paths();
 const once = process.argv.includes("--once");
@@ -105,21 +105,10 @@ async function housekeeping(_cfg: Config) {
 	}
 }
 
-/** brook 11-12: 2 wechat-cli fetch errors in a row on one chat raise one alert (a strip row); a good read resets. */
-function wechatFetch(src: Source, ok: boolean) {
-	let streaks: Record<string, number> = {}; try { streaks = JSON.parse(getMeta("wechat_errors", P.dir) ?? "{}"); } catch { /* */ }
-	const r = fetchStreak(streaks, src.id, ok);
-	if (!dry) setMeta("wechat_errors", JSON.stringify(r.streaks), P.dir);
-	if (r.alert && !dry) { addLive(P.dir, { source: src.name, sourceKey: `alert:${sourceKey(src)}`, why: `WeChat: reading ${src.name.replace(/^WeChat: /, "")} failed twice in a row; its messages are not seen` }); log(`alert: ${src.name} fetch failed twice`); }
-}
-
-/** brook 12-02: the same model error 3 rounds in a row raises one 4u alert instead of failing silently for hours. */
-function modelAlert(error: string | undefined) {
+/** brook 12-05 (B v2): the model streak is only recorded (meta model_error); the health runner (health/runner.ts) alerts on it. */
+function recordModelError(error: string | undefined) {
 	let prev; try { prev = JSON.parse(getMeta("model_error", P.dir) ?? "null") ?? undefined; } catch { /* */ }
-	const r = modelErrorStreak(prev, error);
-	if (dry) return;
-	setMeta("model_error", JSON.stringify(r.streak ?? null), P.dir);
-	if (r.alert) { addLive(P.dir, { source: "4u", sourceKey: "alert:4u-model", why: `4u: the model step failed 3 rounds in a row, no cards are made: ${error!.slice(0, 160)}` }); log("alert: 4u model failed 3 rounds in a row"); }
+	if (!dry) setMeta("model_error", JSON.stringify(modelErrorStreak(prev, error) ?? null), P.dir);
 }
 
 type Doc = Msg & { resolved?: boolean; test?: boolean };
@@ -149,9 +138,7 @@ async function tick(cfg: Config) {
 		try {
 			const adapter = adapterFor(src);
 			let msgs: Msg[];
-			try { msgs = await adapter.fetch(src); }
-			catch (e) { if (src.kind === "wechat") wechatFetch(src, false); throw e; }
-			if (src.kind === "wechat") wechatFetch(src, true);
+			msgs = await adapter.fetch(src);
 			sourcesRead++; fine.push(src.name); if (!dry) sourceOk(key, src.name);
 			const cur = getCursor(key, P.dir);
 			if (cur.id && !src.always) {
@@ -199,7 +186,7 @@ async function tick(cfg: Config) {
 	const { later } = takeBudget(batches, BATCH_BUDGET), deferred = new Set(later.map(b => b.sourceKey));
 	if (later.length) { batches.splice(0, batches.length, ...batches.filter(b => !deferred.has(b.sourceKey))); log(`round: backlog, ${later.length} chats wait for the next rounds`); }
 	if (batches.length) {
-		const open = openItems(P.dir);
+		const open = openItems(P.dir).filter(isChannelItem);
 		const allMsgs = batches.flatMap(b => [...b.context, ...b.fresh]);
 		const memory = existsSync(memoryDir(P.dir)) ? memoryForPrompt(P.dir, { msgs: allMsgs, extra: open.map(i => i.title).join("\n") }) : "";
 		const feedback = [...new Set(batches.map(b => feedbackForPrompt(b.sourceKey, P.dir, 3)).filter(Boolean))].join("\n").slice(0, 2000);
@@ -211,7 +198,7 @@ async function tick(cfg: Config) {
 		try { raw = await judgeAsk(prompt, cfg); fine.push("model"); }
 		catch (e) { ok = false; failed.push({ source: "model", error: (e as Error).message }); log(`round: model failed, cursors kept for the next round: ${(e as Error).message.slice(0, 200)}`); }
 		modelMs = Date.now() - t0;
-		modelAlert(failed.find(f => f.source === "model")?.error);
+		recordModelError(failed.find(f => f.source === "model")?.error);
 		// An empty or unparseable reply is retried once (a model hiccup, not a verdict).
 		if (ok && !parseRound(raw)) { log(`round: unparseable reply (${raw.trim().slice(0, 80) || "empty"}), asking once more`); try { raw = await judgeAsk(prompt, cfg); } catch (e) { log(`round: retry failed: ${(e as Error).message.slice(0, 200)}`); } modelMs = Date.now() - t0; }
 		const v = ok ? parseRound(raw) : undefined;

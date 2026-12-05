@@ -22,21 +22,20 @@ import { rememberPerson } from "./people.ts";
 import { askBrook, declinedText, noUiText, typedText } from "./memory-ask.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 import { paths as proactivePaths } from "./proactive.ts";
-import { coordinatorContext, forYouSession, readOpen, trackTurn, type LiveSession } from "./proactive-store.ts";
+import { coordinatorContext, forYouSession, readOpen, type LiveSession } from "./proactive-store.ts";
 import { registerHubPlugin } from "../core/hub-plugin.ts";
 import { forYouHub, forYouRelayAllowed, shownStrip } from "./hub.ts";
 import { expandForYou, withForYou } from "./foryou-mention.ts";
 import { askPointers } from "../core/question-events.ts";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
-import { CHIP_MARK, chipExpand, chipLabel, PREFILL_MARK } from "./card-prefill.ts";
 import { setScreenPart } from "../core/screen-state.ts";
 import { setForYouCount } from "../core/strip-line.ts";
 import { onStripChange, stripValue, stripWidth } from "../core/strip-registry.ts";
 import { wordCut } from "../core/strip-render.ts";
 /** "when new" in /strip: rows that arrived within this long. */
 const NEW_MS = 3_600_000;
-import { STRIP_RULE, stripRule, stripPartLines, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
+import { CHIP_MARK, chipExpand, chipLabel, STRIP_RULE, stripRule, stripPartLines, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
 import { paths } from "./proactive.ts";
 export const FOLD_KEY = "ctrl+\\";
 import { readFolded, toggleFolded } from "./for-you-list.ts";
@@ -168,7 +167,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	let timer: ReturnType<typeof setInterval> | undefined, badged: boolean | undefined;
 	let savedDraft = "";
 	// The pick takes the input for now; an unsent draft comes back once he sends it.
-	const putInInput = (ctx: any, text: string) => { const d = ctx.ui.getEditorText?.() ?? ""; savedDraft = d && !d.startsWith(PREFILL_MARK) && !d.startsWith(CHIP_MARK) ? d : savedDraft; ctx.ui.setEditorText(text); };
+	const putInInput = (ctx: any, text: string) => { const d = ctx.ui.getEditorText?.() ?? ""; savedDraft = d && !d.startsWith(CHIP_MARK) ? d : savedDraft; ctx.ui.setEditorText(text); };
 	const removeRow = (id: string) => { if (!dropLive(id, deps.dir)) removeItem(id, "brook ×", deps.dir); };
 	// Focus stays in the existing strip; nothing changes size.
 	let liveShown = "", liveContext: ExtensionContext | undefined, removeLiveInput: (() => void) | undefined;
@@ -306,17 +305,6 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		timer.unref?.();
 	});
 	pi.on("agent_end", (_e, ctx) => { void check(ctx).catch(() => {}); });
-	// Job tracking: a session that owns a loop reports where it stands on every turn end, without being asked.
-	pi.on("agent_end", (event: any, ctx) => {
-		try {
-			const id = ctx?.sessionManager?.getSessionId?.();
-			if (!id || id === forYouSession.id) return;
-			const last = [...(event?.messages ?? [])].reverse().find((m: any) => m?.role === "assistant");
-			const text = typeof last?.content === "string" ? last.content : (last?.content ?? []).filter((p: any) => p?.type === "text").map((p: any) => p.text).join("\n");
-			const name = ctx?.sessionManager?.getSessionName?.();
-			trackTurn({ id, name, cwd: ctx?.cwd }, text, deps.dir);
-		} catch { /* tracking never breaks a turn */ }
-	});
 	pi.on("session_start", (_e, ctx) => { badged = undefined; void check(ctx).catch(() => {}); });
 	pi.on("session_shutdown", () => {
 		clearInterval(timer);

@@ -32,9 +32,11 @@ test("loopThread: capped to keep the payload small, keeping the source", () => {
   assert.equal(t.length, 30); assert.equal(t[0].kind, "source"); assert.equal(t.at(-1).text, "step 49");
 });
 
-test("forYouView: every item carries its thread for the phone post page", async t => {
+// brook 12-05 (B v2): items are plain text rows; the card fields (why, notes, drafts) are gone, so a db item's thread is empty.
+test("forYouView: a db item has no card thread any more (no why, notes or draft)", async t => {
   const dir = await mkdtemp(join(tmpdir(), "pix-thread-")); t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
   writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ ...base, note: "- 2026-10-20: looked it up" }) + "\n");
   const v = forYouView(dir);
-  assert.deepEqual(v.pending[0].thread.map(e => e.text), ["She waits for your OK", "looked it up"]);
+  assert.deepEqual(v.pending[0].thread, []);
+  assert.equal(v.pending[0].title, base.title);
 });

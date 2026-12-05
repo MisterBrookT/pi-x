@@ -40,12 +40,11 @@ export function quotaProblem(q: { model: string; since: string; fallbackOk: bool
 
 /**
  * brook 12-02: the round's model failed with one same error for hours (a stale login) and only showed as a health line.
- * The same error 3 rounds in a row raises one alert; a success or a different error restarts the count.
+ * The streak of one same error (a success or a different error restarts it); the health runner fails at 3.
  */
-export function modelErrorStreak(prev: { error: string; n: number } | undefined, error: string | undefined): { streak?: { error: string; n: number }; alert: boolean } {
-	if (!error) return { alert: false };
-	const n = prev?.error === error ? prev.n + 1 : 1;
-	return { streak: { error, n }, alert: n === 3 };
+export function modelErrorStreak(prev: { error: string; n: number } | undefined, error: string | undefined): { error: string; n: number } | undefined {
+	if (!error) return undefined;
+	return { error, n: prev?.error === error ? prev.n + 1 : 1 };
 }
 
 /** Chars of chat batches one round sends; a normal round's whole prompt is ~13k. */

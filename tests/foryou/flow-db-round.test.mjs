@@ -107,18 +107,3 @@ test("the daemon has one path: no fast lane, no docs watch, no filter/judge mode
 	assert.match(src, /roundPrompt/);
 });
 
-// brook 11-20 follow-up (2026-11-20): "Fields: do not drop data. items must keep why, howToRead, draft (prepared) —
-// draft was in the agreed schema. Restore thread pages and the mention prompt."
-test("fields kept: why, howToRead, prepared draft and notes survive migration and show in thread + mention", async () => {
-	const dir = tmp();
-	writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "f1", at: "2026-11-01T00:00:00Z", title: "Noel check", why: "She waits for your OK", action: "Check settings", howToRead: "HOW", prepared: "Draft: ok", preparedAt: "2026-11-02T00:00:00Z", note: "- 2026-11-03: looked it up", source: "Feishu: K", sourceKey: "feishu:k", refs: [], status: "pending" }) + "\n");
-	const it = db.getItem("f1", dir);
-	assert.equal(it.why, "She waits for your OK"); assert.equal(it.how_to_read, "HOW"); assert.equal(it.draft, "Draft: ok"); assert.equal(it.note, "- 2026-11-03: looked it up"); assert.equal(it.action, "Check settings");
-	const { forYouView } = await import("../../plugins/foryou/proactive-store.ts");
-	const v = forYouView(dir).pending.find(i => i.id === "f1");
-	assert.deepEqual(v.thread.map(e => e.kind), ["source", "prepared", "note"]);
-	const { expandForYou } = await import("../../plugins/foryou/foryou-mention.ts");
-	assert.match(expandForYou("@foryou:f1", "s", dir), /HOW[\s\S]*/);
-	assert.match(expandForYou("@foryou:f1", "s", dir), /She waits for your OK/);
-	db.closeDb(dir);
-});

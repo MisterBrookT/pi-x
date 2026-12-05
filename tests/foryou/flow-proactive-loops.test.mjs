@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base 12-05 B v2: only the note-thread test was deleted (items have no notes any more)
 // Open loops: a reply moves a loop instead of leaving it stale; ✕ / done / "on it" from every view.
 // brook 11-09: no later/waiting state; old ones read as pending.
 import { fyItems, fyStatus, fyClose, fyAdd } from "../helpers/fy-db.mjs";
@@ -123,12 +124,6 @@ test("judgePrompt: group chats demand recipient evidence; questions after someon
 
 
 
-test("tapping Do it three times shows one 'You: Do it' comment", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "fy-dupe-"));
-	const note = ["- 2026-10-26: brook tapped: Do it", "- 2026-10-26: checking", "- 2026-10-26: brook tapped: Do it", "- 2026-10-26: brook tapped: Do it"].join("\n");
-	appendFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ id: "t1", at: "2026-10-26T00:00:00Z", title: "x", why: "y", source: "WeChat", status: "pending", refs: [], note }) + "\n");
-	const it = forYouView(dir).pending.find(i => i.id === "t1");
-	assert.equal(it.thread.filter(e => e.kind === "you" && e.text === "Do it").length, 1);
-});
+
 
 

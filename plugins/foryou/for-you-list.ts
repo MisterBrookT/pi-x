@@ -1,6 +1,5 @@
 // One 4u list on the Mac: live asks (live.json) and waiting cards (loops) as one list of small rows.
 // Both stores stay shared with the phone, so acting on any device clears the row everywhere.
-import { chipLabel } from "./card-prefill.ts";
 import { readLive } from "./live-strip.ts";
 import { listItems } from "./items.ts";
 import { paths } from "./proactive.ts";
@@ -119,9 +118,29 @@ export const toggleFolded = (dir?: string) => setFolded(!readFolded(dir), dir);
  * The 4u strip as both screens draw it (brook 11-09: "we do have 3 4u items ... it only showed 2 cards"):
  * every open row (asks, cards) in Mac order, each with the Mac's own line text; folded is shared.
  */
-export interface StripRow { id: string; kind: ForYouRow["kind"]; text: string; /** The sender part of text, "" for items. */ who: string; verb?: "do"; /** What a tap puts in the input (card-prefill.ts chipLabel). */ chip: string }
+export interface StripRow { id: string; kind: ForYouRow["kind"]; text: string; /** The sender part of text, "" for items. */ who: string; verb?: "do"; /** What a tap puts in the input (chipLabel). */ chip: string }
 export function forYouStrip(dir?: string, now = Date.now()): { count: number; folded: boolean; max: number; rows: StripRow[] } {
 	const live = new Map(readLive(dir, now).map(a => [a.id, a]));
 	const rows = forYouOrder(forYouRows(dir, now), now).map(r => ({ id: r.id, kind: r.kind, text: rowLine(r, now), who: whoPart(r).trim(), chip: chipLabel(r), ...(live.get(r.id)?.verb ? { verb: live.get(r.id)!.verb } : {}) }));
 	return { count: rows.length, folded: readFolded(dir), max: stripMax(dir), rows };
+}
+
+/**
+ * brook 11-13: "the input box should add a little decoration for 4u item, so that it is very easy to see it. like
+ * [the image chip] we do for image." A picked 4u item sits in the input as a chip, like "▣ image 3  1910×184":
+ * a mark, "4u", who, the gist; his own text goes after it. On send the chip becomes the item itself (chipExpand).
+ */
+export const CHIP_MARK = "◈ 4u";
+export interface ChipRow { id: string; who?: string; gist: string; full?: string; source?: string }
+const one = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim();
+const clip = (s: string, n: number) => [...s].length > n ? `${[...s].slice(0, n - 1).join("")}…` : s;
+export const chipLabel = (r: ChipRow) => [CHIP_MARK, clip(one(r.who), 16), clip(one(r.gist), 56)].filter(Boolean).join("  ");
+/** What the agent receives for a chip: the item's id, source, who and gist (and the longer reason when there is one). */
+export const chipItem = (r: ChipRow) => { const g = one(r.gist), f = one(r.full); return `[4u item ${r.id}${r.source ? `, ${one(r.source)}` : ""}: ${[one(r.who), g].filter(Boolean).join(": ")}${f && f !== g ? ` (${clip(f, 300)})` : ""}]`; };
+/** Every chip of a current row in the text becomes its item; other text is left as typed. Longest label first. */
+export function chipExpand(text: string, rows: ChipRow[]): string {
+	if (!text.includes(CHIP_MARK)) return text;
+	let out = text;
+	for (const r of [...rows].sort((a, b) => chipLabel(b).length - chipLabel(a).length)) out = out.replaceAll(chipLabel(r), chipItem(r));
+	return out;
 }

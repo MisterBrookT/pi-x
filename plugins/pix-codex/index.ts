@@ -29,10 +29,8 @@ const homeOf = (a: Account) => a.dir!;
 /** A ChatGPT usage limit another account can serve. Not overload, not auth, not bad requests. */
 export const isCodexQuota = (message: string): boolean => classifyCodex(message).kind === "limit";
 
-/** brook 12-05: one 4u item per dead account (foryou/account-alert.ts), lazy so this plugin loads without 4u. */
-const defaultAlert = (id: string, dead: boolean, home?: string) => { void import("../foryou/account-alert.ts").then(m => m.deadAlert(id, dead, undefined, home)).catch(() => {}); };
-type Deps = { alert: (id: string, dead: boolean, home?: string) => void; accounts: () => Account[]; picked: (model: string, session?: string) => Routing; token: (home: string, signal?: AbortSignal) => Promise<string>; inner?: CodexStream };
-const defaults: Deps = { alert: defaultAlert, accounts: () => accounts("codex"), picked: (model, session) => pickedRequest(model, "codex", session), token: (home, signal) => codexToken(home, { signal }) };
+type Deps = { accounts: () => Account[]; picked: (model: string, session?: string) => Routing; token: (home: string, signal?: AbortSignal) => Promise<string>; inner?: CodexStream };
+const defaults: Deps = { accounts: () => accounts("codex"), picked: (model, session) => pickedRequest(model, "codex", session), token: (home, signal) => codexToken(home, { signal }) };
 
 /**
  * Send to the accounts the decision named, in its order (account/route-decide.ts), and report each answer. Only an error
@@ -66,14 +64,15 @@ export function createPixCodexStream(deps: Partial<Deps> = {}) {
 						const outcome = classifyCodex(String(ev.error?.errorMessage ?? ""));
 						if (!options?.signal?.aborted && (outcome.kind === "limit" || outcome.kind === "auth")) {
 							reportOutcome(routing.token, account.id, outcome);
-							if (outcome.kind === "auth") { markDead(account); d.alert(account.id, true, account.dir); }
+							// brook 12-05: kv accounts-health records it; the health runner (health/runner.ts) puts it on 4u.
+							if (outcome.kind === "auth") markDead(account);
 							if (more) { rotate = true; break; }
 						}
 					}
 					forwarded = true;
 					if (auto && ev.type !== "error" && ev.type !== "start") markOutput(auto.token);
 					out.push(relabel(ev, model.provider));
-					if (ev.type === "done") { reportOutcome(routing.token, account.id, { kind: "ok" }); if (markAlive(account.id)) d.alert(account.id, false, account.dir); }
+					if (ev.type === "done") { reportOutcome(routing.token, account.id, { kind: "ok" }); markAlive(account.id); }
 				}
 				if (!rotate) { out.end(); return; }
 			}

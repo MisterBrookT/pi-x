@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base 12-05 B v2: only tests of removed code (card prefill, trackTurn, fetch streak, card fields) were deleted
 import { fyItems, fyClose } from "../helpers/fy-db.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -31,7 +32,7 @@ test("real pi-tui provider: items appear above files and complete into a mention
 test("submitting a mention expands the task and moves the loop to \"on it\" everywhere", () => {
 	const dir = inboxDir();
 	const out = expandForYou("please @foryou:251a4abe now", "sess-1", dir);
-	assert.match(out, /Noel 提醒核对回测设置/); assert.match(out, /HOW/); assert.match(out, /may go out directly[\s\S]*new recipient/);
+	assert.match(out, /Noel 提醒核对回测设置/); assert.match(out, /may go out directly[\s\S]*new recipient/);
 	assert.deepEqual(readPending(dir), []);
 	const [it] = fyItems(dir);
 	assert.equal(it.status, "onit", "@ means \"on it\", not done"); assert.equal(it.session, "sess-1");

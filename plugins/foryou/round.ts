@@ -19,6 +19,12 @@ export interface RoundVerdict {
 	lines: ({ op: "create"; name: string; memory: string } | { op: "retire"; id: string; why: string } | { op: "merge"; from: string; into: string } | { op: "update_memory"; id: string; memory: string })[];
 }
 
+/** brook 12-05 (B v2): two writers only. The round model makes and closes channel items (a chat, mail, a meeting, doc
+ *  comments: source_key kind:id). Health items (source "health", the health runner's) and session notes (a session's name,
+ *  no chat behind them; only brook closes them) are not in its open list and its ops on them are dropped. */
+const CHANNEL = /^(feishu|feishu-all|feishu-meeting|wechat|wechat-all|dingtalk|dingtalk-all|gmail|docs-comments|command):/;
+export const isChannelItem = (i: Pick<DbItem, "source" | "source_key">) => i.source !== "health" && CHANNEL.test(i.source_key);
+
 const fmt = (m: Msg) => `[${m.id}] ${m.time} ${m.sender}: ${m.text.replace(/\s+/g, " ").slice(0, 600)}`;
 
 // brook 11-20: the round prompt is hand-edited markdown at ~/.pix/proactive/prompt.md (seeded with this text when
@@ -151,7 +157,7 @@ export function applyRound(v: RoundVerdict, batches: Batch[], round: number, dir
 		if (r) { lineOps.push(r); lineOpItem(r, dir); }
 	}
 	const setLine = (id: string, ref?: string) => { const l = lineId(ref, dir); if (l) setItemLine(id, l, dir); };
-	const open = new Set(openItems(dir).map(i => i.id)), keys = new Map(batches.map(b => [b.sourceKey, b]));
+	const open = new Set(openItems(dir).filter(isChannelItem).map(i => i.id)), keys = new Map(batches.map(b => [b.sourceKey, b]));
 	const itemOf = new Map<string, string>(); // msg id -> item id
 	let added = 0, merged = 0, closed = 0;
 	for (const c of v.close) if (open.has(c.item_id) && closeItem(c.item_id, c.why, dir)) { closed++; open.delete(c.item_id); }

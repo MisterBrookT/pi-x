@@ -4,7 +4,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Text } from "@earendil-works/pi-tui";
 import { singleInterval, stopSingle } from "../core/single-timer.ts";
 import { startUsage } from "./usage.ts";
-import { watchOnce } from "./load-watch.ts";
+import { healthRun } from "./runner.ts";
 import { reportText } from "./report.ts";
 import { statusOnce } from "../core/status-once.ts";
 import { dropDisplayOnly, ONLY_YOU } from "../core/display-only.ts";
@@ -30,8 +30,9 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     statusSet.forget();
     // brook 11-20: CPU/memory monitor, one row a minute in pix.db (health/usage.ts).
     if (!opts.now) try { startUsage(() => ({ session: ctx.sessionManager?.getSessionId?.(), name: ctx.sessionManager?.getSessionName?.(), cwd: ctx.cwd }), (fn, ms) => singleInterval("proc-usage", fn, ms)); } catch {}
-    // brook 12-05: load watchdog (health/load-watch.ts), one named timer per process.
-    if (!opts.now) singleInterval("load-watch", () => { void watchOnce().catch(() => {}); }, TICK_MS);
+    // brook 12-05 (B v2): the health runner (health/runner.ts), the one writer of system alerts on 4u; every Pix process
+    // ticks it, kv health-run-at keeps it to one run per ~10 min. Subagent children never run it.
+    if (!opts.now && !process.env.PI_SUBAGENT_CHILD) singleInterval("health-run", () => { void healthRun().catch(() => {}); }, TICK_MS);
     tick(); clearInterval(timer); timer = setInterval(quietly(tick), TICK_MS); timer.unref?.();
   });
   // brook 11-23: /health [days], a read-only report of sleep, active hours and rhythm (health/report.ts).
@@ -41,7 +42,7 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
     void ctx;
   } });
-  pi.on("session_shutdown", () => { stopSingle("proc-usage"); stopSingle("load-watch"); clearInterval(timer); timer = undefined; });
+  pi.on("session_shutdown", () => { stopSingle("proc-usage"); stopSingle("health-run"); clearInterval(timer); timer = undefined; });
   pi.on("input", (event, _ctx) => {
     const d = now(), c = config();
     // brook 11-09: a subagent child's task prompt comes from a session, never from brook typing; it never warns.

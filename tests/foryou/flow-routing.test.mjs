@@ -1,4 +1,5 @@
 // @area 4u @speed ci
+// @passes-on-base 12-05 B v2: only tests of removed code (card prefill, trackTurn, fetch streak, card fields) were deleted
 // 4u redesign: memory cards, work context + "to" routing, job cards (nothing runs without brook's tap),
 // the daily pile check, and the judgment log.
 import { fyItems, fyStatus, fyClose, fyAdd } from "../helpers/fy-db.mjs";
@@ -282,20 +283,6 @@ test("4u strip (brook 11-03): 4u's own cards show the text alone; other senders 
  const now=Date.now(),r=(id,who)=>({id,kind:"card",who,gist:"G"+id,full:"F",source:"WeChat",at:now-3600e3,urgent:false});
  assert.deepEqual(forYouLines([r("a","4u"),r("b","Parker")],undefined,false,false,now),["Ga","Parker  Gb"]);
 });
-
-
-
-test("card prefill outcome: unchanged sends the pick, edited sends his words, no mark is a normal message", async () => {
- const { prefillOutcome, prefillText } = await import("../../plugins/foryou/card-prefill.ts");
- const p={id:"a",text:prefillText("Reply","Noel:  asks for the CSV")};
- assert.equal(p.text,"↳ Reply: Noel: asks for the CSV");
- assert.deepEqual(prefillOutcome(p.text+"  ",p),{kind:"same"});
- assert.deepEqual(prefillOutcome("↳ send the old CSV",p),{kind:"edited",text:"send the old CSV"});
- assert.deepEqual(prefillOutcome("hello",p),{kind:"none"});
- assert.deepEqual(prefillOutcome("↳ ",p),{kind:"none"});
- assert.deepEqual(prefillOutcome(p.text,undefined),{kind:"none"});
-});
-
 
 test("Mac ↓ popup: d asks 'Drop N? y/n' for all marked rows; anything but y keeps them; y drops them at once (no undo window, brook 11-20), reversible", async t => {
  const { addLive, readLive, restoreLive } = await import("../../plugins/foryou/live-strip.ts");

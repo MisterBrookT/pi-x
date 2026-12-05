@@ -49,16 +49,13 @@ test("4u model roles go through pix-codex, which reads and refreshes the ~/.code
   assert.match(MODEL_DEFAULTS["4u-round"], /^pix-codex\//);
 });
 
-test("3 identical model errors in a row raise exactly one alert; a success resets", () => {
+test("the streak counts one same error in a row; a success or a different error restarts it (health fails at 3)", () => {
   const err = "pi exited 1: Your authentication token has expired.";
-  let s, alerts = 0;
-  for (let i = 0; i < 6; i++) { const r = modelErrorStreak(s, err); s = r.streak; if (r.alert) alerts++; }
-  assert.equal(alerts, 1);
-  s = modelErrorStreak(s, undefined).streak;
-  assert.equal(s, undefined);
-  let r = modelErrorStreak(undefined, "a"); r = modelErrorStreak(r.streak, "b"); r = modelErrorStreak(r.streak, "b");
-  assert.equal(r.alert, false, "different errors restart the count");
-  assert.equal(modelErrorStreak(r.streak, "b").alert, true);
+  let s;
+  for (let i = 0; i < 6; i++) s = modelErrorStreak(s, err);
+  assert.deepEqual(s, { error: err, n: 6 });
+  assert.equal(modelErrorStreak(s, undefined), undefined);
+  assert.deepEqual(modelErrorStreak(modelErrorStreak(undefined, "a"), "b"), { error: "b", n: 1 }, "different errors restart the count");
 });
 
 // brook 12-02 (lead): "after an outage, split the backlog into normal-size batches ... keeping the 120 s cap."

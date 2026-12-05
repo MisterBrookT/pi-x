@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base 12-05 B v2: only tests of removed code (card prefill, trackTurn, fetch streak, card fields) were deleted
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -6,8 +7,6 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { filterPrompt, parseFilter } from "../../plugins/foryou/forward.ts";
-import * as __m4 from "../../plugins/foryou/proactive-store.ts";
-const { trackTurn, createItem, waitingCards, coordinatorContext } = __m4;
 import { parseInbox } from "../../plugins/foryou/proactive.ts";
 
 const src = { name: "新闻群", kind: "feishu", chat: "group", project: "~/w/news" };

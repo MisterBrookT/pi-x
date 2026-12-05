@@ -23,7 +23,8 @@ export function backlogItems(dir?: string): FlatItem[] {
 
 export function addItem(a: { text: string; source: string; refs?: string[]; sourceKey?: string; quiet?: boolean; by?: string }, dir?: string, now = new Date()): FlatItem | undefined {
 	const text = a.text?.replace(/\s+/g, " ").trim(), source = a.source?.trim();
-	if (!text || !source) return undefined;
+	// brook 12-05 (B v2): "health" items have one writer, the health runner (plugins/health/runner.ts).
+	if (!text || !source || /^health$/i.test(source)) return undefined;
 	if (a.sourceKey) clearLive(a.sourceKey, dir);
 	const it = insertItem({ title: text, source, sourceKey: a.sourceKey ?? "", refs: a.refs, created: now.toISOString(), id: Math.random().toString(16).slice(2, 10), ...(a.by ? { extra: { by: a.by } } : {}) }, dir);
 	loopEvent({ id: it.id, status: "pending", title: it.title }, "created");

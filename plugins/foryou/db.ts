@@ -15,9 +15,9 @@ import { randomUUID } from "node:crypto";
 import { paths, parseInbox } from "./proactive.ts";
 
 export interface DbItem {
-	id: string; title: string; status: "open" | "done"; urgency: number; draft: string; owner: string; owner_cwd: string;
+	id: string; title: string; status: "open" | "done"; urgency: number; owner: string; owner_cwd: string;
 	source: string; source_key: string; source_keys: string[]; who: string; verb: string; refs: string[];
-	why: string; action: string; how_to_read: string; note: string; prepared_at: string; extra: Record<string, unknown>;
+	/** count, last_seen (health items), by (the adding session), lineOp. */ extra: Record<string, unknown>;
 	created: string; closed: string; closed_why: string; updated: string; expires: string; line: string;
 }
 export interface Round {
@@ -26,6 +26,8 @@ export interface Round {
 	model: string; model_ms: number; prompt_chars: number; dry: number; problems: { text: string; since: string }[];
 }
 
+/** Card-era columns, dropped on open (brook 12-05). */
+export const DROPPED = ["draft", "why", "action", "how_to_read", "note", "prepared_at"];
 const dbs = new Map<string, DatabaseSync>();
 export const dbPath = (dir?: string) => join(paths(dir).dir, "foryou.db");
 
@@ -37,7 +39,7 @@ export function db(dir?: string): DatabaseSync {
 	d = new DatabaseSync(p);
 	d.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
 		CREATE TABLE IF NOT EXISTS messages(id TEXT, source TEXT, source_key TEXT, time TEXT, sender TEXT, text TEXT, verdict TEXT, item_id TEXT, round INTEGER, PRIMARY KEY(source_key, id));
-		CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', urgency INTEGER NOT NULL DEFAULT 0, draft TEXT NOT NULL DEFAULT '',
+		CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', urgency INTEGER NOT NULL DEFAULT 0,
 			owner TEXT NOT NULL DEFAULT '', owner_cwd TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', source_key TEXT NOT NULL DEFAULT '', source_keys TEXT NOT NULL DEFAULT '[]',
 			who TEXT NOT NULL DEFAULT '', verb TEXT NOT NULL DEFAULT '', refs TEXT NOT NULL DEFAULT '[]', created TEXT NOT NULL, closed TEXT NOT NULL DEFAULT '', closed_why TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL DEFAULT '');
 		CREATE INDEX IF NOT EXISTS items_open ON items(status, created);
@@ -45,9 +47,11 @@ export function db(dir?: string): DatabaseSync {
 			items_open INTEGER, added INTEGER, merged INTEGER, closed INTEGER, errors TEXT, model TEXT, model_ms INTEGER, prompt_chars INTEGER, dry INTEGER DEFAULT 0);
 		CREATE TABLE IF NOT EXISTS sources(source_key TEXT PRIMARY KEY, name TEXT, last_ok TEXT, last_error TEXT, error_at TEXT);
 		CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);`);
-	// brook 11-20: keep every old field (why, action, howToRead, the prepared draft, the dated notes); extra holds the rest (choices, button, project, due, line).
+	// brook 12-05 (B v2): an item is one row: text, source, source_key, refs, created/closed/closed_why, status, owner, extra
+	// (count, last_seen). The old card columns were empty since 11-25 and are dropped here (in place, no copy).
 	const cols = new Set((d.prepare("PRAGMA table_info(items)").all() as any[]).map(c => c.name));
-	for (const [c, def] of [["why", "''"], ["action", "''"], ["how_to_read", "''"], ["note", "''"], ["prepared_at", "''"], ["extra", "'{}'"]]) if (!cols.has(c)) d.exec(`ALTER TABLE items ADD COLUMN ${c} TEXT NOT NULL DEFAULT ${def}`);
+	if (!cols.has("extra")) d.exec("ALTER TABLE items ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'");
+	for (const c of DROPPED) if (cols.has(c)) d.exec(`ALTER TABLE items DROP COLUMN ${c}`);
 	// brook 11-20 (minimal model): cursors, health and the round's prompt/raw moved in from state.json, health.json, judgments.jsonl.
 	const add = (t: string, c: string, def: string) => { if (!(d!.prepare(`PRAGMA table_info(${t})`).all() as any[]).some(x => x.name === c)) d!.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`); };
 	add("sources", "cursor_id", "TEXT"); add("sources", "cursor_time", "TEXT"); add("sources", "seen", "TEXT"); add("sources", "fails", "INTEGER NOT NULL DEFAULT 0"); add("sources", "fail_since", "TEXT");
@@ -65,6 +69,7 @@ export function db(dir?: string): DatabaseSync {
 		CREATE TABLE IF NOT EXISTS people_alias(alias TEXT NOT NULL COLLATE NOCASE, person_id INTEGER NOT NULL, PRIMARY KEY(alias, person_id));
 		CREATE INDEX IF NOT EXISTS people_alias_person ON people_alias(person_id);`);
 	seedLines(d);
+	migrate1205(d);
 	dbs.set(p, d);
 	migrateOld(dir, d);
 	return d;
@@ -152,18 +157,17 @@ export const openItems = (dir?: string): DbItem[] => (db(dir).prepare("SELECT * 
 export const allItems = (dir?: string): DbItem[] => (db(dir).prepare("SELECT * FROM items ORDER BY created").all() as any[]).map(row);
 export const getItem = (id: string, dir?: string): DbItem | undefined => { const r = db(dir).prepare("SELECT * FROM items WHERE id=?").get(id); return r ? row(r) : undefined; };
 
-export interface NewItem { title: string; source: string; sourceKey?: string; who?: string; verb?: string; refs?: string[]; urgency?: number; draft?: string; id?: string; created?: string;
-	why?: string; action?: string; howToRead?: string; note?: string; preparedAt?: string; extra?: Record<string, unknown>; expires?: string; line?: string }
+export interface NewItem { title: string; source: string; sourceKey?: string; who?: string; verb?: string; refs?: string[]; urgency?: number; id?: string; created?: string;
+	extra?: Record<string, unknown>; expires?: string; line?: string }
 export function insertItem(a: NewItem, dir?: string): DbItem {
 	const id = a.id ?? randomUUID().slice(0, 8), t = a.created ?? now(), key = a.sourceKey ?? "";
-	db(dir).prepare("INSERT INTO items(id,title,status,urgency,draft,source,source_key,source_keys,who,verb,refs,created,updated) VALUES(?,?,'open',?,?,?,?,?,?,?,?,?,?)")
-		.run(id, a.title.replace(/\s+/g, " ").trim().slice(0, 400), a.urgency ? 1 : 0, a.draft ?? "", a.source.slice(0, 80), key, JSON.stringify(key ? [key] : []), (a.who ?? "").slice(0, 30), a.verb ?? "", JSON.stringify((a.refs ?? []).map(String).slice(0, 40)), t, t);
-	db(dir).prepare("UPDATE items SET why=?, action=?, how_to_read=?, note=?, prepared_at=?, extra=?, expires=?, line=? WHERE id=?").run(a.why ?? "", a.action ?? "", a.howToRead ?? "", a.note ?? "", a.preparedAt ?? "", JSON.stringify(a.extra ?? {}), a.expires ?? "", a.line ?? "", id);
+	db(dir).prepare("INSERT INTO items(id,title,status,urgency,source,source_key,source_keys,who,verb,refs,created,updated,extra,expires,line) VALUES(?,?,'open',?,?,?,?,?,?,?,?,?,?,?,?)")
+		.run(id, a.title.replace(/\s+/g, " ").trim().slice(0, 400), a.urgency ? 1 : 0, a.source.slice(0, 80), key, JSON.stringify(key ? [key] : []), (a.who ?? "").slice(0, 30), a.verb ?? "", JSON.stringify((a.refs ?? []).map(String).slice(0, 40)), t, t, JSON.stringify(a.extra ?? {}), a.expires ?? "", a.line ?? "");
 	return getItem(id, dir)!;
 }
-/** Append a dated note line (the loop's progress log). */
-export function setNote(id: string, note: string, dir?: string): boolean {
-	return Number(db(dir).prepare("UPDATE items SET note=?, updated=? WHERE id=? AND status='open'").run(note.slice(-20000), now(), id).changes) > 0;
+/** Replace an open item's text and extra (the health runner's upsert). */
+export function setTitleExtra(id: string, title: string, extra: Record<string, unknown>, dir?: string): boolean {
+	return Number(db(dir).prepare("UPDATE items SET title=?, extra=?, updated=? WHERE id=? AND status='open'").run(title.replace(/\s+/g, " ").trim().slice(0, 400), JSON.stringify(extra), now(), id).changes) > 0;
 }
 export function setTitle(id: string, title: string, dir?: string): boolean {
 	return Number(db(dir).prepare("UPDATE items SET title=?, updated=? WHERE id=? AND status='open'").run(title.replace(/\s+/g, " ").trim().slice(0, 400), now(), id).changes) > 0;
@@ -204,9 +208,6 @@ export function reopenItem(id: string, dir?: string): boolean {
 }
 export function setOwner(id: string, owner: string, cwd = "", dir?: string): boolean {
 	return Number(db(dir).prepare("UPDATE items SET owner=?, owner_cwd=?, updated=? WHERE id=? AND status='open'").run(owner, cwd, now(), id).changes) > 0;
-}
-export function setDraft(id: string, draft: string, dir?: string): boolean {
-	return Number(db(dir).prepare("UPDATE items SET draft=?, prepared_at=?, updated=? WHERE id=? AND status='open'").run(draft.slice(0, 4000), now(), now(), id).changes) > 0;
 }
 /** Close every open item on one chat (brook replied there, or its comments were resolved). */
 export function closeByKey(sourceKey: string, why: string, dir?: string, before?: string): number {
@@ -305,12 +306,13 @@ export function prune(dir?: string, nowMs = Date.now()): { messages: number; tra
 
 /** One time, on a new db: open items in an old inbox.jsonl and rows in live.json become items (the 11-20 cutover; a no-op once
  *  those files are in legacy-<date>/). The old files are only read, never changed. */
+// The card fields (why, action, howToRead, prepared, preparedAt, note) are dropped with their columns (brook 12-05).
 const KNOWN = new Set(["id", "at", "title", "why", "action", "howToRead", "prepared", "preparedAt", "note", "source", "sourceKey", "refs", "status", "session", "sessionCwd", "who"]);
 /** An old inbox Item as a new item, every field kept (unknown ones in extra). */
 function fromOld(i: any): NewItem & { id: string } {
 	const extra = Object.fromEntries(Object.entries(i).filter(([k]) => !KNOWN.has(k)));
 	return { id: i.id, title: i.title ?? "", source: i.source ?? "", sourceKey: i.sourceKey ?? "", refs: i.refs, created: i.at, who: i.who?.name ?? (typeof i.who === "string" ? i.who : undefined),
-		why: i.why ?? "", action: i.action ?? "", howToRead: i.howToRead ?? "", draft: i.prepared ?? "", preparedAt: i.preparedAt ?? "", note: i.note ?? "", extra };
+		extra };
 }
 function migrateOld(dir: string | undefined, d: DatabaseSync) {
 	if (d.prepare("SELECT v FROM meta WHERE k='migrated'").get()) return;
@@ -323,8 +325,48 @@ function migrateOld(dir: string | undefined, d: DatabaseSync) {
 	}
 	try {
 		for (const a of JSON.parse(readFileSync(live, "utf8")) as any[]) if (a?.id && !getItem(a.id, dir)) {
-			insertItem({ id: a.id, title: a.gist ?? a.why, why: a.why ?? "", source: a.source ?? "", sourceKey: a.sourceKey, who: a.who, verb: a.verb, refs: a.refs, urgency: a.urgent ? 1 : 0, created: a.at }, dir); n++;
+			insertItem({ id: a.id, title: a.gist ?? a.why, source: a.source ?? "", sourceKey: a.sourceKey, who: a.who, verb: a.verb, refs: a.refs, urgency: a.urgent ? 1 : 0, created: a.at }, dir); n++;
 		}
 	} catch { /* no live.json */ }
 	d.prepare("INSERT INTO meta(k,v) VALUES('migrated', ?)").run(JSON.stringify({ at: now(), items: n }));
+}
+
+// brook 12-05 (4u alerts B v2): one time, fold the old system alerts on foryou.db into the health runner's keys.
+//   - Mac load items (health-load, health-sim, health-launchd-*) close as "check removed".
+//   - The old self-reports get the runner's key: alert:4u-model -> health:4u-model, pix-nightly-pi -> health:pi-bump,
+//     pix-nightly(-flaky|-quarantine|-git) -> health:nightly, account:<id> -> health:accounts, phi-release-* -> health:release,
+//     alert:<chat> -> health:sources; pix-nightly-tests (the test-cost card, now a log line) closes as "check removed".
+//   - Duplicates since 11-20 (one per health key, and the 4u line notes per line) merge into the newest row: extra.count =
+//     how many there were, the others are deleted. An open one stays open (the next health run closes it if its check passes).
+const RENAME: [RegExp, string | null][] = [
+	[/^health-(load|sim|launchd-.*)$/, null], [/^pix-nightly-tests$/, null],
+	[/^alert:4u-model$/, "health:4u-model"], [/^pix-nightly-pi$/, "health:pi-bump"], [/^pix-nightly(-flaky|-quarantine|-git)?$/, "health:nightly"],
+	[/^account:/, "health:accounts"], [/^phi-release-/, "health:release"], [/^alert:/, "health:sources"],
+];
+export const newKey = (key: string): string | null | undefined => RENAME.find(([re]) => re.test(key))?.[1];
+
+export function migrate1205(d: DatabaseSync, at = new Date().toISOString()): { removed: number; renamed: number; merged: number } | undefined {
+	if (d.prepare("SELECT v FROM meta WHERE k='migrated_1205'").get()) return undefined;
+	const r = { removed: 0, renamed: 0, merged: 0 };
+	d.exec("BEGIN");
+	try {
+		for (const it of d.prepare("SELECT id, source_key, status FROM items WHERE source_key != ''").all() as { id: string; source_key: string; status: string }[]) {
+			const k = newKey(it.source_key);
+			if (k === undefined) continue;
+			if (k === null) { if (it.status === "open") { d.prepare("UPDATE items SET status='done', closed=?, closed_why='check removed', updated=? WHERE id=?").run(at, at, it.id); r.removed++; } continue; }
+			d.prepare("UPDATE items SET source='health', source_key=?, source_keys=? WHERE id=?").run(k, JSON.stringify([k]), it.id); r.renamed++;
+		}
+		const groups = d.prepare("SELECT source_key FROM items WHERE created >= '2026-11-20' AND (source_key LIKE 'health:%' OR source_key LIKE 'line:%') GROUP BY source_key HAVING count(*) > 1").all() as { source_key: string }[];
+		for (const { source_key } of groups) {
+			const rows = d.prepare("SELECT id, status, extra FROM items WHERE source_key=? AND created >= '2026-11-20' ORDER BY (status='open') DESC, created DESC").all(source_key) as { id: string; status: string; extra: string }[];
+			const [keep, ...rest] = rows;
+			let extra: Record<string, unknown> = {}; try { extra = JSON.parse(keep.extra || "{}"); } catch { /* */ }
+			d.prepare("UPDATE items SET extra=? WHERE id=?").run(JSON.stringify({ ...extra, count: rows.length, last_seen: at }), keep.id);
+			for (const x of rest) d.prepare("DELETE FROM items WHERE id=?").run(x.id);
+			r.merged += rest.length;
+		}
+		d.prepare("INSERT INTO meta(k,v) VALUES('migrated_1205', ?)").run(JSON.stringify({ at, ...r }));
+		d.exec("COMMIT");
+	} catch (e) { d.exec("ROLLBACK"); throw e; }
+	return r;
 }

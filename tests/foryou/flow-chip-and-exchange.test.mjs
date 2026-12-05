@@ -10,7 +10,7 @@ import test from "node:test";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CHIP_MARK, chipExpand, chipItem, chipLabel } from "../../plugins/foryou/card-prefill.ts";
+import { CHIP_MARK, chipExpand, chipItem, chipLabel } from "../../plugins/foryou/for-you-list.ts";
 import { addPerson, personForSource, personText, relevantPeople } from "../../plugins/foryou/people.ts";
 import { filterPrompt } from "../../plugins/foryou/forward.ts";
 import { exchangeVerdict, inExchange } from "../../plugins/foryou/source-rules.ts";

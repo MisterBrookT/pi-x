@@ -373,12 +373,6 @@ export const sourceKind = (name: string) => /^WeChat/.test(name) ? "WeChat" : /^
 /** Public view of one item for the phone: no internal paths or commands. */
 export const publicItem = (i: Item) => ({ autonomy: i.autonomy ?? "", prepared: i.prepared ?? "", line: i.line ?? "", session: i.session ?? "", quiet: !!i.quiet, id: i.id, ...(i.who ? { who: i.who } : {}), title: i.title, why: i.why, action: i.action, source: i.source, kind: String(i.sourceKey ?? "").split(":")[0], project: i.project ?? "", at: i.at, status: i.status, handledAt: i.at_status ?? "", button: i.button ?? "", due: i.due ?? "", note: i.note ?? "", suggest: i.suggest && !i.suggest.answer ? { session: i.suggest.session, name: i.suggest.name ?? "" } : undefined });
 
-/** A note line appended to a loop's brief, keeping the brief short (newest lines win). */
-export function addNote(old: string | undefined, text: string, now = new Date()): string {
-	const line = `- ${now.toISOString().slice(0, 10)}: ${text.replace(/\s+/g, " ").trim().slice(0, 300)}`;
-	return [...(old ? old.split("\n") : []), line].slice(-12).join("\n");
-}
-
 /** The task a session gets for a loop: the loop, its brief so far, and how to leave progress behind. */
 export function actPrompt(it: Item, dir = PROACTIVE_DIR): string {
 	const cli = `${dir === join(homedir(), ".pix", "proactive") ? "" : `PIX_PROACTIVE_DIR=${dir} `}node ${daemonScript}`;
