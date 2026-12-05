@@ -1,7 +1,9 @@
 // @area tools @speed commit
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ConfirmationRequiredError, TargetMismatchError, createCuaRuntime, outlineHasTitle, urlMatches } from "../../plugins/computer/computer-script.ts";
+import { ConfirmationRequiredError, TargetMismatchError } from "../../plugins/computer/computer-api.ts";
+import { createCuaRuntime } from "../../plugins/computer/computer-script.ts";
+import { outlineHasTitle, urlMatches } from "../../plugins/computer/computer-outcome.ts";
 import { keystrokeScript, normalizeName, screenOutline, titleMatches } from "../../plugins/computer/computer-screen.ts";
 
 const line = (text, x, y, w = 80, h = 16) => ({ text, x, y, w, h });

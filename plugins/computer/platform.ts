@@ -1,7 +1,7 @@
-import { macosBackend } from "./macos/backend.ts";
-import { isBrowserApp, isChromeFamilyApp, openBrowserLocationWithAppleScript } from "./macos/browser.ts";
-import { ensureMacosReady } from "./macos/permissions.ts";
-import type { ComputerUsePlatformBackend } from "./types.ts";
+import { macosBackend } from "./macos-backend.ts";
+import { isBrowserApp, isChromeFamilyApp, openBrowserLocationWithAppleScript } from "./macos-browser.ts";
+import { ensureMacosReady } from "./macos-permissions.ts";
+import type { ComputerUsePlatformBackend } from "./platform-types.ts";
 
 // Pix runs computer use on macOS only.
 export const currentPlatformBackend: ComputerUsePlatformBackend = {

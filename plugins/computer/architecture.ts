@@ -1,4 +1,4 @@
-import type { PlatformDiagnostics } from "./types.ts";
+import type { PlatformDiagnostics } from "./platform-types.ts";
 
 const PLATFORM_ARCHITECTURE_VERSION = 1;
 const REQUIRED_PLATFORM_INVARIANTS = [

@@ -1,6 +1,6 @@
 import { brookOnline, BROOK_ONLINE_MIN } from "../core/ask-timeout.ts";
 /**
- * `computer` — a Codex-style script surface over packages/computer-use (Pix's own copy of @injaneity/pi-computer-use).
+ * `computer` — a Codex-style script surface over bridge.ts (Pix's own copy of @injaneity/pi-computer-use).
  *
  * The model writes one JavaScript program instead of one tool call per UI step,
  * so loops and extraction cost a single round trip. Every backend call is
@@ -19,14 +19,15 @@ import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { callTitle, resultLines, scriptSummary } from "./computer-render.ts";
 import { CHROME_CANDIDATES, installWrapper } from "./chrome-wrapper.ts";
-import { createCuaRuntime, type ComputerOperations, DEFAULT_BUDGET } from "./computer-script.ts";
+import { createCuaRuntime } from "./computer-script.ts";
+import { type ComputerOperations, DEFAULT_BUDGET } from "./computer-api.ts";
 import { macScreenOperations } from "./computer-screen.ts";
 import { renderOutcome, runScript } from "./computer-runner.ts";
 import { registerCapabilityAction } from "../core/capability-actions.ts";
 import { withSpecialistExposure } from "../core/tool-discovery.ts";
 import { checkPermissions, renderReport } from "./computer-permissions.ts";
 
-const BACKEND = "packages/computer-use";
+const BACKEND = "plugins/computer/bridge.ts";
 
 const API_DOC = `
 Write JavaScript with \`cua\`, \`log(...)\`, \`signal\`; \`return\` the result. One browser launch per script. Keep scripts short: they hold pointer, keyboard, and focus, and stop after two minutes.
@@ -80,8 +81,9 @@ type BackendExecutor = (
 	ctx: ExtensionContext,
 ) => Promise<{ content?: Array<{ type?: string; text?: string }>; details?: unknown }>;
 
-// brook 11-21: Pix owns its copy of the backend (packages/computer-use, from @injaneity/pi-computer-use 0.5.1 + Pix fixes).
-const BRIDGE = new URL("../../packages/computer-use/src/bridge.ts", import.meta.url).href;
+// brook 11-21: Pix owns its copy of the backend (from @injaneity/pi-computer-use 0.5.1, trimmed to what Pix uses).
+// Loaded lazily: the first computer call pays for it, not Pi startup.
+const BRIDGE = new URL("./bridge.ts", import.meta.url).href;
 
 const loadBackend = async (bridge = BRIDGE): Promise<BackendModule | undefined> => {
 	try {

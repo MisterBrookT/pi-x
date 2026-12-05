@@ -7,7 +7,8 @@
  * Exit: 0 ok, 2 blocked (locked / no window), 3 refused (no exact match).
  */
 
-import { type CuaApi, createCuaRuntime, type ComputerOperations } from "./computer-script.ts";
+import { createCuaRuntime } from "./computer-script.ts";
+import type { CuaApi, ComputerOperations } from "./computer-api.ts";
 import { type ScreenCapture, type ScreenOperations, headerLines, macScreenOperations, nearMisses, normalizeName, pickExactResult } from "./computer-screen.ts";
 
 const APP = "WeChat";

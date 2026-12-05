@@ -7,7 +7,8 @@
  * traced, so a runaway or unexpected script is bounded and visible.
  */
 
-import { type CuaRuntime, DEFAULT_BUDGET, type ScriptOutcome, ScriptHaltedError, renderOutcome } from "./computer-script.ts";
+import { type ScriptOutcome, renderOutcome } from "./computer-outcome.ts";
+import { type CuaRuntime, DEFAULT_BUDGET, ScriptHaltedError } from "./computer-api.ts";
 
 /** Hard ceiling for one script: the action budget's time limit plus a margin for its last call to return. */
 const WALL_CLOCK_MS = (DEFAULT_BUDGET.maxDurationMs ?? 120_000) + 30_000;

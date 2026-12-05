@@ -10,7 +10,8 @@ import test from "node:test";
 import { createJiti } from "jiti";
 
 const jiti = createJiti(import.meta.url);
-const { createCuaRuntime, parseRoots, pickRoot } = await jiti.import("../../plugins/computer/computer-script.ts");
+const { createCuaRuntime } = await jiti.import("../../plugins/computer/computer-script.ts");
+const { parseRoots, pickRoot } = await jiti.import("../../plugins/computer/computer-roots.ts");
 
 // Two processes named "Google Chrome": brook's (pid 19112) and one the tool launched with a throwaway profile (82641).
 const ROOTS = [
@@ -98,14 +99,14 @@ test("fix 3+docs: the API doc names state methods (s.eval / s.navigate), never a
 	assert.doesNotMatch(script, /"page\.(eval|navigate)/);
 });
 
-// brook 11-21: no patches on node_modules. Pix owns the backend (packages/computer-use); its fixes are plain code.
-const BRIDGE_SRC = new URL("../../packages/computer-use/src/bridge.ts", import.meta.url);
+// brook 11-21: no patches on node_modules. Pix owns the backend (plugins/computer); its fixes are plain code.
+const BRIDGE_SRC = new URL("../../plugins/computer/bridge-browser.ts", import.meta.url);
 test("fix 3: Pix's backend copy skips desktop OCR/recapture on browser states and waits for page load at launch", () => {
-	const src = readFileSync(BRIDGE_SRC, "utf8");
+	const src = ["bridge-browser", "bridge-observe"].map((f) => readFileSync(new URL(`../../plugins/computer/${f}.ts`, import.meta.url), "utf8")).join("\n");
 	assert.match(src, /if \(requestedUrl\) await waitForPageLoad\(page\.contextId, signal\)/);
 	assert.match(src, /!isBrowserContextId\(state\.contextId\) && state\.currentTarget && shouldEscalateSearchOCR/);
 	assert.match(src, /\(target\.truncated \|\| regionChanged\) && !isBrowserContextId/);
-	const backend = readFileSync(new URL("../../packages/computer-use/src/platform/macos/backend.ts", import.meta.url), "utf8");
+	const backend = readFileSync(new URL("../../plugins/computer/macos-backend.ts", import.meta.url), "utf8");
 	assert.match(backend, /request\.target\.windowId > 0 \? request\.target\.windowId : undefined/, "windowId 0 means no window");
 });
 

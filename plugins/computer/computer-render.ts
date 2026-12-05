@@ -7,7 +7,7 @@
  */
 
 import { computerVerbs } from "../core/tool-summary.ts";
-import type { ScriptEvent } from "./computer-script.ts";
+import type { ScriptEvent } from "./computer-api.ts";
 
 /** Longest script preview shown collapsed, in lines. */
 const COLLAPSED_SCRIPT_LINES = 6;

@@ -5,8 +5,8 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { toBoolean, toFiniteNumber, toOptionalString } from "../coerce.ts";
-import type { PlatformDiagnostics } from "../types.ts";
+import { toBoolean, toFiniteNumber, toOptionalString } from "./coerce.ts";
+import type { PlatformDiagnostics } from "./platform-types.ts";
 
 const COMMAND_TIMEOUT_MS = 15_000;
 const HELPER_PROTOCOL_VERSION = 6;
@@ -17,9 +17,8 @@ export const HELPER_APP_PATH = path.join(os.homedir(), "Applications", "pi-compu
 const HELPER_APP_EXECUTABLE_PATH = path.join(HELPER_APP_PATH, "Contents", "MacOS", "bridge");
 const HELPER_SOCKET_PATH = path.join(os.homedir(), "Library", "Caches", "pi-computer-use", "bridge.sock");
 
-const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 /** The release-signed helper bundle shipped with Pix; copied byte for byte so its TCC grants hold. */
-const BUNDLED_HELPER_APP = path.join(PACKAGE_ROOT, "prebuilt", "macos", "universal", "pi-computer-use.app");
+const BUNDLED_HELPER_APP = fileURLToPath(new URL("./helper/pi-computer-use.app", import.meta.url));
 
 class HelperTransportError extends Error {
 	constructor(message: string) {

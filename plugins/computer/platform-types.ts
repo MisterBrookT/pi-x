@@ -1,6 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { LookResponse } from "../outline.ts";
-import type { PermissionStatus } from "../permissions.ts";
+import type { LookResponse } from "./outline.ts";
+import type { PermissionStatus } from "./permissions.ts";
 
 export type NativeInputDelivery = "hid" | "pid";
 type ActOutcome = "worked" | "didnt" | "unknown";

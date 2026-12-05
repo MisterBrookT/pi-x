@@ -1,6 +1,6 @@
 import type { MouseButtonName, UiAction } from "./contract.ts";
 import type { OutlineNode } from "./outline.ts";
-import { toFiniteNumber } from "./platform/coerce.ts";
+import { toFiniteNumber } from "./coerce.ts";
 
 type ActionTarget = { ref: string } | { x: number; y: number } | { focus: { x: number; y: number } };
 

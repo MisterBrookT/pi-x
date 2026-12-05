@@ -1,9 +1,9 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { ensurePermissions, type PermissionKind, type PermissionStatus } from "../../permissions.ts";
-import { toBoolean, toFiniteNumber, toOptionalString } from "../coerce.ts";
-import type { PlatformReadyState } from "../types.ts";
-import { HELPER_APP_PATH, macosHelper } from "./helper.ts";
-import { assertPlatformArchitecture } from "../architecture.ts";
+import { ensurePermissions, type PermissionKind, type PermissionStatus } from "./permissions.ts";
+import { toBoolean, toFiniteNumber, toOptionalString } from "./coerce.ts";
+import type { PlatformReadyState } from "./platform-types.ts";
+import { HELPER_APP_PATH, macosHelper } from "./macos-helper.ts";
+import { assertPlatformArchitecture } from "./architecture.ts";
 
 const GRANT_INSTRUCTIONS =
 	"Grant Accessibility and Screen Recording to pi-computer-use.app in System Settings → Privacy & Security. " +

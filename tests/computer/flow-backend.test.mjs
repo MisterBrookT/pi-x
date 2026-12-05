@@ -7,29 +7,37 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { readdirSync } from "node:fs";
 import { createJiti } from "jiti";
 
-const pkg = "packages/computer-use";
+// brook 2026-12-05, step 3: "Move the package into plugins/: computer-use -> plugins/computer/ (merge with the glue
+// there; one folder, one job per file)". Step 4: every file under 500 code lines.
+const pkg = "plugins/computer";
 const src = (f) => readFileSync(`${pkg}/${f}`, "utf8");
 
-test("only the macOS backend is left", () => {
-	for (const p of ["src/platform/linux", "src/platform/windows", "src/config.ts", "scripts", "src/platform/macos/helper-path.mjs", "assets", "prebuilt/macos/arm64", "prebuilt/macos/x64"]) {
-		assert.equal(existsSync(`${pkg}/${p}`), false, `${p} is deleted`);
-	}
-	assert.ok(existsSync(`${pkg}/prebuilt/macos/universal/pi-computer-use.app/Contents/MacOS/bridge`), "the signed helper app stays");
-	assert.doesNotMatch(src("src/platform/index.ts"), /win32|linux|Unsupported/);
+test("the backend lives in plugins/computer, one folder; packages/computer-use is gone", () => {
+	assert.equal(existsSync("packages/computer-use"), false);
+	assert.ok(existsSync(`${pkg}/helper/pi-computer-use.app/Contents/MacOS/bridge`), "the signed helper app ships with the plugin");
+	assert.ok(existsSync(`${pkg}/helper/LICENSE`), "upstream MIT license kept");
+	assert.deepEqual(readdirSync(pkg, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort(), ["helper", "native"]);
+	assert.doesNotMatch(src("platform.ts"), /win32|linux|Unsupported/);
+});
+
+test("no plugins/computer file is over 500 code lines (none left in the file-size baseline)", () => {
+	const baseline = JSON.parse(readFileSync("tests/file-size-baseline.json", "utf8"));
+	assert.deepEqual(Object.keys(baseline).filter((f) => f.startsWith(pkg) || f.startsWith("packages/computer-use")), []);
 });
 
 test("no dead options: no config files, no headless/helium/delivery env, no external socket, no session replay", () => {
-	const bridge = src("src/bridge.ts");
+	const bridge = src("bridge.ts");
 	assert.doesNotMatch(bridge, /PI_COMPUTER_USE_(DELIVERY_POLICY|EVENT_DELIVERY|HELIUM_EXECUTABLE|HEADLESS|BROWSER_USE)|helium|isHeadlessMode|reconstructStateFromBranch/i);
-	assert.doesNotMatch(src("src/platform/macos/helper.ts"), /PI_CU_SOCKET_PATH|ELECTRON_RUN_AS_NODE/);
+	assert.doesNotMatch(src("macos-helper.ts"), /PI_CU_SOCKET_PATH|ELECTRON_RUN_AS_NODE/);
 });
 
 test("macOS observe never forwards the windowId 0 'unpaired' sentinel to the helper's look command", async () => {
 	const jiti = createJiti(import.meta.url);
-	const { macosBackend } = await jiti.import(`../../${pkg}/src/platform/macos/backend.ts`);
-	const { macosHelper } = await jiti.import(`../../${pkg}/src/platform/macos/helper.ts`);
+	const { macosBackend } = await jiti.import(`../../${pkg}/macos-backend.ts`);
+	const { macosHelper } = await jiti.import(`../../${pkg}/macos-helper.ts`);
 	const sent = [];
 	const saved = macosHelper.command;
 	macosHelper.command = async (cmd, args) => { assert.equal(cmd, "look"); sent.push(args); throw new Error("stop"); };

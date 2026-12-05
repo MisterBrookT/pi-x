@@ -1,19 +1,10 @@
 // @area tools @speed ci
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-	BudgetExceededError,
-	ConfirmationRequiredError,
-	DEFAULT_BUDGET,
-	ScriptHaltedError,
-	createCuaRuntime,
-	extractEvaluationValue,
-	isIrreversible,
-	labelForRef,
-	renderOutcome,
-	stateIdOf,
-	summarizeActions,
-} from "../../plugins/computer/computer-script.ts";
+import { BudgetExceededError, ConfirmationRequiredError, DEFAULT_BUDGET, ScriptHaltedError, labelForRef } from "../../plugins/computer/computer-api.ts";
+import { createCuaRuntime } from "../../plugins/computer/computer-script.ts";
+import { extractEvaluationValue, renderOutcome } from "../../plugins/computer/computer-outcome.ts";
+import { isIrreversible, stateIdOf, summarizeActions } from "../../plugins/computer/computer-terms.ts";
 import { ScriptCompileError, compileScript, runScript } from "../../plugins/computer/computer-runner.ts";
 
 /** Fake backend: records calls, returns outlines with incrementing state ids. */
@@ -677,7 +668,7 @@ test("cua.look targets: app → first window root, url → browser, state → re
 });
 
 test("after an act the state text is only what changed; look() still gives the full outline", async () => {
-	const { diffOutline } = await import("../../plugins/computer/computer-script.ts");
+	const { diffOutline } = await import("../../plugins/computer/computer-outcome.ts");
 	const rows = Array.from({ length: 30 }, (_, i) => `@e${i + 10} cell "row ${i}"`).join("\n");
 	const before = `@e1 window "Notes"\n@e2 textfield "draft"\n${rows}\n@e9 button "Send"`;
 	const after = `@e1 window "Notes"\n@e2 textfield "hello"\n${rows}\n@e9 button "Send"\n@e50 statictext "Saved"`;
