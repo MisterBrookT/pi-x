@@ -80,3 +80,13 @@ test("pix-codex closes the cached Codex WebSocket on shutdown, so a `pi -p` chil
   const src = readFileSync(new URL("../../plugins/pix-codex/index.ts", import.meta.url), "utf8");
   assert.match(src, /session_shutdown[\s\S]{0,200}closeOpenAICodexWebSocketSessions/);
 });
+
+// brook 2026-12-05: "askWithFallback: an auth error (or a 'no ChatGPT account ready' error) falls back to the other
+// provider like quota does" (all Codex accounts dead -> the Claude fallback carries the round).
+test("all Codex accounts dead: an auth or no-account error moves the call to the fallback", async () => {
+  for (const err of ["pi exited 1: Encountered invalidated oauth token for user, failing request", "pi exited 1: pix-codex: no ChatGPT account ready. Sign in with: ..."]) {
+    const run = async (p, m) => { if (m === "pix-codex/x") throw new Error(err); return `ok ${m}`; };
+    const r = await askWithFallback(run, "p", "pix-codex/x", FALLBACK_MODEL);
+    assert.equal(r.out, `ok ${FALLBACK_MODEL}`);
+  }
+});

@@ -10,6 +10,9 @@ export const FALLBACK_MODEL = modelFor("helper-fallback");
 /** A model error that will not go away by retrying: usage limit, rate limit, out of credits. */
 export const isQuota = (error: string) => /usage limit|rate.?limit|quota|insufficient.?(credit|balance)|exceeded your|\b429\b|extra usage/i.test(error);
 
+/** brook 12-05: a dead login (or no Codex account left) also moves the call to the other provider. */
+const isAuth = (error: string) => /\b401\b|unauthori[sz]ed|invalidated oauth token|token (has )?expired|token refresh failed|invalid_grant|no ChatGPT account ready/i.test(error);
+
 export type Runner = (prompt: string, model: string) => Promise<string>;
 export interface CallNote { quota?: { model: string; error: string }; used: string }
 
@@ -22,7 +25,7 @@ export async function askWithFallback(run: Runner, prompt: string, model: string
 		try { return { out: await run(prompt, model), used: model }; }
 		catch (e) {
 			const error = (e as Error).message;
-			if (!fallback || fallback === model || !isQuota(error)) throw e;
+			if (!fallback || fallback === model || !isQuota(error) && !isAuth(error)) throw e;
 			return { out: await run(prompt, fallback), used: fallback, quota: { model, error } };
 		}
 	}

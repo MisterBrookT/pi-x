@@ -11,7 +11,7 @@ import { emit as emitState, mirror } from "../../state/index.ts";
 
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -147,6 +147,7 @@ export const forgetLoginStates = () => loginCache.clear();
 /** Disabled/unready profiles and a recent OAuth organization denial are not usable logins. */
 export function routable(a: Account, now = Date.now()): boolean {
 	const health = outcomes()[a.id];
+	if (health?.reason === "dead" && health.loginMtime === loginMtime(a)) return false;
 	return ready(a) && !(health?.reason === "oauth_org_denied" && Number.isFinite(health.at) && now < health.at + 6 * 3600_000);
 }
 
@@ -170,7 +171,25 @@ export function lastAccountUsed(session: string, provider: Provider = "claude", 
 	return id && accounts(provider).some(a => a.id === id && routable(a, now)) ? id : undefined;
 }
 
-export interface AccountOutcome { status: number; reason: "ok" | "quota" | "oauth_org_denied" | "unauthorized" | "other"; requestId?: string; at: number }
+export interface AccountOutcome { status: number; reason: "ok" | "quota" | "oauth_org_denied" | "unauthorized" | "dead" | "other"; requestId?: string; at: number; loginMtime?: number }
+/** mtime of a login file (Codex auth.json, Claude .credentials.json); 0 when missing. */
+export function loginMtime(a: Account): number {
+	try { return statSync(a.provider === "codex" ? join(a.dir ?? join(homedir(), ".codex"), "auth.json") : join(a.configDir ?? join(homedir(), ".claude"), ".credentials.json")).mtimeMs; } catch { return 0; }
+}
+/** brook 12-05: a refused login marks the account dead: not routable until its login file changes (a new login). */
+export function markDead(a: Account): void {
+	const all = outcomes();
+	all[a.id] = { status: 401, reason: "dead", at: Date.now(), loginMtime: loginMtime(a) };
+	write("accounts-health", all);
+}
+/** Clears the dead mark after the account answered; true when it was dead (its alert can close). */
+export function markAlive(id: string): boolean {
+	const all = outcomes();
+	if (all[id]?.reason !== "dead") return false;
+	all[id] = { status: 200, reason: "ok", at: Date.now() };
+	write("accounts-health", all);
+	return true;
+}
 /** Last response per account, metadata only. No response bodies or credential material. */
 export const outcomes = (): Record<string, AccountOutcome> => read("accounts-health", {});
 /** Note the last answer an account gave. Data only: routable() reads the organization denial from it. */

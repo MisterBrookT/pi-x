@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 // paid API key or credits. The built-in openai-codex provider stays untouched (rollback = switch the model back).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
-import { type Account, accounts, routable } from "../account/accounts.ts";
+import { type Account, accounts, markAlive, markDead, routable } from "../account/accounts.ts";
 import { consumeAttempt, finishDispatch, markOutput, reportOutcome, routingFor, type Routing } from "../core/auto-dispatch.ts";
 import { classifyCodex } from "../core/route-outcome.ts";
 import { pickedRequest } from "../account/route-log.ts";
@@ -29,12 +29,14 @@ const homeOf = (a: Account) => a.dir!;
 /** A ChatGPT usage limit another account can serve. Not overload, not auth, not bad requests. */
 export const isCodexQuota = (message: string): boolean => classifyCodex(message).kind === "limit";
 
-type Deps = { accounts: () => Account[]; picked: (model: string, session?: string) => Routing; token: (home: string, signal?: AbortSignal) => Promise<string>; inner?: CodexStream };
-const defaults: Deps = { accounts: () => accounts("codex"), picked: (model, session) => pickedRequest(model, "codex", session), token: (home, signal) => codexToken(home, { signal }) };
+/** brook 12-05: one 4u item per dead account (foryou/account-alert.ts), lazy so this plugin loads without 4u. */
+const defaultAlert = (id: string, dead: boolean, home?: string) => { void import("../foryou/account-alert.ts").then(m => m.deadAlert(id, dead, undefined, home)).catch(() => {}); };
+type Deps = { alert: (id: string, dead: boolean, home?: string) => void; accounts: () => Account[]; picked: (model: string, session?: string) => Routing; token: (home: string, signal?: AbortSignal) => Promise<string>; inner?: CodexStream };
+const defaults: Deps = { alert: defaultAlert, accounts: () => accounts("codex"), picked: (model, session) => pickedRequest(model, "codex", session), token: (home, signal) => codexToken(home, { signal }) };
 
 /**
  * Send to the accounts the decision named, in its order (account/route-decide.ts), and report each answer. Only an error
- * before any output, that is a usage limit or an unreadable login, moves on to the next account.
+ * before any output, that is a usage limit, a refused login (the account is marked dead) or an unreadable login, moves on to the next account.
  */
 export function createPixCodexStream(deps: Partial<Deps> = {}) {
 	const d = { ...defaults, ...deps };
@@ -62,15 +64,16 @@ export function createPixCodexStream(deps: Partial<Deps> = {}) {
 				for await (const ev of inner as AsyncIterable<any>) {
 					if (!forwarded && ev.type === "error") {
 						const outcome = classifyCodex(String(ev.error?.errorMessage ?? ""));
-						if (!options?.signal?.aborted && outcome.kind === "limit") {
+						if (!options?.signal?.aborted && (outcome.kind === "limit" || outcome.kind === "auth")) {
 							reportOutcome(routing.token, account.id, outcome);
+							if (outcome.kind === "auth") { markDead(account); d.alert(account.id, true, account.dir); }
 							if (more) { rotate = true; break; }
 						}
 					}
 					forwarded = true;
 					if (auto && ev.type !== "error" && ev.type !== "start") markOutput(auto.token);
 					out.push(relabel(ev, model.provider));
-					if (ev.type === "done") reportOutcome(routing.token, account.id, { kind: "ok" });
+					if (ev.type === "done") { reportOutcome(routing.token, account.id, { kind: "ok" }); if (markAlive(account.id)) d.alert(account.id, false, account.dir); }
 				}
 				if (!rotate) { out.end(); return; }
 			}

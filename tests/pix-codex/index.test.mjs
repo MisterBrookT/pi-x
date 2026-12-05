@@ -139,3 +139,43 @@ test("registers pix-codex with Pi's Codex models under its own provider id", asy
   assert.ok(models.some(m => m.id === "gpt-6-astra"));
   assert.ok(models.every(m => m.provider === PROVIDER_ID && m.api === "openai-codex-responses"));
 });
+
+// brook 2026-12-05: "classifyCodex gets an 'auth' kind (401, token invalidated, expired, refresh failed). On auth before any
+// output: mark the account dead (not routable until its login file changes), rotate to the next account; a dead account
+// raises one 4u item with its re-login command, cleared when the account works again."
+test("stream: a 401 / invalidated token on account 1 moves to account 2, marks 1 dead until its login changes, one alert", async () => {
+  reset(); kit.recordUsage("apple", { left: 90 }); kit.recordUsage("crew", { left: 50 });
+  const alerts = [];
+  const alert = (id, dead) => alerts.push([id, dead]);
+  const out = await run({ token: async h => h, alert, inner: (_m, _c, o) => o.apiKey === apple
+    ? events([{ type: "error", reason: "error", error: msg({ stopReason: "error", errorMessage: "Encountered invalidated oauth token for user, failing request" }) }])
+    : events([{ type: "start", partial: msg({}) }, { type: "done", reason: "stop", message: msg({ stopReason: "stop" }) }]) });
+  assert.deepEqual(out.map(e => e.type), ["start", "done"]);
+  assert.deepEqual(routeEvents(H).map(e => [e.account, e.kind]), [["apple", "auth"]]);
+  const a = kit.accounts("codex").find(x => x.id === "apple");
+  assert.equal(kit.routable(a), false, "dead until re-login");
+  assert.deepEqual(alerts, [["apple", true]], "one alert for the dead account; a healthy one raises nothing");
+  writeFileSync(join(apple, "auth.json"), readFileSync(join(apple, "auth.json"), "utf8"));
+  const { utimesSync } = await import("node:fs"); utimesSync(join(apple, "auth.json"), new Date(), new Date(Date.now() + 5000));
+  assert.equal(kit.routable(a), true, "a new login file makes it routable again");
+});
+
+test("classifyCodex: 401, invalidated, expired and refresh-failed tokens are auth; a limit stays a limit", async () => {
+  const { classifyCodex } = await import("../../plugins/core/route-outcome.ts");
+  for (const m of ["401 Unauthorized", "Encountered invalidated oauth token for user", "Your authentication token has expired", "Codex token refresh failed: invalid_grant"])
+    assert.equal(classifyCodex(m).kind, "auth", m);
+  assert.equal(classifyCodex("You have hit your ChatGPT usage limit").kind, "limit");
+});
+
+test("dead-account alert: one keyed 4u item with the re-login command, not repeated, closed when it works", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dead-alert-"));
+  const { deadAlert } = await import("../../plugins/foryou/account-alert.ts");
+  const { openItems, allItems } = await import("../../plugins/foryou/db.ts");
+  deadAlert("crew", true, dir); deadAlert("crew", true, dir);
+  const open = openItems(dir).filter(i => i.source_key === "account:crew");
+  assert.equal(open.length, 1);
+  assert.match(open[0].title, /CODEX_HOME=~\/\.codex-crew codex login --device-auth/);
+  deadAlert("crew", false, dir);
+  assert.equal(openItems(dir).filter(i => i.source_key === "account:crew").length, 0);
+  assert.match(allItems(dir).find(i => i.source_key === "account:crew").closed_why, /works again/);
+});
