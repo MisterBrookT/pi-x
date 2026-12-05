@@ -19,7 +19,7 @@ const { startUsagePoll, usageFetch, readUsage } = await import("../../plugins/re
 const { pollAccountUsage } = await import("../../plugins/pix-anthropic/account-usage.ts");
 
 const walk = (dir, out = []) => { for (const f of readdirSync(dir)) { if (f === "node_modules" || f === ".build") continue; const p = join(dir, f); if (statSync(p).isDirectory()) walk(p, out); else out.push(p); } return out; };
-const sources = ["plugins", "packages", "apps", "state", "scripts"].flatMap(d => walk(join(root, d))).filter(p => /\.(ts|mjs|py|swift|sh)$/.test(p) && !/\.test\.|\/Tests\/|test_/.test(p));
+const sources = ["plugins", "apps", "state", "scripts"].flatMap(d => walk(join(root, d))).filter(p => /\.(ts|mjs|py|swift|sh)$/.test(p) && !/\.test\.|\/Tests\/|test_/.test(p));
 
 // brook 11-20: usage readings are pix.db kv "accounts-usage" (was accounts-usage.json).
 test("accounts-usage has one writer, plugins/account; Kaji and the CLI write nothing to it", () => {

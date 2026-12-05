@@ -47,7 +47,7 @@ test("no hidden todo alias; update_plan stays", async () => {
 });
 
 test("child runtime registers no bg_wait tool", async () => {
-	const { default: reg } = await jiti.import("../../packages/subagents/src/runs/shared/subagent-prompt-runtime.js", {});
+	const { default: reg } = await jiti.import("../../plugins/subagents/backend/src/runs/shared/subagent-prompt-runtime.js", {});
 	const names = [];
 	const pi = new Proxy({}, { get: (_t, k) => k === "registerTool" ? (x) => names.push(x.name) : k === "events" ? { on() {}, emit() {} } : () => {} });
 	reg(pi);
