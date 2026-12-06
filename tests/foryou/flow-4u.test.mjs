@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base adds a sleeping 4u entry so forwarding has a real target (brook 12-06: no forwarding to a name nobody holds)
 // brook 11-08: 4u becomes "4u", runs in ~/4u (its rules file there), and the memory moves to the hub about-me
 // skill with one Save; "for-you" mail still arrives.
 import test from "node:test";
@@ -38,6 +39,8 @@ test("4u keeps 4u's history: the session file moves from the home dir to ~/4u's,
 test("chat: the old name for-you forwards to 4u and its waiting mail moves along", () => {
   const root = mkdtempSync(join(tmpdir(), "4u-chat-"));
   const old = chat.join_({ name: "for-you", cwd: "/h", pid: 0, session: "phi-foryou", at: 0, status: "idle", doing: "", claims: [] }, () => {}, root); old.close();
+  // brook 12-06: forwarding reaches a session that exists (here 4u, asleep), never a name nobody holds.
+  chat.join_({ name: "4u", cwd: "/h", pid: 0, session: "phi-foryou", at: 0, status: "idle", doing: "" }, () => {}, root).close();
   mkdirSync(join(root, "for-you", "inbox"), { recursive: true });
   writeFileSync(join(root, "for-you", "inbox", "1-a.json"), JSON.stringify({ id: "a", from: "phi", text: "hi" }));
   assert.equal(chat.retireName("for-you", "4u", "phi-foryou", root), true);

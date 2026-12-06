@@ -60,13 +60,16 @@ const ACTIVE_UNNAMED_MS = 60 * 60_000, ACTIVE_NAMED_MS = 24 * 60 * 60_000;
  */
 export function activeBoard(root = chatRoot(), now = Date.now()): Peer[] {
   const live = board(root), tops = live.filter((p) => !isChild(p));
-  const named = (p: Peer) => p.chosen || p.session === "phi-foryou" || p.session === "phi-learn";
+  const named = (p: Peer) => p.chosen || !!fixedName(p.session);
   return tops.filter((p) => named(p) ? p.status === "busy" || now - p.at < ACTIVE_NAMED_MS : now - p.at < ACTIVE_UNNAMED_MS)
     .map((p) => { const n = live.filter((c) => isChild(c) && c.parent && c.parent === p.session).length; return n ? { ...p, workers: n } : p; });
 }
 
-/** The board name base of a session: its folder name; the 4u coordinator is "4u" (was "for-you", which forwards); brook's learn session is "learn" (11-15). */
-export const nameBase = (cwd: string, sessionId?: string) => sessionId === "phi-foryou" ? "4u" : sessionId === "phi-learn" ? "learn" : (cwd.split("/").filter(Boolean).pop() || "pi");
+/** The fixed name of brook's own sessions: the 4u coordinator is "4u", the learn session "learn" (11-15). Any prefix:
+ *  running ones kept the old project prefix in their ids after the rename (12-06: the board showed "me", "me-3"). */
+export const fixedName = (sessionId?: string) => /^[a-z]+-foryou$/.test(sessionId ?? "") ? "4u" : /^[a-z]+-learn$/.test(sessionId ?? "") ? "learn" : undefined;
+/** The board name base of a session without a name: its folder name, or its fixed name. */
+export const nameBase = (cwd: string, sessionId?: string) => fixedName(sessionId) ?? (cwd.split("/").filter(Boolean).pop() || "pi");
 
 /** Pick a free name for a new session: base, base-2, ... (a dead holder's name can be taken over, with its mail). */
 export function claimName(base: string, pid: number, root = chatRoot(), session?: string): string {
@@ -85,19 +88,48 @@ export function claimName(base: string, pid: number, root = chatRoot(), session?
   }
 }
 
-/** Resolve a target by exact name or a unique prefix; dead names still resolve so mail can wait for them. */
-export function find(to: string, root = chatRoot(), self?: string): string | { error: string } {
-  const moved = forward(to, root);
-  if (moved !== to) return moved === self ? { error: `"${to}" is now you (${moved})` } : moved;
-  const all = entries(root).filter((p) => p.name !== self);
-  const exact = all.find((p) => p.name === to);
-  if (exact) return exact.name;
-  const hits = all.filter((p) => p.name.startsWith(to.toLowerCase()));
-  const live = hits.filter((p) => p.live);
-  if (live.length === 1) return live[0].name;
-  if (hits.length === 1) return hits[0].name;
-  return { error: hits.length ? `"${to}" matches ${hits.map((p) => p.name).join(", ")}` : `no session named "${to}" (see board)` };
+const edits = (a: string, b: string) => {
+  const d = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { let prev = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; } }
+  return d[b.length];
+};
+/** Live sessions whose names look like `to`, for the error on a name nobody holds. */
+function similar(to: string, all: Array<Peer & { live: boolean }>, self?: string): string {
+  const live = all.filter((p) => p.live && p.name !== self && !isChild(p)).map((p) => p.name);
+  const near = live.filter((n) => n.includes(to) || to.includes(n) || n.slice(0, 3) === to.slice(0, 3) || edits(n, to) <= 2);
+  return near.length ? `Live sessions with similar names: ${near.join(", ")}.` : `Live sessions: ${live.join(", ") || "none"}.`;
 }
+
+/**
+ * Resolve a target by exact name or a unique prefix (brook 12-06: mail to "4u" and an old project name was lost silently).
+ * - A live session: its name. An old name forwards only to the live session that took it over (rename, same session id).
+ * - Asleep (a top-level session not running now): its name; mail waits in its inbox until it comes back.
+ * - Unknown, or a finished subagent worker: an error naming live sessions with similar names.
+ */
+export function find(to: string, root = chatRoot(), self?: string): string | { error: string } {
+  const all = entries(root), key = to.toLowerCase();
+  const byName = new Map(all.map((p) => [p.name, p]));
+  const resolve = (name: string) => {
+    const p = byName.get(forward(name, root));
+    if (!p || p.live || !p.session) return p;
+    return all.find((x) => x.live && x.session === p.session) ?? p;  // renamed: the live holder of the same session
+  };
+  const usable = (p?: Peer & { live: boolean }) => !!p && (p.live || !isChild(p));
+  const none = () => ({ error: `No live session named "${to}". ${similar(key, all, self)}` });
+  if (byName.has(key) || forward(key, root) !== key) {
+    const p = resolve(key);
+    if (!usable(p)) return none();
+    return p!.name === self ? { error: `"${to}" is you (${self})` } : p!.name;
+  }
+  const hits = [...new Set(all.filter((p) => p.name.startsWith(key)).map((p) => resolve(p.name)).filter(usable).map((p) => p!.name))].filter((n) => n !== self);
+  const live = hits.filter((n) => byName.get(n)?.live);
+  if (live.length === 1) return live[0];
+  if (hits.length === 1) return hits[0];
+  return hits.length ? { error: `"${to}" matches ${hits.join(", ")}` } : none();
+}
+
+/** Is this name a running session (mail is delivered now) or asleep (mail waits)? */
+export const isLive = (name: string, root = chatRoot()) => entries(root).some((p) => p.name === name && p.live);
 
 /**
  * Point an old board name at a new one (brook 11-08: "for-you" became "4u"): mail and lookups for the old name

@@ -172,7 +172,7 @@ test("chat plugin: due checks wait while this session works; a reply during the 
   for (const f of handlers.session_start) f({}, ctx);
   t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
   await tools.chat.execute("1", { action: "send", to: "phi", message: "may I add a line?" }, undefined, undefined, ctx);
-  const me = "bell", file = W.waitingPath(root, me);
+  const me = "phi-bell", file = W.waitingPath(root, me);  // brook 12-06: the board name is the session name
   const due = () => { C.sharedClock(pi).pick(1e-6); };  // brook 11-18: the session's one schedule
   const checks = () => sent.filter(x => x.m.customType === "phi-check").length;  // brook 11-11 (via 4u): "one shared check" for all waits: quiet checks now arrive as one 'phi-check' message from core/check-clock.ts.
   for (const f of handlers.agent_start) f({}, ctx);

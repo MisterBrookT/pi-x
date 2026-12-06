@@ -19,7 +19,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Box, Markdown, Text } from "@earendil-works/pi-tui";
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { activeBoard, board, chatRoot, claimName, nameBase, nameFree, retireName, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
+import { activeBoard, board, chatRoot, claimName, fixedName, isLive, nameBase, nameFree, retireName, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_CHANGED, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
 import { clock } from "../core/tracker.ts";
@@ -130,15 +130,17 @@ export default function (pi: ExtensionAPI) {
     talkUi = ctx.ui;
     { const sid = ctx.sessionManager?.getSessionId?.(); if (sid) loadTalk(sid, pi.sendMessage.bind(pi) as never); }
     talkStatus();
-    // Names are the folder name only (kaji, mango-2), never a task title or a "π - " prefix.
-    const base = nameBase(ctx.cwd, ctx.sessionManager?.getSessionId?.());
+    // brook 12-06: the board name is the Pi session name, one source of truth. A session without one gets its folder
+    // name (kaji, mango-2), written back as its session name; 4u and learn always have their fixed names.
+    const sid = ctx.sessionManager?.getSessionId?.();
+    const base = nameBase(ctx.cwd, sid);
     if (OFF.has(slug(base)) || process.env.PHI_CHAT_OFF) return;  // brook's personal session stays out of project chat
-    const name = claimName(base, process.pid, undefined, ctx.sessionManager?.getSessionId?.());
-    // Keep Pi's own session name (Remote list, /resume) in step; the id and routing stay the same.
-    const named = pi.getSessionName();
-    if (named && named !== name) (pi as { setSessionName?: (n: string) => void }).setSessionName?.(name);
+    const own = pi.getSessionName()?.replace(/^π\s*-\s*/, "");
+    const wanted = fixedName(sid) ?? (own ? slug(own) : undefined);
+    const name = wanted && nameFree(wanted, sid) ? wanted : claimName(wanted ?? base, process.pid, undefined, sid);
+    if (pi.getSessionName() !== name) (pi as { setSessionName?: (n: string) => void }).setSessionName?.(name);
     const fam = new RegExp(`^${slug(base).replace(/[.]/g, "\\.")}(-\\d+)?$`);
-    me = { name, cwd: ctx.cwd, pid: process.pid, session: ctx.sessionManager?.getSessionId?.(), at: Date.now(), status: "idle", doing: "", ...(process.env.PI_SUBAGENT_PARENT_SESSION ? { parent: process.env.PI_SUBAGENT_PARENT_SESSION } : {}), ...(fam.test(name) ? {} : { chosen: true }) };
+    me = { name, cwd: ctx.cwd, pid: process.pid, session: sid, at: Date.now(), status: "idle", doing: "", ...(process.env.PI_SUBAGENT_PARENT_SESSION ? { parent: process.env.PI_SUBAGENT_PARENT_SESSION } : {}), ...(fam.test(name) ? {} : { chosen: true }) };
     // The coordinator was "for-you" until 11-08: that name now forwards to "4u".
     if (name === "4u") retireName("for-you", "4u", me.session);
     room = join_(me, receive);
@@ -164,7 +166,9 @@ export default function (pi: ExtensionAPI) {
     return `Renamed "${old}" to "${name}". Messages to "${old}" still reach you.`;
   };
   pi.on("session_info_changed" as any, (e: { name?: string }, ctx: ExtensionContext) => {
-    if (e?.name && me && slug(e.name) !== me.name && me.session !== "phi-foryou") {
+    const fixed = fixedName(me?.session);
+    if (e?.name && me && fixed && e.name !== fixed) (pi as { setSessionName?: (n: string) => void }).setSessionName?.(fixed);
+    else if (e?.name && me && slug(e.name) !== me.name) {
       const r = rename(e.name);
       if (!r.startsWith("Renamed") && ctx.hasUI && !r.startsWith("Already")) ctx.ui.notify(r, "warning");
     }
@@ -256,11 +260,11 @@ export default function (pi: ExtensionAPI) {
         if (typeof to !== "string") return to.error;
         const n = send(me.name, to, p.message);
         sent = { ...n, to };
-        const live = board().some((x) => x.name === to);
+        const live = isLive(to);
         // The last message is mine: I wait, and the clock (30, then 60 min) restarts.
         setWaiting(w => sentNote(w, { to, at: n.at, message: p.message }, live));
         const next = checks.next();
-        return `Sent to ${to}.` + (!live ? " It is not running now; the message waits until it comes back." : " Its answer will arrive as a message.") +
+        return `Sent to ${to}.` + (!live ? ` "${to}" is asleep (not running now); the message waits in its inbox and is delivered when it comes back.` : " Its answer will arrive as a message.") +
           (next ? ` Next check ${clock(next)} if no reply.` : "");
       })();
       const details = p.action === "send" && sent ? { sent } : {};
