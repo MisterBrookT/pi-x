@@ -243,12 +243,13 @@ test("Mac stale strip selection never replies to another row; shutdown releases 
 
 
 
-test("switching to RPC or another session removes terminal input ownership", async t => {
+// brook 12-05 "it should be general": another TUI session keeps the strip keys; only RPC drops them.
+test("switching to RPC removes terminal input ownership; another TUI session keeps it", async t => {
  const d=tmp(),f=await liveKeyboard(t,d);
  for(const start of f.pi.handlers.session_start) await start({}, {...f.ctx,mode:"rpc"});
  assert.equal(f.installed(),false);assert.equal(f.removed(),1);
  for(const start of f.pi.handlers.session_start) await start({}, {...f.ctx,sessionManager:{getSessionId:()=>"other"}});
- assert.equal(f.installed(),false);
+ assert.equal(f.installed(),true);
 });
 
 test("Mac 4u list (brook 11-12): up to stripMax rows (default 3) newest first, then '+N more'; never a bare '4u N', folded or not", async t => {

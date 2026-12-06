@@ -71,7 +71,10 @@ const memoryDirOf = (dir?: string) => proactivePaths(dir).dir;
 export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	// The phone side: the bell page, cards on the 4u session, and its /api/foryou routes.
 	registerHubPlugin("foryou", forYouHub(), forYouRelayAllowed);
-	const isCoordinator = (ctx: any) => ctx?.sessionManager?.getSessionId?.() === forYouSession.id;
+	// brook 12-05 "it should be general": every TUI session draws the strip and handles its keys (showsStrip);
+	// only the 4u session keeps 4u's own jobs: rounds, the old tool alias, the badge, the asks pointer, the memory block (isForYou).
+	const isForYou = (ctx: any) => ctx?.sessionManager?.getSessionId?.() === forYouSession.id;
+	const showsStrip = (ctx: any) => ctx?.mode === "tui" && !!ctx?.hasUI;
 	let isForYouProcess = false;
 	const sessions = deps.sessions ?? hubSessions;
 
@@ -159,7 +162,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		const active = new Set(pi.getActiveTools());
 		// foryou is in every session (brook 11-27); the old loops alias stays 4u's only.
 		active.add(TOOL);
-		if (isCoordinator(ctx)) active.add(OLD_TOOL); else active.delete(OLD_TOOL);
+		if (isForYou(ctx)) active.add(OLD_TOOL); else active.delete(OLD_TOOL);
 		active.delete("memory"); active.delete("job");
 		pi.setActiveTools([...active]);
 	};
@@ -231,8 +234,8 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	let asksShown = "";
 	const check = async (ctx: any) => {
 		try { setForYouCount(readOpen(deps.dir).filter(i => i.status === "pending").length); } catch { /* the strip count is best effort */ }
-		if (!isCoordinator(ctx) || !ctx.hasUI) return;
-		liveWidget(ctx);
+		if (showsStrip(ctx)) liveWidget(ctx);
+		if (!isForYou(ctx) || !ctx.hasUI) return;
 		// brook 11-17: other sessions' open questions show here as pointers (from the hub), never as copies.
 		const asks = askPointers(await sessions().catch(() => []) as never), k = asks.join("\n");
 		if (k !== asksShown) { asksShown = k; ctx.ui.setWidget?.("foryou-asks", asks.length ? asks : undefined); }
@@ -240,7 +243,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		if (any !== badged) { badged = any; (deps.badge ?? ottyBadge)(any); }
 	};
 	const focusForYou = async (ctx: ExtensionContext) => {
-		if (!isCoordinator(ctx) || ctx.mode !== "tui") return;
+		if (!showsStrip(ctx)) return;
 		liveContext = ctx;
 		liveFocus.focus();
 	};
@@ -251,7 +254,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	const installLiveInput = (ctx: ExtensionContext) => {
 		removeLiveInput?.(); removeLiveInput = undefined;
 		liveContext = undefined; liveFocus.reset(); liveShown = "";
-		if (!isCoordinator(ctx) || ctx.mode !== "tui" || !ctx.ui.onTerminalInput) return;
+		if (!showsStrip(ctx) || !ctx.ui.onTerminalInput) return;
 		removeLiveInput = ctx.ui.onTerminalInput(data => {
 			if (matchesKey(data, CARD_KEY)) return undefined;
 			if (!liveFocus.selectedId && matchesKey(data, FOLD_KEY)) {
@@ -286,9 +289,9 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		return box;
 	});
 	pi.on("input", async (event, ctx) => {
-		if (savedDraft && event.source === "interactive" && isCoordinator(ctx)) { const d = savedDraft; savedDraft = ""; setTimeout(quietly(() => { if (!ctx.ui.getEditorText?.()) ctx.ui.setEditorText(d); }), 0); }
+		if (savedDraft && event.source === "interactive") { const d = savedDraft; savedDraft = ""; setTimeout(quietly(() => { if (!ctx.ui.getEditorText?.()) ctx.ui.setEditorText(d); }), 0); }
 		// A 4u chip (Mac input or phone input) reaches 4u as the item itself: id, source, who, gist.
-		if (isCoordinator(ctx) && event.text.includes(CHIP_MARK)) { const text = chipExpand(event.text, forYouRows(deps.dir)); if (text !== event.text) return { action: "transform" as const, text }; }
+		if (event.text.includes(CHIP_MARK)) { const text = chipExpand(event.text, forYouRows(deps.dir)); if (text !== event.text) return { action: "transform" as const, text }; }
 		if (event.source !== "extension" || event.images?.length) return { action: "continue" as const };
 		const m = loopMessage(event.text);
 		if (!m) return { action: "continue" as const };
@@ -297,7 +300,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	});
 	pi.on("session_start", (_e, ctx) => {
 		onStripChange("foryou", () => { liveShown = ""; liveWidget(ctx); });
-		isForYouProcess = isCoordinator(ctx);
+		isForYouProcess = isForYou(ctx);
 		apply(ctx);
 		installLiveInput(ctx);
 		clearInterval(timer);
@@ -312,10 +315,10 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		liveContext = undefined; liveFocus.reset();
 	});
 	// /context html shows this block as "4u memory"; Pi's own /export cannot see it.
-	setInjected("4u memory", async (ctx: any) => isCoordinator(ctx) ? coordinatorContext(deps.dir) : undefined);
+	setInjected("4u memory", async (ctx: any) => isForYou(ctx) ? coordinatorContext(deps.dir) : undefined);
 	pi.on("before_agent_start", async (event, ctx) => {
 		apply(ctx);
-		if (!isCoordinator(ctx)) return undefined;
+		if (!isForYou(ctx)) return undefined;
 		try { return { systemPrompt: `${event.systemPrompt}\n\n${coordinatorContext(deps.dir)}` }; } catch { return undefined; }
 	});
 	// "@foryou:<id>" in any session: completion in the input box, and the full loop on send.
