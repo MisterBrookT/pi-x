@@ -1,29 +1,30 @@
-// The one routing decision (brook 11-16: "simple, easy to understand, effective"). One pure function:
-// decide(models, accounts, events, now, seats, session, pin) -> model + account. No file, no clock, no memory.
-// MODEL: the session's scoped models, top to bottom (DEFAULT_MODELS when there is none); the first with a usable account.
-// ACCOUNT: a session sticks to one account (its prompt cache is per account). Without one, it takes the usable account
-// of the family with the fewest live sessions (ties: config.json accounts order), skipping accounts near their limit
-// (NEAR_LIMIT_LEFT) unless nothing else is usable. Only a session whose account is out moves. A subagent child is its own
-// session, so parallel children spread. A pin (config.json route.claude / route.codex) is the only account of its family.
+// The one routing decision: an interpreter of the routing spec (routing-spec.ts, config.json `routing`). No rule is
+// hard-coded here; every choice below reads a spec key. One pure function: no file, no clock, no memory.
+// PROVIDER: Auto tries spec.provider.auto_order (claude, codex), each as its role model (core/models.ts main / fallback):
+// the first provider with a usable account. A model brook picked locks its provider; when all its accounts are out it
+// moves to the auto order only if switch_when_locked_out, else it stops.
+// ACCOUNT: the same rules for every provider, each a spec.account key.
 import { modelFor } from "../core/models.ts";
+import { ROUTING_DEFAULTS, type Family, type RoutingSpec } from "./routing-spec.ts";
+export type { Family };
 export type Scope = "model" | "account";
-export type Family = "claude" | "codex";
 export interface Model { model: string; family: Family }
-/** With no scoped list: the `main` role, then `fallback` (core/models.ts; config.json `models` overrides). */
-export const defaultModels = (): Model[] => (["main", "fallback"] as const).map(r => modelFor(r)).map(model => ({ model, family: /claude/.test(model) ? "claude" : "codex" }));
-export const DEFAULT_MODELS: Model[] = defaultModels();
+const ROLE: Record<Family, "main" | "fallback"> = { claude: "main", codex: "fallback" };
+/** The model Auto uses for a provider (core/models.ts roles; config.json `models` overrides). */
+const modelOf = (f: Family): Model => ({ model: modelFor(ROLE[f]), family: f });
+/** Auto's model order: the spec's provider order, each as its role model. */
+export const autoModels = (spec: RoutingSpec = ROUTING_DEFAULTS): Model[] => spec.provider.auto_order.map(modelOf);
 /** A session is live while its last request is this recent; only live sessions count on an account. */
 export const LIVE_MS = 30 * 60_000;
-/** A new pick skips an account whose known % left is at or below this, unless no other account is usable. */
-export const NEAR_LIMIT_LEFT = 5;
-/** One account as data: `usable` = enabled, signed in, not denied. `left` is % left, `readAt` when that was measured (epoch ms). */
+/** One account as data: `usable` = enabled, signed in as its configured email, not denied. `left` is % left, `readAt` when that was measured (epoch ms). */
 export interface Acct { id: string; family: string; usable: boolean; left?: number; readAt?: number; resetAt?: number }
 /** One reported failure. `limit` = quota or rate limit, `auth` = login refused or unreadable. `until` = when it may be over (epoch ms). */
 export interface Ev { v: number; at: number; account: string; model: string; kind: "limit" | "auth"; scope: Scope; until: number }
 /** The account a session's last request ran on (phi.db kv session-accounts), and when. */
 export interface Seat { session: string; account: string; family: string; at: number }
-export type Pin = Partial<Record<Family, string>>;
 export interface Decision { model: string; family: Family; account: string; /** the accounts to try, in order */ accounts: string[] }
+/** Who asks: a picked model locks its provider; a subagent child names its parent session. */
+export interface Ask { locked?: Model; parent?: string }
 
 /**
  * Failures that still count. Down is immediate; up needs proof, never the clock alone: a limit of a usable account is
@@ -44,25 +45,38 @@ export function live(events: Ev[], accounts: Acct[], now: number): Ev[] {
 	});
 }
 
-/** The model's usable accounts, fewest live sessions first (this session not counted), ties in config.json accounts order. */
-function pool(m: Model, accounts: Acct[], failed: Ev[], seats: Seat[], session: string, now: number, pin: Pin): string[] {
-	const out = (id: string) => failed.some(e => e.account === id && (e.scope === "account" || e.model === m.model)), want = pin[m.family];
+/** The model's usable accounts in try order: fewest live sessions first when spreading (this session not counted), ties and no-spread in config.json order. */
+function pool(m: Model, accounts: Acct[], failed: Ev[], seats: Seat[], session: string, now: number, spread: boolean): string[] {
+	const out = (id: string) => failed.some(e => e.account === id && (e.scope === "account" || e.model === m.model));
 	const count = new Map<string, number>();
-	for (const s of seats) if (s.family === m.family && s.session !== session && now - s.at < LIVE_MS) count.set(s.account, (count.get(s.account) ?? 0) + 1);
-	return accounts.filter(a => a.family === m.family && a.usable && a.left !== 0 && !out(a.id) && (!want || a.id === want))
+	if (spread) for (const s of seats) if (s.family === m.family && s.session !== session && now - s.at < LIVE_MS) count.set(s.account, (count.get(s.account) ?? 0) + 1);
+	return accounts.filter(a => a.family === m.family && a.usable && a.left !== 0 && !out(a.id))
 		.map((a, i) => [a.id, count.get(a.id) ?? 0, i] as const).sort((x, y) => x[1] - y[1] || x[2] - y[2]).map(x => x[0]);
 }
+const seatOf = (seats: Seat[], session: string, f: Family) => seats.filter(s => s.session === session && s.family === f).sort((x, y) => y.at - x.at)[0]?.account;
 
-/** The first model with a usable account, on this session's account when it is still usable; undefined when none. */
-export function decide(models: Model[], accounts: Acct[], events: Ev[], now: number, seats: Seat[], session: string, pin: Pin = {}): Decision | undefined {
-	const failed = live(events, accounts, now);
-	for (const m of models) {
-		const ids = pool(m, accounts, failed, seats, session, now, pin);
-		if (!ids.length) continue;
-		const mine = seats.filter(s => s.session === session && s.family === m.family).sort((x, y) => y.at - x.at)[0]?.account;
-		const near = new Set(accounts.filter(a => a.left !== undefined && a.left <= NEAR_LIMIT_LEFT).map(a => a.id));
-		const account = mine && ids.includes(mine) ? mine : ids.find(id => !near.has(id)) ?? ids[0]!;
-		return { model: m.model, family: m.family, account, accounts: [account, ...ids.filter(id => id !== account)] };
+/** One provider's account by the spec's account rules; undefined when it has none for this session. */
+function account(m: Model, accounts: Acct[], failed: Ev[], now: number, seats: Seat[], session: string, ask: Ask, spec: RoutingSpec): Decision | undefined {
+	const r = spec.account, child = !!ask.parent, mine = seatOf(seats, session, m.family);
+	const ids = pool(m, accounts, failed, seats, session, now, child ? r.spread_new_subagent : r.spread_new_session);
+	const keep = (id: string) => ({ model: m.model, family: m.family, account: id, accounts: [id, ...ids.filter(x => x !== id)] });
+	if (mine && r.keep_while_working && ids.includes(mine)) return keep(mine);
+	// Its account is out: without next_on_limit the session does not move to another account of this provider.
+	if (mine && r.keep_while_working && !r.next_on_limit) return undefined;
+	if (!ids.length) return undefined;
+	const parentSeat = child && !r.spread_new_subagent ? seatOf(seats, ask.parent!, m.family) : undefined;
+	if (parentSeat && ids.includes(parentSeat)) return keep(parentSeat);
+	const near = new Set(accounts.filter(a => a.left !== undefined && a.left <= r.skip_below_percent).map(a => a.id));
+	return keep(ids.find(id => !near.has(id)) ?? ids[0]!);
+}
+
+/** Auto (no lock): the first provider of `models` with an account. Locked: that model only, unless switch_when_locked_out. */
+export function decide(models: Model[], accounts: Acct[], events: Ev[], now: number, seats: Seat[], session: string, spec: RoutingSpec = ROUTING_DEFAULTS, ask: Ask = {}): Decision | undefined {
+	const failed = live(events, accounts, now), one = (m: Model) => account(m, accounts, failed, now, seats, session, ask, spec);
+	if (ask.locked) {
+		const d = one(ask.locked);
+		if (d || !spec.provider.switch_when_locked_out) return d;
 	}
+	for (const m of models) { const d = one(m); if (d) return d; }
 	return undefined;
 }

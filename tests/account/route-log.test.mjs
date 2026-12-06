@@ -8,8 +8,9 @@ import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_MODELS, decide, live } from "../../plugins/account/route-decide.ts";
-import { EXHAUSTED, ROUTER_V, WAIT, appendEvent, current, readEvents, record, untilFor } from "../../plugins/account/route-log.ts";
+import { autoModels, decide, live } from "../../plugins/account/route-decide.ts";
+const DEFAULT_MODELS = autoModels();
+import { ROUTER_V, WAIT, appendEvent, current, readEvents, record, untilFor } from "../../plugins/account/route-log.ts";
 import { logRead as __lr, logClear as __lc, logAdd as __la } from "../../plugins/core/phidb.ts";
 import { phiState } from "../helpers/phi-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
@@ -58,7 +59,7 @@ test("a newer failure of the same account replaces the older one", () => {
 });
 
 const home = () => mkdtempSync(join(tmpdir(), "routing-"));
-const inputs = (h, more = {}) => ({ home: h, models: DEFAULT_MODELS, accounts: ACCTS(), seats: [], session: "s", now: NOW, find: () => ({}), ...more });
+const inputs = (h, more = {}) => ({ home: h, models: DEFAULT_MODELS, accounts: ACCTS(), seats: [], session: "s", now: NOW, recheck: false, find: () => ({}), ...more });
 const printed = h => phiState(h, "route.json");
 
 test("the log: failures of this code version count; lines of another version, torn or wrong lines are ignored", () => {
@@ -92,8 +93,26 @@ test("a model missing from the registry, or no model, fails before anything is w
 	assert.throws(() => current(inputs(h, { find: (p, id) => id === "gpt-6.2-sol" ? undefined : {} })), /Auto model unavailable: phi-codex\/gpt-6.2-sol/);
 	assert.throws(() => current(inputs(h, { models: [] })), /Invalid routing policy/);
 	assert.equal((phiState(h, "route.json") !== undefined), false);
-	assert.throws(() => current(inputs(h, { accounts: [] })), new RegExp(EXHAUSTED.slice(0, 20)));
-	assert.equal(printed(h).reason, "Auto exhausted");
+	assert.throws(() => current(inputs(h, { accounts: [] })), /Auto stopped/);
+	assert.equal(printed(h).reason, "Auto stopped");
+});
+
+// brook 12-06: the printout said provider phi-codex / reason "Auto exhausted" when nothing was usable, which read as a
+// switch to codex. A stop names no model; its message names the accounts, their reset times and "/model to switch".
+test("a stop names no model: the printout has no provider, and the message lists each account, its reset time and /model", () => {
+	const h = home(), reset = NOW + 90 * MIN;
+	const accounts = [acct("a", "claude", { left: 0, resetAt: reset }), acct("b", "claude", { usable: false }), acct("x", "codex", { left: 0, resetAt: reset })];
+	let msg; try { current(inputs(h, { accounts })); } catch (e) { msg = e.message; }
+	assert.match(msg, /^Auto stopped/);
+	for (const id of ["a", "b", "x"]) assert.match(msg, new RegExp(`^${id}: `, "m"));
+	assert.match(msg, /a: 0% left, resets \d+ \w+, \d\d:\d\d/);
+	assert.match(msg, /\/model to switch/);
+	assert.doesNotMatch(msg, /gpt|opus|phi-codex|phi-anthropic/);
+	const p = printed(h);
+	assert.deepEqual([p.provider, p.model, p.account, p.reason], [null, null, null, "Auto stopped"]);
+	let locked; try { current(inputs(h, { accounts, ask: { locked: { model: OPUS, family: "claude" } } })); } catch (e) { locked = e.message; }
+	assert.match(locked, /every claude account is out/);
+	assert.doesNotMatch(locked, /^x: /m, "a locked stop lists only its provider's accounts");
 });
 
 test("how long a failure waits: the reset time when known, 30 min when not, never under 1 min or over 6 h", () => {

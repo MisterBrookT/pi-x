@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
 const home = mkdtempSync(join(tmpdir(), "phi-acct-")), helm = join(home, "helm");
-process.env.PHI_HOME = home; process.env.PHI_HELM_SESSIONS = helm; delete process.env.PHI_CLAUDE_ROUTE;
+process.env.PHI_HOME = home; process.env.PHI_HELM_SESSIONS = helm;
 mkdirSync(helm); writeFileSync(join(home,"auth.json"), "{}");
 const prof = join(home, "claude-mb"); mkdirSync(prof); writeFileSync(join(prof, ".claude.json"), JSON.stringify({ oauthAccount: { accountUuid: "test" } }));
 writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "mbench", label: "mbench", configDir: prof }, { id: "own", label: "brook" }, {id:"apple",label:"apple",provider:"codex",dir:home}, {id:"crew",label:"crew",provider:"codex",dir:home}, {id:"retired",label:"retired",disabled:true}] }));
@@ -24,29 +24,27 @@ const { relayAllowed } = await jiti.import("../../plugins/remote/transports/clou
 const { registerHubPlugin } = await jiti.import("../../plugins/core/hub-plugin.ts");
 
 // plugins/account only holds the data (4u 11-13: "never picks"); the one decision (plugins/account/route-decide.ts) spreads
-// sessions over accounts (brook 11-16), and a global pin is its input.
-test("auto: a new session takes the account with the fewest live sessions; a global pin wins", async () => {
+// sessions over accounts (brook 11-16). brook 12-06: there is no pin.
+test("auto: a new session takes the account with the fewest live sessions; there is no pin", async () => {
 	const { decide } = await jiti.import("../../plugins/account/route-decide.ts");
-	const { evidence, pins, seats } = await jiti.import("../../plugins/account/route-log.ts");
-	const pick = (s = "new") => decide([{ model: "m", family: "claude" }], evidence(), [], Date.now(), seats(), s, pins())?.accounts;
+	const { evidence, seats } = await jiti.import("../../plugins/account/route-log.ts");
+	const pick = (s = "new") => decide([{ model: "m", family: "claude" }], evidence(), [], Date.now(), seats(), s)?.accounts;
 	assert.equal(k.plan, undefined, "plugins/account has no picker");
 	assert.equal(pick()[0], "mbench", "no sessions: the order of accounts.json");
 	k.recordAccountUsed("s1", "mbench");
 	assert.equal(pick()[0], "own", "mbench has a live session now");
 	assert.equal(pick("s1")[0], "mbench", "s1 keeps its account");
-	process.env.PHI_CLAUDE_ROUTE = "own";
-	assert.deepEqual(pick(), ["own"]);
-	delete process.env.PHI_CLAUDE_ROUTE;
+	assert.equal(k.choice, undefined); assert.equal(k.setChoice, undefined);
 });
 
-test("rows: Kaji's meaning (tighter window, its reset), Codex shown but not switchable, no secrets; a limit on record shows when the account may be tried again", async () => {
+test("rows: Kaji's meaning (tighter window, its reset), Codex shown, nothing switchable (no pin), no secrets; a limit on record shows when the account may be tried again", async () => {
 	k.recordUsage("own", { left: 30, resetsAt: soon });
 	const { record } = await jiti.import("../../plugins/account/route-log.ts"); record(home, "phi-anthropic/m", "own", { kind: "limit", scope: "model", reset: now + 3600_000 }, now);
 	const rows = accountRows(now);
 	const own = rows.find(r => r.id === "own"), cx = rows.find(r => r.id === "apple");
 	assert.equal(own.left, 30); assert.equal(own.resetsAt, soon); assert.equal(own.window, "5h");
-	assert.equal(own.canSwitch, true); assert.equal(own.lastResponse.status,429); assert.equal(own.resting,true); assert.equal(own.retryEligible,false); assert.equal(own.retryAt, now + 3600_000); assert.equal(rows.find(r => r.id === "mbench").retryAt, undefined); assert.ok(own.observedAt>=now);
-	assert.equal(cx.left, 99); assert.ok(rows.some(r=>r.id==="crew")); assert.ok(!rows.some(r=>r.id==="retired")); assert.equal(cx.canSwitch, false);
+	assert.equal(own.canSwitch, undefined); assert.equal(own.lastResponse.status,429); assert.equal(own.resting,true); assert.equal(own.retryEligible,false); assert.equal(own.retryAt, now + 3600_000); assert.equal(rows.find(r => r.id === "mbench").retryAt, undefined); assert.ok(own.observedAt>=now);
+	assert.equal(cx.left, 99); assert.ok(rows.some(r=>r.id==="crew")); assert.ok(!rows.some(r=>r.id==="retired")); assert.equal(cx.canSwitch, undefined);
 	assert.doesNotMatch(JSON.stringify(rows), /token|secret|configDir|credential|claude-mb/i);
 });
 
@@ -54,7 +52,7 @@ test("hub: GET /api/accounts; no session account endpoint (brook 11-09); session
 	const calls = [];
 	const inst = accountsHub()({ refreshSession: id => calls.push(id) });
 	const list = await inst.route("GET", "/api/accounts", async () => ({}));
-	assert.equal(list.status, 200); assert.equal(list.body.route, "auto");
+	assert.equal(list.status, 200); assert.equal(list.body.route, undefined, "no pin (brook 12-06)");
 	assert.equal(inst.route("POST", "/api/sessions/abc/account", async () => ({ account: "mbench" })), undefined);
 	assert.deepEqual(calls, []);
 	k.recordAccountUsed("abc", "mbench");
@@ -81,8 +79,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.waitForFunction(() => /Opus/.test(document.getElementById("piFooter")?.textContent || ""));
 		await page.evaluate(() => document.querySelector("[data-pf-model]").click());
 		await page.locator("#modelSheet").waitFor();
-		assert.equal(await page.locator("#accountList [data-account]").count(), 0, "no per-session account pick (brook 11-09)");
-		assert.equal(await page.locator("#accountHead").isHidden(), true);
+		assert.equal(await page.locator("#modelSheet [data-account]").count(), 0, "no account pick (brook 11-09, 12-06)");
 		await page.keyboard.press("Escape");
 		await page.evaluate(() => { document.getElementById("modelShade").click(); showAppearance(); });
 		await page.evaluate(() => document.querySelector('[data-set-nav="accounts"]').click());

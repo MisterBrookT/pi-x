@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import crypto from "node:crypto";
 import { kvGet, kvSet } from "../core/phidb.ts";
 import { patchConfig, readConfigStrict } from "../core/config.ts";
-import { forgetUsage, inventory, choice, setChoice, outcomes, ready, refreshUsage, lastAccountUsed, usage, type Account } from "./accounts.ts";
+import { forgetUsage, inventory, outcomes, ready, refreshUsage, lastAccountUsed, usage, type Account } from "./accounts.ts";
 
 const USAGE = "Usage: accounts-cli list [session-id] | usage [--json] [--force] | add <id> [--label <label>] | remove <id> | disable <id> | enable <id>\n";
 const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
@@ -30,7 +30,7 @@ const known = (list: Entry[], id: string) => list.find(a => a.id === id) ?? fail
 if (command === "list") {
   if (rest.length > 1) fail(USAGE);
   const session = rest[0], readings = usage();
-  console.log(JSON.stringify({ route: choice(), ...(session ? { session: { lastAccountUsed: lastAccountUsed(session) ?? null } } : {}), accounts: inventory().map(a => ({ id: a.id, label: a.label, provider: a.provider ?? "claude", ready: ready(a), ...((a as { disabled?: boolean }).disabled ? { disabled: true } : {}), credentialSource: a.configDir ? "profile" : "default", usage: readings[a.id] ?? {}, lastResponse: outcomes()[a.id] })) }, null, 2));
+  console.log(JSON.stringify({ ...(session ? { session: { lastAccountUsed: lastAccountUsed(session) ?? null } } : {}), accounts: inventory().map(a => ({ id: a.id, label: a.label, provider: a.provider ?? "claude", ready: ready(a), ...((a as { disabled?: boolean }).disabled ? { disabled: true } : {}), credentialSource: a.configDir ? "profile" : "default", usage: readings[a.id] ?? {}, lastResponse: outcomes()[a.id] })) }, null, 2));
 } else if (command === "add") {
   const id = needId();
   let label = id;
@@ -67,7 +67,6 @@ if (command === "list") {
   const { file, list } = loadAccounts(), account = known(list, id);
   const h = kvGet<Record<string, unknown>>("accounts-health", {});
   const sessions = kvGet<Record<string, { pin?: string; active?: string }>>("session-accounts", {});
-  const route = choice();
   saveAccounts(file, list.filter(a => a.id !== id));
   forgetUsage(id);
   delete h[id]; kvSet("accounts-health", h);
@@ -80,7 +79,6 @@ if (command === "list") {
     if (Object.keys(v).every(k => k === "at")) delete sessions[s];
   }
   kvSet("session-accounts", sessions);
-  if (route === id) setChoice("auto");
   console.log(`Removed ${id}. Its profile was kept.`);
   if ((account.provider ?? "claude") === "claude") {
     // Claude Code's keychain item: plain for the default profile, suffixed by a hash of the resolved config dir otherwise.

@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base dropped the removed account pin env; behavior unchanged
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
@@ -11,7 +12,6 @@ import { claudeKeychainService } from "../../plugins/phi-anthropic/claude-auth.t
 // answers 401 "Invalid authentication credentials". Phi must re-read the login and retry once.
 const home = mkdtempSync(join(tmpdir(), "phi401-"));
 process.env.PHI_HOME = home;
-delete process.env.PHI_CLAUDE_ROUTE;
 const prof = join(home, "claude-prof");
 mkdirSync(prof);
 writeFileSync(join(prof, ".claude.json"), JSON.stringify({ oauthAccount: { accountUuid: "test" } }));

@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base the account pin tests were removed with the pin; the rest is unchanged
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -16,7 +17,6 @@ const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 const home = mkdtempSync(join(tmpdir(), "phi-org403-"));
 process.env.PHI_HOME = home;
 process.env.HOME = home;
-delete process.env.PHI_CLAUDE_ROUTE;
 delete process.env.CLAUDE_CONFIG_DIR;
 const profile = join(home, "profile"), own = join(home, ".claude");
 for (const dir of [profile, own]) {
@@ -93,16 +93,6 @@ test("unrelated 403: no rotation", async () => {
   const result = await run(async () => { requests++; return new Response(unrelated, { status: 403 }); });
   assert.equal(requests, 1);
   assert.equal(result.type, "error");
-});
-
-test("a global account pin remains explicit: no silent cross-account fallback", async () => {
-  inventory([namedAccount, ownAccount]);
-  writeFileSync(join(home, "claude-route"), "profile");
-  let requests = 0;
-  const result = await run(async () => { requests++; return new Response(denied, { status: 403 }); });
-  assert.equal(requests, 1);
-  assert.equal(result.type, "error");
-  writeFileSync(join(home, "claude-route"), "auto");
 });
 
 // Audit 11-13 bug 4: a login that could not be read stopped the whole turn and nothing was learned.

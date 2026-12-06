@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { live } from "../account/route-decide.ts";
 import { evidence, readEvents } from "../account/route-log.ts";
-import { removeRegistration, choice, lastAccountUsed, rows, sessionAccounts, type AccountRow } from "../account/accounts.ts";
+import { removeRegistration, lastAccountUsed, rows, sessionAccounts, type AccountRow } from "../account/accounts.ts";
 
 /** The account rows (data) plus what the failure log says: an account with a limit or login failure on record shows
  * when it may be tried again. The log is the only place that knows (plugins/account holds no rest times). */
@@ -30,7 +30,7 @@ export const accountsHub = (): HubPlugin => _hub => ({
 			if (!removeRegistration(String(input?.id ?? ""))) return { status: 404, body: { error: "Unknown account" } };
 			return { status: 200, body: { removed: true, credentialsKept: true } };
 		})();
-		if (method === "GET" && path === "/api/accounts") return { status: 200, body: { accounts: accountRows(), route: choice() } };
+		if (method === "GET" && path === "/api/accounts") return { status: 200, body: { accounts: accountRows() } };
 		return undefined;
 	},
 	summary(session) { const id = lastAccountUsed(session); return id ? { account: id } : undefined; },

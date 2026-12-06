@@ -18,7 +18,7 @@ const writeShared = (patch: Shared) => { try { kvSet("model-pick", { ...readShar
 /** The picker brook saved (settings.json enabledModels). brook 11-14: a scope sync never drops one of these; it only
  * adds or reorders. model-sync never writes settings.json. */
 const settingsFile = () => join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "settings.json");
-export const savedPicker = (): string[] => { try { const e = JSON.parse(readFileSync(settingsFile(), "utf8")).enabledModels; return Array.isArray(e) ? e.filter((x: unknown) => typeof x === "string" && !x.includes("*")) : []; } catch { return []; } };
+const savedPicker = (): string[] => { try { const e = JSON.parse(readFileSync(settingsFile(), "utf8")).enabledModels; return Array.isArray(e) ? e.filter((x: unknown) => typeof x === "string" && !x.includes("*")) : []; } catch { return []; } };
 const key = (m: any) => (m ? `${m.provider}/${m.id}` : "");
 const scopeOf = (ctx: any): string[] => (ctx?.getScopedModels?.() ?? []).map((s: any) => key(s.model));
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);

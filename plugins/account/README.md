@@ -4,19 +4,16 @@ Everything about which login a request runs on: the accounts, their usage readin
 
 ## Routing rule
 
-One pure function, `route-decide.ts`, picks for every request:
+`routing-spec.ts` holds the rule as one strict config section (`~/.phi/config.json` `routing`, defaults there); `route-decide.ts` interprets it, hard-coding no rule (docs/method/models.md):
 
-1. The session's scoped models, top to bottom (none: the `main` then `fallback` roles of `core/models.ts`, overridable in `~/.phi/config.json` `models`); the first with a usable account.
-2. Each session keeps one account while it works.
-3. A new session (or one whose account hit a limit) takes the account with the fewest live sessions, skipping accounts with ≤5% left unless none other is usable.
-4. A subagent child is its own session, so parallel subagents spread across accounts.
-5. A phone pin (Accounts view, `claude-route` / `codex-route`) overrides all of the above.
+1. Provider: Auto tries `auto_order` (claude, codex), each as its role model; a picked model locks its provider, and when its accounts are all out it stops unless `switch_when_locked_out`.
+2. Account: keep the session's account while working, spread new sessions and subagents over the fewest-sessions account, move only on a limit, skip accounts at or below `skip_below_percent`.
 
-Failures go to an append-only log (`route-log.ts`, `~/.phi/route-events.jsonl`); `route.json` is only a printout. `chain.ts` is the Pi extension that asks `decide()` on every request; `context-cap.ts` caps context to the model's window.
+There is no account pin. Failures go to phi.db log `route-event` (`route-log.ts`); kv `route` is only a printout. `chain.ts` is the Pi extension that asks `decide()` on every request; `context-cap.ts` caps context to the model's window; `usage-recheck.ts` reads usage when a limit's time has passed with no newer reading; `default-guard.ts` reports an unknown default provider.
 
 ## Accounts
 
-The accounts as data: which Claude and Codex logins exist on this Mac, which are switched off, the pin, the last usage reading and the last answer of each. `accounts.ts` never picks an account; `route-decide.ts` takes this data as input.
+The accounts as data: which Claude and Codex logins exist on this Mac, which are switched off, which email each must be signed in as, the last usage reading and the last answer of each. `accounts.ts` never picks an account; `route-decide.ts` takes this data as input.
 
 Requires Node 24. From this directory:
 
@@ -41,7 +38,6 @@ Files in `~/.phi` (`PHI_HOME` overrides the directory):
 | File | What | Who writes |
 |---|---|---|
 | `accounts.json` | the accounts, switched off or not (their order breaks ties) | the CLI, the phone's Remove |
-| `claude-route`, `codex-route` | the pin: `auto` or an account id | `setChoice`, Kaji |
 | `accounts-usage.json` | last usage reading per account: % left, reset times, when it was read | `recordUsage` only |
 | `accounts-health.json` | last status, classification and request ID per account; never tokens or bodies | `noteOutcome` |
 | `session-accounts.json` | the account each session's last request ran on, and when; decide() reads it to keep a session on its account and to count live sessions per account | `recordAccountUsed` |
@@ -58,5 +54,5 @@ An `accounts.json` that exists but cannot be read means no accounts, never the b
 
 ## Ownership
 
-- **Writes:** ~/.phi/accounts.json, claude-route, codex-route, accounts-usage.json, accounts-health.json, session-accounts.json (accounts.ts); ~/.phi/usage-turns.jsonl (usage.ts); ~/.phi/route-events.jsonl and route.json (route-log.ts).
+- **Writes:** ~/.phi/config.json accounts (CLI), phi.db kv accounts-usage, accounts-health.json, session-accounts.json (accounts.ts); ~/.phi/usage-turns.jsonl (usage.ts); ~/.phi/route-events.jsonl and route.json (route-log.ts).
 - **Check:** `node scripts/test-run.mjs --area models`; CLIs `node plugins/account/accounts-cli.ts list`, `node plugins/account/usage-cli.ts`.

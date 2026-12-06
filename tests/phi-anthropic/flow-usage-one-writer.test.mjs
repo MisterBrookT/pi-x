@@ -13,7 +13,7 @@ import { phiState } from "../helpers/phi-state.mjs";
 
 const root = join(import.meta.dirname, "../..");
 const home = mkdtempSync(join(tmpdir(), "phi-usage-one-"));
-process.env.PHI_HOME = home; delete process.env.PHI_CLAUDE_ROUTE;
+process.env.PHI_HOME = home;
 const kit = await import("../../plugins/account/accounts.ts");
 const { startUsagePoll, usageFetch, readUsage } = await import("../../plugins/remote/hub/hub-service.ts");
 const { pollAccountUsage } = await import("../../plugins/phi-anthropic/account-usage.ts");
@@ -31,7 +31,8 @@ test("accounts-usage has one writer, plugins/account; Kaji and the CLI write not
 test("only the hub service takes usage readings: no session plugin polls", () => {
 	const callers = sources.filter(p => /\b(pollAccountUsage|pollCodexUsage|refreshUsage)\(/.test(readFileSync(p, "utf8"))).map(p => p.slice(root.length + 1)).sort();
 	// brook 11-27: /account (account-table.ts) refreshes stale readings on demand, as `accounts-cli usage` does.
-	assert.deepEqual(callers, ["plugins/account/account-table.ts", "plugins/account/accounts-cli.ts", "plugins/account/accounts.ts", "plugins/phi-anthropic/account-usage.ts", "plugins/phi-codex/usage.ts", "plugins/remote/hub/hub-service.ts"]);
+	// brook 12-06: usage-recheck.ts reads once a limit's time passed with no newer reading (the hub poll had failed for days).
+	assert.deepEqual(callers, ["plugins/account/account-table.ts", "plugins/account/accounts-cli.ts", "plugins/account/accounts.ts", "plugins/account/usage-recheck.ts", "plugins/phi-anthropic/account-usage.ts", "plugins/phi-codex/usage.ts", "plugins/remote/hub/hub-service.ts"]);
 	for (const f of ["plugins/phi-anthropic/index.ts", "plugins/phi-codex/index.ts"]) assert.doesNotMatch(readFileSync(join(root, f), "utf8"), /setInterval|recordUsage/, f);
 });
 

@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base the account pin (route) fields were dropped from fixtures; behavior unchanged
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -9,9 +10,7 @@ import * as kit from "../../plugins/account/accounts.ts";
 const originalHome = process.env.PHI_HOME;
 test.beforeEach(t => {
   const home = mkdtempSync(join(tmpdir(), "accountkit-disabled-")); process.env.PHI_HOME = home;
-  // A Pi shell exports PHI_CLAUDE_ROUTE=auto, which overrides setChoice(); these tests own the route.
-  const route = process.env.PHI_CLAUDE_ROUTE; delete process.env.PHI_CLAUDE_ROUTE;
-  t.after(() => { if (route !== undefined) process.env.PHI_CLAUDE_ROUTE = route; rmSync(home, { recursive: true, force: true, maxRetries: 5 }); if (originalHome === undefined) delete process.env.PHI_HOME; else process.env.PHI_HOME = originalHome; });
+  t.after(() => { rmSync(home, { recursive: true, force: true, maxRetries: 5 }); if (originalHome === undefined) delete process.env.PHI_HOME; else process.env.PHI_HOME = originalHome; });
   writeFileSync(join(home, "accounts.json"), JSON.stringify({ band: 25, extra: "preserve", accounts: [{ id: "blocked", label: "Blocked", disabled: true, disabledReason: "oauth_org_denied" }, { id: "ok", label: "Working" }, { id: "gpt", label: "GPT", provider: "codex", dir: home }] }));
   kit.recordUsage("blocked", { left: 99 }); kit.recordUsage("ok", { left: 30 });
 });
@@ -23,9 +22,8 @@ test("disabled accounts stay visible in generic inventory and Claude compatibili
   assert.deepEqual(kit.accounts().filter(a => kit.routable(a)).map(a => a.id), ["ok"]);
 });
 
-test("a pin to a disabled account stays the user's pin; a disabled account is never the one a session last used", () => {
-  kit.setChoice("blocked"); assert.equal(kit.choice(), "blocked");
-  kit.setChoice("auto"); kit.recordAccountUsed("s", "blocked");
+test("a disabled account is never the one a session last used", () => {
+  kit.recordAccountUsed("s", "blocked");
   assert.equal(kit.lastAccountUsed("s"), undefined);
 });
 

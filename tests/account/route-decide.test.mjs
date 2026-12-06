@@ -9,10 +9,11 @@ import { logRead as __lr, logClear as __lc } from "../../plugins/core/phidb.ts";
 import { phiState } from "../helpers/phi-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "route-global-"));
-// No scoped list here: the default order, Opus then Sol.
+// The default order: Opus then Sol.
 process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "route-global-agent-"));
-const { DEFAULT_MODELS } = await import("../../plugins/account/route-decide.ts");
-const { default: register, evidence, pins } = await import("../../plugins/account/chain.ts");
+const { autoModels } = await import("../../plugins/account/route-decide.ts");
+const DEFAULT_MODELS = autoModels();
+const { default: register, evidence } = await import("../../plugins/account/chain.ts");
 const [OPUS, SOL] = DEFAULT_MODELS.map(s => s.model);
 
 test("a manual pick: quota, 5xx and timeout errors never switch the model or write the Auto route", async () => {
@@ -60,20 +61,11 @@ test("account evidence: disabled and organization-denied accounts are not usable
 	assert.equal(e[0].resetAt, Date.parse(new Date(now + 3600_000).toISOString()));
 });
 
-test("a pinned account reaches the decision as an input; auto is no pin", () => {
-	const home = process.env.PHI_HOME;
-	assert.deepEqual(pins(), {});
-	writeFileSync(join(home, "claude-route"), "ok\n");
-	assert.deepEqual(pins(), { claude: "ok" });
-	writeFileSync(join(home, "claude-route"), "auto\n");
-	assert.deepEqual(pins(), {});
-});
-
 // Audit 11-13, bug 2: a limit on the first account was forgotten when the second account answered, when the final error
 // text did not look like a limit, and when a side question (/btw) opened the session's next request first.
 test("a reported failure is written at once: kept when the next account answers, on any error text, and across a side question", async () => {
 	const home = process.env.PHI_HOME;
-	__lc("route-event", home); for (const f of ["route.json", "claude-route", "accounts-health.json", "accounts-usage.json"]) rmSync(join(home, f), { force: true });
+	__lc("route-event", home); for (const f of ["route.json", "accounts-health.json", "accounts-usage.json"]) rmSync(join(home, f), { force: true });
 	writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "a", label: "a" }, { id: "b", label: "b" }, { id: "c", label: "c" }, { id: "cx", label: "cx", provider: "codex", dir: home }] })); writeFileSync(join(home, "auth.json"), "{}");
 	const handlers = {}; let vm;
 	register({ on: (n, f) => handlers[n] = f, registerVirtualModel: v => vm = v });

@@ -3,7 +3,7 @@ import { emit as emitState, mirror } from "../../state/index.ts";
  * account: the accounts as data. It never picks one.
  *
  * Accounts are Claude Code and Codex logins on this Mac, one config dir each. brook 11-20: ~/.phi/config.json (hand-edited)
- * lists them under "accounts" and holds the pin under "route" ({claude, codex}: "auto" or an account id). Code-written
+ * lists them under "accounts", each with the `email` its login must be signed in as (brook 12-06). There is no pin. Code-written
  * records are phi.db kv: "accounts-usage" (last usage reading per account), "accounts-health" (the last answer each gave),
  * "session-accounts" (the account each session last ran on). Which account a request uses is decided in one place,
  * route-decide.ts, from this data and the failure log.
@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, 
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
-export interface Account { id: string; label: string; provider?: string; configDir?: string; dir?: string; disabled?: boolean; disabledReason?: string; disabledAt?: number }
+export interface Account { id: string; label: string; email?: string; provider?: string; configDir?: string; dir?: string; disabled?: boolean; disabledReason?: string; disabledAt?: number }
 export interface Usage { left?: number; resetsAt?: string; fiveHourLeft?: number; fiveHourResetsAt?: string; sevenDayLeft?: number; sevenDayResetsAt?: string; checkedAt?: number }
 
 import { kvGet, kvSet } from "../core/phidb.ts";
@@ -23,11 +23,8 @@ import { patchConfig, readConfigStrict } from "../core/config.ts";
 const read = <T>(k: string, d: T): T => kvGet<T>(k, d);
 const write = (k: string, v: unknown) => kvSet(k, v);
 
-const DEFAULTS: Account[] = [
-	{ id: "mbench", label: "mbench", configDir: join(homedir(), ".claude-mbench") },
-	{ id: "own", label: "brook" },
-];
-/** No file: the two built-in logins. A file that cannot be read: no accounts, so a switched-off one is never used by mistake. */
+const DEFAULTS: Account[] = [{ id: "own", label: "brook" }];
+/** No file: the default Claude login. A file that cannot be read: no accounts, so a switched-off one is never used by mistake. */
 export const inventory = (): Account[] => {
 	const { data, bad } = readConfigStrict();
 	if (bad) return [];
@@ -59,17 +56,16 @@ export type Provider = "claude" | "codex";
 /** Logins of one provider. Claude never sees a Codex entry and the reverse. */
 export const accounts = (provider: Provider = "claude"): Account[] =>
 	inventory().filter(a => provider === "claude" ? !a.provider || a.provider === "claude" : a.provider === provider);
-const routeEnv = (p: Provider) => p === "claude" ? process.env.PHI_CLAUDE_ROUTE : process.env.PHI_CODEX_ROUTE;
 /** kv session-accounts key: Claude keeps the bare session id (existing data), others are prefixed. */
 const sessionKey = (p: Provider, session: string) => p === "claude" ? session : `${p}:${session}`;
 
-export function choice(provider: Provider = "claude"): string {
-	const v = (routeEnv(provider) ?? String(readConfigStrict().data.route?.[provider] ?? "")).trim();
-	return accounts(provider).some(a => a.id === v) ? v : "auto";
+/** brook 12-06: a login signed in as another email than config.json says (re-logged into the wrong profile) is not
+ * usable. undefined = fine (no email configured, or it matches); else the email it is signed in as ("" = unreadable). */
+export function wrongLogin(a: Account): string | undefined {
+	if (!a.email) return undefined;
+	const got = loginEmail(a);
+	return got?.toLowerCase() === a.email.toLowerCase() ? undefined : got ?? "";
 }
-export function setChoice(v: string, provider: Provider = "claude"): void { patchConfig(c => { c.route = { ...(c.route ?? {}), [provider]: v }; }); }
-/** Width of a % left band for auto (config.json "band", default 25). */
-export const bandWidth = (): number => { const b = readConfigStrict().data.band; return typeof b === "number" && b > 0 && b <= 100 ? b : 25; };
 
 export const usage = (): Record<string, Usage> => read("accounts-usage", {});
 /** A usage reading. One process writes these: the always-running hub service (plugins/remote/hub/usage-poll.ts). */
@@ -148,7 +144,7 @@ export const forgetLoginStates = () => loginCache.clear();
 export function routable(a: Account, now = Date.now()): boolean {
 	const health = outcomes()[a.id];
 	if (health?.reason === "dead" && health.loginMtime === loginMtime(a)) return false;
-	return ready(a) && !(health?.reason === "oauth_org_denied" && Number.isFinite(health.at) && now < health.at + 6 * 3600_000);
+	return ready(a) && wrongLogin(a) === undefined && !(health?.reason === "oauth_org_denied" && Number.isFinite(health.at) && now < health.at + 6 * 3600_000);
 }
 
 /** A record, not a choice (brook 11-09): `active` = the account a session's last request actually ran on.
@@ -271,7 +267,7 @@ const STALE_MS = 15 * 60_000; // Kaji's AccountRouting.staleAfterMs
 const helm = () => process.env.PHI_HELM_SESSIONS ?? join(homedir(), ".helm", "sessions");
 const readJsonFile = (p: string): any => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return undefined; } };
 
-export interface AccountRow { id: string; label: string; provider: "claude" | "codex"; left?: number; resetsAt?: string; window?: "5h" | "week"; state: "ok" | "signedOut" | "unknown" | "stale"; resting?: boolean; observedAt?: number; lastResponse?: { status: number; reason: string; at: number }; retryAt?: number; retryEligible?: boolean; canSwitch: boolean }
+export interface AccountRow { id: string; label: string; provider: "claude" | "codex"; left?: number; resetsAt?: string; window?: "5h" | "week"; state: "ok" | "signedOut" | "unknown" | "stale"; resting?: boolean; observedAt?: number; lastResponse?: { status: number; reason: string; at: number }; retryAt?: number; retryEligible?: boolean }
 
 /** Binding window like Kaji: the tighter of 5-hour and weekly (% left = 100 - used), with its reset. */
 function binding(l: any): { left?: number; resetsAt?: string; window?: "5h" | "week" } {
@@ -300,8 +296,7 @@ export function rows(now = Date.now()): AccountRow[] {
 		const last = health[a.id];
 		return { id: a.id, label: a.label, provider, ...(left !== undefined ? { left } : {}), ...(x?.resetsAt ?? b.resetsAt ? { resetsAt: x?.resetsAt ?? b.resetsAt } : {}), ...(b.window ? { window: b.window } : {}), state,
 			...(x?.checkedAt ? { observedAt: x.checkedAt } : {}),
-			...(last ? { lastResponse: { status: last.status, reason: last.reason, at: last.at } } : {}),
-			canSwitch: provider === "claude" && isReady };
+			...(last ? { lastResponse: { status: last.status, reason: last.reason, at: last.at } } : {}) };
 	});
 	return rows;
 }

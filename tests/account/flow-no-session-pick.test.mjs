@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base dropped the removed account pin env; behavior unchanged
 // brook 11-09 (4u): "remove the phone per-session account pin entirely: one route, one account. Keep the footer
 // account label and stream.ts recording which account was used (those show facts, not choices). Codex per-session
 // accounts: same rule, so the route picks the account."
@@ -10,7 +11,7 @@ import { join } from "node:path";
 import { phiState } from "../helpers/phi-state.mjs";
 delete process.env.PI_SUBAGENT_PARENT_SESSION; // a subagent caller's parent id would route these requests as that seat (brook 11-20)
 const H = mkdtempSync(join(tmpdir(), "phi-nopick-"));
-process.env.PHI_HOME = H; delete process.env.PHI_CLAUDE_ROUTE; delete process.env.PHI_CODEX_ROUTE;
+process.env.PHI_HOME = H;
 const prof = join(H, "claude-b"); mkdirSync(prof); writeFileSync(join(prof, ".claude.json"), JSON.stringify({ oauthAccount: { accountUuid: "t" } }));
 const cx = id => { const d = join(H, `codex-${id}`); mkdirSync(d); writeFileSync(join(d, "auth.json"), "{}"); return d; };
 const ax = cx("ax"), bx = cx("bx");

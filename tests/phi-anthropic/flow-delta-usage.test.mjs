@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base dropped the removed account pin env; behavior unchanged
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -8,7 +9,6 @@ import { fakeClaudeLogin } from "./fake-claude-login.mjs";
 // Own account list with a fixture login: the default list reads the Mac's real Claude logins.
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-delta-usage-"));
 writeFileSync(join(process.env.PHI_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "own", configDir: fakeClaudeLogin(process.env.PHI_HOME) }] }));
-delete process.env.PHI_CLAUDE_ROUTE;
 const { createPhiAnthropicStream } = await import("../../plugins/phi-anthropic/stream.ts");
 const model = {
 	id: "fixture",

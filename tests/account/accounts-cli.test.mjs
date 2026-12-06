@@ -28,14 +28,14 @@ function sandbox() {
 
 test("add creates the profile dir, appends the account, keeps other fields and prints a quoted login command", () => {
   const s = sandbox();
-  s.put("accounts.json", { band: 30, accounts: [{ id: "own", label: "brook", extra: 1 }, { id: "cx", label: "Codex", provider: "codex", dir: "/x" }] });
+  s.put("accounts.json", { keep: 30, accounts: [{ id: "own", label: "brook", extra: 1 }, { id: "cx", label: "Codex", provider: "codex", dir: "/x" }] });
   const r = s.run("add", "work2", "--label", "brook's work");
   assert.equal(r.status, 0, r.stderr);
   const dir = join(s.home, ".claude-work2");
   assert.ok(statSync(dir).isDirectory());
   assert.equal(statSync(dir).mode & 0o777, 0o700);
   const file = s.json("accounts.json");
-  assert.equal(file.band, 30);
+  assert.equal(file.keep, 30);
   assert.deepEqual(file.accounts.slice(0, 2), [{ id: "own", label: "brook", extra: 1 }, { id: "cx", label: "Codex", provider: "codex", dir: "/x" }]);
   assert.deepEqual(file.accounts[2], { id: "work2", label: "brook's work", configDir: dir });
   assert.ok(r.stdout.includes(`CLAUDE_CONFIG_DIR='${dir}' claude`), r.stdout);
@@ -43,10 +43,11 @@ test("add creates the profile dir, appends the account, keeps other fields and p
   assert.equal(existsSync(s.trap), false);
 });
 
-test("add without an accounts file keeps the built-in defaults and rejects duplicates", () => {
+// brook 12-06: the built-in default is the one real login, own (~/.claude-mbench never existed).
+test("add without an accounts file keeps the built-in default and rejects duplicates", () => {
   const s = sandbox();
   assert.equal(s.run("add", "x1").status, 0);
-  assert.deepEqual(s.json("accounts.json").accounts.map(a => a.id), ["mbench", "own", "x1"]);
+  assert.deepEqual(s.json("accounts.json").accounts.map(a => a.id), ["own", "x1"]);
   const dup = s.run("add", "x1");
   assert.notEqual(dup.status, 0);
   assert.match(dup.stderr, /exists/);
@@ -70,14 +71,12 @@ test("remove prunes every reference, keeps the profile and only prints the keych
   s.put("accounts-usage.json", { gone: { left: 5 }, own: { left: 9 }, _active: { id: "gone" } });
   s.put("accounts-health.json", { gone: { reason: "ok" }, own: { reason: "ok" } });
   s.put("session-accounts.json", { s1: { pin: "gone" }, s2: { active: "gone", at: 1 }, s3: { pin: "own", active: "gone" }, s4: { active: "own" }, s5: { at: 1, extra: "keep" }, s6: { pin: "gone", at: 2, extra: "keep" } });
-  writeFileSync(join(s.phi, "claude-route"), "gone\n");
   const r = s.run("remove", "gone");
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(s.json("accounts.json").accounts.map(a => a.id), ["mbench", "own"]);
+  assert.deepEqual(s.json("accounts.json").accounts.map(a => a.id), ["own"]);
   assert.deepEqual(s.json("accounts-usage.json"), { own: { left: 9 } });
   assert.deepEqual(s.json("accounts-health.json"), { own: { reason: "ok" } });
   assert.deepEqual(s.json("session-accounts.json"), { s3: { pin: "own" }, s4: { active: "own" }, s5: { at: 1, extra: "keep" }, s6: { at: 2, extra: "keep" } });
-  assert.equal(s.json("claude-route"), "auto");
   const hash = createHash("sha256").update(dir).digest("hex").slice(0, 8);
   assert.ok(r.stdout.includes(`security delete-generic-password -s 'Claude Code-credentials-${hash}'`), r.stdout);
   assert.ok(existsSync(join(dir, ".credentials.json")), "profile must stay");

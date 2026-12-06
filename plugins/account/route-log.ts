@@ -5,16 +5,30 @@
 import { join } from "node:path";
 import { kvGet, kvSet, logAdd, logRead } from "../core/phidb.ts";
 import { homedir } from "node:os";
-import { accounts, choice, noteOutcome, recordAccountUsed, routable, sessionAccounts, usage } from "./accounts.ts";
+import { accounts, noteOutcome, recordAccountUsed, routable, sessionAccounts, usage } from "./accounts.ts";
 import { createDispatch, type Routing } from "../core/auto-dispatch.ts";
-import { decide, type Acct, type Decision, type Ev, type Family, type Model, type Pin, type Seat } from "./route-decide.ts";
+import { autoModels, decide, live, type Acct, type Ask, type Decision, type Ev, type Family, type Model, type Seat } from "./route-decide.ts";
+import { recheck } from "./usage-recheck.ts";
+import { ROUTING_DEFAULTS, routingSpec, type RoutingSpec } from "./routing-spec.ts";
 
 /** Bump when the meaning of an event line changes. */
 export const ROUTER_V = 1;
 // A failed account waits until the time the provider's answer named (retry-after, reset header), within these bounds.
 export const WAIT = { unknownMs: 30 * 60_000, minMs: 60_000, maxMs: 6 * 3600_000 };
 const KEEP_MS = 7 * 24 * 3600_000;
-export const EXHAUSTED = "Auto stopped: no model has a usable account. Pick a model, or wait for an account to reset.";
+const EXHAUSTED = "Auto stopped: no provider has a usable account.";
+const clock = (t?: number) => t ? new Date(t).toLocaleString("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "unknown";
+/** The stop message: which accounts are out, when each may reset, and how to switch. Names no model. */
+function stopMessage(accts: Acct[], events: Ev[], now: number, families: Family[], locked?: Model): string {
+	const failed = live(events, accts, now);
+	const lines = accts.filter(a => families.includes(a.family as Family)).map(a => {
+		const until = Math.max(0, ...failed.filter(e => e.account === a.id).map(e => e.until));
+		const why = !a.usable ? "not usable (signed out, switched off or wrong login)" : until ? `out, may reset ${clock(Math.max(until, a.resetAt ?? 0))}` : a.left === 0 ? `0% left, resets ${clock(a.resetAt)}` : "out";
+		return `${a.id}: ${why}`;
+	});
+	const head = locked ? `Stopped: every ${locked.family} account is out (${locked.model.split("/")[0]} is locked by your pick).` : EXHAUSTED;
+	return [head, ...lines, "/model to switch."].join("\n");
+}
 
 /** When a failure may be over: the reset time if known, within WAIT. */
 export const untilFor = (now: number, reset?: number) => Math.min(Math.max(Number.isFinite(reset) && reset! > now ? reset! : now + WAIT.unknownMs, now + WAIT.minMs), now + WAIT.maxMs);
@@ -32,20 +46,23 @@ export function readEvents(home: string, now = Date.now()): Ev[] {
 	return out;
 }
 
-export interface Inputs { home: string; models: Model[]; accounts: Acct[]; seats: Seat[]; session: string; now?: number; pin?: Pin; find: (provider: string, id: string) => unknown }
+export interface Inputs { home: string; models: Model[]; accounts: Acct[]; seats: Seat[]; session: string; now?: number; spec?: RoutingSpec; ask?: Ask; recheck?: boolean; find: (provider: string, id: string) => unknown }
 /** This session's decision, printed to phi.db kv "route" when it changed. Throws when a model is unknown or nothing is usable. */
 export function current(i: Inputs): Decision {
 	if (!i.models.length) throw new Error("Invalid routing policy: no Claude or Codex model in scope");
 	for (const s of i.models) { const [provider, id] = s.model.split("/"); if (!i.find(provider!, id!)) throw new Error(`Auto model unavailable: ${s.model}`); }
-	const now = i.now ?? Date.now(), d = decide(i.models, i.accounts, readEvents(i.home, now), now, i.seats, i.session, i.pin);
-	print(i.home, d, i.models, now);
-	if (!d) throw new Error(EXHAUSTED);
+	const now = i.now ?? Date.now(), events = readEvents(i.home, now);
+	if (i.recheck !== false) recheck(events, i.accounts, now);
+	const d = decide(i.models, i.accounts, events, now, i.seats, i.session, i.spec ?? ROUTING_DEFAULTS, i.ask);
+	print(i.home, d, now);
+	if (!d) throw new Error(stopMessage(i.accounts, events, now, i.ask?.locked ? [i.ask.locked.family] : [...new Set(i.models.map(m => m.family))], i.ask?.locked));
 	return d;
 }
 
-function print(home: string, d: Decision | undefined, models: Model[], now: number): void {
-	const [provider, model] = (d?.model ?? models.at(-1)!.model).split("/");
-	const next = { provider, model, account: d?.account ?? null, reason: d ? "Auto policy" : "Auto exhausted" };
+/** A stop names no model: nothing was switched to. */
+function print(home: string, d: Decision | undefined, now: number): void {
+	const [provider, model] = d ? d.model.split("/") : [null, null];
+	const next = { provider, model, account: d?.account ?? null, reason: d ? "Auto policy" : "Auto stopped" };
 	const was = kvGet<any>("route", undefined, home);
 	if (was) { const { since: _s, ...w } = was; if (JSON.stringify(w) === JSON.stringify(next)) return; }
 	try { kvSet("route", { ...next, since: now }, home); } catch { /* a printout: a failed write changes no decision */ }
@@ -77,12 +94,6 @@ export function seats(): Seat[] {
 		return [{ session, account: v.active, family, at: v.at ?? 0 }];
 	});
 }
-/** A pinned account (config.json "route") is an input to the decision, not a way around it. */
-export function pins(): Pin {
-	const pin: Pin = {};
-	for (const family of ["claude", "codex"] as const) { const c = choice(family); if (c !== "auto") pin[family] = c; }
-	return pin;
-}
 
 /**
  * Open one request: the accounts it may try, in order, and where their answers go. A limit or login failure is appended
@@ -104,9 +115,11 @@ export function openRequest(model: string, accountIds: string[], family: Family,
  * what the user sees. The provider closes the request itself (finishDispatch).
  */
 export function pickedRequest(model: string, family: Family, sessionId?: string, now = Date.now()): Routing {
-	const all = evidence(now), home = phiHome(), m = [{ model, family }], seat = sessionId ?? "", s = seats();
-	const d = decide(m, all, readEvents(home, now), now, s, seat, pins());
+	const all = evidence(now), home = phiHome(), m = { model, family }, seat = sessionId ?? "", s = seats(), spec = routingSpec();
+	// A picked model locks its provider: never another provider here, whatever switch_when_locked_out says (that is Auto's).
+	const one = { ...spec, provider: { ...spec.provider, switch_when_locked_out: false } }, ask: Ask = { locked: m, parent: process.env.PI_SUBAGENT_PARENT_SESSION };
+	const d = decide([], all, readEvents(home, now), now, s, seat, one, ask);
 	// Last resort: one account, the best by the same rule with the failures left out.
-	const ids = d?.accounts ?? decide(m, all.map(a => ({ ...a, left: a.left === 0 ? undefined : a.left })), [], now, s, seat, pins())?.accounts.slice(0, 1) ?? [];
+	const ids = d?.accounts ?? decide([], all.map(a => ({ ...a, left: a.left === 0 ? undefined : a.left })), [], now, s, seat, one, ask)?.accounts.slice(0, 1) ?? [];
 	return openRequest(model, ids, family, sessionId, { bind: false, home });
 }

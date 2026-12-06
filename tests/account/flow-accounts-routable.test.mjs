@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base dropped the removed account pin env; behavior unchanged
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
@@ -8,16 +9,12 @@ import * as k from "../../plugins/account/accounts.ts";
 import { phiState } from "../helpers/phi-state.mjs";
 const now = 2_000_000_000_000;
 function fixture(t) {
-	const old = process.env.PHI_HOME,
-		route = process.env.PHI_CLAUDE_ROUTE;
+	const old = process.env.PHI_HOME;
 	const root = mkdtempSync(join(tmpdir(), "account-routable-"));
 	process.env.PHI_HOME = root;
-	delete process.env.PHI_CLAUDE_ROUTE;
 	t.after(() => {
 		if (old === undefined) delete process.env.PHI_HOME;
 		else process.env.PHI_HOME = old;
-		if (route === undefined) delete process.env.PHI_CLAUDE_ROUTE;
-		else process.env.PHI_CLAUDE_ROUTE = route;
 		rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 	});
 	const put = (f, v) => writeFileSync(join(root, f), JSON.stringify(v));

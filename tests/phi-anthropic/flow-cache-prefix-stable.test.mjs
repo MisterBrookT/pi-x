@@ -1,4 +1,5 @@
 // @area models @speed commit @mac
+// @passes-on-base dropped the removed account pin env; behavior unchanged
 // brook 11-09: "why this fixes so long time? check if cache is still bad." While a background job ran, every call read only
 // the ~12K system prompt from cache and re-wrote the whole conversation: the [ACTIVE BACKGROUND WORK] status the context
 // hook appends to each request carried the last cache breakpoint, and the next request replaced it, so no earlier cache
@@ -12,7 +13,6 @@ import { join } from "node:path";
 import { fakeClaudeLogin } from "./fake-claude-login.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-cache-prefix-"));
 writeFileSync(join(process.env.PHI_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "brook", configDir: fakeClaudeLogin(process.env.PHI_HOME) }] }));
-delete process.env.PHI_CLAUDE_ROUTE;
 const { createPhiAnthropicStream } = await import("../../plugins/phi-anthropic/stream.ts");
 const { setFastModeEnabled } = await import("../../plugins/core/fast-mode.ts");
 

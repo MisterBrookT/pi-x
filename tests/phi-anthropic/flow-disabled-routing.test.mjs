@@ -1,4 +1,5 @@
 // @area models @speed ci
+// @passes-on-base the account pin tests were removed with the pin; the rest is unchanged
 // Exercise the real Phi adapter, transport and phone hub, not a second routing implementation.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -25,9 +26,9 @@ const sse = [
 
 let home;
 test.beforeEach(t => {
-  const oldHome = process.env.PHI_HOME, oldHelm = process.env.PHI_HELM_SESSIONS, oldRoute = process.env.PHI_CLAUDE_ROUTE;
+  const oldHome = process.env.PHI_HOME, oldHelm = process.env.PHI_HELM_SESSIONS;
   home = mkdtempSync(join(tmpdir(), "phi-disabled-routing-"));
-  process.env.PHI_HOME = home; process.env.PHI_HELM_SESSIONS = join(home, "helm"); delete process.env.PHI_CLAUDE_ROUTE;
+  process.env.PHI_HOME = home; process.env.PHI_HELM_SESSIONS = join(home, "helm");
   mkdirSync(process.env.PHI_HELM_SESSIONS);
   writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [
     { id: "mbench", label: "Old team", configDir: fakeClaudeLogin(home, { name: "mbench" }), disabled: true },
@@ -36,7 +37,7 @@ test.beforeEach(t => {
   ] }));
   k.recordUsage("mbench", { left: 99 }); k.recordUsage("own", { left: 99 }); k.recordUsage("acme-me", { left: 10 });
   t.after(() => {
-    for (const [key, value] of [["PHI_HOME", oldHome], ["PHI_HELM_SESSIONS", oldHelm], ["PHI_CLAUDE_ROUTE", oldRoute]]) {
+    for (const [key, value] of [["PHI_HOME", oldHome], ["PHI_HELM_SESSIONS", oldHelm]]) {
       if (value === undefined) delete process.env[key]; else process.env[key] = value;
     }
   });
@@ -58,15 +59,6 @@ test("real Phi transport excludes disabled high-quota accounts and prunes skippe
   assert.equal(last.type, "done"); assert.deepEqual(calls, ["fetch"]);
   assert.equal(k.sessionAccounts().s1.active, "acme-me");
   assert.equal(k.sessionAccounts().s1.pin, undefined, "disabled session pin is pruned persistently");
-  assert.equal(k.choice(), "auto");
-});
-
-test("real Phi transport fails closed on disabled global pin before any network or credential fallback", async () => {
-  process.env.PHI_CLAUDE_ROUTE = "own";
-  const { calls, last } = await stream();
-  assert.equal(last.type, "error"); assert.deepEqual(calls, []);
-  assert.match(last.error.errorMessage, /no Claude account ready/);
-  assert.equal(k.choice(), "own", "do not silently overwrite user's global route");
 });
 
 test("same phone/Mac hub refuses disabled selection and never advertises old active accounts", async () => {
@@ -94,7 +86,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
     const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
     await page.goto(`${base}/#token=${token}`); await page.waitForSelector("#messages .msg");
     await page.evaluate(() => document.querySelector("[data-pf-model]").click());
-    assert.equal(await page.locator("#accountList [data-account=own], #accountList [data-account=mbench]").count(), 0);
+    assert.equal(await page.locator("[data-account=own], [data-account=mbench]").count(), 0);
     const rejected = await fetch(`${base}/api/sessions/s1/account`, { method: "POST", headers, body: JSON.stringify({ account: "own" }) });
     assert.notEqual(rejected.status, 200, "no session account endpoint (brook 11-09)");
     await page.evaluate(() => { document.getElementById("modelShade").click(); showAppearance(); });

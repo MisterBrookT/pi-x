@@ -1,4 +1,5 @@
 // @area models @speed commit @mac
+// @passes-on-base dropped the removed account pin env; behavior unchanged
 /**
  * Wire-level test for the phi-anthropic port.
  *
@@ -18,7 +19,6 @@ import { join } from "node:path";
 // @ts-ignore test helper
 import { fakeClaudeLogin } from "./fake-claude-login.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-wire-test-"));
-delete process.env.PHI_CLAUDE_ROUTE;
 // Own account list with a fixture login: the default list reads the Mac's real Claude logins.
 writeFileSync(join(process.env.PHI_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "own", configDir: fakeClaudeLogin(process.env.PHI_HOME) }] }));
 import { createPhiAnthropicStream } from "../../plugins/phi-anthropic/stream.ts";

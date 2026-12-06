@@ -41,7 +41,7 @@ import { fastModeActiveFor, recordFastModeFallback } from "../core/fast-mode.ts"
 import { consumeAttempt, finishDispatch, markOutput, reportOutcome, routingFor } from "../core/auto-dispatch.ts";
 import { classifyClaude, isFastModeUnsupported } from "../core/route-outcome.ts";
 import { pickedRequest } from "../account/route-log.ts";
-import { type Account, accounts, choice } from "../account/accounts.ts";
+import { type Account, accounts } from "../account/accounts.ts";
 import { readClaudeToken } from "./claude-auth.ts";
 import {
 	claudeCodeSystemInstruction,
@@ -653,7 +653,7 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 				const routing = auto ?? pickedRequest(`${model.provider}/${model.id}`, "claude", options?.sessionId);
 				const known = new Map(accounts("claude").map(a => [a.id, a]));
 				const order = routing.allowedAccountIds.flatMap(id => known.get(id) ?? []);
-				if (!order.length) { if (!auto) finishDispatch(routing.token); throw new Error("phi-anthropic: no Claude account ready (see claude-route)"); }
+				if (!order.length) { if (!auto) finishDispatch(routing.token); throw new Error("phi-anthropic: no Claude account ready (see /account)"); }
 				// The account that gave the answer. The fast-mode retry goes back to it: a retry is not a new attempt,
 				// and spending a second account on it emptied a one-account stage ("this stage's accounts are used up").
 				let answered: Account | undefined;
@@ -715,10 +715,7 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 
 				if (!response.ok || !response.body) {
 					const errText = await response.text().catch(() => "");
-					const pinnedQuota = choice() !== "auto" && classifyClaude(response.status, errText, response.headers, { oauth }).kind === "limit"
-						? ` (Claude account ${choice()} is pinned; use claude-route auto to allow another account on the same model)`
-						: "";
-					throw new Error(`Anthropic API error ${response.status}: ${errText}${pinnedQuota}`);
+					throw new Error(`Anthropic API error ${response.status}: ${errText}`);
 				}
 
 				if (auto) markOutput(auto.token);

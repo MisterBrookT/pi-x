@@ -6,28 +6,20 @@ import { Text } from "@earendil-works/pi-tui";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { AUTO_KEY } from "../core/model-auto.ts";
 import { finishDispatch } from "../core/auto-dispatch.ts";
-import { DEFAULT_MODELS, defaultModels, type Family, type Model } from "./route-decide.ts";
-import { EXHAUSTED, current, evidence, openRequest, pins, seats } from "./route-log.ts";
-export { evidence, pins };
+import { autoModels, type Model } from "./route-decide.ts";
+import { current, evidence, openRequest, seats } from "./route-log.ts";
+import { routingSpec } from "./routing-spec.ts";
+export { evidence };
 import { contextLimit, capContext, installContextCap, loadScope, overLimit, refresh } from "./context-cap.ts";
-import { modelSync, savedPicker } from "./model-sync.ts";
+import { modelSync } from "./model-sync.ts";
 export { capContext };
 
-export const DEFAULT_CHAIN = DEFAULT_MODELS.map(s => s.model);
+export const DEFAULT_CHAIN = autoModels().map(s => s.model);
 const home = () => process.env.PHI_HOME ?? join(homedir(), ".phi");
-const FAMILY: Record<string, Family> = { "phi-anthropic": "claude", anthropic: "claude", "phi-codex": "codex", "openai-codex": "codex" };
-const familyOf = (model: string) => FAMILY[String(model).split("/")[0]!];
 
-/**
- * Auto's model order (brook 11-16): the session's scoped models, top to bottom (ctx.getScopedModels, else settings.json
- * enabledModels), Claude and Codex models only. No scoped list: DEFAULT_MODELS. Pass `list` to give the order directly.
- */
-export function config(list?: string[], ctx?: any): { chain: string[]; models: Model[] } {
-	const scoped: string[] = list ?? (ctx?.getScopedModels?.() ?? []).map((s: any) => key(s.model));
-	const names = (scoped.length ? scoped : list ? [] : savedPicker()).filter(m => !m.includes("*"));
-	const picked = [...new Set(names)].filter(m => familyOf(m)).map(model => ({ model, family: familyOf(model)! }));
-	if (list && picked.length !== list.length) throw new Error("Invalid routing policy: Claude and Codex models only");
-	const models = picked.length ? picked : defaultModels();
+/** Auto's model order (brook 12-06): config.json routing.provider.auto_order, each provider as its role model. No per-session list. */
+export function config(): { chain: string[]; models: Model[] } {
+	const models = autoModels(routingSpec());
 	return { chain: models.map(m => m.model), models };
 }
 export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhaust|exceed)|usage limit|no Claude account ready|account.{0,30}left\s*[=:]\s*0\b|insufficient.{0,10}(balance|credit)/i.test(text);
@@ -43,13 +35,13 @@ export default function modelChain(pi: ExtensionAPI) {
 	// The last failed request of this turn: its transcript entry, and whether it taught the route anything.
 	let failed: { id: string; modelKey: string; learned: number; output: boolean } | undefined;
 	const drop = () => { if (active) finishDispatch(active.token); active = undefined; };
-	let session = "", scope: any;
-	const now = () => current({ home: home(), models: config(undefined, scope).models, accounts: evidence(), seats: seats(), session: session ?? "", pin: pins(), find: (p, id) => registry.find(p, id) });
+	let session = "";
+	const now = () => current({ home: home(), models: config().models, spec: routingSpec(), ask: { parent: process.env.PI_SUBAGENT_PARENT_SESSION }, accounts: evidence(), seats: seats(), session: session ?? "", find: (p, id) => registry.find(p, id) });
 
 	pi.events?.on("phi:auto-model:query", (q: any) => { q.model = effective; });
 	pi.registerVirtualModel?.({ provider: "phi-auto", id: "auto", name: "Auto", contextWindow: contextLimit(), thinkingLevels: ["off", "low", "medium", "high"],
 		route(request, ctx) {
-			registry = ctx.modelRegistry; scope = ctx; session = ctx.sessionManager?.getSessionId?.() ?? "";
+			registry = ctx.modelRegistry; session = ctx.sessionManager?.getSessionId?.() ?? "";
 			const d = now(), [provider, id] = d.model.split("/");
 			// An earlier request of this session may still be in flight (a side question, /btw): its allowance stays open so
 			// its late report is kept; only the newest one is `active`.
@@ -83,7 +75,7 @@ export default function modelChain(pi: ExtensionAPI) {
 		if (!wrapped || over.length) ctx.ui?.notify?.(`Context cap not applied: ${wrapped ? over.slice(0, 3).join(", ") : "Pi model catalog shape changed"}`, "warning");
 		// brook 11-13 "current footer only show auto instead of auto(fable5-2)": after a start or reload no request has been
 		// routed yet, so the footer had no model to name until the next answer. Ask decide once here.
-		try { registry = ctx.modelRegistry; scope = ctx; session = ctx.sessionManager?.getSessionId?.() ?? ""; const [provider, id] = now().model.split("/"); effective = capContext(ctx.modelRegistry.find(provider!, id!)); } catch { /* no route now: plain "Auto" */ }
+		try { registry = ctx.modelRegistry; session = ctx.sessionManager?.getSessionId?.() ?? ""; const [provider, id] = now().model.split("/"); effective = capContext(ctx.modelRegistry.find(provider!, id!)); } catch { /* no route now: plain "Auto" */ }
 	});
 	pi.on("before_agent_start", () => { hops = 0; quiet = 0; failed = undefined; drop(); });
 	// What a request's accounts answered went to the shared log the moment the provider reported it (route-log.ts openRequest),
@@ -103,11 +95,11 @@ export default function modelChain(pi: ExtensionAPI) {
 		const was = failed;
 		failed = undefined;
 		// Only an error before any output moves on, and one turn can never move more often than the rule has accounts.
-		if (was.output || hops >= config(undefined, scope).models.length * evidence().length) return;
+		if (was.output || hops >= config().models.length * evidence().length) return;
 		const notice = (content: string) => ({ type: "custom_message" as const, customType: "phi-model-chain", content, display: true });
 		let next;
 		try { next = now(); }
-		catch (error) { const text = String((error as Error).message); return text === EXHAUSTED ? { entries: [notice(text)] } : void ctx.ui?.notify?.(text, "error"); }
+		catch (error) { const text = String((error as Error).message); return /^(Auto stopped|Stopped):/.test(text) ? { entries: [notice(text)] } : void ctx.ui?.notify?.(text, "error"); }
 		const edit = { type: "context_edit" as const, targetId: was.id, replacement: null };
 		// Nothing was learned (no account answered with a limit): retry once, without a notice.
 		if (!was.learned && next.model === was.modelKey) return quiet++ ? undefined : { entries: [edit], continue: true };

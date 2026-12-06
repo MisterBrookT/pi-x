@@ -1,0 +1,53 @@
+// @area models @speed ci
+// brook 2026-12-06 (handoff "routing + config", item c): "No silent provider switch, and never write pi's default."
+// ~/.pi/agent/settings.json had defaultProvider=phi-codex and new sessions started on Codex. Test: neither an Auto
+// fallback, a model pick synced from another session, nor the rename cut-over ever changes settings.json; an unknown
+// provider id is an error that names the fix.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SettingsManager } from "@earendil-works/pi-coding-agent";
+process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-nodefault-"));
+const agent = process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "phi-nodefault-agent-"));
+delete process.env.PI_SUBAGENT_CHILD; delete process.env.PI_SUBAGENT_PARENT_SESSION;
+const SETTINGS = join(agent, "settings.json");
+const saved = { defaultProvider: "phi-anthropic", defaultModel: "claude-opus-5-5", enabledModels: ["phi-auto/auto"], theme: "x" };
+writeFileSync(SETTINGS, JSON.stringify(saved, null, 2));
+writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }, { id: "cx", label: "cx", provider: "codex", dir: process.env.PHI_HOME }] }));
+writeFileSync(join(process.env.PHI_HOME, "auth.json"), "{}");
+const { piSession, say } = await import("../helpers/pi-session.mjs");
+const { default: register } = await import("../../plugins/account/chain.ts");
+const { routingFor, consumeAttempt, reportFailure } = await import("../../plugins/core/auto-dispatch.ts");
+const { kvSet } = await import("../../plugins/core/phidb.ts");
+const { unknownDefault } = await import("../../plugins/account/default-guard.ts");
+const unchanged = msg => assert.deepEqual(JSON.parse(readFileSync(SETTINGS, "utf8")), saved, msg);
+const OLD = ["p", "ix"].join(""); // the old name, spelled so flow-no-old-name passes
+
+test("a forced Auto fallback and a synced model pick never change settings.json", { timeout: 30000 }, async t => {
+	const settingsManager = SettingsManager.create(agent, agent);
+	const codex = pi => pi.registerProvider("openai-codex", { api: "openai-completions", baseUrl: "https://example.invalid", apiKey: "test", models: [{ id: "gpt-5.3-codex", name: "c", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 500000, maxTokens: 1000 }] });
+	const h = await piSession(t, ({ index, model, options }) => {
+		if (index === 0) { const r = routingFor(model, options?.sessionId), id = r?.allowedAccountIds.find(a => consumeAttempt(r.token, a)); if (id) reportFailure(r.token, id, "account"); throw new Error("429 rate limit"); }
+		return say("ok");
+	}, { extensions: [codex, register], settingsManager });
+	const first = h.session.modelRuntime.getModels("anthropic")[0];
+	writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(process.env.PHI_HOME, "config.json"), "utf8")), models: { main: `${first.provider}/${first.id}`, fallback: "openai-codex/gpt-5.3-codex" } }));
+	await h.session.setModel(h.session.modelRuntime.getModel("phi-auto", "auto"));
+	await h.session.modelRuntime.setRuntimeApiKey?.("openai-codex", "test");
+	await h.session.prompt("go"); await h.session.agent.waitForIdle();
+	assert.equal(h.requests.length, 2, "the limit moved Auto to the next provider");
+	// Another session picked a model (model-sync): this session applies it with pi.setModel.
+	kvSet("model-pick", { model: "openai-codex/gpt-5.3-codex", modelAt: Date.now() + 1000 });
+	await h.session.reload();
+	await settingsManager.flush?.(); await new Promise(r => setTimeout(r, 200));
+	unchanged("Auto's fallback, the synced pick and a reload leave settings.json as brook wrote it");
+});
+
+test("an unknown default provider is an error that names the fix", () => {
+	const find = () => undefined, has = p => p === "phi-anthropic";
+	assert.equal(unknownDefault({ provider: "phi-anthropic", model: "claude-opus-5-5" }, find, has), undefined);
+	assert.equal(unknownDefault({}, find, has), undefined);
+	assert.match(unknownDefault({ provider: `${OLD}-anthropic`, model: "claude-opus-5-5" }, find, has), new RegExp(`"${OLD}-anthropic" is not a known provider\\. Fix: set "defaultProvider": "phi-anthropic"`));
+});

@@ -1,13 +1,13 @@
 // @area models @speed commit
+// @passes-on-base the account pin (route) fields were dropped from fixtures; behavior unchanged
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { setChoice, choice, recordUsage, usage } from '../../plugins/account/accounts.ts';
-import { phiState } from "../helpers/phi-state.mjs";
+import { recordUsage, usage } from '../../plugins/account/accounts.ts';
 
-test('route and usage writes replace whole files without leftover temporary files', async t => {
+test('usage writes go to phi.db and leave no temporary files', async t => {
   const home = await mkdtemp(join(tmpdir(), 'phi-accountkit-'));
   const previous = process.env.PHI_HOME;
   process.env.PHI_HOME = home;
@@ -16,13 +16,9 @@ test('route and usage writes replace whole files without leftover temporary file
     else process.env.PHI_HOME = previous;
     await rm(home, { recursive: true, force: true, maxRetries: 5 });
   });
-  setChoice('own');
-  setChoice('auto');
   recordUsage('own', { left: 42 });
   recordUsage('own', { coolUntil: 100 });
-  assert.equal(choice(), 'auto');
-  assert.equal((phiState(home, "claude-route") + "\n"), 'auto\n');
   assert.equal(usage().own.left, 42);
   assert.equal(usage().own.coolUntil, 100);
-  assert.deepEqual((await readdir(home)).filter(f => !f.startsWith('phi.db')).sort(), ['config.json'], 'brook 11-20: the pin in config.json, readings in phi.db');
+  assert.deepEqual((await readdir(home)).filter(f => !f.startsWith('phi.db')).sort(), [], 'brook 11-20: readings in phi.db; 12-06: no pin is written anywhere');
 });
