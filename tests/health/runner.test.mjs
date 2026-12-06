@@ -1,4 +1,5 @@
 // @area health @speed commit
+// @passes-on-base brook 12-06 nightly item text test: the runner passes the text through; the failing-first check is tests/scripts/culprit.test.mjs
 // brook 2026-12-05 (4u alerts B v2, approved): "ONE health runner (source "health"): plugins/health becomes it. Merge phi
 // health, pix nightly (scripts/nightly.mjs writes its result; the runner reads it) and 4u's self-reports (model step
 // streak, account-alert.ts) into a small list of checks: account logins, source reads (incl. Feishu chat-list timeouts),
@@ -73,6 +74,14 @@ test("nightly and pi bump read what scripts/nightly.mjs wrote (kv nightly); no r
 	assert.match(checkPiBump({ ok: true, bump: { from: "1.6.0", to: "1.8.0", kept: false } }).fail, /pi 1\.8\.0 broke tests; staying on 1\.6\.0/);
 	assert.equal(checkPiBump({ ok: true, bump: { from: "1.6.0", to: "1.8.0", kept: true } }).fail, undefined);
 	assert.equal(checkPiBump({ ok: true }).fail, undefined, "no newer pi tonight: ok");
+});
+
+// brook 2026-12-06: the loop ends at this item; brook hands it to a session, so its text is the night's self-contained
+// failure text (tests, culprit PR, first error, rerun command), and the next green night closes it.
+test("nightly item: the failure text as is; a green night is ok (closes it)", () => {
+	const text = "main broke: screen-state x3 red since #124 (inspector); first: tests/core/screen-state.test.mjs > s1: expected 3; rerun: node --test tests/core/screen-state.test.mjs";
+	assert.equal(checkNightly({ ok: false, text, failures: [{ file: "tests/core/screen-state.test.mjs", name: "s1", error: "expected 3" }] }).fail, `nightly: ${text}`);
+	assert.deepEqual(checkNightly({ ok: true, lastGreen: "abc" }), {});
 });
 
 test("runChecks: a check that throws becomes its own failure, the rest still run", async () => {

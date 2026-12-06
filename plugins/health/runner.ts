@@ -36,7 +36,7 @@ export function checkModel(streak: { error: string; n: number } | null | undefin
 	return streak && streak.n >= 3 ? { fail: `4u model step failed ${streak.n} rounds in a row: ${streak.error.slice(0, 200)}` } : {};
 }
 
-export type Nightly = { ok?: boolean; text?: string; at?: string; quarantined?: string[]; bump?: { from: string; to: string; kept: boolean; revertError?: string } };
+export type Nightly = { ok?: boolean; text?: string; lastGreen?: string; failures?: { file: string; name: string; error?: string; culprit?: string }[]; at?: string; quarantined?: string[]; bump?: { from: string; to: string; kept: boolean; revertError?: string } };
 /** Last night's full run (kv nightly, written by scripts/nightly.mjs). No record yet = skip. */
 export function checkNightly(n: Nightly | undefined) {
 	if (!n || n.ok === undefined) return { skip: true };
