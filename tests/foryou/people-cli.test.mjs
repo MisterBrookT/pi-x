@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const cli = new URL("../../plugins/foryou/people-cli.ts", import.meta.url).pathname;
-const sandbox = () => { const dir = mkdtempSync(join(tmpdir(), "people-cli-")); return (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", env: { ...process.env, PIX_PROACTIVE_DIR: dir } }); };
+const sandbox = () => { const dir = mkdtempSync(join(tmpdir(), "people-cli-")); return (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", env: { ...process.env, PHI_PROACTIVE_DIR: dir } }); };
 
 test("add, update, find, show, list, rm", () => {
 	const run = sandbox();

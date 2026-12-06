@@ -42,10 +42,10 @@ export function cardName(raw: unknown): string | undefined {
  *   SKILL.md   who brook is and his preferences (card "index"; its frontmatter is kept)
  *   4u.md      how 4u works (card "4u"; only the 4u session loads it)
  * People are the foryou.db people table (brook 12-01). The real proactive folder uses ~/workspace/hub/skills/about-me;
- * PIX_ABOUT_ME overrides; any other folder (tests, PIX_PROACTIVE_DIR) keeps the files under <dir>/memory.
+ * PHI_ABOUT_ME overrides; any other folder (tests, PHI_PROACTIVE_DIR) keeps the files under <dir>/memory.
  * @public */
 export function memoryHome(dir: string, home = homedir()) {
-	const root = process.env.PIX_ABOUT_ME ?? (resolve(dir) === join(home, ".pix", "proactive") ? join(home, "workspace", "hub", "skills", "about-me") : join(dir, "memory"));
+	const root = process.env.PHI_ABOUT_ME ?? (resolve(dir) === join(home, ".phi", "proactive") ? join(home, "workspace", "hub", "skills", "about-me") : join(dir, "memory"));
 	return { root, index: join(root, "SKILL.md"), foryou: join(root, "4u.md") };
 }
 export const memoryDir = (dir: string) => memoryHome(dir).root;

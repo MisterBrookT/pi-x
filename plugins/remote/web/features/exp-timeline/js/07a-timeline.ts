@@ -30,9 +30,9 @@ return tlProgress(i)+(T.length?'<div class="tl-thread">'+T.map(e=>tlCom(e,i)).jo
 /* Receipt on the feed post after brook decides: his move as a "You" line, then one live status line (who works on it, state, latest step). */
 function tlLive(i){const T=[...(i.thread||[])].filter(e=>e.kind==='you'),mine=fyReplied[i.id];if(mine&&!T.some(e=>e.text===mine.text))T.push({by:'You',at:mine.at,text:mine.text,kind:'you'});const you=T.at(-1);
 return '<div class="tl-thread">'+(you?tlCom(you,i):'')+'</div>'+(tlProgress(i)||'<div class="tl-prog"><span class="tl-pdot working"></span><span class="tl-pmain"><span class="tl-ph"><b>4u</b> Received</span><span class="tl-pl">Deciding who does it…</span></span></div>')}
-function tlProgress(i){const N=(i.thread||[]).filter(e=>e.kind==='note'||e.kind==='status'),sid=i.session&&i.session!=='pix-foryou'?i.session:'pix-foryou',ses=sessions.find(s=>s.id===sid);if(!N.length&&!ses)return'';
+function tlProgress(i){const N=(i.thread||[]).filter(e=>e.kind==='note'||e.kind==='status'),sid=i.session&&i.session!=='phi-foryou'?i.session:'phi-foryou',ses=sessions.find(s=>s.id===sid);if(!N.length&&!ses)return'';
 const last=N.at(-1),st=ses?.busy?'working':i.status==='pending'?'you':i.status==='onit'?'waiting':'quiet',lbl={working:'Working',you:'Needs you',waiting:'Waiting',quiet:'Idle'}[st];
-return '<button type="button" class="tl-prog" data-fy-open="'+esc(sid)+'"><span class="tl-pdot '+st+'"></span><span class="tl-pmain"><span class="tl-ph"><b>'+esc(ses?.name||(sid==='pix-foryou'?'4u':sid))+'</b> '+lbl+(N.length?', '+N.length+' update'+(N.length>1?'s':''):'')+(last?.at&&tlAgo(last.at)?', '+tlAgo(last.at)+' ago':'')+'</span>'+(last?'<span class="tl-pl">'+esc(last.text)+'</span>':'')+'</span><span class="tl-pgo" aria-hidden="true">›</span></button>'}
+return '<button type="button" class="tl-prog" data-fy-open="'+esc(sid)+'"><span class="tl-pdot '+st+'"></span><span class="tl-pmain"><span class="tl-ph"><b>'+esc(ses?.name||(sid==='phi-foryou'?'4u':sid))+'</b> '+lbl+(N.length?', '+N.length+' update'+(N.length>1?'s':''):'')+(last?.at&&tlAgo(last.at)?', '+tlAgo(last.at)+' ago':'')+'</span>'+(last?'<span class="tl-pl">'+esc(last.text)+'</span>':'')+'</span><span class="tl-pgo" aria-hidden="true">›</span></button>'}
 const tlReplyBox=(id,ph)=>'<div class="tl-reply tl-bottom" data-fy="'+esc(id)+'"><textarea rows="1" maxlength="2000" placeholder="'+esc(ph)+'" aria-label="Reply"></textarea><button type="button" data-fy-comment>Reply</button></div>';
 /* A line with 2+ open loops is one post: the line's face and name, the newest loop as the body, the rest as "Also". */
 function tlGroup(l,T){const n=T[0],w=n.latest,last=fyTs(n.at);
@@ -48,7 +48,7 @@ return (ls.length?'<div class="tl-chips">'+[['all','All'],...ls.map(l=>[l.id,l.n
 function tlRows(show,ls,CS){return show.map(i=>tlPost(i,CS))}
 /* Photos and app badges come from the Mac (relay-safe JSON); cached per page. */
 /* Faces are kept on the phone (Cache Storage): they show at once, even offline, and refresh quietly once a day. */
-const TLSTORE='pix-faces-v1',tlKey=q=>location.origin+'/__face/'+encodeURIComponent(q);
+const TLSTORE='phi-faces-v1',tlKey=q=>location.origin+'/__face/'+encodeURIComponent(q);
 async function tlStoreGet(q){try{const r=await (await caches.open(TLSTORE)).match(tlKey(q));return r?await r.text():null}catch{return null}}
 async function tlStorePut(q,u){try{await (await caches.open(TLSTORE)).put(tlKey(q),new Response(u,{headers:{'x-at':String(Date.now())}}))}catch{}}
 const tlSeen={};function tlStale(q){if(tlSeen[q])return false;tlSeen[q]=1;return caches.open(TLSTORE).then(c=>c.match(tlKey(q))).then(r=>!r||Date.now()-Number(r.headers.get('x-at')||0)>864e5).catch(()=>false)}

@@ -7,7 +7,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { generateImages, type Runner } from "./generate.ts";
 
 const MIME: Record<string, string> = { ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg" };
-const imageOutDir = () => process.env.PIX_IMAGE_DIR ?? join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "artifacts", "images");
+const imageOutDir = () => process.env.PHI_IMAGE_DIR ?? join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "artifacts", "images");
 
 export default function (pi: ExtensionAPI, run?: Runner) {
   pi.registerTool(withSpecialistExposure({

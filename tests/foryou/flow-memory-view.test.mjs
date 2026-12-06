@@ -59,7 +59,7 @@ test("phone: Memory link is plain (no +N), opens the view with recent changes, R
   registerHubPlugin("foryou", forYouHub({ dir: d }), forYouRelayAllowed);
   for (const [p, m] of [["/api/foryou/memory", "GET"], ["/api/foryou/memory/seen", "POST"], ["/api/foryou/memory/remove", "POST"]]) assert.ok(forYouRelayAllowed(p, m) && relayAllowed(p, m), p);
   assert.equal(relayAllowed("/api/foryou/memory/remove", "GET"), false);
-  const browser = await chromium.launch({ headless: true, ...(process.env.PIX_TEST_BROWSER_PATH ? { executablePath: process.env.PIX_TEST_BROWSER_PATH } : {}) });
+  const browser = await chromium.launch({ headless: true, ...(process.env.PHI_TEST_BROWSER_PATH ? { executablePath: process.env.PHI_TEST_BROWSER_PATH } : {}) });
   t.after(() => browser.close());
   const page = await browser.newPage({ ...devices["iPhone 13"] });
   await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
@@ -73,7 +73,7 @@ test("phone: Memory link is plain (no +N), opens the view with recent changes, R
   await page.locator(".mem-fy .mem-ln").first().waitFor();
   assert.match(await page.locator(".mem-fy").textContent(), /Finish the current thread first/, "4u's own rules show in their own section, editable");
   assert.equal(await page.locator(".mem-fy [data-mem-ed]").count(), 1);
-  if (process.env.PIX_SHOT) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: process.env.PIX_SHOT }); }
+  if (process.env.PHI_SHOT) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: process.env.PHI_SHOT }); }
   await page.locator("[data-mem-rm=index]").first().click();
   await page.locator(".mem-ch p.gone").first().waitFor();
   assert.doesNotMatch(readFileSync(join(d, "memory", "SKILL.md"), "utf8"), /em dashes/);
@@ -102,14 +102,14 @@ for (const [layout, viewport, touch] of [["iPhone", { width: 402, height: 874 },
   test(`${layout}: Memory sheet shows cards only; no proposals, no Save / Don't save`, async t => {
     const d = tmp(), token = "mem-token-1234567890abcdef";
     remember(d, "index", ["Prefers tables"], new Date());
-    writeFileSync(join(d, "memory-proposals.jsonl"), JSON.stringify({ id: "abcd1234", at: "2026-11-10T00:00:00Z", by: "pix", change: { type: "file-write", path: join(d, "x.md"), text: "x\n", tool: "write" } }) + "\n");
+    writeFileSync(join(d, "memory-proposals.jsonl"), JSON.stringify({ id: "abcd1234", at: "2026-11-10T00:00:00Z", by: "phi", change: { type: "file-write", path: join(d, "x.md"), text: "x\n", tool: "write" } }) + "\n");
     assert.equal("proposals" in memoryView(d), false, "the old pending file is not read");
     for (const a of ["save", "reject"]) assert.equal(forYouRelayAllowed(`/api/foryou/memory/proposal/abcd1234/${a}`, "POST"), false);
     const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
     t.after(() => hub.close());
     const r = await fetch(`http://127.0.0.1:${hub.port}/api/foryou/memory/proposal/abcd1234/save`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: "{}" });
     assert.notEqual(r.status, 200);
-    const browser = await chromium.launch({ headless: true, ...(process.env.PIX_TEST_BROWSER_PATH ? { executablePath: process.env.PIX_TEST_BROWSER_PATH } : {}) });
+    const browser = await chromium.launch({ headless: true, ...(process.env.PHI_TEST_BROWSER_PATH ? { executablePath: process.env.PHI_TEST_BROWSER_PATH } : {}) });
     t.after(() => browser.close());
     const page = await browser.newPage({ viewport, hasTouch: touch, isMobile: layout === "iPhone" });
     const errors = []; page.on("pageerror", e => errors.push(e.message));
@@ -118,7 +118,7 @@ for (const [layout, viewport, touch] of [["iPhone", { width: 402, height: 874 },
     await page.locator(".mem-ln", { hasText: "Prefers tables" }).first().waitFor({ state: "attached" });
     assert.equal(await page.locator(".mem-prop, [data-prop-save]").count(), 0);
     assert.doesNotMatch(await page.locator("#sheetBody").textContent(), /Waiting for you|Agents asked to remember/);
-    if (process.env.PIX_SHOT_DIR) await page.screenshot({ path: join(process.env.PIX_SHOT_DIR, `memory-sheet-${layout}.png`) });
+    if (process.env.PHI_SHOT_DIR) await page.screenshot({ path: join(process.env.PHI_SHOT_DIR, `memory-sheet-${layout}.png`) });
     assert.deepEqual(errors, []);
   });
 }

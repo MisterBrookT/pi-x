@@ -13,10 +13,10 @@ const jiti = createJiti(import.meta.url);
 const mem = await jiti.import("../../plugins/foryou/proactive-memory.ts");
 const store = await jiti.import("../../plugins/foryou/proactive-store.ts");
 
-test("memoryHome: the real folder is the about-me skill (SKILL.md, 4u.md; no people.md); PIX_ABOUT_ME overrides; tests keep <dir>/memory", () => {
-	const home = mkdtempSync(join(tmpdir(), "flat-home-")), dir = join(home, ".pix", "proactive"), about = join(home, "workspace/hub/skills/about-me");
+test("memoryHome: the real folder is the about-me skill (SKILL.md, 4u.md; no people.md); PHI_ABOUT_ME overrides; tests keep <dir>/memory", () => {
+	const home = mkdtempSync(join(tmpdir(), "flat-home-")), dir = join(home, ".phi", "proactive"), about = join(home, "workspace/hub/skills/about-me");
 	assert.deepEqual(mem.memoryHome(dir, home), { root: about, index: join(about, "SKILL.md"), foryou: join(about, "4u.md") });
-	process.env.PIX_ABOUT_ME = "/x/about"; try { assert.equal(mem.memoryHome(dir, home).index, "/x/about/SKILL.md"); } finally { delete process.env.PIX_ABOUT_ME; }
+	process.env.PHI_ABOUT_ME = "/x/about"; try { assert.equal(mem.memoryHome(dir, home).index, "/x/about/SKILL.md"); } finally { delete process.env.PHI_ABOUT_ME; }
 	assert.equal(mem.memoryHome("/tmp/t", home).index, "/tmp/t/memory/SKILL.md");
 });
 

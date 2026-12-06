@@ -37,9 +37,9 @@ for (const [layout, viewport] of [["iPad", { width: 1180, height: 820 }], ["iPad
     t.after(() => hub.close());
     const messages = Array.from({ length: 30 }, (_, i) => ({ id: "m" + i, role: i % 2 ? "assistant" : "user", text: `msg ${i} ` + "word ".repeat(60) }));
     messages.push({ id: "last", role: "assistant", text: "Summary:\n\n- one\n- two\n- LASTLINE" });
-    await fetch(`http://127.0.0.1:${hub.port}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages, footer: { waits: "news-running: Kestrel docs" } }) });
+    await fetch(`http://127.0.0.1:${hub.port}/agent/phi-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages, footer: { waits: "news-running: Kestrel docs" } }) });
     const page = await browser.newPage({ viewport, hasTouch: true });
-    await page.addInitScript(() => { localStorage.pixWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
+    await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyView = "chat"; });
     await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
     await page.locator("#liveStrip [data-strip-card]").waitFor({ timeout: 12000 });
     await page.getByText("LASTLINE").waitFor(); await page.waitForTimeout(400);
@@ -72,9 +72,9 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
     t.after(() => hub.close());
     const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
     const messages = Array.from({ length: 60 }, (_, i) => ({ id: "m" + i, role: i % 2 ? "assistant" : "user", text: "line " + i + " ".repeat(3) + "words ".repeat(30) }));
-    await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages }) });
+    await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages }) });
     const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
-    await page.addInitScript(() => { localStorage.pixWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
+    await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyView = "chat"; });
     await page.goto(`${base}/#token=${token}`);
     page.setDefaultTimeout(8000);
     await page.locator("#liveStrip .lv").waitFor();
@@ -88,7 +88,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
     await page.locator('#liveStrip [aria-label="Close"]').click();
     await closed;
     // The Mac's 4u session re-sends its snapshot with the core-built foryou screen part (now empty) after the change.
-    await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages, screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
+    await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages, screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
     await page.waitForFunction(() => document.getElementById("liveStrip").hidden);
   });
 }
@@ -102,11 +102,11 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const token = "f".repeat(32), hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
 		t.after(() => hub.close());
 		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: true, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
+		await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: true, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		const posts = []; page.on("request", r => { if (r.method() === "POST" && r.url().includes("/api/foryou/")) posts.push(r.url()); });
-		await page.addInitScript(() => { localStorage.pixWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
+		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyView = "chat"; });
 		await page.goto(`${base}/#token=${token}`);
 		const strip = page.locator("#liveStrip"), rows = strip.locator(".lv"), head = strip.locator("[data-lv-fold]");
 		await rows.nth(2).waitFor(); /* brook 11-12: stripMax default 3, then "+N more" */
@@ -130,7 +130,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.equal(await head.getAttribute("aria-expanded"), "false");
 		addLive(d, { source: "WeChat: New", sourceKey: "wechat:new", why: "New asks now" });
 		// The Mac's 4u session re-sends its snapshot with the core-built foryou screen part when the strip changes.
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: true, messages: [{ id: "m", role: "assistant", text: "Morning chat" }], screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
+		await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: true, messages: [{ id: "m", role: "assistant", text: "Morning chat" }], screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
 		await page.waitForFunction(() => /^4u 9/.test(document.querySelector("[data-lv-fold]")?.textContent.trim() || ""), null, { timeout: 12000 });
 		assert.equal(await rows.count(), 0, "a new arrival does not unfold the strip");
 
@@ -138,7 +138,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await head.focus();
 		await page.keyboard.press("Enter");
 		// Like the real Mac: the fold changed the strip, so its snapshot is re-sent (the last one still said folded).
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: true, messages: [{ id: "m", role: "assistant", text: "Morning chat" }], screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
+		await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: true, messages: [{ id: "m", role: "assistant", text: "Morning chat" }], screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 3);
 		assert.equal(await head.getAttribute("aria-expanded"), "true");
 		assert.deepEqual(errors, []);
@@ -154,11 +154,11 @@ test("phone 4u strip: closed stays closed and open stays open across agent snaps
 	t.after(() => hub.close());
 	const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
 	let n = 0;
-	const push = (folded) => fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: true, messages: [{ id: "m", role: "assistant", text: "Working", tools: [{ id: `t${++n}`, name: "bash", label: `step ${n}` }] }], screen: [{ kind: "foryou", foryou: { ...forYouStrip(d), folded } }] }) });
+	const push = (folded) => fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: true, messages: [{ id: "m", role: "assistant", text: "Working", tools: [{ id: `t${++n}`, name: "bash", label: `step ${n}` }] }], screen: [{ kind: "foryou", foryou: { ...forYouStrip(d), folded } }] }) });
 	await push(false);
 	const page = await browser.newPage({ viewport: { width: 402, height: 874 }, hasTouch: true });
 	const errors = []; page.on("pageerror", e => errors.push(e.message));
-	await page.addInitScript(() => { localStorage.pixWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; });
+	await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyView = "chat"; });
 	await page.goto(`${base}/#token=${token}`);
 	const strip = page.locator("#liveStrip"), rows = strip.locator(".lv"), head = strip.locator("[data-lv-fold]");
 	await rows.first().waitFor();

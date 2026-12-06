@@ -15,7 +15,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
-export const chatRoot = () => process.env.PIX_CHAT_DIR ?? join(homedir(), ".pi/agent/chat");
+export const chatRoot = () => process.env.PHI_CHAT_DIR ?? join(homedir(), ".pi/agent/chat");
 
 export type Peer = { name: string; cwd: string; pid: number; session?: string; at: number; status?: string; doing?: string;
   /** A task name brook or the session chose (news-infra), kept across restarts instead of the folder name. */
@@ -60,13 +60,13 @@ const ACTIVE_UNNAMED_MS = 60 * 60_000, ACTIVE_NAMED_MS = 24 * 60 * 60_000;
  */
 export function activeBoard(root = chatRoot(), now = Date.now()): Peer[] {
   const live = board(root), tops = live.filter((p) => !isChild(p));
-  const named = (p: Peer) => p.chosen || p.session === "pix-foryou" || p.session === "pix-learn";
+  const named = (p: Peer) => p.chosen || p.session === "phi-foryou" || p.session === "phi-learn";
   return tops.filter((p) => named(p) ? p.status === "busy" || now - p.at < ACTIVE_NAMED_MS : now - p.at < ACTIVE_UNNAMED_MS)
     .map((p) => { const n = live.filter((c) => isChild(c) && c.parent && c.parent === p.session).length; return n ? { ...p, workers: n } : p; });
 }
 
 /** The board name base of a session: its folder name; the 4u coordinator is "4u" (was "for-you", which forwards); brook's learn session is "learn" (11-15). */
-export const nameBase = (cwd: string, sessionId?: string) => sessionId === "pix-foryou" ? "4u" : sessionId === "pix-learn" ? "learn" : (cwd.split("/").filter(Boolean).pop() || "pi");
+export const nameBase = (cwd: string, sessionId?: string) => sessionId === "phi-foryou" ? "4u" : sessionId === "phi-learn" ? "learn" : (cwd.split("/").filter(Boolean).pop() || "pi");
 
 /** Pick a free name for a new session: base, base-2, ... (a dead holder's name can be taken over, with its mail). */
 export function claimName(base: string, pid: number, root = chatRoot(), session?: string): string {

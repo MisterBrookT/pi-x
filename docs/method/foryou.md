@@ -11,13 +11,13 @@ flowchart LR
   F -- drop --> J[(judgments.jsonl<br/>Filtered view)]
   F -- pass --> L[(the 4u list<br/>live.json, inbox.jsonl)]
   L --> M[Mac] & P[phone]
-  U[4u session<br/>pix-foryou] --> L
+  U[4u session<br/>phi-foryou] --> L
   U -- chat --> W[work sessions]
 ```
 
 | Part | File | Job |
 |---|---|---|
-| Daemon | `plugins/foryou/daemon.ts` (launchd `dev.brook.pix-proactive`) | Poll sources (sweep ~10 min, fast lane ~1 min for @mentions/DMs), filter, forward |
+| Daemon | `plugins/foryou/daemon.ts` (launchd `dev.brook.phi-proactive`) | Poll sources (sweep ~10 min, fast lane ~1 min for @mentions/DMs), filter, forward |
 | Sources | `proactive-sources.ts`, `fast-lane.ts`, `imap.ts`, `dingtalk-*` | One adapter per channel; a `command` adapter takes any script that prints JSON |
 | Filter | `forward.ts`, `model-call.ts` | One cheap call per batch: pass becomes a 4u list row (`live-strip.ts`), drop goes to judgments; quota errors fall back to another model |
 | Coordinator | `index.ts`, `4u-prompt.md` | The 4u session: `foryou` tool (list, add, update, remove, remember) |
@@ -32,4 +32,4 @@ flowchart LR
 
 ## Check
 
-`npm run doctor` (daemon, data files), `~/.pix/proactive/daemon.log`, `node scripts/test-run.mjs --area 4u`.
+`npm run doctor` (daemon, data files), `~/.phi/proactive/daemon.log`, `node scripts/test-run.mjs --area 4u`.

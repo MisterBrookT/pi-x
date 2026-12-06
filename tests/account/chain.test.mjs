@@ -2,18 +2,18 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-process.env.PIX_HOME=mkdtempSync(join(tmpdir(),'pix-chain-isolated-'));
+process.env.PHI_HOME=mkdtempSync(join(tmpdir(),'phi-chain-isolated-'));
 // Context cap applies to scoped models only (brook 11-15): scope everything here so the cap tests see it.
-process.env.PI_CODING_AGENT_DIR=mkdtempSync(join(tmpdir(),'pix-chain-agent-')); writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['*']}));
+process.env.PI_CODING_AGENT_DIR=mkdtempSync(join(tmpdir(),'phi-chain-agent-')); writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['*']}));
 // brook 11-09: one Claude account here, so a quota error on it moves the global route to the next model.
-writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PIX_HOME}]}));writeFileSync(join(process.env.PIX_HOME,'auth.json'),'{}');
+writeFileSync(join(process.env.PHI_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PHI_HOME}]}));writeFileSync(join(process.env.PHI_HOME,'auth.json'),'{}');
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import register, { config, limited, DEFAULT_CHAIN, capContext } from '../../plugins/account/chain.ts';
 import { piSession, call, say } from '../helpers/pi-session.mjs';
 import { routingFor, consumeAttempt, reportFailure, reportOutcome } from '../../plugins/core/auto-dispatch.ts';
-import { logRead as __lr, logClear as __lc } from "../../plugins/core/pixdb.ts";
-import { pixState } from "../helpers/pix-state.mjs";
+import { logRead as __lr, logClear as __lc } from "../../plugins/core/phidb.ts";
+import { phiState } from "../helpers/phi-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 // The fake stream stands in for the provider: a real limit spends one allowed account and names it in the receipt.
 const authHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); const id=r?.allowedAccountIds.find(a=>consumeAttempt(r.token,a)); if(id) reportOutcome(r.token,id,{kind:'auth',scope:'account',reason:'unauthorized'},{status:401}); return id; };
@@ -21,36 +21,36 @@ const limitHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); 
 
 test('caps scoped models at >=200K only (brook 11-15 "smaller than 200k, no need ... only for scoped model")',async()=>{
  const { setScope, contextLimit } = await import('../../plugins/account/context-cap.ts'); const CONTEXT_LIMIT=contextLimit();
- setScope(['pix-anthropic/claude-opus-5-5','pix-codex/*']);
- assert.equal(capContext({provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:1000000}).contextWindow,CONTEXT_LIMIT);
- assert.equal(capContext({provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:200000}).contextWindow,200000,'brook 11-15 "minimal (maxcontext, 220k)": never raised');
- assert.equal(capContext({provider:'pix-codex',id:'gpt-x',contextWindow:400000}).contextWindow,CONTEXT_LIMIT,'glob scope');
- assert.equal(capContext({provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:128000}).contextWindow,128000,'smaller kept');
+ setScope(['phi-anthropic/claude-opus-5-5','phi-codex/*']);
+ assert.equal(capContext({provider:'phi-anthropic',id:'claude-opus-5-5',contextWindow:1000000}).contextWindow,CONTEXT_LIMIT);
+ assert.equal(capContext({provider:'phi-anthropic',id:'claude-opus-5-5',contextWindow:200000}).contextWindow,200000,'brook 11-15 "minimal (maxcontext, 220k)": never raised');
+ assert.equal(capContext({provider:'phi-codex',id:'gpt-x',contextWindow:400000}).contextWindow,CONTEXT_LIMIT,'glob scope');
+ assert.equal(capContext({provider:'phi-anthropic',id:'claude-opus-5-5',contextWindow:128000}).contextWindow,128000,'smaller kept');
  assert.equal(capContext({provider:'other',id:'big',contextWindow:1000000}).contextWindow,1000000,'unscoped kept');
 });
 
 // brook 11-16: the order is the session's scoped models; with none, Opus 5.5 then the newest sol. Claude and Codex only.
 test('model order: scoped list, else Opus then Sol; OpenRouter rejected', () => {
- assert.deepEqual(DEFAULT_CHAIN, ['pix-anthropic/claude-opus-5-5','pix-codex/gpt-6.2-sol']);
- assert.deepEqual(config(undefined,{getScopedModels:()=>[{model:{provider:'pix-auto',id:'auto'}},{model:{provider:'pix-codex',id:'gpt-6.1-sol'}},{model:{provider:'pix-anthropic',id:'claude-fable-5-2'}}]}).chain,['pix-codex/gpt-6.1-sol','pix-anthropic/claude-fable-5-2'],'Auto itself is not a step');
+ assert.deepEqual(DEFAULT_CHAIN, ['phi-anthropic/claude-opus-5-5','phi-codex/gpt-6.2-sol']);
+ assert.deepEqual(config(undefined,{getScopedModels:()=>[{model:{provider:'phi-auto',id:'auto'}},{model:{provider:'phi-codex',id:'gpt-6.1-sol'}},{model:{provider:'phi-anthropic',id:'claude-fable-5-2'}}]}).chain,['phi-codex/gpt-6.1-sol','phi-anthropic/claude-fable-5-2'],'Auto itself is not a step');
  assert.deepEqual(config(DEFAULT_CHAIN).chain, DEFAULT_CHAIN);
  assert.throws(()=>config(['anthropic/a','openai-codex/b','openrouter/c']));
  assert.throws(()=>config(['openai-codex/b','anthropic/a','deepseek-official/c']));
- assert.ok(limited('pix-anthropic: no Claude account ready (see claude-route)')); assert.ok(limited('429')); assert.ok(limited('account left=0')); assert.ok(!limited('connection reset'));
+ assert.ok(limited('phi-anthropic: no Claude account ready (see claude-route)')); assert.ok(limited('429')); assert.ok(limited('account left=0')); assert.ok(!limited('connection reset'));
 });
 
 test('one failed entry makes exactly one hop; user and tool results are not edited or resent; after the last model Auto stops and says so', async () => {
  const { consumeAttempt, reportFailure, routingFor }=await import('../../plugins/core/auto-dispatch.ts');
- for(const f of ['route.json']) rmSync(join(process.env.PIX_HOME,f),{force:true}); __lc('route-event');
+ for(const f of ['route.json']) rmSync(join(process.env.PHI_HOME,f),{force:true}); __lc('route-event');
  const handlers={}, sends=[], models=DEFAULT_CHAIN.map(k=>{const [provider,id]=k.split('/');return {provider,id};});
- let model={provider:'pix-auto',id:'auto'}, switches=[], vm;
+ let model={provider:'phi-auto',id:'auto'}, switches=[], vm;
  register({on:(n,f)=>handlers[n]=f,registerVirtualModel:v=>vm=v,sendMessage:m=>sends.push(m),setModel:async m=>{model=m;switches.push(m);return true;}});
  const ctx={get model(){return model;},sessionManager:{getSessionId:()=>'s1'},modelRegistry:{find:(p,id)=>models.find(m=>m.provider===p&&m.id===id)}};
  // One Auto request that the provider answers with a quota error on `account`: route, attempt, receipt, error turn, settle.
  const quota=async(account,entry,errorMessage='429')=>{
   const routed=vm.route({},ctx).model, routing=routingFor(routed,'s1');
   assert.ok(routing,'the provider finds this request\'s allowance by session and model');
-  assert.equal(routed.pixRouting,undefined,'the catalog model object is not changed');
+  assert.equal(routed.phiRouting,undefined,'the catalog model object is not changed');
   assert.ok(consumeAttempt(routing.token,account)); assert.equal(consumeAttempt(routing.token,account),false,'an account is tried once');
   reportFailure(routing.token,account,'model');
   handlers.turn_end({message:{role:'assistant',stopReason:'error',errorMessage},messageEntryId:entry},ctx);
@@ -61,13 +61,13 @@ test('one failed entry makes exactly one hop; user and tool results are not edit
  assert.equal(from,DEFAULT_CHAIN[0]);
  assert.deepEqual(r.entries[0],{type:'context_edit',targetId:'failed',replacement:null});
  assert.deepEqual(r.entries[1].data,{effective:DEFAULT_CHAIN[1]});
- assert.equal(r.continue,true); assert.equal(r.entries[2].customType,'pix-model-chain'); assert.equal(r.entries[2].content,'Auto switched to gpt-6.2-sol');
+ assert.equal(r.continue,true); assert.equal(r.entries[2].customType,'phi-model-chain'); assert.equal(r.entries[2].content,'Auto switched to gpt-6.2-sol');
  assert.equal(await handlers.agent_before_settle({outcome:'error'},ctx),undefined,'one hop per failure');
  assert.ok(!JSON.stringify(r).includes('secret-token'));
  [from,r]=await quota('cx','failed2');
  assert.equal(from,DEFAULT_CHAIN[1]);
  assert.equal(r.continue,undefined,'nothing after the last model');
- assert.deepEqual(r.entries.map(e=>e.customType),['pix-model-chain']); assert.match(r.entries[0].content,/Auto stopped/);
+ assert.deepEqual(r.entries.map(e=>e.customType),['phi-model-chain']); assert.match(r.entries[0].content,/Auto stopped/);
  assert.throws(()=>vm.route({},ctx),/Auto stopped/,'the next request fails visibly instead of trying another model');
  assert.equal(switches.length,0); assert.equal(sends.length,0); assert.equal(model.id,'auto','the selection stays Auto');
  assert.equal(routingFor(models[1],'s1'),undefined,'no allowance is left open');
@@ -75,13 +75,13 @@ test('one failed entry makes exactly one hop; user and tool results are not edit
 
 test('real runtime retries existing user and completed tool result, no double tool execution', {timeout:20000}, async t=>{
  // Use three real catalog models under the required provider families, registering aliases with test-only credentials.
- for(const f of ['route.json']) rmSync(join(process.env.PIX_HOME,f),{force:true}); __lc('route-event');
- writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PIX_HOME}]}));writeFileSync(join(process.env.PIX_HOME,'auth.json'),'{}');
+ for(const f of ['route.json']) rmSync(join(process.env.PHI_HOME,f),{force:true}); __lc('route-event');
+ writeFileSync(join(process.env.PHI_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PHI_HOME}]}));writeFileSync(join(process.env.PHI_HOME,'auth.json'),'{}');
  const chain=['anthropic/claude-opus-4-6','anthropic/claude-sonnet-4-6','openai-codex/gpt-5.3-codex'];
  const scoped=list=>writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['*',...list]})); t.after(()=>scoped([]));
  let calls=0;
  // Fresh quota state: the previous test cooled the only Claude account.
- writeFileSync(join(process.env.PIX_HOME,'accounts-usage.json'),'{}');
+ writeFileSync(join(process.env.PHI_HOME,'accounts-usage.json'),'{}');
  const setup=pi=>{
   pi.registerProvider('openai-codex',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'gpt-5.3-codex',name:'codex test',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:500000,maxTokens:1000}]});
   pi.registerProvider('deepseek-official',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'test',name:'test',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:1000000,maxTokens:1000}]});
@@ -98,14 +98,14 @@ test('real runtime retries existing user and completed tool result, no double to
  scoped([`${first.provider}/${first.id}`,chain[1],chain[2]]);
  await h.session.reload();
  // A new Pi session starts on Auto (first in enabledModels); the helper starts on a physical model, so pick Auto here.
- await h.session.setModel(h.session.modelRuntime.getModel('pix-auto','auto'));
+ await h.session.setModel(h.session.modelRuntime.getModel('phi-auto','auto'));
  await h.session.modelRuntime?.setRuntimeApiKey?.('openai-codex','test');
  await h.session.prompt('preserve-this-user-message');
  await h.until(()=>h.requests.length===4);
  await h.session.agent.waitForIdle();
  assert.equal(h.requests.length,4, 'tool call, Anthropic failure, Codex failure, DeepSeek success');
  assert.equal(h.session.model.contextWindow,220000,'Auto compaction limit');
- assert.equal(h.session.model.provider,'pix-auto');
+ assert.equal(h.session.model.provider,'phi-auto');
  assert.equal(h.session.model.id,'auto','selection remains Auto through physical failovers');
  assert.ok(h.session.modelRuntime.getModel('openai-codex','gpt-5.3-codex'),'physical registry preserved');
  assert.equal(h.requests.filter(r=>r.messages.some(m=>m.role==='toolResult'&&JSON.stringify(m).includes('saved-tool-result'))).length>=1,true);
@@ -113,39 +113,39 @@ test('real runtime retries existing user and completed tool result, no double to
  for(const r of h.requests.slice(2)) assert.equal(r.messages.filter(m=>m.role==='toolResult'&&JSON.stringify(m).includes('saved-tool-result')).length,1);
  assert.equal(h.sm.getBranch().filter(e=>e.type==='message'&&e.message.role==='toolResult').length,1, 'tool executes only once');
  assert.deepEqual(h.extensionErrors,[]);
- const notices=h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='pix-model-chain');
+ const notices=h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='phi-model-chain');
  assert.equal(notices.length,2, 'one visible notice per provider hop');
  for(let i=0;i<5;i++) await h.session.prompt(`sticky turn ${i}`);
  await h.session.reload();
  for(let i=0;i<5;i++) await h.session.prompt(`after reload ${i}`);
- assert.equal(`${h.session.model.provider}/${h.session.model.id}`,'pix-auto/auto','reload keeps Auto');
- const route=h.sm.getBranch().filter(e=>e.type==='custom'&&e.customType==='pix-model-route').at(-1).data;
+ assert.equal(`${h.session.model.provider}/${h.session.model.id}`,'phi-auto/auto','reload keeps Auto');
+ const route=h.sm.getBranch().filter(e=>e.type==='custom'&&e.customType==='phi-model-route').at(-1).data;
  assert.equal(route.effective,'openai-codex/gpt-5.3-codex');
  // The footer reads getContextUsage(); routed physical models are fresh objects per lookup and declared 1M/500K here.
  assert.equal(h.session.getContextUsage().contextWindow,220000,'footer/compaction window after failover and reload');
  for(const [p,i] of [['openai-codex','gpt-5.3-codex'],['deepseek-official','test'],[first.provider,first.id]]){
   assert.equal(h.session.modelRuntime.getPhysicalModel(p,i).contextWindow,220000,`${p}/${i} capped`);
  }
- for(const m of h.session.modelRuntime.getModels()) if(m.provider!=='pix-auto') assert.ok(m.contextWindow<=220000,`${m.provider}/${m.id} ${m.contextWindow}: min(real, 220K) (brook 11-15)`);
+ for(const m of h.session.modelRuntime.getModels()) if(m.provider!=='phi-auto') assert.ok(m.contextWindow<=220000,`${m.provider}/${m.id} ${m.contextWindow}: min(real, 220K) (brook 11-15)`);
  // brook 11-12 "dont lock, i can select other model": a physical pick (/model, Mac Ctrl+P) stays through a turn and a reload.
  await h.session.setModel(h.session.modelRuntime.getModel('openai-codex','gpt-5.3-codex'));
  await h.session.prompt('on the picked model');
  await h.session.reload();
  assert.equal(`${h.session.model.provider}/${h.session.model.id}`,'openai-codex/gpt-5.3-codex','a physical pick stays selected');
  assert.equal(h.session.model.contextWindow,220000,'a picked model is capped too');
- assert.equal(pixState(process.env.PIX_HOME, "route.json").provider,'openai-codex','global route moved down twice');
- assert.equal(h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='pix-model-chain').length,2,'later turns/reload never switch back');
+ assert.equal(phiState(process.env.PHI_HOME, "route.json").provider,'openai-codex','global route moved down twice');
+ assert.equal(h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='phi-model-chain').length,2,'later turns/reload never switch back');
 });
 
 test('session start and model picks never change the model, in brook\'s sessions and helper children (brook 11-12 "dont lock, i can select other model"; 11-10: helpers keep their launch model)', async () => {
- const auto={provider:'pix-auto',id:'auto'}, opus={provider:'pix-anthropic',id:'claude-opus-5-5'};
+ const auto={provider:'phi-auto',id:'auto'}, opus={provider:'phi-anthropic',id:'claude-opus-5-5'};
  const saved=process.env.PI_SUBAGENT_CHILD;
  try {
   for(const child of [undefined,'1']){
    if(child===undefined) delete process.env.PI_SUBAGENT_CHILD; else process.env.PI_SUBAGENT_CHILD=child;
    const handlers={}, set=[];
    register({on:(n,f)=>handlers[n]=f,sendMessage(){},setModel:async m=>{set.push(m);return true;}});
-   const ctx={model:opus,modelRegistry:{find:p=>p==='pix-auto'?auto:undefined},ui:{}};
+   const ctx={model:opus,modelRegistry:{find:p=>p==='phi-auto'?auto:undefined},ui:{}};
    for(const reason of ['startup','resume','reload']) await handlers.session_start({reason},ctx);
    await handlers.model_select?.({model:opus},ctx);
    assert.deepEqual(set,[],`PI_SUBAGENT_CHILD=${child}`);
@@ -153,22 +153,22 @@ test('session start and model picks never change the model, in brook\'s sessions
  } finally { if(saved===undefined) delete process.env.PI_SUBAGENT_CHILD; else process.env.PI_SUBAGENT_CHILD=saved; }
 });
 
-// 11-13: "pix-anthropic: no Claude account ready (Auto: this stage's accounts are used up)" after an idle wake and after a
+// 11-13: "phi-anthropic: no Claude account ready (Auto: this stage's accounts are used up)" after an idle wake and after a
 // reload. A refusal that books no limit (empty receipt) must not move the route and must not show an error: the same
 // model retries once, quietly. Real Pi runtime, both triggers.
 test('real runtime: a refusal with no receipt retries the same model once, quietly, on idle wake and after reload', {timeout:30000}, async t=>{
- for(const f of ['route.json']) rmSync(join(process.env.PIX_HOME,f),{force:true}); __lc('route-event');
- writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PIX_HOME}]}));writeFileSync(join(process.env.PIX_HOME,'auth.json'),'{}');
- writeFileSync(join(process.env.PIX_HOME,'accounts-usage.json'),'{}');
+ for(const f of ['route.json']) rmSync(join(process.env.PHI_HOME,f),{force:true}); __lc('route-event');
+ writeFileSync(join(process.env.PHI_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PHI_HOME}]}));writeFileSync(join(process.env.PHI_HOME,'auth.json'),'{}');
+ writeFileSync(join(process.env.PHI_HOME,'accounts-usage.json'),'{}');
  const scoped=list=>writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['*',...list]})); t.after(()=>scoped([]));
  const refuse=new Set();
  const setup=pi=>{ pi.registerProvider('openai-codex',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'gpt-5.3-codex',name:'c',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:500000,maxTokens:1000}]}); register(pi); };
- const h=await piSession(t,({index})=>{ if(refuse.has(index)) throw new Error("pix-anthropic: no Claude account ready (Auto: this stage's accounts are used up)"); return say('ok'); },{extensions:[setup]});
+ const h=await piSession(t,({index})=>{ if(refuse.has(index)) throw new Error("phi-anthropic: no Claude account ready (Auto: this stage's accounts are used up)"); return say('ok'); },{extensions:[setup]});
  const first=h.session.modelRuntime.getModels('anthropic')[0];
  scoped([`${first.provider}/${first.id}`,'openai-codex/gpt-5.3-codex']);
  await h.session.reload();
- await h.session.setModel(h.session.modelRuntime.getModel('pix-auto','auto'));
- const routeFile=join(process.env.PIX_HOME,'route.json'), readRoute=()=>pixState(process.env.PIX_HOME,'route.json'); void routeFile;
+ await h.session.setModel(h.session.modelRuntime.getModel('phi-auto','auto'));
+ const routeFile=join(process.env.PHI_HOME,'route.json'), readRoute=()=>phiState(process.env.PHI_HOME,'route.json'); void routeFile;
  const turn=async(label,reload)=>{
   if(reload) await h.session.reload();
   const n=h.requests.length; refuse.add(n);
@@ -179,7 +179,7 @@ test('real runtime: a refusal with no receipt retries the same model once, quiet
  };
  await turn('idle wake',false);
  await turn('after reload',true);
- assert.equal(h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='pix-model-chain').length,0,'no notice');
+ assert.equal(h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='phi-model-chain').length,0,'no notice');
  const edited=new Set(h.sm.getBranch().filter(e=>e.type==='context_edit'&&e.replacement===null).map(e=>e.targetId));
  const errs=h.sm.getBranch().filter(e=>e.type==='message'&&e.message.stopReason==='error');
  assert.equal(errs.length,2); assert.ok(errs.every(e=>edited.has(e.id)),'each refusal is edited out of the context');
@@ -193,10 +193,10 @@ test('real runtime: a refusal with no receipt retries the same model once, quiet
 // 4u 11-13: "auth failure tries next account", "limit mid-turn switches with no error shown". Real Pi runtime: the first
 // account answers 401, the turn goes on with the other account on the same model, and the model never sees the error.
 test('real runtime: a login failure mid-turn moves to the next account on the same model; no error reaches the model', {timeout:30000}, async t=>{
- for(const f of ['route.json']) rmSync(join(process.env.PIX_HOME,f),{force:true}); __lc('route-event');
- const prof=join(process.env.PIX_HOME,'claude-two'); mkdirSync(prof,{recursive:true}); writeFileSync(join(prof,'.claude.json'),JSON.stringify({oauthAccount:{accountUuid:'t'}}));
- writeFileSync(join(process.env.PIX_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'two',label:'two',configDir:prof}]}));
- writeFileSync(join(process.env.PIX_HOME,'accounts-usage.json'),'{}'); writeFileSync(join(process.env.PIX_HOME,'accounts-health.json'),'{}');
+ for(const f of ['route.json']) rmSync(join(process.env.PHI_HOME,f),{force:true}); __lc('route-event');
+ const prof=join(process.env.PHI_HOME,'claude-two'); mkdirSync(prof,{recursive:true}); writeFileSync(join(prof,'.claude.json'),JSON.stringify({oauthAccount:{accountUuid:'t'}}));
+ writeFileSync(join(process.env.PHI_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'two',label:'two',configDir:prof}]}));
+ writeFileSync(join(process.env.PHI_HOME,'accounts-usage.json'),'{}'); writeFileSync(join(process.env.PHI_HOME,'accounts-health.json'),'{}');
  const scoped=list=>writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['*',...list]})); t.after(()=>scoped([]));
  const tried=[];
  const h=await piSession(t,({index,model,options})=>{
@@ -208,27 +208,27 @@ test('real runtime: a login failure mid-turn moves to the next account on the sa
  const first=h.session.modelRuntime.getModels('anthropic')[0];
  scoped([`${first.provider}/${first.id}`]);
  await h.session.reload();
- await h.session.setModel(h.session.modelRuntime.getModel('pix-auto','auto'));
+ await h.session.setModel(h.session.modelRuntime.getModel('phi-auto','auto'));
  await h.session.prompt('go'); await h.until(()=>h.requests.length===3); await h.session.agent.waitForIdle();
  assert.deepEqual(tried,['own','two'],'the second request is offered only the other account');
- const log=routeEvents(process.env.PIX_HOME);
+ const log=routeEvents(process.env.PHI_HOME);
  assert.deepEqual(log.map(e=>[e.account,e.kind,e.scope]),[['own','auth','account']]);
- const notices=h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='pix-model-chain').map(e=>e.content);
+ const notices=h.sm.getBranch().filter(e=>e.type==='custom_message'&&e.customType==='phi-model-chain').map(e=>e.content);
  assert.equal(notices.length,1); assert.match(notices[0],/^Auto: another account on /);
  const seen=h.sm.buildSessionProjection().entries.flatMap(e=>e.messages);
  assert.equal(seen.filter(m=>m.stopReason==='error').length,0,'no error in what the model sees');
  assert.equal(h.requests[2].messages.filter(m=>m.role==='toolResult').length,1,'the tool result is kept, not run again');
- assert.equal(pixState(process.env.PIX_HOME, "route.json").account,'two','the printout names the account now in use');
+ assert.equal(phiState(process.env.PHI_HOME, "route.json").account,'two','the printout names the account now in use');
  assert.deepEqual(h.extensionErrors,[]);
 });
 
 // brook 11-13: "i found current footer only show auto instead of auto(fable5-2) such feeling".
 test('the footer can name Auto\'s model right after a start or reload, before any request', async () => {
  const { modelLabel }=await import('../../plugins/core/model-auto.ts');
- for(const f of ['route.json']) rmSync(join(process.env.PIX_HOME,f),{force:true}); __lc('route-event');
+ for(const f of ['route.json']) rmSync(join(process.env.PHI_HOME,f),{force:true}); __lc('route-event');
  const handlers={}, bus={}, models=DEFAULT_CHAIN.map(k=>{const [provider,id]=k.split('/');return {provider,id,name:id};});
  register({on:(n,f)=>handlers[n]=f,registerVirtualModel:()=>{},events:{on:(n,f)=>bus[n]=f}});
- const auto={provider:'pix-auto',id:'auto'}, ask=()=>{const q={};bus['pix:auto-model:query'](q);return q.model;};
+ const auto={provider:'phi-auto',id:'auto'}, ask=()=>{const q={};bus['phi:auto-model:query'](q);return q.model;};
  assert.equal(modelLabel(auto,ask()??auto,'low'),'Auto, low','before the session starts there is nothing to name');
  handlers.session_start({reason:'reload'},{model:auto,modelRegistry:{find:(p,id)=>models.find(m=>m.provider===p&&m.id===id),getAll:()=>models}});
  assert.equal(modelLabel(auto,ask(),'low'),'Auto: claude-opus-5-5, low');
@@ -239,7 +239,7 @@ test('the footer can name Auto\'s model right after a start or reload, before an
 test('context cap: a wrap left by older code (other limit) is replaced on reload, not stacked', async()=>{
  const { installContextCap, contextLimit } = await import('../../plugins/account/context-cap.ts'); const CONTEXT_LIMIT=contextLimit();
  class Models { getModels(){ return [{provider:'p',id:'big',contextWindow:1000000},{provider:'p',id:'small',contextWindow:200000}]; } getAllModels(){ return this.getModels(); } }
- const models=new Models(), W=Symbol.for('pix.contextCap');
+ const models=new Models(), W=Symbol.for('phi.contextCap');
  // What the old code left: own-property wrappers capping at 200K, mark true, originals not kept.
  for(const n of ['getModels','getAllModels']){ const o=models[n]; models[n]=(...a)=>o.apply(models,a).map(m=>m.contextWindow>200000?{...m,contextWindow:200000}:m); }
  models[W]=true;
@@ -258,11 +258,11 @@ test('context cap: a picked model object carrying an old cap gets the catalog va
  const { default: reg } = await import('../../plugins/account/chain.ts');
  const { mkdtempSync, writeFileSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
  const dir=mkdtempSync(join(tmpdir(),'cap-')), was=process.env.PI_CODING_AGENT_DIR; process.env.PI_CODING_AGENT_DIR=dir;
- writeFileSync(join(dir,'settings.json'),JSON.stringify({enabledModels:['pix-anthropic/claude-opus-5-5']}));
+ writeFileSync(join(dir,'settings.json'),JSON.stringify({enabledModels:['phi-anthropic/claude-opus-5-5']}));
  const hs={}; reg({ on:(e,f)=>{(hs[e]??=[]).push(f);}, registerVirtualModel(){}, registerCommand(){}, registerTool(){}, events:{on(){},emit(){}}, sendMessage(){}, appendEntry(){} });
- const stale={provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:200000}, small={provider:'pix-anthropic',id:'claude-haiku-4-5',contextWindow:200000};
- const real=[{provider:'pix-anthropic',id:'claude-opus-5-5',contextWindow:1000000},{provider:'pix-anthropic',id:'claude-haiku-4-5',contextWindow:1000000}];
- const registry={runtime:{models:{[Symbol.for('pix.contextCap.orig')]:{getAllModels:()=>real}}}};
+ const stale={provider:'phi-anthropic',id:'claude-opus-5-5',contextWindow:200000}, small={provider:'phi-anthropic',id:'claude-haiku-4-5',contextWindow:200000};
+ const real=[{provider:'phi-anthropic',id:'claude-opus-5-5',contextWindow:1000000},{provider:'phi-anthropic',id:'claude-haiku-4-5',contextWindow:1000000}];
+ const registry={runtime:{models:{[Symbol.for('phi.contextCap.orig')]:{getAllModels:()=>real}}}};
  for(const f of hs.model_select) f({model:stale},{modelRegistry:registry});
  for(const f of hs.model_select) f({model:small},{modelRegistry:registry});
  if(was===undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR=was;
@@ -275,29 +275,29 @@ test('model sync: a pick or a scope change in one session reaches the others; he
  const agentDir=process.env.PI_CODING_AGENT_DIR; process.env.PI_CODING_AGENT_DIR=mkdtempSync(join(tmpdir(),'msync-'));
  try {
  const reg={find:(p,i)=>({provider:p,id:i})};
- const mk=()=>{ const hs={}, scope=[]; const s={hs,scope,model:{provider:'pix-auto',id:'auto'}}; const pi={on:(e,f)=>{hs[e]=f;},setModel:async m=>{ const prev=s.model; s.model=m; await hs.model_select({model:m,previousModel:prev,source:'set'}); return true; }};
+ const mk=()=>{ const hs={}, scope=[]; const s={hs,scope,model:{provider:'phi-auto',id:'auto'}}; const pi={on:(e,f)=>{hs[e]=f;},setModel:async m=>{ const prev=s.model; s.model=m; await hs.model_select({model:m,previousModel:prev,source:'set'}); return true; }};
   s.sync=modelSync(pi,{timer:false}); s.ctx={get model(){return s.model;},modelRegistry:reg,getScopedModels:()=>scope}; return s; };
  const a=mk(), b=mk();
  await a.hs.session_start({}, a.ctx); await b.hs.session_start({}, b.ctx);
  await new Promise(r=>setTimeout(r,5));
- await a.hs.model_select({model:{provider:'pix-anthropic',id:'claude-opus-5-5'},source:'set'});
+ await a.hs.model_select({model:{provider:'phi-anthropic',id:'claude-opus-5-5'},source:'set'});
  await b.sync.tick();
- assert.equal(`${b.model.provider}/${b.model.id}`,'pix-anthropic/claude-opus-5-5','the pick reached b');
+ assert.equal(`${b.model.provider}/${b.model.id}`,'phi-anthropic/claude-opus-5-5','the pick reached b');
  await a.sync.tick();
- assert.equal(`${a.model.provider}/${a.model.id}`,'pix-auto/auto','a is not moved by its own pick (it was never switched in this fake)');
+ assert.equal(`${a.model.provider}/${a.model.id}`,'phi-auto/auto','a is not moved by its own pick (it was never switched in this fake)');
  await new Promise(r=>setTimeout(r,5));
- a.scope.push({model:{provider:'pix-auto',id:'auto'}},{model:{provider:'pix-codex',id:'gpt-6.1-sol'}});
+ a.scope.push({model:{provider:'phi-auto',id:'auto'}},{model:{provider:'phi-codex',id:'gpt-6.1-sol'}});
  await a.sync.tick(); await b.sync.tick();
- assert.deepEqual(b.scope.map(s=>`${s.model.provider}/${s.model.id}`),['pix-auto/auto','pix-codex/gpt-6.1-sol'],'the scope reached b');
+ assert.deepEqual(b.scope.map(s=>`${s.model.provider}/${s.model.id}`),['phi-auto/auto','phi-codex/gpt-6.1-sol'],'the scope reached b');
  const saved=process.env.PI_SUBAGENT_CHILD; process.env.PI_SUBAGENT_CHILD='1';
  try { const c=mk(); await c.hs.session_start?.({}, c.ctx); await c.sync.tick(); assert.equal(c.model.id,'auto','a child keeps its model'); }
  finally { if(saved===undefined) delete process.env.PI_SUBAGENT_CHILD; else process.env.PI_SUBAGENT_CHILD=saved; }
  // brook 11-14: the picker lost Fable and gpt-6.1-sol; a synced scope may add or reorder, never drop a saved picker model.
- writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['pix-auto/auto','pix-anthropic/claude-fable-5-2','pix-codex/gpt-6.1-sol']}));
+ writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['phi-auto/auto','phi-anthropic/claude-fable-5-2','phi-codex/gpt-6.1-sol']}));
  await new Promise(r=>setTimeout(r,5));
- a.scope.splice(0,a.scope.length,{model:{provider:'pix-auto',id:'auto'}});
+ a.scope.splice(0,a.scope.length,{model:{provider:'phi-auto',id:'auto'}});
  await a.sync.tick(); await b.sync.tick();
- assert.deepEqual(b.scope.map(s=>`${s.model.provider}/${s.model.id}`),['pix-auto/auto','pix-anthropic/claude-fable-5-2','pix-codex/gpt-6.1-sol'],'a shorter synced scope keeps every saved picker model');
+ assert.deepEqual(b.scope.map(s=>`${s.model.provider}/${s.model.id}`),['phi-auto/auto','phi-anthropic/claude-fable-5-2','phi-codex/gpt-6.1-sol'],'a shorter synced scope keeps every saved picker model');
  assert.deepEqual(JSON.parse(readFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),'utf8')).enabledModels.length,3,'settings untouched');
  } finally { if(agentDir===undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR=agentDir; }
 });
@@ -324,7 +324,7 @@ test("context limit follows edits to context-limit.json; Auto's window rises wit
 	const { mkdtempSync, writeFileSync, utimesSync } = await import("node:fs");
 	const { tmpdir } = await import("node:os");
 	const { join } = await import("node:path");
-	const dir = mkdtempSync(join(tmpdir(), "pix-cap-")), file = join(dir, "context-limit.json"), old = process.env.PI_CODING_AGENT_DIR;
+	const dir = mkdtempSync(join(tmpdir(), "phi-cap-")), file = join(dir, "context-limit.json"), old = process.env.PI_CODING_AGENT_DIR;
 	process.env.PI_CODING_AGENT_DIR = dir;
 	try {
 		const { contextLimit, capContext } = await import("../../plugins/account/context-cap.ts");
@@ -332,7 +332,7 @@ test("context limit follows edits to context-limit.json; Auto's window rises wit
 		assert.equal(contextLimit(), 220000);
 		writeFileSync(file, JSON.stringify({ base: 250000 })); utimesSync(file, 2, 2);
 		assert.equal(contextLimit(), 250000);
-		assert.equal(capContext({ provider: "pix-auto", id: "auto", contextWindow: 220000 }).contextWindow, 250000);
+		assert.equal(capContext({ provider: "phi-auto", id: "auto", contextWindow: 220000 }).contextWindow, 250000);
 	} finally { if (old === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = old; }
 });
 
@@ -372,7 +372,7 @@ test("real runtime: raising context-limit.json 220k -> 250k reaches a running se
  assert.equal(h.session.getContextUsage().contextWindow,220000,'footer before');
  // Lesson 2: the process-wide memory (survives /reload) holds the capped 220k as the model's "real" window, as in his
  // long-lived sessions; the provider's catalog still knows the true size.
- globalThis[Symbol.for('pix.contextCap.real')]?.set(`${m.provider}/${m.id}`,220000);
+ globalThis[Symbol.for('phi.contextCap.real')]?.set(`${m.provider}/${m.id}`,220000);
  set(250000,2);
  await h.session.reload();
  await h.session.prompt('turn 2');

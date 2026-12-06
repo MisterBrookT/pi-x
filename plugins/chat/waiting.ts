@@ -17,7 +17,7 @@ const M = 60_000;
 export const NOTICE_MS = 10 * M;          // how long "X left" stays
 /** @public used by tests via jiti */
 export const IDLE_GRACE_MS = M;           // idle this long after working, with no reply -> "stopped without replying"
-/** A Pix reload takes every session off the board for seconds; only a longer absence means it left. @public */
+/** A Phi reload takes every session off the board for seconds; only a longer absence means it left. @public */
 export const GONE_GRACE_MS = 3 * M;
 
 export type Wait = { to: string; at: number; live: boolean; what?: string;
@@ -127,20 +127,20 @@ export function gist(message: string, label?: string): string {
 	return "";
 }
 
-/** The waits for the status row: just the session names, "pix, 4u" (brook 12-03: "waiting on <session>", the message is not
+/** The waits for the status row: just the session names, "phi, 4u" (brook 12-03: "waiting on <session>", the message is not
  * quoted); the one check time is the clock's. */
 export function waitingLines(all: Waiting, _now = Date.now()): string | undefined {
 	const names = [...new Set(all.waits.filter(x => !x.stopped).map(x => x.to))];
 	return names.length ? names.join(", ") : undefined;
 }
 
-/** "pix stopped without replying", for waits whose receiver ended its turn without replying. */
+/** "phi stopped without replying", for waits whose receiver ended its turn without replying. */
 export function stoppedText(w: Waiting): string | undefined {
 	const names = [...new Set(w.waits.filter(x => x.stopped).map(x => x.to))];
 	return names.length ? `${names.join(", ")} stopped without replying` : undefined;
 }
 
-/** The phone's quiet text ("Waiting for pix"), or undefined. */
+/** The phone's quiet text ("Waiting for phi"), or undefined. */
 export function waitingText(w: Waiting): string | undefined {
 	const names = [...new Set(w.waits.filter(x => !x.stopped).map(x => x.to))];
 	const parts = [names.length ? `Waiting for ${names.join(", ")}` : "", stoppedText(w) ?? "", ...new Set(w.notices.map(x => x.text))].filter(Boolean);

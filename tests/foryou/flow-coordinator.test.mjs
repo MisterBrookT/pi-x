@@ -18,9 +18,9 @@ function fakePi() {
 		on: (e, h) => { (handlers[e] ??= []).push(h); },
 	};
 }
-process.env.PIX_CHAT_DIR ??= mkdtempSync(join(tmpdir(), "pix-chat-empty-"));
+process.env.PHI_CHAT_DIR ??= mkdtempSync(join(tmpdir(), "phi-chat-empty-"));
 // Two sessions in one folder share a name; 4u must see which is which (board name + session id).
-for (const [n, sid] of [["mango", "A1"], ["mango-3", "C3"]]) { mkdirSync(join(process.env.PIX_CHAT_DIR, n), { recursive: true }); writeFileSync(join(process.env.PIX_CHAT_DIR, n, "me.json"), JSON.stringify({ name: n, cwd: "/w/mango", pid: process.pid, session: sid, doing: n === "mango-3" ? "Kestrel eval" : "", at: 1 })); }
+for (const [n, sid] of [["mango", "A1"], ["mango-3", "C3"]]) { mkdirSync(join(process.env.PHI_CHAT_DIR, n), { recursive: true }); writeFileSync(join(process.env.PHI_CHAT_DIR, n, "me.json"), JSON.stringify({ name: n, cwd: "/w/mango", pid: process.pid, session: sid, doing: n === "mango-3" ? "Kestrel eval" : "", at: 1 })); }
 const ctx = id => ({ sessionManager: { getSessionId: () => id } });
 
 

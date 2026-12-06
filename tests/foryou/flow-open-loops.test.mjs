@@ -12,7 +12,7 @@ const loop = (id, extra = {}) => ({ id, at: "2026-10-27T08:00:00Z", title: `Loop
 
 
 test("order (brook 11-06): needs brook first, then the rest, each oldest first; old later/waiting read as needs (brook 11-09)", () => {
-	const d = mkdtempSync(join(tmpdir(), "pix-open-"));
+	const d = mkdtempSync(join(tmpdir(), "phi-open-"));
 	const items = [
 		loop("late-wake-old", { at: "2026-10-01T00:00:00Z", status: "later", wakeAt: "2099-06-01T00:00:00Z" }),
 		loop("soon-wake-new", { at: "2026-10-20T00:00:00Z", status: "waiting", wakeAt: "2099-01-01T00:00:00Z" }),

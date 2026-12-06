@@ -1,6 +1,6 @@
 // appshot <pid> <x> <y> <w> <h> <out.png>: picture of one app inside a screen rect (points), built from its own
 // windows (screencapture -l each, back to front: main window, then pop-ups such as WeChat's search results).
-// Other apps' windows are left out. The Pix privacy cover hides the screen, and a region capture under it shows
+// Other apps' windows are left out. The Phi privacy cover hides the screen, and a region capture under it shows
 // only the wallpaper; window captures still show the app. Exit 1: no window of that app in the rect.
 import AppKit
 import CoreGraphics

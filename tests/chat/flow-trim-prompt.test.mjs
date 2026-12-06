@@ -1,5 +1,5 @@
 // @area background/subagents @speed ci
-// brook 11-10 ("cool. do it"), on ~/Desktop/pix-prompt-audit.md items 1-6: trim the tool schemas and prompt text
+// brook 11-10 ("cool. do it"), on ~/Desktop/phi-prompt-audit.md items 1-6: trim the tool schemas and prompt text
 // every session carries. No bg_wait tool (the tracker wakes on end), no todo alias, no "ignored" fields in chat and
 // background (old calls with them still validate). Items 5-6 (question, addendum) wait for brook's review.
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
 import { validateToolArguments } from "@earendil-works/pi-ai";
-process.env.PIX_HOME ??= mkdtempSync(join(tmpdir(), "trim-home-"));
+process.env.PHI_HOME ??= mkdtempSync(join(tmpdir(), "trim-home-"));
 process.env.PI_CODING_AGENT_DIR ??= mkdtempSync(join(tmpdir(), "trim-agent-"));
 const jiti = createJiti(import.meta.url);
 
@@ -27,7 +27,7 @@ test("chat schema has no ignored fields, and an old call carrying them still val
 	const chat = collect(reg).chat;
 	for (const f of ["check", "claims", "grant", "keep", "kind", "label", "thread", "wait"]) assert.ok(!props(chat).includes(f), f);
 	assert.doesNotMatch(JSON.stringify(chat.parameters), /ignored/i);
-	const args = { action: "send", to: "pix", message: "hi", thread: "x", wait: true, kind: "ask", label: "l", keep: true, check: "c", grant: ["a"], claims: ["b"] };
+	const args = { action: "send", to: "phi", message: "hi", thread: "x", wait: true, kind: "ask", label: "l", keep: true, check: "c", grant: ["a"], claims: ["b"] };
 	assert.equal(validateToolArguments(chat, { name: "chat", arguments: args }).message, "hi");
 });
 

@@ -13,7 +13,7 @@ const DOWN = "\x1b[B";
 
 async function session(t, id) {
 	const { addLive } = await import("../../plugins/foryou/live-strip.ts");
-	const d = mkdtempSync(join(tmpdir(), "pix-fy-every-")); writeFileSync(join(d, "inbox.jsonl"), "");
+	const d = mkdtempSync(join(tmpdir(), "phi-fy-every-")); writeFileSync(join(d, "inbox.jsonl"), "");
 	addLive(d, { source: "WeChat: A", sourceKey: "wechat:a", why: "First ask" });
 	const handlers = {}, widgets = [], badges = [];
 	let editor = "";
@@ -50,7 +50,7 @@ test("12-05 brook: the badge and asks pointer run only in the 4u session", async
 	const plain = await session(t, "plain-session");
 	assert.deepEqual(plain.badges, []);
 	assert.ok(!plain.keys().includes("foryou-asks"));
-	const fy = await session(t, "pix-foryou");
+	const fy = await session(t, "phi-foryou");
 	assert.deepEqual(fy.badges, [true]);
 	assert.ok(fy.keys().includes("foryou-asks"));
 });

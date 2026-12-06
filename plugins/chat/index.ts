@@ -25,16 +25,16 @@ import { BACKGROUND_CHANGED, BACKGROUND_STATE_QUERY, backgroundState, type Backg
 import { clock } from "../core/tracker.ts";
 import { coverChecks, openChatWaits, inboxHeard, closeWaits, loadWaiting, receivedNote, sameWaiting, saveWaiting, sentNote, stoppedText, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
 
-const WAIT_STATUS = "pix-chat";
+const WAIT_STATUS = "phi-chat";
 /** Every chat message to a live session arrives like a user steer (brook 11-09: "only steer is needed, that is much
  *  more simple"): busy, at its next step mid-job; idle, it starts a turn. */
 const DELIVERY = { triggerTurn: true, deliverAs: "steer" as const };
-const WAITS_STATUS = "pix-chat-waits";  // the footer shows this on its own line
-const STOPPED_STATUS = "pix-chat-stopped";  // "pix stopped without replying": the status row, never "Waiting on"
+const WAITS_STATUS = "phi-chat-waits";  // the footer shows this on its own line
+const STOPPED_STATUS = "phi-chat-stopped";  // "phi stopped without replying": the status row, never "Waiting on"
 const TICK_MS = 30_000;  // safety net only: waits and busy all move on events first
 
-const MSG = "pix-chat";
-const MSG_CHECK = "pix-chat-check";
+const MSG = "phi-chat";
+const MSG_CHECK = "phi-chat-check";
 /** Sessions that never join chat. (4u joins: it hands work out and gets replies back here.) */
 const OFF = new Set<string>();
 
@@ -132,7 +132,7 @@ export default function (pi: ExtensionAPI) {
     talkStatus();
     // Names are the folder name only (kaji, mango-2), never a task title or a "π - " prefix.
     const base = nameBase(ctx.cwd, ctx.sessionManager?.getSessionId?.());
-    if (OFF.has(slug(base)) || process.env.PIX_CHAT_OFF) return;  // brook's personal session stays out of project chat
+    if (OFF.has(slug(base)) || process.env.PHI_CHAT_OFF) return;  // brook's personal session stays out of project chat
     const name = claimName(base, process.pid, undefined, ctx.sessionManager?.getSessionId?.());
     // Keep Pi's own session name (Remote list, /resume) in step; the id and routing stay the same.
     const named = pi.getSessionName();
@@ -164,7 +164,7 @@ export default function (pi: ExtensionAPI) {
     return `Renamed "${old}" to "${name}". Messages to "${old}" still reach you.`;
   };
   pi.on("session_info_changed" as any, (e: { name?: string }, ctx: ExtensionContext) => {
-    if (e?.name && me && slug(e.name) !== me.name && me.session !== "pix-foryou") {
+    if (e?.name && me && slug(e.name) !== me.name && me.session !== "phi-foryou") {
       const r = rename(e.name);
       if (!r.startsWith("Renamed") && ctx.hasUI && !r.startsWith("Already")) ctx.ui.notify(r, "warning");
     }

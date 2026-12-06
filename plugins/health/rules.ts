@@ -1,9 +1,9 @@
 import { dayList, knob, eveningHours } from "../core/knobs.ts";
-import { kvGet, kvSet, logAdd } from "../core/pixdb.ts";
+import { kvGet, kvSet, logAdd } from "../core/phidb.ts";
 
-/** brook 11-19: one concept, the evening (knobs health.evening, health.days in ~/.pix/config.json "knobs"). Nothing is blocked; it only warns. */
+/** brook 11-19: one concept, the evening (knobs health.evening, health.days in ~/.phi/config.json "knobs"). Nothing is blocked; it only warns. */
 export type HealthConfig = { evening: [string, string]; days?: number[] };
-// brook 11-20: no 'work late' override any more (health only warns). State lives in pix.db: the warned hour in kv,
+// brook 11-20: no 'work late' override any more (health only warns). State lives in phi.db: the warned hour in kv,
 // events in the log table.
 export function loadConfig(): HealthConfig {
   return { evening: eveningHours(), days: dayList(knob("health.days")) };
@@ -27,7 +27,7 @@ export function isBrookText(text: string): boolean {
 }
 export const hourKey = (d: Date) => `${dayKey(d)}-${d.getHours()}`;
 export const warnText = (d: Date) => `It's ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}, evening. Time to wrap up.`;
-/** brook 11-19: the warning shows once per clock hour across all sessions; the last warned hour is pix.db kv "health-warned-hour". */
+/** brook 11-19: the warning shows once per clock hour across all sessions; the last warned hour is phi.db kv "health-warned-hour". */
 export type WarnStore = { last(): string; mark(key: string): void };
 export function dbWarned(): WarnStore {
   return { last: () => String(kvGet("health-warned-hour", "") ?? ""), mark: (hour) => kvSet("health-warned-hour", hour) };

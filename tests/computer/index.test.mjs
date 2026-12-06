@@ -2,7 +2,7 @@
 // brook 11-11: asks wait only while brook is online (a message in the last 30 min); these tests answer as him.
 import { mkdtempSync as __mk } from "node:fs";
 import { tmpdir as __tmp } from "node:os";
-process.env.PIX_HOME = __mk(__tmp() + "/pix-online-");
+process.env.PHI_HOME = __mk(__tmp() + "/phi-online-");
 (await import("../../plugins/core/ask-timeout.ts")).markBrookMessage(Date.now());
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -119,7 +119,7 @@ test("guidelines, if any, name the tool and do not repeat the description (each 
 });
 
 test("reports a clear install hint when the backend is absent", async () => {
-	const { tool, ctx } = harness({ bridge: "file:///no-such-pix-backend/bridge.ts" });
+	const { tool, ctx } = harness({ bridge: "file:///no-such-phi-backend/bridge.ts" });
 	const result = await tool.execute("call-1", { script: "return 1;" }, undefined, undefined, ctx);
 	assert.equal(result.isError, true);
 	assert.match(result.content[0].text, /plugins\/computer\/bridge\.ts.*npm install/);

@@ -9,5 +9,5 @@ Files: `btw.ts`, `index.ts`.
 
 ## Ownership
 
-- **Writes:** ~/.pix/btw-notes.md.
+- **Writes:** ~/.phi/btw-notes.md.
 - **Check:** `node --test tests/btw/btw.test.mjs`.

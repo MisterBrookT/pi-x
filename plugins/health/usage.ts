@@ -1,7 +1,7 @@
-// brook 11-20: "CPU/memory monitor": each Pix process records its own CPU % and memory (RSS, heap) into pix.db log
+// brook 11-20: "CPU/memory monitor": each Phi process records its own CPU % and memory (RSS, heap) into phi.db log
 // kind `proc-usage` once a minute, with session id/name and cwd. process.cpuUsage()/memoryUsage() deltas, no ps.
-// Rows keep 7 days (pixdb LOG_KEEP_KIND_MS); `npm run usage` prints per-session avg/max over the last hour and day.
-import { logAdd, prune } from "../core/pixdb.ts";
+// Rows keep 7 days (phidb LOG_KEEP_KIND_MS); `npm run usage` prints per-session avg/max over the last hour and day.
+import { logAdd, prune } from "../core/phidb.ts";
 
 const USAGE_KIND = "proc-usage";
 const USAGE_MS = 60_000;

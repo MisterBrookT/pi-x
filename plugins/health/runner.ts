@@ -1,12 +1,12 @@
 // brook 12-05 (4u alerts B v2): the ONE writer of system alerts on the 4u list (source "health"). A small list of checks,
 // each ok | fail(detail) | skip. Fail upserts one item keyed health:<check id> (extra.count + 1, extra.last_seen, the newest
 // detail as its text); ok closes it with "passed <time>"; skip (nothing known yet) leaves it as it is.
-// The other writers only record facts: pix-codex marks dead logins (kv accounts-health), the 4u daemon its sources
+// The other writers only record facts: phi-codex marks dead logins (kv accounts-health), the 4u daemon its sources
 // (foryou.db sources) and model streak (meta model_error), scripts/nightly.mjs its result (kv nightly), release.mjs its
 // fetch and deploy failures (kv release-fetch-fails, <kv>-deploy-failed).
 import { homedir } from "node:os";
 import { accounts, outcomes, type AccountOutcome } from "../account/accounts.ts";
-import { kvGet, kvSet } from "../core/pixdb.ts";
+import { kvGet, kvSet } from "../core/phidb.ts";
 
 export const HEALTH = "health";
 export type Result = { id: string; fail?: string; skip?: boolean };
@@ -16,7 +16,7 @@ const keyOf = (id: string) => `${HEALTH}:${id}`;
 const store = () => import("../foryou/db.ts");
 
 const tilde = (p: string, home: string) => p.startsWith(home) ? `~${p.slice(home.length)}` : p;
-/** Dead logins (pix-codex marks them on a refused token) with the command that signs each in again. */
+/** Dead logins (phi-codex marks them on a refused token) with the command that signs each in again. */
 export function checkAccounts(o: { outcomes: Record<string, Pick<AccountOutcome, "reason">>; homes?: Record<string, string | undefined>; home?: string }) {
 	const home = o.home ?? homedir();
 	const dead = Object.entries(o.outcomes).filter(([, v]) => v?.reason === "dead").map(([id]) => `${id} is signed out (token refused); sign in again: CODEX_HOME=${tilde(o.homes?.[id] ?? `${home}/.codex-${id}`, home)} codex login --device-auth`);
@@ -42,14 +42,14 @@ export function checkNightly(n: Nightly | undefined) {
 	if (!n || n.ok === undefined) return { skip: true };
 	const q = n.quarantined?.length ? `${n.quarantined.length} test file${n.quarantined.length === 1 ? "" : "s"} quarantined (flaky twice in 7 days): ${n.quarantined.join(", ")}; fix and remove from tests/quarantine.json` : "";
 	if (!n.ok && n.bump && !n.bump.kept) return {}; // a red night on a new pi is the pi bump's failure, not the tests'
-	return !n.ok ? { fail: `nightly: ${n.text || "red, see ~/.pix/logs/nightly.log"}${q ? `; ${q}` : ""}` } : q ? { fail: `nightly: ${q}` } : {};
+	return !n.ok ? { fail: `nightly: ${n.text || "red, see ~/.phi/logs/nightly.log"}${q ? `; ${q}` : ""}` } : q ? { fail: `nightly: ${q}` } : {};
 }
 /** The nightly's pi auto-update: a newer pi that broke tests was reverted. */
 export function checkPiBump(n: Nightly | undefined) {
 	if (!n || n.ok === undefined) return { skip: true };
 	const b = n.bump;
 	if (!b || b.kept) return {};
-	return { fail: `pi ${b.to} broke tests; staying on ${b.from} (see ~/.pix/logs/nightly.log)${b.revertError ? `; the revert failed: ${b.revertError}` : ""}` };
+	return { fail: `pi ${b.to} broke tests; staying on ${b.from} (see ~/.phi/logs/nightly.log)${b.revertError ? `; the revert failed: ${b.revertError}` : ""}` };
 }
 
 /** phi release: git fetch failing in a row, or the relay deploy given up for a sha (scripts/release.mjs records both). */
@@ -57,7 +57,7 @@ export function checkRelease(o: { fetchFails: number; deployFailed: unknown }, f
 	const d = o.deployFailed && typeof o.deployFailed === "object" ? o.deployFailed as { sha?: string; tries?: number } : undefined;
 	const parts = [o.fetchFails >= fetchAlertAt ? `git fetch failed ${o.fetchFails} times in a row, nothing new goes live (check the proxy: mk net)` : "",
 		d && (d.tries ?? 0) >= tries ? `the relay did not deploy for ${d.sha} after ${d.tries} tries; the phone gets an older build (node scripts/deploy-relay.mjs)` : ""].filter(Boolean);
-	return parts.length ? { fail: `phi release: ${parts.join("; ")}; see ~/.pix/logs/release.log` } : {};
+	return parts.length ? { fail: `phi release: ${parts.join("; ")}; see ~/.phi/logs/release.log` } : {};
 }
 
 const codexHomes = () => Object.fromEntries(accounts("codex").map(a => [a.id, a.dir]));
@@ -93,7 +93,7 @@ export async function applyResults(results: Result[], dir?: string, now = new Da
 	return r;
 }
 
-/** One run, at most every `everyMs` across all Pix processes (pix.db kv health-run-at). */
+/** One run, at most every `everyMs` across all Phi processes (phi.db kv health-run-at). */
 export async function healthRun(o: { dir?: string; now?: Date; everyMs?: number; force?: boolean } = {}) {
 	const now = o.now ?? new Date(), last = Number(kvGet("health-run-at", 0)) || 0;
 	if (!o.force && now.getTime() - last < (o.everyMs ?? 9 * 60_000)) return undefined;

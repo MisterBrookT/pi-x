@@ -3,7 +3,7 @@ import { isBrowserApp, isChromeFamilyApp, openBrowserLocationWithAppleScript } f
 import { ensureMacosReady } from "./macos-permissions.ts";
 import type { ComputerUsePlatformBackend } from "./platform-types.ts";
 
-// Pix runs computer use on macOS only.
+// Phi runs computer use on macOS only.
 export const currentPlatformBackend: ComputerUsePlatformBackend = {
 	ensureReady: ensureMacosReady,
 	listApps: macosBackend.listApps,

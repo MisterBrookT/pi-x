@@ -12,7 +12,7 @@ import { decide } from "../../plugins/account/route-decide.ts";
 
 function fixture(t) {
 	const root = mkdtempSync(join(tmpdir(), "login-ended-")), old = { ...process.env };
-	process.env.PIX_HOME = join(root, "pix"); mkdirSync(process.env.PIX_HOME);
+	process.env.PHI_HOME = join(root, "phi"); mkdirSync(process.env.PHI_HOME);
 	// Keychain stand-in: every keychain item is <root>/kc/<service>; a missing one is "not found" (44).
 	const bin = join(root, "bin"), kc = join(root, "kc"); mkdirSync(bin); mkdirSync(kc);
 	writeFileSync(join(bin, "security"), `#!/bin/sh\nf="${kc}/$3"\n[ -f "$f" ] || exit 44\ncat "$f"\n`); chmodSync(join(bin, "security"), 0o700);

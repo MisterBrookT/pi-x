@@ -93,7 +93,7 @@ export async function performSearchUi(params: SearchUiParams, signal?: AbortSign
 	let matches = ranked.matches;
 	let escalatedOCR = false;
 	const look = state.currentLook;
-	// Pix (brook 11-11): a CDP browser state has no desktop target; OCR escalation would throw
+	// Phi (brook 11-11): a CDP browser state has no desktop target; OCR escalation would throw
 	// "No current controlled window" for every search that found nothing actionable.
 	if (!isBrowserContextId(state.contextId) && state.currentTarget && shouldEscalateSearchOCR(matches, text) && look && look.readText?.requested !== "never" && !look.readText?.executed && state.lastSearchOcrEscalatedLookId !== look.lookId) {
 		state.lastSearchOcrEscalatedLookId = look.lookId;

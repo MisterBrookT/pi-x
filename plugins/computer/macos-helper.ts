@@ -17,7 +17,7 @@ export const HELPER_APP_PATH = path.join(os.homedir(), "Applications", "pi-compu
 const HELPER_APP_EXECUTABLE_PATH = path.join(HELPER_APP_PATH, "Contents", "MacOS", "bridge");
 const HELPER_SOCKET_PATH = path.join(os.homedir(), "Library", "Caches", "pi-computer-use", "bridge.sock");
 
-/** The release-signed helper bundle shipped with Pix; copied byte for byte so its TCC grants hold. */
+/** The release-signed helper bundle shipped with Phi; copied byte for byte so its TCC grants hold. */
 const BUNDLED_HELPER_APP = fileURLToPath(new URL("./helper/pi-computer-use.app", import.meta.url));
 
 class HelperTransportError extends Error {

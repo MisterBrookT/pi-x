@@ -23,7 +23,7 @@ export function contextLimit(): number {
   if (cached?.key !== key) cached = { key, value: readContextLimit(limitFile()) };
   return cached.value;
 }
-const WRAPPED = Symbol.for("pix.contextCap");
+const WRAPPED = Symbol.for("phi.contextCap");
 
 // brook 11-15: "only for scoped model" and "minimal (maxcontext, 220k)": a scoped model (settings.json enabledModels) reads
 // min(its real window, contextLimit()); never raised. Unscoped models keep their own window.
@@ -48,8 +48,8 @@ const shouldCap = (m: any) => inScope(m) && (m.contextWindow ?? 0) > contextLimi
 // holds, so after a cap is written in place the catalog no longer knows the real value.
 // The real window also rides on the object a cap lowered in place: the catalog can hand out that same object, so after a
 // cap neither it nor a stale map knows the true size (brook 11-22, found by the real-runtime test below the fix).
-const OWN = Symbol.for("pix.contextCap.own");
-const REAL: Map<string, number> = ((globalThis as any)[Symbol.for("pix.contextCap.real")] ??= new Map());
+const OWN = Symbol.for("phi.contextCap.own");
+const REAL: Map<string, number> = ((globalThis as any)[Symbol.for("phi.contextCap.real")] ??= new Map());
 // Keep the largest seen: a long-lived process could first see a model already capped in place (220k) and keep that as
 // "real", so a raised limit never applied (brook 11-22: fresh pi read 250k, his running sessions stayed at 220k).
 const remember = (m: any) => { const k = `${m?.provider}/${m?.id}`; if (m && typeof m.contextWindow === "number" && m.contextWindow > (REAL.get(k) ?? 0)) REAL.set(k, m.contextWindow); };
@@ -59,7 +59,7 @@ export function capContext<T extends { contextWindow?: number }>(model: T): T {
   if (shouldCap(model)) { (model as any)[OWN] = Math.max((model as any)[OWN] ?? 0, model.contextWindow!); model.contextWindow = contextLimit(); }
   // Auto is a virtual model whose window IS the limit (registered with the number of its time): follow it both ways,
   // or a raised limit (220k -> 250k) never reaches it, since the cap only lowers.
-  else if ((model as any)?.provider === "pix-auto") model.contextWindow = contextLimit();
+  else if ((model as any)?.provider === "phi-auto") model.contextWindow = contextLimit();
   return model;
 }
 const capped = (m: any) => (remember(m), shouldCap(m) ? { ...m, contextWindow: contextLimit() } : m);
@@ -67,7 +67,7 @@ const capped = (m: any) => (remember(m), shouldCap(m) ? { ...m, contextWindow: c
 /** Wrap the catalog so every lookup is capped. Returns true when the wrap is in place.
  * The catalog object outlives /reload, and so did the first wrap with the limit it was built with (brook 11-14: the
  * footer still read 200k after the cap went to 220K). So the wrap is redone whenever its limit is not this one. */
-const ORIG = Symbol.for("pix.contextCap.orig");
+const ORIG = Symbol.for("phi.contextCap.orig");
 export function installContextCap(registry: any): boolean {
   loadScope();
   const models = registry?.runtime?.models;

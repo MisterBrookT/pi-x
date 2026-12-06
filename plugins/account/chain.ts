@@ -14,8 +14,8 @@ import { modelSync, savedPicker } from "./model-sync.ts";
 export { capContext };
 
 export const DEFAULT_CHAIN = DEFAULT_MODELS.map(s => s.model);
-const home = () => process.env.PIX_HOME ?? join(homedir(), ".pix");
-const FAMILY: Record<string, Family> = { "pix-anthropic": "claude", anthropic: "claude", "pix-codex": "codex", "openai-codex": "codex" };
+const home = () => process.env.PHI_HOME ?? join(homedir(), ".phi");
+const FAMILY: Record<string, Family> = { "phi-anthropic": "claude", anthropic: "claude", "phi-codex": "codex", "openai-codex": "codex" };
 const familyOf = (model: string) => FAMILY[String(model).split("/")[0]!];
 
 /**
@@ -35,7 +35,7 @@ export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhau
 export const key = (m: any) => `${m?.provider}/${m?.id}`;
 
 export default function modelChain(pi: ExtensionAPI) {
-	registerMessageRenderer(pi, "pix-model-chain", (m: any, _options: any, theme: any) => new Text(theme.fg("dim", String(m.content)), 0, 0));
+	registerMessageRenderer(pi, "phi-model-chain", (m: any, _options: any, theme: any) => new Text(theme.fg("dim", String(m.content)), 0, 0));
 	// Nothing about the route is kept here: every request asks decide() again from the shared files (route-decide.ts, route-log.ts).
 	// A session keeps only its request in flight.
 	let effective: any, registry: any;
@@ -46,8 +46,8 @@ export default function modelChain(pi: ExtensionAPI) {
 	let session = "", scope: any;
 	const now = () => current({ home: home(), models: config(undefined, scope).models, accounts: evidence(), seats: seats(), session: session ?? "", pin: pins(), find: (p, id) => registry.find(p, id) });
 
-	pi.events?.on("pix:auto-model:query", (q: any) => { q.model = effective; });
-	pi.registerVirtualModel?.({ provider: "pix-auto", id: "auto", name: "Auto", contextWindow: contextLimit(), thinkingLevels: ["off", "low", "medium", "high"],
+	pi.events?.on("phi:auto-model:query", (q: any) => { q.model = effective; });
+	pi.registerVirtualModel?.({ provider: "phi-auto", id: "auto", name: "Auto", contextWindow: contextLimit(), thinkingLevels: ["off", "low", "medium", "high"],
 		route(request, ctx) {
 			registry = ctx.modelRegistry; scope = ctx; session = ctx.sessionManager?.getSessionId?.() ?? "";
 			const d = now(), [provider, id] = d.model.split("/");
@@ -104,7 +104,7 @@ export default function modelChain(pi: ExtensionAPI) {
 		failed = undefined;
 		// Only an error before any output moves on, and one turn can never move more often than the rule has accounts.
 		if (was.output || hops >= config(undefined, scope).models.length * evidence().length) return;
-		const notice = (content: string) => ({ type: "custom_message" as const, customType: "pix-model-chain", content, display: true });
+		const notice = (content: string) => ({ type: "custom_message" as const, customType: "phi-model-chain", content, display: true });
 		let next;
 		try { next = now(); }
 		catch (error) { const text = String((error as Error).message); return text === EXHAUSTED ? { entries: [notice(text)] } : void ctx.ui?.notify?.(text, "error"); }
@@ -114,6 +114,6 @@ export default function modelChain(pi: ExtensionAPI) {
 		hops++;
 		const text = next.model === was.modelKey ? `Auto: another account on ${next.model.split("/")[1]}` : `Auto switched to ${next.model.split("/")[1]}`;
 		// Omit just the failed assistant, never the user or any completed tool result. No prompt is sent again.
-		return { entries: [edit, { type: "custom" as const, customType: "pix-model-route", data: { effective: next.model } }, notice(text)], continue: true };
+		return { entries: [edit, { type: "custom" as const, customType: "phi-model-route", data: { effective: next.model } }, notice(text)], continue: true };
 	});
 }

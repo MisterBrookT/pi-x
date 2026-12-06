@@ -32,9 +32,9 @@ import { applyRound, isChannelItem, parseRound, promptHash, readPromptTemplate, 
 const P = paths();
 const once = process.argv.includes("--once");
 const dry = process.argv.includes("--dry-run");
-const pixAnthropic = join(dirname(fileURLToPath(import.meta.url)), "..", "pix-anthropic", "index.ts");
-// brook 12-02: pix-codex reads and refreshes the ~/.codex login per call; Pi's own openai-codex copy went stale and failed every round.
-const pixCodex = join(dirname(fileURLToPath(import.meta.url)), "..", "pix-codex", "index.ts");
+const phiAnthropic = join(dirname(fileURLToPath(import.meta.url)), "..", "phi-anthropic", "index.ts");
+// brook 12-02: phi-codex reads and refreshes the ~/.codex login per call; Pi's own openai-codex copy went stale and failed every round.
+const phiCodex = join(dirname(fileURLToPath(import.meta.url)), "..", "phi-codex", "index.ts");
 /** A repeating error is logged when it starts and when it changes, not every round. */
 const lastErr = new Map<string, string>();
 /** Apps whose data was blocked last round (lost Full Disk Access); rechecked every 30 s until readable. */
@@ -57,7 +57,7 @@ function setup(): Config {
 
 /** One tool-less, sessionless model call through Pi, so any provider Pi is logged into works. */
 async function ask(prompt: string, model: string): Promise<string> {
-	const ext = model.startsWith("pix-anthropic/") ? ["-e", pixAnthropic] : model.startsWith("pix-codex/") ? ["-e", pixCodex] : [];
+	const ext = model.startsWith("phi-anthropic/") ? ["-e", phiAnthropic] : model.startsWith("phi-codex/") ? ["-e", phiCodex] : [];
 	const child = execFile("pi", ["-p", "--no-session", "-nt", "-ne", ...ext, "--model", model, "--thinking", "low"], { maxBuffer: 1 << 22, timeout: 120_000 });
 	child.stdin?.end(prompt);
 	let out = "", err = ""; child.stdout?.on("data", d => (out += d)); child.stderr?.on("data", d => (err += d));
@@ -86,7 +86,7 @@ async function workSessions(): Promise<WorkSession[]> {
 		const token = readFileSync(remoteTokenPath, "utf8").trim();
 		const res = await fetch(`http://127.0.0.1:${remoteDefaultPort}/api/sessions`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(2000) });
 		const list = res.ok ? await res.json() as any[] : [];
-		return list.filter(s => s.id !== "pix-foryou").slice(0, 12).map(s => ({ id: String(s.id), name: String(s.name ?? ""), cwd: String(s.cwd ?? ""), busy: !!s.busy, todo: s.todo ? String(s.todo).slice(0, 160) : undefined, preview: s.preview ? String(s.preview).slice(0, 160) : undefined }));
+		return list.filter(s => s.id !== "phi-foryou").slice(0, 12).map(s => ({ id: String(s.id), name: String(s.name ?? ""), cwd: String(s.cwd ?? ""), busy: !!s.busy, todo: s.todo ? String(s.todo).slice(0, 160) : undefined, preview: s.preview ? String(s.preview).slice(0, 160) : undefined }));
 	} catch { return []; }
 }
 
@@ -253,7 +253,7 @@ if (verb === "list") {
 	for (const i of listItems()) console.log(`${i.id}\t${i.source}\t${i.text}`);
 	process.exit(0);
 }
-// brook 11-20: `pix db`: open items, the last rounds, and each source's last good read.
+// brook 11-20: `phi db`: open items, the last rounds, and each source's last good read.
 if (verb === "db") {
 	const ago = (t?: string | null) => t ? `${Math.round((Date.now() - Date.parse(t)) / 60_000)} min ago` : "never";
 	const open = openItems();

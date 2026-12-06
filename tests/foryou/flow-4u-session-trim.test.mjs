@@ -13,7 +13,7 @@ import { createJiti } from "jiti";
 const store = await createJiti(import.meta.url).import("../../plugins/foryou/proactive-store.ts");
 
 function session(turns) {
-  const lines = [{ type: "session", version: 3, id: "pix-foryou", cwd: "/h/4u", timestamp: "t" }];
+  const lines = [{ type: "session", version: 3, id: "phi-foryou", cwd: "/h/4u", timestamp: "t" }];
   let parent = null, n = 0;
   const add = e => { const id = `e${n++}`; lines.push({ ...e, id, parentId: parent }); parent = id; return id; };
   let kept;
@@ -28,7 +28,7 @@ function session(turns) {
 }
 
 test("a 4u session file over the cap is cut to the context after its last compaction; repeated turns stay bounded", () => {
-  const dir = mkdtempSync(join(tmpdir(), "4u-trim-")), f = join(dir, "2026-10-10T11-34-34-634Z_pix-foryou.jsonl");
+  const dir = mkdtempSync(join(tmpdir(), "4u-trim-")), f = join(dir, "2026-10-10T11-34-34-634Z_phi-foryou.jsonl");
   const sizes = [];
   for (const turns of [100, 400, 1600]) {
     writeFileSync(f, session(turns));
@@ -44,7 +44,7 @@ test("a 4u session file over the cap is cut to the context after its last compac
   assert.equal(entries.at(-1).message.content, "after");
   const ids = new Set(entries.map(e => e.id));
   for (const e of entries.slice(2)) assert.ok(ids.has(e.parentId), "chain intact");
-  assert.deepEqual(readdirSync(dir), ["2026-10-10T11-34-34-634Z_pix-foryou.jsonl"], "no extra files");
+  assert.deepEqual(readdirSync(dir), ["2026-10-10T11-34-34-634Z_phi-foryou.jsonl"], "no extra files");
 });
 
 test("a small file or one without a compaction is left alone", () => {

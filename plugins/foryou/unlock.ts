@@ -32,14 +32,14 @@ export async function ensureUnlocked(d: UnlockDeps = {}): Promise<"open" | "unlo
 async function typePassword(password: string): Promise<void> {
 	await run("caffeinate", ["-u", "-t", "2"]).catch(() => {});
 	await new Promise(r => setTimeout(r, 1500));
-	await run("osascript", ["-e", 'tell application "System Events" to keystroke (system attribute "PIX_UNLOCK")', "-e", "delay 0.3", "-e", 'tell application "System Events" to key code 36'],
-		{ env: { ...process.env, PIX_UNLOCK: password }, timeout: 20_000 }).catch(() => {});
+	await run("osascript", ["-e", 'tell application "System Events" to keystroke (system attribute "PHI_UNLOCK")', "-e", "delay 0.3", "-e", 'tell application "System Events" to key code 36'],
+		{ env: { ...process.env, PHI_UNLOCK: password }, timeout: 20_000 }).catch(() => {});
 }
 
-/** The Mac login item the phone's Mac screen used to save (Keychain fun.brooktang.pix.desktop, kept): JSON {username,password}. */
+/** The Mac login item the phone's Mac screen used to save (Keychain fun.brooktang.phi.desktop, kept): JSON {username,password}. */
 async function savedPassword(): Promise<string | undefined> {
 	try {
-		const { stdout } = await run("security", ["find-generic-password", "-s", "fun.brooktang.pix.desktop", "-w"], { timeout: 10_000 });
+		const { stdout } = await run("security", ["find-generic-password", "-s", "fun.brooktang.phi.desktop", "-w"], { timeout: 10_000 });
 		const v = JSON.parse(stdout.trim());
 		return typeof v?.password === "string" && v.password ? v.password : undefined;
 	} catch { return undefined; }

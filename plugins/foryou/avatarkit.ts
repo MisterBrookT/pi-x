@@ -1,5 +1,5 @@
 /**
- * avatarkit: a person's real photo, cached on this Mac (~/.pix/avatars, never committed).
+ * avatarkit: a person's real photo, cached on this Mac (~/.phi/avatars, never committed).
  *  - WeChat: head image URL from wx-cli's decrypted contact cache (~/.wx-cli/cache/*.db, table `contact`).
  *  - Feishu: lark-cli user search (search/v1/user) avatar_240 (needs a user login with contact scopes; else initials).
  *  - DingTalk, Gmail: no photo; the page falls back to initials.
@@ -14,8 +14,8 @@ import { join } from "node:path";
 export type WhoSource = "wechat" | "feishu" | "dingtalk" | "gmail" | "pi";
 export interface Who { name: string; source?: WhoSource; id?: string }
 
-const home = () => process.env.PIX_HOME_OVERRIDE || homedir();
-export const avatarDir = () => join(home(), ".pix", "avatars");
+const home = () => process.env.PHI_HOME_OVERRIDE || homedir();
+export const avatarDir = () => join(home(), ".phi", "avatars");
 const WEEK = 7 * 86_400_000;
 
 /** The source kind of a loop, from its kind/source/sourceKey. */
@@ -63,7 +63,7 @@ function feishuHead(w: Who): string | undefined {
 }
 
 /**
- * Aliases: ~/.pix/avatars/aliases.json maps a name as loops say it to a real account, e.g.
+ * Aliases: ~/.phi/avatars/aliases.json maps a name as loops say it to a real account, e.g.
  * {"谢琳": {"source": "wechat", "id": "wxid_..."}}. Needed when the name is ambiguous ("谢琳" = several contacts)
  * or the source has no photos (Gmail, DingTalk).
  */

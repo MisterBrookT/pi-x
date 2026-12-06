@@ -6,24 +6,24 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { pixState } from "../helpers/pix-state.mjs";
+import { phiState } from "../helpers/phi-state.mjs";
 
 const cli = new URL("../../plugins/account/accounts-cli.ts", import.meta.url).pathname;
 
 function sandbox() {
   const root = mkdtempSync(join(tmpdir(), "accountkit-cli-"));
-  const home = join(root, "home"), pix = join(root, "pix"), bin = join(root, "bin"), trap = join(root, "trap");
-  for (const d of [home, pix, bin]) mkdirSync(d, { recursive: true });
+  const home = join(root, "home"), phi = join(root, "phi"), bin = join(root, "bin"), trap = join(root, "trap");
+  for (const d of [home, phi, bin]) mkdirSync(d, { recursive: true });
   // Any call to claude, or to security other than a read-only lookup, is a failure: the CLI must only print commands.
   // brook 11-27: reading a profile's keychain item (find-generic-password) tells a live login from an ended one.
   for (const name of ["security", "claude"]) {
     writeFileSync(join(bin, name), `#!/bin/sh\n${name === "security" ? '[ "$1" = find-generic-password ] && exit 44\n' : ""}echo ${name} >> '${trap}'\n`);
     chmodSync(join(bin, name), 0o755);
   }
-  const run = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, PIX_HOME: pix } });
-  const json = f => pixState(pix, f); // brook 11-20: config.json + pix.db kv (tests/helpers/pix-state.mjs)
-  const put = (f, v) => writeFileSync(join(pix, f), JSON.stringify(v));
-  return { home, pix, trap, run, json, put };
+  const run = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, PHI_HOME: phi } });
+  const json = f => phiState(phi, f); // brook 11-20: config.json + phi.db kv (tests/helpers/phi-state.mjs)
+  const put = (f, v) => writeFileSync(join(phi, f), JSON.stringify(v));
+  return { home, phi, trap, run, json, put };
 }
 
 test("add creates the profile dir, appends the account, keeps other fields and prints a quoted login command", () => {
@@ -39,7 +39,7 @@ test("add creates the profile dir, appends the account, keeps other fields and p
   assert.deepEqual(file.accounts.slice(0, 2), [{ id: "own", label: "brook", extra: 1 }, { id: "cx", label: "Codex", provider: "codex", dir: "/x" }]);
   assert.deepEqual(file.accounts[2], { id: "work2", label: "brook's work", configDir: dir });
   assert.ok(r.stdout.includes(`CLAUDE_CONFIG_DIR='${dir}' claude`), r.stdout);
-  assert.equal(statSync(join(s.pix, "config.json")).mode & 0o777, 0o600);
+  assert.equal(statSync(join(s.phi, "config.json")).mode & 0o777, 0o600);
   assert.equal(existsSync(s.trap), false);
 });
 
@@ -58,7 +58,7 @@ test("invalid ids and options are refused without writing", () => {
     const r = s.run(...args);
     assert.notEqual(r.status, 0, args.join(" "));
   }
-  assert.equal(existsSync(join(s.pix, "config.json")), false);
+  assert.equal(existsSync(join(s.phi, "config.json")), false);
   assert.equal(existsSync(join(s.home, ".claude-..")), false);
 });
 
@@ -70,7 +70,7 @@ test("remove prunes every reference, keeps the profile and only prints the keych
   s.put("accounts-usage.json", { gone: { left: 5 }, own: { left: 9 }, _active: { id: "gone" } });
   s.put("accounts-health.json", { gone: { reason: "ok" }, own: { reason: "ok" } });
   s.put("session-accounts.json", { s1: { pin: "gone" }, s2: { active: "gone", at: 1 }, s3: { pin: "own", active: "gone" }, s4: { active: "own" }, s5: { at: 1, extra: "keep" }, s6: { pin: "gone", at: 2, extra: "keep" } });
-  writeFileSync(join(s.pix, "claude-route"), "gone\n");
+  writeFileSync(join(s.phi, "claude-route"), "gone\n");
   const r = s.run("remove", "gone");
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(s.json("accounts.json").accounts.map(a => a.id), ["mbench", "own"]);
@@ -115,17 +115,17 @@ test("remove prints the plain keychain command for the default profile, a resolv
   assert.equal(existsSync(s.trap), false);
 });
 
-// brook 2026-11-20: the account records are pix.db kv (always valid JSON); the one hand-edited file is config.json.
+// brook 2026-11-20: the account records are phi.db kv (always valid JSON); the one hand-edited file is config.json.
 test("malformed metadata stops every mutation before any write, naming only the file", () => {
   {
     const s = sandbox();
-    writeFileSync(join(s.pix, "config.json"), '{"secret-ish": tok');
+    writeFileSync(join(s.phi, "config.json"), '{"secret-ish": tok');
     for (const c of [["remove", "a"], ["add", "c"], ["disable", "a"]]) {
       const r = s.run(...c);
       assert.notEqual(r.status, 0, `${c}`);
       assert.ok(r.stderr.includes("config.json") && !r.stderr.includes("tok") && !r.stderr.includes("secret"), r.stderr);
     }
-    assert.equal(readFileSync(join(s.pix, "config.json"), "utf8"), '{"secret-ish": tok');
+    assert.equal(readFileSync(join(s.phi, "config.json"), "utf8"), '{"secret-ish": tok');
   }
   const s = sandbox();
   s.put("accounts.json", { accounts: "nope" });
@@ -160,7 +160,7 @@ test("usage refreshes every logged-in account and prints id, label, % left, rese
     s.put("accounts.json", { accounts: [{ id: "one", label: "One", configDir: join(s.home, ".claude-one") }, { id: "two", label: "Two", configDir: join(s.home, ".claude-two") }, { id: "new", label: "New", configDir: join(s.home, ".claude-new") }] });
     login("one", "sk-ant-oat-AAA"); login("two", "sk-ant-oat-BBB");
     s.put("accounts-usage.json", { two: { left: 0, coolUntil: Date.now() + 3600_000 } });
-    const run = (...a) => new Promise(r => { const p = spawn(process.execPath, [cli, ...a], { env: { PATH: "/usr/bin:/bin", HOME: s.home, PIX_HOME: s.pix, PIX_ACCOUNTKIT_USAGE_URL: `http://127.0.0.1:${server.address().port}/u` } }); let o = ""; p.stdout.on("data", d => o += d); p.on("close", c => r({ status: c, stdout: o })); });
+    const run = (...a) => new Promise(r => { const p = spawn(process.execPath, [cli, ...a], { env: { PATH: "/usr/bin:/bin", HOME: s.home, PHI_HOME: s.phi, PHI_ACCOUNTKIT_USAGE_URL: `http://127.0.0.1:${server.address().port}/u` } }); let o = ""; p.stdout.on("data", d => o += d); p.on("close", c => r({ status: c, stdout: o })); });
     const j = await run("usage", "--json");
     assert.equal(j.status, 0);
     const rows = JSON.parse(j.stdout);

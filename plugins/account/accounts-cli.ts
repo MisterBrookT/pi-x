@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import crypto from "node:crypto";
-import { kvGet, kvSet } from "../core/pixdb.ts";
+import { kvGet, kvSet } from "../core/phidb.ts";
 import { patchConfig, readConfigStrict } from "../core/config.ts";
 import { forgetUsage, inventory, choice, setChoice, outcomes, ready, refreshUsage, lastAccountUsed, usage, type Account } from "./accounts.ts";
 
@@ -13,7 +13,7 @@ const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
 const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const fail = (msg: string): never => { process.stderr.write(msg.endsWith("\n") ? msg : msg + "\n"); process.exit(2); };
 
-// Rewrite the "accounts" list in ~/.pix/config.json keeping brook's other keys; absent: start from the built-in defaults.
+// Rewrite the "accounts" list in ~/.phi/config.json keeping brook's other keys; absent: start from the built-in defaults.
 type Entry = Account & Record<string, unknown>;
 function loadAccounts(): { file: Record<string, unknown>; list: Entry[] } {
   const { data: file, bad } = readConfigStrict();

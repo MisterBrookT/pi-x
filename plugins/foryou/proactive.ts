@@ -1,12 +1,12 @@
 // Proactive loop core: receive -> judge -> notify -> act.
 // Pure helpers only. Channels live in proactive-sources.ts; IO in plugins/foryou/daemon.ts,
-// the one list in proactive-store.ts (shared by the Mac 4u list and Pix Remote "4u").
+// the one list in proactive-store.ts (shared by the Mac 4u list and Phi Remote "4u").
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { modelFor } from "../core/models.ts";
 
-const PROACTIVE_DIR = process.env.PIX_PROACTIVE_DIR || join(homedir(), ".pix", "proactive");
+const PROACTIVE_DIR = process.env.PHI_PROACTIVE_DIR || join(homedir(), ".phi", "proactive");
 export const paths = (dir = PROACTIVE_DIR) => ({
 	dir,
 	config: join(dir, "config.json"),
@@ -320,7 +320,7 @@ export function updateLine(it: Item, u: LoopUpdate, now = Date.now()): Record<st
 
 const PERMISSION = "Mac permission required";
 /** WeChat/DingTalk data blocked while the Mac is unlocked: the app's Full Disk Access grant is gone. One warning for all. */
-export const FDA = "Pix Proactive lost Full Disk Access";
+export const FDA = "Phi Proactive lost Full Disk Access";
 export interface Problem { source: string; since: string; times: number; error: string }
 /** Plain words for a fetch error: a login that expired reads differently from a flaky network. */
 export function problemText(error: string): string {
@@ -375,7 +375,7 @@ export const publicItem = (i: Item) => ({ autonomy: i.autonomy ?? "", prepared: 
 
 /** The task a session gets for a loop: the loop, its brief so far, and how to leave progress behind. */
 export function actPrompt(it: Item, dir = PROACTIVE_DIR): string {
-	const cli = `${dir === join(homedir(), ".pix", "proactive") ? "" : `PIX_PROACTIVE_DIR=${dir} `}node ${daemonScript}`;
+	const cli = `${dir === join(homedir(), ".phi", "proactive") ? "" : `PHI_PROACTIVE_DIR=${dir} `}node ${daemonScript}`;
 	return `${it.session && it.status === "onit" ? `(Picked up again; earlier work is in Pi session ${it.session}.)\n\n` : ""}A proactive loop from ${it.source}${it.project ? ` (project: ${it.project})` : ""}:
 
 **${it.title}**

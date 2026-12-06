@@ -68,13 +68,13 @@ test("the default login's sign-in command needs no config dir; columns line up",
 // shown to brook, never sent to the model.
 test("the account plugin registers /account; its message never reaches the model", async () => {
 	const { mkdtempSync } = await import("node:fs"), { tmpdir } = await import("node:os"), { join } = await import("node:path");
-	process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "account-cmd-"));
+	process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "account-cmd-"));
 	const { default: account } = await import("../../plugins/account/index.ts");
 	const commands = {}, sent = [], hooks = {};
 	account({ on: (n, f) => (hooks[n] ??= []).push(f), events: { on() {} }, registerMessageRenderer() {}, registerVirtualModel() {}, registerCommand: (n, c) => commands[n] = c, sendMessage: m => sent.push(m) });
 	assert.ok(commands.account, "/account registered");
 	await commands.account.handler("", {});
-	assert.equal(sent[0].customType, "pix-account");
+	assert.equal(sent[0].customType, "phi-account");
 	assert.match(sent[0].content, /^account\s+kind\s+state/);
 	const out = hooks.context.map(f => f({ messages: [{ role: "user" }, sent[0]] })).find(Boolean);
 	assert.deepEqual(out.messages, [{ role: "user" }]);

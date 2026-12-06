@@ -29,7 +29,7 @@ test("the 4u session never switches the Gmail MCP tools on; they stay deferred f
 		getAllTools: () => ["read", "tool_search", "gmail_send_email", "gmail_search_emails"].map(name => ({ name })),
 		getActiveTools: () => ["read", "tool_search"], setActiveTools: t => sets.push(t), on: (e, h) => { (handlers[e] ??= []).push(h); } };
 	register(pi, { dir: d, sessions: async () => [], cardPollMs: 60_000, badge: () => {} });
-	const ctx = { mode: "print", hasUI: false, cwd: d, sessionManager: { getSessionId: () => "pix-foryou" }, ui: {} };
+	const ctx = { mode: "print", hasUI: false, cwd: d, sessionManager: { getSessionId: () => "phi-foryou" }, ui: {} };
 	for (const h of handlers.before_agent_start ?? []) await h({ systemPrompt: "" }, ctx);
 	assert.ok(sets.length, "4u sets its tools");
 	for (const s of sets) {

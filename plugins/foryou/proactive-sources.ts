@@ -107,7 +107,7 @@ const command: Adapter = {
  * Website review comments (news-docs writes one JSON line each: id, author, page, selector, text, note, status).
  * A source in the generic model: no filter (`always`), every new batch goes to 4u; ones already resolved are not sent.
  */
-const docsCommentsFile = (src: Source) => String(src.file ?? join(homedir(), ".pix/kdocs/comments.jsonl"));
+const docsCommentsFile = (src: Source) => String(src.file ?? join(homedir(), ".phi/kdocs/comments.jsonl"));
 const docsComments: Adapter = {
 	async fetch(src) {
 		const file = docsCommentsFile(src);
@@ -119,7 +119,7 @@ const docsComments: Adapter = {
 			.map(c => ({ id: String(c.id), time: String(c.time ?? c.at ?? c.created ?? ""), ...(/^(resolved|done|closed|wontfix)$/i.test(String(c.status ?? "")) ? { resolved: true } : {}), ...(/test$|^test/i.test(String(c.author ?? "")) ? { test: true } : {}), sender: String(c.author ?? "?").trim(),
 				text: [`${c.page ?? "?"}${c.selector ? ` (${c.selector})` : ""}: ${String(c.text ?? "")}`, c.note ? `note: ${c.note}` : "", /^(resolved|done|closed|wontfix)$/i.test(String(c.status ?? "")) ? "[resolved]" : ""].filter(Boolean).join(" — ").slice(0, 1500) }));
 	},
-	howToRead: (src, refs) => `Website review comments in ${String(src.file ?? "~/.pix/kdocs/comments.jsonl")} (one JSON line each; news-docs owns the site). Comment ids: ${refs.join(", ") || "n/a"}.`,
+	howToRead: (src, refs) => `Website review comments in ${String(src.file ?? "~/.phi/kdocs/comments.jsonl")} (one JSON line each; news-docs owns the site). Comment ids: ${refs.join(", ") || "n/a"}.`,
 };
 
 /** Every unmuted Feishu chat (groups and direct messages). Muted chats are skipped: mute = not important. */
@@ -240,7 +240,7 @@ export function parseGmail(msgs: any[]): Msg[] {
 		.map(({ _t, ...m }) => m);
 }
 
-const GMAIL_DIR = process.env.PIX_GMAIL_DIR || join(homedir(), ".gmail-mcp");
+const GMAIL_DIR = process.env.PHI_GMAIL_DIR || join(homedir(), ".gmail-mcp");
 const proxy = process.env.HTTPS_PROXY || process.env.https_proxy || ""; // from mk net (launchd sources ~/.mlkit/net-init.sh); never hard-coded
 async function curl(args: string[]) {
 	const { stdout } = await run("curl", ["-sS", "-m", "30", ...(proxy ? ["-x", proxy] : []), ...args], { maxBuffer: 1 << 24, timeout: 45_000 });
@@ -261,9 +261,9 @@ async function gmailToken(): Promise<string> {
 	return r.access_token;
 }
 
-/** App password from macOS Keychain (service pix-gmail). Never expires like OAuth testing tokens do. */
+/** App password from macOS Keychain (service phi-gmail). Never expires like OAuth testing tokens do. */
 async function keychainPassword(account: string): Promise<string | undefined> {
-	try { return (await run("security", ["find-generic-password", "-s", "pix-gmail", "-a", account, "-w"], { timeout: 10_000 })).stdout.trim(); } catch { return undefined; }
+	try { return (await run("security", ["find-generic-password", "-s", "phi-gmail", "-a", account, "-w"], { timeout: 10_000 })).stdout.trim(); } catch { return undefined; }
 }
 
 /**

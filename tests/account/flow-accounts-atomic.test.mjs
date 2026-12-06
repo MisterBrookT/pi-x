@@ -5,15 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { setChoice, choice, recordUsage, usage } from '../../plugins/account/accounts.ts';
-import { pixState } from "../helpers/pix-state.mjs";
+import { phiState } from "../helpers/phi-state.mjs";
 
 test('route and usage writes replace whole files without leftover temporary files', async t => {
-  const home = await mkdtemp(join(tmpdir(), 'pix-accountkit-'));
-  const previous = process.env.PIX_HOME;
-  process.env.PIX_HOME = home;
+  const home = await mkdtemp(join(tmpdir(), 'phi-accountkit-'));
+  const previous = process.env.PHI_HOME;
+  process.env.PHI_HOME = home;
   t.after(async () => {
-    if (previous === undefined) delete process.env.PIX_HOME;
-    else process.env.PIX_HOME = previous;
+    if (previous === undefined) delete process.env.PHI_HOME;
+    else process.env.PHI_HOME = previous;
     await rm(home, { recursive: true, force: true, maxRetries: 5 });
   });
   setChoice('own');
@@ -21,8 +21,8 @@ test('route and usage writes replace whole files without leftover temporary file
   recordUsage('own', { left: 42 });
   recordUsage('own', { coolUntil: 100 });
   assert.equal(choice(), 'auto');
-  assert.equal((pixState(home, "claude-route") + "\n"), 'auto\n');
+  assert.equal((phiState(home, "claude-route") + "\n"), 'auto\n');
   assert.equal(usage().own.left, 42);
   assert.equal(usage().own.coolUntil, 100);
-  assert.deepEqual((await readdir(home)).filter(f => !f.startsWith('pix.db')).sort(), ['config.json'], 'brook 11-20: the pin in config.json, readings in pix.db');
+  assert.deepEqual((await readdir(home)).filter(f => !f.startsWith('phi.db')).sort(), ['config.json'], 'brook 11-20: the pin in config.json, readings in phi.db');
 });

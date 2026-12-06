@@ -8,8 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
-const home = mkdtempSync(join(tmpdir(), "pix-acct-")), helm = join(home, "helm");
-process.env.PIX_HOME = home; process.env.PIX_HELM_SESSIONS = helm; delete process.env.PIX_CLAUDE_ROUTE;
+const home = mkdtempSync(join(tmpdir(), "phi-acct-")), helm = join(home, "helm");
+process.env.PHI_HOME = home; process.env.PHI_HELM_SESSIONS = helm; delete process.env.PHI_CLAUDE_ROUTE;
 mkdirSync(helm); writeFileSync(join(home,"auth.json"), "{}");
 const prof = join(home, "claude-mb"); mkdirSync(prof); writeFileSync(join(prof, ".claude.json"), JSON.stringify({ oauthAccount: { accountUuid: "test" } }));
 writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "mbench", label: "mbench", configDir: prof }, { id: "own", label: "brook" }, {id:"apple",label:"apple",provider:"codex",dir:home}, {id:"crew",label:"crew",provider:"codex",dir:home}, {id:"retired",label:"retired",disabled:true}] }));
@@ -19,7 +19,7 @@ writeFileSync(join(home, "accounts-usage.json"), JSON.stringify({ own: { left: 3
 writeFileSync(join(helm, "claude-limits-cache.json"), JSON.stringify({ five_hour_used_percent: 70, five_hour_resets_at: soon, seven_day_used_percent: 20 }));
 writeFileSync(join(helm, "codex-limits-cache.json"), JSON.stringify({ seven_day_used_percent: 1, seven_day_resets_at: Math.round(now / 1000) + 86400 }));
 const k = await jiti.import("../../plugins/account/accounts.ts");
-const { accountRows, accountsHub, accountsRelayAllowed } = await jiti.import("../../plugins/pix-anthropic/accounts-hub.ts");
+const { accountRows, accountsHub, accountsRelayAllowed } = await jiti.import("../../plugins/phi-anthropic/accounts-hub.ts");
 const { relayAllowed } = await jiti.import("../../plugins/remote/transports/cloudflare/relay-agent.ts");
 const { registerHubPlugin } = await jiti.import("../../plugins/core/hub-plugin.ts");
 
@@ -34,14 +34,14 @@ test("auto: a new session takes the account with the fewest live sessions; a glo
 	k.recordAccountUsed("s1", "mbench");
 	assert.equal(pick()[0], "own", "mbench has a live session now");
 	assert.equal(pick("s1")[0], "mbench", "s1 keeps its account");
-	process.env.PIX_CLAUDE_ROUTE = "own";
+	process.env.PHI_CLAUDE_ROUTE = "own";
 	assert.deepEqual(pick(), ["own"]);
-	delete process.env.PIX_CLAUDE_ROUTE;
+	delete process.env.PHI_CLAUDE_ROUTE;
 });
 
 test("rows: Kaji's meaning (tighter window, its reset), Codex shown but not switchable, no secrets; a limit on record shows when the account may be tried again", async () => {
 	k.recordUsage("own", { left: 30, resetsAt: soon });
-	const { record } = await jiti.import("../../plugins/account/route-log.ts"); record(home, "pix-anthropic/m", "own", { kind: "limit", scope: "model", reset: now + 3600_000 }, now);
+	const { record } = await jiti.import("../../plugins/account/route-log.ts"); record(home, "phi-anthropic/m", "own", { kind: "limit", scope: "model", reset: now + 3600_000 }, now);
 	const rows = accountRows(now);
 	const own = rows.find(r => r.id === "own"), cx = rows.find(r => r.id === "apple");
 	assert.equal(own.left, 30); assert.equal(own.resetsAt, soon); assert.equal(own.window, "5h");
@@ -72,7 +72,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`, headers = { authorization: `Bearer ${tk}`, "content-type": "application/json" };
 		k.recordAccountUsed("s1", "own");
-		await fetch(`${base}/agent/s1`, { method: "PUT", headers, body: JSON.stringify({ name: "s", cwd: "/tmp", busy: false, model: { id: "pix-anthropic/claude-opus-5-5", name: "Opus" }, models: [{ id: "pix-anthropic/claude-opus-5-5", name: "Opus" }], thinkingLevels: ["off"], thinking: "off", footer: { right: "Opus" }, messages: [{ id: "u", role: "user", text: "hi" }] }) });
+		await fetch(`${base}/agent/s1`, { method: "PUT", headers, body: JSON.stringify({ name: "s", cwd: "/tmp", busy: false, model: { id: "phi-anthropic/claude-opus-5-5", name: "Opus" }, models: [{ id: "phi-anthropic/claude-opus-5-5", name: "Opus" }], thinkingLevels: ["off"], thinking: "off", footer: { right: "Opus" }, messages: [{ id: "u", role: "user", text: "hi" }] }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.goto(`${base}/#token=${tk}`);

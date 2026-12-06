@@ -1,6 +1,6 @@
 // brook 11-09: "ensure everything consistent, our ui test not covered this... test ensure it rly works".
 // End to end: a real Pi session (scripted model) with the real remote, chat (/talk) and footer plugins, the real hub,
-// the deployed relay page (https://rc.brooktang.fun; PIX_E2E_LOCAL=1 uses the hub's own page) in Chromium at iPad and iPhone size.
+// the deployed relay page (https://rc.brooktang.fun; PHI_E2E_LOCAL=1 uses the hub's own page) in Chromium at iPad and iPhone size.
 // Per viewport: /talk (idle and while Pi works) turns talk mode on in the bottom footer line on the page and in the Mac
 // snapshot, never in the row above the input, never a '/talk' bubble or a 'Steering:' row; one sent message is one bubble,
 // also after a reload; the 4u count equals the open loops (old 'later'/'waiting' lines count as open).
@@ -12,17 +12,17 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const tmp = mkdtempSync(join(tmpdir(), "pix-e2e-talk-"));
-process.env.PIX_HOME = join(tmp, "home"); // talk state and knobs stay here, never ~/.pix
-process.env.PIX_PROACTIVE_DIR = join(tmp, "proactive");
-process.env.PIX_CHAT_OFF = "1";
-mkdirSync(process.env.PIX_HOME, { recursive: true }); mkdirSync(process.env.PIX_PROACTIVE_DIR, { recursive: true });
+const tmp = mkdtempSync(join(tmpdir(), "phi-e2e-talk-"));
+process.env.PHI_HOME = join(tmp, "home"); // talk state and knobs stay here, never ~/.phi
+process.env.PHI_PROACTIVE_DIR = join(tmp, "proactive");
+process.env.PHI_CHAT_OFF = "1";
+mkdirSync(process.env.PHI_HOME, { recursive: true }); mkdirSync(process.env.PHI_PROACTIVE_DIR, { recursive: true });
 
 // Open loops: two pending, one onit, and old parked lines ('later', 'waiting') that now read as open; one closed.
 const at = i => new Date(Date.now() - (10 - i) * 3600_000).toISOString();
 const loop = (id, status, i) => ({ id, status, at: at(i), title: `E2E loop ${id}`, why: "e2e", action: "check", refs: [], source: "E2E", sourceKey: `e2e:${id}`, howToRead: "" });
 const loops = [loop("l1", "pending", 1), loop("l2", "pending", 2), loop("l3", "onit", 3), loop("l4", "later", 4), loop("l5", "waiting", 5), loop("l6", "done", 6)];
-writeFileSync(join(process.env.PIX_PROACTIVE_DIR, "inbox.jsonl"), loops.map(l => JSON.stringify(l)).join("\n") + "\n");
+writeFileSync(join(process.env.PHI_PROACTIVE_DIR, "inbox.jsonl"), loops.map(l => JSON.stringify(l)).join("\n") + "\n");
 const OPEN = loops.filter(l => l.status !== "done").length;
 
 const { chromium } = await import("playwright");
@@ -39,7 +39,7 @@ import { flat } from "../tests/helpers/session-read.mjs";
 
 const { piSession, say } = await import("../tests/helpers/pi-session.mjs");
 
-const local = process.env.PIX_E2E_LOCAL === "1";
+const local = process.env.PHI_E2E_LOCAL === "1";
 const relayOrigin = local ? undefined : cloudflareOrigin();
 if (!local && (!relayOrigin || new URL(relayOrigin).origin !== "https://rc.brooktang.fun")) throw Error("Expected the deployed https://rc.brooktang.fun relay origin");
 const output = new URL(`../.private/var/runs/test-ui/e2e-talk-${Date.now()}/`, import.meta.url).pathname;
@@ -53,9 +53,9 @@ const t = { after: f => cleanups.push(f), signal: new AbortController().signal }
 let release; const gate = () => new Promise(r => { release = r; });
 let browser;
 try {
-	registerHubPlugin("foryou", forYouHub({ dir: process.env.PIX_PROACTIVE_DIR }), forYouRelayAllowed);
+	registerHubPlugin("foryou", forYouHub({ dir: process.env.PHI_PROACTIVE_DIR }), forYouRelayAllowed);
 	const tokenPath = join(tmp, "token"), relayKeyPath = join(tmp, "key");
-	// The session only connects; this script plays the pix-hub service (hub + relay agent).
+	// The session only connects; this script plays the phi-hub service (hub + relay agent).
 	const hubToken = await readRemoteToken(tokenPath), hub = await startRemoteHub({ token: hubToken, port: 0 }), port = hub.port;
 	if (relayOrigin && !local) { const agent = startRemoteRelayAgent({ origin: relayOrigin, secret: await readRelayKey(relayKeyPath), localBase: `http://127.0.0.1:${port}`, localToken: hubToken }); agent.ready.catch(() => {}); cleanups.push(() => agent.stop()); }
 	cleanups.push(() => hub.close());
@@ -72,12 +72,12 @@ try {
 	const until = async (what, f, ms = 15_000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { if ((v = await f())) return v; await new Promise(r => setTimeout(r, 150)); } throw Error(`timed out: ${what}`); };
 	const userTexts = () => h.session.messages.filter(m => m.role === "user").map(m => typeof m.content === "string" ? m.content : m.content.map(p => p.text ?? "").join(""));
 	const url = local ? `${base}/#token=${token}` : `${relayOrigin}/#key=${readFileSync(relayKeyPath, "utf8").trim()}`;
-	browser = await chromium.launch({ headless: true, ...(process.env.PIX_TEST_BROWSER_PATH ? { executablePath: process.env.PIX_TEST_BROWSER_PATH } : {}) });
+	browser = await chromium.launch({ headless: true, ...(process.env.PHI_TEST_BROWSER_PATH ? { executablePath: process.env.PHI_TEST_BROWSER_PATH } : {}) });
 	let sent = 0;
 	for (const [name, viewport] of [["ipad", { width: 1180, height: 820 }], ["iphone", { width: 390, height: 844 }]]) {
 		const page = await browser.newPage({ viewport, hasTouch: true, isMobile: name === "iphone" });
 		page.on("pageerror", e => report.browserErrors.push(`${name}: ${e.message}`));
-		await page.addInitScript(sid => { localStorage.pixRemoteSession = sid; }, id);
+		await page.addInitScript(sid => { localStorage.phiRemoteSession = sid; }, id);
 		await page.goto(url, { timeout: 25_000 });
 		await page.locator("#piFooter").waitFor({ state: "attached", timeout: 25_000 }); await page.locator("#input").waitFor({ timeout: 25_000 });
 		await until(`${name}: session commands list /talk`, async () => (await snapshot()).commands?.some(c => c.name === "talk"));
@@ -124,7 +124,7 @@ try {
 		check(`${name}: transcript has '${text}' once`, userTexts().filter(x => x === text).length === 1);
 
 		// 3. 4u count = open loops.
-		const strip = forYouStrip(process.env.PIX_PROACTIVE_DIR);
+		const strip = forYouStrip(process.env.PHI_PROACTIVE_DIR);
 		check(`${name}: Mac 4u strip count = open loops`, strip.count === OPEN, `${strip.count} vs ${OPEN}`);
 		const n = await until(`${name}: page 4u count`, async () => Number(await page.locator("#forYouCount").textContent()) || 0);
 		check(`${name}: page 4u count = open loops`, n === OPEN, `${n} vs ${OPEN}`);

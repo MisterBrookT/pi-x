@@ -1,7 +1,7 @@
 // @area 4u @speed commit
 // brook 11-20 (2026-11-20): "Model-decided expiry: add `expires` to items ... the model decides ... default when unsure
 // = 1 h after the last message for chat-made items. The daemon closes items whose expires passed with closed_why
-// 'expired' ... Items made by brook/sessions never auto-expire. Tunable prompt: ~/.pix/proactive/prompt.md (hand-edited;
+// 'expired' ... Items made by brook/sessions never auto-expire. Tunable prompt: ~/.phi/proactive/prompt.md (hand-edited;
 // placeholders) ... seed file created if missing. Read each round. Store a prompt hash in rounds. Memory: each open item
 // with its age, expires, and its last ~3 messages; brook's last ~30 closed items with closed_why and title."
 import assert from "node:assert/strict";

@@ -43,7 +43,7 @@ async function rig(t, { fail = false } = {}) {
 	const origin = `http://127.0.0.1:${srv.address().port}`, token = "f".repeat(32), secret = randomBytes(32).toString("base64url");
 	const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [plugin] });
 	const base = `http://127.0.0.1:${hub.port}`;
-	const put = () => fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", cwd: "/tmp", busy: false, messages: [{ id: "1-1", role: "assistant", text: "hello strip" }] }) });
+	const put = () => fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", cwd: "/tmp", busy: false, messages: [{ id: "1-1", role: "assistant", text: "hello strip" }] }) });
 	await put();
 	const agent = startRemoteRelayAgent({ origin: origin + "/", secret, localBase: base, localToken: token });
 	await agent.ready;
@@ -54,7 +54,7 @@ async function rig(t, { fail = false } = {}) {
 async function openStrip(t, r, width) {
 	const browser = await chromium.launch(); t.after(() => browser.close());
 	const page = await (await browser.newContext({ viewport: { width, height: 844 }, hasTouch: true })).newPage();
-	await page.addInitScript(() => { localStorage.pixWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyChat = "1"; localStorage.pixLiveFold = "0"; });
+	await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyChat = "1"; localStorage.phiLiveFold = "0"; });
 	await page.goto(`${r.origin}/#key=${r.secret}`);
 	await page.waitForSelector(`#liveStrip [data-strip-card="${r.items[0].id}"]`, { timeout: 20000 });
 	return page;

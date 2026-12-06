@@ -20,7 +20,7 @@ import register, * as __fy from "../../plugins/foryou/index.ts";
 const { CARD_ALL, CARD_ELSE, CARD_NO, choiceLabel } = __fy;
 
 const loop = (id, extra = {}) => ({ id, at: "2026-10-09T08:34:00Z", title: `Loop ${id}`, why: "W", action: "Switch loader", refs: [], source: "Noel", sourceKey: "feishu:a", howToRead: "", status: "pending", ...extra });
-const tmp = (...items) => { const d = mkdtempSync(join(tmpdir(), "pix-fy-")); writeFileSync(join(d, "inbox.jsonl"), items.map(i => JSON.stringify(i)).join("\n") + (items.length ? "\n" : "")); return d; };
+const tmp = (...items) => { const d = mkdtempSync(join(tmpdir(), "phi-fy-")); writeFileSync(join(d, "inbox.jsonl"), items.map(i => JSON.stringify(i)).join("\n") + (items.length ? "\n" : "")); return d; };
 
 test("memory: card edits are dated and sourced, dedupe, remove by text, and reject unsafe names", () => {
 	const d = tmp();
@@ -70,7 +70,7 @@ test("health: a source failing 3 checks in a row shows in 4u; one success clears
 
 
 const inbox = d => fyItems(d);
-const live = [{ id: "pix-foryou", name: "4u", cwd: "/h" }, { id: "s1", name: "backtest", cwd: "/w/nd" }, { id: "s2", name: "mango", cwd: "/w/other" }, { id: "s3", name: "pix", cwd: "/w/pix" }];
+const live = [{ id: "phi-foryou", name: "4u", cwd: "/h" }, { id: "s1", name: "backtest", cwd: "/w/nd" }, { id: "s2", name: "mango", cwd: "/w/other" }, { id: "s3", name: "phi", cwd: "/w/phi" }];
 
 
 
@@ -93,7 +93,7 @@ const sendEditor = async (pi, ctx, text = ctx.ui.editor) => { ctx.ui.editor = ""
 /** brook answers the card on the Mac: /card opens the picker (it never pops up by itself). */
 const cardCmd = (pi, ctx) => pi.commands["super+shift+y"].handler(ctx);
 
-test("Mac transcript: Pix's loop prompt is stored as a folded pix-loop message; the model still gets the full text", async () => {
+test("Mac transcript: Phi's loop prompt is stored as a folded phi-loop message; the model still gets the full text", async () => {
 	const { actPrompt } = await import("../../plugins/foryou/proactive.ts");
 	const pi = fakePi();
 	register(pi, { dir: tmp(), sessions: async () => [], cardPollMs: 60_000 });
@@ -101,12 +101,12 @@ test("Mac transcript: Pix's loop prompt is stored as a folded pix-loop message; 
 	const r = await pi.handlers.input[0]({ type: "input", text, source: "extension" });
 	assert.equal(r.action, "handled");
 	const [m, o] = pi.custom[0];
-	assert.equal(m.customType, "pix-loop"); assert.equal(m.content, text); assert.deepEqual(m.details, { title: "确认是否加入这两个", you: "Draft reply" });
+	assert.equal(m.customType, "phi-loop"); assert.equal(m.content, text); assert.deepEqual(m.details, { title: "确认是否加入这两个", you: "Draft reply" });
 	assert.equal(o.triggerTurn, true);
 	assert.equal((await pi.handlers.input[0]({ type: "input", text: "hello", source: "extension" })).action, "continue");
 	assert.equal((await pi.handlers.input[0]({ type: "input", text, source: "interactive" })).action, "continue", "brook's own typing is never touched");
 	const theme = { fg: (_c, t) => t, bold: t => t, bg: (_c, t) => t };
-	const lines = pi.renderers["pix-loop"](m, { expanded: false, outputPad: 0 }, theme).render(80).join("\n");
+	const lines = pi.renderers["phi-loop"](m, { expanded: false, outputPad: 0 }, theme).render(80).join("\n");
 	assert.match(lines, /↳ loop 确认是否加入这两个, you: Draft reply/); assert.doesNotMatch(lines, /proactive-daemon/);
 });
 
@@ -115,7 +115,7 @@ test("regression: after the agent asks something, a short reply like 'done' goes
 	const d = tmp(loop("a"));
 	const pi = fakePi(), answers = [];
 	register(pi, { dir: d, sessions: async () => live, answer: async (id, body) => (answers.push([id, body]), "ok"), cardPollMs: 60_000 });
-	const ctx = macCtx("pix-foryou", []);
+	const ctx = macCtx("phi-foryou", []);
 	for (const h of pi.handlers.session_start) await h({}, ctx);
 	await new Promise(r => setTimeout(r, 20));
 	for (const h of pi.handlers.agent_end) await h({ messages: [] }, ctx);
@@ -137,7 +137,7 @@ test("Otty sidebar: the 4u tab shows the hand icon while a card waits, and clear
 	const d = tmp(loop("a"));
 	const pi = fakePi(), badges = [];
 	register(pi, { dir: d, sessions: async () => [], answer: async () => "ok", cardPollMs: 60_000, badge: w => badges.push(w) });
-	const ctx = macCtx("pix-foryou", []);
+	const ctx = macCtx("phi-foryou", []);
 	await pi.handlers.agent_end[0]({}, ctx); await new Promise(r => setTimeout(r, 20));
 	await pi.handlers.agent_end[0]({}, ctx); await new Promise(r => setTimeout(r, 20));
 	assert.deepEqual(badges, [true], "set once, not on every check");
@@ -220,7 +220,7 @@ async function liveKeyboard(t, dir, draft = "", batchHub = async () => "nohub") 
  const pi = fakePi(), widgets = [], notes = [];
  const answers = [];
  register(pi, { dir, sessions: async () => [], cardPollMs: 60_000, answer: async (id, body) => (answers.push([id, body]), "ok"), batch: batchHub });
- const ctx = macCtx("pix-foryou", [], notes, widgets); ctx.mode = "tui";
+ const ctx = macCtx("phi-foryou", [], notes, widgets); ctx.mode = "tui";
  let input, removed = 0;
  ctx.ui.getEditorText = () => draft;
  ctx.ui.onTerminalInput = fn => { input = fn; return () => { removed++; input = undefined; }; };

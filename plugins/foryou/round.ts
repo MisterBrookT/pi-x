@@ -27,7 +27,7 @@ export const isChannelItem = (i: Pick<DbItem, "source" | "source_key">) => i.sou
 
 const fmt = (m: Msg) => `[${m.id}] ${m.time} ${m.sender}: ${m.text.replace(/\s+/g, " ").slice(0, 600)}`;
 
-// brook 11-20: the round prompt is hand-edited markdown at ~/.pix/proactive/prompt.md (seeded with this text when
+// brook 11-20: the round prompt is hand-edited markdown at ~/.phi/proactive/prompt.md (seeded with this text when
 // missing, read every round). Placeholders: {{me}} {{now}} {{memory}} {{feedback}} {{history}} {{open}} {{messages}} {{lines}}.
 export const DEFAULT_PROMPT = `You keep {{me}}'s 4u list: the short list of things that need {{me}} personally. It is {{now}}.
 Below: every new message from his chats and mail since the last round (grouped by chat), every item open on his list now

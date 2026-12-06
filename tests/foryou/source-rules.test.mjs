@@ -1,6 +1,6 @@
 // @area 4u @speed commit
 // @passes-on-base 12-05 B v2: only tests of removed code (card prefill, trackTurn, fetch streak, card fields) were deleted
-// brook 2026-11-12, Pix 4u source fixes, picked "All 5" (no age-based expiry):
+// brook 2026-11-12, Phi 4u source fixes, picked "All 5" (no age-based expiry):
 // "1. Date-bound items auto-close once their date has passed (only items with an explicit date/deadline; never by age).
 //  2. Cross-channel close: check brook's recent replies to the same person in any channel (name or alias match, people table).
 //  3. Items made by 4u/sessions (not from a person's message) go to a separate backlog, not the 4u list brook sees.
@@ -28,7 +28,7 @@ test("3. items made by 4u or a session go to the backlog, not brook's list; a pe
 	const d = mkdtempSync(join(tmpdir(), "fy-bl-")); writeFileSync(join(d, "inbox.jsonl"), "");
 	addItem({ text: "Parker asks for the demo", source: "WeChat: Parker", sourceKey: "wechat:a" }, d);
 	addItem({ text: "mlkit audit: go?", source: "4u" }, d);
-	addItem({ text: "RustDesk setup", source: "Pix session" }, d);
+	addItem({ text: "RustDesk setup", source: "Phi session" }, d);
 	addItem({ text: "Weekly review", source: "4u", sourceKey: "foryou:filter-review" }, d);
 	assert.deepEqual(listItems(d).map(i => i.text).sort(), ["Parker asks for the demo", "Weekly review"]);
 	assert.deepEqual(backlogItems(d).map(i => i.text).sort(), ["RustDesk setup", "mlkit audit: go?"]);

@@ -23,7 +23,7 @@ test("quiet: the phone shows automatic inputs as one card (brook 11-05: 4u batch
   const out = remoteMessages([
     { role: "user", content: batch, timestamp: 1 },
     { role: "assistant", content: [{ type: "text", text: "No change." }], timestamp: 2 },
-    { role: "custom", customType: "pix-chat", display: true, content: chat, timestamp: 3 },
+    { role: "custom", customType: "phi-chat", display: true, content: chat, timestamp: 3 },
     { role: "assistant", content: [{ type: "text", text: "1 new: Oak wants the chart (card)." }], timestamp: 4 },
     { role: "user", content: "what's next?", timestamp: 5 },
   ]);

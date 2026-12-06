@@ -10,7 +10,7 @@ import { statusOnce } from "../core/status-once.ts";
 import { dropDisplayOnly, ONLY_YOU } from "../core/display-only.ts";
 import { isBrookText, isEvening, hourKey, warnText, dbWarned, loadConfig, logHealth, type WarnStore, type HealthConfig } from "./rules.ts";
 
-export const MSG = "pix-health";
+export const MSG = "phi-health";
 // The evening is by the minute (HH:MM), so check once a minute.
 const TICK_MS = 60_000;
 /** Status row text (the row above the input, Mac and phone). Empty outside the evening. */
@@ -28,9 +28,9 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
   pi.on("session_start", (_e, ctx) => {
     ui = ctx;
     statusSet.forget();
-    // brook 11-20: CPU/memory monitor, one row a minute in pix.db (health/usage.ts).
+    // brook 11-20: CPU/memory monitor, one row a minute in phi.db (health/usage.ts).
     if (!opts.now) try { startUsage(() => ({ session: ctx.sessionManager?.getSessionId?.(), name: ctx.sessionManager?.getSessionName?.(), cwd: ctx.cwd }), (fn, ms) => singleInterval("proc-usage", fn, ms)); } catch {}
-    // brook 12-05 (B v2): the health runner (health/runner.ts), the one writer of system alerts on 4u; every Pix process
+    // brook 12-05 (B v2): the health runner (health/runner.ts), the one writer of system alerts on 4u; every Phi process
     // ticks it, kv health-run-at keeps it to one run per ~10 min. Subagent children never run it.
     if (!opts.now && !process.env.PI_SUBAGENT_CHILD) singleInterval("health-run", () => { void healthRun().catch(() => {}); }, TICK_MS);
     tick(); clearInterval(timer); timer = setInterval(quietly(tick), TICK_MS); timer.unref?.();

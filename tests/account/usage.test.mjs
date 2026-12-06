@@ -11,10 +11,10 @@ test("classify tags each coordination trigger and keeps unknown unknown", () => 
 	assert.equal(classify({ messageType: "user", prompt: "[4u: hourly review, 2026-11-05 10:00]" }), "hourly-review");
 	assert.equal(classify({ messageType: "user", prompt: "[4u: new messages, x]" }), "filter-batch");
 	assert.equal(classify({ messageType: "user", prompt: "hello", source: "extension" }), "unknown");
-	assert.equal(classify({ messageType: "custom", customType: "pix-chat-check" }), "wait-check");
-	assert.equal(classify({ messageType: "custom", customType: "pix-chat" }), "chat-note");
-	assert.equal(classify({ messageType: "custom", customType: "pix-watchdog" }), "watchdog");
-	assert.equal(classify({ messageType: "custom", customType: "pix-resume" }), "reload-resume");
+	assert.equal(classify({ messageType: "custom", customType: "phi-chat-check" }), "wait-check");
+	assert.equal(classify({ messageType: "custom", customType: "phi-chat" }), "chat-note");
+	assert.equal(classify({ messageType: "custom", customType: "phi-watchdog" }), "watchdog");
+	assert.equal(classify({ messageType: "custom", customType: "phi-resume" }), "reload-resume");
 	assert.equal(classify({ messageType: "custom", customType: "other" }), "custom:other");
 });
 
@@ -27,7 +27,7 @@ test("missing token counts stay absent and are reported as unknown turns, not ze
 
 test("records round-trip and the heaviest trigger comes first with its share", () => {
 	const path = join(mkdtempSync(join(tmpdir(), "usagekit-")), "u.jsonl");
-	const msg = t => ({ provider: "pix-anthropic", model: "opus", stopReason: "stop", usage: { input: t, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: t + 1, cost: { total: 0 } } });
+	const msg = t => ({ provider: "phi-anthropic", model: "opus", stopReason: "stop", usage: { input: t, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: t + 1, cost: { total: 0 } } });
 	record(fromMessage(msg(9), { session: "a", trigger: "wait-check", turn: 0 }), path);
 	record(fromMessage(msg(99), { session: "b", trigger: "hourly-review", turn: 0, account: "x" }), path);
 	writeFileSync(path, require_append(path), { flag: "a" });
@@ -52,7 +52,7 @@ test("backfill charges each assistant message to the last wake, plain user text 
 	const { fromSessionLog } = await import("../../plugins/account/usage.ts");
 	const a = n => JSON.stringify({ type: "message", timestamp: "2026-11-05T10:00:00Z", message: { role: "assistant", provider: "p", model: "m", usage: { input: n, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: n } } });
 	const rs = fromSessionLog([
-		JSON.stringify({ type: "custom_message", customType: "pix-chat-check" }), a(5), a(6),
+		JSON.stringify({ type: "custom_message", customType: "phi-chat-check" }), a(5), a(6),
 		JSON.stringify({ type: "message", message: { role: "user", content: [{ type: "text", text: "[4u: hourly review, x]" }] } }), a(7),
 		JSON.stringify({ type: "message", message: { role: "user", content: "hi" } }), a(8), "garbage",
 	], "s");

@@ -110,7 +110,7 @@ export function readDingTalk(root = dingRoot, account?: string, tmpParent?: stri
 				const snapshot = dingSnapshot(data, wal, key);
 				// Standalone copy: no WAL recovery or writes needed in SQLite.
 				snapshot[18] = snapshot[19] = 1;
-				const dir = mkdtempSync(join(tmpParent ?? tmpdir(), "pix-dingtalk-"));
+				const dir = mkdtempSync(join(tmpParent ?? tmpdir(), "phi-dingtalk-"));
 				try {
 					const file = join(dir, "snapshot.db"); writeFileSync(file, snapshot, { mode: 0o600 });
 					const db = new DatabaseSync(file, { readOnly: true });

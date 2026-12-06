@@ -110,7 +110,7 @@ function freeTcpPort(): Promise<number> {
 	});
 }
 
-/** Pix: wait until the page left about:blank and document.readyState is "complete" (bounded). */
+/** Phi: wait until the page left about:blank and document.readyState is "complete" (bounded). */
 export async function waitForPageLoad(contextId: string, signal?: AbortSignal, timeoutMs = PAGE_LOAD_TIMEOUT_MS, evaluate = cdpEvaluateForContext): Promise<boolean> {
 	const deadline = Date.now() + timeoutMs;
 	while (Date.now() < deadline) {
@@ -180,7 +180,7 @@ export async function performLaunchBrowser(params: LaunchBrowserParams, signal?:
 	const page = (await listCdpPageContexts())[0];
 	if (!page) throw new Error("Managed browser launched without a CDP page context.");
 	const resourceKey = `cdp:${page.targetId}`;
-	// Pix (brook 11-11): the first snapshot ran before the page loaded and showed a blank tree.
+	// Phi (brook 11-11): the first snapshot ran before the page loaded and showed a blank tree.
 	if (requestedUrl) await waitForPageLoad(page.contextId, signal);
 	const scheduled = await resourceScheduler.read(resourceKey, async () => await cdpSnapshotForContext(page.contextId));
 	if (!scheduled.value) throw new Error("Managed browser page could not be observed after launch.");

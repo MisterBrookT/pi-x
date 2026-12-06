@@ -9,5 +9,5 @@ Files: `generate.ts`, `index.ts`.
 
 ## Ownership
 
-- **Writes:** ~/.pix/artifacts/images/ (PIX_IMAGE_DIR overrides).
+- **Writes:** ~/.phi/artifacts/images/ (PHI_IMAGE_DIR overrides).
 - **Check:** `node --test tests/image-gen/generate.test.mjs`.

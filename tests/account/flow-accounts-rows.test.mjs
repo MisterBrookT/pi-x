@@ -1,14 +1,14 @@
 // @area models @speed commit
-// Migration step 3: plugins/account owns the phone rows (rows) and the usage refresh (refreshAll); the old pix-anthropic
+// Migration step 3: plugins/account owns the phone rows (rows) and the usage refresh (refreshAll); the old phi-anthropic
 // paths call into it (brook 11-09: the old accountkit.ts re-export shim is gone).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-const T = mkdtempSync(join(tmpdir(), "rows-")); process.env.PIX_HOME = T; process.env.PIX_HELM_SESSIONS = join(T, "helm");
+const T = mkdtempSync(join(tmpdir(), "rows-")); process.env.PHI_HOME = T; process.env.PHI_HELM_SESSIONS = join(T, "helm");
 const K = await import("../../plugins/account/accounts.ts");
-const hub = await import("../../plugins/pix-anthropic/accounts-hub.ts");
+const hub = await import("../../plugins/phi-anthropic/accounts-hub.ts");
 
 test("accounts rows: % left, state, never a token; the hub gives the same rows", () => {
 	writeFileSync(join(T, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "Own" }, { id: "gone", label: "Gone", disabled: true }, { id: "crew", label: "D", provider: "codex" }] }));

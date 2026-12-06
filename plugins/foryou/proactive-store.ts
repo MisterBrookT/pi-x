@@ -149,7 +149,7 @@ export function takeItem(id: string, session: string, dir?: string, cwd?: string
 }
 
 /** The coordinator: one Pi session that sees every loop, does small ones itself, and hands big ones to work sessions. */
-export const forYouSession = { id: "pix-foryou", name: "4u", get model() { return modelFor("4u"); } };
+export const forYouSession = { id: "phi-foryou", name: "4u", get model() { return modelFor("4u"); } };
 
 /** Where the coordinator runs: ~/4u, whose AGENTS.md holds its rules (brook 11-08). It reaches projects by path. */
 export const forYouFolder = (home = homedir()) => join(home, "4u");

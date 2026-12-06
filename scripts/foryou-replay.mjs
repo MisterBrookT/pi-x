@@ -12,7 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 const args = process.argv.slice(2), opt = k => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined; };
 const rid = Number(args[0]);
 if (!rid) { console.error("usage: foryou-replay.mjs <round id> [--model m] [--prompt file] [--show-prompt]"); process.exit(1); }
-const live = process.env.PIX_PROACTIVE_DIR || join(process.env.HOME, ".pix", "proactive");
+const live = process.env.PHI_PROACTIVE_DIR || join(process.env.HOME, ".phi", "proactive");
 const dir = mkdtempSync(join(tmpdir(), "fy-replay-"));
 const src = new DatabaseSync(join(live, "foryou.db"), { readOnly: true });
 src.exec(`VACUUM INTO '${join(dir, "foryou.db")}'`); src.close();

@@ -9,5 +9,5 @@ Files: `index.ts`, `store.ts`.
 
 ## Ownership
 
-- **Writes:** ~/.pix/history.db (SQLite index of ~/.pi/agent/sessions).
+- **Writes:** ~/.phi/history.db (SQLite index of ~/.pi/agent/sessions).
 - **Check:** `node --test tests/history/store.test.mjs`.

@@ -156,7 +156,7 @@ test("regression: one failing expansion (DingTalk) keeps the other expansions an
   const { expandSources } = await import("../../plugins/foryou/proactive-sources.ts");
   const orig = { f: adapters["feishu-all"].expand, d: adapters["dingtalk-all"].expand };
   adapters["feishu-all"].expand = async () => [{ kind: "feishu", id: "oc_1", name: "A" }, { kind: "feishu", id: "oc_2", name: "B" }];
-  adapters["dingtalk-all"].expand = async () => { throw new Error("DingTalk local read timed out after 60000ms; grant pix App Data / Full Disk Access permission for DingTalk"); };
+  adapters["dingtalk-all"].expand = async () => { throw new Error("DingTalk local read timed out after 60000ms; grant phi App Data / Full Disk Access permission for DingTalk"); };
   try {
     const errors = [], ok = [];
     const out = await expandSources([{ kind: "dingtalk-all", id: "all", name: "DingTalk" }, { kind: "feishu", id: "oc_2", name: "B", project: "~/p" }, { kind: "feishu-all", id: "all", name: "Feishu" }], { guard: async () => undefined, onError: (s, e) => errors.push([s.name, e.message]), onSuccess: s => ok.push(s.name) });
@@ -169,7 +169,7 @@ test("regression: one failing expansion (DingTalk) keeps the other expansions an
 
 test("health: DingTalk permission shows at once with its own label and clears on success; network still waits 3 ticks", async () => {
   const { trackHealth, healthSummary, problemText } = await import("../../plugins/foryou/proactive.ts");
-  const err = "DingTalk local read timed out after 60000ms; grant pix App Data / Full Disk Access permission for DingTalk";
+  const err = "DingTalk local read timed out after 60000ms; grant phi App Data / Full Disk Access permission for DingTalk";
   assert.equal(problemText(err), "Mac permission required");
   assert.notEqual(problemText("Gmail API permission denied"), "Mac permission required", "remote service permissions are not Mac privacy settings");
   assert.equal(problemText("fetch timed out"), "network");

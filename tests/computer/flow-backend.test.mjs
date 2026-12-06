@@ -1,7 +1,7 @@
 // @area tools @speed commit
 // brook 2026-12-05: "simple but good code. Phase 1 = packages/computer-use: find what phi actually uses, delete
 // unreachable code (other providers, unused commands, dead options, compatibility shims), keep behavior phi uses identical."
-// Pix runs computer use on macOS only, with the bundled signed helper app and the default options; Linux/Windows
+// Phi runs computer use on macOS only, with the bundled signed helper app and the default options; Linux/Windows
 // backends, the upstream config files and env knobs, the helper build/download/sign script and Helium are gone;
 // the helper is installed by copying the bundled signed app.
 import assert from "node:assert/strict";

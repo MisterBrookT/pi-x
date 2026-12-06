@@ -80,7 +80,7 @@ export default function (pi: ExtensionAPI) {
 						handleInput(data: string) {
 							const w = wheel(data); if (w !== undefined) { if (w) move(w); return; }
 							if (matchesKey(data, Key.escape)) { ac.abort(); done(); return; }
-							if (matchesKey(data, Key.ctrl("s"))) { void saveNotes(lines, ctx.sessionManager.getSessionName?.() || ctx.sessionManager.getSessionId()).then(n => { note = n ? `saved to ~/.pix/btw-notes.md` : "nothing to save"; tui.requestRender(); }); return; }
+							if (matchesKey(data, Key.ctrl("s"))) { void saveNotes(lines, ctx.sessionManager.getSessionName?.() || ctx.sessionManager.getSessionId()).then(n => { note = n ? `saved to ~/.phi/btw-notes.md` : "nothing to save"; tui.requestRender(); }); return; }
 							if (matchesKey(data, Key.pageUp)) return move(-(room - 2));
 							if (matchesKey(data, Key.pageDown)) return move(room - 2);
 							if (matchesKey(data, Key.ctrl("end")) || (matchesKey(data, Key.end) && !editor.getText())) { scroll = { top: 0, follow: true }; tui.requestRender(); return; }

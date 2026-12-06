@@ -12,7 +12,7 @@ const self = fileURLToPath(import.meta.url);
 
 export function readDingTalkIsolated(root?: string, account?: string, opts: { timeoutMs?: number; workerPath?: string } = {}): Promise<DingChat[]> {
 	const timeoutMs = opts.timeoutMs ?? dingWorkerTimeoutMs;
-	const dir = mkdtempSync(join(tmpdir(), "pix-dingtalk-"));
+	const dir = mkdtempSync(join(tmpdir(), "phi-dingtalk-"));
 	return new Promise<DingChat[]>((resolve, reject) => {
 		const child = spawn(process.execPath, [opts.workerPath ?? self, "--dingtalk-worker", dir, root ?? "", account ?? ""], { stdio: ["ignore", "pipe", "pipe"] });
 		const out: Buffer[] = [], err: Buffer[] = [];
@@ -23,7 +23,7 @@ export function readDingTalkIsolated(root?: string, account?: string, opts: { ti
 		child.on("error", e => { clearTimeout(timer); reject(new Error(`DingTalk reader failed to start: ${e.message}`)); });
 		child.on("close", code => {
 			clearTimeout(timer);
-			if (timedOut) return reject(new Error(`DingTalk local read timed out after ${timeoutMs}ms; grant pix App Data / Full Disk Access permission for DingTalk`));
+			if (timedOut) return reject(new Error(`DingTalk local read timed out after ${timeoutMs}ms; grant phi App Data / Full Disk Access permission for DingTalk`));
 			if (code !== 0) return reject(new Error(Buffer.concat(err).toString().trim().split("\n").pop() || `DingTalk reader exited with code ${code}`));
 			try { resolve(JSON.parse(Buffer.concat(out).toString())); } catch { reject(new Error("DingTalk reader returned invalid output")); }
 		});

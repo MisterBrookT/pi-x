@@ -1,6 +1,6 @@
 /**
  * history: full-text search over past Pi conversation, including what compaction dropped.
- * Index (~/.pix/history.db, SQLite FTS5 trigram): only user text, assistant text and compaction summaries,
+ * Index (~/.phi/history.db, SQLite FTS5 trigram): only user text, assistant text and compaction summaries,
  * redacted. Tool calls, tool results, thinking, images, system prompts and custom messages are never stored;
  * a "[4u]" batch dump is kept as a one-line stub. Incremental per file by byte offset: only new complete
  * lines are read, so a 300 MB session is parsed once.
@@ -12,8 +12,8 @@ import { basename, dirname, join } from "node:path";
 
 const SNIPPET = 300, TOTAL = 3000, READ_CAP = 4000;
 /** @public used by tests via jiti */
-export const sessionsDir = () => process.env.PIX_SESSIONS_DIR ?? join(homedir(), ".pi", "agent", "sessions");
-const dbPath = () => process.env.PIX_HISTORY_DB ?? join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "history.db");
+export const sessionsDir = () => process.env.PHI_SESSIONS_DIR ?? join(homedir(), ".pi", "agent", "sessions");
+const dbPath = () => process.env.PHI_HISTORY_DB ?? join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "history.db");
 
 /** Token, password and key shapes are replaced before anything is stored or shown. */
 const SECRETS: [RegExp, string][] = [

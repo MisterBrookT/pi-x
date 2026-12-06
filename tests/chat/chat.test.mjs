@@ -1,4 +1,5 @@
 // @area chat @speed ci
+// @passes-on-base timing fix (wait for the event, not a fixed window); the behavior is unchanged
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync } from "node:fs";
@@ -59,12 +60,12 @@ test("names: a session gets its own board name back by session id; a numbered fa
   const live = chat.join_(peer("mango-1", { session: "S1" }), () => {}, root);
   assert.equal(chat.claimName("mango", 4243, root, "S9"), "mango-2", "no bare 'mango' once numbered");
   live.close();
-  assert.equal(chat.claimName("pix", 4244, root, "S2"), "pix", "unnumbered families keep the plain name");
+  assert.equal(chat.claimName("phi", 4244, root, "S2"), "phi", "unnumbered families keep the plain name");
 });
 
 test("title: the terminal tab shows the board name, '<name>' with no prefix, and is re-applied when Pi resets it", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "chat-title-"));
-  process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
+  process.env.PHI_CHAT_DIR = root; t.after(() => { delete process.env.PHI_CHAT_DIR; });
   const registerChat = await jiti.import("../../plugins/chat/index.ts", { default: true });
   const handlers = {}, titles = [];
   registerChat({ events: { on() {}, emit() {} }, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool() {}, registerMessageRenderer() {}, sendMessage() {}, getSessionName: () => "mango" });
@@ -81,7 +82,7 @@ test("title: the terminal tab shows the board name, '<name>' with no prefix, and
 test("names: folder name only; an old task-title name is replaced; 4u is \"4u\" (11-08)", () => {
   const root = mkdtempSync(join(tmpdir(), "chat-names2-"));
   assert.equal(chat.nameBase("/Users/x/workspace/tools/kaji", "loop-a48c0460"), "kaji");
-  assert.equal(chat.nameBase("/Users/x/4u", "pix-foryou"), "4u");
+  assert.equal(chat.nameBase("/Users/x/4u", "phi-foryou"), "4u");
   const old = chat.join_(peer("polish-kaji-multi-account-u", { session: "L1", pid: 0, cwd: "/k/kaji" }), () => {}, root); old.close();
   assert.equal(chat.claimName("kaji", 5151, root, "L1"), "kaji", "title-slug name is dropped for the folder name");
   const live = chat.join_(peer("kaji", { session: "L1" }), () => {}, root);
@@ -114,9 +115,9 @@ test("task names: a session renamed to news-infra keeps it across restarts, and 
 // user steer: busy, at its next step mid-job (not after the turn); idle, it starts a turn; /talk on still queues it.
 test("chat delivery is a steer: busy receiver gets it before its turn ends; idle gets a turn; talk on queues", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "chat-steer-"));
-  process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
-  process.env.PIX_HOME = root;  // talk state file stays in the temp dir
-  const { setTalk } = await jiti.import("../../plugins/core/talk.ts");
+  process.env.PHI_CHAT_DIR = root; t.after(() => { delete process.env.PHI_CHAT_DIR; });
+  process.env.PHI_HOME = root;  // talk state file stays in the temp dir
+  const { setTalk, talkQueued } = await jiti.import("../../plugins/core/talk.ts");
   setTalk(false);
   const registerChat = await jiti.import("../../plugins/chat/index.ts", { default: true });
   // A receiver shaped like Pi's sendCustomMessage: streaming + steer -> next step; streaming + followUp -> after the turn.
@@ -129,7 +130,7 @@ test("chat delivery is a steer: busy receiver gets it before its turn ends; idle
   registerChat({ events: { on() {}, emit() {} }, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool() {}, registerMessageRenderer() {}, sendMessage, getSessionName: () => "steerer" });
   const ctx = { cwd: "/w/steerer", hasUI: false, sessionManager: { getSessionId: () => "STEER1" } };
   for (const f of handlers.session_start) f({}, ctx);
-  t.after(() => { setTalk(false); for (const f of handlers.session_shutdown) f({}, ctx); delete process.env.PIX_HOME; });
+  t.after(() => { setTalk(false); for (const f of handlers.session_shutdown) f({}, ctx); delete process.env.PHI_HOME; });
   const me = chat.board(root).find((p) => p.session === "STEER1").name;
   const all = () => rx.steps.length + rx.turns.length + rx.after.length;
 
@@ -146,7 +147,8 @@ test("chat delivery is a steer: busy receiver gets it before its turn ends; idle
 
   setTalk(true);  // talk mode: queued, not delivered
   chat.send("4u", me, "later please", root);
-  await new Promise((r) => setTimeout(r, 200));
+  // brook 12-06 (CI red under full load): wait for the queue itself, not a fixed 200 ms (pickup can take longer).
+  await wait(() => talkQueued() >= 1);
   assert.equal(all(), 2, "talk on: queued");
   assert.equal(setTalk(false).delivered, 1);
   // brook 11-11: the queue comes in as one batch message listing the items.
@@ -158,7 +160,7 @@ test("chat delivery is a steer: busy receiver gets it before its turn ends; idle
 // then left that mail undelivered. Each room keeps its own poll (still one per inbox across /reload).
 test("regression: every room in a process keeps its own backup drain poll", () => {
   const root = mkdtempSync(join(tmpdir(), "chat-poll-"));
-  const timers = () => [...(globalThis.__pixTimers ?? new Map()).keys()].filter((k) => k.startsWith("chat-drain") && k.includes(root));
+  const timers = () => [...(globalThis.__phiTimers ?? new Map()).keys()].filter((k) => k.startsWith("chat-drain") && k.includes(root));
   const a = chat.join_(peer("a1"), () => {}, root), b = chat.join_(peer("b1"), () => {}, root);
   assert.equal(timers().length, 2, "two rooms, two polls");
   const again = chat.join_(peer("a1"), () => {}, root);

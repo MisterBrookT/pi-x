@@ -5,7 +5,7 @@ import { singleInterval } from "../core/single-timer.ts";
 import { editorHasKeyboard } from "../core/editor-focus.ts";
 import { setOrderedWidget } from "../core/widget-order.ts";
 /**
- * The 4u coordinator: one Pi session (id "pix-foryou") that keeps brook's flat 4u list (brook 11-10).
+ * The 4u coordinator: one Pi session (id "phi-foryou") that keeps brook's flat 4u list (brook 11-10).
  * One `foryou` tool: add, update, remove, list (+ remember). Behaviour text lives in 4u-prompt.md.
  * In every other session this extension does nothing.
  */
@@ -271,7 +271,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			return liveFocus.handleInput(data);
 		});
 	};
-	// Pix's own loop prompts (card answers, handoffs) fold to one line on screen; the model still gets all of it.
+	// Phi's own loop prompts (card answers, handoffs) fold to one line on screen; the model still gets all of it.
 	// Older loop prompts were stored as plain user messages: fold them the same way when drawn.
 	pi.registerMarkdownTransformer?.((md, c) => {
 		if (c.messageType === "assistant" && isForYouProcess && /^\s*No change\.?\s*$/i.test(md)) return "";

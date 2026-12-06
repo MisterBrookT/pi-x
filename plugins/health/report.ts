@@ -1,7 +1,7 @@
 /**
  * /health: a read-only terminal report of brook's rhythm (brook 11-23: "sleep and work hours, the sawtooth; just measure,
  * don't hard-code my expectation; no effect on anything running; simple symbols in the terminal, like Pi's /session").
- * Source: ~/.pix/history.db (already indexed). brook's messages = user rows in top-level sessions, minus slash commands,
+ * Source: ~/.phi/history.db (already indexed). brook's messages = user rows in top-level sessions, minus slash commands,
  * 4u/chat batches and pasted files; agent activity = assistant rows (any session, subagents included).
  * Thresholds below are the defaults brook left to us (11-23 "you decide"): block >= 60 min quiet, dive-in gap 10 min,
  * rest day < 2 h active.
@@ -17,7 +17,7 @@ const MIN = 60_000, DAY = 24 * 60 * MIN;
 export type Rows = { mine: number[]; agent: number[] };
 
 /** Read message times (ms) since `from`. */
-function readRows(from: number, db = process.env.PIX_HISTORY_DB ?? join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "history.db")): Rows {
+function readRows(from: number, db = process.env.PHI_HISTORY_DB ?? join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "history.db")): Rows {
 	const d = new DatabaseSync(db, { readOnly: true });
 	try {
 		const since = new Date(from).toISOString();

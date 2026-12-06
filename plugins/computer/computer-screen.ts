@@ -121,7 +121,7 @@ const run = (file: string, args: string[], input?: string): Promise<string> =>
 const osa = (...lines: string[]) => run("osascript", lines.flatMap((line) => ["-e", line]));
 
 const NATIVE = join(dirname(fileURLToPath(import.meta.url)), "native");
-const CACHE = join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "pix-computer");
+const CACHE = join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "phi-computer");
 
 /**
  * The app's main window from System Events' flat "x,y,w,h,…" list of every window: the largest. Window 1 can be a
@@ -183,7 +183,7 @@ export const keystrokeScript = (keys: string[]): string => {
 const pngWidth = (path: string): number => readFileSync(path).readUInt32BE(16);
 
 export const macScreenOperations = (): ScreenOperations => {
-	const dir = mkdtempSync(join(tmpdir(), "pix-screen-"));
+	const dir = mkdtempSync(join(tmpdir(), "phi-screen-"));
 	let shots = 0;
 	const pids = new Map<string, string>();
 	const pidOf = async (app: string) => {
@@ -223,7 +223,7 @@ export const macScreenOperations = (): ScreenOperations => {
 			const [x, y, w, h] = mainWindow(all);
 			shots += 1;
 			const image = join(dir, `shot-${shots}.png`);
-			// The app's own windows, so the Pix privacy cover (which hides the screen) cannot blank the picture; else the region.
+			// The app's own windows, so the Phi privacy cover (which hides the screen) cannot blank the picture; else the region.
 			const own = await run(await helper("appshot"), [pid ? String(pid) : await pidOf(app), String(x), String(y), String(w), String(h), image]).then(() => true, () => false);
 			if (!own) await run("screencapture", ["-x", `-R${x},${y},${w},${h}`, image]);
 			const scale = pngWidth(image) / w;

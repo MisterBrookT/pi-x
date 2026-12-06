@@ -12,8 +12,8 @@ import { DEFAULT_MODELS, LIVE_MS, NEAR_LIMIT_LEFT, decide } from "../../plugins/
 import { ROUTER_V } from "../../plugins/account/route-log.ts";
 
 const MIN = 60_000, NOW = 1000 * MIN;
-const OPUS = "pix-anthropic/claude-opus-5-5", FABLE = "pix-anthropic/claude-fable-5-2", SOL = "pix-codex/gpt-6.2-sol";
-const M = (...ms) => ms.map(model => ({ model, family: model.startsWith("pix-codex") ? "codex" : "claude" }));
+const OPUS = "phi-anthropic/claude-opus-5-5", FABLE = "phi-anthropic/claude-fable-5-2", SOL = "phi-codex/gpt-6.2-sol";
+const M = (...ms) => ms.map(model => ({ model, family: model.startsWith("phi-codex") ? "codex" : "claude" }));
 const acct = (id, family = "claude", more = {}) => ({ id, family, usable: true, ...more });
 const ACCTS = () => [acct("a"), acct("b"), acct("c"), acct("x", "codex"), acct("y", "codex")];
 const ev = (account, model, more = {}) => ({ v: ROUTER_V, at: NOW - MIN, account, model, kind: "limit", scope: "model", until: NOW + 30 * MIN, ...more });

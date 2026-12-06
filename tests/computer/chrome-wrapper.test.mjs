@@ -25,7 +25,7 @@ test("a path with spaces is quoted", () => {
 });
 
 test("installing produces an executable script at a stable path", () => {
-	const dir = mkdtempSync(join(tmpdir(), "pix-wrapper-test-"));
+	const dir = mkdtempSync(join(tmpdir(), "phi-wrapper-test-"));
 	const first = installWrapper({ executable: "/bin/chrome", directory: dir });
 	assert.ok((statSync(first).mode & 0o111) !== 0, "the backend spawns it directly");
 	assert.match(readFileSync(first, "utf8"), /\/bin\/chrome/);

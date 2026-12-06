@@ -1,9 +1,9 @@
 // The files around decide(): the failure log it reads and the printout it writes.
-// pix.db log rows of kind "route-event" (was route-events.jsonl, brook 11-20): one per failure, written by any session. Each carries the code
+// phi.db log rows of kind "route-event" (was route-events.jsonl, brook 11-20): one per failure, written by any session. Each carries the code
 //   version; lines of another version (an old session that has not reloaded) are ignored.
-// pix.db kv "route" (was $PIX_HOME/route.json): a printout of the current decision for people and labels. Nothing decides from it.
+// phi.db kv "route" (was $PHI_HOME/route.json): a printout of the current decision for people and labels. Nothing decides from it.
 import { join } from "node:path";
-import { kvGet, kvSet, logAdd, logRead } from "../core/pixdb.ts";
+import { kvGet, kvSet, logAdd, logRead } from "../core/phidb.ts";
 import { homedir } from "node:os";
 import { accounts, choice, noteOutcome, recordAccountUsed, routable, sessionAccounts, usage } from "./accounts.ts";
 import { createDispatch, type Routing } from "../core/auto-dispatch.ts";
@@ -19,7 +19,7 @@ export const EXHAUSTED = "Auto stopped: no model has a usable account. Pick a mo
 /** When a failure may be over: the reset time if known, within WAIT. */
 export const untilFor = (now: number, reset?: number) => Math.min(Math.max(Number.isFinite(reset) && reset! > now ? reset! : now + WAIT.unknownMs, now + WAIT.minMs), now + WAIT.maxMs);
 
-/** One row per failure in pix.db (SQLite WAL: many processes append safely). */
+/** One row per failure in phi.db (SQLite WAL: many processes append safely). */
 export function appendEvent(home: string, e: Omit<Ev, "v">): void {
 	logAdd("route-event", { v: ROUTER_V, ...e }, e.at, home);
 }
@@ -33,7 +33,7 @@ export function readEvents(home: string, now = Date.now()): Ev[] {
 }
 
 export interface Inputs { home: string; models: Model[]; accounts: Acct[]; seats: Seat[]; session: string; now?: number; pin?: Pin; find: (provider: string, id: string) => unknown }
-/** This session's decision, printed to pix.db kv "route" when it changed. Throws when a model is unknown or nothing is usable. */
+/** This session's decision, printed to phi.db kv "route" when it changed. Throws when a model is unknown or nothing is usable. */
 export function current(i: Inputs): Decision {
 	if (!i.models.length) throw new Error("Invalid routing policy: no Claude or Codex model in scope");
 	for (const s of i.models) { const [provider, id] = s.model.split("/"); if (!i.find(provider!, id!)) throw new Error(`Auto model unavailable: ${s.model}`); }
@@ -56,7 +56,7 @@ export function record(home: string, model: string, account: string, f: { kind: 
 	appendEvent(home, { at: now, account, model, kind: f.kind, scope: f.scope, until: untilFor(now, f.reset) });
 }
 
-const pixHome = () => process.env.PIX_HOME ?? join(homedir(), ".pix");
+const phiHome = () => process.env.PHI_HOME ?? join(homedir(), ".phi");
 /**
  * The accounts as data for decide(): every Claude and Codex account, whether it can be used at all (enabled, signed in,
  * not organization-denied) and its last usage reading. Nothing here enables one.
@@ -90,7 +90,7 @@ export function pins(): Pin {
  * footer shows. The provider plugin only sends and reports (core/auto-dispatch.ts).
  */
 export function openRequest(model: string, accountIds: string[], family: Family, sessionId?: string, o: { bind?: boolean; home?: string } = {}): Routing {
-	const home = o.home ?? pixHome();
+	const home = o.home ?? phiHome();
 	return createDispatch({ modelKey: model, allowedAccountIds: accountIds, maxAttempts: accountIds.length }, o.bind === false ? undefined : sessionId, (account, outcome, meta) => {
 		if (outcome.kind === "limit" || outcome.kind === "auth") record(home, model, account, outcome);
 		if (outcome.kind === "ok" && sessionId) recordAccountUsed(sessionId, account, family);
@@ -104,7 +104,7 @@ export function openRequest(model: string, accountIds: string[], family: Family,
  * what the user sees. The provider closes the request itself (finishDispatch).
  */
 export function pickedRequest(model: string, family: Family, sessionId?: string, now = Date.now()): Routing {
-	const all = evidence(now), home = pixHome(), m = [{ model, family }], seat = sessionId ?? "", s = seats();
+	const all = evidence(now), home = phiHome(), m = [{ model, family }], seat = sessionId ?? "", s = seats();
 	const d = decide(m, all, readEvents(home, now), now, s, seat, pins());
 	// Last resort: one account, the best by the same rule with the failures left out.
 	const ids = d?.accounts ?? decide(m, all.map(a => ({ ...a, left: a.left === 0 ? undefined : a.left })), [], now, s, seat, pins())?.accounts.slice(0, 1) ?? [];

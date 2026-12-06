@@ -5,7 +5,7 @@
 // brook 11-05 (Mac TUI strip): "+N older" sits on the last card row, not its own line; the rules above and below the
 // strip span the full pane width like the input box line; a rule separates the strip from the todo list.
 // from flow-one-strip:
-// brook 11-10 ("#1 yes", Pix low-risk cuts): one 4u data path. During the 5 s drop/undo window the Mac hid dropped rows
+// brook 11-10 ("#1 yes", Phi low-risk cuts): one 4u data path. During the 5 s drop/undo window the Mac hid dropped rows
 // but the phone still showed them. brook 11-20: the undo window (pending-drop.json) is gone; both read the same list.
 // from flow-flat-strip:
 // brook 11-10: "one flat list; each row is text plus x. Tap/Enter puts the text in the input. x removes the row.
@@ -46,7 +46,7 @@ test("the todo list starts with its own full-width rule (divider between the 4u 
 	const handlers = new Map(); let factory;
 	const pi = { on: (n, f) => handlers.set(n, f), events: { on() {}, emit() {} }, registerTool(t) { this.tool = t; }, registerCommand() {}, registerShortcut() {}, registerFlag() {}, getFlag() {}, sendMessage() {}, appendEntry() {} };
 	todo(pi);
-	const ctx = { hasUI: true, ui: { setWidget: (k, f) => { if (k === "pix-todo") factory = f; }, setStatus() {}, notify() {} }, sessionManager: { getBranch: () => [], getEntries: () => [], buildContextEntries: () => [] } };
+	const ctx = { hasUI: true, ui: { setWidget: (k, f) => { if (k === "phi-todo") factory = f; }, setStatus() {}, notify() {} }, sessionManager: { getBranch: () => [], getEntries: () => [], buildContextEntries: () => [] } };
 	await handlers.get("session_start")?.({}, ctx);
 	await pi.tool.execute("t", { plan: [{ step: "Step one", status: "pending" }] }, undefined, undefined, ctx);
 	const lines = factory({ requestRender() {} }, { fg: (_c, t) => t }).render(100).map(plain);

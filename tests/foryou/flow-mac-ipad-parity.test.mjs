@@ -20,7 +20,7 @@ import { currentSubagentRows, subagentLine } from "../../plugins/core/subagent-l
 // brook 2026-11-22 (/strip): these rules describe the full strip; lean (the default) folds it to one line each.
 { const { createJiti: cj } = await import("jiti"); (await cj(import.meta.url).import("../../plugins/core/strip-registry.ts")).applyStripPreset("full", false); }
 
-const { renderWidget } = await import("../../plugins/subagents/subagent-widget.ts"); // Pix draws the lines since pi-subagents 0.87
+const { renderWidget } = await import("../../plugins/subagents/subagent-widget.ts"); // Phi draws the lines since pi-subagents 0.87
 const theme = { fg: (_c, s) => s, bold: s => s };
 const now = Date.now();
 const job = (id, agent, task, model, ago) => ({ asyncId: id, asyncDir: `/tmp/${id}`, status: "running", mode: "single", agents: [agent], stepsTotal: 1, startedAt: now - ago, updatedAt: now, steps: [{ agent, status: "running", label: task, model, startedAt: now - ago }] });
@@ -62,10 +62,10 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`;
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning" }], screen: screenRows({ todo: todoPart([{ id: "1", text: "ship parity", status: "active" }]), foryou: forYouStrip(d), subagents: sub }) }) });
+		await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning" }], screen: screenRows({ todo: todoPart([{ id: "1", text: "ship parity", status: "active" }]), foryou: forYouStrip(d), subagents: sub }) }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
-		await page.addInitScript(() => { localStorage.pixWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.pixRemoteSession = "pix-foryou"; localStorage.pixFyView = "chat"; localStorage.pixLiveFold = "1"; });
+		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyView = "chat"; localStorage.phiLiveFold = "1"; });
 		await page.goto(`${base}/#token=${token}`);
 		const rows = page.locator("#liveStrip .fy-row");
 		await rows.nth(2).waitFor({ timeout: 12000 });
@@ -88,7 +88,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		// brook 11-20: the fold is no longer a shared marker file; the Mac's fold reaches the phone through its snapshot.
 		const { setFolded } = await import("../../plugins/foryou/for-you-list.ts"); setFolded(true); t.after(() => setFolded(false)); /* in-process state */
 		// Like the real Mac: the fold changed the strip, so its snapshot is re-sent (the last one still said open).
-		await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning" }], screen: screenRows({ todo: todoPart([{ id: "1", text: "ship parity", status: "active" }]), foryou: forYouStrip(d), subagents: sub }) }) });
+		await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning" }], screen: screenRows({ todo: todoPart([{ id: "1", text: "ship parity", status: "active" }]), foryou: forYouStrip(d), subagents: sub }) }) });
 		await page.waitForFunction(() => !document.querySelector("#liveStrip .fy-row"));
 		assert.deepEqual(errors, []);
 	});

@@ -14,7 +14,7 @@ import { editMemoryLine, markMemorySeen, memoryUnseen, memoryView, removeMemoryL
 import { contextSections, coordinatorContext, startForYou, forYouSession, forYouView } from "./proactive-store.ts";
 
 export interface ForYouHubOptions {
-	/** Proactive list folder; defaults to ~/.pix/proactive. Tests inject a temp dir and launcher. */
+	/** Proactive list folder; defaults to ~/.phi/proactive. Tests inject a temp dir and launcher. */
 	dir?: string;
 	start?: (prompt: string) => Promise<unknown>;
 	act?: (id: string, focus?: boolean, into?: string, cwd?: string) => Promise<unknown>;
@@ -71,8 +71,8 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 	// Parked loops come back by time, not by a file change: re-check every minute.
 	// One wake timer per process: a reload or a lost port race must not leave the old one re-reading the inbox every minute.
 	const g = globalThis as any;
-	if (g.__pixForYouWake) clearInterval(g.__pixForYouWake);
-	const wake = g.__pixForYouWake = setInterval(() => { if (forYou().pending.some(i => !knownItems.has(i.id))) onProactive(); }, WAKE_MS);
+	if (g.__phiForYouWake) clearInterval(g.__phiForYouWake);
+	const wake = g.__phiForYouWake = setInterval(() => { if (forYou().pending.some(i => !knownItems.has(i.id))) onProactive(); }, WAKE_MS);
 	wake.unref();
 	const failed = (error: unknown) => ({ status: 500, body: { error: `Could not start Pi: ${error instanceof Error ? error.message : String(error)}` } });
 
@@ -90,7 +90,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 		},
 		// A session joining can add a "Send to" button to the card.
 		sessionJoined: id => { if (id !== forYouSession.id) onProactive(); },
-		close: () => { unwatchFile(inbox, onProactive); unwatchFile(memLog, onProactive); unwatchFile(liveFile, onProactive); clearInterval(wake); if (g.__pixForYouWake === wake) g.__pixForYouWake = undefined; },
+		close: () => { unwatchFile(inbox, onProactive); unwatchFile(memLog, onProactive); unwatchFile(liveFile, onProactive); clearInterval(wake); if (g.__phiForYouWake === wake) g.__phiForYouWake = undefined; },
 		async route(method, path, body) {
 			if (method === "GET" && path === "/api/foryou") return { status: 200, body: forYou() };
 			// Live strip: asks that came in mid-thread. reply/show tell 4u; close drops it (undoable).

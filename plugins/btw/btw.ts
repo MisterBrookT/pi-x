@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
-export const BTW_NOTES = join(homedir(), ".pix", "btw-notes.md");
+export const BTW_NOTES = join(homedir(), ".phi", "btw-notes.md");
 /** One line of the side chat as shown: a question, an answer (streamed), or a short tool note. */
 export type Line = { kind: "q" | "a" | "tool" | "error"; text: string };
 

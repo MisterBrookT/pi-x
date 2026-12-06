@@ -13,7 +13,7 @@ test("a quota error on the main model moves the call to the Claude fallback and 
   assert.equal(r.out, `ok from ${FALLBACK_MODEL}`);
   assert.deepEqual(calls, ["openai-codex/gpt-6-luna", FALLBACK_MODEL]);
   assert.match(r.quota.error, /usage limit/);
-  assert.match(FALLBACK_MODEL, /^pix-anthropic\/claude-haiku/, "fallback is the Claude subscription, not a paid API");
+  assert.match(FALLBACK_MODEL, /^phi-anthropic\/claude-haiku/, "fallback is the Claude subscription, not a paid API");
 });
 
 test("other errors do not fall back (a bad prompt is not a quota)", async () => {
@@ -34,19 +34,19 @@ test("quota shows as a blocker on 4u, not a vague 'model call failed'", () => {
   assert.equal(problemText(quotaErr), "model out of quota");
   let h = {}; for (let i = 0; i < 3; i++) h = trackHealth(h, [{ source: "model", error: quotaErr }], [], "2026-11-03T00:00:00Z");
   assert.deepEqual(healthSummary(h).map(p => p.text), ["4u: model out of quota (model)"]);
-  assert.match(quotaProblem({ model: "openai-codex/gpt-6-luna", since: "t", fallbackOk: true })[0].text, /^Quota: openai-codex\/gpt-6-luna reached its usage limit; messages are filtered by pix-anthropic/);
+  assert.match(quotaProblem({ model: "openai-codex/gpt-6-luna", since: "t", fallbackOk: true })[0].text, /^Quota: openai-codex\/gpt-6-luna reached its usage limit; messages are filtered by phi-anthropic/);
   assert.match(quotaProblem({ model: "m", since: "t", fallbackOk: false })[0].text, /not being filtered/);
   assert.deepEqual(quotaProblem(undefined), []);
 });
 
 // brook 12-02: "the 4u model step has failed every round since ~18:22 today ... a run of identical errors must raise one
-// 4u/health alert, not fail silently for hours." Also: the 4u pi child must use the login that refreshes (~/.codex via pix-codex).
+// 4u/health alert, not fail silently for hours." Also: the 4u pi child must use the login that refreshes (~/.codex via phi-codex).
 import { modelErrorStreak } from "../../plugins/foryou/model-call.ts";
 import { MODEL_DEFAULTS } from "../../plugins/core/models.ts";
 
-test("4u model roles go through pix-codex, which reads and refreshes the ~/.codex login (not Pi's stale openai-codex copy)", () => {
-  assert.match(MODEL_DEFAULTS["4u"], /^pix-codex\//);
-  assert.match(MODEL_DEFAULTS["4u-round"], /^pix-codex\//);
+test("4u model roles go through phi-codex, which reads and refreshes the ~/.codex login (not Pi's stale openai-codex copy)", () => {
+  assert.match(MODEL_DEFAULTS["4u"], /^phi-codex\//);
+  assert.match(MODEL_DEFAULTS["4u-round"], /^phi-codex\//);
 });
 
 test("the streak counts one same error in a row; a success or a different error restarts it (health fails at 3)", () => {
@@ -73,17 +73,17 @@ test("a backlog goes over several rounds in normal-size pieces; one huge chat st
   assert.match(d, /!deferred\.has\(m\.key\)/, "deferred chats keep their cursors");
 });
 
-test("pix-codex closes the cached Codex WebSocket on shutdown, so a `pi -p` child exits right after answering", () => {
-  const src = readFileSync(new URL("../../plugins/pix-codex/index.ts", import.meta.url), "utf8");
+test("phi-codex closes the cached Codex WebSocket on shutdown, so a `pi -p` child exits right after answering", () => {
+  const src = readFileSync(new URL("../../plugins/phi-codex/index.ts", import.meta.url), "utf8");
   assert.match(src, /session_shutdown[\s\S]{0,200}closeOpenAICodexWebSocketSessions/);
 });
 
 // brook 2026-12-05: "askWithFallback: an auth error (or a 'no ChatGPT account ready' error) falls back to the other
 // provider like quota does" (all Codex accounts dead -> the Claude fallback carries the round).
 test("all Codex accounts dead: an auth or no-account error moves the call to the fallback", async () => {
-  for (const err of ["pi exited 1: Encountered invalidated oauth token for user, failing request", "pi exited 1: pix-codex: no ChatGPT account ready. Sign in with: ..."]) {
-    const run = async (p, m) => { if (m === "pix-codex/x") throw new Error(err); return `ok ${m}`; };
-    const r = await askWithFallback(run, "p", "pix-codex/x", FALLBACK_MODEL);
+  for (const err of ["pi exited 1: Encountered invalidated oauth token for user, failing request", "pi exited 1: phi-codex: no ChatGPT account ready. Sign in with: ..."]) {
+    const run = async (p, m) => { if (m === "phi-codex/x") throw new Error(err); return `ok ${m}`; };
+    const r = await askWithFallback(run, "p", "phi-codex/x", FALLBACK_MODEL);
     assert.equal(r.out, `ok ${FALLBACK_MODEL}`);
   }
 });

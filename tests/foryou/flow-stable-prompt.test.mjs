@@ -32,8 +32,8 @@ const prompt = async (pi, id) => { let p; for (const f of pi.handlers.before_age
 
 
 test("brook 11-09: chat action=board returns the open sessions (with session id); brook 11-10: live ones only, no auto-closed list", async t => {
-	const dir = tmp("fy-board-"); process.env.PIX_PROACTIVE_DIR = dir;
-	const root = tmp("fy-board-chat-"); process.env.PIX_CHAT_DIR = root;
+	const dir = tmp("fy-board-"); process.env.PHI_PROACTIVE_DIR = dir;
+	const root = tmp("fy-board-chat-"); process.env.PHI_CHAT_DIR = root;
 	const peer = chat.join_({ name: "nd", cwd: "/x", pid: process.pid, session: "s1", at: 0, status: "busy", doing: "rescore" }, () => {}, root);
 	t.after(() => peer.close());
 	const handlers = {}, tools = {};

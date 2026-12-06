@@ -15,8 +15,8 @@ test("Mac: a session message renders as one Pi box: sender, the whole message, t
 	const { initTheme } = await import("@earendil-works/pi-coding-agent");
 	initTheme?.("dark");
 	const renderers = new Map();
-	registerChat({ events: { on() {}, emit() {} }, on() {}, registerTool() {}, registerMessageRenderer: (k, f) => renderers.set(k, f), sendMessage() {}, getSessionName: () => "pix-ui" });
-	const r = renderers.get("pix-chat");
+	registerChat({ events: { on() {}, emit() {} }, on() {}, registerTool() {}, registerMessageRenderer: (k, f) => renderers.set(k, f), sendMessage() {}, getSessionName: () => "phi-ui" });
+	const r = renderers.get("phi-chat");
 	const msg = { details: note, content: format(note) };
 	const strip = (x) => x.replace(/\x1b\[[0-9;]*m/g, "");
 	const shut = strip(r(msg, { expanded: false }, theme).render(80).join("\n"));
@@ -30,7 +30,7 @@ test("Mac: a session message renders as one Pi box: sender, the whole message, t
 });
 
 test("phone: the same message is one card (msgcard chat): sender on top, markdown body, boilerplate only with Ctrl+O", () => {
-	const out = remoteMessages([{ role: "custom", customType: "pix-chat", display: true, details: note, content: format(note), timestamp: 1 }]);
+	const out = remoteMessages([{ role: "custom", customType: "phi-chat", display: true, details: note, content: format(note), timestamp: 1 }]);
 	assert.equal(out.length, 1);
 	const h = out[0].html;
 	assert.match(h, /^<div class="msgcard mc-chat"><div class="mc-head"><b>for-you<\/b><\/div><div class="mc-body rich">/);

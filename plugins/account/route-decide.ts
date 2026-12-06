@@ -20,7 +20,7 @@ export const NEAR_LIMIT_LEFT = 5;
 export interface Acct { id: string; family: string; usable: boolean; left?: number; readAt?: number; resetAt?: number }
 /** One reported failure. `limit` = quota or rate limit, `auth` = login refused or unreadable. `until` = when it may be over (epoch ms). */
 export interface Ev { v: number; at: number; account: string; model: string; kind: "limit" | "auth"; scope: Scope; until: number }
-/** The account a session's last request ran on (pix.db kv session-accounts), and when. */
+/** The account a session's last request ran on (phi.db kv session-accounts), and when. */
 export interface Seat { session: string; account: string; family: string; at: number }
 export type Pin = Partial<Record<Family, string>>;
 export interface Decision { model: string; family: Family; account: string; /** the accounts to try, in order */ accounts: string[] }

@@ -1,6 +1,6 @@
 // @area 4u @speed ci
 // @passes-on-base date fix only (a new person gets the round day; the base fails only after 12-01)
-// brook 2026-12-01: "Build a People store: table people in ~/.pix/proactive/foryou.db: id, name, aliases (other names,
+// brook 2026-12-01: "Build a People store: table people in ~/.phi/proactive/foryou.db: id, name, aliases (other names,
 // Feishu/WeChat ids, for matching), background (short profile, 1-3 sentences), last_at + last_note (last connection),
 // updated_at. Expect 1000+ rows: index name/aliases. No approval step: 4u writes people directly ('no need to agree by
 // me'). 4u updates last_at/last_note automatically when it handles a message from a known person (match by Feishu/WeChat

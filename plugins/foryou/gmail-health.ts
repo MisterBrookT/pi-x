@@ -10,7 +10,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 type Problem = { text: string; since: string };
 
-const gmailDir = () => process.env.PIX_GMAIL_MCP_DIR ?? join(homedir(), ".gmail-mcp");
+const gmailDir = () => process.env.PHI_GMAIL_MCP_DIR ?? join(homedir(), ".gmail-mcp");
 const gmailRelogin = "cd ~/.gmail-mcp && node ~/.local/lib/pi-gmail-mcp/node_modules/@klodr/gmail-mcp/dist/index.js auth";
 
 export type GmailAuth = "ok" | "revoked" | "missing" | "unknown";

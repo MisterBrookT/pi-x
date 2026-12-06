@@ -1,9 +1,9 @@
 # foryou (4u)
 
-Watches mail/chats (daemon dev.brook.pix-proactive), finds what needs brook, the 4u list, memory (`remember` asks Save / Don't save; no guard on direct edits).
+Watches mail/chats (daemon dev.brook.phi-proactive), finds what needs brook, the 4u list, memory (`remember` asks Save / Don't save; no guard on direct edits).
 Replay a past round through the current prompt (dry): `node scripts/foryou-replay.mjs <round id>`.
 
-Models: the 4u session uses role `4u`, rounds `4u-round`, the quota fallback `helper-fallback` (`core/models.ts`; `~/.pix/config.json` `models` overrides; the proactive `config.json` `model` still wins for rounds once written).
+Models: the 4u session uses role `4u`, rounds `4u-round`, the quota fallback `helper-fallback` (`core/models.ts`; `~/.phi/config.json` `models` overrides; the proactive `config.json` `model` still wins for rounds once written).
 
 ## How it is built
 
@@ -22,5 +22,5 @@ flowchart LR
 
 ## Ownership
 
-- **Writes:** ~/.pix/proactive/foryou.db (items, messages, rounds, sources, meta; db.ts only). Hand-edited: config.json (settings + chat rules) and prompt.md (the round prompt, seeded if missing). daemon.log is a log, memory/ is the 4u memory.
-- **Check:** `npm run doctor` (4u daemon, data files); ~/.pix/proactive/daemon.log; `node scripts/test-run.mjs --area 4u`.
+- **Writes:** ~/.phi/proactive/foryou.db (items, messages, rounds, sources, meta; db.ts only). Hand-edited: config.json (settings + chat rules) and prompt.md (the round prompt, seeded if missing). daemon.log is a log, memory/ is the 4u memory.
+- **Check:** `npm run doctor` (4u daemon, data files); ~/.phi/proactive/daemon.log; `node scripts/test-run.mjs --area 4u`.

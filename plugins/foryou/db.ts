@@ -1,4 +1,4 @@
-// brook 11-20: 4u's one store. ~/.pix/proactive/foryou.db (node:sqlite, WAL). The only other 4u file is config.json
+// brook 11-20: 4u's one store. ~/.phi/proactive/foryou.db (node:sqlite, WAL). The only other 4u file is config.json
 // (hand-edited settings, incl. per-chat show/mute `rules`). Tables:
 //   items     THE list: the strip is `items where status = 'open'`; closed rows keep closed_why (restore = reopen)
 //   messages  every new message a round read, with the round's verdict (pass/drop), the item it went to, brook's feedback
@@ -75,7 +75,7 @@ export function db(dir?: string): DatabaseSync {
 	return d;
 }
 /** One-time seed of the first lines (names only; the model writes their memory and makes new ones). Obvious sources get a line. */
-export const SEED_LINES = ["kestrel", "phd", "pix", "personal"];
+export const SEED_LINES = ["kestrel", "phd", "phi", "personal"];
 function seedLines(d: DatabaseSync) {
 	if (d.prepare("SELECT v FROM meta WHERE k='lines_seeded'").get()) return;
 	const t = now();
@@ -333,14 +333,14 @@ function migrateOld(dir: string | undefined, d: DatabaseSync) {
 
 // brook 12-05 (4u alerts B v2): one time, fold the old system alerts on foryou.db into the health runner's keys.
 //   - Mac load items (health-load, health-sim, health-launchd-*) close as "check removed".
-//   - The old self-reports get the runner's key: alert:4u-model -> health:4u-model, pix-nightly-pi -> health:pi-bump,
-//     pix-nightly(-flaky|-quarantine|-git) -> health:nightly, account:<id> -> health:accounts, phi-release-* -> health:release,
-//     alert:<chat> -> health:sources; pix-nightly-tests (the test-cost card, now a log line) closes as "check removed".
+//   - The old self-reports get the runner's key: alert:4u-model -> health:4u-model, phi-nightly-pi -> health:pi-bump,
+//     phi-nightly(-flaky|-quarantine|-git) -> health:nightly, account:<id> -> health:accounts, phi-release-* -> health:release,
+//     alert:<chat> -> health:sources; phi-nightly-tests (the test-cost card, now a log line) closes as "check removed".
 //   - Duplicates since 11-20 (one per health key, and the 4u line notes per line) merge into the newest row: extra.count =
 //     how many there were, the others are deleted. An open one stays open (the next health run closes it if its check passes).
 const RENAME: [RegExp, string | null][] = [
-	[/^health-(load|sim|launchd-.*)$/, null], [/^pix-nightly-tests$/, null],
-	[/^alert:4u-model$/, "health:4u-model"], [/^pix-nightly-pi$/, "health:pi-bump"], [/^pix-nightly(-flaky|-quarantine|-git)?$/, "health:nightly"],
+	[/^health-(load|sim|launchd-.*)$/, null], [/^phi-nightly-tests$/, null],
+	[/^alert:4u-model$/, "health:4u-model"], [/^phi-nightly-pi$/, "health:pi-bump"], [/^phi-nightly(-flaky|-quarantine|-git)?$/, "health:nightly"],
 	[/^account:/, "health:accounts"], [/^phi-release-/, "health:release"], [/^alert:/, "health:sources"],
 ];
 export const newKey = (key: string): string | null | undefined => RENAME.find(([re]) => re.test(key))?.[1];

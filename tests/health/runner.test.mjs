@@ -1,7 +1,7 @@
 // @area health @speed commit
 // @passes-on-base brook 12-06 nightly item text test: the runner passes the text through; the failing-first check is tests/scripts/culprit.test.mjs
 // brook 2026-12-05 (4u alerts B v2, approved): "ONE health runner (source "health"): plugins/health becomes it. Merge phi
-// health, pix nightly (scripts/nightly.mjs writes its result; the runner reads it) and 4u's self-reports (model step
+// health, phi nightly (scripts/nightly.mjs writes its result; the runner reads it) and 4u's self-reports (model step
 // streak, account-alert.ts) into a small list of checks: account logins, source reads (incl. Feishu chat-list timeouts),
 // 4u model step, nightly tests, pi bump breaking tests. Each check gives ok | fail(detail). Fail -> upsert one item
 // key=check id (count+1, last_seen, newest detail); ok -> auto-close it with "passed <time>". Delete Mac load."

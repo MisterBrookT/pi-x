@@ -12,7 +12,7 @@ import { readPending } from "../../plugins/foryou/proactive-store.ts";
 import { parseInbox } from "../../plugins/foryou/proactive.ts";
 
 const item = { id: "251a4abe", at: "2026-10-06T08:21:22Z", title: "Noel 提醒核对回测设置", why: "W", action: "A", refs: [], source: "Decision Model", sourceKey: "feishu:c", howToRead: "HOW", status: "pending" };
-const inboxDir = () => { const d = mkdtempSync(join(tmpdir(), "pix-foryou-")); writeFileSync(join(d, "inbox.jsonl"), JSON.stringify(item) + "\n"); return d; };
+const inboxDir = () => { const d = mkdtempSync(join(tmpdir(), "phi-foryou-")); writeFileSync(join(d, "inbox.jsonl"), JSON.stringify(item) + "\n"); return d; };
 
 test("@ suggests pending items by id, title, or 'foryou'", () => {
 	for (const p of ["@", "@for", "@foryou:", "@251", "@Noel"]) assert.equal(forYouSuggestions(p, [item])[0]?.value, "@foryou:251a4abe", p);

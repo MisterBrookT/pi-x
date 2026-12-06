@@ -9,7 +9,7 @@ import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
-process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "chat-simple-home-"));
+process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "chat-simple-home-"));
 const jiti = createJiti(import.meta.url);
 const W = await jiti.import("../../plugins/chat/waiting.ts");
 const chat = await jiti.import("../../plugins/chat/chat.ts");
@@ -29,48 +29,48 @@ function session(t, name, root) {
 }
 
 test("waiting rule: I wait on a peer exactly when the last message between us is mine and I have not closed it", () => {
-  let w = W.sentNote(empty, { to: "pix", at: 0, message: "please fix the spinner" }, true);
-  assert.deepEqual(w.waits.map(x => x.to), ["pix"]);
+  let w = W.sentNote(empty, { to: "phi", at: 0, message: "please fix the spinner" }, true);
+  assert.deepEqual(w.waits.map(x => x.to), ["phi"]);
   assert.equal(w.waits[0].what, "fix the spinner", "label from the message, no label field");
-  w = W.sentNote(w, { to: "pix", at: 10 * M, message: "and the footer" }, true);
+  w = W.sentNote(w, { to: "phi", at: 10 * M, message: "and the footer" }, true);
   assert.equal(w.waits.length, 1, "one conversation per pair: a second message is still one wait");
   assert.equal(w.waits[0].at, 10 * M, "sending again restarts 'no reply for'");
-  assert.equal(W.receivedNote(w, { from: "pix" }).waits.length, 0, "a reply stops the waiting; no thanks needed");
+  assert.equal(W.receivedNote(w, { from: "phi" }).waits.length, 0, "a reply stops the waiting; no thanks needed");
   assert.equal(W.receivedNote(w, { from: "bench" }).waits.length, 1, "someone else's message does not");
-  assert.equal(W.closeWaits(w, "pix").w.waits.length, 0, "close stops it");
+  assert.equal(W.closeWaits(w, "phi").w.waits.length, 0, "close stops it");
 });
 
 // brook 11-18: chat waits have no checks of their own; the session's one schedule covers them (check-clock.test.mjs).
 test("the chat tick wakes only for events, never a quiet check", () => {
-  const peers = new Map([["pix", "busy"]]);
-  const w = W.sentNote(empty, { to: "pix", at: 0 }, true);
+  const peers = new Map([["phi", "busy"]]);
+  const w = W.sentNote(empty, { to: "phi", at: 0 }, true);
   assert.deepEqual([29, 30, 90, 900].flatMap(m => W.tick(w, peers, m * M).wakes), []);
-  assert.match(W.coverChecks(w, 30 * M)[0], /^Check on pix: no reply for 30 min/);
+  assert.match(W.coverChecks(w, 30 * M)[0], /^Check on phi: no reply for 30 min/);
 });
 
 test("the peer exiting or stopping without replying still wakes the sender at once", () => {
-  const w = W.sentNote(empty, { to: "pix", at: 0 }, true);
+  const w = W.sentNote(empty, { to: "phi", at: 0 }, true);
   const gone = W.tick(W.tick(w, new Map(), M), new Map(), M + W.GONE_GRACE_MS);
-  assert.match(gone.wakes[0], /pix left without replying/); assert.equal(gone.waits.length, 0);
-  let r = W.tick(w, new Map([["pix", "busy"]]), M);
-  r = W.tick(r, new Map([["pix", "idle"]]), 2 * M);
-  r = W.tick(r, new Map([["pix", "idle"]]), 2 * M + W.IDLE_GRACE_MS);
-  assert.match(r.wakes[0], /pix stopped working without replying/);
-  assert.equal(W.stoppedText(r), "pix stopped without replying");
+  assert.match(gone.wakes[0], /phi left without replying/); assert.equal(gone.waits.length, 0);
+  let r = W.tick(w, new Map([["phi", "busy"]]), M);
+  r = W.tick(r, new Map([["phi", "idle"]]), 2 * M);
+  r = W.tick(r, new Map([["phi", "idle"]]), 2 * M + W.IDLE_GRACE_MS);
+  assert.match(r.wakes[0], /phi stopped working without replying/);
+  assert.equal(W.stoppedText(r), "phi stopped without replying");
   // A reply already in the inbox (not read yet) means it did not stop without replying.
-  const heard = W.tick(W.tick(w, new Map([["pix", "busy"]]), M), new Map([["pix", "idle"]]), 2 * M, new Map([["pix", M]]));
+  const heard = W.tick(W.tick(w, new Map([["phi", "busy"]]), M), new Map([["phi", "idle"]]), 2 * M, new Map([["phi", M]]));
   assert.equal(heard.waits.length, 0);
 });
 
-test("delivered format: '[chat from \"pix\"]', the text, one short reply line; no thread anywhere", () => {
-  assert.equal(format({ from: "pix", text: "done" }),
-    '[chat from "pix"]\n\ndone\n\nAnswer with chat send to="pix" if needed; no reply needed when nothing is open.');
-  assert.doesNotMatch(format({ from: "pix", text: "x", thread: "abc", hop: 9, kind: "ask" }), /thread|abc|limit/);
+test("delivered format: '[chat from \"phi\"]', the text, one short reply line; no thread anywhere", () => {
+  assert.equal(format({ from: "phi", text: "done" }),
+    '[chat from "phi"]\n\ndone\n\nAnswer with chat send to="phi" if needed; no reply needed when nothing is open.');
+  assert.doesNotMatch(format({ from: "phi", text: "x", thread: "abc", hop: 9, kind: "ask" }), /thread|abc|limit/);
 });
 
 test("board: live sessions only; closed, gone and pid-reused entries are not listed; no auto-closed section, no claims", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "chat-board-"));
-  process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
+  process.env.PHI_CHAT_DIR = root; t.after(() => { delete process.env.PHI_CHAT_DIR; });
   const peer = chat.join_({ name: "nd", cwd: "/x", pid: process.pid, session: "s1", at: 0, status: "busy", doing: "rescore" }, () => {}, root);
   t.after(() => peer.close());
   const left = chat.join_({ name: "old-one", cwd: "/o", pid: process.pid, at: 0, status: "idle", doing: "" }, () => {}, root); left.close();
@@ -87,13 +87,13 @@ test("board: live sessions only; closed, gone and pid-reused entries are not lis
 
 test("plugin: send waits and shows the label; the peer's reply ends it; close ends it; old fields are ignored, never an error", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "chat-plugin-"));
-  process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
+  process.env.PHI_CHAT_DIR = root; t.after(() => { delete process.env.PHI_CHAT_DIR; });
   const a = session(t, "alpha", root), b = session(t, "beta", root);
   const out = await a.run({ action: "send", to: "beta", message: "Please restyle the leaderboard. Details follow.", thread: "x1", wait: false, kind: "note", label: "zzz", grant: ["/f"], keep: true, check: "off" });
   assert.match(out.content[0].text, /^Sent to beta\. .*Next check \d\d:\d\d/);
   assert.doesNotMatch(out.content[0].text, /thread/);
   assert.deepEqual(a.waits().map(x => [x.to, x.what]), [["beta", "restyle the leaderboard"]], "wait=false and label are ignored; the label comes from the message");
-  assert.match(a.status.get("pix-chat-waits"), /^beta$/);
+  assert.match(a.status.get("phi-chat-waits"), /^beta$/);
   await until(() => b.got.length);
   assert.equal(b.got[0].m.content, '[chat from "alpha"]\n\nPlease restyle the leaderboard. Details follow.\n\nAnswer with chat send to="alpha" if needed; no reply needed when nothing is open.');
   assert.deepEqual(b.got[0].o, { triggerTurn: true, deliverAs: "steer" });
@@ -112,8 +112,8 @@ test("plugin: send waits and shows the label; the peer's reply ends it; close en
 
 test("old waiting.json (thread-keyed waits) loads as one wait per peer", async () => {
   const f = join(mkdtempSync(join(tmpdir(), "chat-old-")), "waiting.json");
-  writeFileSync(f, JSON.stringify({ waits: [{ thread: "a", to: "pix", at: 1, live: true }, { thread: "b", to: "pix", at: 5, live: true, what: "new" }], notices: [{ thread: "a", text: "x", at: 0 }] }));
+  writeFileSync(f, JSON.stringify({ waits: [{ thread: "a", to: "phi", at: 1, live: true }, { thread: "b", to: "phi", at: 5, live: true, what: "new" }], notices: [{ thread: "a", text: "x", at: 0 }] }));
   const w = W.loadWaiting(f);
-  assert.deepEqual(w.waits.map(x => [x.to, x.what]), [["pix", "new"]]);
+  assert.deepEqual(w.waits.map(x => [x.to, x.what]), [["phi", "new"]]);
   assert.deepEqual(w.notices, []);
 });

@@ -1,5 +1,5 @@
 // @area chat @speed ci
-// brook 11-09 (approved for 4u): a false "pix stopped without replying" shows while pix is busy. A session whose
+// brook 11-09 (approved for 4u): a false "phi stopped without replying" shows while phi is busy. A session whose
 // background jobs or subagents still run counts as busy on the board, not stopped; once they end and it stays idle
 // past the grace, the stopped notice comes as before.
 import assert from "node:assert/strict";
@@ -20,14 +20,14 @@ function bus() {
 
 test("receiver with a running background job or subagent stays busy after its turn; stopped only after they end", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "chat-busy-"));
-  process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
+  process.env.PHI_CHAT_DIR = root; t.after(() => { delete process.env.PHI_CHAT_DIR; });
   const registerChat = await jiti.import("../../plugins/chat/index.ts", { default: true });
   const events = bus();
   let jobs = 0;  // stands in for the background plugin's job registry
   events.on(BACKGROUND_STATE_QUERY, (q) => { q.running += jobs; });
   const handlers = {};
-  registerChat({ events, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool() {}, registerMessageRenderer() {}, sendMessage() {}, getSessionName: () => "pixb" });
-  const ctx = { cwd: "/w/pixb", hasUI: false, sessionManager: { getSessionId: () => "PB1" } };
+  registerChat({ events, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool() {}, registerMessageRenderer() {}, sendMessage() {}, getSessionName: () => "phib" });
+  const ctx = { cwd: "/w/phib", hasUI: false, sessionManager: { getSessionId: () => "PB1" } };
   for (const f of handlers.session_start) f({}, ctx);
   t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
   const status = () => chat.board(root).find((p) => p.session === "PB1").status;
@@ -61,7 +61,7 @@ test("receiver with a running background job or subagent stays busy after its tu
 // Its count of running helpers keeps the board busy, so the waiter stays quiet; idle with nothing running wakes it.
 test("a worker known only to the background plugin (after reload) keeps the receiver busy; no stopped wake", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "chat-busy2-"));
-  process.env.PIX_CHAT_DIR = root; t.after(() => { delete process.env.PIX_CHAT_DIR; });
+  process.env.PHI_CHAT_DIR = root; t.after(() => { delete process.env.PHI_CHAT_DIR; });
   const registerChat = await jiti.import("../../plugins/chat/index.ts", { default: true });
   const events = bus();
   let helpers = 0;

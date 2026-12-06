@@ -2,9 +2,9 @@ import { emit as emitState, mirror } from "../../state/index.ts";
 /**
  * account: the accounts as data. It never picks one.
  *
- * Accounts are Claude Code and Codex logins on this Mac, one config dir each. brook 11-20: ~/.pix/config.json (hand-edited)
+ * Accounts are Claude Code and Codex logins on this Mac, one config dir each. brook 11-20: ~/.phi/config.json (hand-edited)
  * lists them under "accounts" and holds the pin under "route" ({claude, codex}: "auto" or an account id). Code-written
- * records are pix.db kv: "accounts-usage" (last usage reading per account), "accounts-health" (the last answer each gave),
+ * records are phi.db kv: "accounts-usage" (last usage reading per account), "accounts-health" (the last answer each gave),
  * "session-accounts" (the account each session last ran on). Which account a request uses is decided in one place,
  * route-decide.ts, from this data and the failure log.
  */
@@ -18,7 +18,7 @@ import { join, resolve } from "node:path";
 export interface Account { id: string; label: string; provider?: string; configDir?: string; dir?: string; disabled?: boolean; disabledReason?: string; disabledAt?: number }
 export interface Usage { left?: number; resetsAt?: string; fiveHourLeft?: number; fiveHourResetsAt?: string; sevenDayLeft?: number; sevenDayResetsAt?: string; checkedAt?: number }
 
-import { kvGet, kvSet } from "../core/pixdb.ts";
+import { kvGet, kvSet } from "../core/phidb.ts";
 import { patchConfig, readConfigStrict } from "../core/config.ts";
 const read = <T>(k: string, d: T): T => kvGet<T>(k, d);
 const write = (k: string, v: unknown) => kvSet(k, v);
@@ -59,7 +59,7 @@ export type Provider = "claude" | "codex";
 /** Logins of one provider. Claude never sees a Codex entry and the reverse. */
 export const accounts = (provider: Provider = "claude"): Account[] =>
 	inventory().filter(a => provider === "claude" ? !a.provider || a.provider === "claude" : a.provider === provider);
-const routeEnv = (p: Provider) => p === "claude" ? process.env.PIX_CLAUDE_ROUTE : process.env.PIX_CODEX_ROUTE;
+const routeEnv = (p: Provider) => p === "claude" ? process.env.PHI_CLAUDE_ROUTE : process.env.PHI_CODEX_ROUTE;
 /** kv session-accounts key: Claude keeps the bare session id (existing data), others are prefixed. */
 const sessionKey = (p: Provider, session: string) => p === "claude" ? session : `${p}:${session}`;
 
@@ -152,7 +152,7 @@ export function routable(a: Account, now = Date.now()): boolean {
 }
 
 /** A record, not a choice (brook 11-09): `active` = the account a session's last request actually ran on.
- * A legacy `pin` field is ignored and dropped on the next write. pix.db kv "session-accounts" */
+ * A legacy `pin` field is ignored and dropped on the next write. phi.db kv "session-accounts" */
 export interface SessionAccount { active?: string; at?: number }
 export const sessionAccounts = (): Record<string, SessionAccount> => read("session-accounts", {});
 export function recordAccountUsed(session: string, id: string, provider: Provider = "claude"): void {
@@ -245,7 +245,7 @@ export interface UsageResult { id: string; status: "updated" | "fresh" | "failed
  */
 export async function refreshUsage(options: { token?: (a: Account) => Promise<string>; fetch?: typeof fetch; signal?: AbortSignal; minAgeMs?: number; url?: string } = {}): Promise<UsageResult[]> {
 	const minAge = options.minAgeMs ?? 4 * 60_000, get = options.fetch ?? fetch;
-	const url = options.url ?? process.env.PIX_ACCOUNTKIT_USAGE_URL ?? "https://api.anthropic.com/api/oauth/usage";
+	const url = options.url ?? process.env.PHI_ACCOUNTKIT_USAGE_URL ?? "https://api.anthropic.com/api/oauth/usage";
 	const token = options.token ?? (async (a: Account) => { const t = await storedClaudeToken(a); if (t.expires <= Date.now()) throw new Error("login expired"); return t.value; });
 	const out: UsageResult[] = [];
 	for (const a of accounts("claude").filter(a => routable(a))) {
@@ -266,9 +266,9 @@ export async function refreshUsage(options: { token?: (a: Account) => Promise<st
 }
 
 
-// ---- Phone/footer rows (moved from pix-anthropic/accounts-hub.ts, step 3 of docs/architecture-map.md) ----
+// ---- Phone/footer rows (moved from phi-anthropic/accounts-hub.ts, step 3 of docs/architecture-map.md) ----
 const STALE_MS = 15 * 60_000; // Kaji's AccountRouting.staleAfterMs
-const helm = () => process.env.PIX_HELM_SESSIONS ?? join(homedir(), ".helm", "sessions");
+const helm = () => process.env.PHI_HELM_SESSIONS ?? join(homedir(), ".helm", "sessions");
 const readJsonFile = (p: string): any => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return undefined; } };
 
 export interface AccountRow { id: string; label: string; provider: "claude" | "codex"; left?: number; resetsAt?: string; window?: "5h" | "week"; state: "ok" | "signedOut" | "unknown" | "stale"; resting?: boolean; observedAt?: number; lastResponse?: { status: number; reason: string; at: number }; retryAt?: number; retryEligible?: boolean; canSwitch: boolean }

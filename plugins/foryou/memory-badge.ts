@@ -5,7 +5,7 @@ import { getMeta, setMeta } from "./db.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const proactiveDir = () => process.env.PIX_PROACTIVE_DIR ?? join(homedir(), ".pix/proactive");
+const proactiveDir = () => process.env.PHI_PROACTIVE_DIR ?? join(homedir(), ".phi/proactive");
 // brook 11-20: when brook last looked is foryou.db meta `memory_seen` (was memory-seen.json).
 export const memorySeenAt = (dir = proactiveDir()): string => getMeta("memory_seen", dir) ?? "";
 export const markMemorySeen = (dir = proactiveDir(), now = new Date()) => setMeta("memory_seen", now.toISOString(), dir);

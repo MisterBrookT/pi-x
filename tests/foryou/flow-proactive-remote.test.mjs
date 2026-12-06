@@ -19,7 +19,7 @@ const item = (id, extra = {}) => ({ id, at: new Date().toISOString(), source: "G
 // The timeline is rows; tap one to open its post (with buttons). Waits for the post page.
 const openPost = async (scope, id) => { const row = scope.locator(`.tl-post[data-fy="${id}"] .tl-title`); await row.waitFor({ timeout: 12000 }); await row.click(); const post = scope.locator(`.fd .tl-post[data-fy="${id}"]`).filter({ visible: true }).first(); await post.waitFor({ timeout: 8000 }); return post; };
 async function folder(t) {
-  const dir = await mkdtemp(join(tmpdir(), "pix-foryou-"));
+  const dir = await mkdtemp(join(tmpdir(), "phi-foryou-"));
   t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
   return dir;
 }
@@ -61,16 +61,16 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) hub: 4u
   assert.deepEqual(view.pending.map(i => i.id), ["a"]);
   assert.ok(!("howToRead" in view.pending[0]), "no internal commands leak to the phone");
 
-  const browser = await chromium.launch({ headless: true, ...(process.env.PIX_TEST_BROWSER_PATH ? { executablePath: process.env.PIX_TEST_BROWSER_PATH } : {}) });
+  const browser = await chromium.launch({ headless: true, ...(process.env.PHI_TEST_BROWSER_PATH ? { executablePath: process.env.PHI_TEST_BROWSER_PATH } : {}) });
   t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PIX_DARK ? "dark" : "light" });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
+  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PHI_DARK ? "dark" : "light" });
+  await page.addInitScript(() => { if (!localStorage.phiFyView) localStorage.phiFyView = "feed"; });
   const errors = []; page.on("pageerror", e => errors.push(e.message));
   await page.goto(`${base}/#token=${token}`);
   // Main chat stays clean: no bell in the header (brook 11-03: removed); 4u opens from the sidebar row.
   assert.equal(await page.locator("#forYouOpen, #forYouDot, .bell").count(), 0, "no bell");
   await page.evaluate(() => setDrawer(true));
-  await page.locator("#sessions .row[data-id=pix-foryou]").click();
+  await page.locator("#sessions .row[data-id=phi-foryou]").click();
   await page.getByText("Title a").waitFor();
   assert.equal(await page.locator("#form #forYou").count(), 0, "not in the composer");
   // Cards: each loop shows source, why, and its buttons at once (brook prefers cards to bare rows).
@@ -85,23 +85,23 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) hub: 4u
   assert.match(await page.locator(".fy-warn").getAttribute("title"), /login expired/, "the detail is one tap/hover away, not on the page");
   // DingTalk without Mac permission shows its own line; it disappears once DingTalk reads again.
   const { trackHealth, healthSummary } = await import("../../plugins/foryou/proactive.ts");
-  const ding = trackHealth({}, [{ source: "DingTalk", error: "DingTalk local read timed out after 60000ms; grant pix App Data / Full Disk Access permission for DingTalk" }], [], "x");
+  const ding = trackHealth({}, [{ source: "DingTalk", error: "DingTalk local read timed out after 60000ms; grant phi App Data / Full Disk Access permission for DingTalk" }], [], "x");
   writeFileSync(join(dir, "health.json"), JSON.stringify({ state: ding, problems: healthSummary(ding) }));
   await page.locator(".fy-warn", { hasText: /^DingTalk paused$/ }).waitFor({ timeout: 12000 });
   const healed = trackHealth(ding, [], ["DingTalk"], "y");
   writeFileSync(join(dir, "health.json"), JSON.stringify({ state: healed, problems: healthSummary(healed) }));
   await page.locator(".fy-warn").waitFor({ state: "detached", timeout: 12000 });
-  // Lost Full Disk Access: one plain line that names the fix's subject, not "Pix paused".
+  // Lost Full Disk Access: one plain line that names the fix's subject, not "Phi paused".
   const { sealedReason } = await import("../../plugins/foryou/access.ts");
   const fda = trackHealth({}, [{ source: "WeChat: a", error: sealedReason("wechat", false) }, { source: "DingTalk", error: sealedReason("dingtalk", false) }], [], "x");
   writeFileSync(join(dir, "health.json"), JSON.stringify({ state: fda, problems: healthSummary(fda) }));
-  await page.locator(".fy-warn", { hasText: /^Pix Proactive lost Full Disk Access$/ }).waitFor({ timeout: 12000 });
+  await page.locator(".fy-warn", { hasText: /^Phi Proactive lost Full Disk Access$/ }).waitFor({ timeout: 12000 });
   writeFileSync(join(dir, "health.json"), JSON.stringify({ state: {}, problems: [] }));
   await page.locator(".fy-warn").waitFor({ state: "detached", timeout: 12000 });
   await page.locator("#closeForYou").click();
   fyAdd(dir, item("n1", { at: new Date(Date.now() + 1000).toISOString() }));
   await page.evaluate(() => setDrawer(true));
-  await page.locator("#sessions .row[data-id=pix-foryou]").click();
+  await page.locator("#sessions .row[data-id=phi-foryou]").click();
   fyClose(dir, "n1");
   await page.locator('[data-fy="n1"]').waitFor({ state: "detached", timeout: 8000 });
   pushes.length = 0;
@@ -167,10 +167,10 @@ test("hub: × on a card (answer no) closes it silently: nothing reaches the 4u c
   t.after(() => hub.close());
   const base = `http://127.0.0.1:${hub.port}`;
   const auth = { authorization: `Bearer ${token}`, "content-type": "application/json" };
-  await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", cwd: dir, busy: false, messages: [] }) });
+  await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", cwd: dir, busy: false, messages: [] }) });
   /* brook 11-09: x closes silently: nothing reaches the 4u chat. */
   assert.equal((await fetch(`${base}/api/foryou/a/card`, { method: "POST", headers: auth, body: JSON.stringify({ answer: "no" }) })).status, 200);
-  const quiet = await (await fetch(`${base}/agent/pix-foryou/next?wait=0`, { headers: auth })).json();
+  const quiet = await (await fetch(`${base}/agent/phi-foryou/next?wait=0`, { headers: auth })).json();
   assert.ok(!JSON.stringify(quiet).includes("[decision]"), "no message for x");
   assert.equal(fyItems(dir).find(i => i.id === "a").status, "dismissed");
   assert.equal(launched, 0, "no tab started or resumed");
@@ -184,12 +184,12 @@ test("phone composer: typing @ suggests 4u items and a tap inserts the mention t
   t.after(() => hub.close());
   const base = `http://127.0.0.1:${hub.port}`, auth = { authorization: `Bearer ${token}` };
   await fetch(`${base}/agent/s1`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "S", named: true, cwd: dir, busy: false, messages: [{ role: "user", text: "hello there" }] }) });
-  const browser = await chromium.launch({ headless: true, ...(process.env.PIX_TEST_BROWSER_PATH ? { executablePath: process.env.PIX_TEST_BROWSER_PATH } : {}) });
+  const browser = await chromium.launch({ headless: true, ...(process.env.PHI_TEST_BROWSER_PATH ? { executablePath: process.env.PHI_TEST_BROWSER_PATH } : {}) });
   t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PIX_DARK ? "dark" : "light" });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
+  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PHI_DARK ? "dark" : "light" });
+  await page.addInitScript(() => { if (!localStorage.phiFyView) localStorage.phiFyView = "feed"; });
   const errors = []; page.on("pageerror", e => errors.push(e.message));
-  await page.addInitScript(() => { localStorage.pixRemoteSession = "s1"; });
+  await page.addInitScript(() => { localStorage.phiRemoteSession = "s1"; });
   await page.goto(`${base}/#token=${token}`);
   await page.getByText("hello there").waitFor();
   const list = page.getByRole("listbox", { name: "4u items" });
@@ -207,7 +207,7 @@ test("phone composer: typing @ suggests 4u items and a tap inserts the mention t
   assert.deepEqual(errors, []);
 });
 
-const launch = async () => chromium.launch({ headless: true, ...(process.env.PIX_TEST_BROWSER_PATH ? { executablePath: process.env.PIX_TEST_BROWSER_PATH } : {}) });
+const launch = async () => chromium.launch({ headless: true, ...(process.env.PHI_TEST_BROWSER_PATH ? { executablePath: process.env.PHI_TEST_BROWSER_PATH } : {}) });
 
 test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) 4u is a feed of posts; the chat sits behind the Shiba button; the main move says where and runs there", async t => {
   const dir = await folder(t);
@@ -216,20 +216,20 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) 4u is a
   t.after(() => hub.close());
   const base = `http://127.0.0.1:${hub.port}`, auth = { authorization: `Bearer ${token}` };
   await fetch(`${base}/agent/s1`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "mango", named: true, cwd: dir, busy: false, messages: [{ role: "user", text: "hello there" }] }) });
-  await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", named: true, cwd: dir, busy: false, messages: [{ role: "user", text: "hi foryou" }, { role: "assistant", text: "Morning. Two things today." }] }) });
+  await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", named: true, cwd: dir, busy: false, messages: [{ role: "user", text: "hi foryou" }, { role: "assistant", text: "Morning. Two things today." }] }) });
   const browser = await launch(); t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PIX_DARK ? "dark" : "light" });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
+  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PHI_DARK ? "dark" : "light" });
+  await page.addInitScript(() => { if (!localStorage.phiFyView) localStorage.phiFyView = "feed"; });
   const errors = []; page.on("pageerror", e => errors.push(e.message));
-  await page.addInitScript(() => { localStorage.pixRemoteSession = "s1"; localStorage.pixFyView = "feed"; });
+  await page.addInitScript(() => { localStorage.phiRemoteSession = "s1"; localStorage.phiFyView = "feed"; });
   await page.goto(`${base}/#token=${token}`);
   await page.getByText("hello there").waitFor();
   assert.equal(await page.locator("#messages .fp, #messages [data-job]").count(), 0, "work sessions show no posts");
   await page.evaluate(() => setDrawer(true));
-  await page.locator("#sessions .row[data-id=pix-foryou]").waitFor();
-  assert.equal(await page.locator("#sessions .row[data-id=pix-foryou] .row-count").textContent(), "1");
-  assert.equal(await page.locator('#sessions .row[data-id="pix-foryou"]').count(), 0, "not mixed with sessions");
-  await page.locator("#sessions .row[data-id=pix-foryou]").click();
+  await page.locator("#sessions .row[data-id=phi-foryou]").waitFor();
+  assert.equal(await page.locator("#sessions .row[data-id=phi-foryou] .row-count").textContent(), "1");
+  assert.equal(await page.locator('#sessions .row[data-id="phi-foryou"]').count(), 0, "not mixed with sessions");
+  await page.locator("#sessions .row[data-id=phi-foryou]").click();
   await page.locator('#messages .tl-post[data-fy="j1"]').waitFor();
   assert.equal(await page.locator("#forYouPage").isHidden(), true, "one page: the 4u chat itself");
   const post = await openPost(page.locator("#messages"), "j1");
@@ -240,14 +240,14 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) 4u is a
   assert.match(await page.locator("#messages .fd .tl-c-prepared").textContent(), /Found tracks.json/, "the draft is a comment");
   assert.match(await post.locator(".tl-act.main").textContent(), /Ask Mango/);
   for (const b of await post.locator("button:visible").all()) assert.ok((await b.boundingBox()).height >= 40, "touch-sized");
-  if (process.env.PIX_SHOT) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: process.env.PIX_SHOT }); }
+  if (process.env.PHI_SHOT) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: process.env.PHI_SHOT }); }
   // "Chat" (top right) opens the chat (the composer talks to 4u); "Feed" goes back.
   assert.equal(await page.getByRole("button", { name: "Back to the chat" }).boundingBox().then(b => b.height >= 38), true);
   await page.getByRole("button", { name: "Back to the chat" }).click();
   await page.getByText("Morning. Two things today.").waitFor();
   assert.equal(await page.locator("#messages .fp").count(), 0, "chat sheet has no posts");
   assert.equal(await page.locator("#input").isVisible(), true);
-  const toFy = fetch(`${base}/agent/pix-foryou/next`, { headers: auth }).then(r => r.json());
+  const toFy = fetch(`${base}/agent/phi-foryou/next`, { headers: auth }).then(r => r.json());
   await page.locator("#input").fill("what's left today?");
   await page.locator("#send").click();
   assert.match((await toFy).prompts[0], /what's left today\?/);
@@ -281,11 +281,11 @@ test.skip("(superseded: brook asked for one item = one post, never grouped) rela
   const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
   t.after(() => hub.close());
   const base = `http://127.0.0.1:${hub.port}`, auth = { authorization: `Bearer ${token}` };
-  await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", named: true, cwd: dir, busy: false, messages: [{ role: "user", text: "hi" }] }) });
+  await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", named: true, cwd: dir, busy: false, messages: [{ role: "user", text: "hi" }] }) });
   const browser = await launch(); t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PIX_DARK ? "dark" : "light" });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
-  await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; });
+  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PHI_DARK ? "dark" : "light" });
+  await page.addInitScript(() => { if (!localStorage.phiFyView) localStorage.phiFyView = "feed"; });
+  await page.addInitScript(() => { localStorage.phiRemoteSession = "phi-foryou"; });
   await page.goto(`${base}/#token=${token}`);
   // On the phone a line with 2+ open asks is ONE post: newest as the body, the rest as a muted "Also"; no counts.
   const group = page.locator('#messages .tl-group[data-fy-detail="l:bench"]');
@@ -305,7 +305,7 @@ test.skip("(superseded: brook asked for one item = one post, never grouped) rela
   await page.locator("#messages [data-fy-back]").click();
   await page.locator('#messages [data-tl-line="bench"]').click();
   await page.locator('#messages .tl-post[data-fy="h2"]').waitFor();
-  if (process.env.PIX_SHOT) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: process.env.PIX_SHOT }); }
+  if (process.env.PHI_SHOT) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: process.env.PHI_SHOT }); }
 });
 
 test("4u at work: one steady status line (doing, waiting on, cards); no tool rows, no lines box", async t => {
@@ -315,13 +315,13 @@ test("4u at work: one steady status line (doing, waiting on, cards); no tool row
   const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
   t.after(() => hub.close());
   const base = `http://127.0.0.1:${hub.port}`, auth = { authorization: `Bearer ${token}` };
-  const put = (extra) => fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", named: true, cwd: dir, busy: true, messages: [{ role: "user", text: "hi" }, { role: "assistant", text: "", tools: [{ id: "t1", name: "bash", label: "ls -t ~/.pi/agent/chat", input: "ls", output: "x" }, ...extra] }], ...(extra.length ? {} : { peerWait: "Waiting for pix" }) }) });
-  await put([{ id: "t2", name: "chat", label: "send to pix" }]);
+  const put = (extra) => fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", named: true, cwd: dir, busy: true, messages: [{ role: "user", text: "hi" }, { role: "assistant", text: "", tools: [{ id: "t1", name: "bash", label: "ls -t ~/.pi/agent/chat", input: "ls", output: "x" }, ...extra] }], ...(extra.length ? {} : { peerWait: "Waiting for phi" }) }) });
+  await put([{ id: "t2", name: "chat", label: "send to phi" }]);
   const browser = await launch(); t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PIX_DARK ? "dark" : "light" });
-  await page.addInitScript(() => { localStorage.pixRemoteSession = "pix-foryou"; });
+  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PHI_DARK ? "dark" : "light" });
+  await page.addInitScript(() => { localStorage.phiRemoteSession = "phi-foryou"; });
   await page.goto(`${base}/#token=${token}`);
-  await page.waitForFunction(() => current?.id === "pix-foryou"); await page.evaluate(() => { fyChat = false; renderChat(true); });
+  await page.waitForFunction(() => current?.id === "phi-foryou"); await page.evaluate(() => { fyChat = false; renderChat(true); });
   const st = page.locator("#messages .fy-status");
   await st.waitFor();
   assert.match(await st.textContent(), /^Messaging a session…$/);
@@ -333,7 +333,7 @@ test("4u at work: one steady status line (doing, waiting on, cards); no tool row
   // brook 11-02: waits never show above the input (one spinner, like the Mac); the feed keeps its one status line.
   await page.waitForTimeout(300); assert.equal(await page.locator("#phoneWaits .sr-t").textContent(), "");
   assert.equal(await page.locator("#messages .fy-status").count(), 1, "one steady row, updated in place");
-  if (process.env.PIX_SHOT) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: process.env.PIX_SHOT }); }
+  if (process.env.PHI_SHOT) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: process.env.PHI_SHOT }); }
 });
 
 test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) feed in the 4u chat: posts like a social timeline; Reply is a comment to 4u; Working tab", async t => {
@@ -347,24 +347,24 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) feed in
   const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
   t.after(() => hub.close());
   const base = `http://127.0.0.1:${hub.port}`, auth = { authorization: `Bearer ${token}` };
-  await fetch(`${base}/agent/pix-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", named: true, cwd: dir, busy: false, messages: [{ role: "user", text: "hi" }] }) });
+  await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", named: true, cwd: dir, busy: false, messages: [{ role: "user", text: "hi" }] }) });
   const browser = await launch(); t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PIX_DARK ? "dark" : "light" });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
+  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PHI_DARK ? "dark" : "light" });
+  await page.addInitScript(() => { if (!localStorage.phiFyView) localStorage.phiFyView = "feed"; });
   const errors = []; page.on("pageerror", e => errors.push(e.message));
   await page.goto(`${base}/#token=${token}`);
-  await page.evaluate(() => document.querySelector("#sessions .row[data-id=pix-foryou]").click());
+  await page.evaluate(() => document.querySelector("#sessions .row[data-id=phi-foryou]").click());
   const post = page.locator('#messages .tl-post[data-fy="p1"]');
   await post.waitFor();
   assert.equal(await page.locator("#forYouPage").isHidden(), true, "one page: the bell opens the 4u chat");
   assert.match(await post.locator(".tl-meta").textContent(), /千羽[\s\S]*via WeChat[\s\S]*(now|\dm)/);
   assert.equal(await page.locator("#messages .tl-post").count(), 3, "one post per open loop, in progress included");
   assert.match(await page.locator('#messages .tl-post[data-fy="p3"]').textContent(), /Backtest fixes[\s\S]*3 of 5 fixed/, "in-progress posts show the latest note");
-  if (process.env.PIX_SHOT) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: process.env.PIX_SHOT }); }
+  if (process.env.PHI_SHOT) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: process.env.PHI_SHOT }); }
   // Ask Pi = a comment under the post: it goes to 4u as brook's instruction.
   await post.locator("[data-tl-ask]").click();
   await post.locator(".tl-reply textarea").fill("Say OK, I'll be there at 18:30");
-  const next = fetch(`${base}/agent/pix-foryou/next`, { headers: auth }).then(r => r.json());
+  const next = fetch(`${base}/agent/phi-foryou/next`, { headers: auth }).then(r => r.json());
   await post.locator("[data-fy-comment]").click();
   assert.match((await next).prompts[0], /I'll be there at 18:30/);
   // Regression: a sideways swipe no longer removes a post; removing is an explicit tap on its page.
@@ -389,8 +389,8 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) feed in
 
 test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) phone: session buttons use unique board names with a short hint; a card naming a session offers only that one", async t => {
   const dir = await folder(t);
-  const chat = join(dir, "chat"); process.env.PIX_CHAT_DIR = chat; process.env.PIX_PROACTIVE_DIR = dir;
-  t.after(() => { delete process.env.PIX_CHAT_DIR; delete process.env.PIX_PROACTIVE_DIR; });
+  const chat = join(dir, "chat"); process.env.PHI_CHAT_DIR = chat; process.env.PHI_PROACTIVE_DIR = dir;
+  t.after(() => { delete process.env.PHI_CHAT_DIR; delete process.env.PHI_PROACTIVE_DIR; });
   for (const [s, n] of [["m1", "mango"], ["m2", "mango-2"], ["m3", "mango-3"]]) { mkdirSync(join(chat, n), { recursive: true }); writeFileSync(join(chat, n, "me.json"), JSON.stringify({ name: n, session: s, cwd: dir, pid: process.pid, at: 0 })); }
   writeFileSync(join(dir, "status.json"), JSON.stringify({ m2: { line: "Three y2 GPU jobs are running; Kestrel waits" } }));
   writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify(item("k1", { project: dir, choices: [{ label: "Fix it", run: "m2", prompt: "Patch" }] })) + "\n");
@@ -399,10 +399,10 @@ test.skip("(superseded: fixed Do it, Later, Done, Discuss on every post) phone: 
   const base = `http://127.0.0.1:${hub.port}`, auth = { authorization: `Bearer ${token}` };
   for (const id of ["m1", "m2", "m3"]) await fetch(`${base}/agent/${id}`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "mango", named: true, cwd: dir, busy: false, messages: [] }) });
   const browser = await launch(); t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PIX_DARK ? "dark" : "light" });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
+  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PHI_DARK ? "dark" : "light" });
+  await page.addInitScript(() => { if (!localStorage.phiFyView) localStorage.phiFyView = "feed"; });
   await page.goto(`${base}/#token=${token}`);
-  await page.evaluate(() => document.querySelector("#sessions .row[data-id=pix-foryou]").click());
+  await page.evaluate(() => document.querySelector("#sessions .row[data-id=phi-foryou]").click());
   const k1 = await openPost(page.locator("#forYouPage"), "k1");
   assert.equal(await k1.locator(".tl-act.main").textContent(), "Fix it", "only the named session's move");
   assert.equal(await k1.locator("[data-fy-choice]").count(), 1);
@@ -429,10 +429,10 @@ test.skip("(superseded: brook asked for one item = one post, never grouped) job:
   t.after(() => hub.close());
   const base = `http://127.0.0.1:${hub.port}`;
   const browser = await launch(); t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PIX_DARK ? "dark" : "light" });
-  await page.addInitScript(() => { if (!localStorage.pixFyView) localStorage.pixFyView = "feed"; });
+  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PHI_DARK ? "dark" : "light" });
+  await page.addInitScript(() => { if (!localStorage.phiFyView) localStorage.phiFyView = "feed"; });
   await page.goto(`${base}/#token=${token}`);
-  await page.evaluate(() => document.querySelector("#sessions .row[data-id=pix-foryou]").click());
+  await page.evaluate(() => document.querySelector("#sessions .row[data-id=phi-foryou]").click());
   const job = page.locator('#forYouPage .tl-group[data-fy-detail="l:kestrel-launch"]');
   await job.waitFor({ timeout: 12000 });
   assert.equal(await page.locator("#forYouPage .tl-post").count(), 1, "the merged job is one post");
@@ -447,11 +447,11 @@ test("4u count matches the rows the list shows: one per open loop", async t => {
   const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
   t.after(() => hub.close());
   // 4u is an ordinary session row (brook 11-23); its count is the row's unread badge.
-  await fetch(`http://127.0.0.1:${hub.port}/agent/pix-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", cwd: dir, messages: [] }) });
-  const browser = await chromium.launch({ headless: true, ...(process.env.PIX_TEST_BROWSER_PATH ? { executablePath: process.env.PIX_TEST_BROWSER_PATH } : {}) });
+  await fetch(`http://127.0.0.1:${hub.port}/agent/phi-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", cwd: dir, messages: [] }) });
+  const browser = await chromium.launch({ headless: true, ...(process.env.PHI_TEST_BROWSER_PATH ? { executablePath: process.env.PHI_TEST_BROWSER_PATH } : {}) });
   t.after(() => browser.close());
   const page = await browser.newPage({ ...devices["iPhone 13"] });
   await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
-  await page.locator("#sessions .row[data-id=pix-foryou] .row-count:not([hidden])").waitFor({ state: "attached" });
-  assert.equal(await page.locator("#sessions .row[data-id=pix-foryou] .row-count").textContent(), "4");
+  await page.locator("#sessions .row[data-id=phi-foryou] .row-count:not([hidden])").waitFor({ state: "attached" });
+  assert.equal(await page.locator("#sessions .row[data-id=phi-foryou] .row-count").textContent(), "4");
 });

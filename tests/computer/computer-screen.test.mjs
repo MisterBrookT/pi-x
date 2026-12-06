@@ -211,7 +211,7 @@ test("key chords map to background key codes", async () => {
 	assert.deepEqual(keyArgs(["command", "shift", "a"]), ["code", "0", "cmd", "shift"]);
 });
 
-test("screen capture reads the app's own windows, so the Pix privacy cover cannot blank it (WeChat OCR read the wallpaper, 10-28)", async () => {
+test("screen capture reads the app's own windows, so the Phi privacy cover cannot blank it (WeChat OCR read the wallpaper, 10-28)", async () => {
 	const { readFileSync } = await import("node:fs");
 	const src = readFileSync(new URL("../../plugins/computer/computer-screen.ts", import.meta.url), "utf8");
 	assert.match(src, /helper\("appshot"\)/, "capture goes through the per-app helper first");

@@ -4,7 +4,7 @@
 
 import { modelFor } from "../core/models.ts";
 
-/** Used when the main model is out of quota (the cheap Haiku on brook's Claude subscription, through pix-anthropic). */
+/** Used when the main model is out of quota (the cheap Haiku on brook's Claude subscription, through phi-anthropic). */
 export const FALLBACK_MODEL = modelFor("helper-fallback");
 
 /** A model error that will not go away by retrying: usage limit, rate limit, out of credits. */

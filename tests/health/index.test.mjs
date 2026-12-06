@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createJiti } from "jiti";
 import { mkdtempSync } from "node:fs";
-process.env.PIX_HOME = mkdtempSync("/tmp/health-remote-home-"); // never touch the real ~/.pix override file
+process.env.PHI_HOME = mkdtempSync("/tmp/health-remote-home-"); // never touch the real ~/.phi override file
 import { piSession, say } from "../helpers/pi-session.mjs";
 const jiti = createJiti(import.meta.url);
 const { default: health } = await jiti.import("../../plugins/health/index.ts");
@@ -20,7 +20,7 @@ const defaults = { evening: ["18:00", "07:00"] };
 const at = (h, m = 0) => new Date(2026, 10, 9, h, m);
 // Work late is shared by all sessions (brook 11-10), so each test gets its own store; sessions inside a test share it.
 const rest = (clock) => { const w = clock.w ??= (() => { let k = ""; return { last: () => k, mark: x => { k = x; } }; })(); return (pi) => health(pi, { now: () => clock.d, config: () => defaults, log: () => {}, warned: w }); };
-const warnings = (h) => h.session.messages.filter((m) => m.customType === "pix-health").map((m) => String(m.content));
+const warnings = (h) => h.session.messages.filter((m) => m.customType === "phi-health").map((m) => String(m.content));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // brook 11-19 "after 6pm, each hour, if I send something, it shows a warning, only to me": the phone prompt reaches

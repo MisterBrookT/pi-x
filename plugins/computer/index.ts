@@ -1,6 +1,6 @@
 import { brookOnline, BROOK_ONLINE_MIN } from "../core/ask-timeout.ts";
 /**
- * `computer` — a Codex-style script surface over bridge.ts (Pix's own copy of @injaneity/pi-computer-use).
+ * `computer` — a Codex-style script surface over bridge.ts (Phi's own copy of @injaneity/pi-computer-use).
  *
  * The model writes one JavaScript program instead of one tool call per UI step,
  * so loops and extraction cost a single round trip. Every backend call is
@@ -8,7 +8,7 @@ import { brookOnline, BROOK_ONLINE_MIN } from "../core/ask-timeout.ts";
  * execution does not cost the reviewability of structured tool calls.
  *
  * The backend is an optional peer: when it is absent the tool is not registered
- * and the rest of pix loads normally.
+ * and the rest of phi loads normally.
  */
 
 import { existsSync } from "node:fs";
@@ -81,7 +81,7 @@ type BackendExecutor = (
 	ctx: ExtensionContext,
 ) => Promise<{ content?: Array<{ type?: string; text?: string }>; details?: unknown }>;
 
-// brook 11-21: Pix owns its copy of the backend (from @injaneity/pi-computer-use 0.5.1, trimmed to what Pix uses).
+// brook 11-21: Phi owns its copy of the backend (from @injaneity/pi-computer-use 0.5.1, trimmed to what Phi uses).
 // Loaded lazily: the first computer call pays for it, not Pi startup.
 const BRIDGE = new URL("./bridge.ts", import.meta.url).href;
 
@@ -231,7 +231,7 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 					content: [
 						{
 							type: "text",
-							text: `The computer-use backend (${BACKEND}) failed to load; run npm install in the Pix folder.`,
+							text: `The computer-use backend (${BACKEND}) failed to load; run npm install in the Phi folder.`,
 						},
 					],
 					isError: true,

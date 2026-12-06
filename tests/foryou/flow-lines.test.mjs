@@ -1,7 +1,7 @@
 // @area 4u @speed commit
 // brook 11-20 (2026-11-20): "'lines' (categories of his work) decided by the model, not hard-coded. foryou.db: table
 // lines(id, name, memory, status active|retired, created, merged_into); items.line and sources.line. Seed once: kestrel,
-// phd, pix, personal. Round: the prompt shows active lines and each open item's line; the reply may set line on
+// phd, phi, personal. Round: the prompt shows active lines and each open item's line; the reply may set line on
 // add/merge/update and do lines ops create / retire / merge / update_memory, applied mechanically; merge moves items; log
 // line ops in the round row. Per item, the past closes shown prefer the same line. A line op shows on the strip as one
 // quiet item (who '4u', 'new line: X'); x on it undoes the op and is recorded as feedback. Strip groups by line."
@@ -19,11 +19,11 @@ const list = await import("../../plugins/foryou/for-you-list.ts");
 
 const batch = (key, id, text = "hi") => ({ source: `WeChat: ${key}`, sourceKey: key, fresh: [{ id, time: "2026-11-20T02:00:00.000Z", sender: "A", text }], context: [] });
 
-test("seed once: kestrel, phd, pix, personal; no rules", () => {
+test("seed once: kestrel, phd, phi, personal; no rules", () => {
 	const dir = tmp();
-	assert.deepEqual(db.activeLines(dir).map(l => l.id).sort(), ["kestrel", "personal", "phd", "pix"]);
-	db.retireLine("pix", "test", dir); db.closeDb(dir);
-	assert.ok(!db.activeLines(dir).some(l => l.id === "pix"), "seed does not run again");
+	assert.deepEqual(db.activeLines(dir).map(l => l.id).sort(), ["kestrel", "personal", "phd", "phi"]);
+	db.retireLine("phi", "test", dir); db.closeDb(dir);
+	assert.ok(!db.activeLines(dir).some(l => l.id === "phi"), "seed does not run again");
 	db.closeDb(dir);
 });
 
@@ -56,17 +56,17 @@ test("round: line on add, line ops applied and logged, quiet strip item, x undoe
 
 test("merge moves items; x undoes it; expiry of the quiet item is not an undo", () => {
 	const dir = tmp();
-	const a = db.insertItem({ title: "x", source: "s", sourceKey: "k", who: "A", line: "pix" }, dir);
-	const r = round.applyRound(round.parseRound(JSON.stringify({ lines: [{ op: "merge", from: "pix", into: "kestrel" }] })), [], db.startRound(dir), dir);
+	const a = db.insertItem({ title: "x", source: "s", sourceKey: "k", who: "A", line: "phi" }, dir);
+	const r = round.applyRound(round.parseRound(JSON.stringify({ lines: [{ op: "merge", from: "phi", into: "kestrel" }] })), [], db.startRound(dir), dir);
 	assert.equal(r.lineOps.length, 1);
 	assert.equal(db.getItem(a.id, dir).line, "kestrel");
-	assert.equal(db.getLine("pix", dir).merged_into, "kestrel");
+	assert.equal(db.getLine("phi", dir).merged_into, "kestrel");
 	const q = db.openItems(dir).find(i => i.who === "4u");
-	assert.equal(q.title, "line merged: pix into kestrel");
+	assert.equal(q.title, "line merged: phi into kestrel");
 	assert.ok(q.expires, "quiet item goes by itself");
 	db.closeItem(q.id, "brook ×", dir);
-	assert.equal(db.getItem(a.id, dir).line, "pix");
-	assert.equal(db.getLine("pix", dir).status, "active");
+	assert.equal(db.getItem(a.id, dir).line, "phi");
+	assert.equal(db.getLine("phi", dir).status, "active");
 	// retire then expire: stays retired
 	round.applyRound(round.parseRound(JSON.stringify({ lines: [{ op: "retire", id: "personal", why: "unused" }] })), [], db.startRound(dir), dir);
 	const q2 = db.openItems(dir).find(i => i.who === "4u");

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // brook 12-01: `people` on PATH (~/.local/bin/people -> this file, installed by `npm run people:install`). Reads and
-// writes the foryou.db people table ($PIX_PROACTIVE_DIR or ~/.pix/proactive) through people.ts.
+// writes the foryou.db people table ($PHI_PROACTIVE_DIR or ~/.phi/proactive) through people.ts.
 import { readFileSync } from "node:fs";
 import { addPerson, findPeople, importPeople, parsePeopleMd, getPerson, listPeople, removePerson, updatePerson, type Person, type PersonInput } from "./people.ts";
 

@@ -1,0 +1,21 @@
+# phi-anthropic
+
+The Anthropic provider (ported from omp): Claude logins from ~/.claude / keychain, request shaping, and the phone's Accounts view.
+
+## How it is built
+
+`index.ts` is the Pi extension (listed in package.json `pi.extensions`); the other files are its logic.
+Files: `account-usage.ts`, `accounts-hub.ts`, `claude-auth.ts`, `fingerprint.ts`, `index.ts`, `stream.ts`.
+
+## Models
+
+The Claude model list is Pi's own catalog (`pi-ai dist/providers/data/anthropic.json`, dated snapshots left out): a Pi update brings new Claude models with no code change. `index.ts` keeps only Phi's differences (`OVERRIDES` by id, `EXTRA` models the catalog lacks) and adds the " (phi)" name suffix.
+
+## Login renewal
+
+`claude-auth.ts` refreshes a Claude login itself, as Claude Code does: within 5 minutes of expiry it POSTs the refresh token to `https://platform.claude.com/v1/oauth/token` (`PHI_CLAUDE_TOKEN_URL` overrides, for tests) and merges the new tokens into the same keychain item (or `.credentials.json`) Claude Code reads; no `claude` process runs. One renewal per account across processes (`claude-renew-<id>.lock`). `invalid_grant` (not `account_on_hold`) means the login ended: it is marked `loginEnded` and the account reads as signed out. Reference to re-check when this breaks: oh-my-pi (`can1357/oh-my-pi`), `packages/catalog/src/compat/rules/auth/anthropic.kdl`.
+
+## Ownership
+
+- **Writes:** ~/.phi/claude-renew-*.lock (token renew lock), refreshed tokens into Claude Code's own credential (keychain item or .credentials.json), account picks/usage through plugins/account (~/.phi/accounts*.json).
+- **Check:** `npm run doctor`; `node scripts/smoke-phi-anthropic.mjs`; `node scripts/test-run.mjs --area models`.

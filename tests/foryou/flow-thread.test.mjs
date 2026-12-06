@@ -34,7 +34,7 @@ test("loopThread: capped to keep the payload small, keeping the source", () => {
 
 // brook 12-05 (B v2): items are plain text rows; the card fields (why, notes, drafts) are gone, so a db item's thread is empty.
 test("forYouView: a db item has no card thread any more (no why, notes or draft)", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "pix-thread-")); t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
+  const dir = await mkdtemp(join(tmpdir(), "phi-thread-")); t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
   writeFileSync(join(dir, "inbox.jsonl"), JSON.stringify({ ...base, note: "- 2026-10-20: looked it up" }) + "\n");
   const v = forYouView(dir);
   assert.deepEqual(v.pending[0].thread, []);

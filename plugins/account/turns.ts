@@ -20,7 +20,7 @@ export default function usage(pi: ExtensionAPI, opts: { write?: typeof record } 
 		if (m?.role !== "assistant") return;
 		const session = String(pi.getSessionName?.() ?? ctx?.sessionManager?.getSessionId?.() ?? "unknown");
 		const id = ctx?.sessionManager?.getSessionId?.();
-		const account = id && (m.provider === "pix-anthropic" || m.provider === "pix-codex") ? lastAccountUsed(id, m.provider === "pix-codex" ? "codex" : "claude") : undefined;
+		const account = id && (m.provider === "phi-anthropic" || m.provider === "phi-codex") ? lastAccountUsed(id, m.provider === "phi-codex" ? "codex" : "claude") : undefined;
 		try {
 			const r = fromMessage(m, { session, trigger, turn: turn++, account });
 			write(r);

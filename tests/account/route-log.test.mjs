@@ -10,8 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_MODELS, decide, live } from "../../plugins/account/route-decide.ts";
 import { EXHAUSTED, ROUTER_V, WAIT, appendEvent, current, readEvents, record, untilFor } from "../../plugins/account/route-log.ts";
-import { logRead as __lr, logClear as __lc, logAdd as __la } from "../../plugins/core/pixdb.ts";
-import { pixState } from "../helpers/pix-state.mjs";
+import { logRead as __lr, logClear as __lc, logAdd as __la } from "../../plugins/core/phidb.ts";
+import { phiState } from "../helpers/phi-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 
 const [OPUS, SOL] = DEFAULT_MODELS.map(s => s.model);
@@ -59,7 +59,7 @@ test("a newer failure of the same account replaces the older one", () => {
 
 const home = () => mkdtempSync(join(tmpdir(), "routing-"));
 const inputs = (h, more = {}) => ({ home: h, models: DEFAULT_MODELS, accounts: ACCTS(), seats: [], session: "s", now: NOW, find: () => ({}), ...more });
-const printed = h => pixState(h, "route.json");
+const printed = h => phiState(h, "route.json");
 
 test("the log: failures of this code version count; lines of another version, torn or wrong lines are ignored", () => {
 	const h = home();
@@ -76,8 +76,8 @@ test("route.json is a printout: it names model and account, and deleting or corr
 	const h = home();
 	record(h, OPUS, "a", { kind: "limit", scope: "model" }, NOW);
 	const d = current(inputs(h)), p = printed(h);
-	assert.deepEqual([p.provider, p.model, p.account], ["pix-anthropic", "claude-opus-5-5", "b"]);
-	for (const junk of ["{", JSON.stringify({ provider: "pix-codex", model: "gpt-6.1-sol", account: "y" })]) {
+	assert.deepEqual([p.provider, p.model, p.account], ["phi-anthropic", "claude-opus-5-5", "b"]);
+	for (const junk of ["{", JSON.stringify({ provider: "phi-codex", model: "gpt-6.1-sol", account: "y" })]) {
 		writeFileSync(join(h, "route.json"), junk);
 		assert.deepEqual(current(inputs(h)), d);
 		assert.equal(printed(h).account, "b", "and it is printed again");
@@ -89,9 +89,9 @@ test("route.json is a printout: it names model and account, and deleting or corr
 
 test("a model missing from the registry, or no model, fails before anything is written; nothing usable stops with the notice", () => {
 	const h = home();
-	assert.throws(() => current(inputs(h, { find: (p, id) => id === "gpt-6.2-sol" ? undefined : {} })), /Auto model unavailable: pix-codex\/gpt-6.2-sol/);
+	assert.throws(() => current(inputs(h, { find: (p, id) => id === "gpt-6.2-sol" ? undefined : {} })), /Auto model unavailable: phi-codex\/gpt-6.2-sol/);
 	assert.throws(() => current(inputs(h, { models: [] })), /Invalid routing policy/);
-	assert.equal((pixState(h, "route.json") !== undefined), false);
+	assert.equal((phiState(h, "route.json") !== undefined), false);
 	assert.throws(() => current(inputs(h, { accounts: [] })), new RegExp(EXHAUSTED.slice(0, 20)));
 	assert.equal(printed(h).reason, "Auto exhausted");
 });

@@ -81,8 +81,8 @@ main{padding:6px 12px 40px}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const hashToken=new URLSearchParams(location.hash.slice(1)).get("token");
-if(hashToken){localStorage.pixRemoteToken=hashToken;history.replaceState(null,"",location.pathname)}
-const token=window.PIX_TOKEN||hashToken||localStorage.pixRemoteToken||"";
+if(hashToken){localStorage.phiRemoteToken=hashToken;history.replaceState(null,"",location.pathname)}
+const token=window.PHI_TOKEN||hashToken||localStorage.phiRemoteToken||"";
 const ago=t=>{const s=(Date.now()-Date.parse(t))/1e3;if(!(s>=0))return"";return s<3600?Math.max(1,s/60|0)+"m":s<86400?(s/3600|0)+"h":(s/86400|0)+"d"};
 const dueText=d=>{if(!d)return"";const days=Math.round((Date.parse(d+"T23:59")-Date.now())/864e5);return days<0?"overdue":days===0?"today":days===1?"tomorrow":new Date(d+"T12:00").toLocaleDateString("en",{weekday:"short"})};
 
@@ -143,10 +143,10 @@ document.addEventListener("click",e=>{
   const r=e.target.closest("[data-reply]");if(r){const box=r.closest(".body").querySelector(".reply");box.classList.toggle("open");box.querySelector("input").focus()}
   const c=e.target.closest(".chip");if(c){line=c.dataset.l;document.querySelectorAll(".chip").forEach(x=>x.classList.toggle("on",x===c));render()}
 });
-if(!token)$("feed").innerHTML='<p class="note">No access token. Open this from the Pix dev server (npm run sim) on the Mac.</p>';
+if(!token)$("feed").innerHTML='<p class="note">No access token. Open this from the Phi dev server (npm run sim) on the Mac.</p>';
 else{load();setInterval(load,30000);addEventListener("focus",load);document.addEventListener("visibilitychange",()=>document.hidden||load())}
 /* Open loops only, re-read from the live inbox: done/dropped vanish, later ones stay hidden until their back date (the hub decides). */
-function load(){fetch("/api/foryou"+(window.PIX_TOKEN?"?dev":""),{headers:{authorization:"Bearer "+token}}).then(r=>{if(!r.ok)throw new Error(r.status===401?"Token rejected by the hub.":"Hub error "+r.status);return r.json()}).then(d=>{data=d;
+function load(){fetch("/api/foryou"+(window.PHI_TOKEN?"?dev":""),{headers:{authorization:"Bearer "+token}}).then(r=>{if(!r.ok)throw new Error(r.status===401?"Token rejected by the hub.":"Hub error "+r.status);return r.json()}).then(d=>{data=d;
   $("chips").innerHTML=`<button class="chip ${line==="all"?"on":""}" data-l="all">All</button>`+(d.lines||[]).filter(l=>l.open).map(l=>`<button class="chip ${line===l.id?"on":""}" data-l="${esc(l.id)}">${esc(l.name)}</button>`).join("");render()})
  .catch(e=>$("feed").innerHTML=`<p class="note">${esc(e.message)}</p>`)}
 </script></body></html>

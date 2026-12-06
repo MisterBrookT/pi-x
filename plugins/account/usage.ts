@@ -1,4 +1,4 @@
-import { kvGet } from "../core/pixdb.ts";
+import { kvGet } from "../core/phidb.ts";
 // usage: record token usage per session, model and turn, tagged by what woke the run, and report which triggers burn most.
 // Recording only: nothing here changes coordination. Unknown stays "unknown"; missing counts stay absent, never 0.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -24,11 +24,11 @@ export function partOf(m: any): "hop" | "work" {
 }
 
 /** @public used by tests via jiti */
-export const file = () => join(process.env.PIX_HOME ?? join(homedir(), ".pix"), "usage-turns.jsonl");
+export const file = () => join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "usage-turns.jsonl");
 
 const CUSTOM: Record<string, Trigger> = {
-	"pix-chat": "chat-note", "pix-chat-check": "wait-check", "pix-watchdog": "watchdog", "pix-resume": "reload-resume",
-	"pix-background": "background-job", "pix-background-health": "background-job", "pix-loop": "loop", "pix-foryou-note": "foryou-note",
+	"phi-chat": "chat-note", "phi-chat-check": "wait-check", "phi-watchdog": "watchdog", "phi-resume": "reload-resume",
+	"phi-background": "background-job", "phi-background-health": "background-job", "phi-loop": "loop", "phi-foryou-note": "foryou-note",
 };
 
 /** What started a run: a custom message type, or a user prompt (text prefixes mark 4u's automated prompts). */
@@ -122,9 +122,9 @@ export function summarize(rs: TurnRecord[], by: (r: TurnRecord) => string = r =>
 }
 
 /** Per-account quota as last seen by accounts.ts (windows, resets, cooldown after 429). Read-only; absent fields stay absent. */
-export function quotas(pixHome = process.env.PIX_HOME ?? join(homedir(), ".pix")): { id: string; left?: number; fiveHourResetsAt?: string; sevenDayResetsAt?: string; coolUntil?: string; checkedAt?: string }[] {
+export function quotas(phiHome = process.env.PHI_HOME ?? join(homedir(), ".phi")): { id: string; left?: number; fiveHourResetsAt?: string; sevenDayResetsAt?: string; coolUntil?: string; checkedAt?: string }[] {
 	let u: Record<string, any> = {};
-	try { u = kvGet("accounts-usage", {}, pixHome); } catch { return []; }
+	try { u = kvGet("accounts-usage", {}, phiHome); } catch { return []; }
 	return Object.entries(u).filter(([k]) => !k.startsWith("_")).map(([id, v]) => ({ id, ...(num(v?.left) !== undefined ? { left: v.left } : {}), ...(v?.fiveHourResetsAt ? { fiveHourResetsAt: v.fiveHourResetsAt } : {}), ...(v?.sevenDayResetsAt ? { sevenDayResetsAt: v.sevenDayResetsAt } : {}), ...(v?.coolUntil ? { coolUntil: new Date(v.coolUntil).toISOString() } : {}), ...(v?.checkedAt ? { checkedAt: new Date(v.checkedAt).toISOString() } : {}) }));
 }
 

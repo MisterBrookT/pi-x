@@ -5,23 +5,23 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as k from "../../plugins/account/accounts.ts";
-import { pixState } from "../helpers/pix-state.mjs";
+import { phiState } from "../helpers/phi-state.mjs";
 const now = 2_000_000_000_000;
 function fixture(t) {
-	const old = process.env.PIX_HOME,
-		route = process.env.PIX_CLAUDE_ROUTE;
+	const old = process.env.PHI_HOME,
+		route = process.env.PHI_CLAUDE_ROUTE;
 	const root = mkdtempSync(join(tmpdir(), "account-routable-"));
-	process.env.PIX_HOME = root;
-	delete process.env.PIX_CLAUDE_ROUTE;
+	process.env.PHI_HOME = root;
+	delete process.env.PHI_CLAUDE_ROUTE;
 	t.after(() => {
-		if (old === undefined) delete process.env.PIX_HOME;
-		else process.env.PIX_HOME = old;
-		if (route === undefined) delete process.env.PIX_CLAUDE_ROUTE;
-		else process.env.PIX_CLAUDE_ROUTE = route;
+		if (old === undefined) delete process.env.PHI_HOME;
+		else process.env.PHI_HOME = old;
+		if (route === undefined) delete process.env.PHI_CLAUDE_ROUTE;
+		else process.env.PHI_CLAUDE_ROUTE = route;
 		rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 	});
 	const put = (f, v) => writeFileSync(join(root, f), JSON.stringify(v));
-	const get = (f) => pixState(root, f); // brook 11-20: config.json + pix.db kv
+	const get = (f) => phiState(root, f); // brook 11-20: config.json + phi.db kv
 	put("accounts.json", {
 		accounts: [
 			{ id: "disabled", disabled: true },

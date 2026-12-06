@@ -5,20 +5,20 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "usage-plugin-"));
+process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "usage-plugin-"));
 const { default: usage } = await import("../../plugins/account/turns.ts");
 
 test("each turn of a run carries the trigger that started it, and a new run resets the turn index", () => {
 	const h = {}, out = [];
-	usage({ on: (n, f) => (h[n] = f), getSessionName: () => "pix" }, { write: r => out.push(r) });
+	usage({ on: (n, f) => (h[n] = f), getSessionName: () => "phi" }, { write: r => out.push(r) });
 	const ctx = { sessionManager: { getSessionId: () => "sid" } };
 	const a = { role: "assistant", provider: "x", model: "m", stopReason: "stop", usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { total: 0 } } };
-	h.before_agent_start({ messageType: "custom", message: { customType: "pix-chat-check" } });
+	h.before_agent_start({ messageType: "custom", message: { customType: "phi-chat-check" } });
 	h.turn_end({ message: a }, ctx); h.turn_end({ message: a }, ctx); h.turn_end({ message: { role: "user" } }, ctx);
 	h.input({ source: "interactive", text: "hi" });
 	h.before_agent_start({ messageType: "user", prompt: "hi" });
 	h.turn_end({ message: a }, ctx);
-	assert.deepEqual(out.map(r => [r.trigger, r.turn, r.session]), [["wait-check", 0, "pix"], ["wait-check", 1, "pix"], ["user", 0, "pix"]]);
+	assert.deepEqual(out.map(r => [r.trigger, r.turn, r.session]), [["wait-check", 0, "phi"], ["wait-check", 1, "phi"], ["user", 0, "phi"]]);
 });
 
 test("a write failure never breaks the turn", () => {

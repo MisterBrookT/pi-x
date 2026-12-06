@@ -17,7 +17,7 @@ test("the judge's 'who' reaches the loop and the phone feed", () => {
 });
 
 test("avatarkit caches a found photo and remembers a miss (initials) without refetching", () => {
-	process.env.PIX_HOME_OVERRIDE = mkdtempSync(join(tmpdir(), "ak-"));
+	process.env.PHI_HOME_OVERRIDE = mkdtempSync(join(tmpdir(), "ak-"));
 	let calls = 0;
 	const f = kit.avatarFile({ name: "A", source: "wechat" }, { lookup: () => (calls++, "https://x/a"), fetchUrl: () => Buffer.alloc(500, 1) });
 	assert.ok(f && existsSync(f));
@@ -25,7 +25,7 @@ test("avatarkit caches a found photo and remembers a miss (initials) without ref
 	assert.equal(kit.avatarFile({ name: "B", source: "feishu" }, { lookup: () => (calls++, undefined) }), undefined);
 	assert.equal(kit.avatarFile({ name: "B", source: "feishu" }, { lookup: () => (calls++, undefined) }), undefined);
 	assert.equal(calls, 2);
-	delete process.env.PIX_HOME_OVERRIDE;
+	delete process.env.PHI_HOME_OVERRIDE;
 });
 
 test("a card's comment is its last note (no session status lines; brook 11-18)", async () => {
@@ -36,12 +36,12 @@ test("a card's comment is its last note (no session status lines; brook 11-18)",
 
 test("aliases map an ambiguous or photo-less name to a real account", async () => {
 	const { writeFileSync, mkdirSync } = await import("node:fs");
-	process.env.PIX_HOME_OVERRIDE = mkdtempSync(join(tmpdir(), "ak-"));
+	process.env.PHI_HOME_OVERRIDE = mkdtempSync(join(tmpdir(), "ak-"));
 	mkdirSync(kit.avatarDir(), { recursive: true });
 	writeFileSync(join(kit.avatarDir(), "aliases.json"), JSON.stringify({ "谢琳": { source: "wechat", id: "wxid_c" } }));
 	assert.deepEqual(kit.resolveWho({ name: "谢琳", source: "gmail" }), { name: "谢琳", source: "wechat", id: "wxid_c" });
 	assert.deepEqual(kit.resolveWho({ name: "Oak", source: "feishu" }), { name: "Oak", source: "feishu" });
-	delete process.env.PIX_HOME_OVERRIDE;
+	delete process.env.PHI_HOME_OVERRIDE;
 });
 
 test("phone: post photos come through the relay as JSON; the route is allow-listed and bounded", async () => {
@@ -50,8 +50,8 @@ test("phone: post photos come through the relay as JSON; the route is allow-list
   assert.ok(forYouRelayAllowed(key("name=Oak&source=feishu"), "GET"));
   assert.ok(!forYouRelayAllowed("/api/foryou/avatar/../../x", "GET"));
   assert.ok(!forYouRelayAllowed(key("name=x"), "POST"));
-  process.env.PIX_HOME_OVERRIDE = mkdtempSync(join(tmpdir(), "ak-"));
-  try { assert.equal(avatarRoute(key("badge=nope")).status, 404); } finally { delete process.env.PIX_HOME_OVERRIDE; }
+  process.env.PHI_HOME_OVERRIDE = mkdtempSync(join(tmpdir(), "ak-"));
+  try { assert.equal(avatarRoute(key("badge=nope")).status, 404); } finally { delete process.env.PHI_HOME_OVERRIDE; }
 });
 
 // brook 2026-12-01 (nightly coverage under the floor): the real WeChat lookup reads wx-cli's contact cache — exact wxid,
@@ -63,7 +63,7 @@ test("WeChat photo: wxid or exact name from wx-cli's contact cache, never a chat
 		insert into contact values('wxid_amy','Amy','amy99','https://img/amy-big','https://img/amy');
 		insert into contact values('g1@chatroom','Team','Team','','https://img/team');
 		insert into contact values('wxid_bob','','Bob','','https://img/bob');`]);
-	const saved = process.env.PIX_HOME_OVERRIDE, savedPath = process.env.PATH; process.env.PIX_HOME_OVERRIDE = home;
+	const saved = process.env.PHI_HOME_OVERRIDE, savedPath = process.env.PATH; process.env.PHI_HOME_OVERRIDE = home;
 	process.env.PATH = savedPath.split(":").filter(p => !existsSync(join(p, "lark-cli"))).join(":");
 	try {
 		const urls = [], fetchUrl = u => { urls.push(u); return Buffer.alloc(300, 1); };
@@ -74,5 +74,5 @@ test("WeChat photo: wxid or exact name from wx-cli's contact cache, never a chat
 		assert.equal(kit.avatarFile({ name: "Nobody", source: "feishu" }, { fetchUrl }), undefined);
 		assert.deepEqual(urls, ["https://img/amy-big", "https://img/bob", "https://img/amy-big"]);
 		assert.equal(kit.sourceIconFile("nope"), undefined);
-	} finally { saved === undefined ? delete process.env.PIX_HOME_OVERRIDE : (process.env.PIX_HOME_OVERRIDE = saved); process.env.PATH = savedPath; }
+	} finally { saved === undefined ? delete process.env.PHI_HOME_OVERRIDE : (process.env.PHI_HOME_OVERRIDE = saved); process.env.PATH = savedPath; }
 });

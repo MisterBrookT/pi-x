@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { createJiti } from "jiti";
 import { mkdtempSync } from "node:fs";
 delete process.env.PI_SUBAGENT_CHILD; // the test may run inside a subagent
-process.env.PIX_HOME = mkdtempSync("/tmp/health-home-");
+process.env.PHI_HOME = mkdtempSync("/tmp/health-home-");
 const jiti = createJiti(import.meta.url);
 const R = await jiti.import("../../plugins/health/rules.ts");
 const { default: health } = await jiti.import("../../plugins/health/index.ts");
@@ -36,7 +36,7 @@ test("compaction summaries never see display-only messages either (11-10: the su
 	const h = {};
 	health({ on: (e, f) => (h[e] = f), sendMessage() {}, getSessionName: () => "s1" }, { now: () => at(12), config: () => c, log() {} });
 	assert.equal(typeof h.session_before_compact, "function", "a compaction hook strips them");
-	const keep = { role: "user", content: "fix the bug" }, guard = { role: "custom", customType: "pix-health", content: "evening: wrap up", display: true };
+	const keep = { role: "user", content: "fix the bug" }, guard = { role: "custom", customType: "phi-health", content: "evening: wrap up", display: true };
 	const preparation = { messagesToSummarize: [keep, guard], turnPrefixMessages: [guard] };
 	h.session_before_compact({ preparation });
 	assert.deepEqual(preparation.messagesToSummarize, [keep]);

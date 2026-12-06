@@ -9,7 +9,7 @@ test("probe: hanging app data reads as sealed, with a reason that names the fix"
   assert.equal(await probeApp("wechat", { list: async () => "timeout" }), "sealed");
   assert.equal(await probeApp("other", { list: async () => assert.fail("not probed") }), "ok");
   assert.match(sealedReason("wechat", true), /WeChat.*locked/);
-  assert.match(sealedReason("dingtalk", false), /DingTalk.*Pix Proactive lost Full Disk Access.*"Pix Proactive"/);
+  assert.match(sealedReason("dingtalk", false), /DingTalk.*Phi Proactive lost Full Disk Access.*"Phi Proactive"/);
 });
 
 test("reaper: keeps only the newest young wx daemon; never touches other processes", async () => {
@@ -47,11 +47,11 @@ test("health: lost Full Disk Access is ONE line on 4u, at once, whatever the num
 
 test("install: keeps the signed app and its certificate, so Full Disk Access is not silently dropped", async () => {
   const { readFileSync } = await import("node:fs");
-  const sh = readFileSync(new URL("../../scripts/pix-proactive-app/install.sh", import.meta.url), "utf8");
+  const sh = readFileSync(new URL("../../scripts/phi-proactive-app/install.sh", import.meta.url), "utf8");
   assert.match(sh, /not rebuilt, so Full Disk Access stays/, "an already-correct app is not rebuilt");
   assert.match(sh, /refusing: the app is signed by another certificate/, "a different certificate is refused");
   assert.match(sh, /--identifier "\$id"/);
-  assert.match(sh, /id=dev\.brook\.pix-proactive/);
+  assert.match(sh, /id=dev\.brook\.phi-proactive/);
 });
 
 test("Feishu meeting notes: title, people, 总结 and 待办 with who asked, as plain text", async () => {

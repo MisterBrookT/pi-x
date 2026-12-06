@@ -1,6 +1,6 @@
 # computer
 
-Operate Mac apps and browser pages. The backend is Pix's own copy of pi-computer-use 0.5.1, trimmed to what Pix uses (macOS only, default options).
+Operate Mac apps and browser pages. The backend is Phi's own copy of pi-computer-use 0.5.1, trimmed to what Phi uses (macOS only, default options).
 
 ## How it is built
 

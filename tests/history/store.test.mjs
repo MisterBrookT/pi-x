@@ -8,8 +8,8 @@ import { createJiti } from "jiti";
 
 const jiti = createJiti(import.meta.url);
 const root = mkdtempSync(join(tmpdir(), "history-"));
-process.env.PIX_HISTORY_DB = join(root, "history.db");
-process.env.PIX_SESSIONS_DIR = join(root, "sessions");
+process.env.PHI_HISTORY_DB = join(root, "history.db");
+process.env.PHI_SESSIONS_DIR = join(root, "sessions");
 const store = await jiti.import("../../plugins/history/store.ts");
 const { default: registerHistory } = await jiti.import("../../plugins/history/index.ts");
 
@@ -37,7 +37,7 @@ test("only user text, assistant text and compaction summaries are searchable; to
     asst("Understood, dev branch rule noted.", [{ type: "toolCall", id: "c1", name: "bash", arguments: { command: "echo toolcallmarker" } }]),
     line({ type: "message", message: { role: "toolResult", toolCallId: "c1", toolName: "bash", content: [{ type: "text", text: "toolresultmarker dev branch rule" }] } }),
     line({ type: "message", message: { role: "system", content: "systemmarker dev branch rule" } }),
-    line({ type: "custom_message", customType: "pix-chat", content: "custommarker dev branch rule", display: true }),
+    line({ type: "custom_message", customType: "phi-chat", content: "custommarker dev branch rule", display: true }),
     line({ type: "message", message: { role: "user", content: [{ type: "image", data: "iVBORimagemarker" }] } }),
     line({ type: "compaction", summary: "Summary: summarymarker; brook set the dev branch rule." }),
     user("[4u] 12 new items\nbatchbodymarker long mail dump"),

@@ -4,7 +4,7 @@ import chain from "./chain.ts";
 import turns from "./turns.ts";
 import { accountReport } from "./account-table.ts";
 
-const MSG = "pix-account";
+const MSG = "phi-account";
 
 export default function account(pi: ExtensionAPI) {
 	chain(pi);

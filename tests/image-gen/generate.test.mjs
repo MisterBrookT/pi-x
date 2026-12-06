@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "imggen-pix-"));
+process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "imggen-phi-"));
 const { generateImages, buildPrompt, imageSize } = await import("../../plugins/image-gen/generate.ts");
 const { default: register } = await import("../../plugins/image-gen/index.ts");
 
@@ -56,7 +56,7 @@ test("n is clamped to 1..4 and named in the prompt", () => {
 
 test("the tool returns paths and inline image blocks", async () => {
   const c = fakeCodex({ files: [[8, 8], [8, 8]] });
-  process.env.PIX_IMAGE_DIR = mkdtempSync(join(tmpdir(), "imggen-tool-"));
+  process.env.PHI_IMAGE_DIR = mkdtempSync(join(tmpdir(), "imggen-tool-"));
   process.env.CODEX_HOME = c.home;
   let tool;
   register({ registerTool: t => { tool = t; } }, c.run);

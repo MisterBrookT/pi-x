@@ -1,11 +1,11 @@
 // brook 11-14: "scoped model change should be covered to all sessions" and a model switch goes to "all" sessions.
-// One shared value, pix.db kv "model-pick" (was model-pick.json, brook 11-20): {model, scope, modelAt, scopeAt}. A pick (/model, Ctrl+P, phone) or a
+// One shared value, phi.db kv "model-pick" (was model-pick.json, brook 11-20): {model, scope, modelAt, scopeAt}. A pick (/model, Ctrl+P, phone) or a
 // scope change (/scoped-models) in any of brook's sessions is written there; every other session picks it up on its next
 // tick and on start. Helper children (PI_SUBAGENT_CHILD) keep the model their parent gave them.
 // INTERNAL: Pi has no API to set the scope from a plugin; ctx.getScopedModels() returns the session's own list, which
 // is changed in place.
 import { readFileSync } from "node:fs";
-import { kvGet, kvSet } from "../core/pixdb.ts";
+import { kvGet, kvSet } from "../core/phidb.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -58,6 +58,6 @@ export function modelSync(pi: ExtensionAPI, opts: { ms?: number; timer?: boolean
 		const at = Date.now(); seenModel = at;
 		writeShared({ model: k, modelAt: at });
 	});
-	if (opts.timer !== false) singleInterval("pix-model-sync", () => { void tick().catch(() => {}); }, opts.ms ?? SYNC_MS);
+	if (opts.timer !== false) singleInterval("phi-model-sync", () => { void tick().catch(() => {}); }, opts.ms ?? SYNC_MS);
 	return { tick };
 }

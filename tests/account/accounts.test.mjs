@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { accounts as claudeAccounts, inventory } from "../../plugins/account/accounts.ts";
 import { isOAuthOrganizationDenied } from "../../plugins/core/route-outcome.ts";
-process.env.PIX_HOME = mkdtempSync(join(tmpdir(), "accountkit-test-"));
+process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "accountkit-test-"));
 // Health now intentionally survives requests; unrelated cases must not share denial state.
-test.beforeEach(() => writeFileSync(join(process.env.PIX_HOME, "accounts-health.json"), "{}"));
+test.beforeEach(() => writeFileSync(join(process.env.PHI_HOME, "accounts-health.json"), "{}"));
 
 const denied = JSON.stringify({ error: { type: "permission_error", details: { error_code: "oauth_not_allowed_for_organization" } } });
 const accounts = [{ id: "a", label: "A" }, { id: "b", label: "B" }];
@@ -19,7 +19,7 @@ test("org OAuth denial is not quota or a generic permission error", () => {
 });
 
 test("Codex inventory entries are never Claude accounts", () => {
-  writeFileSync(join(process.env.PIX_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "Claude" }, { id: "gpt", label: "GPT", provider: "codex", dir: process.env.PIX_HOME }] }));
+  writeFileSync(join(process.env.PHI_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "Claude" }, { id: "gpt", label: "GPT", provider: "codex", dir: process.env.PHI_HOME }] }));
   assert.deepEqual(inventory().map(a => a.id), ["own", "gpt"]);
   assert.deepEqual(claudeAccounts().map(a => a.id), ["own"]);
 });

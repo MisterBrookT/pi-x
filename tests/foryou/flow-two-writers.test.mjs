@@ -75,7 +75,7 @@ test("migration: old alert keys become health keys, duplicates merge into one (c
 		updated TEXT NOT NULL DEFAULT '', extra TEXT NOT NULL DEFAULT '{}');
 		CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT);`);
 	const add = (id, source, key, status, created) => old.prepare("INSERT INTO items(id,title,source,source_key,status,created) VALUES(?,?,?,?,?,?)").run(id, id, source, key, status, created);
-	add("p1", "pix nightly", "pix-nightly-pi", "done", "2026-11-30T00:00:00Z"); add("p2", "pix nightly", "pix-nightly-pi", "open", "2026-12-05T00:00:00Z");
+	add("p1", "phi nightly", "phi-nightly-pi", "done", "2026-11-30T00:00:00Z"); add("p2", "phi nightly", "phi-nightly-pi", "open", "2026-12-05T00:00:00Z");
 	add("m1", "4u", "alert:4u-model", "done", "2026-12-02T00:00:00Z"); add("m2", "4u", "alert:4u-model", "open", "2026-12-04T00:00:00Z");
 	add("l1", "phi health", "health-load", "open", "2026-12-05T08:00:00Z"); add("l2", "phi health", "health-load", "open", "2026-12-05T09:00:00Z");
 	for (let i = 0; i < 7; i++) add(`n${i}`, "4u", "line:mango", "done", `2026-11-21T0${i}:00:00Z`);

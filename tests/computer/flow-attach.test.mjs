@@ -99,9 +99,9 @@ test("fix 3+docs: the API doc names state methods (s.eval / s.navigate), never a
 	assert.doesNotMatch(script, /"page\.(eval|navigate)/);
 });
 
-// brook 11-21: no patches on node_modules. Pix owns the backend (plugins/computer); its fixes are plain code.
+// brook 11-21: no patches on node_modules. Phi owns the backend (plugins/computer); its fixes are plain code.
 const BRIDGE_SRC = new URL("../../plugins/computer/bridge-browser.ts", import.meta.url);
-test("fix 3: Pix's backend copy skips desktop OCR/recapture on browser states and waits for page load at launch", () => {
+test("fix 3: Phi's backend copy skips desktop OCR/recapture on browser states and waits for page load at launch", () => {
 	const src = ["bridge-browser", "bridge-observe"].map((f) => readFileSync(new URL(`../../plugins/computer/${f}.ts`, import.meta.url), "utf8")).join("\n");
 	assert.match(src, /if \(requestedUrl\) await waitForPageLoad\(page\.contextId, signal\)/);
 	assert.match(src, /!isBrowserContextId\(state\.contextId\) && state\.currentTarget && shouldEscalateSearchOCR/);

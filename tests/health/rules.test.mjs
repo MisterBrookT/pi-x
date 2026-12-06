@@ -7,7 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createJiti } from "jiti";
 import { mkdtempSync as tmpHome } from "node:fs";
-process.env.PIX_HOME = tmpHome("/tmp/health-home-"); // never touch the real ~/.pix override file
+process.env.PHI_HOME = tmpHome("/tmp/health-home-"); // never touch the real ~/.phi override file
 const jiti = createJiti(import.meta.url);
 const R = await jiti.import("../../plugins/health/rules.ts");
 const { default: health, healthStatus } = await jiti.import("../../plugins/health/index.ts");
@@ -36,7 +36,7 @@ test("only brook's own text warns; slash commands and agent-to-agent text never 
 	for (const t of ["please fix the relay bug", "帮我改一下论文", "ok"]) assert.equal(R.isBrookText(t), true, t);
 	assert.equal(R.isBrookText("/goal"), false);
 	assert.equal(R.isBrookText("[4u: brook tapped Do] fix the deploy"), false);
-	assert.equal(R.isBrookText("[chat from pix-bell] deploy done"), false);
+	assert.equal(R.isBrookText("[chat from phi-bell] deploy done"), false);
 });
 // brook 11-19: the status row is one evening line; empty outside the evening. brook 11-20: no work late.
 test("status row text: evening", () => {
@@ -66,7 +66,7 @@ test("evening: nothing is blocked; one warning per clock hour across sessions", 
 	a.h.session_start({}, a.ctx); b.h.session_start({}, b.ctx);
 	assert.equal(say(a, "fix the bug"), "continue"); assert.equal(a.sent.length, 0, "no warning before 18:00");
 	d = at(18); tick(); assert.equal(a.sent.length, 0, "no tick message");
-	assert.equal(a.status.get("pix-health"), "evening: wrap up", "status row stays");
+	assert.equal(a.status.get("phi-health"), "evening: wrap up", "status row stays");
 	d = at(21, 5);
 	assert.equal(say(a, "fix the bug"), "continue");
 	assert.deepEqual(a.sent, ["It's 21:05, evening. Time to wrap up."]);
@@ -86,9 +86,9 @@ test("no tool calls are ever blocked (brook 11-08)", () => {
 	assert.equal(f.h.tool_call, undefined, "no tool_call hook");
 });
 
-// brook 11-20: the warned hour lives in pix.db kv, shared by every process.
-test("the last warned hour is kept in pix.db, shared by every store", async () => {
-	const { mkdtempSync } = await import("node:fs"); process.env.PIX_HOME = mkdtempSync("/tmp/health-warn-");
+// brook 11-20: the warned hour lives in phi.db kv, shared by every process.
+test("the last warned hour is kept in phi.db, shared by every store", async () => {
+	const { mkdtempSync } = await import("node:fs"); process.env.PHI_HOME = mkdtempSync("/tmp/health-warn-");
 	R.dbWarned().mark("2026-11-4-21");
 	assert.equal(R.dbWarned().last(), "2026-11-4-21");
 });

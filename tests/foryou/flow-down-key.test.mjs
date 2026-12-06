@@ -14,13 +14,13 @@ const DOWN = "\x1b[B", LEFT = "\x1b[D";
 
 async function mac(t, draft) {
 	const { addLive } = await import("../../plugins/foryou/live-strip.ts");
-	const d = mkdtempSync(join(tmpdir(), "pix-fy-down-")); writeFileSync(join(d, "inbox.jsonl"), "");
+	const d = mkdtempSync(join(tmpdir(), "phi-fy-down-")); writeFileSync(join(d, "inbox.jsonl"), "");
 	addLive(d, { source: "WeChat: A", sourceKey: "wechat:a", why: "First ask" });
 	const handlers = {}, widgets = [];
 	const pi = { registerTool() {}, registerShortcut() {}, registerCommand() {}, registerMessageRenderer() {}, registerMarkdownTransformer() {}, sendMessage() {}, getActiveTools: () => [], setActiveTools() {}, on: (e, h) => { (handlers[e] ??= []).push(h); }, sendUserMessage() {} };
 	register(pi, { dir: d, sessions: async () => [], cardPollMs: 60_000, answer: async () => "ok", badge: () => {} });
 	let input;
-	const ctx = { mode: "tui", hasUI: true, cwd: "/nd", isIdle: () => true, sessionManager: { getSessionId: () => "pix-foryou" },
+	const ctx = { mode: "tui", hasUI: true, cwd: "/nd", isIdle: () => true, sessionManager: { getSessionId: () => "phi-foryou" },
 		ui: { select: async () => undefined, input: async () => undefined, notify() {}, setWidget: (k, v) => widgets.push([k, typeof v === "function" ? v({ requestRender() {} }, { fg: (_c, s) => s }).render(72) : v]), setEditorText() {}, getEditorText: () => draft, onTerminalInput: fn => { input = fn; return () => { input = undefined; }; } } };
 	for (const s of handlers.session_start) await s({}, ctx);
 	await new Promise(r => setTimeout(r, 10));

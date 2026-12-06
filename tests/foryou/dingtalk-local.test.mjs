@@ -34,7 +34,7 @@ test('DingTalk v3 decryption validates key; no padded or invalid database accept
  assert.deepEqual(dingDecrypt(encrypt(b),key),b);
 });
 test('DingTalk snapshot includes committed WAL pages and excludes uncommitted tail; corrupted checksums fail',t=>{
- const dir=mkdtempSync(join(tmpdir(),'pix-ding-test-')); t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const dir=mkdtempSync(join(tmpdir(),'phi-ding-test-')); t.after(()=>rmSync(dir,{recursive:true,force:true}));
  const file=join(dir,'db'); const db=new DatabaseSync(file);t.after(()=>db.close());
  db.exec('PRAGMA page_size=4096; CREATE TABLE messages(text); INSERT INTO messages VALUES (\'before\'); PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;');
  const base=readFileSync(file); db.exec("INSERT INTO messages VALUES ('after');");
@@ -64,7 +64,7 @@ test('messages preserve 64-bit IDs, resolve senders, exclude recalled messages a
 import { readDingTalkIsolated } from '../../plugins/foryou/dingtalk-worker.ts';
 import { existsSync, writeFileSync } from 'node:fs';
 test('isolated DingTalk reader kills a blocked worker on timeout, keeps the event loop responsive and removes its temp dir',async t=>{
- const dir=mkdtempSync(join(tmpdir(),'pix-ding-hang-')); t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const dir=mkdtempSync(join(tmpdir(),'phi-ding-hang-')); t.after(()=>rmSync(dir,{recursive:true,force:true}));
  const hang=join(dir,'hang.mjs'), seen=join(dir,'seen');
  writeFileSync(hang,`import {writeFileSync} from 'node:fs'; const d=process.argv[3]; writeFileSync(d+'/snapshot.db','x'); writeFileSync(${JSON.stringify(seen)},d); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0);`);
  let ticks=0; const iv=setInterval(()=>ticks++,10);
@@ -73,7 +73,7 @@ test('isolated DingTalk reader kills a blocked worker on timeout, keeps the even
  const workerTmp=readFileSync(seen,'utf8'); assert.equal(existsSync(workerTmp),false);
 });
 test('isolated DingTalk reader surfaces the real reader error message only',async()=>{
- await assert.rejects(readDingTalkIsolated(join(tmpdir(),'pix-ding-missing-root'),undefined,{timeoutMs:20000}),e=>/ENOENT/.test(e.message)&&!/\n/.test(e.message));
+ await assert.rejects(readDingTalkIsolated(join(tmpdir(),'phi-ding-missing-root'),undefined,{timeoutMs:20000}),e=>/ENOENT/.test(e.message)&&!/\n/.test(e.message));
 });
 test('DingTalk adapters share one in-flight load across concurrent expansions',async()=>{
  let calls=0,release; const gate=new Promise(r=>release=r);
