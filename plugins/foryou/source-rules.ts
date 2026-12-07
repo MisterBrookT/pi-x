@@ -6,6 +6,7 @@
 //  5. WeChat groups muted unless opted in (config wechatWorkGroups); a chat that cannot be read is the health runner's (sources)
 import type { Item, Msg, Source } from "./proactive.ts";
 import { defaultMeAliases, isMe } from "./proactive.ts";
+import { configDefaults } from "../core/config.ts";
 
 /** 1. Today in Shanghai (YYYY-MM-DD); a due date before it has passed. */
 const shanghaiDay = (now = Date.now()) => new Date(now + 8 * 3_600_000).toISOString().slice(0, 10);
@@ -28,8 +29,7 @@ export function meetingsForBrook(fresh: Msg[]): Msg[] {
 }
 
 /** 5. A WeChat group not opted in by name or id (config wechatWorkGroups) is muted by default. */
-export const DEFAULT_WORK_GROUPS = ["Mango", "mango", "Kestrel", "新闻", "舆情", "VAI", "实验室", "课题组", "研究生", "可视化", "10000000007@chatroom", "10000000005@chatroom"];
-export function wechatGroupMuted(src: Pick<Source, "kind" | "id" | "name" | "chat">, optIn: string[] = DEFAULT_WORK_GROUPS): boolean {
+export function wechatGroupMuted(src: Pick<Source, "kind" | "id" | "name" | "chat">, optIn: string[] = configDefaults().foryou.wechatWorkGroups): boolean {
 	if (src.kind !== "wechat" || src.chat !== "group") return false;
 	const name = String(src.name ?? "").replace(/^WeChat:\s*/, "");
 	return !optIn.some(p => p && (src.id === p || name.toLowerCase().includes(p.toLowerCase())));

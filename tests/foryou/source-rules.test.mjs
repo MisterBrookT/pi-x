@@ -12,7 +12,8 @@ import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pastDue, isBacklog, meetingsForBrook, wechatGroupMuted, crossReplies, DEFAULT_WORK_GROUPS } from "../../plugins/foryou/source-rules.ts";
+import { pastDue, isBacklog, meetingsForBrook, wechatGroupMuted, crossReplies } from "../../plugins/foryou/source-rules.ts";
+import { configDefaults } from "../../plugins/core/config.ts";
 import { addItem, listItems, backlogItems } from "../../plugins/foryou/items.ts";
 import { stripMax, stripPartLines, forYouStrip } from "../../plugins/foryou/for-you-list.ts";
 
@@ -51,7 +52,7 @@ test("5. WeChat groups are muted unless opted in; private chats and other kinds 
 	assert.equal(wechatGroupMuted(g("盟军四人帮"), ["盟军"]), false, "config list replaces the default");
 	assert.equal(wechatGroupMuted({ kind: "wechat", id: "w", name: "WeChat: 胡军", chat: "private" }), false);
 	assert.equal(wechatGroupMuted({ kind: "feishu", id: "f", name: "x", chat: "group" }), false);
-	assert.ok(DEFAULT_WORK_GROUPS.includes("Mango"));
+	assert.ok(configDefaults().foryou.wechatWorkGroups.includes("Mango"), "brook 12-06: the default list is config-defaults.json foryou.wechatWorkGroups");
 });
 
 test("2. brook's reply in another channel marks open items about the same person (name or people-table alias)", async () => {
@@ -70,15 +71,16 @@ test("2. brook's reply in another channel marks open items about the same person
 	assert.deepEqual(crossReplies({ items, src: { ...src, chat: "group" }, key: "wechat:Noel", fresh, me: "小 brook", people }), [], "groups are not one person");
 });
 
-test("strip cap: config stripMax, default 3 then '+N more'; 4 is honoured; junk falls back to 3", () => {
+// brook 12-06: the cap is config.json foryou.stripMax (schema 1-8; a bad value is refused by the schema, tests/core/config-schema.test.mjs).
+test("strip cap: config foryou.stripMax, default 3 then '+N more'; 4 is honoured", () => {
+	process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "fy-max-home-"));
 	const d = mkdtempSync(join(tmpdir(), "fy-max-")); writeFileSync(join(d, "inbox.jsonl"), "");
 	for (let i = 0; i < 6; i++) addItem({ text: `Ask ${i}`, source: `WeChat: P${i}`, sourceKey: `wechat:p${i}` }, d);
 	assert.equal(stripMax(d), 3);
 	let lines = stripPartLines(forYouStrip(d));
 	assert.equal(lines.length, 3); assert.match(lines[2], /\+3 more$/);
-	writeFileSync(join(d, "config.json"), JSON.stringify({ stripMax: 4 }));
+	writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ foryou: { stripMax: 4 } }));
 	lines = stripPartLines(forYouStrip(d));
 	assert.equal(lines.length, 4); assert.match(lines[3], /\+2 more$/);
-	writeFileSync(join(d, "config.json"), JSON.stringify({ stripMax: "x" }));
-	assert.equal(stripMax(d), 3);
+	delete process.env.PHI_HOME;
 });

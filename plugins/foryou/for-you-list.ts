@@ -2,8 +2,7 @@
 // Both stores stay shared with the phone, so acting on any device clears the row everywhere.
 import { readLive } from "./live-strip.ts";
 import { listItems } from "./items.ts";
-import { paths } from "./proactive.ts";
-import { readFileSync } from "node:fs";
+import { readConfig } from "../core/config.ts";
 
 export interface ForYouRow { id: string; kind: "ask" | "card"; who: string; gist: string; full: string; source: string; at: number; /** brook 11-20: the item's line ('' = none); the strip groups rows by it. */ line?: string }
 
@@ -46,7 +45,7 @@ const rowLine = (r: ForYouRow, _now?: number) => `${whoPart(r)}${short(r.gist, r
 
 /**
  * No header (brook 11-03). Every open row gets its own line (brook 11-08: no "+N older" counter), in forYouOrder:
- * newest first. Only Pi's widget room caps it: past STRIP_MAX rows the last line says "+N more".
+ * newest first. Only Pi's widget room caps it: past foryou.stripMax rows the last line says "+N more".
  * Choosing (↓): the popup with every open card (forYouPopup). Folded: one quiet "4u N" line.
  */
 export function forYouLines(rows: ForYouRow[], selected?: string, folded = false, removed = false, now = Date.now(), marks: string[] = [], confirm?: number): string[] | undefined {
@@ -61,7 +60,7 @@ export function forYouLines(rows: ForYouRow[], selected?: string, folded = false
 	return lines;
 }
 /** The Mac strip drawn from the one screen part (core/screen-state.ts ForYouPart), the same rows every screen gets:
- * folded is "4u N"; open, each row's text in part order, capped at STRIP_MAX with "+N more". Choosing uses forYouPopup. */
+ * folded is "4u N"; open, each row's text in part order, capped at foryou.stripMax with "+N more". Choosing uses forYouPopup. */
 export function stripPartLines(part: { count: number; folded: boolean; max?: number; rows: { text: string }[] } | undefined, removed = false): string[] | undefined {
 	if (!part?.rows.length) return removed ? [REMOVED_NOTE] : undefined;
 	// brook 11-12: no folded "4u N" line; the rows always show
@@ -72,10 +71,9 @@ export function stripPartLines(part: { count: number; folded: boolean; max?: num
 	return lines;
 }
 /** Pi shows at most 10 widget lines: the two rules plus 8 rows. */
-const STRIP_MAX = 3;
-/** brook 11-12: the strip row cap is config.json "stripMax" (default 3), then "+N more"; never a bare count. */
-export function stripMax(dir?: string): number {
-	try { const n = JSON.parse(readFileSync(paths(dir).config, "utf8")).stripMax; return Number.isInteger(n) && n >= 1 && n <= 8 ? n : STRIP_MAX; } catch { return STRIP_MAX; }
+/** brook 11-12: the strip row cap is config.json foryou.stripMax (default 3), then "+N more"; never a bare count. */
+export function stripMax(_dir?: string): number {
+	return readConfig().foryou.stripMax;
 }
 
 /** Newest first, rows of one line kept together (brook 11-20: group by line; a line sits where its newest row is). No due dates. */

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isOpen, needsYou, paths, publicItem as basePublic, type Item } from "./proactive.ts";
 import { autoLaunchAllowed } from "../core/launch-guard.ts";
+import { readConfig } from "../core/config.ts";
 import { launchPi, type RemoteMode } from "../core/launch.ts";
 import { readForYouRules } from "./proactive-memory.ts";
 import { modelFor } from "../core/models.ts";
@@ -101,7 +102,7 @@ export function forYouView(dir?: string, now = Date.now()) {
 	const handled = all.filter(i => !isOpen(i) && now - Date.parse(i.at_status ?? i.at) < 86_400_000).reverse().slice(0, 20);
 	const onit = all.filter(i => i.status === "onit");
 	let watching = 0; const problems = lastProblems(dir);
-	try { watching = JSON.parse(readFileSync(P.config, "utf8")).sources?.length ?? 0; } catch {}
+	try { watching = readConfig().foryou.sources.length; } catch { /* named by the health check */ }
 	return {
 		pending: all.filter(i => needsYou(i, now)).sort(newest).map(publicItem),
 		onit: onit.sort(newest).map(publicItem),

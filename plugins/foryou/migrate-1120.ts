@@ -1,14 +1,15 @@
 // brook 11-20 (minimal data model): one time, fold the old 4u side files into foryou.db / config.json, then move every
 // old file into legacy-<date>/ (never deleted here). Cursors carry over exactly, so no message is forwarded twice.
 //   state.json          kind:id, kind:id@t, kind:id#seen -> sources.cursor_id / cursor_time / seen; @tick, wechat#errors, parityDay -> meta
-//   rules.json          -> config.json rules
+//   rules.json          -> foryou.db chat_rules
 //   filter-review.json  last -> meta review;  memory-seen.json at -> meta memory_seen
 //   judgments.jsonl     kind "round" raw -> rounds.raw (by round id)
 // Everything else listed in OLD is dead or replaced (live-held = recent "brook ×" closes; live-dropped/decisions = closed items).
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { db, getMeta, setCursor, setMeta, setRoundTrace } from "./db.ts";
 import { paths } from "./proactive.ts";
+import { setRule } from "./filtered.ts";
 
 /** @public used by tests via jiti */
 export const OLD = ["state.json", "rules.json", "filter-review.json", "memory-seen.json", "judgments.jsonl", "health.json", "live-held.json", "live-dropped.jsonl",
@@ -33,7 +34,7 @@ export function migrate1120(dir?: string, now = new Date()): { cursors: number; 
 		if (st["wechat#errors"]) setMeta("wechat_errors", st["wechat#errors"], dir);
 		if (st.parityDay) setMeta("parity_day", st.parityDay, dir);
 		const rules = json(join(P.dir, "rules.json"));
-		if (rules && Object.keys(rules).length) { const c = json(P.config) ?? {}; c.rules = { ...rules, ...(c.rules ?? {}) }; writeFileSync(P.config, JSON.stringify(c, null, 2)); }
+		for (const [k, r] of Object.entries(rules ?? {})) if (r === "show" || r === "mute") setRule(k, r, dir);
 		const fr = json(join(P.dir, "filter-review.json")); if (fr?.last) setMeta("review", fr.last, dir);
 		const ms = json(join(P.dir, "memory-seen.json")); if (ms?.at) setMeta("memory_seen", ms.at, dir);
 		const jl = join(P.dir, "judgments.jsonl");

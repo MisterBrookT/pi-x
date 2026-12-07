@@ -1,23 +1,19 @@
 // Filtered: what each round did with each chat's new messages, so brook can see what was dropped, bring one back to
 // 4u, and set a per-chat rule (always show / always mute). brook 11-20 minimal model: batches come from foryou.db
-// messages (one batch = one chat in one round); rules live in config.json `rules` (sourceKey -> show|mute).
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
-import { paths } from "./proactive.ts";
-import { messagesSince, setFeedback } from "./db.ts";
+// messages (one batch = one chat in one round); brook 12-06: rules live in foryou.db chat_rules (sourceKey -> show|mute).
+import { db, messagesSince, setFeedback } from "./db.ts";
 
 export type ChatRule = "show" | "mute";
 interface FilteredMsg { id: string; sender: string; time?: string; text?: string }
 export interface FilteredBatch { at: string; round: number; source: string; sourceKey: string; count: number; pass: boolean; why: string; msgs: FilteredMsg[]; rule?: ChatRule; broughtBack?: boolean; items: string[]; feedback?: string }
 
-const readConfig = (dir?: string): Record<string, any> => { try { return JSON.parse(readFileSync(paths(dir).config, "utf8")); } catch { return {}; } };
-export const readRules = (dir?: string): Record<string, ChatRule> => { const r = readConfig(dir).rules; return r && typeof r === "object" ? r : {}; };
-/** Writes config.json `rules`, keeping every other key as brook wrote it. */
+export const readRules = (dir?: string): Record<string, ChatRule> =>
+	Object.fromEntries((db(dir).prepare("SELECT source_key, rule FROM chat_rules").all() as { source_key: string; rule: ChatRule }[]).map(r => [r.source_key, r.rule]));
+/** Sets or clears one chat's rule in foryou.db. */
 export function setRule(sourceKey: string, rule: ChatRule | "none", dir?: string): Record<string, ChatRule> {
-	const c = readConfig(dir), r = { ...readRules(dir) };
-	if (rule === "none") delete r[sourceKey]; else r[sourceKey] = rule;
-	c.rules = r;
-	const f = paths(dir).config, t = `${f}.${process.pid}.tmp`; writeFileSync(t, JSON.stringify(c, null, 2)); renameSync(t, f);
-	return r;
+	if (rule === "none") db(dir).prepare("DELETE FROM chat_rules WHERE source_key=?").run(sourceKey);
+	else db(dir).prepare("INSERT INTO chat_rules(source_key, rule) VALUES(?,?) ON CONFLICT(source_key) DO UPDATE SET rule=excluded.rule").run(sourceKey, rule);
+	return readRules(dir);
 }
 export const isRule = (v: unknown): v is ChatRule | "none" => v === "show" || v === "mute" || v === "none";
 

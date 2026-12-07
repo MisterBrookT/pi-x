@@ -46,7 +46,8 @@ export function db(dir?: string): DatabaseSync {
 		CREATE TABLE IF NOT EXISTS rounds(id INTEGER PRIMARY KEY AUTOINCREMENT, started TEXT, ended TEXT, sources_read INTEGER, msgs_read INTEGER, passed INTEGER, dropped INTEGER,
 			items_open INTEGER, added INTEGER, merged INTEGER, closed INTEGER, errors TEXT, model TEXT, model_ms INTEGER, prompt_chars INTEGER, dry INTEGER DEFAULT 0);
 		CREATE TABLE IF NOT EXISTS sources(source_key TEXT PRIMARY KEY, name TEXT, last_ok TEXT, last_error TEXT, error_at TEXT);
-		CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);`);
+		CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+		CREATE TABLE IF NOT EXISTS chat_rules(source_key TEXT PRIMARY KEY, rule TEXT NOT NULL CHECK(rule IN ('show','mute')));`);
 	// brook 12-05 (B v2): an item is one row: text, source, source_key, refs, created/closed/closed_why, status, owner, extra
 	// (count, last_seen). The old card columns were empty since 11-25 and are dropped here (in place, no copy).
 	const cols = new Set((d.prepare("PRAGMA table_info(items)").all() as any[]).map(c => c.name));

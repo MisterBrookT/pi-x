@@ -6,12 +6,12 @@
 import { runParity } from "../../state/parity.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
-import { pageBack, newSince, firstSeen, defaultConfig, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source } from "./proactive.ts";
+import { pageBack, newSince, firstSeen, foryouConfig, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source } from "./proactive.ts";
 import { memoryDir, memoryForPrompt } from "./proactive-memory.ts";
 import { readCacheLine } from "../core/cache-watch.ts";
 import { markReviewed, readSchedule, reviewDue as weeklyDue, weekCard, weekClosed, weekSummary } from "./filter-review.ts";
@@ -23,7 +23,7 @@ import { probeApp } from "./access.ts";
 import { checkGmailAuth, gmailProblem } from "./gmail-health.ts";
 import { modelErrorStreak, askWithFallback, FALLBACK_MODEL, quotaProblem, takeBudget, BATCH_BUDGET } from "./model-call.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
-import { DEFAULT_WORK_GROUPS, meetingsForBrook, wechatGroupMuted } from "./source-rules.ts";
+import { meetingsForBrook, wechatGroupMuted } from "./source-rules.ts";
 import { activeLines, sourceLine, endRound, expireItems, itemMessages, recentClosed, getCursor, getMeta, healthState, lastRounds, openItems, prune, saveHealth, seenByKind, setCursor, setMeta, setRoundTrace, sourceFailed, sourceOk, sourceRows, staleSources, startRound } from "./db.ts";
 import { feedbackForPrompt } from "./filter-log.ts";
 import { migrate1120 } from "./migrate-1120.ts";
@@ -45,14 +45,12 @@ const accessBack = async () => { for (const a of blockedApps) if (await probeApp
 const logOnce = (s: string) => { const k = s.split(":")[0]; if (lastErr.get(k) === s) return false; lastErr.set(k, s); return true; };
 // brook 11-20: one log, daemon.log. launchd's stdout goes to /dev/null, so lines are not written twice.
 const log = (s: string) => { const line = `[${new Date().toISOString()}] ${s}\n`; if (process.stdout.isTTY) process.stdout.write(line); try { appendFileSync(P.log, line); } catch { /* */ } };
-const readJson = <T>(f: string, d: T): T => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return d; } };
 
 function setup(): Config {
 	mkdirSync(P.dir, { recursive: true });
-	if (!existsSync(P.config)) writeFileSync(P.config, JSON.stringify(defaultConfig, null, 2));
 	const m = migrate1120(P.dir);
 	if (m) log(`migrated to the minimal model: ${m.cursors} cursors; ${m.moved.length} old files -> ${m.legacy ?? "(none)"}`);
-	return { ...defaultConfig, ...readJson(P.config, {}) };
+	return foryouConfig();
 }
 
 /** One tool-less, sessionless model call through Pi, so any provider Pi is logged into works. */
@@ -131,7 +129,7 @@ async function tick(cfg: Config) {
 		});
 	} catch (e) { log(`expand sources: ${(e as Error).message}`); failed.push({ source: "expand sources", error: (e as Error).message }); sources = cfg.sources.filter(s => !adapterFor(s).expand); }
 	const batches: Batch[] = [], marks: { key: string; mark: () => void }[] = [];
-	const optIn = (cfg as { wechatWorkGroups?: string[] }).wechatWorkGroups ?? DEFAULT_WORK_GROUPS, rules = readRules(P.dir);
+	const optIn = cfg.wechatWorkGroups, rules = readRules(P.dir);
 	let msgsRead = 0, sourcesRead = 0;
 	for (const src of sources) {
 		const key = sourceKey(src), me = String(src.me ?? cfg.me);
@@ -263,7 +261,7 @@ if (verb === "db") {
 if (verb && !verb.startsWith("--")) { console.error(`unknown command: ${verb} (see usage at the top of proactive-daemon.ts)`); process.exit(2); }
 
 const cfg = setup();
-if (!cfg.sources.length) { log(`no sources; edit ${P.config}`); process.exit(once ? 0 : 1); }
+if (!cfg.sources.length) { log("no sources; edit foryou.sources in ~/.phi/config.json"); process.exit(once ? 0 : 1); }
 // brook 11-20: one knob, config intervalSec (default 600): one round, then wait. While WeChat/DingTalk is blocked,
 // look every 30 s so a fix in System Settings takes effect without waiting for the round.
 const every = Math.max(60, Number(cfg.intervalSec) || 600) * 1000;
