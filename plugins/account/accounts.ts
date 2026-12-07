@@ -15,22 +15,16 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, 
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
-export interface Account { id: string; label: string; email?: string; provider?: string; configDir?: string; dir?: string; disabled?: boolean; disabledReason?: string; disabledAt?: number }
+export interface Account { id: string; label: string; email?: string; provider?: string; configDir?: string; dir?: string; disabled?: boolean }
 export interface Usage { left?: number; resetsAt?: string; fiveHourLeft?: number; fiveHourResetsAt?: string; sevenDayLeft?: number; sevenDayResetsAt?: string; checkedAt?: number }
 
 import { kvGet, kvSet } from "../core/phidb.ts";
-import { patchConfig, readConfigStrict } from "../core/config.ts";
+import { readConfig, writeAccounts } from "../core/config.ts";
 const read = <T>(k: string, d: T): T => kvGet<T>(k, d);
 const write = (k: string, v: unknown) => kvSet(k, v);
 
-const DEFAULTS: Account[] = [{ id: "own", label: "brook" }];
-/** No file: the default Claude login. A file that cannot be read: no accounts, so a switched-off one is never used by mistake. */
-export const inventory = (): Account[] => {
-	const { data, bad } = readConfigStrict();
-	if (bad) return [];
-	if (data.accounts === undefined) return DEFAULTS;
-	return Array.isArray(data.accounts) ? data.accounts as Account[] : [];
-};
+/** config.json `accounts` (absent = the default login, config-defaults.json). A bad file throws, naming the problem (brook 12-06). */
+export const inventory = (): Account[] => readConfig().accounts;
 /** The email a login is signed in as, read from the login itself (never stored): Claude's .claude.json oauthAccount,
  * Codex's id token in auth.json. Undefined when it cannot be read. */
 export function loginEmail(a: Account): string | undefined {
@@ -48,7 +42,7 @@ export function loginEmail(a: Account): string | undefined {
 /** Unregister locally only: leaves provider login, Keychain, auth files and profile folders untouched. */
 export function removeRegistration(id: string): boolean {
 	const list = inventory(); if (!list.some(a => a.id === id)) return false;
-	patchConfig(c => { c.accounts = list.filter(a => a.id !== id); });
+	writeAccounts(list.filter(a => a.id !== id));
 	return true;
 }
 /** Which login family a routing call is about. Claude is the default everywhere, so existing callers are unchanged. */

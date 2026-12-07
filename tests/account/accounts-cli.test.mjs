@@ -1,4 +1,5 @@
 // @area models @speed ci
+// @passes-on-base config PR 2a: fixture moved from the old accounts.json/knobs form to config.json (strict schema), behavior unchanged
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -28,15 +29,15 @@ function sandbox() {
 
 test("add creates the profile dir, appends the account, keeps other fields and prints a quoted login command", () => {
   const s = sandbox();
-  s.put("accounts.json", { keep: 30, accounts: [{ id: "own", label: "brook", extra: 1 }, { id: "cx", label: "Codex", provider: "codex", dir: "/x" }] });
+  s.put("config.json", { remote: { transports: ["tailscale"] }, accounts: [{ id: "own", label: "brook" }, { id: "cx", label: "Codex", provider: "codex", dir: "/x" }] });
   const r = s.run("add", "work2", "--label", "brook's work");
   assert.equal(r.status, 0, r.stderr);
   const dir = join(s.home, ".claude-work2");
   assert.ok(statSync(dir).isDirectory());
   assert.equal(statSync(dir).mode & 0o777, 0o700);
   const file = s.json("accounts.json");
-  assert.equal(file.keep, 30);
-  assert.deepEqual(file.accounts.slice(0, 2), [{ id: "own", label: "brook", extra: 1 }, { id: "cx", label: "Codex", provider: "codex", dir: "/x" }]);
+  assert.deepEqual(file.remote, { transports: ["tailscale"] }, "brook's other keys are kept");
+  assert.deepEqual(file.accounts.slice(0, 2), [{ id: "own", label: "brook" }, { id: "cx", label: "Codex", provider: "codex", dir: "/x" }]);
   assert.deepEqual(file.accounts[2], { id: "work2", label: "brook's work", configDir: dir });
   assert.ok(r.stdout.includes(`CLAUDE_CONFIG_DIR='${dir}' claude`), r.stdout);
   assert.equal(statSync(join(s.phi, "config.json")).mode & 0o777, 0o600);
@@ -101,7 +102,7 @@ test("disable, enable and list keep working and never print secrets", () => {
 
 test("remove prints the plain keychain command for the default profile, a resolved-path hash for relative dirs, none for Codex", () => {
   const s = sandbox();
-  s.put("accounts.json", { accounts: [{ id: "own", label: "brook" }, { id: "rel", label: "R", configDir: "rel-dir" }, { id: "cx", label: "C", provider: "codex", dir: "/x" }] });
+  s.put("config.json", { accounts: [{ id: "own", label: "brook" }, { id: "rel", label: "R", configDir: "rel-dir" }, { id: "cx", label: "C", provider: "codex", dir: "/x" }] });
   const own = s.run("remove", "own");
   assert.equal(own.status, 0, own.stderr);
   assert.ok(own.stdout.includes("security delete-generic-password -s 'Claude Code-credentials'\n") || own.stdout.trimEnd().endsWith("-s 'Claude Code-credentials'"), own.stdout);
@@ -127,7 +128,7 @@ test("malformed metadata stops every mutation before any write, naming only the 
     assert.equal(readFileSync(join(s.phi, "config.json"), "utf8"), '{"secret-ish": tok');
   }
   const s = sandbox();
-  s.put("accounts.json", { accounts: "nope" });
+  s.put("config.json", { accounts: "nope" });
   assert.notEqual(s.run("add", "z").status, 0);
   assert.equal(existsSync(join(s.home, ".claude-z")), false);
 });
@@ -156,7 +157,7 @@ test("usage refreshes every logged-in account and prints id, label, % left, rese
   await new Promise(r => server.listen(0, "127.0.0.1", r));
   try {
     const login = (id, token) => { mkdirSync(join(s.home, `.claude-${id}`), { recursive: true }); writeFileSync(join(s.home, `.claude-${id}`, ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: token, expiresAt: Date.now() + 3600_000, refreshToken: "sk-ant-ort-REFRESH" } })); };
-    s.put("accounts.json", { accounts: [{ id: "one", label: "One", configDir: join(s.home, ".claude-one") }, { id: "two", label: "Two", configDir: join(s.home, ".claude-two") }, { id: "new", label: "New", configDir: join(s.home, ".claude-new") }] });
+    s.put("config.json", { accounts: [{ id: "one", label: "One", configDir: join(s.home, ".claude-one") }, { id: "two", label: "Two", configDir: join(s.home, ".claude-two") }, { id: "new", label: "New", configDir: join(s.home, ".claude-new") }] });
     login("one", "sk-ant-oat-AAA"); login("two", "sk-ant-oat-BBB");
     s.put("accounts-usage.json", { two: { left: 0, coolUntil: Date.now() + 3600_000 } });
     const run = (...a) => new Promise(r => { const p = spawn(process.execPath, [cli, ...a], { env: { PATH: "/usr/bin:/bin", HOME: s.home, PHI_HOME: s.phi, PHI_ACCOUNTKIT_USAGE_URL: `http://127.0.0.1:${server.address().port}/u` } }); let o = ""; p.stdout.on("data", d => o += d); p.on("close", c => r({ status: c, stdout: o })); });

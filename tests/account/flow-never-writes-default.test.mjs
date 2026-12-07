@@ -33,7 +33,7 @@ test("a forced Auto fallback and a synced model pick never change settings.json"
 		return say("ok");
 	}, { extensions: [codex, register], settingsManager });
 	const first = h.session.modelRuntime.getModels("anthropic")[0];
-	writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(process.env.PHI_HOME, "config.json"), "utf8")), models: { main: `${first.provider}/${first.id}`, fallback: "openai-codex/gpt-5.3-codex" } }));
+	writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(process.env.PHI_HOME, "config.json"), "utf8")), models: { main: { provider: first.provider, family: "x", version: first.id }, fallback: { provider: "openai-codex", family: "codex", version: "gpt-5.3-codex" } } }));
 	await h.session.setModel(h.session.modelRuntime.getModel("phi-auto", "auto"));
 	await h.session.modelRuntime.setRuntimeApiKey?.("openai-codex", "test");
 	await h.session.prompt("go"); await h.session.agent.waitForIdle();

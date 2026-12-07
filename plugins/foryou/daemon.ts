@@ -2,7 +2,7 @@
 // 4u daemon (brook 11-20): one round every config.intervalSec (default 600 s): read every source, one model call with all
 // new messages + every open item -> add / merge / update / close on foryou.db (db.ts). Rounds are logged in the db.
 // Usage: node plugins/foryou/daemon.ts [--once] [--dry-run]
-//        node plugins/foryou/daemon.ts list | db | update <id> <text> | remove <id> [why] | filter-review-at "<when>"
+//        node plugins/foryou/daemon.ts list | db | update <id> <text> | remove <id> [why]
 import { runParity } from "../../state/parity.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -14,7 +14,7 @@ import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { pageBack, newSince, firstSeen, defaultConfig, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source } from "./proactive.ts";
 import { memoryDir, memoryForPrompt } from "./proactive-memory.ts";
 import { readCacheLine } from "../core/cache-watch.ts";
-import { markReviewed, readSchedule, reviewDue as weeklyDue, setScheduleAt, weekCard, weekClosed, weekSummary } from "./filter-review.ts";
+import { markReviewed, readSchedule, reviewDue as weeklyDue, weekCard, weekClosed, weekSummary } from "./filter-review.ts";
 import { ensureUnlocked } from "./unlock.ts";
 import { readRules } from "./filtered.ts";
 import { clearClosed, commentPrint, repliedSince } from "./live-strip.ts";
@@ -241,12 +241,6 @@ if (verb === "update" || verb === "note") {
 }
 if (verb === "remove" || verb === "finished" || verb === "done" || verb === "dismiss") {
 	if (!removeItem(itemId, process.argv.slice(4).join(" ") || verb)) { console.error(`no item ${itemId}`); process.exit(1); }
-	process.exit(0);
-}
-if (verb === "filter-review-at") {
-	const at = setScheduleAt(process.argv.slice(3).join(" "));
-	if (!at) { console.error('usage: filter-review-at "Mon 09:00" (Shanghai time)'); process.exit(1); }
-	console.log(`weekly filter review: ${at}`);
 	process.exit(0);
 }
 if (verb === "list") {

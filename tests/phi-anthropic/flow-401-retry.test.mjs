@@ -15,7 +15,7 @@ process.env.PHI_HOME = home;
 const prof = join(home, "claude-prof");
 mkdirSync(prof);
 writeFileSync(join(prof, ".claude.json"), JSON.stringify({ oauthAccount: { accountUuid: "test" } }));
-writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "p", label: "p", configDir: prof }] }));
+writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "p", label: "p", configDir: prof }] }));
 const cred = (token) => writeFileSync(join(prof, ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: token, expiresAt: Date.now() + 3600000 } }));
 if (process.platform === "darwin") {
 	const bin = join(prof, "security");

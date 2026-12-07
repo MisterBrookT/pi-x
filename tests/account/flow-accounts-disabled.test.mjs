@@ -11,7 +11,7 @@ const originalHome = process.env.PHI_HOME;
 test.beforeEach(t => {
   const home = mkdtempSync(join(tmpdir(), "accountkit-disabled-")); process.env.PHI_HOME = home;
   t.after(() => { rmSync(home, { recursive: true, force: true, maxRetries: 5 }); if (originalHome === undefined) delete process.env.PHI_HOME; else process.env.PHI_HOME = originalHome; });
-  writeFileSync(join(home, "accounts.json"), JSON.stringify({ band: 25, extra: "preserve", accounts: [{ id: "blocked", label: "Blocked", disabled: true, disabledReason: "oauth_org_denied" }, { id: "ok", label: "Working" }, { id: "gpt", label: "GPT", provider: "codex", dir: home }] }));
+  writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "blocked", label: "Blocked", disabled: true }, { id: "ok", label: "Working" }, { id: "gpt", label: "GPT", provider: "codex", dir: home }] }));
   kit.recordUsage("blocked", { left: 99 }); kit.recordUsage("ok", { left: 30 });
 });
 

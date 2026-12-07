@@ -45,8 +45,8 @@ import { modelErrorStreak } from "../../plugins/foryou/model-call.ts";
 import { MODEL_DEFAULTS } from "../../plugins/core/models.ts";
 
 test("4u model roles go through phi-codex, which reads and refreshes the ~/.codex login (not Pi's stale openai-codex copy)", () => {
-  assert.match(MODEL_DEFAULTS["4u"], /^phi-codex\//);
-  assert.match(MODEL_DEFAULTS["4u-round"], /^phi-codex\//);
+  assert.equal(MODEL_DEFAULTS["4u"].provider, "phi-codex");
+  assert.equal(MODEL_DEFAULTS["4u-round"].provider, "phi-codex");
 });
 
 test("the streak counts one same error in a row; a success or a different error restarts it (health fails at 3)", () => {

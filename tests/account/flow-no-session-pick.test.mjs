@@ -15,7 +15,7 @@ process.env.PHI_HOME = H;
 const prof = join(H, "claude-b"); mkdirSync(prof); writeFileSync(join(prof, ".claude.json"), JSON.stringify({ oauthAccount: { accountUuid: "t" } }));
 const cx = id => { const d = join(H, `codex-${id}`); mkdirSync(d); writeFileSync(join(d, "auth.json"), "{}"); return d; };
 const ax = cx("ax"), bx = cx("bx");
-writeFileSync(join(H, "accounts.json"), JSON.stringify({ accounts: [{ id: "a", label: "a" }, { id: "b", label: "b", configDir: prof },
+writeFileSync(join(H, "config.json"), JSON.stringify({ accounts: [{ id: "a", label: "a" }, { id: "b", label: "b", configDir: prof },
 	{ id: "ax", label: "ax", provider: "codex", dir: ax }, { id: "bx", label: "bx", provider: "codex", dir: bx }] }));
 writeFileSync(join(H, "accounts-usage.json"), JSON.stringify({ a: { left: 60 }, b: { left: 60 }, ax: { left: 60 }, bx: { left: 60 }, _active: { id: "a" }, _active_codex: { id: "ax" } }));
 writeFileSync(join(H, "session-accounts.json"), JSON.stringify({ s1: { pin: "b", active: "b" }, "codex:s1": { pin: "bx", active: "bx" } }));

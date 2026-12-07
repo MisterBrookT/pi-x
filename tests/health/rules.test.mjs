@@ -25,11 +25,8 @@ test("evening window crosses midnight, on weekdays", () => {
 test("brook 11-09 'these all should be in one place': health hours come only from knobs.json", async () => {
 	const { setKnobs } = await import("../helpers/knobs-file.mjs");
 	assert.deepEqual(R.loadConfig(), { evening: ["18:00", "07:00"], days: [1, 2, 3, 4, 5] });
-	setKnobs({ "health.evening": "19:00-06:30", "health.days": "Mon-Thu" });
+	setKnobs({ health: { evening: { from: "19:00", until: "06:30" }, days: ["Mon", "Tue", "Wed", "Thu"] } });
 	assert.deepEqual(R.loadConfig(), { evening: ["19:00", "06:30"], days: [1, 2, 3, 4] });
-	// Old keys from the block era are ignored, never break loading.
-	setKnobs({ "health.warnAt": "17:00", "health.rest": "20:00-07:00", "health.restDays": "Mon", "health.lateWorkMinutes": 30 });
-	assert.deepEqual(R.loadConfig(), { evening: ["18:00", "07:00"], days: [1, 2, 3, 4, 5] });
 	setKnobs(undefined);
 });
 test("only brook's own text warns; slash commands and agent-to-agent text never do", () => {

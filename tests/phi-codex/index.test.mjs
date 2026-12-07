@@ -26,7 +26,7 @@ function home(id, access, extra = {}) {
   return d;
 }
 const later = Math.floor(Date.now() / 1000) + 3600;
-function inventory(list) { writeFileSync(join(H, "accounts.json"), JSON.stringify({ accounts: [{ id: "claude-a", label: "A" }, ...list] })); }
+function inventory(list) { writeFileSync(join(H, "config.json"), JSON.stringify({ accounts: [{ id: "claude-a", label: "A" }, ...list] })); }
 const reset = () => { __lc("route-event", H); for (const f of ["accounts-usage.json", "session-accounts.json", "accounts-health.json"]) writeFileSync(join(H, f), "{}"); };
 
 const apple = home("apple", tok("acct-apple", later)), crew = home("crew", tok("acct-crew", later));

@@ -1,4 +1,5 @@
 // @area models @speed ci
+// @passes-on-base config PR 2a: fixture moved from the old accounts.json/knobs form to config.json (strict schema), behavior unchanged
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -32,7 +33,7 @@ async function fixture(
 		bin = join(root, "bin");
 	for (const dir of [phi, profile, bin]) await mkdir(dir);
 	await writeFile(
-		join(phi, "accounts.json"),
+		join(phi, "config.json"),
 		JSON.stringify({
 			accounts: [
 				{ id: "own", disabled: true },
@@ -109,7 +110,7 @@ test("check passes when the first routable login is signed out but another is re
 	const dead = join(f.root, "dead"); await mkdir(dead); await writeFile(join(dead, ".claude.json"), JSON.stringify({ oauthAccount: { emailAddress: "x@y" } }));
 	const { claudeKeychainService } = await import(auth);
 	await writeFile(join(f.root, "dead-service"), claudeKeychainService(dead)); /* the fake keychain prints "" for it */
-	await writeFile(join(f.phi, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", disabled: true }, { id: "dead", configDir: dead }, { id: "good", configDir: f.profile }] }));
+	await writeFile(join(f.phi, "config.json"), JSON.stringify({ accounts: [{ id: "own", disabled: true }, { id: "dead", configDir: dead }, { id: "good", configDir: f.profile }] }));
 	await f.run(`assert.ok(await claudeAuth.check({signal:new AbortController().signal}));`);
 });
 test("a token within 5 minutes of expiry is renewed, not sent into a stream", async (t) => {
@@ -136,7 +137,7 @@ for (const state of ["disabled", "denied"])
 test("usage poll reads every logged-in account (brook 11-04: not only the first), once per 4 min, skipping disabled ones", async (t) => {
 	const f = await fixture(t, { expires: Date.now() + 3600000 });
 	await writeFile(
-		join(f.phi, "accounts.json"),
+		join(f.phi, "config.json"),
 		JSON.stringify({
 			accounts: [
 				{ id: "own", disabled: true },

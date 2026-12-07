@@ -15,6 +15,7 @@ const root = join(import.meta.dirname, "../..");
 const home = mkdtempSync(join(tmpdir(), "phi-usage-one-"));
 process.env.PHI_HOME = home;
 const kit = await import("../../plugins/account/accounts.ts");
+const { configProblem } = await import("../../plugins/core/config.ts");
 const { startUsagePoll, usageFetch, readUsage } = await import("../../plugins/remote/hub/hub-service.ts");
 const { pollAccountUsage } = await import("../../plugins/phi-anthropic/account-usage.ts");
 
@@ -68,7 +69,7 @@ test("a reading replaces the account's record and clears what older code left (r
 test("the poll renews an expired login to read it, at most once an hour per account; never a switched-off account", async () => {
 	const dir = id => { const d = join(home, `claude-${id}`); mkdirSync(d, { recursive: true }); return d; };
 	const login = (id, expiresAt) => writeFileSync(join(dir(id), ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: `stored-${id}`, expiresAt } }));
-	writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "fresh", label: "f", configDir: dir("fresh") }, { id: "old", label: "o", configDir: dir("old") }, { id: "off", label: "x", configDir: dir("off"), disabled: true }] }));
+	writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "fresh", label: "f", configDir: dir("fresh") }, { id: "old", label: "o", configDir: dir("old") }, { id: "off", label: "x", configDir: dir("off"), disabled: true }] }));
 	writeFileSync(join(home, "accounts-usage.json"), "{}");
 	const t0 = Date.now();
 	login("fresh", t0 + 10 * 3600_000); login("old", t0 - 1000); login("off", t0 - 1000);
@@ -87,11 +88,14 @@ test("the poll renews an expired login to read it, at most once an hour per acco
 });
 
 // Audit, lower: "bad accounts.json falls back to defaults and drops disabled flags".
-// brook 11-20: the accounts list is in the one hand-edited ~/.phi/config.json.
-test("a config.json that cannot be read means no accounts, never the built-in ones", () => {
+// brook 11-20: the accounts list is in the one hand-edited ~/.phi/config.json. brook 12-06 (config PR 2, item 9): an
+// unreadable config.json names the problem; this running process keeps the last good list, never the built-in ones.
+test("a config.json that cannot be read is named, never the built-in accounts", () => {
+	writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "keep", label: "k", disabled: true }] }));
+	assert.deepEqual(kit.inventory().map(a => a.id), ["keep"]);
 	writeFileSync(join(home, "config.json"), '{"accounts": [{"id":"own","disabled":true},');
-	assert.deepEqual(kit.inventory(), []);
-	assert.deepEqual(kit.accounts(), []);
+	assert.deepEqual(kit.inventory().map(a => a.id), ["keep"], "the last good list, not own");
+	assert.match(configProblem(), /config\.json is not valid JSON/);
 	rmSync(join(home, "config.json"));
 });
 
@@ -112,7 +116,7 @@ test("the hub's poll sends its requests through the proxy the environment names"
 });
 
 test("a poll that fails says which account and why; a good one says nothing", async () => {
-	writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "p1", label: "p1", configDir: join(home, "p1") }] }));
+	writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "p1", label: "p1", configDir: join(home, "p1") }] }));
 	mkdirSync(join(home, "p1"), { recursive: true });
 	writeFileSync(join(home, "p1", ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: "t", expiresAt: Date.now() + 3600_000 } }));
 	writeFileSync(join(home, "accounts-usage.json"), "{}");

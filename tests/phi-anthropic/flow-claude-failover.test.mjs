@@ -21,7 +21,7 @@ const { evidence, readEvents } = await import("../../plugins/account/route-log.t
 const ids = (model = "m") => decide([{ model, family: "claude" }], evidence(), readEvents(home), Date.now(), [], "s")?.accounts ?? [];
 
 const prof = join(home, "claude-mbench");
-writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "mbench", label: "mbench", configDir: prof }, { id: "own", label: "brook" }] }));
+writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "mbench", label: "mbench", configDir: prof }, { id: "own", label: "brook" }] }));
 
 test("a profile joins once its login exists", () => {
 	assert.deepEqual(ids(), ["own"]);

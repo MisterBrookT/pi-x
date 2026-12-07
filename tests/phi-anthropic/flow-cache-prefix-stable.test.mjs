@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeClaudeLogin } from "./fake-claude-login.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-cache-prefix-"));
-writeFileSync(join(process.env.PHI_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "brook", configDir: fakeClaudeLogin(process.env.PHI_HOME) }] }));
+writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "brook", configDir: fakeClaudeLogin(process.env.PHI_HOME) }] }));
 const { createPhiAnthropicStream } = await import("../../plugins/phi-anthropic/stream.ts");
 const { setFastModeEnabled } = await import("../../plugins/core/fast-mode.ts");
 

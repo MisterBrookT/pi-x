@@ -1,4 +1,5 @@
-import { dayList, knob, eveningHours } from "../core/knobs.ts";
+import { readConfig } from "../core/config.ts";
+import { DAYS } from "../core/config-schema.ts";
 import { kvGet, kvSet, logAdd } from "../core/phidb.ts";
 
 /** brook 11-19: one concept, the evening (knobs health.evening, health.days in ~/.phi/config.json "knobs"). Nothing is blocked; it only warns. */
@@ -6,7 +7,8 @@ export type HealthConfig = { evening: [string, string]; days?: number[] };
 // brook 11-20: no 'work late' override any more (health only warns). State lives in phi.db: the warned hour in kv,
 // events in the log table.
 export function loadConfig(): HealthConfig {
-  return { evening: eveningHours(), days: dayList(knob("health.days")) };
+  const h = readConfig().knobs.health;
+  return { evening: [h.evening.from, h.evening.until], days: h.days.map(d => DAYS.indexOf(d)).sort() };
 }
 const mins = (hhmm: string) => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
 

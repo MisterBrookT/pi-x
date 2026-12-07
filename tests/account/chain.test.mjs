@@ -6,7 +6,7 @@ process.env.PHI_HOME=mkdtempSync(join(tmpdir(),'phi-chain-isolated-'));
 // Context cap applies to scoped models only (brook 11-15): scope everything here so the cap tests see it.
 process.env.PI_CODING_AGENT_DIR=mkdtempSync(join(tmpdir(),'phi-chain-agent-')); writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['*']}));
 // brook 11-09: one Claude account here, so a quota error on it moves the global route to the next model.
-writeFileSync(join(process.env.PHI_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PHI_HOME}]}));writeFileSync(join(process.env.PHI_HOME,'auth.json'),'{}');
+writeFileSync(join(process.env.PHI_HOME,'config.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PHI_HOME}]}));writeFileSync(join(process.env.PHI_HOME,'auth.json'),'{}');
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import register, { config, limited, DEFAULT_CHAIN, capContext } from '../../plugins/account/chain.ts';
@@ -16,7 +16,7 @@ import { logRead as __lr, logClear as __lc } from "../../plugins/core/phidb.ts";
 import { phiState } from "../helpers/phi-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 // Auto's order is the spec's provider order, each as its role model (core/models.ts main/fallback, config.json `models`).
-const order = ([main, fallback]) => { const f=join(process.env.PHI_HOME,'config.json'), c=existsSync(f)?JSON.parse(readFileSync(f,'utf8')):{}; if(main) c.models={main,...(fallback?{fallback}:{})}; else delete c.models; writeFileSync(f,JSON.stringify(c)); };
+const order = ([main, fallback]) => { const f=join(process.env.PHI_HOME,'config.json'), c=existsSync(f)?JSON.parse(readFileSync(f,'utf8')):{}; const ref=m=>{const i=m.indexOf('/');return {provider:m.slice(0,i),family:'x',version:m.slice(i+1)}}; if(main) c.models={main:ref(main),...(fallback?{fallback:ref(fallback)}:{})}; else delete c.models; writeFileSync(f,JSON.stringify(c)); };
 // The fake stream stands in for the provider: a real limit spends one allowed account and names it in the receipt.
 const authHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); const id=r?.allowedAccountIds.find(a=>consumeAttempt(r.token,a)); if(id) reportOutcome(r.token,id,{kind:'auth',scope:'account',reason:'unauthorized'},{status:401}); return id; };
 const limitHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); const id=r?.allowedAccountIds.find(a=>consumeAttempt(r.token,a)); if(id) reportFailure(r.token,id,'model'); };
@@ -79,7 +79,7 @@ test('one failed entry makes exactly one hop; user and tool results are not edit
 test('real runtime retries existing user and completed tool result, no double tool execution', {timeout:20000}, async t=>{
  // Use three real catalog models under the required provider families, registering aliases with test-only credentials.
  for(const f of ['route.json']) rmSync(join(process.env.PHI_HOME,f),{force:true}); __lc('route-event');
- writeFileSync(join(process.env.PHI_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PHI_HOME}]}));writeFileSync(join(process.env.PHI_HOME,'auth.json'),'{}');
+ writeFileSync(join(process.env.PHI_HOME,'config.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PHI_HOME}]}));writeFileSync(join(process.env.PHI_HOME,'auth.json'),'{}');
  const chain=['anthropic/claude-opus-4-6','anthropic/claude-sonnet-4-6','openai-codex/gpt-5.3-codex'];
  const scoped=list=>order(list); t.after(()=>order([]));
  let calls=0;
@@ -161,7 +161,7 @@ test('session start and model picks never change the model, in brook\'s sessions
 // model retries once, quietly. Real Pi runtime, both triggers.
 test('real runtime: a refusal with no receipt retries the same model once, quietly, on idle wake and after reload', {timeout:30000}, async t=>{
  for(const f of ['route.json']) rmSync(join(process.env.PHI_HOME,f),{force:true}); __lc('route-event');
- writeFileSync(join(process.env.PHI_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PHI_HOME}]}));writeFileSync(join(process.env.PHI_HOME,'auth.json'),'{}');
+ writeFileSync(join(process.env.PHI_HOME,'config.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PHI_HOME}]}));writeFileSync(join(process.env.PHI_HOME,'auth.json'),'{}');
  writeFileSync(join(process.env.PHI_HOME,'accounts-usage.json'),'{}');
  const scoped=list=>order(list); t.after(()=>order([]));
  const refuse=new Set();
@@ -198,7 +198,7 @@ test('real runtime: a refusal with no receipt retries the same model once, quiet
 test('real runtime: a login failure mid-turn moves to the next account on the same model; no error reaches the model', {timeout:30000}, async t=>{
  for(const f of ['route.json']) rmSync(join(process.env.PHI_HOME,f),{force:true}); __lc('route-event');
  const prof=join(process.env.PHI_HOME,'claude-two'); mkdirSync(prof,{recursive:true}); writeFileSync(join(prof,'.claude.json'),JSON.stringify({oauthAccount:{accountUuid:'t'}}));
- writeFileSync(join(process.env.PHI_HOME,'accounts.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'two',label:'two',configDir:prof}]}));
+ writeFileSync(join(process.env.PHI_HOME,'config.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'two',label:'two',configDir:prof}]}));
  writeFileSync(join(process.env.PHI_HOME,'accounts-usage.json'),'{}'); writeFileSync(join(process.env.PHI_HOME,'accounts-health.json'),'{}');
  const scoped=list=>order(list); t.after(()=>order([]));
  const tried=[];

@@ -19,7 +19,7 @@ function fixture(t) {
 	});
 	const put = (f, v) => writeFileSync(join(root, f), JSON.stringify(v));
 	const get = (f) => phiState(root, f); // brook 11-20: config.json + phi.db kv
-	put("accounts.json", {
+	put("config.json", {
 		accounts: [
 			{ id: "disabled", disabled: true },
 			{ id: "unready", configDir: join(root, "missing") },
@@ -78,7 +78,7 @@ test("a profile with only Claude Code's first-launch .claude.json is not ready; 
 test("refreshUsage covers every logged-in account, records the second, skips fresh ones and survives one failure", async (t) => {
 	const f = fixture(t);
 	const mk = (login) => { const d = mkdtempSync(join(tmpdir(), "profile-")); if (login) writeFileSync(join(d, ".credentials.json"), "{}"); return d; };
-	f.put("accounts.json", { accounts: [
+	f.put("config.json", { accounts: [
 		{ id: "a", label: "A", configDir: mk(true) }, { id: "b", label: "B", configDir: mk(true) },
 		{ id: "broken", label: "X", configDir: mk(true) }, { id: "nologin", label: "N", configDir: mk(false) }, { id: "off", label: "O", disabled: true },
 	] });

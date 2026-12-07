@@ -1,4 +1,5 @@
 // @area models @speed ci
+// @passes-on-base config PR 2a: fixture moved from the old accounts.json/knobs form to config.json (strict schema), behavior unchanged
 // brook 2026-11-27: "Refresh directly: replace renewWithClaude's `claude -p` with a direct POST to
 // https://platform.claude.com/v1/oauth/token ... Write the new access_token, refresh_token, expiresAt ... back into the SAME
 // place Claude Code reads ... merging over the existing JSON ... invalid_grant (except account_on_hold) = login ended."
@@ -32,7 +33,7 @@ async function fixture(t, oauth, reply) {
 	t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5 }));
 	const phi = join(root, "phi"), profile = join(root, "profile"), bin = join(root, "bin"), store = join(root, "store");
 	for (const d of [phi, profile, bin, store]) await mkdir(d);
-	await writeFile(join(phi, "accounts.json"), JSON.stringify({ accounts: [{ id: "good", configDir: profile }] }));
+	await writeFile(join(phi, "config.json"), JSON.stringify({ accounts: [{ id: "good", configDir: profile }] }));
 	await writeFile(join(profile, ".claude.json"), JSON.stringify({ oauthAccount: { emailAddress: "x" } }));
 	const service = claudeKeychainService(profile), log = join(root, "security.log"), claudeCalls = join(root, "claude-calls");
 	const credential = { claudeAiOauth: { accessToken: "sk-ant-oat01-old", refreshToken: "sk-ant-ort01-old", expiresAt: Date.now() + 60_000, scopes: ["user:inference"], subscriptionType: "max", ...oauth }, mcpOAuth: { keep: 1 } };

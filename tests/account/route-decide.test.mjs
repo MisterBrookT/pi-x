@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base config PR 2a: fixture moved from the old accounts.json/knobs form to config.json (strict schema), behavior unchanged
 // One global Auto route for every session (brook 11-09), now the scoped models with per-session accounts (brook 11-16). Manual picks stay out of it.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -30,7 +31,7 @@ test("a manual pick: quota, 5xx and timeout errors never switch the model or wri
 });
 
 test("on Auto, 5xx and timeouts never move the route; only a quota error does", async () => {
-	writeFileSync(join(process.env.PHI_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }, { id: "cx", label: "cx", provider: "codex", dir: process.env.PHI_HOME }] })); writeFileSync(join(process.env.PHI_HOME, "auth.json"), "{}");
+	writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }, { id: "cx", label: "cx", provider: "codex", dir: process.env.PHI_HOME }] })); writeFileSync(join(process.env.PHI_HOME, "auth.json"), "{}");
 	const handlers = {}; let vm;
 	register({ on: (n, f) => handlers[n] = f, registerVirtualModel: v => vm = v });
 	const ctx = { model: { provider: "phi-auto", id: "auto" }, sessionManager: { getSessionId: () => "s" }, modelRegistry: { find: (provider, id) => ({ provider, id }) } };
@@ -53,7 +54,7 @@ test("on Auto, 5xx and timeouts never move the route; only a quota error does", 
 // A rest time in accounts-usage.json (coolUntil, written by older code) is not an input: failures live in the log.
 test("account evidence: disabled and organization-denied accounts are not usable; an old 401 or an old rest time alone does not strand an account", () => {
 	const now = Date.now(), home = process.env.PHI_HOME;
-	writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "ok", label: "ok" }, { id: "off", label: "off", disabled: true }, { id: "denied", label: "d" }, { id: "badauth", label: "b" }, { id: "cool", label: "c" }] }));
+	writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "ok", label: "ok" }, { id: "off", label: "off", disabled: true }, { id: "denied", label: "d" }, { id: "badauth", label: "b" }, { id: "cool", label: "c" }] }));
 	writeFileSync(join(home, "accounts-health.json"), JSON.stringify({ denied: { status: 403, reason: "oauth_org_denied", at: now }, badauth: { status: 401, reason: "unauthorized", at: now } }));
 	writeFileSync(join(home, "accounts-usage.json"), JSON.stringify({ ok: { left: 50, checkedAt: now, resetsAt: new Date(now + 3600_000).toISOString() }, cool: { left: 90, coolUntil: now + 60_000 } }));
 	const e = evidence(now);
@@ -66,7 +67,7 @@ test("account evidence: disabled and organization-denied accounts are not usable
 test("a reported failure is written at once: kept when the next account answers, on any error text, and across a side question", async () => {
 	const home = process.env.PHI_HOME;
 	__lc("route-event", home); for (const f of ["route.json", "accounts-health.json", "accounts-usage.json"]) rmSync(join(home, f), { force: true });
-	writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [{ id: "a", label: "a" }, { id: "b", label: "b" }, { id: "c", label: "c" }, { id: "cx", label: "cx", provider: "codex", dir: home }] })); writeFileSync(join(home, "auth.json"), "{}");
+	writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "a", label: "a" }, { id: "b", label: "b" }, { id: "c", label: "c" }, { id: "cx", label: "cx", provider: "codex", dir: home }] })); writeFileSync(join(home, "auth.json"), "{}");
 	const handlers = {}; let vm;
 	register({ on: (n, f) => handlers[n] = f, registerVirtualModel: v => vm = v });
 	const ctx = { model: { provider: "phi-auto", id: "auto" }, sessionManager: { getSessionId: () => "s2" }, modelRegistry: { find: (provider, id) => ({ provider, id }) } };

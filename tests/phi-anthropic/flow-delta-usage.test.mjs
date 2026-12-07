@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fakeClaudeLogin } from "./fake-claude-login.mjs";
 // Own account list with a fixture login: the default list reads the Mac's real Claude logins.
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-delta-usage-"));
-writeFileSync(join(process.env.PHI_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "own", configDir: fakeClaudeLogin(process.env.PHI_HOME) }] }));
+writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own", configDir: fakeClaudeLogin(process.env.PHI_HOME) }] }));
 const { createPhiAnthropicStream } = await import("../../plugins/phi-anthropic/stream.ts");
 const model = {
 	id: "fixture",

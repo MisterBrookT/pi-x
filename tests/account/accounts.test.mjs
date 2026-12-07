@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base config PR 2a: fixture moved from the old accounts.json/knobs form to config.json (strict schema), behavior unchanged
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -19,7 +20,7 @@ test("org OAuth denial is not quota or a generic permission error", () => {
 });
 
 test("Codex inventory entries are never Claude accounts", () => {
-  writeFileSync(join(process.env.PHI_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "Claude" }, { id: "gpt", label: "GPT", provider: "codex", dir: process.env.PHI_HOME }] }));
+  writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "Claude" }, { id: "gpt", label: "GPT", provider: "codex", dir: process.env.PHI_HOME }] }));
   assert.deepEqual(inventory().map(a => a.id), ["own", "gpt"]);
   assert.deepEqual(claudeAccounts().map(a => a.id), ["own"]);
 });

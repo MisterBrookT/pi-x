@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { fakeClaudeLogin } from "./fake-claude-login.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-wire-test-"));
 // Own account list with a fixture login: the default list reads the Mac's real Claude logins.
-writeFileSync(join(process.env.PHI_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "own", configDir: fakeClaudeLogin(process.env.PHI_HOME) }] }));
+writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own", configDir: fakeClaudeLogin(process.env.PHI_HOME) }] }));
 import { createPhiAnthropicStream } from "../../plugins/phi-anthropic/stream.ts";
 import { CLAUDE_BILLING_HEADER_PREFIX, xxHash64 } from "../../plugins/phi-anthropic/fingerprint.ts";
 

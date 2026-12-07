@@ -7,6 +7,7 @@
 import { homedir } from "node:os";
 import { accounts, outcomes, type AccountOutcome } from "../account/accounts.ts";
 import { kvGet, kvSet } from "../core/phidb.ts";
+import { configProblem } from "../core/config.ts";
 
 export const HEALTH = "health";
 export type Result = { id: string; fail?: string; skip?: boolean };
@@ -62,6 +63,8 @@ export function checkRelease(o: { fetchFails: number; deployFailed: unknown }, f
 
 const codexHomes = () => Object.fromEntries(accounts("codex").map(a => [a.id, a.dir]));
 export const CHECKS: Check[] = [
+	// brook 12-06: a config.json edit that breaks the schema while Phi runs: the running processes keep the last good one; say what to fix.
+	{ id: "config", run: () => { const p = configProblem(); return p ? { fail: `${p}; running sessions keep the last good config, a new one will not start` } : {}; } },
 	{ id: "accounts", run: () => checkAccounts({ outcomes: outcomes(), homes: codexHomes() }) },
 	{ id: "sources", run: async () => checkSources((await store()).sourceRows()) },
 	{ id: "4u-model", run: async () => { const m = (await store()).getMeta("model_error"); return checkModel(m ? JSON.parse(m) : null); } },

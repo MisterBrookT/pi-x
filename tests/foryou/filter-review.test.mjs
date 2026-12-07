@@ -6,26 +6,18 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { tempKnobsHome } from "../helpers/knobs-file.mjs";
+import { setKnobs, tempKnobsHome } from "../helpers/knobs-file.mjs";
 tempKnobsHome(); // never write brook's real ~/.phi/knobs.json (a test set his weekly review to Mon 09:00)
-const { lastSlot, parseAt, readSchedule, reviewDue, setScheduleAt, weekCard, weekSummary, markReviewed } = await import("../../plugins/foryou/filter-review.ts");
-// , readSchedule, reviewDue, setScheduleAt, weekCard, weekSummary, markReviewed } from "../../plugins/foryou/filter-review.ts";
+const { lastSlot, readSchedule, reviewDue, weekCard, weekSummary, markReviewed } = await import("../../plugins/foryou/filter-review.ts");
 import { setRule } from "../../plugins/foryou/filtered.ts";
 import * as db from "../../plugins/foryou/db.ts";
 
 const dir = () => mkdtempSync(join(tmpdir(), "fy-frev-"));
 
-test("parseAt takes a weekday and HH:MM", () => {
-	assert.equal(parseAt("monday 9:05"), "Mon 09:05");
-	assert.equal(parseAt("Sun 20:00"), "Sun 20:00");
-	assert.equal(parseAt("someday 9:00"), undefined);
-	assert.equal(parseAt("Mon 25:00"), undefined);
-});
-
 test("due once at the picked weekday and time (Shanghai), not again until next week", () => {
 	const d = dir();
 	assert.equal(reviewDue(readSchedule(d), Date.parse("2026-11-07T12:01:00Z")), true, "no schedule: the default Sat 20:00 applies (brook 11-09)");
-	setScheduleAt("Mon 09:00", d);
+	setKnobs({ "4u": { weeklyAt: { day: "Mon", time: "09:00" } } }); // brook 12-06: hand-edited config.json, no command writes it
 	const mon9 = Date.parse("2026-11-09T01:00:00Z"); // Mon 09:00 Shanghai
 	assert.equal(lastSlot("Mon 09:00", mon9 + 60_000), mon9);
 	assert.equal(reviewDue(readSchedule(d), mon9 - 60_000), false, "Sunday night: not yet (last week's slot is over a day old)");
@@ -33,6 +25,7 @@ test("due once at the picked weekday and time (Shanghai), not again until next w
 	markReviewed(d, mon9 + 60_000);
 	assert.equal(reviewDue(readSchedule(d), mon9 + 3 * 3_600_000), false, "done this week");
 	assert.equal(reviewDue(readSchedule(d), mon9 + 7 * 86_400_000 + 60_000), true, "next Monday");
+	setKnobs(undefined);
 });
 
 test("the week card lists each chat's forwarded/dropped count and rule", () => {

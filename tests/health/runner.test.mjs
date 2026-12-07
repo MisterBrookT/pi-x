@@ -39,8 +39,9 @@ test("a check that has nothing to say (skip) leaves its item alone", async () =>
 	db.closeDb(dir);
 });
 
+// brook 12-06 (config PR 2): + config, a config.json that breaks the schema while Phi runs.
 test("the checks are the small agreed list, Mac load is not one of them", () => {
-	assert.deepEqual(CHECKS.map(c => c.id), ["accounts", "sources", "4u-model", "nightly", "pi-bump", "release"]);
+	assert.deepEqual(CHECKS.map(c => c.id), ["config", "accounts", "sources", "4u-model", "nightly", "pi-bump", "release"]);
 	assert.ok(!existsSync(new URL("../../plugins/health/load-watch.ts", import.meta.url)), "load-watch is gone");
 	assert.ok(!existsSync(new URL("../../plugins/foryou/account-alert.ts", import.meta.url)), "account-alert folded into the runner");
 });

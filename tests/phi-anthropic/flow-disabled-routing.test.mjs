@@ -30,7 +30,7 @@ test.beforeEach(t => {
   home = mkdtempSync(join(tmpdir(), "phi-disabled-routing-"));
   process.env.PHI_HOME = home; process.env.PHI_HELM_SESSIONS = join(home, "helm");
   mkdirSync(process.env.PHI_HELM_SESSIONS);
-  writeFileSync(join(home, "accounts.json"), JSON.stringify({ accounts: [
+  writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [
     { id: "mbench", label: "Old team", configDir: fakeClaudeLogin(home, { name: "mbench" }), disabled: true },
     { id: "own", label: "Old personal", configDir: fakeClaudeLogin(home, { name: "own" }), disabled: true },
     { id: "acme-me", label: "acme working", configDir: fakeClaudeLogin(home, { name: "acme-me" }) },

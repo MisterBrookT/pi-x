@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import crypto from "node:crypto";
 import { kvGet, kvSet } from "../core/phidb.ts";
-import { patchConfig, readConfigStrict } from "../core/config.ts";
+import { configProblem, writeAccounts, type AccountEntry } from "../core/config.ts";
 import { forgetUsage, inventory, outcomes, ready, refreshUsage, lastAccountUsed, usage, type Account } from "./accounts.ts";
 
 const USAGE = "Usage: accounts-cli list [session-id] | usage [--json] [--force] | add <id> [--label <label>] | remove <id> | disable <id> | enable <id>\n";
@@ -13,15 +13,14 @@ const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
 const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const fail = (msg: string): never => { process.stderr.write(msg.endsWith("\n") ? msg : msg + "\n"); process.exit(2); };
 
-// Rewrite the "accounts" list in ~/.phi/config.json keeping brook's other keys; absent: start from the built-in defaults.
+// Rewrite the "accounts" list in ~/.phi/config.json keeping brook's other keys (core/config.ts writeAccounts, the one code write).
 type Entry = Account & Record<string, unknown>;
-function loadAccounts(): { file: Record<string, unknown>; list: Entry[] } {
-  const { data: file, bad } = readConfigStrict();
-  if (bad) fail("config.json is not valid JSON; fix or move it, nothing was changed");
-  if (file.accounts !== undefined && (!Array.isArray(file.accounts) || file.accounts.some(a => !a || typeof (a as Account).id !== "string"))) fail("config.json has a malformed accounts list; nothing was changed");
-  return { file, list: (file.accounts ?? inventory()) as Entry[] };
+function loadAccounts(): { list: Entry[] } {
+  const problem = configProblem();
+  if (problem) fail(`${problem}; nothing was changed`);
+  return { list: inventory() as Entry[] };
 }
-const saveAccounts = (_file: Record<string, unknown>, list: Entry[]) => patchConfig(c => { c.accounts = list; });
+const saveAccounts = (list: Entry[]) => { try { writeAccounts(list as AccountEntry[]); } catch (e) { fail((e as Error).message); } };
 
 const [command = "list", ...rest] = process.argv.slice(2);
 const needId = (): string => { const id = rest[0]; if (!id || !ID.test(id)) fail(`Invalid account id ${JSON.stringify(id ?? "")}\n${USAGE}`); return id!; };
@@ -38,11 +37,11 @@ if (command === "list") {
     if (rest[i] === "--label" && rest[i + 1] !== undefined && rest[i + 1] !== "") label = rest[++i];
     else fail(`Bad option ${JSON.stringify(rest[i])}\n${USAGE}`);
   }
-  const { file, list } = loadAccounts();
+  const { list } = loadAccounts();
   if (list.some(a => a.id === id)) fail(`Account ${id} exists`);
   const configDir = join(homedir(), `.claude-${id}`);
   mkdirSync(configDir, { recursive: true, mode: 0o700 });
-  saveAccounts(file, [...list, { id, label, configDir }]);
+  saveAccounts([...list, { id, label, configDir }]);
   // Say plainly whether this profile already has a login, so nobody assumes it does (brook 11-04).
   const isReady = ready({ id, label, configDir });
   console.log(isReady ? `Added ${id}. Its profile already has a login (ready).` : `Added ${id}. Not logged in yet (ready=false). Log in with:\n  CLAUDE_CONFIG_DIR=${quote(configDir)} claude`);
@@ -64,10 +63,10 @@ if (command === "list") {
   if (rest.length !== 1) fail(USAGE);
   const id = needId();
   // Read and validate everything first so a bad file leaves all state untouched.
-  const { file, list } = loadAccounts(), account = known(list, id);
+  const { list } = loadAccounts(), account = known(list, id);
   const h = kvGet<Record<string, unknown>>("accounts-health", {});
   const sessions = kvGet<Record<string, { pin?: string; active?: string }>>("session-accounts", {});
-  saveAccounts(file, list.filter(a => a.id !== id));
+  saveAccounts(list.filter(a => a.id !== id));
   forgetUsage(id);
   delete h[id]; kvSet("accounts-health", h);
   for (const [s, v] of Object.entries(sessions)) {
@@ -88,7 +87,7 @@ if (command === "list") {
   }
 } else if (command === "disable" || command === "enable") {
   if (rest.length !== 1) fail(USAGE);
-  const id = needId(), { file, list } = loadAccounts(); known(list, id);
-  saveAccounts(file, list.map(a => { if (a.id !== id) return a; const { disabled: _, ...keep } = a; return command === "disable" ? { ...keep, disabled: true } : keep; }));
+  const id = needId(), { list } = loadAccounts(); known(list, id);
+  saveAccounts(list.map(a => { if (a.id !== id) return a; const { disabled: _, ...keep } = a; return command === "disable" ? { ...keep, disabled: true } : keep; }));
   console.log(`${command === "disable" ? "Disabled" : "Enabled"} ${id}.`);
 } else fail(USAGE);

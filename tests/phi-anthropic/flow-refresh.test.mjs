@@ -1,4 +1,5 @@
 // @area models @speed night @real (12-02: needs real pi, keychain, ffmpeg or live runtime; fails without them on the DGX runner)
+// @passes-on-base config PR 2a: fixture moved from the old accounts.json/knobs form to config.json (strict schema), behavior unchanged
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,7 +13,7 @@ import { claudeKeychainService, readClaudeToken } from "../../plugins/phi-anthro
 // Own account inventory: never route through the real ~/.phi accounts (their default lists ~/.claude-mbench first).
 // One login that follows CLAUDE_CONFIG_DIR, as these tests set it.
 process.env.PHI_HOME = await mkdtemp(join(tmpdir(), "phi-anthropic-home-"));
-await writeFile(join(process.env.PHI_HOME, "accounts.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }] }));
+await writeFile(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }] }));
 noClaudeLogin(process.env.PHI_HOME); // a test without its own stub finds no login, never the Mac's
 const provider = "phi-anthropic";
 const legacy = { type: "oauth", access: "old", refresh: "old-refresh", expires: 0 };
