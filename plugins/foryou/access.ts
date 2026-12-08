@@ -15,18 +15,28 @@ const appData: Record<string, string> = {
 	dingtalk: join(homedir(), "Library/Containers/5ZSL2CJU2T.com.dingtalk.mac/Data"),
 };
 
-export type Access = "ok" | "sealed" | "missing";
-export interface ProbeDeps { list?: (dir: string, timeoutMs: number) => Promise<"ok" | "timeout" | "missing">; locked?: () => Promise<boolean> }
+export type Access = "ok" | "sealed" | "missing" | "no-fda";
+export interface ProbeDeps { list?: (dir: string, timeoutMs: number) => Promise<"ok" | "timeout" | "missing">; locked?: () => Promise<boolean>; fda?: (timeoutMs: number) => Promise<boolean> }
 
 const listDir = async (dir: string, timeoutMs: number) => {
 	try { await run("/bin/ls", [dir], { timeout: timeoutMs, killSignal: "SIGKILL" }); return "ok" as const; }
 	catch (e: any) { return e?.killed || e?.signal ? "timeout" as const : "missing" as const; }
 };
 
+/** macOS's own privacy db is readable only with Full Disk Access; checking it never shows the per-app prompt. */
+const tccDb = join(homedir(), "Library/Application Support/com.apple.TCC/TCC.db");
+export const FDA_SETTINGS = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
+const fdaCheck = async (timeoutMs: number) => {
+	try { await run("/usr/bin/head", ["-c", "1", tccDb], { timeout: timeoutMs, killSignal: "SIGKILL" }); return true; } catch { return false; }
+};
+
 /** Can this app's data be read right now? "sealed" = it hangs (locked Mac or a pending macOS prompt). */
 export async function probeApp(app: keyof typeof appData | string, d: ProbeDeps = {}, timeoutMs = 6000): Promise<Access> {
 	const dir = appData[app];
 	if (!dir) return "ok";
+	// brook 12-09: without Full Disk Access, touching the app folder pops "would like to access data from other apps"
+	// on every restart. Check the grant first and skip the read; askFda opens System Settings once instead.
+	if (!await (d.fda ?? fdaCheck)(timeoutMs)) return "no-fda";
 	const r = await (d.list ?? listDir)(dir, timeoutMs);
 	return r === "ok" ? "ok" : r === "timeout" ? "sealed" : "missing";
 }
@@ -53,4 +63,18 @@ export async function reapWxDaemons(maxAgeSec = 900, d: { ps?: () => Promise<str
 	const doomed = rows.filter((r, i) => i > 0 || r.age > maxAgeSec);
 	for (const r of doomed) kill(r.pid);
 	return doomed.length;
+}
+
+export interface AskDeps { asked: () => boolean; markAsked: () => void; open: (url: string) => void; addItem: (text: string) => void }
+/**
+ * brook 12-09: the bundle-id rename dropped Full Disk Access and macOS asked per app on every restart. When the app
+ * data is blocked (not locked), open the Full Disk Access pane and add one 4u item, once ever (meta fda_asked).
+ * Returns true when it asked now.
+ */
+export function askFda(blocked: boolean, d: AskDeps): boolean {
+	if (!blocked || d.asked()) return false;
+	d.open(FDA_SETTINGS);
+	d.addItem(`Phi Proactive needs Full Disk Access to read WeChat and DingTalk. Open Settings: ${FDA_SETTINGS} and turn on "Phi Proactive"; reads resume within 30 s.`);
+	d.markAsked();
+	return true;
 }

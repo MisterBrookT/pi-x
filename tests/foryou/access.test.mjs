@@ -1,12 +1,13 @@
 // @area 4u @speed commit
+// @passes-on-base the probe now takes a fake fda check; extra fake args are ignored on main
 import test from "node:test";
 import assert from "node:assert/strict";
 import { probeApp, reapWxDaemons, sealedReason } from "../../plugins/foryou/access.ts";
 import { expandSources, adapters } from "../../plugins/foryou/proactive-sources.ts";
 
 test("probe: hanging app data reads as sealed, with a reason that names the fix", async () => {
-  assert.equal(await probeApp("wechat", { list: async () => "ok" }), "ok");
-  assert.equal(await probeApp("wechat", { list: async () => "timeout" }), "sealed");
+  assert.equal(await probeApp("wechat", { fda: async () => true, list: async () => "ok" }), "ok");
+  assert.equal(await probeApp("wechat", { fda: async () => true, list: async () => "timeout" }), "sealed");
   assert.equal(await probeApp("other", { list: async () => assert.fail("not probed") }), "ok");
   assert.match(sealedReason("wechat", true), /WeChat.*locked/);
   assert.match(sealedReason("dingtalk", false), /DingTalk.*Phi Proactive lost Full Disk Access.*"Phi Proactive"/);

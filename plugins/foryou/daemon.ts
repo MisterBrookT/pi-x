@@ -19,7 +19,7 @@ import { ensureUnlocked } from "./unlock.ts";
 import { readRules } from "./filtered.ts";
 import { clearClosed, commentPrint, repliedSince } from "./live-strip.ts";
 import { adapterFor, autoQuitApps, magicQuitList, dingLooksStale, dingNewest, dingSyncedAt, expandSources } from "./proactive-sources.ts";
-import { probeApp } from "./access.ts";
+import { askFda, probeApp } from "./access.ts";
 import { checkGmailAuth, gmailProblem } from "./gmail-health.ts";
 import { modelErrorStreak, askWithFallback, FALLBACK_MODEL, quotaProblem, takeBudget, BATCH_BUDGET } from "./model-call.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
@@ -124,7 +124,8 @@ async function tick(cfg: Config) {
 	try {
 		if (!dry && cfg.sources.some(x => /wechat|dingtalk/i.test(x.kind))) { const u = await ensureUnlocked(); if (u !== "open") log(`mac: ${u}`); }
 		sources = await expandSources(cfg.sources, {
-			onSuccess: src => fine.push(src.name),
+			// brook 12-09: a good list read clears the source's old error; without it "Feishu: no good read for 147 h" stayed after reads recovered.
+			onSuccess: src => { fine.push(src.name); if (!dry) sourceOk(sourceKey(src), src.name); },
 			onError: (src, e) => { failed.push({ source: src.name, error: e.message }); if (!dry) sourceFailed(sourceKey(src), src.name, e.message); if (logOnce(`${src.name}: ${e.message}`)) log(`${src.name}: expand error ${e.message}`); },
 		});
 	} catch (e) { log(`expand sources: ${(e as Error).message}`); failed.push({ source: "expand sources", error: (e as Error).message }); sources = cfg.sources.filter(s => !adapterFor(s).expand); }
@@ -221,6 +222,7 @@ async function tick(cfg: Config) {
 		const problems = [...healthSummary(next), ...staleSources(P.dir), ...silentSources(seen, kinds, Date.now(), 6), ...dingStale, ...quitters, ...gmailProblem(gmail.state, gmail.since), ...quotaProblem(quota)];
 		blockedApps.clear();
 		for (const f of failed) if (/lost Full Disk Access/.test(f.error)) blockedApps.add(f.source.startsWith("WeChat") ? "wechat" : "dingtalk");
+		if (askFda(blockedApps.size > 0, { asked: () => !!getMeta("fda_asked", P.dir), markAsked: () => setMeta("fda_asked", new Date().toISOString(), P.dir), open: url => execFile("open", [url], () => {}), addItem: text => addItem({ text, source: "Phi Proactive", sourceKey: "fda" }) })) log("asked for Full Disk Access (opened System Settings, added a 4u item)");
 		const prevProblems = lastRounds(2, P.dir).find(r => r.id !== rid)?.problems ?? [];
 		if (JSON.stringify(problems) !== JSON.stringify(prevProblems)) log(`health: ${problems.map(p => p.text).join("; ") || "all fine"}`);
 		setRoundTrace(rid, { problems }, P.dir);
@@ -260,6 +262,8 @@ if (verb === "db") {
 // Only a bare run (or flags) starts the daemon loop; a mistyped verb must not hang the caller forever.
 if (verb && !verb.startsWith("--")) { console.error(`unknown command: ${verb} (see usage at the top of proactive-daemon.ts)`); process.exit(2); }
 
+// brook 12-09: launchd stops the daemon with SIGTERM on every release; exit 0 so a restart is not recorded as a crash (exit 1).
+for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => { log(`stopped (${sig})`); process.exit(0); });
 const cfg = setup();
 if (!cfg.sources.length) { log("no sources; edit foryou.sources in ~/.phi/config.json"); process.exit(once ? 0 : 1); }
 // brook 11-20: one knob, config intervalSec (default 600): one round, then wait. While WeChat/DingTalk is blocked,

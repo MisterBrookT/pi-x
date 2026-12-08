@@ -457,5 +457,5 @@ export function adapterFor(src: Source): Adapter {
 /** Undefined when the app's data can be read; otherwise why not (sealed by a lock or a pending macOS prompt). */
 async function guardApp(app: string): Promise<string | undefined> {
 	const a = await probeApp(app);
-	return a === "sealed" ? sealedReason(app, await isLocked()) : undefined;
+	return a === "no-fda" ? sealedReason(app, false) : a === "sealed" ? sealedReason(app, await isLocked()) : undefined;
 }
