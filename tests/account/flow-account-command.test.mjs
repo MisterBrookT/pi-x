@@ -1,4 +1,4 @@
-// @area models @speed ci
+// @area models @speed pr
 // brook 2026-11-27: "/account slash command ...: one table of every managed account (Claude + Codex): account, state
 // (ok / signed out; disabled ones are not listed), 5h % left and reset, 7d % left and reset ..., and login end date (refreshTokenExpiresAt)
 // with days left. Plain, footer-like text: no decorative dots/glyphs, no emoji. For a signed-out account print the exact

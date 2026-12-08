@@ -1,4 +1,4 @@
-// @area 4u @speed ci
+// @area 4u @speed pr
 // brook 12-05: "it should be general". Every Mac TUI session draws the 4u strip and handles its keys
 // (↓ focuses, Enter puts the chip in THAT session's input, which expands on send); only the 4u session keeps
 // 4u's own jobs: the Otty badge and the asks-pointer widget.

@@ -1,4 +1,4 @@
-// @area 4u @speed ci
+// @area 4u @speed pr
 // brook 11-10 (via 4u): "for you and subagents change their shortcut, 4u items use down arrow, because that's more frequent."
 // iPad (1180x820) with a hardware keyboard: ↓ on the empty composer selects the 4u strip's first item; ↓ with text does not.
 import test from "node:test";

@@ -1,4 +1,4 @@
-// @area chat @speed ci
+// @area chat @speed pr
 // brook 12-06: "Board names drift from session names (4u and learn show as 'me', 'me-3'). The board
 // name always equals the session's own name, one source of truth. /name haha shows on the board right away, and a
 // restart or reload keeps it." And: "chat send to a name with no live session must fail loudly ... queue only for a

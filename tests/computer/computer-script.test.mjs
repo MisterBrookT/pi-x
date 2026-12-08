@@ -1,4 +1,4 @@
-// @area tools @speed ci
+// @area tools @speed pr
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BudgetExceededError, ConfirmationRequiredError, DEFAULT_BUDGET, ScriptHaltedError, labelForRef } from "../../plugins/computer/computer-api.ts";

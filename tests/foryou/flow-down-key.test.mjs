@@ -1,4 +1,4 @@
-// @area 4u @speed ci
+// @area 4u @speed pr
 // brook 11-10 (via 4u): "for you and subagents change their shortcut, 4u items use down arrow, because that's more frequent."
 // ↓ on an empty input focuses the 4u strip's first item; the subagent line keeps only ←.
 import assert from "node:assert/strict";

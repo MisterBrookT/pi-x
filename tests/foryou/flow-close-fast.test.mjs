@@ -1,4 +1,4 @@
-// @area 4u @speed ci
+// @area 4u @speed pr
 // brook 11-09: "on iPad, in the 4u list, closing something with × is not very responsive, slow."
 // Through the relay (phone <-> relay <-> Mac hub), tapping × on a 4u strip row removes the row at once (within 100 ms),
 // before the Mac answers. Later snapshots that still carry the row do not bring it back while the close is pending or

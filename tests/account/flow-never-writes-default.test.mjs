@@ -1,4 +1,4 @@
-// @area models @speed ci
+// @area models @speed pr
 // brook 2026-12-06 (handoff "routing + config", item c): "No silent provider switch, and never write pi's default."
 // ~/.pi/agent/settings.json had defaultProvider=phi-codex and new sessions started on Codex. Test: neither an Auto
 // fallback, a model pick synced from another session, nor the rename cut-over ever changes settings.json; an unknown

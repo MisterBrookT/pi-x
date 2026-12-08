@@ -1,4 +1,4 @@
-// @area 4u @speed ci
+// @area 4u @speed pr
 // @passes-on-base 12-05 B v2: only tests of removed code (card prefill, trackTurn, fetch streak, card fields) were deleted
 // 4u redesign: memory cards, work context + "to" routing, job cards (nothing runs without brook's tap),
 // the daily pile check, and the judgment log.

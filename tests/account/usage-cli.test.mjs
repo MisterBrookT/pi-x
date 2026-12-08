@@ -1,4 +1,4 @@
-// @area health @speed ci
+// @area health @speed pr
 // brook 2026-11-20 ("the account-routing area below its floor ... fix at the root"): the usage CLI had no test, so its
 // lines counted as unrun. Rule: `usage-cli [hours] [by]` prints the token table and the accounts' windows; a bad
 // argument prints the usage line; `backfill-log` copies the jsonl into the event log.

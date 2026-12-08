@@ -1,4 +1,4 @@
-// @area models @speed ci
+// @area models @speed pr
 // brook 11-04: phi-claude-cli is gone; Opus runs only through phi-anthropic (direct). This loads brook's real installed
 // config (settings, packages, extensions) through pi's own services and resolvers. In a session, `/model <name>` matches
 // against the scoped models (settings.enabledModels) first, so that list must give a bare claude-opus-5-5 to phi-anthropic.

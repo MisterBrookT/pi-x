@@ -1,4 +1,4 @@
-// @area 4u @speed ci
+// @area 4u @speed pr
 // brook 2026-12-01: "CLI: people add --name "Noel" [--alias ...] [--background ...], people update <name> --background ...,
 // people rm <name>, people find <text>, people show <name>, people list. Install it on PATH like the other CLIs."
 import test from "node:test";

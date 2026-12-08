@@ -1,4 +1,4 @@
-// @area models @speed ci
+// @area models @speed pr
 // The failure log and its recovery rule (brook 11-13), kept under the per-session rotation (brook 11-16, see
 // tests/account/flow-route-rotate.test.mjs). One pure function decides (plugins/account/route-decide.ts);
 // failures live in an append-only log and route.json is only a printout (plugins/account/route-log.ts).

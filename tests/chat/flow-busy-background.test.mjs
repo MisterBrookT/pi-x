@@ -1,4 +1,4 @@
-// @area chat @speed ci
+// @area chat @speed pr
 // brook 11-09 (approved for 4u): a false "phi stopped without replying" shows while phi is busy. A session whose
 // background jobs or subagents still run counts as busy on the board, not stopped; once they end and it stays idle
 // past the grace, the stopped notice comes as before.

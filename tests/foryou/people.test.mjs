@@ -1,4 +1,4 @@
-// @area 4u @speed ci
+// @area 4u @speed pr
 // @passes-on-base date fix only (a new person gets the round day; the base fails only after 12-01)
 // brook 2026-12-01: "Build a People store: table people in ~/.phi/proactive/foryou.db: id, name, aliases (other names,
 // Feishu/WeChat ids, for matching), background (short profile, 1-3 sentences), last_at + last_note (last connection),

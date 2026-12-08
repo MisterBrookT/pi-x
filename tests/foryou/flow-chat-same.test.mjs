@@ -1,4 +1,4 @@
-// @area 4u @speed ci
+// @area 4u @speed pr
 // 4u's chat renders like any session: tool calls show, busy shows the Thinking bubble,
 // and a steer sent while it works sits below the in-progress reply.
 import test from "node:test";

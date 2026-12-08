@@ -1,4 +1,4 @@
-// @area chat @speed ci
+// @area chat @speed pr
 // @passes-on-base timing fix (wait for the event, not a fixed window); the behavior is unchanged
 import assert from "node:assert/strict";
 import test from "node:test";

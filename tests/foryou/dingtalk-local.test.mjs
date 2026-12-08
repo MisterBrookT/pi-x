@@ -1,4 +1,4 @@
-// @area 4u @speed ci
+// @area 4u @speed pr
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCipheriv } from 'node:crypto';

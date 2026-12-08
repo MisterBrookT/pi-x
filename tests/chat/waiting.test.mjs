@@ -1,4 +1,4 @@
-// @area chat @speed ci
+// @area chat @speed pr
 // @passes-on-base brook 12-03 strip wording update (waits drop the quoted message, Mac row = phone strip); the failing-first check is tests/core/flow-mac-phone-strip.test.mjs
 import assert from "node:assert/strict";
 import { sessionHub } from "../helpers/session-hub.mjs";

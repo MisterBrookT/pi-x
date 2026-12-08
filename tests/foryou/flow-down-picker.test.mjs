@@ -1,4 +1,4 @@
-// @area 4u @speed ci
+// @area 4u @speed pr
 // brook 11-01: ↓ on an empty input opens 4u, but while a picker/question/dialog is open the arrows belong to it.
 import assert from "node:assert/strict";
 import test from "node:test";

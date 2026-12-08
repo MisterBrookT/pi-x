@@ -1,4 +1,4 @@
-// @area models @speed ci
+// @area models @speed pr
 // @passes-on-base the account pin tests were removed with the pin; the rest is unchanged
 // Exercise the real Phi adapter, transport and phone hub, not a second routing implementation.
 import test from "node:test";

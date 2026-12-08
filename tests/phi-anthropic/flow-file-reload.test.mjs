@@ -1,4 +1,4 @@
-// @area models @speed ci
+// @area models @speed pr
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";

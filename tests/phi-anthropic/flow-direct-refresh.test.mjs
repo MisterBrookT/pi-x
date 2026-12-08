@@ -1,4 +1,4 @@
-// @area models @speed ci
+// @area models @speed pr
 // @passes-on-base config PR 2a: fixture moved from the old accounts.json/knobs form to config.json (strict schema), behavior unchanged
 // brook 2026-11-27: "Refresh directly: replace renewWithClaude's `claude -p` with a direct POST to
 // https://platform.claude.com/v1/oauth/token ... Write the new access_token, refresh_token, expiresAt ... back into the SAME
