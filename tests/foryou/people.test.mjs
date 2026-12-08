@@ -41,7 +41,9 @@ test("CRUD: add, update, rename, find, remove; a second add of the same name or 
 
 test("indexes: name and alias lookups use an index (1000+ rows)", () => {
 	const d = tmp();
+	db(d).exec("BEGIN"); // one transaction: 1200 fsyncs took 9 s on the CI disk (brook 12-08)
 	for (let i = 0; i < 1200; i++) P.addPerson({ name: `P${i}`, aliases: [`wxid_p${i}xx`] }, d);
+	db(d).exec("COMMIT");
 	const plan = sql => db(d).prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map(r => r.detail).join(" ");
 	assert.match(plan("SELECT * FROM people WHERE name='P5' COLLATE NOCASE"), /USING INDEX people_name/);
 	assert.match(plan("SELECT person_id FROM people_alias WHERE alias='wxid_p5xx'"), /USING (COVERING )?INDEX/);
