@@ -282,11 +282,12 @@ export async function gmailImapRetry<T>(read: (o: { proxy?: string; timeoutMs: n
 }
 
 /** Gmail inbox, read-only. Prefers IMAP + app password (Keychain); falls back to the Gmail MCP OAuth token.
- * Options: account (Gmail address), query (Gmail search; default: recent inbox, no promotions/social). */
+ * Options: account (Gmail address, required: config foryou.sources[].account), query (Gmail search; default: recent inbox, no promotions/social). */
 const gmail: Adapter = {
 	async fetch(src) {
 		const q = String(src.query ?? "in:inbox newer_than:3d -category:promotions -category:social");
-		const account = String(src.account ?? "me@example.com");
+		if (typeof src.account !== "string" || !src.account) throw new Error("gmail source needs account (foryou.sources[].account in ~/.phi/config.json)");
+		const account = src.account;
 		const pass = await keychainPassword(account);
 		if (pass) return gmailImapRetry(o => fetchGmailImap({ user: account, pass, query: q, max: 20, ...o }), proxy || undefined);
 		const token = await gmailToken();
@@ -296,7 +297,7 @@ const gmail: Adapter = {
 		const full = await Promise.all((list.messages ?? []).map((m: any) => curl([...auth, `${base}/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`])));
 		return parseGmail(full);
 	},
-	howToRead: (src, refs) => `Gmail ${String(src.account ?? "me@example.com")}, item ids ${refs.join(", ") || "n/a"} (IMAP UIDs in INBOX if numeric, else Gmail API ids). Easiest: search with the gmail MCP tool search_emails using the subject, then read_email.`,
+	howToRead: (src, refs) => `Gmail ${String(src.account ?? "(no account set)")}, item ids ${refs.join(", ") || "n/a"} (IMAP UIDs in INBOX if numeric, else Gmail API ids). Easiest: search with the gmail MCP tool search_emails using the subject, then read_email.`,
 };
 
 /** One immutable local snapshot per expansion; each chat reads from the same batch. */

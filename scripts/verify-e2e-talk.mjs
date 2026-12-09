@@ -1,6 +1,6 @@
 // brook 11-09: "ensure everything consistent, our ui test not covered this... test ensure it rly works".
 // End to end: a real Pi session (scripted model) with the real remote, chat (/talk) and footer plugins, the real hub,
-// the deployed relay page (https://rc.brooktang.fun; PHI_E2E_LOCAL=1 uses the hub's own page) in Chromium at iPad and iPhone size.
+// the deployed relay page (config remote.cloudflare.origin; PHI_E2E_LOCAL=1 uses the hub's own page) in Chromium at iPad and iPhone size.
 // Per viewport: /talk (idle and while Pi works) turns talk mode on in the bottom footer line on the page and in the Mac
 // snapshot, never in the row above the input, never a '/talk' bubble or a 'Steering:' row; one sent message is one bubble,
 // also after a reload; the 4u count equals the open loops (old 'later'/'waiting' lines count as open).
@@ -41,7 +41,7 @@ const { piSession, say } = await import("../tests/helpers/pi-session.mjs");
 
 const local = process.env.PHI_E2E_LOCAL === "1";
 const relayOrigin = local ? undefined : cloudflareOrigin();
-if (!local && (!relayOrigin || new URL(relayOrigin).origin !== "https://rc.brooktang.fun")) throw Error("Expected the deployed https://rc.brooktang.fun relay origin");
+if (!local && !relayOrigin) throw Error("Set remote.cloudflare.origin in ~/.phi/config.json (the deployed relay) or use PHI_E2E_LOCAL=1");
 const output = new URL(`../.private/var/runs/test-ui/e2e-talk-${Date.now()}/`, import.meta.url).pathname;
 mkdirSync(output, { recursive: true });
 const report = { origin: relayOrigin ?? "local hub page", output, checks: [], screenshots: [], browserErrors: [], status: "failed" };
