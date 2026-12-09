@@ -26,7 +26,6 @@ import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 import { meetingsForBrook, wechatGroupMuted } from "./source-rules.ts";
 import { activeLines, sourceLine, endRound, expireItems, itemMessages, recentClosed, getCursor, getMeta, healthState, lastRounds, openItems, prune, saveHealth, seenByKind, setCursor, setMeta, setRoundTrace, sourceFailed, sourceOk, sourceRows, staleSources, startRound } from "./db.ts";
 import { feedbackForPrompt } from "./filter-log.ts";
-import { migrate1120 } from "./migrate-1120.ts";
 import { applyRound, isChannelItem, parseRound, promptHash, readPromptTemplate, roundPrompt, type Batch } from "./round.ts";
 
 const P = paths();
@@ -48,8 +47,6 @@ const log = (s: string) => { const line = `[${new Date().toISOString()}] ${s}\n`
 
 function setup(): Config {
 	mkdirSync(P.dir, { recursive: true });
-	const m = migrate1120(P.dir);
-	if (m) log(`migrated to the minimal model: ${m.cursors} cursors; ${m.moved.length} old files -> ${m.legacy ?? "(none)"}`);
 	return foryouConfig();
 }
 
