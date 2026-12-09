@@ -1,7 +1,7 @@
 // brook 11-10 ("simple is greatest"): a 4u item is text, a source and maybe refs. Two things happen to it: brook
 // comments on it (Enter puts the text in the input) or it is removed (× or the foryou tool). No statuses, lines,
 // buttons, owners or levels. Stored in foryou.db items (title = the text).
-import { closeItem, insertItem, openItems, reopenItem, setTitle, type DbItem } from "./db.ts";
+import { closeItem, getItem, insertItem, openItems, reopenItem, setTitle, type DbItem } from "./db.ts";
 import { clearLive } from "./live-strip.ts";
 import { loopEvent } from "./proactive-store.ts";
 import { isBacklog } from "./source-rules.ts";
@@ -43,7 +43,11 @@ export function removeItem(id: string, why: string, dir?: string): boolean {
 	return true;
 }
 
+/** An intake item (docs/method/4u-intake.md) is not restored while its sender already opened a new one on that key:
+ *  one open item per source+key. */
 export function restoreItem(id: string, dir?: string): boolean {
+	const key = getItem(id, dir)?.source_key ?? "";
+	if (key.startsWith("intake:") && openItems(dir).some(i => i.source_key === key)) return false;
 	return reopenItem(id, dir);
 }
 
