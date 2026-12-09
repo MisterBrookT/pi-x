@@ -7,7 +7,7 @@ Models: the 4u session uses role `4u`, rounds `4u-round`, the quota fallback `he
 
 ## How it is built
 
-`index.ts` is the Pi extension (4u list on the Mac, `remember`); `daemon.ts` is the launchd daemon that runs rounds.
+`index.ts` is the Pi extension (4u list on the Mac, `remember`); `daemon.ts` is the launchd daemon that runs rounds; `hub.ts` its phone routes; `web.ts` + `web/` its phone page pieces.
 
 ```mermaid
 flowchart LR
