@@ -332,7 +332,7 @@ export function dingSyncedAt(root = dingRoot): number {
 export function autoQuitApps(json: string | undefined, watched = ["DingTalk", "WeChat", "微信", "Feishu", "Lark", "飞书"]): string[] {
 	try { const t = JSON.parse(json ?? "{}"); return watched.filter(a => t[a] === true); } catch { return []; }
 }
-export async function magicQuitList(): Promise<string | undefined> {
+export async function magicQuitList(exec: (cmd: string, a: string[], o: object) => Promise<{ stdout: string | Buffer }> = run): Promise<string | undefined> {
 	try {
 		const { stdout } = await exec("defaults", ["export", "com.MagicQuit", "-"], { timeout: 5_000 });
 		const m = String(stdout).match(/<key>com\.MagicQuit\.toggleStatus<\/key>\s*<data>([\s\S]*?)<\/data>/);

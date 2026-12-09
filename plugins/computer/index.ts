@@ -195,7 +195,7 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 			backend ? `\u2713 Backend ${BACKEND} loaded` : `\u2717 Backend ${BACKEND} not found`,
 			renderReport(report, helperPath()),
 		].join("\n");
-		ctx.ui.notify(text, report.ready && backend ? "info" : "warn");
+		ctx.ui.notify(text, report.ready && backend ? "info" : "warning");
 	};
 
 	/**

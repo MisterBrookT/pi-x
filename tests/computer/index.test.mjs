@@ -284,6 +284,15 @@ test("the check action reports backend and permission state together", async () 
 	assert.match(h.notices[0].message, /Computer use is ready/);
 });
 
+// brook 2026-12-09 (refactor phase 3, found by tsc --strict): the check passed "warn", which Pi does not know, so a
+// missing permission showed as a plain status line. Pi's kinds are info, warning and error.
+test("the check action warns when a permission is missing", async () => {
+	const backend = createFakeBackend();
+	const h = harness({ backend: backend.module, tcc: "kTCCServiceAccessibility|0\nkTCCServiceScreenCapture|2" });
+	await h.action("check");
+	assert.equal(h.notices[0].level, "warning");
+});
+
 test("the stop action releases the managed browser", async () => {
 	// A managed browser is spawned detached, so without an explicit release a
 	// Chrome window and its throwaway profile directory outlive the work.

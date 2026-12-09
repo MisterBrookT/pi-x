@@ -1,4 +1,4 @@
-import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
+import { isKeyRelease, matchesKey, type KeyId } from "@earendil-works/pi-tui";
 
 export type LiveAction = "reply" | "show" | "close" | "do";
 
@@ -115,7 +115,7 @@ export function createLiveFocus(options: {
 			} else {
 				const number = rows
 					.slice(0, 9)
-					.findIndex((_, i) => matchesKey(data, String(i + 1)));
+					.findIndex((_, i) => matchesKey(data, String(i + 1) as KeyId));
 				if (number >= 0) {
 					selectedId = rows[number].id;
 					options.render();

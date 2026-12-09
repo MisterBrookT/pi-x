@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
-import { pageBack, newSince, firstSeen, foryouConfig, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source } from "./proactive.ts";
+import { pageBack, newSince, firstSeen, foryouConfig, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source, type WorkSession } from "./proactive.ts";
 import { memoryDir, memoryForPrompt } from "./proactive-memory.ts";
 import { readCacheLine } from "../core/cache-watch.ts";
 import { markReviewed, readSchedule, reviewDue as weeklyDue, weekCard, weekClosed, weekSummary } from "./filter-review.ts";
@@ -212,7 +212,7 @@ async function tick(cfg: Config) {
 		const at = new Date().toISOString(), seen = seenByKind(sourceKind, P.dir);
 		const kinds = [...new Set(cfg.sources.map(s => sourceKind(s.name)).filter(Boolean))];
 		for (const k of kinds) seen[k] ??= at;
-		const dingStale = dingLooksStale(dingNewest.at, dingSyncedAt()) ? [{ text: `DingTalk: newest message is ${Math.round((Date.now() - Date.parse(dingNewest.at)) / 3_600_000)} h old (app closed or not syncing?)`, since: dingNewest.at }] : [];
+		const dingAt = dingNewest.at, dingStale = dingAt && dingLooksStale(dingAt, dingSyncedAt()) ? [{ text: `DingTalk: newest message is ${Math.round((Date.now() - Date.parse(dingAt)) / 3_600_000)} h old (app closed or not syncing?)`, since: dingAt }] : [];
 		if (dingNewest.launched) { log("DingTalk was not running: started it (open -ga DingTalk)"); dingNewest.launched = false; }
 		if (Date.now() - gmail.at > 3_600_000) { const st = await checkGmailAuth(); gmail = { at: Date.now(), state: st === "unknown" ? gmail.state : st, since: st === "ok" ? "" : gmail.since || at }; }
 		const quitters = autoQuitApps(await magicQuitList()).map(a => ({ text: `MagicQuit quits ${a} after idling; 4u misses its messages. Turn it off for ${a} in MagicQuit.`, since: at }));

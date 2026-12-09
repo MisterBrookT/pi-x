@@ -80,7 +80,7 @@ export function applyCardEdits(dir: string, edits: CardEdit[], o: { source?: str
 }
 function editCards(dir: string, edits: CardEdit[], o: { source?: string; now?: Date } = {}): { card: string; added: string[]; removed: string[]; text: string }[] {
 	const day = (o.now ?? new Date()).toISOString().slice(0, 10);
-	const changes: { card: string; added: string[]; removed: string[] }[] = [];
+	const changes: { card: string; added: string[]; removed: string[]; text: string }[] = [];
 	for (const e of edits) {
 		const name = cardName(e.card);
 		if (!name) continue;

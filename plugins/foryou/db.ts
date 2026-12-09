@@ -223,7 +223,7 @@ export function saveMessages(msgs: { id: string; source: string; sourceKey: stri
 export function startRound(dir?: string, dry = false): number {
 	return Number(db(dir).prepare("INSERT INTO rounds(started, dry) VALUES(?, ?)").run(now(), dry ? 1 : 0).lastInsertRowid);
 }
-export function endRound(id: number, r: Omit<Round, "id" | "started" | "ended" | "dry">, dir?: string) {
+export function endRound(id: number, r: Omit<Round, "id" | "started" | "ended" | "dry" | "problems">, dir?: string) {
 	db(dir).prepare("UPDATE rounds SET ended=?, sources_read=?, msgs_read=?, passed=?, dropped=?, items_open=?, added=?, merged=?, closed=?, errors=?, model=?, model_ms=?, prompt_chars=? WHERE id=?")
 		.run(now(), r.sources_read, r.msgs_read, r.passed, r.dropped, r.items_open, r.added, r.merged, r.closed, JSON.stringify(r.errors), r.model, r.model_ms, r.prompt_chars, id);
 }

@@ -90,6 +90,17 @@ test("regression: MagicQuit set to quit DingTalk/WeChat/Feishu is reported, so a
   const live = await magicQuitList(); if (live) assert.equal(typeof JSON.parse(live), "object", "reads the real MagicQuit prefs");
 });
 
+// brook 2026-12-09 (refactor phase 3, found by tsc --strict): magicQuitList called an undefined `exec`, the ReferenceError
+// was caught, and the check never saw MagicQuit at all. It reads `defaults export com.MagicQuit -` through its exec.
+test("magicQuitList reads MagicQuit's toggle list through defaults", async () => {
+  const { magicQuitList } = await import("../../plugins/foryou/proactive-sources.ts");
+  const data = Buffer.from(JSON.stringify({ DingTalk: true })).toString("base64");
+  const calls = [];
+  const exec = async (cmd, args) => { calls.push([cmd, ...args]); return { stdout: `<key>com.MagicQuit.toggleStatus</key>\n<data>\n${data}\n</data>` }; };
+  assert.equal(await magicQuitList(exec), JSON.stringify({ DingTalk: true }));
+  assert.deepEqual(calls, [["defaults", "export", "com.MagicQuit", "-"]]);
+});
+
 // brook 12-06: "Rename the 4u Mac app to phi ... give it the icon (build AppIcon.icns from the svg with rsvg-convert + iconutil, set CFBundleIconFile)".
 test("install: the Phi Proactive app gets the phi icon from assets/phi-icon.svg", async () => {
   const { readFileSync } = await import("node:fs");

@@ -194,7 +194,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		// A component, so the rule spans the full pane width like the input box line (brook 11-05).
 		setOrderedWidget(ctx.ui, "foryou-live", body ? () => ({ render: (w: number) => [stripRule(w), ...body.map(l => truncateToWidth(l, w))], invalidate() {} }) : undefined);
 	};
-	const actLive = (id: string, verb: LiveAction, ctx: ExtensionContext) => {
+	const actLive = (id: string, verb: "reply" | "show" | "close", ctx: ExtensionContext) => {
 		// Claim by id, exactly like the phone endpoint; a stale selection never replies twice.
 		// Close drops the ask (undoable), never parks it (brook 11-09: "do it or delete it").
 		const a = verb === "close" ? dropLive(id, deps.dir, Date.now(), true) : takeLive(id, deps.dir);

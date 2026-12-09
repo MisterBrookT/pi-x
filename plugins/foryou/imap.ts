@@ -94,7 +94,7 @@ export async function fetchGmailImap(o: ImapOpts): Promise<Msg[]> {
 	const sock = await open(o.host ?? "imap.gmail.com", 993, o.proxy);
 	let buf = Buffer.alloc(0), n = 0;
 	const timer = setTimeout(() => sock.destroy(new Error("imap timeout")), o.timeoutMs ?? 45_000);
-	sock.on("data", d => { buf = Buffer.concat([buf, d]); });
+	sock.on("data", (d: Buffer) => { buf = Buffer.concat([buf, d]); });
 	const wait = (re: RegExp) => new Promise<Buffer>((res, rej) => {
 		const check = () => { const s = buf.toString("latin1"); const m = s.match(re); if (m) { const end = m.index! + m[0].length; const got = buf.subarray(0, end); buf = buf.subarray(end); cleanup(); res(got); } };
 		const onErr = (e: Error) => { cleanup(); rej(e); };
