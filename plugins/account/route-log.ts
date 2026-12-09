@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { kvGet, kvSet, logAdd, logRead } from "../core/phidb.ts";
 import { homedir } from "node:os";
 import { accounts, noteOutcome, recordAccountUsed, routable, sessionAccounts, usage } from "./accounts.ts";
-import { createDispatch, type Routing } from "../core/auto-dispatch.ts";
+import type { Outcome } from "../core/route-outcome.ts";
 import { autoModels, decide, live, type Acct, type Ask, type Decision, type Ev, type Family, type Model, type Seat } from "./route-decide.ts";
 import { recheck } from "./usage-recheck.ts";
 import { ROUTING_DEFAULTS, routingSpec, type RoutingSpec } from "./routing-spec.ts";
@@ -96,30 +96,27 @@ export function seats(): Seat[] {
 }
 
 /**
- * Open one request: the accounts it may try, in order, and where their answers go. A limit or login failure is appended
- * to the failure log at once; every answer is noted as the account's last one; the account that answered is the one the
- * footer shows. The provider plugin only sends and reports (core/auto-dispatch.ts).
+ * The account layer, the same for Auto and a picked model (brook 12-09: "two layers"; Auto only picks the model). The
+ * accounts this request may try, in order: decide() with the model locked, so the session keeps its account. When every
+ * account has a failure on record, the best one is still tried, so the provider's own answer is what the user sees.
  */
-export function openRequest(model: string, accountIds: string[], family: Family, sessionId?: string, o: { bind?: boolean; home?: string } = {}): Routing {
-	const home = o.home ?? phiHome();
-	return createDispatch({ modelKey: model, allowedAccountIds: accountIds, maxAttempts: accountIds.length }, o.bind === false ? undefined : sessionId, (account, outcome, meta) => {
-		if (outcome.kind === "limit" || outcome.kind === "auth") record(home, model, account, outcome);
+export function accountOrder(model: string, family: Family, sessionId?: string, now = Date.now()): string[] {
+	const all = evidence(now), m = { model, family }, seat = sessionId ?? "", s = seats(), spec = routingSpec();
+	// Locked to this model's provider: moving to another provider is Auto's job, one layer up.
+	const one = { ...spec, provider: { ...spec.provider, switch_when_locked_out: false } }, ask: Ask = { locked: m, parent: process.env.PI_SUBAGENT_PARENT_SESSION };
+	const d = decide([], all, readEvents(phiHome(), now), now, s, seat, one, ask);
+	return d?.accounts ?? decide([], all.map(a => ({ ...a, left: a.left === 0 ? undefined : a.left })), [], now, s, seat, one, ask)?.accounts.slice(0, 1) ?? [];
+}
+/**
+ * What an account the provider really tried answered. A limit or login failure goes to the failure log at once (so Auto,
+ * one layer up, sees it on its next decision); every answer is noted as the account's last one; the account that
+ * answered is the one the footer shows.
+ */
+export function reportAnswer(model: string, family: Family, sessionId: string | undefined, account: string, outcome: Outcome, meta: { status?: number; requestId?: string | null } = {}): void {
+	try {
+		if (outcome.kind === "limit" || outcome.kind === "auth") record(phiHome(), model, account, outcome);
 		if (outcome.kind === "ok" && sessionId) recordAccountUsed(sessionId, account, family);
 		// A login that could not be read gave no answer to note.
 		if (meta.status !== undefined) noteOutcome(account, meta.status, outcome.kind === "ok" ? "ok" : outcome.kind === "limit" ? "quota" : outcome.kind === "auth" && outcome.reason !== "token" ? outcome.reason : "other", meta.requestId);
-	});
-}
-/**
- * A picked model (/model, Ctrl+P, the phone picker): the same decision for that one model, so the session keeps its
- * account. When every account has a failure on record, the best one is still tried, so the provider's own answer is
- * what the user sees. The provider closes the request itself (finishDispatch).
- */
-export function pickedRequest(model: string, family: Family, sessionId?: string, now = Date.now()): Routing {
-	const all = evidence(now), home = phiHome(), m = { model, family }, seat = sessionId ?? "", s = seats(), spec = routingSpec();
-	// A picked model locks its provider: never another provider here, whatever switch_when_locked_out says (that is Auto's).
-	const one = { ...spec, provider: { ...spec.provider, switch_when_locked_out: false } }, ask: Ask = { locked: m, parent: process.env.PI_SUBAGENT_PARENT_SESSION };
-	const d = decide([], all, readEvents(home, now), now, s, seat, one, ask);
-	// Last resort: one account, the best by the same rule with the failures left out.
-	const ids = d?.accounts ?? decide([], all.map(a => ({ ...a, left: a.left === 0 ? undefined : a.left })), [], now, s, seat, one, ask)?.accounts.slice(0, 1) ?? [];
-	return openRequest(model, ids, family, sessionId, { bind: false, home });
+	} catch { /* the log is unwritable: the request's own answer stands */ }
 }

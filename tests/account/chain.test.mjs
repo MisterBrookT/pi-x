@@ -11,15 +11,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import register, { config, limited, DEFAULT_CHAIN, capContext } from '../../plugins/account/chain.ts';
 import { piSession, call, say } from '../helpers/pi-session.mjs';
-import { routingFor, consumeAttempt, reportFailure, reportOutcome } from '../../plugins/core/auto-dispatch.ts';
+import { accountOrder, reportAnswer } from '../../plugins/account/route-log.ts';
 import { logRead as __lr, logClear as __lc } from "../../plugins/core/phidb.ts";
 import { phiState } from "../helpers/phi-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 // Auto's order is the spec's provider order, each as its role model (core/models.ts main/fallback, config.json `models`).
 const order = ([main, fallback]) => { const f=join(process.env.PHI_HOME,'config.json'), c=existsSync(f)?JSON.parse(readFileSync(f,'utf8')):{}; const ref=m=>{const i=m.indexOf('/');return {provider:m.slice(0,i),family:'x',version:m.slice(i+1)}}; if(main) c.models={main:ref(main),...(fallback?{fallback:ref(fallback)}:{})}; else delete c.models; writeFileSync(f,JSON.stringify(c)); };
-// The fake stream stands in for the provider: a real limit spends one allowed account and names it in the receipt.
-const authHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); const id=r?.allowedAccountIds.find(a=>consumeAttempt(r.token,a)); if(id) reportOutcome(r.token,id,{kind:'auth',scope:'account',reason:'unauthorized'},{status:401}); return id; };
-const limitHit=(model,options)=>{ const r=routingFor(model,options?.sessionId); const id=r?.allowedAccountIds.find(a=>consumeAttempt(r.token,a)); if(id) reportFailure(r.token,id,'model'); };
+// The fake stream stands in for the provider's account layer: the first account in order answers with a limit or login failure.
+const fam=model=>model.provider.includes('codex')?'codex':'claude';
+const firstOf=(model,options)=>accountOrder(`${model.provider}/${model.id}`,fam(model),options?.sessionId)[0];
+const authHit=(model,options)=>{ const id=firstOf(model,options); if(id) reportAnswer(`${model.provider}/${model.id}`,fam(model),options?.sessionId,id,{kind:'auth',scope:'account',reason:'unauthorized'},{status:401}); return id; };
+const limitHit=(model,options)=>{ const id=firstOf(model,options); if(id) reportAnswer(`${model.provider}/${model.id}`,fam(model),options?.sessionId,id,{kind:'limit',scope:'model'}); };
 
 test('caps scoped models at >=200K only (brook 11-15 "smaller than 200k, no need ... only for scoped model")',async()=>{
  const { setScope, contextLimit } = await import('../../plugins/account/context-cap.ts'); const CONTEXT_LIMIT=contextLimit();
@@ -43,7 +45,6 @@ test('model order: the spec provider order, each as its role model; no per-sessi
 });
 
 test('one failed entry makes exactly one hop; user and tool results are not edited or resent; after the last model Auto stops and says so', async () => {
- const { consumeAttempt, reportFailure, routingFor }=await import('../../plugins/core/auto-dispatch.ts');
  for(const f of ['route.json']) rmSync(join(process.env.PHI_HOME,f),{force:true}); __lc('route-event');
  const handlers={}, sends=[], models=DEFAULT_CHAIN.map(k=>{const [provider,id]=k.split('/');return {provider,id};});
  let model={provider:'phi-auto',id:'auto'}, switches=[], vm;
@@ -51,11 +52,9 @@ test('one failed entry makes exactly one hop; user and tool results are not edit
  const ctx={get model(){return model;},sessionManager:{getSessionId:()=>'s1'},modelRegistry:{find:(p,id)=>models.find(m=>m.provider===p&&m.id===id)}};
  // One Auto request that the provider answers with a quota error on `account`: route, attempt, receipt, error turn, settle.
  const quota=async(account,entry,errorMessage='429')=>{
-  const routed=vm.route({},ctx).model, routing=routingFor(routed,'s1');
-  assert.ok(routing,'the provider finds this request\'s allowance by session and model');
-  assert.equal(routed.phiRouting,undefined,'the catalog model object is not changed');
-  assert.ok(consumeAttempt(routing.token,account)); assert.equal(consumeAttempt(routing.token,account),false,'an account is tried once');
-  reportFailure(routing.token,account,'model');
+  const routed=vm.route({},ctx).model;
+  assert.equal(accountOrder(`${routed.provider}/${routed.id}`,fam(routed),'s1')[0],account,'the account layer starts on this account');
+  reportAnswer(`${routed.provider}/${routed.id}`,fam(routed),'s1',account,{kind:'limit',scope:'model'});
   handlers.turn_end({message:{role:'assistant',stopReason:'error',errorMessage},messageEntryId:entry},ctx);
   return [`${routed.provider}/${routed.id}`, await handlers.agent_before_settle({outcome:'error'},ctx)];
  };
@@ -73,7 +72,6 @@ test('one failed entry makes exactly one hop; user and tool results are not edit
  assert.deepEqual(r.entries.map(e=>e.customType),['phi-model-chain']); assert.match(r.entries[0].content,/Auto stopped/);
  assert.throws(()=>vm.route({},ctx),/Auto stopped/,'the next request fails visibly instead of trying another model');
  assert.equal(switches.length,0); assert.equal(sends.length,0); assert.equal(model.id,'auto','the selection stays Auto');
- assert.equal(routingFor(models[1],'s1'),undefined,'no allowance is left open');
 });
 
 test('real runtime retries existing user and completed tool result, no double tool execution', {timeout:20000}, async t=>{
@@ -205,7 +203,7 @@ test('real runtime: a login failure mid-turn moves to the next account on the sa
  const h=await piSession(t,({index,model,options})=>{
   if(index===0) return call('bash',{command:'printf kept-result'});
   if(index===1){ tried.push(authHit(model,options)); throw new Error('Anthropic API error 401: {"type":"error","error":{"type":"authentication_error","message":"Invalid authentication credentials"}}'); }
-  tried.push(routingFor(model,options?.sessionId)?.allowedAccountIds.join());
+  tried.push(accountOrder(`${model.provider}/${model.id}`,'claude',options?.sessionId).join());
   return say('done');
  },{extensions:[register]});
  const first=h.session.modelRuntime.getModels('anthropic')[0];
@@ -384,15 +382,20 @@ test("real runtime: raising context-limit.json 220k -> 250k reaches a running se
  assert.equal(h.session.getContextUsage().contextWindow,250000,'footer reads the raised limit');
 });
 
-// brook 12-09 "what's wrong": mlinfra switched Auto -> Opus by pick; the Opus request reused Auto's spent allowance
-// and failed "no Claude account ready (Auto: every account it may try is out)" while accounts had quota.
-test('a pick away from Auto closes its open allowance, so the picked model is not limited by it', async()=>{
- const hs={}; register({on:(e,f)=>{(hs[e]??=[]).push(f);},sendMessage(){},registerVirtualModel(d){hs.route=d.route;}});
- const opus={provider:'phi-anthropic',id:'claude-opus-5-5'};
- const registry={find:(p,i)=>({provider:p,id:i,contextWindow:200000})};
- hs.route({thinkingLevel:'off'},{modelRegistry:registry,sessionManager:{getSessionId:()=>'s-pick'}});
- const open=()=>{ for(const m of ['phi-anthropic/claude-opus-5-5','phi-codex/gpt-6.2-sol']){ const [p,i]=m.split('/'); const x=routingFor({provider:p,id:i},'s-pick'); if(x) return x; } };
- assert.ok(open(),'Auto opened an allowance');
- for(const f of hs.model_select) await f({model:opus},{modelRegistry:registry});
- assert.equal(open(),undefined,'the pick closed it');
+// brook 12-09 "two layers": Auto only picks the model. mlinfra picked Opus by hand after Auto had routed to Opus and got
+// "no Claude account ready (Auto: every account it may try is out)" with two accounts at 79% and 84%: the pick reused
+// Auto's spent per-request allowance. Now Auto keeps no accounts, so Auto on Opus and a picked Opus get the same accounts.
+test('two layers: Auto routed to a model and the same model picked by hand get the same account order', async()=>{
+ writeFileSync(join(process.env.PHI_HOME,'config.json'),JSON.stringify({accounts:[{id:'a',label:'a'},{id:'b',label:'b'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PHI_HOME}]}));
+ __lc('route-event');
+ let vm; const hs={}; register({on:(e,f)=>{(hs[e]??=[]).push(f);},sendMessage(){},registerVirtualModel(d){vm=d;}});
+ const ctx={modelRegistry:{find:(p,i)=>({provider:p,id:i,contextWindow:200000})},sessionManager:{getSessionId:()=>'s-two'}};
+ const routed=vm.route({thinkingLevel:'off'},ctx).model, key=`${routed.provider}/${routed.id}`;
+ const viaAuto=accountOrder(key,'claude','s-two');
+ for(const f of hs.model_select) await f({model:routed},ctx);
+ assert.deepEqual(accountOrder(key,'claude','s-two'),viaAuto,'a pick changes nothing in the account layer');
+ assert.deepEqual(viaAuto,['a','b']);
+ // A limit on a is seen by both: the next request of either starts on b.
+ reportAnswer(key,'claude','s-two','a',{kind:'limit',scope:'model'});
+ assert.deepEqual(accountOrder(key,'claude','s-two'),['b']);
 });

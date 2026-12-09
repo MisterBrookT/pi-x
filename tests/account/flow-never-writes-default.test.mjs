@@ -19,7 +19,8 @@ writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accoun
 writeFileSync(join(process.env.PHI_HOME, "auth.json"), "{}");
 const { piSession, say } = await import("../helpers/pi-session.mjs");
 const { default: register } = await import("../../plugins/account/chain.ts");
-const { routingFor, consumeAttempt, reportFailure } = await import("../../plugins/core/auto-dispatch.ts");
+const { accountOrder, reportAnswer } = await import("../../plugins/account/route-log.ts");
+const fam = m => m.provider.includes("codex") ? "codex" : "claude", hit = (m, s, id, scope) => reportAnswer(`${m.provider}/${m.id}`, fam(m), s, id, { kind: "limit", scope });
 const { kvSet } = await import("../../plugins/core/phidb.ts");
 const { unknownDefault } = await import("../../plugins/account/default-guard.ts");
 const unchanged = msg => assert.deepEqual(JSON.parse(readFileSync(SETTINGS, "utf8")), saved, msg);
@@ -29,7 +30,7 @@ test("a forced Auto fallback and a synced model pick never change settings.json"
 	const settingsManager = SettingsManager.create(agent, agent);
 	const codex = pi => pi.registerProvider("openai-codex", { api: "openai-completions", baseUrl: "https://example.invalid", apiKey: "test", models: [{ id: "gpt-5.3-codex", name: "c", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 500000, maxTokens: 1000 }] });
 	const h = await piSession(t, ({ index, model, options }) => {
-		if (index === 0) { const r = routingFor(model, options?.sessionId), id = r?.allowedAccountIds.find(a => consumeAttempt(r.token, a)); if (id) reportFailure(r.token, id, "account"); throw new Error("429 rate limit"); }
+		if (index === 0) { const id = accountOrder(`${model.provider}/${model.id}`, fam(model), options?.sessionId)[0]; if (id) hit(model, options?.sessionId, id, "account"); throw new Error("429 rate limit"); }
 		return say("ok");
 	}, { extensions: [codex, register], settingsManager });
 	const first = h.session.modelRuntime.getModels("anthropic")[0];

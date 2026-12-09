@@ -8,9 +8,8 @@ import { pathToFileURL } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import { type Account, accounts, markAlive, markDead, routable } from "../account/accounts.ts";
-import { consumeAttempt, finishDispatch, markOutput, reportOutcome, routingFor, type Routing } from "../core/auto-dispatch.ts";
 import { classifyCodex } from "../core/route-outcome.ts";
-import { pickedRequest } from "../account/route-log.ts";
+import { accountOrder, reportAnswer } from "../account/route-log.ts";
 import { accountIdOf, codexToken } from "./codex-auth.ts";
 
 export const PROVIDER_ID = "phi-codex";
@@ -29,8 +28,8 @@ const homeOf = (a: Account) => a.dir!;
 /** A ChatGPT usage limit another account can serve. Not overload, not auth, not bad requests. */
 export const isCodexQuota = (message: string): boolean => classifyCodex(message).kind === "limit";
 
-type Deps = { accounts: () => Account[]; picked: (model: string, session?: string) => Routing; token: (home: string, signal?: AbortSignal) => Promise<string>; inner?: CodexStream };
-const defaults: Deps = { accounts: () => accounts("codex"), picked: (model, session) => pickedRequest(model, "codex", session), token: (home, signal) => codexToken(home, { signal }) };
+type Deps = { accounts: () => Account[]; order: (model: string, session?: string) => string[]; report: typeof reportAnswer; token: (home: string, signal?: AbortSignal) => Promise<string>; inner?: CodexStream };
+const defaults: Deps = { accounts: () => accounts("codex"), order: (model, session) => accountOrder(model, "codex", session), report: reportAnswer, token: (home, signal) => codexToken(home, { signal }) };
 
 /**
  * Send to the accounts the decision named, in its order (account/route-decide.ts), and report each answer. Only an error
@@ -42,41 +41,38 @@ export function createPhiCodexStream(deps: Partial<Deps> = {}) {
 		const out = createAssistantMessageEventStream();
 		void (async () => {
 			const session = options?.sessionId as string | undefined;
-			const auto = routingFor(model, session), routing = auto ?? d.picked(`${model.provider}/${model.id}`, session);
-			const known = new Map(d.accounts().map(a => [a.id, a]));
-			const order = routing.allowedAccountIds.flatMap(id => known.get(id) ?? []);
+			// The account layer, the same for Auto and a picked model (account/route-log.ts accountOrder).
+			const modelKey = `${model.provider}/${model.id}`, known = new Map(d.accounts().map(a => [a.id, a]));
+			const order = d.order(modelKey, session).flatMap(id => known.get(id) ?? []);
+			const report = (id: string, outcome: Parameters<typeof reportAnswer>[4]) => d.report(modelKey, "codex", session, id, outcome);
 			let last: any;
-			try {
 			for (let i = 0; i < order.length; i++) {
 				const account = order[i]!, more = i < order.length - 1;
-				if (!consumeAttempt(routing.token, account.id)) continue;
 				let apiKey: string;
 				try { apiKey = await d.token(homeOf(account), options?.signal); }
 				catch (e) {
-					if (!options?.signal?.aborted) reportOutcome(routing.token, account.id, { kind: "auth", scope: "account", reason: "token" });
+					if (!options?.signal?.aborted) report(account.id, { kind: "auth", scope: "account", reason: "token" });
 					last = { type: "error", reason: "error", error: errorMessage(model, String((e as Error).message)) }; continue;
 				}
 				// With another account left, a usage limit fails fast here instead of sleeping in Pi's retry loop.
-				const inner = (d.inner ?? await loadCodexStream())({ ...model, provider: "openai-codex" }, context, { ...options, apiKey, ...(more || auto ? { maxRetries: 0 } : {}) });
+				const inner = (d.inner ?? await loadCodexStream())({ ...model, provider: "openai-codex" }, context, { ...options, apiKey, ...(more ? { maxRetries: 0 } : {}) });
 				let forwarded = false, rotate = false;
 				for await (const ev of inner as AsyncIterable<any>) {
 					if (!forwarded && ev.type === "error") {
 						const outcome = classifyCodex(String(ev.error?.errorMessage ?? ""));
 						if (!options?.signal?.aborted && (outcome.kind === "limit" || outcome.kind === "auth")) {
-							reportOutcome(routing.token, account.id, outcome);
+							report(account.id, outcome);
 							// brook 12-05: kv accounts-health records it; the health runner (health/runner.ts) puts it on 4u.
 							if (outcome.kind === "auth") markDead(account);
 							if (more) { rotate = true; break; }
 						}
 					}
 					forwarded = true;
-					if (auto && ev.type !== "error" && ev.type !== "start") markOutput(auto.token);
 					out.push(relabel(ev, model.provider));
-					if (ev.type === "done") { reportOutcome(routing.token, account.id, { kind: "ok" }); markAlive(account.id); }
+					if (ev.type === "done") { report(account.id, { kind: "ok" }); markAlive(account.id); }
 				}
 				if (!rotate) { out.end(); return; }
 			}
-			} finally { if (!auto) finishDispatch(routing.token); }
 			out.push(last ?? { type: "error", reason: "error", error: errorMessage(model, "phi-codex: no ChatGPT account ready. Sign in with: CODEX_HOME=~/.codex-<name> codex login --device-auth") });
 			out.end();
 		})();

@@ -5,9 +5,8 @@ import { join } from "node:path";
 import { Text } from "@earendil-works/pi-tui";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { AUTO_KEY } from "../core/model-auto.ts";
-import { finishDispatch } from "../core/auto-dispatch.ts";
 import { autoModels, type Model } from "./route-decide.ts";
-import { current, evidence, openRequest, seats } from "./route-log.ts";
+import { current, evidence, readEvents, seats } from "./route-log.ts";
 import { routingSpec } from "./routing-spec.ts";
 export { evidence };
 import { contextLimit, capContext, installContextCap, loadScope, overLimit, refresh } from "./context-cap.ts";
@@ -31,10 +30,13 @@ export default function modelChain(pi: ExtensionAPI) {
 	// Nothing about the route is kept here: every request asks decide() again from the shared files (route-decide.ts, route-log.ts).
 	// A session keeps only its request in flight.
 	let effective: any, registry: any;
-	let active: { token: string; modelKey: string } | undefined, hops = 0, quiet = 0;
+	// Auto is the model layer only (brook 12-09 "two layers"): it names a model and nothing else. Which account sends it is
+	// the provider's account layer, the same path as a picked model (route-log.ts accountOrder). Only the newest request's
+	// model and start time are kept, to read afterwards what the account layer logged for it.
+	let active: { at: number; modelKey: string } | undefined, hops = 0, quiet = 0;
 	// The last failed request of this turn: its transcript entry, and whether it taught the route anything.
 	let failed: { id: string; modelKey: string; learned: number; output: boolean } | undefined;
-	const drop = () => { if (active) finishDispatch(active.token); active = undefined; };
+	const drop = () => { active = undefined; };
 	let session = "";
 	const now = () => current({ home: home(), models: config().models, spec: routingSpec(), ask: { parent: process.env.PI_SUBAGENT_PARENT_SESSION }, accounts: evidence(), seats: seats(), session: session ?? "", find: (p, id) => registry.find(p, id) });
 
@@ -43,11 +45,7 @@ export default function modelChain(pi: ExtensionAPI) {
 		route(request, ctx) {
 			registry = ctx.modelRegistry; session = ctx.sessionManager?.getSessionId?.() ?? "";
 			const d = now(), [provider, id] = d.model.split("/");
-			// An earlier request of this session may still be in flight (a side question, /btw): its allowance stays open so
-			// its late report is kept; only the newest one is `active`.
-			// This request's accounts; the provider plugin finds them by session and model (core/auto-dispatch.ts).
-			const routing = openRequest(d.model, d.accounts, d.family, session || undefined, { home: home() });
-			active = { token: routing.token, modelKey: d.model };
+			active = { at: Date.now(), modelKey: d.model };
 			effective = capContext(ctx.modelRegistry.find(provider!, id!));
 			return { model: effective, thinkingLevel: request.thinkingLevel, state: { effective: key(effective) } };
 		},
@@ -58,9 +56,7 @@ export default function modelChain(pi: ExtensionAPI) {
 	// (Ctrl+P), whose objects were built under the old cap (brook 11-14: Opus picked by hand still read 200k). Take the
 	// catalog's value at start and on every pick.
 	const fresh = (m: any, registry?: any) => { refresh(m, registry); };
-	// brook 12-09: a pick away from Auto left Auto's spent allowance open under the same session and model, and the picked
-	// model's request found it (routingFor) and failed "every account it may try is out" with accounts left. A pick closes it.
-	pi.on("model_select", (e: any, ctx: any) => { loadScope(); fresh(e?.model, ctx?.modelRegistry); if (key(e?.model) !== AUTO_KEY) drop(); });
+	pi.on("model_select", (e: any, ctx: any) => { loadScope(); fresh(e?.model, ctx?.modelRegistry); });
 	// brook 11-14 "the footer still shows 200k, seems reload changed something": the two panes that kept working on Opus
 	// read 200k after the reload while idle ones read 220k, so something hands the session a model object with the old
 	// window during a turn. Whatever does it, the session's own model is set back to the cap at every turn edge, so the
@@ -80,15 +76,16 @@ export default function modelChain(pi: ExtensionAPI) {
 		try { registry = ctx.modelRegistry; session = ctx.sessionManager?.getSessionId?.() ?? ""; const [provider, id] = now().model.split("/"); effective = capContext(ctx.modelRegistry.find(provider!, id!)); } catch { /* no route now: plain "Auto" */ }
 	});
 	pi.on("before_agent_start", () => { hops = 0; quiet = 0; failed = undefined; drop(); });
-	// What a request's accounts answered went to the shared log the moment the provider reported it (route-log.ts openRequest),
+	// What a request's accounts answered went to the shared log the moment the provider reported it (route-log.ts reportAnswer),
 	// so a limit on the first account is remembered even when the second one answered, whatever the final error text says.
 	pi.on("turn_end", (e, ctx) => {
 		const m = e.message as any;
 		if (key(ctx.model) !== AUTO_KEY || m.role !== "assistant") return;
-		const was = active, dispatch = was && finishDispatch(was.token);
+		const was = active;
 		active = undefined;
-		const n = dispatch?.failures.size ?? 0;
-		if (m.stopReason === "error" && was && (n || limited(m.errorMessage ?? ""))) failed = { id: e.messageEntryId, modelKey: was.modelKey, learned: n, output: !!dispatch?.output };
+		const n = was ? readEvents(home()).filter(ev => ev.at >= was.at && ev.model === was.modelKey).length : 0;
+		const output = Array.isArray(m.content) && m.content.some((c: any) => (c.type === "text" && c.text) || c.type === "toolCall");
+		if (m.stopReason === "error" && was && (n || limited(m.errorMessage ?? ""))) failed = { id: e.messageEntryId, modelKey: was.modelKey, learned: n, output };
 		else { failed = undefined; if (m.stopReason !== "error") hops = 0; }
 	});
 	// An error turn cannot continue inside the low-level loop: retry at final settlement, on whatever decide() says now.

@@ -38,9 +38,8 @@ import {
 	type ToolResultMessage,
 } from "@earendil-works/pi-ai";
 import { fastModeActiveFor, recordFastModeFallback } from "../core/fast-mode.ts";
-import { consumeAttempt, finishDispatch, markOutput, reportOutcome, routingFor } from "../core/auto-dispatch.ts";
 import { classifyClaude, isFastModeUnsupported } from "../core/route-outcome.ts";
-import { pickedRequest } from "../account/route-log.ts";
+import { accountOrder, reportAnswer } from "../account/route-log.ts";
 import { type Account, accounts } from "../account/accounts.ts";
 import { readClaudeToken } from "./claude-auth.ts";
 import {
@@ -647,33 +646,34 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 					h.Authorization = `Bearer ${fresh}`;
 					return doFetch(url, { method: "POST", headers: h, body: serialized, signal: options?.signal });
 				};
-				// Which accounts, in which order, is decided outside this file (account/route-decide.ts): by Auto's open request,
-				// or for a picked model by the same decision over every account. This file only sends and reports the answer.
-				const auto = routingFor(model as any, options?.sessionId);
-				const routing = auto ?? pickedRequest(`${model.provider}/${model.id}`, "claude", options?.sessionId);
+				// The account layer: which accounts, in which order, is decided outside this file (account/route-log.ts
+				// accountOrder), the same for Auto and a picked model. This file only sends and reports the answer.
+				const modelKey = `${model.provider}/${model.id}`;
 				const known = new Map(accounts("claude").map(a => [a.id, a]));
-				const order = routing.allowedAccountIds.flatMap(id => known.get(id) ?? []);
-				if (!order.length) { if (!auto) finishDispatch(routing.token); throw new Error("phi-anthropic: no Claude account ready (see /account)"); }
+				const order = accountOrder(modelKey, "claude", options?.sessionId).flatMap(id => known.get(id) ?? []);
+				if (!order.length) throw new Error("phi-anthropic: no Claude account ready (see /account)");
+				const tried = new Set<string>();
 				// The account that gave the answer. The fast-mode retry goes back to it: a retry is not a new attempt,
 				// and spending a second account on it emptied a one-account stage ("this stage's accounts are used up").
 				let answered: Account | undefined;
 				const told = (account: Account, res: Response, text: string) => {
 					const outcome = classifyClaude(res.status, text, res.headers, { oauth, fast: wantsFast && !!body.speed });
 					// A fast-mode rejection (incl. the fast-only 429) says nothing about the account.
-					if (outcome.kind !== "fast") reportOutcome(routing.token, account.id, outcome, { status: res.status, requestId: res.headers.get("request-id") ?? res.headers.get("x-request-id") });
+					if (outcome.kind !== "fast") reportAnswer(modelKey, "claude", options?.sessionId, account.id, outcome, { status: res.status, requestId: res.headers.get("request-id") ?? res.headers.get("x-request-id") });
 					return outcome;
 				};
 				const sendAll = async () => {
 					if (answered) { const res = await send(answered); if (!options?.signal?.aborted) told(answered, res, res.ok ? "" : await res.clone().text().catch(() => "")); return res; }
 					let last: Response | undefined, unread: unknown;
 					for (const account of order) {
-						if (!consumeAttempt(routing.token, account.id)) continue;
+						if (tried.has(account.id)) continue;
+						tried.add(account.id);
 						if (last) await last.body?.cancel().catch(() => undefined);
 						let res: Response;
 						try { res = await send(account); }
 						catch (e) {
 							if (!(e as { phiToken?: boolean })?.phiToken || options?.signal?.aborted) throw e;
-							reportOutcome(routing.token, account.id, { kind: "auth", scope: "account", reason: "token" });
+							reportAnswer(modelKey, "claude", options?.sessionId, account.id, { kind: "auth", scope: "account", reason: "token" });
 							unread = e;
 							continue;
 						}
@@ -684,10 +684,9 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 						if (outcome.kind !== "limit" && outcome.kind !== "auth") return res;
 					}
 					if (last) return last;
-					throw unread ?? new Error("phi-anthropic: no Claude account ready (Auto: every account it may try is out)");
+					throw unread ?? new Error("phi-anthropic: no Claude account ready (every account was tried)");
 				};
 				let response: Response;
-				try {
 				response = await sendAll();
 				await options?.onResponse?.({ status: response.status, headers: Object.fromEntries(response.headers.entries()) }, model);
 
@@ -711,14 +710,12 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 					await options?.onResponse?.({ status: response.status, headers: Object.fromEntries(response.headers.entries()) }, model);
 					if (response.ok) recordFastModeFallback(model);
 				}
-				} finally { if (!auto) finishDispatch(routing.token); }
 
 				if (!response.ok || !response.body) {
 					const errText = await response.text().catch(() => "");
 					throw new Error(`Anthropic API error ${response.status}: ${errText}`);
 				}
 
-				if (auto) markOutput(auto.token);
 				stream.push({ type: "start", partial: output });
 
 				type Block = (ThinkingContent | TextContent | (ToolCall & { partialJson: string })) & {
