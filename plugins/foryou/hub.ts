@@ -6,6 +6,7 @@ import { watchFile, unwatchFile } from "node:fs";
 import { forYouRows, forYouStrip } from "./for-you-list.ts";
 import { removeItem, restoreItem } from "./items.ts";
 import { dbPath } from "./db.ts";
+import { intake, IntakeError } from "./intake.ts";
 import type { HubPlugin } from "../core/hub-plugin.ts";
 import { avatarFile, readFileOrUndefined, sourceIconFile } from "./avatarkit.ts";
 import { paths as proactivePaths } from "./proactive.ts";
@@ -93,6 +94,11 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 		close: () => { unwatchFile(inbox, onProactive); unwatchFile(memLog, onProactive); unwatchFile(liveFile, onProactive); clearInterval(wake); if (g.__phiForYouWake === wake) g.__phiForYouWake = undefined; },
 		async route(method, path, body) {
 			if (method === "GET" && path === "/api/foryou") return { status: 200, body: forYou() };
+			// The intake for outside senders (docs/method/4u-intake.md); the same function as scripts/4u.mjs.
+			if (method === "POST" && path === "/api/foryou/intake") {
+				try { const r = intake(await body().catch(() => ({})) ?? {}, dir); onProactive(); return { status: 200, body: r }; }
+				catch (e) { return e instanceof IntakeError ? { status: 400, body: { error: e.message } } : { status: 500, body: { error: String((e as Error)?.message ?? e) } }; }
+			}
 			// Live strip: asks that came in mid-thread. reply/show tell 4u; close drops it (undoable).
 			// Do all: one 4u turn for every waiting ask; rows clear as each is handled (loop made/closed, his reply).
 			if (method === "POST" && path === "/api/foryou/live/all/do") {
