@@ -383,3 +383,16 @@ test("real runtime: raising context-limit.json 220k -> 250k reaches a running se
  assert.equal(h.session.model.contextWindow,250000,'compaction reads the raised limit');
  assert.equal(h.session.getContextUsage().contextWindow,250000,'footer reads the raised limit');
 });
+
+// brook 12-09 "what's wrong": mlinfra switched Auto -> Opus by pick; the Opus request reused Auto's spent allowance
+// and failed "no Claude account ready (Auto: every account it may try is out)" while accounts had quota.
+test('a pick away from Auto closes its open allowance, so the picked model is not limited by it', async()=>{
+ const hs={}; register({on:(e,f)=>{(hs[e]??=[]).push(f);},sendMessage(){},registerVirtualModel(d){hs.route=d.route;}});
+ const opus={provider:'phi-anthropic',id:'claude-opus-5-5'};
+ const registry={find:(p,i)=>({provider:p,id:i,contextWindow:200000})};
+ hs.route({thinkingLevel:'off'},{modelRegistry:registry,sessionManager:{getSessionId:()=>'s-pick'}});
+ const open=()=>{ for(const m of ['phi-anthropic/claude-opus-5-5','phi-codex/gpt-6.2-sol']){ const [p,i]=m.split('/'); const x=routingFor({provider:p,id:i},'s-pick'); if(x) return x; } };
+ assert.ok(open(),'Auto opened an allowance');
+ for(const f of hs.model_select) await f({model:opus},{modelRegistry:registry});
+ assert.equal(open(),undefined,'the pick closed it');
+});

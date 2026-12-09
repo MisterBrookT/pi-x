@@ -58,7 +58,9 @@ export default function modelChain(pi: ExtensionAPI) {
 	// (Ctrl+P), whose objects were built under the old cap (brook 11-14: Opus picked by hand still read 200k). Take the
 	// catalog's value at start and on every pick.
 	const fresh = (m: any, registry?: any) => { refresh(m, registry); };
-	pi.on("model_select", (e: any, ctx: any) => { loadScope(); fresh(e?.model, ctx?.modelRegistry); });
+	// brook 12-09: a pick away from Auto left Auto's spent allowance open under the same session and model, and the picked
+	// model's request found it (routingFor) and failed "every account it may try is out" with accounts left. A pick closes it.
+	pi.on("model_select", (e: any, ctx: any) => { loadScope(); fresh(e?.model, ctx?.modelRegistry); if (key(e?.model) !== AUTO_KEY) drop(); });
 	// brook 11-14 "the footer still shows 200k, seems reload changed something": the two panes that kept working on Opus
 	// read 200k after the reload while idle ones read 220k, so something hands the session a model object with the old
 	// window during a turn. Whatever does it, the session's own model is set back to the cap at every turn edge, so the
