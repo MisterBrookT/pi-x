@@ -42,7 +42,7 @@ export function checkMemory(o: { read: () => MemorySample; state?: () => MemoryS
 
 /** Free space on the data volume; opens below DISK_MIN_FREE_BYTES, closes above it plus DISK_MARGIN_BYTES. */
 export function checkDisk(o: { freeBytes: () => number; hints?: () => string[]; alerting?: () => boolean; save?: (a: boolean) => void }) {
-	const free = o.freeBytes(), was = (o.alerting ?? (() => kvGet(DISK_KEY, false) === true))();
+	const free = o.freeBytes(), was = (o.alerting ?? (() => kvGet<boolean>(DISK_KEY, false) === true))();
 	const alert = free < DISK_MIN_FREE_BYTES || (was && free < DISK_MIN_FREE_BYTES + DISK_MARGIN_BYTES);
 	(o.save ?? (a => kvSet(DISK_KEY, a)))(alert);
 	if (!alert) return {};
