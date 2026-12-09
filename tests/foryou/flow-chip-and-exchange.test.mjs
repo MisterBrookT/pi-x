@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base brook 12-09 prepare for public: real people swapped for synthetic names; same behaviour checked
 // brook 11-13 (~19:45), two things:
 // 1. "i think the input box should add a little decoration for 4u item, so that it is very easy to see it. like
 //    [the image chip] we do for image." A picked item sits in the input as a chip; 4u still receives the item.
@@ -29,7 +30,7 @@ test("chip: same shape as the image chip (mark, kind, two spaces, detail); who a
 });
 
 test("chip: what 4u receives carries id, source, who and gist; his own text stays after it", () => {
-	const sent = chipExpand(`${chipLabel(row)} tell her I'll read it tonight`, [row, { id: "other", who: "Noel", gist: "asks for the CSV" }]);
+	const sent = chipExpand(`${chipLabel(row)} tell her I'll read it tonight`, [row, { id: "other", who: "Rook", gist: "asks for the CSV" }]);
 	assert.equal(sent, `${chipItem(row)} tell her I'll read it tonight`);
 	for (const part of ["4u item e9785e05", "WeChat", "鲨鱼 212", "asks Brook to review paper wording", "sent the paper"]) assert.ok(sent.includes(part), part);
 	assert.equal(chipExpand("plain words", [row]), "plain words");
@@ -41,18 +42,18 @@ test("chip: what 4u receives carries id, source, who and gist; his own text stay
 // brook 12-01: people are foryou.db rows (people.ts), matched by the chat id first.
 const people = () => {
 	const d = mkdtempSync(join(tmpdir(), "fy-people-"));
-	addPerson({ name: "刘洋53", aliases: ["陈静", "wxid_person26"], background: "One of brook's best friends. Personal chats: never a work card; brook handles them himself." }, d);
-	addPerson({ name: "Noel", background: "data sources" }, d);
+	addPerson({ name: "阿虎", aliases: ["阿虎 212", "wxid_testfriend01"], background: "One of brook's best friends. Personal chats: never a work card; brook handles them himself." }, d);
+	addPerson({ name: "Rook", background: "data sources" }, d);
 	return d;
 };
-const src = { kind: "wechat", id: "wxid_person26", name: "WeChat: 鲨鱼 212", chat: "private" };
+const src = { kind: "wechat", id: "wxid_testfriend01", name: "WeChat: 鲨鱼 212", chat: "private" };
 const m = (id, time, sender, text = "hi") => ({ id, time, sender, text });
 
 test("(a) the person is found by the chat's id after she renamed herself; the filter is told who the chat is with", () => {
 	const d = people();
 	const msgs = [m("1", "2026-11-13 18:47", "鲨鱼 212", "帮我看看论文的措辞")];
-	assert.equal(personForSource(src, d).name, "刘洋53");
-	assert.deepEqual(relevantPeople(d, { msgs, source: src }).map(p => p.name), ["刘洋53"], "the name no longer matches; the id does");
+	assert.equal(personForSource(src, d).name, "阿虎");
+	assert.deepEqual(relevantPeople(d, { msgs, source: src }).map(p => p.name), ["阿虎"], "the name no longer matches; the id does");
 	assert.equal(personForSource({ ...src, id: "wxid_person27" }, d), undefined);
 	assert.equal(personForSource({ ...src, id: "" }, d), undefined);
 	const person = personText(personForSource(src, d));

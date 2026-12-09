@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base brook 12-09 prepare for public: real people swapped for synthetic names; same behaviour checked
 import { fyItems, fyStatus, fyClose, fyAdd, fySeed } from "../helpers/fy-db.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -17,11 +18,11 @@ test("fast lane, Feishu: one source per chat with an @/DM newer than its cursor"
 	const json = { data: { messages: [
 		{ chat_id: "oc_g", chat_name: "News", chat_type: "group", create_time: "2026-10-28 16:01" },
 		{ chat_id: "oc_g", chat_name: "News", chat_type: "group", create_time: "2026-10-28 16:05" },
-		{ chat_id: "oc_dm", chat_type: "p2p", sender: { name: "Noel" }, create_time: "2026-10-28 16:20" },
+		{ chat_id: "oc_dm", chat_type: "p2p", sender: { name: "Rook" }, create_time: "2026-10-28 16:20" },
 		{ chat_id: "oc_old", chat_name: "Old", chat_type: "group", create_time: "2026-10-28 15:00" },
 	] } };
 	const cur = { "feishu:oc_old@t": "2026-10-28 15:10" };
-	assert.deepEqual(feishuAskChats(json, k => cur[`${k}@t`]).map(s => [s.id, s.name, s.chat]), [["oc_g", "News", undefined], ["oc_dm", "Noel", "private"]]);
+	assert.deepEqual(feishuAskChats(json, k => cur[`${k}@t`]).map(s => [s.id, s.name, s.chat]), [["oc_g", "News", undefined], ["oc_dm", "Rook", "private"]]);
 });
 
 test("fast lane, WeChat: private chats and @-me groups with something new not from brook; plain groups wait", () => {
@@ -43,21 +44,21 @@ test("fast lane: time parse, judge budget, Gmail only from known people", () => 
 	for (let i = 0; i < 3; i++) { assert.ok(underBudget(log, 1000 + i, 3)); log.push(1000 + i); }
 	assert.equal(underBudget(log, 2000, 3), false);
 	assert.equal(underBudget(log, 1000 + 3_600_001 + 5, 3), true, "an hour later the budget is back");
-	assert.deepEqual(fromKnown([{ id: "1", sender: "魏然", time: "", text: "" }, { id: "2", sender: "Newsletter", time: "", text: "" }], ["魏然"]).map(m => m.id), ["1"]);
+	assert.deepEqual(fromKnown([{ id: "1", sender: "陈子墨", time: "", text: "" }, { id: "2", sender: "Newsletter", time: "", text: "" }], ["陈子墨"]).map(m => m.id), ["1"]);
 });
 
 
 test("hub: live strip in /api/foryou; Reply now tells 4u, Close only clears; relay-allowed", async (t) => {
-	const d = mkdtempSync(join(tmpdir(), "fy-live-")); mkdirSync(join(d, "memory")); 	const a = addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:wxid_k", why: "Noel asks for the CSV" });
+	const d = mkdtempSync(join(tmpdir(), "fy-live-")); mkdirSync(join(d, "memory")); 	const a = addLive(d, { source: "WeChat: Rook", sourceKey: "wechat:wxid_k", why: "Rook asks for the CSV" });
 	addLive(d, { source: "Feishu: G", sourceKey: "feishu:oc_g", why: "@brook review" });
 	const token = "t".repeat(32), told = [];
 	const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, start: async m => { told.push(m); } })] });
 	t.after(() => hub.close());
 	registerHubPlugin("foryou", forYouHub({ dir: d }), forYouRelayAllowed);
 	const call = (p, m = "GET") => fetch(`http://127.0.0.1:${hub.port}${p}`, { method: m, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(m === "POST" ? { body: "{}" } : {}) });
-	assert.deepEqual((await (await call("/api/foryou")).json()).live.map(x => x.why), ["Noel asks for the CSV", "@brook review"]);
+	assert.deepEqual((await (await call("/api/foryou")).json()).live.map(x => x.why), ["Rook asks for the CSV", "@brook review"]);
 	assert.equal((await call(`/api/foryou/live/${a.id}/reply`, "POST")).status, 200);
-	assert.match(told.join("\n"), /Reply now\] WeChat: Noel .*Noel asks for the CSV/);
+	assert.match(told.join("\n"), /Reply now\] WeChat: Rook .*Rook asks for the CSV/);
 	const b = readLive(d)[0];
 	assert.equal((await call(`/api/foryou/live/${b.id}/close`, "POST")).status, 200);
 	assert.equal(told.length, 1, "close does not wake 4u");
@@ -71,35 +72,35 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 
 
 
-test("Noel 10-28: a reply as brook in the group after his ask clears the row (agent-sent counts); before the ask it does not", async () => {
+test("Rook 10-28: a reply as brook in the group after his ask clears the row (agent-sent counts); before the ask it does not", async () => {
 	const { repliedSince, liveSourcesToCheck } = await import("../../plugins/foryou/live-strip.ts");
 	const d = mkdtempSync(join(tmpdir(), "fy-live3-"));
 	const key = "feishu:oc_news";
 	const at = Date.now() - 60_000, hm = (ms) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
-	addLive(d, { source: "新闻/舆情交易", sourceKey: key, why: "Noel asks for earnings" }, at);
+	addLive(d, { source: "新闻/舆情交易", sourceKey: key, why: "Rook asks for earnings" }, at);
 	const before = [
-		{ id: "om_0", sender: "王小明", time: hm(at - 600_000), text: "earlier, before the ask" },
-		{ id: "om_x100b612fc470cc88dddef5571f19a70", sender: "Noel", time: hm(at - 120_000), text: "@王小明 earnings?" },
+		{ id: "om_0", sender: "Brook T", time: hm(at - 600_000), text: "earlier, before the ask" },
+		{ id: "om_x100b612fc470cc88dddef5571f19a70", sender: "Rook", time: hm(at - 120_000), text: "@Brook T earnings?" },
 	];
-	assert.equal(repliedSince(before, key, "王小明", d, 8), false, "his earlier message does not count");
-	const after = [...before, { id: "om_x100b612fd5428cb4ce465cc57bcca67", sender: "王小明", time: hm(at + 240_000), text: "这里是 earnings 结果 — sent by news-running" }];
-	assert.equal(repliedSince(after, key, "王小明", d, 8), true);
+	assert.equal(repliedSince(before, key, "Brook T", d, 8), false, "his earlier message does not count");
+	const after = [...before, { id: "om_x100b612fd5428cb4ce465cc57bcca67", sender: "Brook T", time: hm(at + 240_000), text: "这里是 earnings 结果 — sent by news-running" }];
+	assert.equal(repliedSince(after, key, "Brook T", d, 8), true);
 	assert.deepEqual(readLive(d), []);
-	assert.deepEqual(liveSourcesToCheck([{ id: "1", at: "", source: "WeChat: 陈静", sourceKey: "wechat:wxid_person26", why: "" }, { id: "2", at: "", source: "G", sourceKey: "feishu:oc_g", why: "" }, { id: "3", at: "", source: "mail", sourceKey: "gmail:x", why: "" }], [{ kind: "feishu", id: "oc_g", name: "G" }]),
-		[{ kind: "wechat", id: "wxid_person26", name: "WeChat: 陈静" }]);
+	assert.deepEqual(liveSourcesToCheck([{ id: "1", at: "", source: "WeChat: 阿虎 212", sourceKey: "wechat:wxid_testfriend01", why: "" }, { id: "2", at: "", source: "G", sourceKey: "feishu:oc_g", why: "" }, { id: "3", at: "", source: "mail", sourceKey: "gmail:x", why: "" }], [{ kind: "feishu", id: "oc_g", name: "G" }]),
+		[{ kind: "wechat", id: "wxid_testfriend01", name: "WeChat: 阿虎 212" }]);
 });
 
-test("刘洋53 10-28: the judge decides who waits on whom from the last question and answer, uses names not he/she, and sees people cards", async () => {
+test("阿虎 10-28: the judge decides who waits on whom from the last question and answer, uses names not he/she, and sees people cards", async () => {
 	const { filterPrompt } = await import("../../plugins/foryou/forward.ts");
 	const fresh = [
 		{ id: "1", sender: "brook", time: "2026-10-28 16:36", text: "晚上唱歌去不" },
-		{ id: "2", sender: "陈静", time: "2026-10-28 16:40", text: "行，晚上不加班我跟你说" },
+		{ id: "2", sender: "阿虎 212", time: "2026-10-28 16:40", text: "行，晚上不加班我跟你说" },
 	];
-	const memory = "x".repeat(2000) + "\n### Card people/刘洋53\n陈静: brook's best friend.";
-	const p = filterPrompt({ me: "brook", source: { kind: "wechat", id: "wxid_person26", name: "WeChat: 陈静", chat: "private" }, context: [], fresh, memory, lines: "" });
+	const memory = "x".repeat(2000) + "\n### Card people/阿虎\n阿虎 212: brook's best friend.";
+	const p = filterPrompt({ me: "brook", source: { kind: "wechat", id: "wxid_testfriend01", name: "WeChat: 阿虎 212", chat: "private" }, context: [], fresh, memory, lines: "" });
 	assert.match(p, /If brook asked and the other person answered "I'll tell you later",\s+nothing waits on brook/);
 	assert.match(p, /use the name, never "he"\/"she"/);
-	assert.match(p, /Card people\/刘洋53/, "people card reaches the judge (no longer cut at 1500 chars)");
+	assert.match(p, /Card people\/阿虎/, "people card reaches the judge (no longer cut at 1500 chars)");
 });
 
 
@@ -129,7 +130,7 @@ test("Docs comments 10-28: a later line with the same id (status change) wins; p
 	const d = mkdtempSync(join(tmpdir(), "fy-docs2-")), file = join(d, "comments.jsonl");
 	writeFileSync(file, [
 		{ id: "latency25734", author: "pinpoint-test", page: "/latency-test", text: "", status: "open", at: "2026-10-28T12:03:48.000Z" },
-		{ id: "k1", author: "Oak", page: "/docs", text: "fix hero", status: "open", at: "2026-10-28T12:04:00.000Z" },
+		{ id: "k1", author: "Vera", page: "/docs", text: "fix hero", status: "open", at: "2026-10-28T12:04:00.000Z" },
 		{ id: "latency25734", author: "pinpoint-test", page: "/latency-test", text: "", status: "resolved", at: "2026-10-28T12:03:49.000Z" },
 	].map(x => JSON.stringify(x)).join("\n"));
 	const msgs = await adapters["docs-comments"].fetch({ kind: "docs-comments", id: "kdocs", name: "Docs comments", always: true, file });
@@ -141,7 +142,7 @@ test("Docs comments 10-28: a later line with the same id (status change) wins; p
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	test(`phone (${layout}): live asks show as one plain line each (urgency removed in the 11-10 flat rewrite)`, async (t) => {
 		const { chromium } = await import("playwright");
-		const d = mkdtempSync(join(tmpdir(), "fy-lvu-")); mkdirSync(join(d, "memory")); 		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
+		const d = mkdtempSync(join(tmpdir(), "fy-lvu-")); mkdirSync(join(d, "memory")); 		addLive(d, { source: "WeChat: Rook", sourceKey: "wechat:k", why: "Rook asks for the CSV" });
 		addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "G is blocked on the deck" });
 		addLive(d, { source: "WeChat: Parker", sourceKey: "wechat:a", why: "Parker asks about Friday" });
 		const token = "u".repeat(32);
@@ -171,7 +172,7 @@ const liveCount = async (d, n) => { for (let i = 0; i < 100 && readLive(d).lengt
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	test(`phone (${layout}): long-press selects strip rows; the bar has Drop only (brook 11-09 'items just be same', no Do); Drop asks first, then drops (logged, Undo brings them back)`, async (t) => {
 		const { chromium } = await import("playwright");
-		const d = mkdtempSync(join(tmpdir(), "fy-sel-")); mkdirSync(join(d, "memory")); 		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
+		const d = mkdtempSync(join(tmpdir(), "fy-sel-")); mkdirSync(join(d, "memory")); 		addLive(d, { source: "WeChat: Rook", sourceKey: "wechat:k", why: "Rook asks for the CSV" });
 		addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "G wants the deck" });
 		addLive(d, { source: "WeChat: Parker", sourceKey: "wechat:a", why: "Parker asks about Friday" });
 		const token = "s".repeat(32);
@@ -219,7 +220,7 @@ test("relay allows the phone's drop/restore routes for live asks and cards", () 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	test(`phone (${layout}) with a hardware keyboard: the strip takes the Mac keys (⌘⇧Y in, ↑↓ move, Space mark, d asks y/n, u undo, Enter prefills the marked)`, async (t) => {
 		const { chromium } = await import("playwright");
-		const d = mkdtempSync(join(tmpdir(), "fy-key-")); mkdirSync(join(d, "memory")); 		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
+		const d = mkdtempSync(join(tmpdir(), "fy-key-")); mkdirSync(join(d, "memory")); 		addLive(d, { source: "WeChat: Rook", sourceKey: "wechat:k", why: "Rook asks for the CSV" });
 		addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "G wants the deck" });
 		addLive(d, { source: "WeChat: Parker", sourceKey: "wechat:a", why: "Parker asks about Friday" });
 		const token = "k".repeat(32);
@@ -270,8 +271,8 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 	test(`phone (${layout}) feed with a hardware keyboard: feed cards take the same keys (⌘⇧Y in, Space mark, Enter prefills one ↳ line each, d asks y/n then drops, u undo)`, async (t) => {
 		const { chromium } = await import("playwright");
 		const d = mkdtempSync(join(tmpdir(), "fy-feedkey-")); mkdirSync(join(d, "memory"));
-		const card = (id, title, mins) => JSON.stringify({ id, at: new Date(Date.now() - mins * 60e3).toISOString(), source: "WeChat: Noel", sourceKey: "wechat:" + id, title, why: "w", action: "a", refs: [], howToRead: "x", status: "pending" });
-		fySeed(d, [card("c1", "Send Noel the CSV", 1), card("c2", "Review the deck", 2), card("c3", "Book Friday room", 3)].join("\n") + "\n");
+		const card = (id, title, mins) => JSON.stringify({ id, at: new Date(Date.now() - mins * 60e3).toISOString(), source: "WeChat: Rook", sourceKey: "wechat:" + id, title, why: "w", action: "a", refs: [], howToRead: "x", status: "pending" });
+		fySeed(d, [card("c1", "Send Rook the CSV", 1), card("c2", "Review the deck", 2), card("c3", "Book Friday room", 3)].join("\n") + "\n");
 		const token = "f".repeat(32);
 		const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
 		registerHubPlugin("foryou", forYouHub({ dir: d }), forYouRelayAllowed);
@@ -308,10 +309,10 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.waitForFunction(() => document.querySelector('#messages [data-fy="c1"]') && document.querySelector('#messages [data-fy="c2"]'));
 		assert.deepEqual(await open(), ["c1", "c2", "c3"], "u brings them back");
 		await page.keyboard.press(" "); await page.keyboard.press("ArrowDown"); await page.keyboard.press(" "); await page.keyboard.press("Enter");
-		assert.equal(await page.locator("#input").inputValue(), "↳ Do it: Send Noel the CSV\n↳ Do it: Review the deck");
+		assert.equal(await page.locator("#input").inputValue(), "↳ Do it: Send Rook the CSV\n↳ Do it: Review the deck");
 		const calls = [];
 		await page.route("**/api/foryou/**", route => { const u = new URL(route.request().url()).pathname; if (route.request().method() === "POST") { calls.push([u, route.request().postData()]); return route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }); } return route.continue(); });
-		await page.locator("#input").fill("↳ Do it: Send Noel the CSV\n↳ Do it: Review the deck\nboth by Friday");
+		await page.locator("#input").fill("↳ Do it: Send Rook the CSV\n↳ Do it: Review the deck\nboth by Friday");
 		await page.evaluate(() => document.getElementById("form").requestSubmit());
 		await page.waitForFunction(() => /sent to 4u/.test(document.querySelector("#composerStatus")?.textContent || ""));
 		assert.deepEqual(calls.map(c => c[0]), ["/api/foryou/batch"], "one request for all, not one per card");
@@ -323,7 +324,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 test("batch (brook 11-03): several selected cards and asks answered at once reach 4u as ONE message with every id and his instruction once", async (t) => {
 	const d = mkdtempSync(join(tmpdir(), "fy-batch-")); mkdirSync(join(d, "memory"));
 	const { addItem } = await import("../../plugins/foryou/items.ts");
-		const c1 = addItem({ text: "Send Noel the CSV", source: "WeChat: Noel" }, d).id, c2 = addItem({ text: "Review the deck", source: "WeChat: Noel" }, d).id;
+		const c1 = addItem({ text: "Send Rook the CSV", source: "WeChat: Rook" }, d).id, c2 = addItem({ text: "Review the deck", source: "WeChat: Rook" }, d).id;
 	const a = addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "G wants the deck" });
 	const sent = [];
 	const token = "b".repeat(32);

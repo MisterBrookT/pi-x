@@ -26,8 +26,8 @@ for (const [layout, viewport, touch] of [["iPhone", { width: 402, height: 874 },
 	test(`${layout}: the 4u page top bar has People; the list shows rows and search narrows them`, async t => {
 		void browser;
 		const d = mkdtempSync(join(tmpdir(), "fy-ppl-")), token = "ppl-token-1234567890abcdef";
-				addPerson({ name: "Noel", aliases: ["徐涛", "ou_00000000000000000000000000000001"], background: "Kestrel teammate: data sources and backtests.", last_at: "2026-11-05", last_note: "Feishu: v4 endpoint" }, d);
-		addPerson({ name: "刘洋53", aliases: ["wxid_person26"], background: "One of brook's best friends." }, d);
+				addPerson({ name: "Rook", aliases: ["司马青云", "ou_0123456789abcdef0123456789abcdef"], background: "Orion teammate: data sources and backtests.", last_at: "2026-11-05", last_note: "Feishu: v4 endpoint" }, d);
+		addPerson({ name: "阿虎", aliases: ["wxid_testfriend01"], background: "One of brook's best friends." }, d);
 		const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
 		t.after(() => hub.close());
 		const page = await newPage(t, { viewport, hasTouch: touch, isMobile: layout === "iPhone" });
@@ -37,11 +37,11 @@ for (const [layout, viewport, touch] of [["iPhone", { width: 402, height: 874 },
 		await page.locator("#forYouPage header [data-fy-people]").click();
 		await page.locator(".ppl-row").nth(1).waitFor();
 		assert.equal(await page.locator("#sheetTitle").textContent(), "People");
-		assert.match(await page.locator(".ppl-row").first().textContent(), /Noel徐涛Kestrel teammate.*2026-11-05, Feishu: v4 endpoint/);
-		assert.doesNotMatch(await page.locator(".ppl-row").first().textContent(), /ou_af0f/, "ids are for matching, not shown");
+		assert.match(await page.locator(".ppl-row").first().textContent(), /Rook司马青云Orion teammate.*2026-11-05, Feishu: v4 endpoint/);
+		assert.doesNotMatch(await page.locator(".ppl-row").first().textContent(), /ou_0123/, "ids are for matching, not shown");
 		await page.locator("#pplQ").fill("best friend");
 		await page.waitForFunction(() => document.querySelectorAll(".ppl-row").length === 1);
-		assert.match(await page.locator(".ppl-row").textContent(), /刘洋53/);
+		assert.match(await page.locator(".ppl-row").textContent(), /阿虎/);
 		await page.locator("#pplQ").fill("nobody");
 		await page.locator(".ppl-list .mem-hint", { hasText: "No one found." }).waitFor();
 		const box = await page.locator("#pplQ").boundingBox();
