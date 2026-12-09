@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import { accounts, outcomes, type AccountOutcome } from "../account/accounts.ts";
 import { kvGet, kvSet } from "../core/phidb.ts";
 import { configProblem } from "../core/config.ts";
+import { checkDisk, checkMemory, phiDirHints, readFreeBytes, readMemory } from "./resources.ts";
 
 export const HEALTH = "health";
 export type Result = { id: string; fail?: string; skip?: boolean };
@@ -70,6 +71,8 @@ export const CHECKS: Check[] = [
 	{ id: "4u-model", run: async () => { const m = (await store()).getMeta("model_error"); return checkModel(m ? JSON.parse(m) : null); } },
 	{ id: "nightly", run: () => checkNightly(kvGet<Nightly | undefined>("nightly", undefined)) },
 	{ id: "pi-bump", run: () => checkPiBump(kvGet<Nightly | undefined>("nightly", undefined)) },
+	{ id: "memory", run: () => checkMemory({ read: readMemory }) },
+	{ id: "disk", run: () => checkDisk({ freeBytes: readFreeBytes, hints: phiDirHints }) },
 	{ id: "release", run: () => checkRelease({ fetchFails: Number(kvGet("release-fetch-fails", "0")) || 0, deployFailed: kvGet("relay-deploy-failed", "") }) },
 ];
 
