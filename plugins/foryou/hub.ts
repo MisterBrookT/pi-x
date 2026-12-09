@@ -7,7 +7,7 @@ import { forYouRows, forYouStrip } from "./for-you-list.ts";
 import { removeItem, restoreItem } from "./items.ts";
 import { dbPath } from "./db.ts";
 import { intake, IntakeError } from "./intake.ts";
-import type { HubPlugin } from "../core/hub-plugin.ts";
+import type { HubPlugin, RelayRule } from "../core/hub-plugin.ts";
 import { avatarFile, readFileOrUndefined, sourceIconFile } from "./avatarkit.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import { listPeople } from "./people.ts";
@@ -211,3 +211,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 		},
 	};
 };
+
+// The public hub API (core/hub-plugin.ts): the hub service finds this file and loads these.
+export const hub = forYouHub();
+export const relay: RelayRule = (path, method) => forYouRelayAllowed(path, method);
