@@ -20,7 +20,7 @@ writeFileSync(join(home, "accounts-usage.json"), JSON.stringify({ own: { left: 3
 writeFileSync(join(helm, "claude-limits-cache.json"), JSON.stringify({ five_hour_used_percent: 70, five_hour_resets_at: soon, seven_day_used_percent: 20 }));
 writeFileSync(join(helm, "codex-limits-cache.json"), JSON.stringify({ seven_day_used_percent: 1, seven_day_resets_at: Math.round(now / 1000) + 86400 }));
 const k = await jiti.import("../../plugins/account/accounts.ts");
-const { accountRows, accountsHub, accountsRelayAllowed } = await jiti.import("../../plugins/phi-anthropic/accounts-hub.ts");
+const { accountRows, accountsHub, relay: accountsRelayAllowed } = await jiti.import("../../plugins/account/hub.ts");
 const { relayAllowed } = await jiti.import("../../plugins/remote/transports/cloudflare/relay-agent.ts");
 const { registerHubPlugin } = await jiti.import("../../plugins/core/hub-plugin.ts");
 

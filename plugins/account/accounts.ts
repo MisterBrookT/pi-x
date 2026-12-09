@@ -256,7 +256,7 @@ export async function refreshUsage(options: { token?: (a: Account) => Promise<st
 }
 
 
-// ---- Phone/footer rows (moved from phi-anthropic/accounts-hub.ts, step 3 of docs/architecture-map.md) ----
+// ---- Phone/footer rows (moved from account/hub.ts, step 3 of docs/architecture-map.md) ----
 const STALE_MS = 15 * 60_000; // Kaji's AccountRouting.staleAfterMs
 const helm = () => process.env.PHI_HELM_SESSIONS ?? join(homedir(), ".helm", "sessions");
 const readJsonFile = (p: string): any => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return undefined; } };

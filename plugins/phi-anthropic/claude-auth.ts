@@ -71,7 +71,7 @@ const SCOPES = "user:profile user:inference user:sessions:claude_code user:mcp_s
 const AXIOS_VERSION = "1.15.2";
 
 /** The login has a fixed end (~30 days after `claude auth login`); refresh never extends it. */
-export class LoginEndedError extends Error {}
+class LoginEndedError extends Error {}
 const signedOut = () => new LoginEndedError("phi-anthropic: Claude login ended (signed out). Sign in again: CLAUDE_CONFIG_DIR=<dir> claude auth login.");
 
 const renewals = new Map<string, Promise<void>>();

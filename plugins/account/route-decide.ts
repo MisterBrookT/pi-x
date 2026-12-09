@@ -7,7 +7,7 @@
 import { modelFor } from "../core/models.ts";
 import { ROUTING_DEFAULTS, type Family, type RoutingSpec } from "./routing-spec.ts";
 export type { Family };
-export type Scope = "model" | "account";
+type Scope = "model" | "account";
 export interface Model { model: string; family: Family }
 const ROLE: Record<Family, "main" | "fallback"> = { claude: "main", codex: "fallback" };
 /** The model Auto uses for a provider (core/models.ts roles; config.json `models` overrides). */

@@ -12,7 +12,7 @@ delete process.env.PI_SUBAGENT_PARENT_SESSION; // a subagent caller's parent id 
 const jiti = createJiti(import.meta.url);
 const k = await jiti.import("../../plugins/account/accounts.ts");
 const { createPhiAnthropicStream } = await jiti.import("../../plugins/phi-anthropic/stream.ts");
-const { accountsHub, accountsRelayAllowed } = await jiti.import("../../plugins/phi-anthropic/accounts-hub.ts");
+const { accountsHub, relay: accountsRelayAllowed } = await jiti.import("../../plugins/account/hub.ts");
 const marker = "routing-fixture-ok";
 const model = { id: "claude-opus-5-5", name: "Opus", api: "anthropic-messages", provider: "phi-anthropic", baseUrl: "https://example.invalid", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 1000000, maxTokens: 128000 };
 const sse = [

@@ -20,7 +20,7 @@ writeFileSync(join(H, "config.json"), JSON.stringify({ accounts: [{ id: "a", lab
 writeFileSync(join(H, "accounts-usage.json"), JSON.stringify({ a: { left: 60 }, b: { left: 60 }, ax: { left: 60 }, bx: { left: 60 }, _active: { id: "a" }, _active_codex: { id: "ax" } }));
 writeFileSync(join(H, "session-accounts.json"), JSON.stringify({ s1: { pin: "b", active: "b" }, "codex:s1": { pin: "bx", active: "bx" } }));
 const k = await import("../../plugins/account/accounts.ts");
-const { accountsHub, accountsRelayAllowed } = await import("../../plugins/phi-anthropic/accounts-hub.ts");
+const { accountsHub, relay: accountsRelayAllowed } = await import("../../plugins/account/hub.ts");
 const { createPhiCodexStream } = await import("../../plugins/phi-codex/index.ts");
 
 test("plugins/account has no way to choose an account, for a session or at all", () => {

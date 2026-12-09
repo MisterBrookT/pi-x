@@ -5,7 +5,7 @@ The Anthropic provider (ported from omp): Claude logins from ~/.claude / keychai
 ## How it is built
 
 `index.ts` is the Pi extension (listed in package.json `pi.extensions`); the other files are its logic.
-Files: `account-usage.ts`, `accounts-hub.ts`, `claude-auth.ts`, `fingerprint.ts`, `index.ts`, `stream.ts`.
+Files: `account-usage.ts`, `claude-auth.ts`, `fingerprint.ts`, `index.ts`, `stream.ts`.
 
 ## Models
 

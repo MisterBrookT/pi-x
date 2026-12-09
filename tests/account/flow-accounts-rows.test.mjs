@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 const T = mkdtempSync(join(tmpdir(), "rows-")); process.env.PHI_HOME = T; process.env.PHI_HELM_SESSIONS = join(T, "helm");
 const K = await import("../../plugins/account/accounts.ts");
-const hub = await import("../../plugins/phi-anthropic/accounts-hub.ts");
+const hub = await import("../../plugins/account/hub.ts");
 
 test("accounts rows: % left, state, never a token; the hub gives the same rows", () => {
 	writeFileSync(join(T, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "Own" }, { id: "gone", label: "Gone", disabled: true }, { id: "crew", label: "D", provider: "codex" }] }));

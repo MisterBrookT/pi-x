@@ -26,9 +26,7 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { registerHubPlugin } from "../core/hub-plugin.ts";
 import { piCatalog } from "../core/models.ts";
-import { accountsHub, accountsRelayAllowed } from "./accounts-hub.ts";
 import { claudeAuth } from "./claude-auth.ts";
 import { createPhiAnthropicStream } from "./stream.ts";
 
@@ -116,9 +114,6 @@ export default async function (pi: ExtensionAPI) {
 			compat: m.compat as any,
 		})),
 	});
-
-	// Accounts on the phone page (usage, which account each session runs on, move a session).
-	registerHubPlugin("accounts", accountsHub(), accountsRelayAllowed);
 
 	// Usage is read by the always-running hub service (remote/hub/hub-service.ts), not by each session.
 	if (typeof pi.on === "function") pi.on("session_start", (_e, ctx) => { void moveRetiredProvider(pi, ctx); });
