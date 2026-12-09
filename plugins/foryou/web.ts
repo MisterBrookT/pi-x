@@ -9,6 +9,8 @@ import c24b from "./web/css/19b-foryou-log.ts";
 import c24c from "./web/css/19c-people.ts";
 import c27 from "./web/css/22-job-cards.ts";
 import j05 from "./web/js/04b-foryou-time.ts";
+import j07 from "./web/js/06-live-strip.ts";
+import jInsp from "./web/js/36-inspector-section.ts";
 import j09 from "./web/js/07b-foryou-feed.ts";
 import j09b from "./web/js/07c-foryou-log.ts";
 import j09c from "./web/js/07d-people.ts";
@@ -27,10 +29,12 @@ export const web: WebPieces = {
 	],
 	js: [
 		{ feature: "foryou", file: "foryou/web/js/04b-foryou-time.ts", after: "features/exp-doodle/js/04a-doodle.ts", text: j05 },
+		{ feature: "foryou", file: "foryou/web/js/06-live-strip.ts", after: "features/exp-doodle/js/04a-doodle.ts", text: j07 },
 		{ feature: "foryou", file: "foryou/web/js/07b-foryou-feed.ts", after: "features/exp-timeline/js/07a-timeline.ts", text: j09 },
 		{ feature: "foryou", file: "foryou/web/js/07c-foryou-log.ts", after: "features/exp-timeline/js/07a-timeline.ts", text: j09b },
 		{ feature: "foryou", file: "foryou/web/js/07d-people.ts", after: "features/exp-timeline/js/07a-timeline.ts", text: j09c },
 		{ feature: "foryou", file: "foryou/web/js/11-job-cards.ts", after: "features/ask-cards/js/10-ask-cards.ts", text: j15 },
 		{ feature: "foryou", file: "foryou/web/js/16-foryou-click.ts", after: "core/js/15-shell-ui.ts", text: j20 },
+		{ feature: "foryou", file: "foryou/web/js/36-inspector-section.ts", after: "features/workspace/js/36b-inspector.ts", text: jInsp },
 	],
 };

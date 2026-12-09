@@ -1,5 +1,6 @@
 // Phone page script, verbatim, in page order (split, brook 11-10).
-export default String.raw`/* brook 12-08 (4u not in the inspector): the strip lived only in the 4u session and only from its screen, which is often empty;
+export default String.raw`/* The strip's box sits above the composer status (the workspace moves it into the inspector's 4u section). */{const b=document.createElement('div');b.className='live-strip';b.id='liveStrip';b.hidden=true;$('composerStatus').before(b)}
+/* brook 12-08 (4u not in the inspector): the strip lived only in the 4u session and only from its screen, which is often empty;
    every session's inspector now shows it, from the session's screen or else the hub's /api/foryou macStrip. */
 const fyStrip=()=>scr('foryou')||forYou.macStrip;
 const scr=k=>Array.isArray(current?.screen)?current.screen.find(r=>r.kind===k)?.[k]:undefined,hasScreen=()=>Array.isArray(current?.screen);
