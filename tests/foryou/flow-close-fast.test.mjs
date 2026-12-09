@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // brook 11-09: "on iPad, in the 4u list, closing something with × is not very responsive, slow."
 // Through the relay (phone <-> relay <-> Mac hub), tapping × on a 4u strip row removes the row at once (within 100 ms),
 // before the Mac answers. Later snapshots that still carry the row do not bring it back while the close is pending or
@@ -23,8 +24,7 @@ const { addItem } = await import("../../plugins/foryou/items.ts");
 /* A phone on cellular/Wi-Fi to the Worker and on to the Mac: each relay hop waits LAG ms. */
 const LAG = 150;
 async function rig(t, { fail = false } = {}) {
-	const d = mkdtempSync(join(tmpdir(), "fy-fc-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
-	const items = ["Oak Yang shares an image", "Chen Kai: timesheet", "WISE talk slides"].map(title => addItem({ text: title, source: "Feishu: K", sourceKey: "feishu:k" }, d));
+	const d = mkdtempSync(join(tmpdir(), "fy-fc-")); mkdirSync(join(d, "memory")); 	const items = ["Oak Yang shares an image", "Chen Kai: timesheet", "WISE talk slides"].map(title => addItem({ text: title, source: "Feishu: K", sourceKey: "feishu:k" }, d));
 	const page = remoteAppHtml.replace("<script>", `<script>\n${remoteRelayWebScript}\n`);
 	const srv = createServer((_q, res) => { res.writeHead(200, { "content-type": "text/html" }); res.end(page); });
 	const rooms = new Map(), wss = new WebSocketServer({ noServer: true });

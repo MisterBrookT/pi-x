@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { logRead as __lr, logClear as __lc } from "../../plugins/core/phidb.ts";
-import { phiState } from "../helpers/phi-state.mjs";
+import { phiState, seed } from "../helpers/phi-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "route-global-"));
 // The default order: Opus then Sol.
@@ -55,8 +55,8 @@ test("on Auto, 5xx and timeouts never move the route; only a quota error does", 
 test("account evidence: disabled and organization-denied accounts are not usable; an old 401 or an old rest time alone does not strand an account", () => {
 	const now = Date.now(), home = process.env.PHI_HOME;
 	writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "ok", label: "ok" }, { id: "off", label: "off", disabled: true }, { id: "denied", label: "d" }, { id: "badauth", label: "b" }, { id: "cool", label: "c" }] }));
-	writeFileSync(join(home, "accounts-health.json"), JSON.stringify({ denied: { status: 403, reason: "oauth_org_denied", at: now }, badauth: { status: 401, reason: "unauthorized", at: now } }));
-	writeFileSync(join(home, "accounts-usage.json"), JSON.stringify({ ok: { left: 50, checkedAt: now, resetsAt: new Date(now + 3600_000).toISOString() }, cool: { left: 90, coolUntil: now + 60_000 } }));
+	seed(home, "accounts-health.json", { denied: { status: 403, reason: "oauth_org_denied", at: now }, badauth: { status: 401, reason: "unauthorized", at: now } });
+	seed(home, "accounts-usage.json", { ok: { left: 50, checkedAt: now, resetsAt: new Date(now + 3600_000).toISOString() }, cool: { left: 90, coolUntil: now + 60_000 } });
 	const e = evidence(now);
 	assert.deepEqual(e.filter(a => a.usable).map(a => a.id), ["ok", "badauth", "cool"]);
 	assert.equal(e[0].resetAt, Date.parse(new Date(now + 3600_000).toISOString()));

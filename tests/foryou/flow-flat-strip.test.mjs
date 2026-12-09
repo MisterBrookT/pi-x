@@ -1,4 +1,5 @@
 // @area 4u @speed pr @deploy
+// @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // The 4u phone smoke of the deploy set (pre-commit, touched areas) (iPad 1180, iPhone 390); the Mac half is in flow-strip.test.mjs (brook 11-27).
 // brook 11-10: "one flat list; each row is text plus x. Tap/Enter puts the text in the input. x removes the row.
 // No buttons, statuses, line groups or avatars. Mac and phone render the same screen-state model."
@@ -14,7 +15,6 @@ import { addItem, removeItem } from "../../plugins/foryou/items.ts";
 import { forYouStrip } from "../../plugins/foryou/for-you-list.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "fy-flat-strip-"));
-writeFileSync(join(dir, "inbox.jsonl"), "");
 const a = addItem({ text: "Parker: confirm the Thursday demo", source: "Feishu · Parker" }, dir);
 addItem({ text: "WISE talk: waiting on host", source: "Gmail" }, dir);
 const c = addItem({ text: "Gone row", source: "Gmail" }, dir);

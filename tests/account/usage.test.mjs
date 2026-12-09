@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classify, fromMessage, quotas, read, record, summarize } from "../../plugins/account/usage.ts";
+import { seed } from "../helpers/phi-state.mjs";
 
 test("classify tags each coordination trigger and keeps unknown unknown", () => {
 	assert.equal(classify({ messageType: "user", prompt: "fix it", source: "interactive" }), "user");
@@ -42,7 +43,7 @@ const require_append = () => "not json\n";
 
 test("quotas reads account windows read-only and leaves unknowns out", () => {
 	const d = mkdtempSync(join(tmpdir(), "usagekit-q-"));
-	writeFileSync(join(d, "accounts-usage.json"), JSON.stringify({ a: { left: 34, fiveHourResetsAt: "2026-11-05T10:00:00Z", coolUntil: 1 }, b: {}, _active: { id: "a" } }));
+	seed(d, "accounts-usage.json", { a: { left: 34, fiveHourResetsAt: "2026-11-05T10:00:00Z", coolUntil: 1 }, b: {}, _active: { id: "a" } });
 	const q = quotas(d);
 	assert.deepEqual(q.map(x => x.id), ["a", "b"]);
 	assert.equal(q[0].left, 34); assert.equal(q[1].left, undefined);

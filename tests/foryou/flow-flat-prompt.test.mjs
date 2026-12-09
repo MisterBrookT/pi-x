@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // brook 11-10: all behaviour text lives in plugins/foryou/4u-prompt.md, short, each rule said once. Code only joins
 // 4u-prompt.md + 4u.md (hub); people are in the about-me skill (brook 11-18). No live items, lines or card state in the prompt (read with foryou list).
 import assert from "node:assert/strict";
@@ -18,8 +19,7 @@ test("4u-prompt.md carries the outbound rules and points to foryou list", () => 
 });
 
 test("the prompt starts with 4u-prompt.md and has no live item, line or card text", () => {
-	const d = mkdtempSync(join(tmpdir(), "fy-pr-")); writeFileSync(join(d, "inbox.jsonl"), "");
-	addItem({ text: "ZEBRA-LIVE-ITEM-7731", source: "WeChat: ZEBRA" }, d);
+	const d = mkdtempSync(join(tmpdir(), "fy-pr-")); 	addItem({ text: "ZEBRA-LIVE-ITEM-7731", source: "WeChat: ZEBRA" }, d);
 	writeFileSync(join(d, "lines.json"), JSON.stringify([{ id: "ln", name: "QUOKKA-LINE", state: "s", updated: "x" }]));
 	const p = coordinatorContext(d);
 	assert.ok(p.startsWith(md.trim().slice(0, 200)), "4u-prompt.md first");

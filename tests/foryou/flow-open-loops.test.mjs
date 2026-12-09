@@ -6,6 +6,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as __m13 from "../../plugins/foryou/proactive-store.ts";
+import { fySeed } from "../helpers/fy-db.mjs";
 const { forYouView, openLoops } = __m13;
 
 const loop = (id, extra = {}) => ({ id, at: "2026-10-27T08:00:00Z", title: `Loop ${id}`, why: "W", action: "A", refs: [], source: "s", sourceKey: "x:" + id, howToRead: "", status: "pending", line: "kestrel", ...extra });
@@ -19,6 +20,6 @@ test("order (brook 11-06): needs brook first, then the rest, each oldest first; 
 		loop("onit-mid", { at: "2026-10-10T00:00:00Z", status: "onit" }),
 		loop("you-new", { at: "2026-10-26T00:00:00Z" }), loop("you-old", { at: "2026-10-02T00:00:00Z" }),
 	];
-	writeFileSync(join(d, "inbox.jsonl"), items.map(i => JSON.stringify(i)).join("\n") + "\n");
+	fySeed(d, items.map(i => JSON.stringify(i)).join("\n") + "\n");
 	assert.deepEqual(openLoops(d, Date.parse("2026-10-28T00:00:00Z")).map(l => l.id), ["late-wake-old", "you-old", "soon-wake-new", "you-new", "onit-mid"]);
 });

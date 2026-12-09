@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as k from "../../plugins/account/accounts.ts";
-import { phiState } from "../helpers/phi-state.mjs";
+import { phiState, seed } from "../helpers/phi-state.mjs";
 const now = 2_000_000_000_000;
 function fixture(t) {
 	const old = process.env.PHI_HOME;
@@ -17,7 +17,7 @@ function fixture(t) {
 		else process.env.PHI_HOME = old;
 		rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 	});
-	const put = (f, v) => writeFileSync(join(root, f), JSON.stringify(v));
+	const put = (f, v) => f === "config.json" ? writeFileSync(join(root, f), JSON.stringify(v)) : seed(root, f, v);
 	const get = (f) => phiState(root, f); // brook 11-20: config.json + phi.db kv
 	put("config.json", {
 		accounts: [

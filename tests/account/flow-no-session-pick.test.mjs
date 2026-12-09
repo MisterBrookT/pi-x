@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { phiState } from "../helpers/phi-state.mjs";
+import { phiState, seed } from "../helpers/phi-state.mjs";
 delete process.env.PI_SUBAGENT_PARENT_SESSION; // a subagent caller's parent id would route these requests as that seat (brook 11-20)
 const H = mkdtempSync(join(tmpdir(), "phi-nopick-"));
 process.env.PHI_HOME = H;
@@ -17,8 +17,8 @@ const cx = id => { const d = join(H, `codex-${id}`); mkdirSync(d); writeFileSync
 const ax = cx("ax"), bx = cx("bx");
 writeFileSync(join(H, "config.json"), JSON.stringify({ accounts: [{ id: "a", label: "a" }, { id: "b", label: "b", configDir: prof },
 	{ id: "ax", label: "ax", provider: "codex", dir: ax }, { id: "bx", label: "bx", provider: "codex", dir: bx }] }));
-writeFileSync(join(H, "accounts-usage.json"), JSON.stringify({ a: { left: 60 }, b: { left: 60 }, ax: { left: 60 }, bx: { left: 60 }, _active: { id: "a" }, _active_codex: { id: "ax" } }));
-writeFileSync(join(H, "session-accounts.json"), JSON.stringify({ s1: { pin: "b", active: "b" }, "codex:s1": { pin: "bx", active: "bx" } }));
+seed(H, "accounts-usage.json", { a: { left: 60 }, b: { left: 60 }, ax: { left: 60 }, bx: { left: 60 }, _active: { id: "a" }, _active_codex: { id: "ax" } });
+seed(H, "session-accounts.json", { s1: { pin: "b", active: "b" }, "codex:s1": { pin: "bx", active: "bx" } });
 const k = await import("../../plugins/account/accounts.ts");
 const { accountsHub, relay: accountsRelayAllowed } = await import("../../plugins/account/hub.ts");
 const { createPhiCodexStream } = await import("../../plugins/phi-codex/index.ts");

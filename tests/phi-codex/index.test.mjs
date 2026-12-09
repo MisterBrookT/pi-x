@@ -7,7 +7,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { logRead as __lr, logClear as __lc } from "../../plugins/core/phidb.ts";
-import { phiState } from "../helpers/phi-state.mjs";
+import { phiState, seed } from "../helpers/phi-state.mjs";
 delete process.env.PI_SUBAGENT_PARENT_SESSION; // a subagent caller's parent id would route these requests as that seat (brook 11-20)
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-codex-"));
@@ -27,7 +27,7 @@ function home(id, access, extra = {}) {
 }
 const later = Math.floor(Date.now() / 1000) + 3600;
 function inventory(list) { writeFileSync(join(H, "config.json"), JSON.stringify({ accounts: [{ id: "claude-a", label: "A" }, ...list] })); }
-const reset = () => { __lc("route-event", H); for (const f of ["accounts-usage.json", "session-accounts.json", "accounts-health.json"]) writeFileSync(join(H, f), "{}"); };
+const reset = () => { __lc("route-event", H); for (const f of ["accounts-usage.json", "session-accounts.json", "accounts-health.json"]) seed(H, f, {}); };
 
 const apple = home("apple", tok("acct-apple", later)), crew = home("crew", tok("acct-crew", later));
 inventory([{ id: "apple", label: "apple", provider: "codex", dir: apple }, { id: "crew", label: "crew", provider: "codex", dir: crew }]);

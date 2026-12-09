@@ -9,10 +9,10 @@
 //   meta      a few global values (last tick, weekly review, memory seen, last prune)
 // Pruned daily: messages after 30 days, round prompt/raw after 30 days, rounds after 90 days (prune()).
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { paths, parseInbox } from "./proactive.ts";
+import { paths } from "./proactive.ts";
 
 export interface DbItem {
 	id: string; title: string; status: "open" | "done"; urgency: number; owner: string; owner_cwd: string;
@@ -72,7 +72,6 @@ export function db(dir?: string): DatabaseSync {
 	seedLines(d);
 	migrate1205(d);
 	dbs.set(p, d);
-	migrateOld(dir, d);
 	return d;
 }
 /** One-time seed of the first lines (names only; the model writes their memory and makes new ones). Obvious sources get a line. */
@@ -303,33 +302,6 @@ export function prune(dir?: string, nowMs = Date.now()): { messages: number; tra
 	const traces = Number(d.prepare("UPDATE rounds SET prompt=NULL, raw=NULL WHERE started < ? AND (prompt IS NOT NULL OR raw IS NOT NULL)").run(ago(30)).changes);
 	const rounds = Number(d.prepare("DELETE FROM rounds WHERE started < ?").run(ago(90)).changes);
 	return { messages, traces, rounds };
-}
-
-/** One time, on a new db: open items in an old inbox.jsonl and rows in live.json become items (the 11-20 cutover; a no-op once
- *  those files are in legacy-<date>/). The old files are only read, never changed. */
-// The card fields (why, action, howToRead, prepared, preparedAt, note) are dropped with their columns (brook 12-05).
-const KNOWN = new Set(["id", "at", "title", "why", "action", "howToRead", "prepared", "preparedAt", "note", "source", "sourceKey", "refs", "status", "session", "sessionCwd", "who"]);
-/** An old inbox Item as a new item, every field kept (unknown ones in extra). */
-function fromOld(i: any): NewItem & { id: string } {
-	const extra = Object.fromEntries(Object.entries(i).filter(([k]) => !KNOWN.has(k)));
-	return { id: i.id, title: i.title ?? "", source: i.source ?? "", sourceKey: i.sourceKey ?? "", refs: i.refs, created: i.at, who: i.who?.name ?? (typeof i.who === "string" ? i.who : undefined),
-		extra };
-}
-function migrateOld(dir: string | undefined, d: DatabaseSync) {
-	if (d.prepare("SELECT v FROM meta WHERE k='migrated'").get()) return;
-	const P = paths(dir), live = join(P.dir, "live.json"), inbox = join(P.dir, "inbox.jsonl");
-	let n = 0;
-	if (existsSync(inbox)) for (const i of parseInbox(readFileSync(inbox, "utf8")).filter(i => i.status === "pending" || i.status === "onit")) {
-		insertItem(fromOld(i), dir);
-		if (i.status === "onit") setOwner(i.id, i.session || "session", i.sessionCwd ?? "", dir);
-		n++;
-	}
-	try {
-		for (const a of JSON.parse(readFileSync(live, "utf8")) as any[]) if (a?.id && !getItem(a.id, dir)) {
-			insertItem({ id: a.id, title: a.gist ?? a.why, source: a.source ?? "", sourceKey: a.sourceKey, who: a.who, verb: a.verb, refs: a.refs, urgency: a.urgent ? 1 : 0, created: a.at }, dir); n++;
-		}
-	} catch { /* no live.json */ }
-	d.prepare("INSERT INTO meta(k,v) VALUES('migrated', ?)").run(JSON.stringify({ at: now(), items: n }));
 }
 
 // brook 12-05 (4u alerts B v2): one time, fold the old system alerts on foryou.db into the health runner's keys.

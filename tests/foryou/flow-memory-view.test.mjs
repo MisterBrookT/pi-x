@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync } from "node:fs";
@@ -83,8 +84,7 @@ test("phone: Memory link is plain (no +N), opens the view with recent changes, R
 test("4u card: its own operating rules, first on the Memory page, editable, injected into the prompt apart from facts", async () => {
   const { coordinatorContext } = await import("../../plugins/foryou/proactive-store.ts");
   const { editMemoryLine } = await import("../../plugins/foryou/proactive-memory.ts");
-  const d = tmp(); writeFileSync(join(d, "inbox.jsonl"), "");
-  remember(d, "4u", ["No long dashes in drafts"], new Date());
+  const d = tmp();   remember(d, "4u", ["No long dashes in drafts"], new Date());
   remember(d, "index", ["brook is a PhD student"], new Date());
   const v = memoryView(d);
   assert.deepEqual(v.cards.map(c => c.name).slice(0, 2), ["4u", "index"]);

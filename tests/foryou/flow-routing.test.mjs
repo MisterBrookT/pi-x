@@ -2,7 +2,7 @@
 // @passes-on-base 12-05 B v2: only tests of removed code (card prefill, trackTurn, fetch streak, card fields) were deleted
 // 4u redesign: memory cards, work context + "to" routing, job cards (nothing runs without brook's tap),
 // the daily pile check, and the judgment log.
-import { fyItems, fyStatus, fyClose, fyAdd } from "../helpers/fy-db.mjs";
+import { fyItems, fyStatus, fyClose, fyAdd, fySeed } from "../helpers/fy-db.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as __m8 from "../../plugins/foryou/hub.ts";
@@ -20,7 +20,7 @@ import register, * as __fy from "../../plugins/foryou/index.ts";
 const { CARD_ALL, CARD_ELSE, CARD_NO, choiceLabel } = __fy;
 
 const loop = (id, extra = {}) => ({ id, at: "2026-10-09T08:34:00Z", title: `Loop ${id}`, why: "W", action: "Switch loader", refs: [], source: "Noel", sourceKey: "feishu:a", howToRead: "", status: "pending", ...extra });
-const tmp = (...items) => { const d = mkdtempSync(join(tmpdir(), "phi-fy-")); writeFileSync(join(d, "inbox.jsonl"), items.map(i => JSON.stringify(i)).join("\n") + (items.length ? "\n" : "")); return d; };
+const tmp = (...items) => { const d = mkdtempSync(join(tmpdir(), "phi-fy-")); fySeed(d, items.map(i => JSON.stringify(i)).join("\n") + (items.length ? "\n" : "")); return d; };
 
 test("memory: card edits are dated and sourced, dedupe, remove by text, and reject unsafe names", () => {
 	const d = tmp();

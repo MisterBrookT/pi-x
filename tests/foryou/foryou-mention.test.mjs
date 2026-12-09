@@ -1,6 +1,6 @@
 // @area 4u @speed commit
 // @passes-on-base 12-05 B v2: only tests of removed code (card prefill, trackTurn, fetch streak, card fields) were deleted
-import { fyItems, fyClose } from "../helpers/fy-db.mjs";
+import { fyItems, fyClose, fySeed } from "../helpers/fy-db.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -12,7 +12,7 @@ import { readPending } from "../../plugins/foryou/proactive-store.ts";
 import { parseInbox } from "../../plugins/foryou/proactive.ts";
 
 const item = { id: "251a4abe", at: "2026-10-06T08:21:22Z", title: "Noel 提醒核对回测设置", why: "W", action: "A", refs: [], source: "Decision Model", sourceKey: "feishu:c", howToRead: "HOW", status: "pending" };
-const inboxDir = () => { const d = mkdtempSync(join(tmpdir(), "phi-foryou-")); writeFileSync(join(d, "inbox.jsonl"), JSON.stringify(item) + "\n"); return d; };
+const inboxDir = () => { const d = mkdtempSync(join(tmpdir(), "phi-foryou-")); fySeed(d, JSON.stringify(item) + "\n"); return d; };
 
 test("@ suggests pending items by id, title, or 'foryou'", () => {
 	for (const p of ["@", "@for", "@foryou:", "@251", "@Noel"]) assert.equal(forYouSuggestions(p, [item])[0]?.value, "@foryou:251a4abe", p);

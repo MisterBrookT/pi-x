@@ -8,13 +8,14 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { seed } from "../helpers/phi-state.mjs";
 
 const cli = new URL("../../plugins/account/usage-cli.ts", import.meta.url).pathname;
 const home = () => {
 	const d = mkdtempSync(join(tmpdir(), "usage-cli-")), at = new Date().toISOString();
 	const turn = (session, trigger, total) => JSON.stringify({ at, session, trigger, turn: 0, provider: "phi-anthropic", model: "opus", account: "a", input: total, output: 0, cacheRead: 0, cacheWrite: 0, total });
 	writeFileSync(join(d, "usage-turns.jsonl"), [turn("s1", "user", 900), turn("s2", "wait-check", 100)].join("\n") + "\n");
-	writeFileSync(join(d, "accounts-usage.json"), JSON.stringify({ a: { left: 40, fiveHourResetsAt: "2026-11-20T10:00:00Z", coolUntil: new Date(Date.now() + 3_600_000).toISOString() } }));
+	seed(d, "accounts-usage.json", { a: { left: 40, fiveHourResetsAt: "2026-11-20T10:00:00Z", coolUntil: new Date(Date.now() + 3_600_000).toISOString() } });
 	return { PATH: process.env.PATH, HOME: d, PHI_HOME: d, STATE_EVENTS: join(d, "events"), USAGE_SOURCE: "file" };
 };
 const run = (env, ...a) => spawnSync(process.execPath, [cli, ...a], { env: { ...env, NODE_V8_COVERAGE: process.env.NODE_V8_COVERAGE ?? "" }, encoding: "utf8" });

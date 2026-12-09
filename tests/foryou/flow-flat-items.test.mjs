@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // brook 11-10: "4u item only have two status: comment (select, add to input box, discuss/do) and drop." "simple is greatest".
 // One tool `foryou`: add(text, source, refs?), update(id, text), remove(id, why), list. Old `loops` stays one release as an alias.
 import assert from "node:assert/strict";
@@ -10,7 +11,7 @@ import register from "../../plugins/foryou/index.ts";
 import { getItem } from "../../plugins/foryou/db.ts";
 import { addItem, updateItem, removeItem, listItems } from "../../plugins/foryou/items.ts";
 
-const dir = () => { const d = mkdtempSync(join(tmpdir(), "fy-flat-")); writeFileSync(join(d, "inbox.jsonl"), ""); return d; };
+const dir = () => { const d = mkdtempSync(join(tmpdir(), "fy-flat-")); return d; };
 const tools = d => {
 	const t = {};
 	const pi = { registerTool: x => { t[x.name] = x; }, registerShortcut() {}, registerCommand() {}, registerMessageRenderer() {}, registerMarkdownTransformer() {}, sendMessage() {}, sendUserMessage() {}, getActiveTools: () => [], setActiveTools() {}, on() {}, getSessionName: () => "4u" };

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeClaudeLogin } from "./fake-claude-login.mjs";
 import { createJiti } from "jiti";
+import { seed } from "../helpers/phi-state.mjs";
 delete process.env.PI_SUBAGENT_PARENT_SESSION; // a subagent caller's parent id would route these requests as that seat (brook 11-20)
 const jiti = createJiti(import.meta.url);
 const k = await jiti.import("../../plugins/account/accounts.ts");
@@ -54,7 +55,7 @@ async function stream() {
 
 test("real Phi transport excludes disabled high-quota accounts and prunes skipped session pin/active", async () => {
   // A legacy pin left in the file (brook 11-09: no per-session pick any more).
-  writeFileSync(join(process.env.PHI_HOME, "session-accounts.json"), JSON.stringify({ s1: { pin: "own", active: "mbench" } }));
+  seed(process.env.PHI_HOME, "session-accounts.json", { s1: { pin: "own", active: "mbench" } });
   const { calls, last } = await stream();
   assert.equal(last.type, "done"); assert.deepEqual(calls, ["fetch"]);
   assert.equal(k.sessionAccounts().s1.active, "acme-me");

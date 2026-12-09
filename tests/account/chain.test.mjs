@@ -13,7 +13,7 @@ import register, { config, limited, DEFAULT_CHAIN, capContext } from '../../plug
 import { piSession, call, say } from '../helpers/pi-session.mjs';
 import { accountOrder, reportAnswer } from '../../plugins/account/route-log.ts';
 import { logRead as __lr, logClear as __lc } from "../../plugins/core/phidb.ts";
-import { phiState } from "../helpers/phi-state.mjs";
+import { phiState, seed } from "../helpers/phi-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 // Auto's order is the spec's provider order, each as its role model (core/models.ts main/fallback, config.json `models`).
 const order = ([main, fallback]) => { const f=join(process.env.PHI_HOME,'config.json'), c=existsSync(f)?JSON.parse(readFileSync(f,'utf8')):{}; const ref=m=>{const i=m.indexOf('/');return {provider:m.slice(0,i),family:'x',version:m.slice(i+1)}}; if(main) c.models={main:ref(main),...(fallback?{fallback:ref(fallback)}:{})}; else delete c.models; writeFileSync(f,JSON.stringify(c)); };
@@ -82,7 +82,7 @@ test('real runtime retries existing user and completed tool result, no double to
  const scoped=list=>order(list); t.after(()=>order([]));
  let calls=0;
  // Fresh quota state: the previous test cooled the only Claude account.
- writeFileSync(join(process.env.PHI_HOME,'accounts-usage.json'),'{}');
+ seed(process.env.PHI_HOME, "accounts-usage.json", {});
  const setup=pi=>{
   pi.registerProvider('openai-codex',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'gpt-5.3-codex',name:'codex test',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:500000,maxTokens:1000}]});
   pi.registerProvider('deepseek-official',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'test',name:'test',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:1000000,maxTokens:1000}]});
@@ -160,7 +160,7 @@ test('session start and model picks never change the model, in brook\'s sessions
 test('real runtime: a refusal with no receipt retries the same model once, quietly, on idle wake and after reload', {timeout:30000}, async t=>{
  for(const f of ['route.json']) rmSync(join(process.env.PHI_HOME,f),{force:true}); __lc('route-event');
  writeFileSync(join(process.env.PHI_HOME,'config.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PHI_HOME}]}));writeFileSync(join(process.env.PHI_HOME,'auth.json'),'{}');
- writeFileSync(join(process.env.PHI_HOME,'accounts-usage.json'),'{}');
+ seed(process.env.PHI_HOME, "accounts-usage.json", {});
  const scoped=list=>order(list); t.after(()=>order([]));
  const refuse=new Set();
  const setup=pi=>{ pi.registerProvider('openai-codex',{api:'openai-completions',baseUrl:'https://example.invalid',apiKey:'test',models:[{id:'gpt-5.3-codex',name:'c',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:500000,maxTokens:1000}]}); register(pi); };
@@ -197,7 +197,7 @@ test('real runtime: a login failure mid-turn moves to the next account on the sa
  for(const f of ['route.json']) rmSync(join(process.env.PHI_HOME,f),{force:true}); __lc('route-event');
  const prof=join(process.env.PHI_HOME,'claude-two'); mkdirSync(prof,{recursive:true}); writeFileSync(join(prof,'.claude.json'),JSON.stringify({oauthAccount:{accountUuid:'t'}}));
  writeFileSync(join(process.env.PHI_HOME,'config.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'two',label:'two',configDir:prof}]}));
- writeFileSync(join(process.env.PHI_HOME,'accounts-usage.json'),'{}'); writeFileSync(join(process.env.PHI_HOME,'accounts-health.json'),'{}');
+ seed(process.env.PHI_HOME, "accounts-usage.json", {}); seed(process.env.PHI_HOME, "accounts-health.json", {});
  const scoped=list=>order(list); t.after(()=>order([]));
  const tried=[];
  const h=await piSession(t,({index,model,options})=>{

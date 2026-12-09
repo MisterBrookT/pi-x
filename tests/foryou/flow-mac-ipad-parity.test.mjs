@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // brook 11-09: "ipad side, you could see the inconsistency. currently we do have 3 4u items, right? it only showed 2 cards.
 // while not showing them default. they fold into '2 cards' right now, that is bad. also, the worker in the ipad not same on
 // mac... the page structure, this detail, should aligned. add tests".
@@ -26,8 +27,7 @@ const now = Date.now();
 const job = (id, agent, task, model, ago) => ({ asyncId: id, asyncDir: `/tmp/${id}`, status: "running", mode: "single", agents: [agent], stepsTotal: 1, startedAt: now - ago, updatedAt: now, steps: [{ agent, status: "running", label: task, model, startedAt: now - ago }] });
 
 function state() {
-	const d = mkdtempSync(join(tmpdir(), "fy-parity-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
-	addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", who: "Noel", why: "Noel asks for the CSV" });
+	const d = mkdtempSync(join(tmpdir(), "fy-parity-")); mkdirSync(join(d, "memory")); 	addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", who: "Noel", why: "Noel asks for the CSV" });
 	addItem({ text: "Finish the reimbursement Monday", source: "Feishu: Chen Kai" }, d);
 	addItem({ text: "Weekly review: 3 forwarded, 1 dropped", source: "4u", sourceKey: "foryou:filter-review" }, d);
 	// The Mac subagent widget, drawn once: it publishes its rows for the phone.

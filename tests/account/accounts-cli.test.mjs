@@ -7,7 +7,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { phiState } from "../helpers/phi-state.mjs";
+import { phiState, seed } from "../helpers/phi-state.mjs";
 
 const cli = new URL("../../plugins/account/accounts-cli.ts", import.meta.url).pathname;
 
@@ -23,7 +23,7 @@ function sandbox() {
   }
   const run = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, PHI_HOME: phi } });
   const json = f => phiState(phi, f); // brook 11-20: config.json + phi.db kv (tests/helpers/phi-state.mjs)
-  const put = (f, v) => writeFileSync(join(phi, f), JSON.stringify(v));
+  const put = (f, v) => f === "config.json" ? writeFileSync(join(phi, f), JSON.stringify(v)) : seed(phi, f, v);
   return { home, phi, trap, run, json, put };
 }
 

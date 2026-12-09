@@ -1,5 +1,5 @@
 // @area 4u @speed pr
-import { fyItems, fyStatus, fyClose, fyAdd } from "../helpers/fy-db.mjs";
+import { fyItems, fyStatus, fyClose, fyAdd, fySeed } from "../helpers/fy-db.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -48,8 +48,7 @@ test("fast lane: time parse, judge budget, Gmail only from known people", () => 
 
 
 test("hub: live strip in /api/foryou; Reply now tells 4u, Close only clears; relay-allowed", async (t) => {
-	const d = mkdtempSync(join(tmpdir(), "fy-live-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
-	const a = addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:wxid_k", why: "Noel asks for the CSV" });
+	const d = mkdtempSync(join(tmpdir(), "fy-live-")); mkdirSync(join(d, "memory")); 	const a = addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:wxid_k", why: "Noel asks for the CSV" });
 	addLive(d, { source: "Feishu: G", sourceKey: "feishu:oc_g", why: "@brook review" });
 	const token = "t".repeat(32), told = [];
 	const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, start: async m => { told.push(m); } })] });
@@ -142,8 +141,7 @@ test("Docs comments 10-28: a later line with the same id (status change) wins; p
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	test(`phone (${layout}): live asks show as one plain line each (urgency removed in the 11-10 flat rewrite)`, async (t) => {
 		const { chromium } = await import("playwright");
-		const d = mkdtempSync(join(tmpdir(), "fy-lvu-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
-		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
+		const d = mkdtempSync(join(tmpdir(), "fy-lvu-")); mkdirSync(join(d, "memory")); 		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
 		addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "G is blocked on the deck" });
 		addLive(d, { source: "WeChat: Parker", sourceKey: "wechat:a", why: "Parker asks about Friday" });
 		const token = "u".repeat(32);
@@ -173,8 +171,7 @@ const liveCount = async (d, n) => { for (let i = 0; i < 100 && readLive(d).lengt
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	test(`phone (${layout}): long-press selects strip rows; the bar has Drop only (brook 11-09 'items just be same', no Do); Drop asks first, then drops (logged, Undo brings them back)`, async (t) => {
 		const { chromium } = await import("playwright");
-		const d = mkdtempSync(join(tmpdir(), "fy-sel-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
-		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
+		const d = mkdtempSync(join(tmpdir(), "fy-sel-")); mkdirSync(join(d, "memory")); 		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
 		addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "G wants the deck" });
 		addLive(d, { source: "WeChat: Parker", sourceKey: "wechat:a", why: "Parker asks about Friday" });
 		const token = "s".repeat(32);
@@ -222,8 +219,7 @@ test("relay allows the phone's drop/restore routes for live asks and cards", () 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	test(`phone (${layout}) with a hardware keyboard: the strip takes the Mac keys (⌘⇧Y in, ↑↓ move, Space mark, d asks y/n, u undo, Enter prefills the marked)`, async (t) => {
 		const { chromium } = await import("playwright");
-		const d = mkdtempSync(join(tmpdir(), "fy-key-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
-		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
+		const d = mkdtempSync(join(tmpdir(), "fy-key-")); mkdirSync(join(d, "memory")); 		addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
 		addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "G wants the deck" });
 		addLive(d, { source: "WeChat: Parker", sourceKey: "wechat:a", why: "Parker asks about Friday" });
 		const token = "k".repeat(32);
@@ -275,7 +271,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const { chromium } = await import("playwright");
 		const d = mkdtempSync(join(tmpdir(), "fy-feedkey-")); mkdirSync(join(d, "memory"));
 		const card = (id, title, mins) => JSON.stringify({ id, at: new Date(Date.now() - mins * 60e3).toISOString(), source: "WeChat: Noel", sourceKey: "wechat:" + id, title, why: "w", action: "a", refs: [], howToRead: "x", status: "pending" });
-		writeFileSync(join(d, "inbox.jsonl"), [card("c1", "Send Noel the CSV", 1), card("c2", "Review the deck", 2), card("c3", "Book Friday room", 3)].join("\n") + "\n");
+		fySeed(d, [card("c1", "Send Noel the CSV", 1), card("c2", "Review the deck", 2), card("c3", "Book Friday room", 3)].join("\n") + "\n");
 		const token = "f".repeat(32);
 		const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
 		registerHubPlugin("foryou", forYouHub({ dir: d }), forYouRelayAllowed);
@@ -327,8 +323,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 test("batch (brook 11-03): several selected cards and asks answered at once reach 4u as ONE message with every id and his instruction once", async (t) => {
 	const d = mkdtempSync(join(tmpdir(), "fy-batch-")); mkdirSync(join(d, "memory"));
 	const { addItem } = await import("../../plugins/foryou/items.ts");
-	writeFileSync(join(d, "inbox.jsonl"), "");
-	const c1 = addItem({ text: "Send Noel the CSV", source: "WeChat: Noel" }, d).id, c2 = addItem({ text: "Review the deck", source: "WeChat: Noel" }, d).id;
+		const c1 = addItem({ text: "Send Noel the CSV", source: "WeChat: Noel" }, d).id, c2 = addItem({ text: "Review the deck", source: "WeChat: Noel" }, d).id;
 	const a = addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "G wants the deck" });
 	const sent = [];
 	const token = "b".repeat(32);

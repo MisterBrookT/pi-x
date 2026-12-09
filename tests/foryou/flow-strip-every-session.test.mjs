@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // brook 12-05: "it should be general". Every Mac TUI session draws the 4u strip and handles its keys
 // (↓ focuses, Enter puts the chip in THAT session's input, which expands on send); only the 4u session keeps
 // 4u's own jobs: the Otty badge and the asks-pointer widget.
@@ -13,8 +14,7 @@ const DOWN = "\x1b[B";
 
 async function session(t, id) {
 	const { addLive } = await import("../../plugins/foryou/live-strip.ts");
-	const d = mkdtempSync(join(tmpdir(), "phi-fy-every-")); writeFileSync(join(d, "inbox.jsonl"), "");
-	addLive(d, { source: "WeChat: A", sourceKey: "wechat:a", why: "First ask" });
+	const d = mkdtempSync(join(tmpdir(), "phi-fy-every-")); 	addLive(d, { source: "WeChat: A", sourceKey: "wechat:a", why: "First ask" });
 	const handlers = {}, widgets = [], badges = [];
 	let editor = "";
 	const pi = { registerTool() {}, registerShortcut() {}, registerCommand() {}, registerMessageRenderer() {}, registerMarkdownTransformer() {}, sendMessage() {}, getActiveTools: () => [], setActiveTools() {}, on: (e, h) => { (handlers[e] ??= []).push(h); }, sendUserMessage() {} };

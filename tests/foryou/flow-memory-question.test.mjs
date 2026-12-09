@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // brook 11-11: asks wait only while brook is online (a message in the last 30 min); these tests answer as him.
 import { mkdtempSync as __mk } from "node:fs";
 import { tmpdir as __tmp } from "node:os";
@@ -37,8 +38,7 @@ const fixture = () => {
 	const d = mkdtempSync(join(tmpdir(), "fy-q-")); mkdirSync(join(d, "memory"));
 	writeFileSync(join(d, "memory", "SKILL.md"), "---\nname: about-me\n---\n# brook\n- PhD student\n");
 	writeFileSync(join(d, "memory", "4u.md"), "# How 4u works\n- be brief\n");
-	writeFileSync(join(d, "inbox.jsonl"), "");
-	return d;
+		return d;
 };
 const tools = d => {
 	const t = {}, b = bus();

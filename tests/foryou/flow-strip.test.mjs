@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // 4u strip model, no browser (brook 11-27, test audit step 5: seven strip files merged into this one and
 // flow-strip-browser.test.mjs; every rule comment kept).
 // from flow-strip-layout:
@@ -56,7 +57,7 @@ test("the todo list starts with its own full-width rule (divider between the 4u 
 }
 
 { // flow-one-strip
-const dir = () => { const d = mkdtempSync(join(tmpdir(), "fy-one-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), ""); return d; };
+const dir = () => { const d = mkdtempSync(join(tmpdir(), "fy-one-")); mkdirSync(join(d, "memory")); return d; };
 
 test("the 4u badge has one source: the foryou strip count", async () => {
 	const { remoteAppHtml: web } = await import("../../plugins/remote/web/build.ts");
@@ -68,7 +69,6 @@ test("the 4u badge has one source: the foryou strip count", async () => {
 
 { // flow-flat-strip (Mac half)
 const dir = mkdtempSync(join(tmpdir(), "fy-flat-strip-"));
-writeFileSync(join(dir, "inbox.jsonl"), "");
 const a = addItem({ text: "Parker: confirm the Thursday demo", source: "Feishu · Parker" }, dir);
 addItem({ text: "WISE talk: waiting on host", source: "Gmail" }, dir);
 const c = addItem({ text: "Gone row", source: "Gmail" }, dir);
@@ -85,7 +85,7 @@ test("Mac: the strip is the flat list, text only, no groups or statuses", () => 
 }
 
 { // flow-live-strip-later (store half)
-const dir = () => { const d = mkdtempSync(join(tmpdir(), "fy-later-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), ""); return d; };
+const dir = () => { const d = mkdtempSync(join(tmpdir(), "fy-later-")); mkdirSync(join(d, "memory")); return d; };
 
 test("× (Later) sticks: the daemon re-forwarding the same chat does not bring the row back for 3 h", () => {
   const d = dir(), now = Date.now();

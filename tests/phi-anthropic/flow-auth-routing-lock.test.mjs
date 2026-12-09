@@ -17,7 +17,7 @@ import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { phiState } from "../helpers/phi-state.mjs";
+import { phiState, seed } from "../helpers/phi-state.mjs";
 const exec = promisify(execFile);
 const auth = resolve(
 	process.env.PHI_TEST_AUTH_MODULE || "plugins/phi-anthropic/claude-auth.ts",
@@ -42,12 +42,9 @@ async function fixture(
 		}),
 	);
 	if (denied)
-		await writeFile(
-			join(phi, "accounts-health.json"),
-			JSON.stringify({
-				good: { reason: "oauth_org_denied", status: 403, at: Date.now() },
-			}),
-		);
+		seed(phi, "accounts-health.json", {
+			good: { reason: "oauth_org_denied", status: 403, at: Date.now() },
+		});
 	await writeFile(
 		join(profile, ".credentials.json"),
 		JSON.stringify({

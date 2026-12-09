@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // brook 2026-11-25: "todo is absolutely good" ... "remember todo in 4u!!" PR #14 removed todo with goal and pins; todo
 // comes back everywhere it was, 4u included. Rule: the 4u session with a plan shows its todo bar on the phone (iPad 1180),
 // in the chat view, above the 4u strip and the input, with the Mac's count and current step.
@@ -15,8 +16,7 @@ import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
 
 test("4u session shows its todo bar when it has a plan (iPad 1180)", { timeout: 60_000 }, async t => {
 	const { chromium } = await import("playwright");
-	const d = mkdtempSync(join(tmpdir(), "fy-todo-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
-	addItem({ text: "Finish the reimbursement Monday", source: "Feishu: Chen Kai" }, d);
+	const d = mkdtempSync(join(tmpdir(), "fy-todo-")); mkdirSync(join(d, "memory")); 	addItem({ text: "Finish the reimbursement Monday", source: "Feishu: Chen Kai" }, d);
 	const todo = todoPart([{ id: "1", text: "Read the inbox", status: "done" }, { id: "2", text: "Draft the replies", status: "active" }, { id: "3", text: "Ship", status: "pending" }]);
 	const token = "p".repeat(32), hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, start: async () => {} })] });
 	const browser = await chromium.launch();

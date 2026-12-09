@@ -10,6 +10,7 @@ import test from "node:test";
 import { mkdtempSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fySeed } from "../helpers/fy-db.mjs";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "fydb-"));
 const db = await import("../../plugins/foryou/db.ts");
@@ -18,22 +19,19 @@ const live = await import("../../plugins/foryou/live-strip.ts");
 const round = await import("../../plugins/foryou/round.ts");
 const list = await import("../../plugins/foryou/for-you-list.ts");
 
-test("migration: open inbox items and live rows become items; the old files are untouched", () => {
+// brook 2026-12-09 (refactor phase 2b): "delete the old-file migrations". foryou.db is the only store; an old
+// inbox.jsonl or live.json is never read (the migration ran on the Mac on 11-20).
+test("old inbox.jsonl and live.json are ignored and left untouched", () => {
 	const dir = tmp();
-	const inbox = [
-		{ id: "a1", at: "2026-11-01T00:00:00Z", title: "old open", source: "4u chat", sourceKey: "", status: "pending" },
-		{ id: "a2", at: "2026-11-01T00:00:00Z", title: "old done", source: "x", sourceKey: "wechat:x", status: "pending" },
-		{ id: "a2", status: "done" },
-	].map(x => JSON.stringify(x)).join("\n") + "\n";
+	const inbox = JSON.stringify({ id: "a1", at: "2026-11-01T00:00:00Z", title: "old open", source: "4u chat", sourceKey: "", status: "pending" }) + "\n";
 	writeFileSync(join(dir, "inbox.jsonl"), inbox);
 	const lv = JSON.stringify([{ id: "l1", at: "2026-11-20T00:00:00Z", source: "WeChat: K", sourceKey: "wechat:k", why: "K asks", gist: "asks for CSV", who: "K" }]);
 	writeFileSync(join(dir, "live.json"), lv);
-	const open = db.openItems(dir).map(i => i.id).sort();
-	assert.deepEqual(open, ["a1", "l1"]);
+	assert.deepEqual(db.openItems(dir), []);
 	assert.equal(readFileSync(join(dir, "inbox.jsonl"), "utf8"), inbox);
 	assert.equal(readFileSync(join(dir, "live.json"), "utf8"), lv);
-	// strip = items where open: one list with both
-	assert.deepEqual(list.forYouRows(dir).map(r => r.id).sort(), ["a1", "l1"]);
+	fySeed(dir, inbox);
+	assert.deepEqual(list.forYouRows(dir).map(r => r.id), ["a1"]);
 	db.closeDb(dir);
 });
 

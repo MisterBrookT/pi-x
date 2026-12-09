@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // 4u strip on the phone page (brook 11-27, test audit step 5: merged from four browser files; flow-flat-strip.test.mjs is the deploy-set smoke, one browser per file).
 // from flow-strip-grow:
 // brook 11-02 (iPad, 4u chat): with the card strip showing, a several-line draft hid the end of the last reply.
@@ -61,7 +62,7 @@ for (const [layout, viewport] of [["iPad", { width: 1180, height: 820 }], ["iPad
 }
 
 { // flow-live-strip-later
-const dir = () => { const d = mkdtempSync(join(tmpdir(), "fy-later-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), ""); return d; };
+const dir = () => { const d = mkdtempSync(join(tmpdir(), "fy-later-")); mkdirSync(join(d, "memory")); return d; };
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
   test(`phone (${layout}): the scroll-to-latest ↓ never covers the live strip ×`, async (t) => {
@@ -97,8 +98,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 { // flow-live-collapse
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	test(`live strip (${layout}): the 'N waiting' header folds the rows; remembered across reload; new arrivals stay folded; nothing dropped; keyboard works`, async t => {
-		const d = mkdtempSync(join(tmpdir(), "fy-fold-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
-		for (let i = 0; i < 8; i++) addLive(d, { source: `WeChat: P${i}`, sourceKey: `wechat:p${i}`, why: `P${i} asks thing ${i}` });
+		const d = mkdtempSync(join(tmpdir(), "fy-fold-")); mkdirSync(join(d, "memory")); 		for (let i = 0; i < 8; i++) addLive(d, { source: `WeChat: P${i}`, sourceKey: `wechat:p${i}`, why: `P${i} asks thing ${i}` });
 		const token = "f".repeat(32), hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
 		t.after(() => hub.close());
 		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
@@ -148,8 +148,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 
 { // flow-phone-fold-stable
 test("phone 4u strip: closed stays closed and open stays open across agent snapshots; rows capped at stripMax", async t => {
-	const d = mkdtempSync(join(tmpdir(), "fy-stable-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
-	for (let i = 0; i < 8; i++) addLive(d, { source: `WeChat: P${i}`, sourceKey: `wechat:p${i}`, why: `P${i} asks thing ${i}` });
+	const d = mkdtempSync(join(tmpdir(), "fy-stable-")); mkdirSync(join(d, "memory")); 	for (let i = 0; i < 8; i++) addLive(d, { source: `WeChat: P${i}`, sourceKey: `wechat:p${i}`, why: `P${i} asks thing ${i}` });
 	const token = "s".repeat(32), hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
 	t.after(() => hub.close());
 	const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };

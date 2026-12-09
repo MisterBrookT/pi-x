@@ -26,8 +26,7 @@ test("1. only items with an explicit due date before today close; old items with
 });
 
 test("3. items made by 4u or a session go to the backlog, not brook's list; a person's message stays", () => {
-	const d = mkdtempSync(join(tmpdir(), "fy-bl-")); writeFileSync(join(d, "inbox.jsonl"), "");
-	addItem({ text: "Parker asks for the demo", source: "WeChat: Parker", sourceKey: "wechat:a" }, d);
+	const d = mkdtempSync(join(tmpdir(), "fy-bl-")); 	addItem({ text: "Parker asks for the demo", source: "WeChat: Parker", sourceKey: "wechat:a" }, d);
 	addItem({ text: "mlkit audit: go?", source: "4u" }, d);
 	addItem({ text: "RustDesk setup", source: "Phi session" }, d);
 	addItem({ text: "Weekly review", source: "4u", sourceKey: "foryou:filter-review" }, d);
@@ -74,8 +73,7 @@ test("2. brook's reply in another channel marks open items about the same person
 // brook 12-06: the cap is config.json foryou.stripMax (schema 1-8; a bad value is refused by the schema, tests/core/config-schema.test.mjs).
 test("strip cap: config foryou.stripMax, default 3 then '+N more'; 4 is honoured", () => {
 	process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "fy-max-home-"));
-	const d = mkdtempSync(join(tmpdir(), "fy-max-")); writeFileSync(join(d, "inbox.jsonl"), "");
-	for (let i = 0; i < 6; i++) addItem({ text: `Ask ${i}`, source: `WeChat: P${i}`, sourceKey: `wechat:p${i}` }, d);
+	const d = mkdtempSync(join(tmpdir(), "fy-max-")); 	for (let i = 0; i < 6; i++) addItem({ text: `Ask ${i}`, source: `WeChat: P${i}`, sourceKey: `wechat:p${i}` }, d);
 	assert.equal(stripMax(d), 3);
 	let lines = stripPartLines(forYouStrip(d));
 	assert.equal(lines.length, 3); assert.match(lines[2], /\+3 more$/);

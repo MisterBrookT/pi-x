@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // brook 11-10 ("agreed", via 4u): flatten memory into the hub about-me skill, no nesting: SKILL.md (who brook is),
 // 4u.md (how 4u works). brook 12-01: people moved to the foryou.db people table (tests/foryou/people.test.mjs). Every change is logged.
 // brook 11-10 (later): "everything added to skill or memory should be approved first, and you can automatically suggest."
@@ -30,8 +31,7 @@ test("memory reads 2 files: index = SKILL.md, 4u rules = 4u.md; a people.md left
 	assert.match(m, /PhD student/);
 	assert.doesNotMatch(m, /runs Kestrel|Oak: old/, "people come from the table only; the old generated list is cut");
 	assert.equal(typeof mem.listCards, "undefined");
-	writeFileSync(join(d, "inbox.jsonl"), "");
-	assert.match(store.coordinatorContext(d), /be brief/, "the 4u session loads 4u.md");
+		assert.match(store.coordinatorContext(d), /be brief/, "the 4u session loads 4u.md");
 });
 
 test("a memory edit, once saved: index -> SKILL.md (frontmatter kept), 4u -> 4u.md; people/<name> is not a card; logged", () => {

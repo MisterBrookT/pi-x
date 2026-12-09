@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // brook 11-10 (via 4u): "for you and subagents change their shortcut, 4u items use down arrow, because that's more frequent."
 // ↓ on an empty input focuses the 4u strip's first item; the subagent line keeps only ←.
 import assert from "node:assert/strict";
@@ -14,8 +15,7 @@ const DOWN = "\x1b[B", LEFT = "\x1b[D";
 
 async function mac(t, draft) {
 	const { addLive } = await import("../../plugins/foryou/live-strip.ts");
-	const d = mkdtempSync(join(tmpdir(), "phi-fy-down-")); writeFileSync(join(d, "inbox.jsonl"), "");
-	addLive(d, { source: "WeChat: A", sourceKey: "wechat:a", why: "First ask" });
+	const d = mkdtempSync(join(tmpdir(), "phi-fy-down-")); 	addLive(d, { source: "WeChat: A", sourceKey: "wechat:a", why: "First ask" });
 	const handlers = {}, widgets = [];
 	const pi = { registerTool() {}, registerShortcut() {}, registerCommand() {}, registerMessageRenderer() {}, registerMarkdownTransformer() {}, sendMessage() {}, getActiveTools: () => [], setActiveTools() {}, on: (e, h) => { (handlers[e] ??= []).push(h); }, sendUserMessage() {} };
 	register(pi, { dir: d, sessions: async () => [], cardPollMs: 60_000, answer: async () => "ok", badge: () => {} });

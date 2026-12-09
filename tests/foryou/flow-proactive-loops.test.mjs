@@ -2,7 +2,7 @@
 // @passes-on-base 12-05 B v2: only the note-thread test was deleted (items have no notes any more)
 // Open loops: a reply moves a loop instead of leaving it stale; ✕ / done / "on it" from every view.
 // brook 11-09: no later/waiting state; old ones read as pending.
-import { fyItems, fyStatus, fyClose, fyAdd } from "../helpers/fy-db.mjs";
+import { fyItems, fyStatus, fyClose, fyAdd, fySeed } from "../helpers/fy-db.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as __m11 from "../../plugins/foryou/hub.ts";
@@ -18,7 +18,7 @@ import { relayAllowed } from "../../plugins/remote/transports/cloudflare/relay-a
 const DAY = 86_400_000;
 const now = Date.parse("2026-10-09T10:00:00Z");
 const loop = (id, extra = {}) => ({ id, at: "2026-10-09T08:34:00Z", title: `Loop ${id}`, why: "W", action: "A", refs: [], source: "王梓萱", sourceKey: "feishu:a", howToRead: "", status: "pending", ...extra });
-const inbox = (...items) => { const d = mkdtempSync(join(tmpdir(), "phi-loops-")); writeFileSync(join(d, "inbox.jsonl"), items.map(i => JSON.stringify(i)).join("\n") + "\n"); return d; };
+const inbox = (...items) => { const d = mkdtempSync(join(tmpdir(), "phi-loops-")); fySeed(d, items.map(i => JSON.stringify(i)).join("\n") + "\n"); return d; };
 
 test("regression (brook 11-08, no later state): brook's reply 'by next week' keeps the loop needs-you with its due date; an old judge 'later' reads as needs", () => {
 	const v = parseVerdict(JSON.stringify({ alerts: [], update: [{ id: "65b5", state: "later", title: "Test Databento for 王梓萱", due: "2026-10-16", button: "Start test" }], close: [] }));

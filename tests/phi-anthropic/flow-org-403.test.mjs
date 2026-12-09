@@ -10,6 +10,7 @@ import { claudeKeychainService } from "../../plugins/phi-anthropic/claude-auth.t
 import { usage, sessionAccounts } from "../../plugins/account/accounts.ts";
 import { isOAuthOrganizationDenied } from "../../plugins/core/route-outcome.ts";
 import { logRead as __lr, logClear as __lc } from "../../plugins/core/phidb.ts";
+import { seed } from "../helpers/phi-state.mjs";
 delete process.env.PI_SUBAGENT_PARENT_SESSION; // a subagent caller's parent id would route these requests as that seat (brook 11-20)
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 
@@ -41,7 +42,7 @@ const success = () => new Response('event: message_delta\ndata: {"type":"message
 function inventory(accounts) {
   writeFileSync(join(home, "config.json"), JSON.stringify({ accounts }));
   // Each inventory fixture is a fresh scenario; organization denials now intentionally survive requests.
-  for (const name of ["accounts-usage.json", "session-accounts.json", "accounts-health.json"]) writeFileSync(join(home, name), "{}");
+  for (const name of ["accounts-usage.json", "session-accounts.json", "accounts-health.json"]) seed(home, name, {});
   __lc("route-event", home);
 }
 async function run(fetch, apiKey = "sk-ant-oat01-own") {

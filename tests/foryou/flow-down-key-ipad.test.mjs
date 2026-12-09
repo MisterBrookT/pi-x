@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // brook 11-10 (via 4u): "for you and subagents change their shortcut, 4u items use down arrow, because that's more frequent."
 // iPad (1180x820) with a hardware keyboard: ↓ on the empty composer selects the 4u strip's first item; ↓ with text does not.
 import test from "node:test";
@@ -13,8 +14,7 @@ import { registerHubPlugin } from "../../plugins/core/hub-plugin.ts";
 
 test("iPad 1180: ↓ on the empty composer selects the 4u strip's first item; ↓ with text stays in the input", async (t) => {
 	const { chromium } = await import("playwright");
-	const d = mkdtempSync(join(tmpdir(), "fy-down-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), "");
-	addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
+	const d = mkdtempSync(join(tmpdir(), "fy-down-")); mkdirSync(join(d, "memory")); 	addLive(d, { source: "WeChat: Noel", sourceKey: "wechat:k", why: "Noel asks for the CSV" });
 	addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "G wants the deck" });
 	const token = "k".repeat(32);
 	const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });

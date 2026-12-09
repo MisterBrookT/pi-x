@@ -9,7 +9,7 @@ import { mkdtempSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileS
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { phiState } from "../helpers/phi-state.mjs";
+import { phiState, seed } from "../helpers/phi-state.mjs";
 
 const root = join(import.meta.dirname, "../..");
 const home = mkdtempSync(join(tmpdir(), "phi-usage-one-"));
@@ -57,7 +57,7 @@ test("the hub's poll runs soon after start, then on its interval, one at a time,
 });
 
 test("a reading replaces the account's record and clears what older code left (rest time, pointers); other accounts stay", () => {
-	writeFileSync(join(home, "accounts-usage.json"), JSON.stringify({ a: { left: 0, coolUntil: 9e12, checkedAt: 1 }, b: { left: 40, checkedAt: 2 }, _active: { id: "a" }, _active_codex: { id: "x" } }));
+	seed(home, "accounts-usage.json", { a: { left: 0, coolUntil: 9e12, checkedAt: 1 }, b: { left: 40, checkedAt: 2 }, _active: { id: "a" }, _active_codex: { id: "x" } });
 	kit.recordUsage("a", { left: 70 });
 	const u = phiState(home, "accounts-usage.json");
 	assert.deepEqual(Object.keys(u).sort(), ["a", "b"]);
@@ -70,7 +70,7 @@ test("the poll renews an expired login to read it, at most once an hour per acco
 	const dir = id => { const d = join(home, `claude-${id}`); mkdirSync(d, { recursive: true }); return d; };
 	const login = (id, expiresAt) => writeFileSync(join(dir(id), ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: `stored-${id}`, expiresAt } }));
 	writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "fresh", label: "f", configDir: dir("fresh") }, { id: "old", label: "o", configDir: dir("old") }, { id: "off", label: "x", configDir: dir("off"), disabled: true }] }));
-	writeFileSync(join(home, "accounts-usage.json"), "{}");
+	seed(home, "accounts-usage.json", {});
 	const t0 = Date.now();
 	login("fresh", t0 + 10 * 3600_000); login("old", t0 - 1000); login("off", t0 - 1000);
 	const renewed = [], asked = [];
@@ -119,7 +119,7 @@ test("a poll that fails says which account and why; a good one says nothing", as
 	writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "p1", label: "p1", configDir: join(home, "p1") }] }));
 	mkdirSync(join(home, "p1"), { recursive: true });
 	writeFileSync(join(home, "p1", ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: "t", expiresAt: Date.now() + 3600_000 } }));
-	writeFileSync(join(home, "accounts-usage.json"), "{}");
+	seed(home, "accounts-usage.json", {});
 	const signal = AbortSignal.timeout(5000);
 	assert.equal(await readUsage(signal, async () => new Response("no", { status: 403 })), "p1: HTTP 403");
 	assert.equal(await readUsage(signal, async () => Response.json({ five_hour: { utilization: 10 } })), "");

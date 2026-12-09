@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // brook 11-10 (prompt audit items 7-8): 4u's prompt does not carry the about-me SKILL.md (it is a skill and loads when
 // needed): 4u gets 4u-prompt.md and 4u.md only (brook 11-18: people live in the about-me skill). The Gmail MCP tools stay deferred in 4u
 // (found with tool_search), never switched on up front by the foryou plugin.
@@ -12,8 +13,7 @@ import register from "../../plugins/foryou/index.ts";
 
 test("4u's prompt has 4u.md, not SKILL.md or people", () => {
 	const d = mkdtempSync(join(tmpdir(), "fy-audit-")), m = join(d, "memory"); mkdirSync(m);
-	writeFileSync(join(d, "inbox.jsonl"), "");
-	writeFileSync(join(m, "SKILL.md"), "# brook\n- SKILL-ONLY-FACT-4410\n");
+		writeFileSync(join(m, "SKILL.md"), "# brook\n- SKILL-ONLY-FACT-4410\n");
 	writeFileSync(join(m, "4u.md"), "# How 4u works\n- FORYOU-RULE-2207\n");
 	writeFileSync(join(m, "people.md"), "# People\n\n## Parker (PM)\n- Parker-LINE-9031\n- second line not shown\n");
 	const p = coordinatorContext(d);
@@ -23,8 +23,7 @@ test("4u's prompt has 4u.md, not SKILL.md or people", () => {
 });
 
 test("the 4u session never switches the Gmail MCP tools on; they stay deferred for tool_search", async () => {
-	const d = mkdtempSync(join(tmpdir(), "fy-audit-")); writeFileSync(join(d, "inbox.jsonl"), "");
-	const handlers = {}, sets = [];
+	const d = mkdtempSync(join(tmpdir(), "fy-audit-")); 	const handlers = {}, sets = [];
 	const pi = { registerTool() {}, registerShortcut() {}, registerCommand() {}, registerMessageRenderer() {}, registerMarkdownTransformer() {}, sendMessage() {}, sendUserMessage() {},
 		getAllTools: () => ["read", "tool_search", "gmail_send_email", "gmail_search_emails"].map(name => ({ name })),
 		getActiveTools: () => ["read", "tool_search"], setActiveTools: t => sets.push(t), on: (e, h) => { (handlers[e] ??= []).push(h); } };

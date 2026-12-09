@@ -1,4 +1,5 @@
 // @area 4u @speed commit
+// @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // brook 11-09: "tapping x on a 4u row must NOT send a '[decision] brook removed it...' message into the 4u chat". It closes
 // silently; the item is closed with why "brook ×" in foryou.db (decisions.jsonl is gone, brook 11-20 (2026-11-20): "redesign the 4u data model to be minimal ... 4u keeps state in exactly TWO places: foryou.db and config.json".). The Saturday weekly
 // review reads those closes to tune the filter ("he keeps dropping X from Y, so stop forwarding it").
@@ -9,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tempKnobsHome } from "../helpers/knobs-file.mjs";
 
-const fresh = () => { const d = mkdtempSync(join(tmpdir(), "fy-x-")); mkdirSync(join(d, "memory")); writeFileSync(join(d, "inbox.jsonl"), ""); return d; };
+const fresh = () => { const d = mkdtempSync(join(tmpdir(), "fy-x-")); mkdirSync(join(d, "memory")); return d; };
 const db = await import("../../plugins/foryou/db.ts");
 const log = d => db.closedByBrook("2000", d);
 
