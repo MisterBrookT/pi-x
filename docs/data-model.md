@@ -18,51 +18,7 @@ The personal plugins' data. The base's docs/data-model.md covers phi.db, config.
 
 In-process only (no file): the Mac strip fold (`for-you-list.ts`; the phone keeps its own tap in localStorage; the phone's sidebar order is localStorage `phiRemoteOrder`, there are no session pins or line grouping; its chat cache is localStorage `phiS:<sessionId>` (session + cursor, newest 60 messages) with LRU list `phiSIdx`, 12 sessions; prompts waiting for the Mac are localStorage `phiOutbox` `[{cid, sid, text, body}]`), "later" holds (`live-strip.ts`), and the memory badge count (`memory-badge.ts`).
 
-### foryou.db schema (`foryou/db.ts`)
-
-**items**: one row per thing for brook, shown as one plain text row (no cards). Two writers (brook 12-05): channel items
-(`source_key` `feishu:`/`wechat:`/`dingtalk:`/`gmail:`/`feishu-meeting:`/`docs-comments:`…) are made and closed by the round
-model; `source` `health` items (`source_key` `health:<check id>`) only by the health runner (`health/runner.ts`). Session
-notes (`source` = the session's name, e.g. `learn`) are added with the foryou tool and only brook closes them. Outside
-senders write through the intake (`docs/method/4u-intake.md`): `source_key` `intake:<source>:<key>`, one open item per key.
-
-- `id` 8-hex key · `title` the text · `status` open|done · `urgency` 0+
-- `owner`, `owner_cwd` session working on it
-- `source` chat name · `source_key` `kind:id` · `source_keys` json list of merged chats
-- `who`, `verb` (`do` for doc comments) · `refs` json list of message ids
-- `created`, `updated`, `closed`, `closed_why` (`brook ×` / `brook: …` = brook closed it; `expired` = its expiry passed; the weekly review counts brook's)
-- `expires` ISO time the round model set (`''` = stays until done); the daemon closes passed ones as `expired`. Chat items default to 1 h after their last message; brook/session items have none
-- `line` the item's line id (`''` = none), set by the round model; the strip keeps a line's rows together
-- `extra` json: `count` and `last_seen` (health items: how many runs failed, the last one), `by` (the session that added it with the foryou tool), `lineOp` (line-op items) · index `items_open(status, created)`
-- the card-era columns `draft`, `prepared_at`, `why`, `action`, `how_to_read`, `note` are dropped on open (empty since 11-25); meta `migrated_1205` records the one-time fold of old alert keys into `health:<id>`
-
-**lines**: brook's lines of work (kinds of work), kept by the round model
-
-- `id` slug key · `name` · `memory` the model's short note on what the line is · `status` active|retired · `created` · `merged_into` (line id when merged away)
-- seeded once (`meta` `lines_seeded`) with kestrel, phd, phi, personal; no rules in code
-- the round reply may `create` / `retire` / `merge` (moves items and sources) / `update_memory`; each op becomes a quiet strip item (who `4u`, `new line: X`…, `extra.lineOp`, expires in a day); brook's × on it undoes the op and closes it as `brook × (undid line op)`
-
-**people**: who brook deals with (brook 12-01), `foryou/people.ts`; 4u writes them directly, no Save / Don't save
-
-- `id` integer key · `name` (unique, case-insensitive, index `people_name`) · `aliases` json list of other names and Feishu/WeChat ids (`ou_…`, `oc_…`, `wxid_…`) · `background` short profile, 1-3 sentences, no dates or ids · `last_at` day of the last connection · `last_note` `<channel>: <one line>` · `updated_at`
-- `people_alias(alias, person_id)` one row per alias, case-insensitive primary key (indexed lookups for 1000+ people); rewritten with the row
-- a round (`round.ts applyRound`) sets `last_at`/`last_note` of every known person it read a message from (private chat: the chat id first, then the chat name; group: the sender's name or alias) and adds a person when an item is made for someone new (`who`, with the private chat id as an alias)
-- read by: the round's memory (`memoryForPrompt`: the people the messages touch), the filter prompt's `person` (`forward.ts filterPrompt` with `dir`), the `foryou remember target=person` tool (writes), the `people` CLI (`people-cli.ts`, `npm run people:install` links `~/.local/bin/people`), the phone People list (`GET /api/foryou/people`)
-
-**messages**: every message a round read, key `(source_key, id)`
-
-- `id`, `source`, `source_key`, `time`, `sender`, `text`
-- `verdict` what the round said · `item_id` the item it fed · `round` round id · `feedback` brook's should-pass / noise
-
-**rounds**: one row per 10-min round
-
-- `id`, `started`, `ended`, `dry` (1 = no writes)
-- `sources_read`, `msgs_read`, `passed`, `dropped`
-- `items_open`, `added`, `merged`, `closed`
-- `errors` json · `model`, `model_ms`, `prompt_chars` · `problems` json (health shown in 4u) · `prompt`, `raw` (trace, pruned) · `prompt_hash` (12-hex sha256 of the `prompt.md` used) · `lines` json of the line ops applied
-
-**sources**: `source_key`, `name`, `line` (the chat's line; set by seed or by its first item), `cursor_id`, `cursor_time`, `seen`, `last_ok`, `last_error`, `error_at`, `fails`, `fail_since`.
-**meta**: `k`, `v` (small global values: last tick, weekly review, last prune, `model_error` = the 4u model step's current error streak {error, n}, read by the health runner; `migrated_1205`; `fda_asked` = when the checker asked once for Full Disk Access (opened the Settings pane + one 4u item); set = never asked again).
+The foryou.db tables (items, lines, people, messages, rounds, sources, meta) are defined in `plugins/foryou/db.ts`, the only writer.
 
 ## Accounts & model routing
 
