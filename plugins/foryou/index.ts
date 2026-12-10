@@ -30,8 +30,9 @@ import { askPointers } from "../core/question-events.ts";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
 import { setScreenPart } from "../core/screen-state.ts";
-import { setForYouCount } from "../core/strip-line.ts";
+import { setStripPart } from "../core/strip-line.ts";
 import { onStripChange, stripValue, stripWidth } from "../core/strip-registry.ts";
+import "./registrations.ts";
 import { wordCut } from "../core/strip-render.ts";
 /** "when new" in /strip: rows that arrived within this long. */
 const NEW_MS = 3_600_000;
@@ -233,11 +234,11 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	};
 	let asksShown = "";
 	const check = async (ctx: any) => {
-		try { setForYouCount(readOpen(deps.dir).filter(i => i.status === "pending").length); } catch { /* the strip count is best effort */ }
+		try { { const n = readOpen(deps.dir).filter(i => i.status === "pending").length; setStripPart("foryou", n ? ["foryou", n + " 4u"] : null); } } catch { /* the strip count is best effort */ }
 		if (showsStrip(ctx)) liveWidget(ctx);
 		if (!isForYou(ctx) || !ctx.hasUI) return;
 		// brook 11-17: other sessions' open questions show here as pointers (from the hub), never as copies.
-		const asks = askPointers(await sessions().catch(() => []) as never), k = asks.join("\n");
+		const asks = askPointers(await sessions().catch(() => []) as never, forYouSession.id), k = asks.join("\n");
 		if (k !== asksShown) { asksShown = k; ctx.ui.setWidget?.("foryou-asks", asks.length ? asks : undefined); }
 		const any = forYouRows(deps.dir).length > 0;
 		if (any !== badged) { badged = any; (deps.badge ?? ottyBadge)(any); }

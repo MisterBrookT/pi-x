@@ -2,7 +2,8 @@
 // Both stores stay shared with the phone, so acting on any device clears the row everywhere.
 import { readLive } from "./live-strip.ts";
 import { listItems } from "./items.ts";
-import { readConfig } from "../core/config.ts";
+import { configSection } from "../core/config.ts";
+import type { ForyouSettings } from "./config.ts";
 
 export interface ForYouRow { id: string; kind: "ask" | "card"; who: string; gist: string; full: string; source: string; at: number; /** brook 11-20: the item's line ('' = none); the strip groups rows by it. */ line?: string }
 
@@ -73,7 +74,7 @@ export function stripPartLines(part: { count: number; folded: boolean; max?: num
 /** Pi shows at most 10 widget lines: the two rules plus 8 rows. */
 /** brook 11-12: the strip row cap is config.json foryou.stripMax (default 3), then "+N more"; never a bare count. */
 export function stripMax(_dir?: string): number {
-	return readConfig().foryou.stripMax;
+	return configSection<ForyouSettings>("foryou").stripMax;
 }
 
 /** Newest first, rows of one line kept together (brook 11-20: group by line; a line sits where its newest row is). No due dates. */

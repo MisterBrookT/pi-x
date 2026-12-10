@@ -10,6 +10,7 @@ import { intake, IntakeError } from "./intake.ts";
 import type { HubPlugin, RelayRule } from "../core/hub-plugin.ts";
 import { avatarFile, readFileOrUndefined, sourceIconFile } from "./avatarkit.ts";
 import { paths as proactivePaths } from "./proactive.ts";
+import "./message-kind.ts"; // the hub process draws 4u inputs as 4u cards too
 import { listPeople } from "./people.ts";
 import { editMemoryLine, markMemorySeen, memoryUnseen, memoryView, removeMemoryLine } from "./proactive-memory.ts";
 import { contextSections, coordinatorContext, startForYou, forYouSession, forYouView } from "./proactive-store.ts";

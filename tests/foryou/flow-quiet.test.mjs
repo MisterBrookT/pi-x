@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { quietSummary } from "../../plugins/core/loop-message.ts";
+import "../../plugins/foryou/message-kind.ts"; // 4u registers its message kind (brook 12-10 repo split)
 import { remoteMessages } from "../../plugins/remote/session/remote-state.ts";
 import { coordinatorContext } from "../../plugins/foryou/proactive-store.ts";
 import { mkdtempSync } from "node:fs";
@@ -39,4 +40,15 @@ test("held batches and urgent lines fold into one quiet line too (phone showed t
   const held = "[4u: held while you were in a thread with brook — 1 batch since 2026-10-19 11:49]\nSame rules.\n\n[4u: new messages, 2026-10-19 11:49] ▸ marks.\n\n### WeChat: 萧然老师 (source key wechat:x)\nFilter: …";
   assert.equal(quietSummary(held), "Held while you talked, 1 batch, WeChat: 萧然老师");
   assert.equal(quietSummary("[4u: urgent, WeChat 许晴] needs receipt today (full batch held for later)"), "Urgent, WeChat 许晴");
+});
+
+// brook 2026-12-10 (repo split, PR 2): "loop-message and inject (the `[4u:` messages: foryou registers a message kind)".
+test("the [4u: kind is foryou's registration: base loop-message, inject and remote name no 4u", async () => {
+  const { readFileSync } = await import("node:fs");
+  for (const f of ["core/loop-message.ts", "core/inject.ts", "remote/index.ts", "remote/session/remote-state.ts"])
+    assert.doesNotMatch(readFileSync(new URL(`../../plugins/${f}`, import.meta.url), "utf8"), /\[4u:|"4u"|FORYOU_INPUT/, f);
+  const { messageKindOf } = await import("../../plugins/core/message-kinds.ts");
+  assert.equal(messageKindOf(batch)?.label, "4u");
+  assert.equal(messageKindOf("[4u: brook tapped Parker]")?.customType, "phi-foryou-input");
+  assert.equal(messageKindOf("what's next?"), undefined);
 });

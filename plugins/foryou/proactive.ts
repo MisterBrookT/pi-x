@@ -5,7 +5,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { modelFor } from "../core/models.ts";
-import { readConfig, type PhiConfig } from "../core/config.ts";
+import { configSection } from "../core/config.ts";
+import type { ForyouSettings } from "./config.ts";
 
 const PROACTIVE_DIR = process.env.PHI_PROACTIVE_DIR || join(homedir(), ".phi", "proactive");
 export const paths = (dir = PROACTIVE_DIR) => ({
@@ -17,8 +18,8 @@ export const paths = (dir = PROACTIVE_DIR) => ({
 /** One watched channel. `kind` picks the adapter in proactive-sources.ts; extra keys are adapter-specific. */
 export interface Source { kind: string; id: string; name: string; project?: string; chat?: "group" | "private"; [key: string]: unknown }
 /** 4u's settings: config.json `foryou` (core/config-schema.ts; brook 12-06, was ~/.phi/proactive/config.json); the round model is models.4u-round. */
-export type Config = PhiConfig["foryou"] & { sources: Source[]; model: string };
-export const foryouConfig = (): Config => ({ ...readConfig().foryou, model: modelFor("4u-round") } as Config);
+export type Config = ForyouSettings & { sources: Source[]; model: string };
+export const foryouConfig = (): Config => ({ ...configSection<ForyouSettings>("foryou"), model: modelFor("4u-round") } as Config);
 
 export interface Msg { id: string; time: string; sender: string; text: string }
 /** Memory edits proposed by the judge: lines to add, and existing lines (exact text) to remove. */

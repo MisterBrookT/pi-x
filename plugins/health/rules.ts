@@ -1,5 +1,5 @@
 import { readConfig } from "../core/config.ts";
-import { DAYS } from "../core/config-schema.ts";
+import { DAYS } from "../core/config-nodes.ts";
 import { kvGet, kvSet, logAdd } from "../core/phidb.ts";
 
 /** brook 11-19: one concept, the evening (knobs health.evening, health.days in ~/.phi/config.json "knobs"). Nothing is blocked; it only warns. */

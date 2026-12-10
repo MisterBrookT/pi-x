@@ -1,10 +1,11 @@
 // Weekly filter review (brook 11-08): at a weekday and time brook picks, one card shows what the message filter
 // forwarded or dropped that week, chat by chat, with each chat's rule, so he keeps or changes each one.
 // Schedule: config.json knobs.4u.weeklyAt (default Sat 20:00, Shanghai; brook 11-09), hand-edited; foryou.db meta `review` keeps only last.
-import { configDefaults, readConfig } from "../core/config.ts";
+import { readConfig } from "../core/config.ts";
+import { WEEKLY_DEFAULT, type WeeklyAt } from "./config.ts";
 import { batches, readRules, type ChatRule } from "./filtered.ts";
 import { closedByBrook, getMeta, setMeta } from "./db.ts";
-import { DAYS } from "../core/config-schema.ts";
+import { DAYS } from "../core/config-nodes.ts";
 
 export interface ReviewSchedule { last?: string }
 export const readSchedule = (dir?: string): ReviewSchedule => { const last = getMeta("review", dir); return last ? { last } : {}; };
@@ -22,7 +23,7 @@ export function lastSlot(at: string, now: number): number {
 }
 /** The time is config.json knobs.4u.weeklyAt (brook 11-09); foryou.db keeps only when it last ran. */
 /** Due within 3 h after the slot only, so a restart never catches up a missed week late (brook 11-09: "never on restart"). */
-export const reviewDue = (s: ReviewSchedule, now = Date.now(), at = atOf(readConfig().knobs["4u"].weeklyAt)) => Date.parse(s.last ?? "0") < lastSlot(at, now) && now - lastSlot(at, now) < 3 * 3_600_000;
+export const reviewDue = (s: ReviewSchedule, now = Date.now(), at = atOf((readConfig().knobs as unknown as { "4u": { weeklyAt: WeeklyAt } })["4u"].weeklyAt)) => Date.parse(s.last ?? "0") < lastSlot(at, now) && now - lastSlot(at, now) < 3 * 3_600_000;
 export const markReviewed = (dir?: string, now = Date.now()) => setMeta("review", new Date(now).toISOString(), dir);
 
 export interface ChatWeek { source: string; sourceKey: string; passed: number; dropped: number; rule?: ChatRule }
@@ -54,7 +55,7 @@ function closedText(c: ChatClosed[]): string {
 	if (!c.length) return "Closed by brook: nothing this week.";
 	return ["Closed by brook this week (mute a chat he keeps closing):", ...c.slice(0, 20).map(x => `${x.source}: closed ${x.closed}`)].join("\n");
 }
-export const DEFAULT_AT = atOf(configDefaults().knobs["4u"].weeklyAt);
+export const DEFAULT_AT = atOf(WEEKLY_DEFAULT);
 /** The weekly card (brook 11-09): the filter, chat by chat, keep or change each rule. Memory is no longer here (brook 11-11). */
 export function weekCard(w: ChatWeek[], closed: ChatClosed[] = [], cache = "") {
 	const total = w.reduce((a, c) => ({ p: a.p + c.passed, d: a.d + c.dropped }), { p: 0, d: 0 });

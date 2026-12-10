@@ -28,7 +28,7 @@ export const file = () => join(process.env.PHI_HOME ?? join(homedir(), ".phi"), 
 
 const CUSTOM: Record<string, Trigger> = {
 	"phi-chat": "chat-note", "phi-chat-check": "wait-check", "phi-watchdog": "watchdog", "phi-resume": "reload-resume",
-	"phi-background": "background-job", "phi-background-health": "background-job", "phi-loop": "loop", "phi-foryou-note": "foryou-note",
+	"phi-background": "background-job", "phi-background-health": "background-job", "phi-loop": "loop", "phi-foryou-note": "foryou-note", "phi-note": "foryou-note",
 };
 
 /** What started a run: a custom message type, or a user prompt (text prefixes mark 4u's automated prompts). */
