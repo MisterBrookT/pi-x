@@ -85,11 +85,29 @@ export async function runChecks(checks: Check[] = CHECKS): Promise<Result[]> {
 	return out;
 }
 
-/** Results -> the 4u list: one open item per failing check, closed when it passes. */
-export async function applyResults(results: Result[], dir?: string, now = new Date()): Promise<{ opened: string[]; updated: string[]; closed: string[] }> {
-	const db = await store(), at = now.toISOString(), r = { opened: [] as string[], updated: [] as string[], closed: [] as string[] };
+/**
+ * brook 12-10 (approved plan): a check an agent can fix goes to that agent, not to brook's list (chat/alert.ts): phi's own
+ * nightly, pi bump and release to the phi session, Mac memory and disk to hub. The rest need brook himself (a login, a
+ * config edit, a source he must reconnect) and stay 4u items.
+ */
+export const OWNER: Record<string, string> = { nightly: "phi", "pi-bump": "phi", release: "phi", memory: "hub", disk: "hub" };
+type Deliver = (r: { to: string; from: string; key: string; text: string; fixed?: boolean }) => Promise<unknown>;
+const deliverDefault: Deliver = async r => (await import("../chat/alert.ts")).deliverAlert(r);
+
+/** One owned check to its agent. An item left from before the owner rule is closed: the agent has it now. */
+async function toOwner(x: Result, to: string, db: Awaited<ReturnType<typeof store>>, dir: string | undefined, deliver: Deliver): Promise<boolean> {
+	const old = db.openItems(dir).find(i => i.source_key === keyOf(x.id));
+	if (old) db.closeItem(old.id, `sent to ${to}`, dir);
+	try { await deliver({ to, from: HEALTH, key: x.id, text: x.fail ?? "", ...(x.fail ? {} : { fixed: true }) }); return !!x.fail; }
+	catch { return false; /* the owner is unknown here (a fresh Mac): the alert is not lost, it is sent again next run */ }
+}
+
+/** Results -> the owner agent (OWNER) or the 4u list: one open item per failing check, closed when it passes. */
+export async function applyResults(results: Result[], dir?: string, now = new Date(), deliver: Deliver = deliverDefault): Promise<{ opened: string[]; updated: string[]; closed: string[]; sent: string[] }> {
+	const db = await store(), at = now.toISOString(), r = { opened: [] as string[], updated: [] as string[], closed: [] as string[], sent: [] as string[] };
 	for (const x of results) {
 		if (x.skip) continue;
+		if (OWNER[x.id]) { if (await toOwner(x, OWNER[x.id], db, dir, deliver)) r.sent.push(x.id); continue; }
 		const key = keyOf(x.id), open = db.openItems(dir).find(i => i.source_key === key);
 		if (x.fail) {
 			if (open) { db.setTitleExtra(open.id, x.fail, { ...open.extra, count: Number(open.extra.count ?? 1) + 1, last_seen: at }, dir); r.updated.push(x.id); }

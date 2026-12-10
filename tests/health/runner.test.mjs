@@ -33,9 +33,9 @@ test("fail upserts ONE item per check id (count+1, last_seen, newest text); ok c
 
 test("a check that has nothing to say (skip) leaves its item alone", async () => {
 	const dir = tmp();
-	await applyResults([{ id: "nightly", fail: "2 tests broke" }], dir);
-	await applyResults([{ id: "nightly", skip: true }], dir);
-	assert.equal(db.openItems(dir).filter(i => i.source_key === "health:nightly").length, 1);
+	await applyResults([{ id: "sources", fail: "Feishu unread" }], dir);
+	await applyResults([{ id: "sources", skip: true }], dir);
+	assert.equal(db.openItems(dir).filter(i => i.source_key === "health:sources").length, 1);
 	db.closeDb(dir);
 });
 
@@ -101,4 +101,18 @@ test("a red night on a reverted pi is the pi-bump check's failure only", () => {
 	const n = { ok: false, text: "ratchet red", bump: { from: "1.6.0", to: "1.8.0", kept: false } };
 	assert.equal(checkNightly(n).fail, undefined);
 	assert.match(checkPiBump(n).fail, /pi 1\.8\.0 broke tests/);
+});
+
+// brook 12-10 (approved plan): "health check goes directly to corresponding agents, deterministic, by rule match".
+test("an owned check goes to its agent, not the 4u list; a pass sends 'fixed'; an old item of it is closed", async () => {
+	const { OWNER } = await import("../../plugins/health/runner.ts");
+	assert.deepEqual(OWNER, { nightly: "phi", "pi-bump": "phi", release: "phi", memory: "hub", disk: "hub" });
+	const dir = tmp(), sent = [], deliver = async r => { sent.push(r); };
+	db.insertItem({ title: "old memory item", source: HEALTH, sourceKey: "health:memory", who: HEALTH, created: "2026-12-09T00:00:00Z" }, dir);
+	const r = await applyResults([{ id: "memory", fail: "swap 4 of 5 GB" }, { id: "nightly" }, { id: "accounts", fail: "apple is signed out" }], dir, new Date(), deliver);
+	assert.deepEqual(sent, [{ to: "hub", from: HEALTH, key: "memory", text: "swap 4 of 5 GB" }, { to: "phi", from: HEALTH, key: "nightly", text: "", fixed: true }]);
+	assert.deepEqual(r.sent, ["memory"]);
+	assert.deepEqual(db.openItems(dir).map(i => i.source_key), ["health:accounts"], "only the check that needs brook is a 4u item");
+	assert.equal(db.allItems(dir).find(i => i.title === "old memory item").closed_why, "sent to hub");
+	db.closeDb(dir);
 });

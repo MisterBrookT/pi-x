@@ -1,0 +1,50 @@
+// @area chat @speed commit
+// brook 12-10 (approved plan): "watchdog or health check goes directly to corresponding agents, deterministic, by rule
+// match"; "if the owner session isn't running, the alert waits in its chat inbox and phi starts the session";
+// brook sees a 4u item only when the agent needs him. Delivery is plugins/chat/alert.ts, CLI scripts/alert.mjs.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "alert-home-"));
+const { deliverAlert, AlertError, START_COOLDOWN_MS } = await import("../../plugins/chat/alert.ts");
+
+const room = (peers) => { const root = mkdtempSync(join(tmpdir(), "alert-chat-")); for (const p of peers) { mkdirSync(join(root, p.name, "inbox"), { recursive: true }); writeFileSync(join(root, p.name, "me.json"), JSON.stringify({ at: 1, ...p })); } return root; };
+const inbox = (root, name) => readdirSync(join(root, name, "inbox")).sort().map(f => JSON.parse(readFileSync(join(root, name, "inbox", f), "utf8")));
+
+test("an alert reaches its owner's inbox once per text; a live owner is not started", async () => {
+	const root = room([{ name: "mlinfra", cwd: "/w/mlinfra", pid: process.pid, session: "s1" }]), starts = [];
+	const launch = async (cwd, s) => { starts.push([cwd, s]); };
+	const a = { to: "mlinfra", from: "mlinfra", key: "tracked-runs:pool-ev", text: "pool-ev: no events for 10 min" };
+	assert.deepEqual(await deliverAlert(a, { root, launch }), { status: "sent", to: "mlinfra" });
+	assert.deepEqual(await deliverAlert(a, { root, launch }), { status: "unchanged", to: "mlinfra" }, "same key and text: not sent again");
+	assert.equal((await deliverAlert({ ...a, text: "pool-ev: no events for 30 min" }, { root, launch })).status, "sent", "new text: sent");
+	const got = inbox(root, "mlinfra");
+	assert.equal(got.length, 2); assert.equal(got[0].from, "mlinfra");
+	assert.match(got[0].text, /^Alert \(tracked-runs:pool-ev\), yours to handle: pool-ev: no events for 10 min/);
+	assert.match(got[0].text, /only if you need brook/);
+	assert.deepEqual(starts, []);
+});
+
+test("an asleep owner gets it in its inbox and is started in its folder on its own session, once per cooldown", async () => {
+	const root = room([{ name: "kestrel", cwd: "/w/kestrel", pid: 0, status: "gone", session: "s-k" }]), starts = [];
+	const launch = async (cwd, s) => { starts.push([cwd, s]); };
+	const t = 1_000_000;
+	assert.deepEqual(await deliverAlert({ to: "kestrel", from: "mlinfra", key: "kestrel-nightly:12-10", text: "nightly red" }, { root, launch, now: t }), { status: "sent", to: "kestrel", started: true });
+	await deliverAlert({ to: "kestrel", from: "mlinfra", key: "merge-gate:kestrel main", text: "CI red" }, { root, launch, now: t + 1000 });
+	assert.deepEqual(starts, [["/w/kestrel", "s-k"]], "a burst starts it once");
+	assert.equal(inbox(root, "kestrel").length, 2, "both wait in the inbox");
+	await deliverAlert({ to: "kestrel", from: "mlinfra", key: "merge-gate:kestrel main", text: "CI red again" }, { root, launch, now: t + START_COOLDOWN_MS + 1 });
+	assert.equal(starts.length, 2, "after the cooldown it is started again");
+});
+
+test("fixed: one note for a key that was sent, nothing for one that was not; an unknown owner is refused", async () => {
+	const root = room([{ name: "hub", cwd: "/w/hub", pid: process.pid }]);
+	assert.deepEqual(await deliverAlert({ to: "hub", from: "health", key: "memory", fixed: true }, { root }), { status: "not_open", to: "hub" });
+	await deliverAlert({ to: "hub", from: "health", key: "memory", text: "swap 4 of 5 GB" }, { root });
+	assert.deepEqual(await deliverAlert({ to: "hub", from: "health", key: "memory", fixed: true, text: "swap 1 GB" }, { root }), { status: "fixed", to: "hub" });
+	assert.match(inbox(root, "hub").at(-1).text, /^Alert fixed \(memory\): swap 1 GB\. If you opened a 4u item for it, close it\./);
+	await assert.rejects(deliverAlert({ to: "nobody", from: "x", key: "k", text: "t" }, { root }), AlertError);
+	await assert.rejects(deliverAlert({ to: "hub", from: "x", key: "", text: "t" }, { root }), /key needed/);
+});

@@ -1,0 +1,61 @@
+// brook 12-10 (approved plan): a watchdog or health alert goes to the agent that owns it, not to brook's 4u list.
+// One fixed rule per alert, set by the sender (watch.toml `notify = "<session>"`, health runner OWNER): the same alert
+// always reaches the same session. A session that is not running gets the alert in its chat inbox and is started, so
+// nothing waits on someone opening it. The agent works on it and adds a 4u item only when it needs brook.
+// CLI: scripts/alert.mjs. State: phi.db kv `alert-sent` (key -> last text sent) and `alert-started` (session -> ms).
+import { kvGet, kvSet } from "../core/phidb.ts";
+import { launchPi } from "../core/launch.ts";
+import { chatRoot, find, isLive, send } from "./chat.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+export interface AlertReq { to: string; from: string; key: string; text: string; fixed?: boolean }
+export type AlertReply = { status: "sent" | "unchanged" | "fixed" | "not_open"; to: string; started?: boolean };
+export class AlertError extends Error {}
+type Peer = { name: string; cwd: string; session?: string };
+export interface AlertDeps { root?: string; launch?: (cwd: string, session?: string) => Promise<void>; now?: number }
+
+/** A session is started at most once per this long, so a burst of alerts opens one session, not many. */
+export const START_COOLDOWN_MS = 10 * 60_000;
+const SENT = "alert-sent", STARTED = "alert-started";
+const peerOf = (name: string, root: string): Peer | undefined => { try { return JSON.parse(readFileSync(join(root, name, "me.json"), "utf8")); } catch { return undefined; } };
+
+/**
+ * Deliver one alert. `key` is the alert's identity (check + subject): while its text is the same it is sent once;
+ * `fixed` sends one "fixed" note, only for a key that was sent. The owner must be a known session name (live or asleep).
+ */
+export async function deliverAlert(r: AlertReq, deps: AlertDeps = {}): Promise<AlertReply> {
+	const root = deps.root ?? chatRoot(), now = deps.now ?? Date.now();
+	const { to, from, key, text } = checked(r, root);
+	const sent = kvGet<Record<string, string>>(SENT, {}), id = `${to}\n${key}`;
+	if (r.fixed) {
+		if (!(id in sent)) return { status: "not_open", to };
+		delete sent[id]; kvSet(SENT, sent);
+		send(from, to, `Alert fixed (${key}): ${text || "cleared"}. If you opened a 4u item for it, close it.`, root);
+		return { status: "fixed", to };
+	}
+	if (sent[id] === text) return { status: "unchanged", to };
+	send(from, to, `Alert (${key}), yours to handle: ${text}\nFix it or check it. Add a 4u item (foryou add, source "${from}") only if you need brook to decide; close it when the alert clears.`, root);
+	sent[id] = text; kvSet(SENT, sent);
+	const started = isLive(to, root) ? false : await start(to, root, now, deps.launch);
+	return { status: "sent", to, ...(started ? { started } : {}) };
+}
+
+const str = (v: unknown) => typeof v === "string" ? v.trim() : "";
+function checked(r: AlertReq, root: string) {
+	const [want, from, key, text] = [str(r.to), str(r.from), str(r.key), str(r.text).replace(/\s+/g, " ")];
+	const missing = [["to", want], ["from", from], ["key", key], ...(r.fixed ? [] : [["text", text]])].find(([, v]) => !v);
+	if (missing) throw new AlertError(`${missing[0]} needed`);
+	const to = find(want, root);
+	if (typeof to !== "string") throw new AlertError(to.error);
+	return { to, from, key, text };
+}
+
+/** Start an asleep session in its folder, resuming its own session file; once per cooldown per session. */
+async function start(name: string, root: string, now: number, launch?: AlertDeps["launch"]): Promise<boolean> {
+	const p = peerOf(name, root), at = kvGet<Record<string, number>>(STARTED, {});
+	if (!p?.cwd || now - (at[name] ?? 0) < START_COOLDOWN_MS) return false;
+	at[name] = now; kvSet(STARTED, at);
+	await (launch ?? ((cwd, session) => launchPi(cwd, "1", { session, focus: false }).then(() => undefined)))(p.cwd, p.session);
+	return true;
+}
