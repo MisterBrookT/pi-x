@@ -25,7 +25,7 @@ const isLink = p => { try { return lstatSync(p).isSymbolicLink(); } catch { retu
 const linked = [];
 const link = (from, to) => { if (isLink(to)) rmSync(to); if (existsSync(to)) return; mkdirSync(dirname(to), { recursive: true }); symlinkSync(from, to); linked.push("/" + to.slice(root.length + 1)); };
 for (const n of readdirSync(join(base, "plugins"), { withFileTypes: true })) if (n.isDirectory()) link(join(base, "plugins", n.name), join(root, "plugins", n.name));
-for (const d of ["state", "apps"]) if (existsSync(join(base, d))) link(join(base, d), join(root, d));
+for (const d of ["state", "apps", "assets"]) if (existsSync(join(base, d))) link(join(base, d), join(root, d));
 for (const f of readdirSync(join(base, "scripts"))) link(join(base, "scripts", f), join(root, "scripts", f));
 link(join(base, "tests/fixtures"), join(root, "tests/fixtures"));
 for (const f of readdirSync(join(base, "tests/helpers"))) link(join(base, "tests/helpers", f), join(root, "tests/helpers", f));
