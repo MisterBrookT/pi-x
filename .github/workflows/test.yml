@@ -19,4 +19,6 @@ jobs:
           mkdir -p ~/.ssh && echo "${{ secrets.PHI_BASE_SSH_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
           ssh-keyscan github.com >> ~/.ssh/known_hosts
       - run: npm ci --no-audit --no-fund
+      # brook 2026-12-10: the base's eslint, file-size, knip and types checks, from the pinned base (one source).
+      - run: node node_modules/@brooktang/pi-x/scripts/checks.mjs
       - run: node scripts/test.mjs --tier pr
