@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base 12-10: auto_order and switch_when_locked_out examples moved to the R2/R4 property (flow-route-props)
 // brook 2026-12-06 (handoff "routing + config", approved): the routing rule is one strict config section, `routing` in
 // ~/.phi/config.json, defaults in plugins/account/routing-spec.ts, exactly
 //   {"provider":{"auto_order":["claude","codex"],"switch_when_locked_out":false},
@@ -42,22 +43,6 @@ test("schema: an unknown, missing or wrong-typed key is refused with the key nam
 	bad(spec("provider", "auto_order", ["claude", "openrouter"]), "provider.auto_order");
 	bad(spec("provider", "auto_order", []), "provider.auto_order");
 	assert.throws(() => parseRouting("sticky"), /routing/);
-});
-
-test("provider.auto_order: Auto takes the first provider in the order with a usable account", () => {
-	assert.equal(run("s").model, OPUS);
-	assert.equal(run("s", [], { models: M(SOL, OPUS) }).model, SOL, "codex first when the order says so");
-	const out = ["a", "b", "c"].map(id => ev(id, OPUS));
-	assert.equal(run("s", [], { events: out }).model, SOL, "claude all out: the next provider");
-	assert.equal(run("s", [], { events: [...out, ev("x", SOL), ev("y", SOL)] }), undefined, "nothing usable: undefined");
-});
-
-test("provider.switch_when_locked_out: a picked model locks its provider; out + false stops, true moves to the auto order", () => {
-	const events = ["a", "b", "c"].map(id => ev(id, OPUS)), locked = { model: OPUS, family: "claude" };
-	assert.equal(run("s", [], { ask: { locked } }).model, OPUS, "locked and usable: stays");
-	assert.equal(run("s", [], { ask: { locked: { model: SOL, family: "codex" } } }).model, SOL, "a pick beats the auto order");
-	assert.equal(run("s", [], { events, ask: { locked } }), undefined, "false: stop, no silent switch");
-	assert.equal(run("s", [], { events, ask: { locked }, spec: spec("provider", "switch_when_locked_out", true) }).model, SOL);
 });
 
 test("account.keep_while_working: a session keeps its account even when another has fewer sessions; off, it re-spreads", () => {
