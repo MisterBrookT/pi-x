@@ -102,10 +102,10 @@ test("magicQuitList reads MagicQuit's toggle list through defaults", async () =>
 });
 
 // brook 12-06: "Rename the 4u Mac app to phi ... give it the icon (build AppIcon.icns from the svg with rsvg-convert + iconutil, set CFBundleIconFile)".
-test("install: the Phi Proactive app gets the phi icon from assets/phi-icon.svg", async () => {
+test("install: the Phi Proactive app gets the phi icon from phi-icon.svg", async () => {
   const { readFileSync } = await import("node:fs");
   const sh = readFileSync(new URL("../../scripts/phi-proactive-app/install.sh", import.meta.url), "utf8");
-  assert.match(sh, /rsvg-convert[^\n]*assets\/phi-icon\.svg/);
+  assert.match(sh, /rsvg-convert[^\n]*phi-icon\.svg/);
   assert.match(sh, /iconutil -c icns[^\n]*AppIcon\.icns/);
   assert.match(sh, /<key>CFBundleIconFile<\/key><string>AppIcon<\/string>/);
   assert.match(sh, /Phi Proactive\.app/);

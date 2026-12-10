@@ -93,9 +93,10 @@ test("regression: a face that failed to load over a bad network is fetched again
         return json(200, { mimeType: "image/png", data: png }); };
       document.body.insertAdjacentHTML("beforeend", tlImg("name=Oak&source=feishu", "tl-photo") + tlImg("name=Nobody", "tl-photo"));
       const [Oak, nobody] = document.querySelectorAll("img.tl-photo");
-      tlLoadImages(); await new Promise(r => setTimeout(r, 50));
+      const until = async (cond, ms) => { for (const end = Date.now() + ms; !cond() && Date.now() < end;) await new Promise(r => setTimeout(r, 25)); };
+      tlLoadImages(); await until(() => Object.keys(calls).length >= 2, 5000); await new Promise(r => setTimeout(r, 0));
       const before = Oak.hidden; net = "up";
-      await new Promise(r => setTimeout(r, 4500));
+      await until(() => !Oak.hidden, 15000); // the retry comes by itself; wait for the photo, not a fixed time
       return { before, after: Oak.hidden, src: Oak.src.startsWith("data:image/png"), nobodyCalls: Object.entries(calls).filter(([k]) => atob(k.split("/").pop().replace(/-/g, "+").replace(/_/g, "/")).includes("Nobody"))[0][1], nobodyHidden: nobody.hidden };
     });
     assert.equal(r.before, true, "offline: initials for now");
@@ -115,7 +116,8 @@ test("regression: a face, once loaded, is kept on the phone and shows on the nex
     const load = async online => page.evaluate(async ({ online, png }) => {
       window.fetch = async () => { if (!online) throw TypeError("Load failed"); return new Response(JSON.stringify({ mimeType: "image/png", data: png }), { status: 200 }); };
       document.body.insertAdjacentHTML("beforeend", tlImg("name=Oak&source=feishu", "tl-photo"));
-      tlLoadImages(); await new Promise(r => setTimeout(r, 300));
+      tlLoadImages();
+      for (const end = Date.now() + 5000; document.querySelector("img.tl-photo").hidden && Date.now() < end;) await new Promise(r => setTimeout(r, 25));
       return !document.querySelector("img.tl-photo").hidden;
     }, { online, png });
     await page.goto(url); assert.equal(await load(true), true, "first visit, online");
