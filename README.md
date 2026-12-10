@@ -1,0 +1,24 @@
+# phi-personal
+
+brook's personal phi plugins: 4u (foryou), accounts, the Claude and Codex providers (phi-anthropic, phi-codex), chat,
+computer use, image-gen, btw, history, health, time. They run on the phi base (MisterBrookT/phi), pinned in package.json.
+
+## How it fits
+
+- A Pi package (`pi.extensions` in package.json). Pi loads it next to the base: `~/.pi/agent/settings.json` `packages`
+  lists `~/.phi/live` (the base) and `~/.phi/live/personal` (this repo).
+- The base finds this package's `plugins/<name>/{config,web,hub}.ts` parts by itself (base `plugins/core/installed.ts`).
+- `scripts/link-base.mjs` (npm postinstall) links the base's shared folders (plugins/core, remote, ..., state, scripts,
+  tests/helpers, tests/fixtures) into this checkout, so `../core/x.ts` imports resolve to the base. The links are
+  git-ignored through `.git/info/exclude`. The base skips symlinked plugin folders, so nothing loads twice.
+  Default target: `.base/`, a copy of the pinned dependency (Node strips TypeScript types only outside node_modules).
+  The live Mac links to the live base release instead (base `scripts/release.mjs`).
+
+## Develop and test
+
+    npm install                      # installs the pinned base and links it
+    node scripts/test.mjs            # commit + pr tests, no browser (CI runs this)
+    node scripts/test.mjs --tier nightly --browser
+    node --test tests/<file>.test.mjs   # one file (set PHI_PACKAGES=$PWD)
+
+Bump the base: change the sha after `#` in package.json, `npm install`, run the tests.

@@ -5,7 +5,7 @@
 // account has quota again, so exactly one always-running process takes readings: the hub service.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,13 +20,14 @@ const { startUsagePoll, usageFetch, readUsage } = await import("../../plugins/ac
 const { pollAccountUsage } = await import("../../plugins/phi-anthropic/account-usage.ts");
 
 const walk = (dir, out = []) => { for (const f of readdirSync(dir)) { if (f === "node_modules" || f === ".build") continue; const p = join(dir, f); if (statSync(p).isDirectory()) walk(p, out); else out.push(p); } return out; };
-const sources = ["plugins", "apps", "state", "scripts"].flatMap(d => walk(join(root, d))).filter(p => /\.(ts|mjs|py|swift|sh)$/.test(p) && !/\.test\.|\/Tests\/|test_/.test(p));
+const sources = ["plugins", "apps", "state", "scripts"].filter(d => existsSync(join(root, d))).flatMap(d => walk(join(root, d))).filter(p => /\.(ts|mjs|py|swift|sh)$/.test(p) && !/\.test\.|\/Tests\/|test_/.test(p));
 
 // brook 11-20: usage readings are phi.db kv "accounts-usage" (was accounts-usage.json).
 test("accounts-usage has one writer, plugins/account; Kaji and the CLI write nothing to it", () => {
 	const writers = sources.filter(p => { const s = readFileSync(p, "utf8"); return /write\("accounts-usage"|kvSet\("accounts-usage"|accounts-usage\.json["'][^\n]*(write_text|os\.replace|atomically)|def record_account_usage/.test(s); }).map(p => p.slice(root.length + 1));
 	assert.deepEqual(writers, ["plugins/account/accounts.ts"]);
-	assert.doesNotMatch(readFileSync(join(root, "apps/kaji/Resources/quota.py"), "utf8"), /record_account_usage/);
+	// Kaji ships in the base repo, not in its npm files; checked when present (repo split 12-10).
+	if (existsSync(join(root, "apps/kaji/Resources/quota.py"))) assert.doesNotMatch(readFileSync(join(root, "apps/kaji/Resources/quota.py"), "utf8"), /record_account_usage/);
 });
 
 test("only the hub service takes usage readings (account/hub.ts job): no session plugin polls", () => {

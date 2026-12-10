@@ -1,0 +1,20 @@
+name: test
+# brook 2026-12-10 (repo split): phi-personal's tests against the phi base pinned in package.json (no browser).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # The base is a private git dependency: a deploy key / token with read access to MisterBrookT/phi (secret PHI_BASE_TOKEN).
+      - run: git config --global url."https://x-access-token:${{ secrets.PHI_BASE_TOKEN }}@github.com/".insteadOf "ssh://git@github.com/"
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/test.mjs --tier pr

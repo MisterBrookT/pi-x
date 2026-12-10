@@ -23,6 +23,10 @@ function turn(pi, system, tools = [{ name: "bash" }]) {
 	pi.fire("turn_end", { message: { role: "assistant", usage: { cacheRead: 1000, cacheWrite: 900 } } }, ctx);
 }
 // brook 11-20: events and daily sums live in phi.db (log "cache-event", kv "cache-daily") under the given Phi home.
+const script = new URL("../../scripts/cache-watch.mjs", import.meta.url).pathname;
+const run = (home, day) => spawnSync(process.execPath, [script, day], { env: { ...process.env, PHI_HOME: home }, encoding: "utf8" });
+const seed = (home, events, daily) => { for (const e of events) appendEvent(e, home); kvSet("cache-daily", daily, home); closePhiDb(); };
+const ev = (h) => ({ type: "prompt-changed", time: new Date(2025, 10, 9, h).toISOString(), session: "s1", name: "4u", sections: ["Open loops"], cacheRead: 10, cacheWrite: 5 });
 const setup = () => { const dir = mkdtempSync(join(tmpdir(), "cw-")); const pi = fakePi(); registerCacheWatch(pi, { home: dir }); return { dir, pi, events: () => cacheEvents(dir) }; };
 
 

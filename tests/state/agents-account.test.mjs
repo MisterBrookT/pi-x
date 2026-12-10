@@ -12,6 +12,11 @@ process.env.STATE_EVENTS = events;
 const { emit, read, pathOf } = await import("../../state/index.ts");
 const { commandLabel, isTest, report, reportLines, find, todayLines, prune, KEEP_DAYS } = await import("../../state/agents.ts");
 const { run, when } = await import("../../scripts/agents.mjs");
+const fake = () => {
+	const h = {}, bus = {};
+	const pi = { on: (n, f) => { (h[n] ??= []).push(f); }, getSessionName: () => "phi-ui", events: { emit: (n, d) => (bus[n] ?? []).forEach(f => f(d)), on: (n, f) => { (bus[n] ??= []).push(f); } } };
+	return { pi, h, bus };
+};
 
 
 test("each event kind lands in the log: tool call, model time, waiting, reload, a helper's run and parent", async () => {

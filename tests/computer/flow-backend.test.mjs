@@ -24,7 +24,7 @@ test("the backend lives in plugins/computer, one folder; packages/computer-use i
 });
 
 test("no plugins/computer file is over 500 code lines (none left in the file-size baseline)", () => {
-	const baseline = JSON.parse(readFileSync("tests/file-size-baseline.json", "utf8"));
+	const baseline = JSON.parse(readFileSync(existsSync("tests/file-size-baseline.json") ? "tests/file-size-baseline.json" : ".base/tests/file-size-baseline.json", "utf8"));
 	assert.deepEqual(Object.keys(baseline).filter((f) => f.startsWith(pkg) || f.startsWith("packages/computer-use")), []);
 });
 
