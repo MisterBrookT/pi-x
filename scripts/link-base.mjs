@@ -31,6 +31,8 @@ link(join(base, "tests/fixtures"), join(root, "tests/fixtures"));
 for (const f of readdirSync(join(base, "tests/helpers"))) link(join(base, "tests/helpers", f), join(root, "tests/helpers", f));
 // The links are not part of this repo: git ignores them (.git/info/exclude, local to each checkout).
 // In a worktree .git is a file: ask git where info/exclude is (brook 12-10: links in a worktree got committed).
-const ex = resolve(root, execFileSync("git", ["rev-parse", "--git-path", "info/exclude"], { cwd: root, encoding: "utf8" }).trim());
-if (existsSync(dirname(ex))) { const have = existsSync(ex) ? readFileSync(ex, "utf8").split("\n") : []; const add = linked.filter(l => !have.includes(l)); if (add.length) appendFileSync(ex, add.join("\n") + "\n"); }
+// A release dir (~/.phi/releases/<sha>) is no git checkout: nothing to exclude there (brook 12-10: 48 releases failed on it).
+let ex = "";
+try { ex = resolve(root, execFileSync("git", ["rev-parse", "--git-path", "info/exclude"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()); } catch { /* not a git checkout */ }
+if (ex && existsSync(dirname(ex))) { const have = existsSync(ex) ? readFileSync(ex, "utf8").split("\n") : []; const add = linked.filter(l => !have.includes(l)); if (add.length) appendFileSync(ex, add.join("\n") + "\n"); }
 console.log(`[link-base] linked to ${base}`);
