@@ -1,0 +1,73 @@
+// @area relay/pins @speed commit
+import test from "node:test";
+import assert from "node:assert/strict";
+import { remoteAppHtml } from "../../../../plugins/remote/web/build.ts";
+import { relayAllowed } from "../../../../plugins/remote/transports/cloudflare/relay-agent.ts";
+import { registerHubPlugin } from "../../../../plugins/core/hub-plugin.ts";
+import { forYouRelayAllowed } from "../../../../plugins/foryou/hub.ts";
+import { behaviorRelayAllowed } from "../../../../plugins/question/behavior.ts";
+import { relay as accountsRelayAllowed } from "../../../../plugins/account/hub.ts";
+import { macControlsRelayAllowed } from "../../../../plugins/remote/mac/mac-controls.ts";
+import { codeRelayAllowed } from "../../../../plugins/remote/hub/code-server.ts";
+
+// The plugins register these when Pi loads them (foryou, question, phi-anthropic, remote index.ts).
+for (const [name, rule] of [["foryou", forYouRelayAllowed], ["behavior", behaviorRelayAllowed], ["accounts", accountsRelayAllowed], ["mac-controls", macControlsRelayAllowed], ["code", codeRelayAllowed]])
+	registerHubPlugin(name, () => ({}), rule);
+
+/** Split `src` at top-level commas/`?`/`:` (outside strings and brackets). */
+function topLevel(src, seps) {
+	const out = [""]; let depth = 0, q = null;
+	for (let i = 0; i < src.length; i++) {
+		const c = src[i];
+		if (q) { out[out.length - 1] += c; if (c === "\\") out[out.length - 1] += src[++i]; else if (c === q) q = null; continue; }
+		if (c === "'" || c === '"' || c === "`") { q = c; out[out.length - 1] += c; continue; }
+		if ("([{".includes(c)) depth++;
+		if (")]}".includes(c)) { if (!depth) break; depth--; }
+		if (!depth && seps.includes(c)) { out.push(""); continue; }
+		out[out.length - 1] += c;
+	}
+	return out;
+}
+/** Every api(path, opts) call in the page script, as [pathExpression, optsExpression]. */
+export const apiCalls = html => [...html.matchAll(/(?<![\w.])api\(/g)].map(m => topLevel(html.slice(m.index + 4), ","));
+/** A concrete path for a path expression: literals kept, each variable part filled with a valid sample id;
+ * a top-level ternary gives one path per branch. */
+export function samplePaths(expr) {
+	const parts = topLevel(expr, "?:");
+	if (parts.length > 1) return parts.slice(1).flatMap(samplePaths);
+	let path = "";
+	for (const piece of topLevel(expr, "+")) {
+		const lit = /^\s*(['"])([^'"]*)\1\s*$/.exec(piece);
+		if (lit) { path += lit[2]; continue; }
+		if (/^\s*\(/.test(piece)) { path += samplePaths(piece.trim().slice(1, -1))[0]; continue; }
+		path += /\/media\/$/.test(path) ? "a".repeat(64) : /\/proposal\/$/.test(path) ? "abcd1234" : "s1";
+	}
+	return [path.split("?")[0]];
+}
+// The page's computed verbs (what=fileApi kinds, liveAct verbs, data-fy-act verbs) come from these lists.
+const DYNAMIC = { "/api/sessions/s1/s1": ["files", "file/thumb", "file/source"].map(k => `/api/sessions/s1/${k}`),
+	"/api/foryou/live/s1/s1": ["reply", "show", "drop", "restore"].map(k => `/api/foryou/live/s1/${k}`),
+	"/api/foryou/s1/s1": ["act", "dismiss", "done", "restore", "card"].map(k => `/api/foryou/s1/${k}`) };
+
+/** Routes the phone page calls that the relay would refuse. */
+export function blockedRoutes(html) {
+	const bad = [];
+	for (const [pathExpr, opts = ""] of apiCalls(html)) {
+		const method = /method:\s*['"](\w+)['"]/.exec(opts)?.[1] ?? "GET";
+		for (const sample of samplePaths(pathExpr)) for (const path of DYNAMIC[sample] ?? [sample])
+			if (path.startsWith("/api/") && !relayAllowed(path, method)) bad.push(`${method} ${path}`);
+	}
+	return [...new Set(bad)];
+}
+
+// Rule (brook 11-09): every user-visible change reaches the iPhone too: each route the phone page calls is in
+// relayAllowed, so it works through the relay and not only on the Mac.
+test("every api route the phone page calls passes relayAllowed", () => {
+	assert.ok(apiCalls(remoteAppHtml).length > 50, "the scan finds the page's api calls");
+	assert.deepEqual(blockedRoutes(remoteAppHtml), []);
+});
+
+test("the relay route scan catches a page call missing from relayAllowed", () => {
+	const violation = `<script>api('/api/sessions/'+encodeURIComponent(id)+'/nope',{method:'POST'});api('/api/foryou')</script>`;
+	assert.deepEqual(blockedRoutes(violation), ["POST /api/sessions/s1/nope"]);
+});
