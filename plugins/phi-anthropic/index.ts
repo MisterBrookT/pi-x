@@ -81,11 +81,29 @@ const RETIRED_PROVIDERS = ["phi-claude-cli"];
 export function retiredTarget(model: { provider: string; id: string } | undefined, ids = MODELS.map(m => m.id)): string | undefined {
 	return model && RETIRED_PROVIDERS.includes(model.provider) && ids.includes(model.id) ? model.id : undefined;
 }
+/** brook 12-09 (phi-3): a restart (`pi --session <file>`) restores the model before phi-anthropic's auth check has run, so
+ *  Pi's restore says "no auth", falls back to the built-in `anthropic` twin with the same id, and writes no model_change.
+ *  The session's last model_change still names phi-anthropic: that pick is what this session should run on. */
+export function lostPickTarget(model: { provider: string; id: string } | undefined, branch: readonly { type?: string; provider?: string; modelId?: string }[] = [], ids = MODELS.map(m => m.id)): string | undefined {
+	if (!model || model.provider !== "anthropic" || !ids.includes(model.id)) return undefined;
+	const pick = [...branch].reverse().find(e => e?.type === "model_change");
+	return pick?.provider === PROVIDER_ID && pick.modelId === model.id ? model.id : undefined;
+}
+const branchOf = (ctx: { sessionManager?: { getBranch?: () => never[] } } | undefined): never[] => { try { return ctx?.sessionManager?.getBranch?.() ?? []; } catch { return []; } };
+/** pi.setModel refuses a provider whose auth check has not finished yet; run that check for phi-anthropic first. */
+type AuthRegistry = { hasConfiguredAuth?: (m: unknown) => boolean; refresh?: (o: object) => Promise<unknown> };
+async function ensureAuthChecked(registry: AuthRegistry, model: unknown): Promise<void> {
+	if (registry.hasConfiguredAuth?.(model)) return;
+	try { await registry.refresh?.({ providers: [PROVIDER_ID], allowNetwork: false }); } catch {}
+}
 export async function moveRetiredProvider(pi: ExtensionAPI, ctx: any): Promise<void> {
-	const id = retiredTarget(ctx?.model);
+	const retired = retiredTarget(ctx?.model), id = retired ?? lostPickTarget(ctx?.model, branchOf(ctx));
 	if (!id) return;
 	const next = ctx.modelRegistry?.find?.(PROVIDER_ID, id);
-	if (next && await pi.setModel(next)) { try { ctx.ui.notify(`Moved from ${ctx.model.provider} (retired) to ${PROVIDER_ID}/${id}`, "info"); } catch {} }
+	if (!next) return;
+	const from = ctx.model.provider;
+	await ensureAuthChecked(ctx.modelRegistry, next);
+	if (await pi.setModel(next)) { try { ctx.ui.notify(`Moved from ${from}${retired ? " (retired)" : ""} to ${PROVIDER_ID}/${id}`, "info"); } catch {} }
 }
 
 export default async function (pi: ExtensionAPI) {
