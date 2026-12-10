@@ -17,7 +17,7 @@ computer use, image-gen, btw, history, health, time. They run on the phi base (M
 ## Develop and test
 
     npm install                      # installs the pinned base and links it
-    node scripts/test.mjs            # commit + pr tests, no browser (CI runs this)
+    node scripts/test.mjs            # commit + pr tests, no browser (CI adds --browser)
     node scripts/test.mjs --tier nightly --browser
     node --test tests/<file>.test.mjs   # one file (set PHI_PACKAGES=$PWD)
 

@@ -1,5 +1,5 @@
 name: test
-# brook 2026-12-10 (repo split): phi-personal's tests against the phi base pinned in package.json (no browser).
+# brook 2026-12-10 (repo split): phi-personal's tests against the phi base pinned in package.json (page tests in headless chromium too).
 on:
   push:
     branches: [main]
@@ -21,4 +21,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       # brook 2026-12-10: the base's eslint, file-size, knip and types checks, from the pinned base (one source).
       - run: node node_modules/@brooktang/pi-x/scripts/checks.mjs
-      - run: node scripts/test.mjs --tier pr
+      # brook 2026-12-11: "CI on phi-personal PRs should have caught this when the pin moved": the page tests (4u strip,
+      # inspector) run here too, so a base fixture or page change that breaks them fails the PR, the nightly pin bump included.
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/test.mjs --tier pr --browser

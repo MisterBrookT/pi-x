@@ -72,7 +72,8 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const head = page.locator("#liveStrip [data-lv-fold]");
 		assert.match((await head.textContent()).trim(), /^4u 3$/, "the Mac count, not '2 cards'");
 		assert.equal(await head.getAttribute("aria-expanded"), "true", "open by default (an old phone-only fold no longer hides it)");
-		assert.deepEqual((await rows.allTextContents()).map(s => s.replace(/(Do|×|Decide)+$/, "").trim()), forYouLines(forYouRows(d)));
+		// brook 12-10 (#4): the phone row leads with its source label (fromLabel), then the Mac line text.
+		assert.deepEqual((await rows.allTextContents()).map(s => s.replace(/(Do|×|Decide)+$/, "").trim()), forYouStrip(d).rows.map((r, i) => `${r.from ?? ""}${forYouLines(forYouRows(d))[i]}`));
 		await page.locator("#helpers .sa-row").nth(1).waitFor();
 		// brook 11-17 ("the spinner not the same"): each phone row leads with the Mac glyph (spinner frame or ✓/✗/■);
 		// the glyph is checked in subagent-rows-one-check.test.mjs, the line text after it here.

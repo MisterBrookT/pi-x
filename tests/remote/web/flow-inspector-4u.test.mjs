@@ -9,6 +9,8 @@ import assert from "node:assert/strict";
 import { launch, settle, startFakeHub, STATE } from "../../helpers/ui-net.mjs";
 
 const { remoteAppHtml } = await import("../../../plugins/remote/web/build.ts");
+// brook 2026-12-11: the item names come from the shared base fixture (phi #246 renamed them), so they cannot drift.
+const title = id => STATE.foryou.pending.find(i => i.id === id).title;
 const LAYOUTS = { iphone: { width: 402, height: 874, mobile: true }, ipad: { width: 1180, height: 820, mobile: true } };
 
 for (const vp of Object.keys(LAYOUTS)) test(`4u in the inspector (${vp} ${LAYOUTS[vp].width}): every session lists the open items; a tap puts one in the box`, async t => {
@@ -29,12 +31,12 @@ for (const vp of Object.keys(LAYOUTS)) test(`4u in the inspector (${vp} ${LAYOUT
 		await page.evaluate(() => ws.toggleInspector(true)); await settle(page);
 		const sec = page.locator("#inspector #inspFy");
 		assert.equal(await sec.isVisible(), true, `the 4u section shows in ${sid}`);
-		assert.match(await sec.textContent(), /Chen Kai: timesheet/, sid);
-		assert.match(await sec.textContent(), /WISE talk slides/, sid);
+		assert.ok((await sec.textContent()).includes(title("i2")), sid);
+		assert.ok((await sec.textContent()).includes(title("i3")), sid);
 	}
 	await page.evaluate(() => open("work")); await settle(page);
 	await page.evaluate(() => ws.toggleInspector(true)); await settle(page);
 	await page.locator('#inspFy [data-strip-card="i2"] p').click(); await settle(page);
-	assert.match(await page.inputValue("#input"), /Chen Kai: timesheet/, "a tap puts the item in the message box");
+	assert.ok((await page.inputValue("#input")).includes(title("i2")), "a tap puts the item in the message box");
 	assert.deepEqual(errors, []);
 });

@@ -31,8 +31,10 @@ for (const width of [390, 1180]) {
 		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyChat = "1"; });
 		await page.goto(`${base}/#token=${token}`); await page.getByText("flat strip").waitFor();
 		await page.locator("#liveStrip .fy-row").first().waitFor();
-		const got = await page.evaluate(() => [...document.querySelectorAll("#liveStrip .fy-row")].map(e => ({ text: e.querySelector(".sr-t").textContent, buttons: [...e.querySelectorAll("button")].map(b => b.getAttribute("aria-label")), imgs: e.querySelectorAll("img,.fy-av").length })));
+		const got = await page.evaluate(() => [...document.querySelectorAll("#liveStrip .fy-row")].map(e => ({ text: e.querySelector(".sr-t").textContent.slice((e.querySelector(".sr-from")?.textContent ?? "").length), buttons: [...e.querySelectorAll("button")].map(b => b.getAttribute("aria-label")), imgs: e.querySelectorAll("img,.fy-av").length })));
 		assert.deepEqual(got.map(g => g.text), part.rows.map(r => r.text), "same rows, same order as the Mac");
+		// brook 12-10 (#4): each row leads with where it came from (fromLabel).
+		assert.deepEqual(await page.locator("#liveStrip .fy-row .sr-from").allTextContents(), part.rows.map(r => r.from));
 		for (const g of got) { assert.deepEqual(g.buttons, ["Close"], "x only"); assert.equal(g.imgs, 0, "no avatar"); }
 		await page.locator(`[data-strip-card="${a.id}"] .sr-t`).click();
 		// brook 11-13: it lands as a chip (same text as the Mac input, chipLabel), with a space for his own words.
