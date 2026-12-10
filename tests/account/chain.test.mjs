@@ -1,8 +1,11 @@
 // @area models @speed pr
+// @passes-on-base env isolation only: the tests fail when node --test inherits PI_SUBAGENT_CHILD (a pi subagent shell), not on a clean base
 // @passes-on-base 12-10: only removes two cap examples now covered by tests/account/flow-model-window-model.test.mjs
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+// 12-10: run from a pi subagent, `node --test` inherited PI_SUBAGENT_CHILD=1 and model sync read as a child; start as a top session.
+delete process.env.PI_SUBAGENT_CHILD;
 process.env.PHI_HOME=mkdtempSync(join(tmpdir(),'phi-chain-isolated-'));
 // Context cap applies to scoped models only (brook 11-15): scope everything here so the cap tests see it.
 process.env.PI_CODING_AGENT_DIR=mkdtempSync(join(tmpdir(),'phi-chain-agent-')); writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['*']}));
