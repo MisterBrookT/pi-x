@@ -57,7 +57,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 	const onProactive = () => {
 		const view = forYou(), list = view.pending;
 		hub.publish("foryou", view);
-		for (const it of list) if (!knownItems.has(it.id) && !it.quiet) hub.notify({ title: "4u", body: it.title, session: forYouSession.id, tag: `foryou-${it.id}`, foryou: true });
+		for (const it of list) if (!knownItems.has(it.id) && !it.quiet) hub.notify({ title: "4u", body: it.title, session: forYouSession.id, tag: `foryou-${it.id}`, view: "foryou" });
 		knownItems = new Set(list.map(i => i.id));
 		hub.refreshSession(forYouSession.id);
 	};

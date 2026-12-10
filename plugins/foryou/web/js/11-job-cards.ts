@@ -1,5 +1,10 @@
 // Phone page script, verbatim, in page order (split, brook 11-10).
-export default String.raw`/** Second level for an action: where to run it. Here first; then a new session; then sessions that fit. */
+export default String.raw`// The 4u card, same as the Mac: one quiet line until tapped; tap the header to fold it again; ‹ › flip cards.
+let jobOpen=true,jobAt=0,jobWhere=null;
+/* brook 11-17: "one owner per fact, every screen shows it." In 4u, another session's open question is a pointer, not a copy: one line from the session list (s.asks), tap opens that session at its card; answered or cancelled anywhere, the line goes with the next list. */
+function askPtrHtml(){if(current?.id!=='phi-foryou')return '';return sessions.filter(s=>s.id!=='phi-foryou'&&typeof s.asks==='string').map(s=>'<button type="button" class="ask-ptr" data-ask-ptr="'+esc(s.id)+'">'+esc((s.name||s.id)+' asks: '+s.asks)+'</button>').join('')}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ask-ptr]');if(b){e.preventDefault();void open(b.dataset.askPtr)}});
+/** Second level for an action: where to run it. Here first; then a new session; then sessions that fit. */
 function jobTargets(c,x){const t=[{to:'here',label:'Here, in 4u'}];if(c.sessions?.some(s=>s.id==='new'))t.push({to:'new',label:'New session'});const named=(c.choices||[]).some(y=>!['here','discuss','no','new'].includes(y.run));for(const s of c.sessions||[])if(s.id!=='new'&&(named?s.id===x.run:(s.fits||s.id===x.run))&&!t.some(y=>y.to===s.id))t.push({to:s.id,label:'In '+s.name+(s.hint?', '+s.hint:'')});return t.slice(0,4)}
 function jobCards(){const cs=current?.cards?.length?current.cards:current?.card?[current.card]:[];if(jobAt>=cs.length)jobAt=0;return cs}
 function shownCard(){return jobCards()[jobAt]}
@@ -19,8 +24,6 @@ function linesStrip(){if(current?.busy)return'';if(current?.card&&!current.busy&
 return '<div class="msg assistant" data-key="lines"><details class="ln-box"'+(linesOpen?' open':'')+'><summary><span>Unfinished &amp; lines</span><small>'+p.count+'</small></summary>'+p.body+'</details></div>'}
 /* 4u at work: one steady line (what it is doing, who it waits on, cards held back). Only the words change. */
 const FY_DOING={bash:'Running a command',read:'Reading',edit:'Editing',write:'Writing',chat:'Messaging a session',loops:'Updating your cards',computer:'Using the Mac',subagent:'Working with a helper',background:'Starting a job',web_search:'Searching the web',fetch_content:'Reading a page'};
-function fyDoing(){const ms=current?.messages||[];for(let i=ms.length-1;i>=0;i--){const t=(ms[i].tools||[]).filter(x=>x.output==null).pop();if(t)return FY_DOING[t.name]||'Working';if(ms[i].role==='user')break}return 'Thinking'}
-function fyStatus(){const n=jobCards().length,bits=[fyDoing()+'…'];return '<div class="msg assistant" data-key="fy-status"><p class="fy-status" role="status"><span class="fy-pulse" aria-hidden="true"></span>'+bits.map(esc).join(', ')+'</p></div>'}
 /* 4u's cards as a feed (like a "4u" timeline): one quiet line by default; tap for one row per card
    (source, title, when); tap a row for the full card. Unfinished loops and lines sit under the rows. */
 let feed='closed';

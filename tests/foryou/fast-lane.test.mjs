@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base repo split 1b: the test-only feed view (fyChat=false) is gone, rewritten to the real 4u chat; the failing-first check is tests/remote/web/flow-base-no-4u.test.mjs
 // @passes-on-base brook 12-09 prepare for public: real people swapped for synthetic names; same behaviour checked
 import { fyItems, fyStatus, fyClose, fyAdd, fySeed } from "../helpers/fy-db.mjs";
 import test from "node:test";
@@ -267,59 +268,8 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 	});
 }
 
-for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-	test(`phone (${layout}) feed with a hardware keyboard: feed cards take the same keys (⌘⇧Y in, Space mark, Enter prefills one ↳ line each, d asks y/n then drops, u undo)`, async (t) => {
-		const { chromium } = await import("playwright");
-		const d = mkdtempSync(join(tmpdir(), "fy-feedkey-")); mkdirSync(join(d, "memory"));
-		const card = (id, title, mins) => JSON.stringify({ id, at: new Date(Date.now() - mins * 60e3).toISOString(), source: "WeChat: Rook", sourceKey: "wechat:" + id, title, why: "w", action: "a", refs: [], howToRead: "x", status: "pending" });
-		fySeed(d, [card("c1", "Send Rook the CSV", 1), card("c2", "Review the deck", 2), card("c3", "Book Friday room", 3)].join("\n") + "\n");
-		const token = "f".repeat(32);
-		const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d })] });
-		registerHubPlugin("foryou", forYouHub({ dir: d }), forYouRelayAllowed);
-		const browser = await chromium.launch();
-		t.after(async () => { await browser.close(); await hub.close(); });
-		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
-		await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [] }) });
-		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
-		const errors = []; page.on("pageerror", e => errors.push(e.message));
-		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; });
-		await page.goto(`${base}/#token=${token}`);
-		await page.waitForFunction(() => current?.id === "phi-foryou"); await page.evaluate(() => { fyChat = false; renderChat(true); }); // brook 12-02: the Feed pill is gone; the feed view is opened in code
-		await page.locator('#messages [data-fy="c3"]').waitFor({ timeout: 12000 });
-		await page.locator("#input").focus();
-		const curId = () => page.evaluate(() => document.querySelector("[data-fy].lv-cur")?.dataset.fy);
-		const open = async () => { const r = await (await fetch(`${base}/api/foryou`, { headers: h })).json(); return (r.pending || []).map(i => i.id).sort(); };
-		await page.keyboard.press("Meta+Shift+Y"); assert.equal(await curId(), "c1", "⌘⇧Y selects the first card");
-		await page.keyboard.press(" "); await page.keyboard.press("ArrowDown"); assert.equal(await curId(), "c2"); await page.keyboard.press(" ");
-		assert.match(await page.locator("#lvFeedBar .lv-bar span").first().textContent(), /2 selected/);
-		assert.equal(await page.locator("[data-fy].lv-on").count(), 2, "marked cards show ✓");
-		await page.screenshot({ path: `.shots/feed-keys-${layout}.png` });
-		await page.keyboard.press("d"); assert.match(await page.locator("#lvFeedBar .lv-bar").textContent(), /Drop 2\?/);
-		assert.ok(await page.locator("#lvFeedBar .lv-bar").isVisible(), "the y/n question is on screen in the feed too");
-		await page.screenshot({ path: `.shots/feed-confirm-${layout}.png` });
-		await page.keyboard.press("Escape"); assert.deepEqual(await open(), ["c1", "c2", "c3"], "no drop without y");
-		await page.keyboard.press("Backspace"); await page.keyboard.press("y");
-		await page.waitForFunction(() => !document.querySelector('#messages [data-fy="c1"]') && !document.querySelector('#messages [data-fy="c2"]'));
-		await page.waitForFunction(() => document.querySelector("#lvFeedBar [data-lv-undo]"));
-		assert.deepEqual(await open(), ["c3"], "dropped (dismissed in the append-only inbox)");
-		assert.equal(fyStatus(d, "c1"), "dismissed", "logged, not erased");
-		await page.keyboard.press("u");
-		// Undo restores c1 and c2 as two inbox writes; under load a snapshot can show c1 before c2, and ArrowDown then
-		// lands on c3 (full check 11-09). Wait until both are back on screen before moving.
-		await page.waitForFunction(() => document.querySelector('#messages [data-fy="c1"]') && document.querySelector('#messages [data-fy="c2"]'));
-		assert.deepEqual(await open(), ["c1", "c2", "c3"], "u brings them back");
-		await page.keyboard.press(" "); await page.keyboard.press("ArrowDown"); await page.keyboard.press(" "); await page.keyboard.press("Enter");
-		assert.equal(await page.locator("#input").inputValue(), "↳ Do it: Send Rook the CSV\n↳ Do it: Review the deck");
-		const calls = [];
-		await page.route("**/api/foryou/**", route => { const u = new URL(route.request().url()).pathname; if (route.request().method() === "POST") { calls.push([u, route.request().postData()]); return route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }); } return route.continue(); });
-		await page.locator("#input").fill("↳ Do it: Send Rook the CSV\n↳ Do it: Review the deck\nboth by Friday");
-		await page.evaluate(() => document.getElementById("form").requestSubmit());
-		await page.waitForFunction(() => /sent to 4u/.test(document.querySelector("#composerStatus")?.textContent || ""));
-		assert.deepEqual(calls.map(c => c[0]), ["/api/foryou/batch"], "one request for all, not one per card");
-		assert.deepEqual(JSON.parse(calls[0][1]), { items: [{ id: "c1", kind: "card" }, { id: "c2", kind: "card" }], text: "both by Friday" });
-		assert.deepEqual(errors, []);
-	});
-}
+// brook 2026-12-10 (repo split PR 1b): the in-chat feed view (fyChat=false) was set only by tests, never by the page; it is
+// deleted. The same keys on the real view (the 4u strip: ⌘⇧Y, Space, Enter, d y/n, u) are the strip-keys test above.
 
 test("batch (brook 11-03): several selected cards and asks answered at once reach 4u as ONE message with every id and his instruction once", async (t) => {
 	const d = mkdtempSync(join(tmpdir(), "fy-batch-")); mkdirSync(join(d, "memory"));

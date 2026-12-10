@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base repo split 1b: the test-only feed view (fyChat=false) is gone, rewritten to the real 4u chat; the failing-first check is tests/remote/web/flow-base-no-4u.test.mjs
 import { fyItems, fyStatus, fyClose, fyAdd, fySeed } from "../helpers/fy-db.mjs";
 import test from "node:test";
 import { forYouHub, forYouRelayAllowed } from "../../plugins/foryou/hub.ts";
@@ -94,32 +95,24 @@ test("phone composer: typing @ suggests 4u items and a tap inserts the mention t
 
 const launch = async () => chromium.launch({ headless: true, ...(process.env.PHI_TEST_BROWSER_PATH ? { executablePath: process.env.PHI_TEST_BROWSER_PATH } : {}) });
 
-test("4u at work: one steady status line (doing, waiting on, cards); no tool rows, no lines box", async t => {
+// brook 2026-12-10 (repo split PR 1b): the feed view's own status row went with the feed view (set only by tests). In the
+// real 4u chat the work shows like any session: Pi's one Thinking row, no waits above the input.
+test("4u at work: the real 4u chat shows the one Thinking row; no waits above the input", async t => {
   const dir = await folder(t);
-  writeFileSync(join(dir, "lines.json"), JSON.stringify([{ id: "bench", name: "News bench", state: "s", updated: "x" }]));
   fySeed(dir, JSON.stringify(item("q1")) + "\n");
   const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
   t.after(() => hub.close());
   const base = `http://127.0.0.1:${hub.port}`, auth = { authorization: `Bearer ${token}` };
-  const put = (extra) => fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", named: true, cwd: dir, busy: true, messages: [{ role: "user", text: "hi" }, { role: "assistant", text: "", tools: [{ id: "t1", name: "bash", label: "ls -t ~/.pi/agent/chat", input: "ls", output: "x" }, ...extra] }], ...(extra.length ? {} : { peerWait: "Waiting for phi" }) }) });
-  await put([{ id: "t2", name: "chat", label: "send to phi" }]);
+  await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", named: true, cwd: dir, busy: true, messages: [{ role: "user", text: "hi" }] }) });
   const browser = await launch(); t.after(() => browser.close());
   const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PHI_DARK ? "dark" : "light" });
   await page.addInitScript(() => { localStorage.phiRemoteSession = "phi-foryou"; });
   await page.goto(`${base}/#token=${token}`);
-  await page.waitForFunction(() => current?.id === "phi-foryou"); await page.evaluate(() => { fyChat = false; renderChat(true); });
-  const st = page.locator("#messages .fy-status");
-  await st.waitFor();
-  assert.match(await st.textContent(), /^Messaging a session…$/);
-  for (const sel of [".activity", ".ln-box", ".job-waitline", "#thinking:not([hidden]) .bubble.typing", "#messages .job-card"]) assert.equal(await page.locator(sel).count(), 0, sel);
-  assert.doesNotMatch(await page.locator("#messages").textContent(), /ls -t/);
-  await put([]);
-  await page.waitForFunction(() => /^Thinking/.test(document.querySelector("#messages .fy-status")?.textContent || ""));
-  assert.match(await st.textContent(), /^Thinking…$/, "the wait is in the footer, not the status row");
-  // brook 11-02: waits never show above the input (one spinner, like the Mac); the feed keeps its one status line.
+  await page.waitForFunction(() => current?.id === "phi-foryou");
+  await page.locator("#thinking:not([hidden])").waitFor();
+  assert.ok(await page.evaluate(() => document.body.classList.contains("fy-chatmode")), "4u opens in its chat");
+  assert.equal(await page.locator("#fyFeed").count(), 0, "no in-chat feed view");
   await page.waitForTimeout(300); assert.equal(await page.locator("#phoneWaits .sr-t").textContent(), "");
-  assert.equal(await page.locator("#messages .fy-status").count(), 1, "one steady row, updated in place");
-  if (process.env.PHI_SHOT) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: process.env.PHI_SHOT }); }
 });
 
 test("judge prompt: a question @-addressed to someone else is theirs; already-tracked work updates its line instead of a new loop", async () => {
