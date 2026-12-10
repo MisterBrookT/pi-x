@@ -279,9 +279,11 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 		},
 
 		renderCall(args, theme) {
+			// Pi draws the call before it checks the arguments: a model may send any JSON (12-10 renderer table test: script: []).
+			const script = typeof args?.script === "string" ? args.script : "";
 			const lines = [
-				theme.fg("toolTitle", theme.bold("computer")) + callTitle(args.script ?? "").slice("computer".length),
-				...scriptSummary(args.script ?? "").map((line) => theme.fg("muted", `  ${line}`)),
+				theme.fg("toolTitle", theme.bold("computer")) + callTitle(script).slice("computer".length),
+				...scriptSummary(script).map((line) => theme.fg("muted", `  ${line}`)),
 			];
 			return new Text(lines.join("\n"), 0, 0);
 		},
