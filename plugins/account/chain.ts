@@ -9,7 +9,7 @@ import { autoModels, type Model } from "./route-decide.ts";
 import { current, evidence, readEvents, seats } from "./route-log.ts";
 import { routingSpec } from "./routing-spec.ts";
 export { evidence };
-import { contextLimit, capContext, installContextCap, loadScope, overLimit, refresh } from "./context-cap.ts";
+import { contextLimit, capContext, installContextCap, loadScope, overLimit, refresh, scopeFresh } from "./context-cap.ts";
 import { modelSync } from "./model-sync.ts";
 export { capContext };
 
@@ -61,7 +61,7 @@ export default function modelChain(pi: ExtensionAPI) {
 	// read 200k after the reload while idle ones read 220k, so something hands the session a model object with the old
 	// window during a turn. Whatever does it, the session's own model is set back to the cap at every turn edge, so the
 	// footer and the compaction check (both read ctx.model) always see CONTEXT_LIMIT.
-	for (const ev of ["turn_start", "turn_end", "message_end", "agent_end"] as const) pi.on(ev as any, (_e: any, ctx: any) => { fresh(ctx?.model, ctx?.modelRegistry); });
+	for (const ev of ["turn_start", "turn_end", "message_end", "agent_end"] as const) pi.on(ev as any, (_e: any, ctx: any) => { scopeFresh(); fresh(ctx?.model, ctx?.modelRegistry); });
 	// brook 11-14: a model pick or scope change in one session goes to all of them (model-sync.ts).
 	if (typeof pi.setModel === "function") modelSync(pi);
 	pi.on("session_start", (_e, ctx) => {

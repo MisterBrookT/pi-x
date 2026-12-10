@@ -1,4 +1,5 @@
 // @area models @speed pr
+// @passes-on-base 12-10: only removes two cap examples now covered by tests/account/flow-model-window-model.test.mjs
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -234,41 +235,6 @@ test('the footer can name Auto\'s model right after a start or reload, before an
  assert.equal(modelLabel(auto,ask()??auto,'low'),'Auto, low','before the session starts there is nothing to name');
  handlers.session_start({reason:'reload'},{model:auto,modelRegistry:{find:(p,id)=>models.find(m=>m.provider===p&&m.id===id),getAll:()=>models}});
  assert.equal(modelLabel(auto,ask(),'low'),'Auto: claude-opus-5-5, low');
-});
-
-// brook 11-14: "i reload, the footer still shows the 200000? what's wrong?" The catalog object outlives /reload and kept
-// the first wrap, built with the old limit. A wrap with another limit is redone, on the catalog's own methods.
-test('context cap: a wrap left by older code (other limit) is replaced on reload, not stacked', async()=>{
- const { installContextCap, contextLimit } = await import('../../plugins/account/context-cap.ts'); const CONTEXT_LIMIT=contextLimit();
- class Models { getModels(){ return [{provider:'p',id:'big',contextWindow:1000000},{provider:'p',id:'small',contextWindow:200000}]; } getAllModels(){ return this.getModels(); } }
- const models=new Models(), W=Symbol.for('phi.contextCap');
- // What the old code left: own-property wrappers capping at 200K, mark true, originals not kept.
- for(const n of ['getModels','getAllModels']){ const o=models[n]; models[n]=(...a)=>o.apply(models,a).map(m=>m.contextWindow>200000?{...m,contextWindow:200000}:m); }
- models[W]=true;
- assert.equal(models.getModels()[0].contextWindow,200000,'the stale wrap');
- assert.equal(installContextCap({runtime:{models}}),true);
- assert.deepEqual(models.getModels().map(m=>m.contextWindow),[CONTEXT_LIMIT,200000],'min(real, limit): big capped, 200K kept (brook 11-15)');
- assert.equal(models.getAllModels()[0].contextWindow,CONTEXT_LIMIT);
- const f=models.getModels; installContextCap({runtime:{models}}); assert.equal(models.getModels,f,'same limit: not wrapped again');
- // A later limit change (this code's own wrap, originals kept) is replaced too.
- models[W]=123; installContextCap({runtime:{models}});
- assert.equal(models.getModels()[0].contextWindow,CONTEXT_LIMIT);
-});
-
-// brook 11-14: Opus picked by hand (from the startup list, built under the old cap) still read 200k.
-test('context cap: a picked model object carrying an old cap gets the catalog value on the pick', async()=>{
- const { default: reg } = await import('../../plugins/account/chain.ts');
- const { mkdtempSync, writeFileSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
- const dir=mkdtempSync(join(tmpdir(),'cap-')), was=process.env.PI_CODING_AGENT_DIR; process.env.PI_CODING_AGENT_DIR=dir;
- writeFileSync(join(dir,'settings.json'),JSON.stringify({enabledModels:['phi-anthropic/claude-opus-5-5']}));
- const hs={}; reg({ on:(e,f)=>{(hs[e]??=[]).push(f);}, registerVirtualModel(){}, registerCommand(){}, registerTool(){}, events:{on(){},emit(){}}, sendMessage(){}, appendEntry(){} });
- const stale={provider:'phi-anthropic',id:'claude-opus-5-5',contextWindow:200000}, small={provider:'phi-anthropic',id:'claude-haiku-4-5',contextWindow:200000};
- const real=[{provider:'phi-anthropic',id:'claude-opus-5-5',contextWindow:1000000},{provider:'phi-anthropic',id:'claude-haiku-4-5',contextWindow:1000000}];
- const registry={runtime:{models:{[Symbol.for('phi.contextCap.orig')]:{getAllModels:()=>real}}}};
- for(const f of hs.model_select) f({model:stale},{modelRegistry:registry});
- for(const f of hs.model_select) f({model:small},{modelRegistry:registry});
- if(was===undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR=was;
- assert.equal(stale.contextWindow,220000); assert.equal(small.contextWindow,1000000,'brook 11-15: unscoped model keeps its real window');
 });
 
 // brook 11-14: "scoped model change should be covered to all sessions"; model switch: "all".

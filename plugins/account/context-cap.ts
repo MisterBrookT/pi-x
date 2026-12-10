@@ -36,6 +36,13 @@ export function loadScope(file = join(process.env.PI_CODING_AGENT_DIR ?? join(ho
   return scope;
 }
 loadScope();
+// brook 12-10 (model test, tests/account/flow-model-window-model): a scope edit reached a session only on its next pick or
+// reload; turn edges kept the old scope. Re-read settings.json when it changed (mtime), like contextLimit().
+let scopeKey = "";
+export function scopeFresh(file = join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "settings.json")): void {
+  let key = "missing"; try { key = `${file}:${statSync(file).mtimeMs}`; } catch { /* none */ }
+  if (key !== scopeKey) { scopeKey = key; loadScope(file); }
+}
 export const setScope = (ids: Iterable<string>) => { scope = new Set(ids); };
 const glob = (p: string, key: string) => { const [head, ...rest] = p.split("*"); if (!rest.length) return p === key;
   let i = head!.length; if (!key.startsWith(head!)) return false;
