@@ -5,12 +5,24 @@ import { listItems } from "./items.ts";
 import { configSection } from "../core/config.ts";
 import type { ForyouSettings } from "./config.ts";
 
-export interface ForYouRow { id: string; kind: "ask" | "card"; who: string; gist: string; full: string; source: string; at: number; /** brook 11-20: the item's line ('' = none); the strip groups rows by it. */ line?: string }
+export interface ForYouRow { id: string; kind: "ask" | "card"; who: string; gist: string; full: string; source: string; at: number; /** brook 12-10: where it came from, plainly (fromLabel). */ from?: string; /** brook 11-20: the item's line ('' = none); the strip groups rows by it. */ line?: string }
 
 const DAY = 86_400_000;
 const short = (t: string, n: number) => { const s = t.replace(/\s+/g, " ").trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 const sourceName = (s: string) => s.split(":")[0].trim();
 const cut = (t: string, n: number) => t.length > n ? `${t.slice(0, n - 1)}…` : t;
+/**
+ * brook 12-10: "it should say where it comes from, like wechat xx, feishu ..., pr ...". One plain label per item from its
+ * source and source key: the chat app and chat, the watchdog and its check, a health check, or the session that added it.
+ */
+export function fromLabel(source: string, sourceKey = ""): string {
+	const s = source.replace(/\s+/g, " ").trim(), app = sourceKey.split(":")[0];
+	if (app === "intake") { const [, by, ...k] = sourceKey.split(":"); const key = k.join(":"); return `${/merge-gate|ci\b/i.test(key) ? "PR/CI" : "Watchdog"} (${by}): ${key.replace(/^merge-gate:/, "")}`; }
+	if (app === "health") return `Health: ${sourceKey.slice(7)}`;
+	if (/^(WeChat|DingTalk|Feishu|Gmail|Mail)\b/i.test(s)) return s;
+	const apps: Record<string, string> = { feishu: "Feishu", "feishu-meeting": "Feishu", wechat: "WeChat", dingtalk: "DingTalk", gmail: "Gmail" };
+	return apps[app] ? `${apps[app]}: ${s}` : `Session: ${s || "4u"}`;
+}
 const whoOf = (s: string) => (s.split(":").slice(1).join(":").trim() || s).trim();
 
 /** Newest first, by time only. */
@@ -18,8 +30,8 @@ export function forYouRows(dir?: string, now = Date.now()): ForYouRow[] {
 	// brook 11-20: one list, foryou.db open items. A row from a chat (with its sender) is an "ask"; 4u's own items are "card".
 	const live = new Map(readLive(dir, now).map(a => [a.id, a]));
 	const rows: ForYouRow[] = listItems(dir).map(it => { const a = live.get(it.id); return a
-		? { id: a.id, kind: "ask", who: a.who ?? whoOf(a.source), gist: a.gist ?? a.why, full: a.why, source: sourceName(a.source), at: Date.parse(a.at), ...(it.line ? { line: it.line } : {}) }
-		: { id: it.id, kind: "card", who: "", gist: it.text, full: it.text, source: sourceName(it.source), at: Date.parse(it.at), ...(it.line ? { line: it.line } : {}) }; });
+		? { id: a.id, kind: "ask", who: a.who ?? whoOf(a.source), gist: a.gist ?? a.why, full: a.why, source: sourceName(a.source), at: Date.parse(a.at), from: fromLabel(it.source, it.sourceKey), ...(it.line ? { line: it.line } : {}) }
+		: { id: it.id, kind: "card", who: "", gist: it.text, full: it.text, source: sourceName(it.source), at: Date.parse(it.at), from: fromLabel(it.source, it.sourceKey), ...(it.line ? { line: it.line } : {}) }; });
 	// Ties (same ms) keep the later-added row first.
 	return rows.map((r, i) => ({ r, i })).sort((a, b) => b.r.at - a.r.at || a.i - b.i).map(x => x.r);
 }
@@ -117,10 +129,10 @@ export const toggleFolded = (dir?: string) => setFolded(!readFolded(dir), dir);
  * The 4u strip as both screens draw it (brook 11-09: "we do have 3 4u items ... it only showed 2 cards"):
  * every open row (asks, cards) in Mac order, each with the Mac's own line text; folded is shared.
  */
-export interface StripRow { id: string; kind: ForYouRow["kind"]; text: string; /** The sender part of text, "" for items. */ who: string; verb?: "do"; /** What a tap puts in the input (chipLabel). */ chip: string }
+export interface StripRow { id: string; kind: ForYouRow["kind"]; text: string; /** brook 12-10: where it came from (fromLabel). */ from?: string; /** The sender part of text, "" for items. */ who: string; verb?: "do"; /** What a tap puts in the input (chipLabel). */ chip: string }
 export function forYouStrip(dir?: string, now = Date.now()): { count: number; folded: boolean; max: number; rows: StripRow[] } {
 	const live = new Map(readLive(dir, now).map(a => [a.id, a]));
-	const rows = forYouOrder(forYouRows(dir, now), now).map(r => ({ id: r.id, kind: r.kind, text: rowLine(r, now), who: whoPart(r).trim(), chip: chipLabel(r), ...(live.get(r.id)?.verb ? { verb: live.get(r.id)!.verb } : {}) }));
+	const rows = forYouOrder(forYouRows(dir, now), now).map(r => ({ id: r.id, kind: r.kind, text: rowLine(r, now), ...(r.from ? { from: r.from } : {}), who: whoPart(r).trim(), chip: chipLabel(r), ...(live.get(r.id)?.verb ? { verb: live.get(r.id)!.verb } : {}) }));
 	return { count: rows.length, folded: readFolded(dir), max: stripMax(dir), rows };
 }
 
