@@ -2,6 +2,7 @@
 // Phi never reads or forwards the Codex token: `codex exec` uses its own login, runs its built-in
 // image_generation tool, and saves files under <CODEX_HOME>/generated_images/<thread_id>/.
 // No API key, no OpenRouter, no paid fallback: if the CLI fails, the tool fails.
+import { quietly } from "../core/stale.ts";
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -44,7 +45,7 @@ const defaultRunner: Runner = (args, env, timeoutMs) => new Promise(resolve => {
   const child = spawn("codex", args, { env, stdio: ["ignore", "pipe", "ignore"] });
   let stdout = "";
   child.stdout.on("data", d => { stdout += d; });
-  const timer = setTimeout(() => child.kill("SIGTERM"), timeoutMs);
+  const timer = setTimeout(quietly(() => child.kill("SIGTERM")), timeoutMs);
   child.on("close", code => { clearTimeout(timer); resolve({ code, stdout }); });
   child.on("error", () => { clearTimeout(timer); resolve({ code: -1, stdout }); });
 });

@@ -1,3 +1,4 @@
+import { quietly } from "../core/stale.ts";
 import type { CdpConsoleEntry, WindowFrame } from "./cdp.ts";
 
 const COMMAND_TIMEOUT_MS = 5_000;
@@ -20,7 +21,7 @@ export class CdpTab {
 		const ws = new WebSocket(wsUrl);
 		try {
 			await new Promise<void>((resolve, reject) => {
-				const timer = setTimeout(() => reject(new Error(`Timed out connecting to CDP target at ${wsUrl}`)), COMMAND_TIMEOUT_MS);
+				const timer = setTimeout(quietly(() => reject(new Error(`Timed out connecting to CDP target at ${wsUrl}`))), COMMAND_TIMEOUT_MS);
 				ws.onopen = () => {
 					clearTimeout(timer);
 					resolve();
@@ -157,10 +158,10 @@ export class CdpTab {
 	private send(method: string, params: Record<string, unknown> = {}): Promise<any> {
 		const id = this.nextId++;
 		return new Promise((resolve, reject) => {
-			const timer = setTimeout(() => {
+			const timer = setTimeout(quietly(() => {
 				this.pending.delete(id);
 				reject(new Error(`CDP command '${method}' timed out after ${COMMAND_TIMEOUT_MS}ms.`));
-			}, COMMAND_TIMEOUT_MS);
+			}), COMMAND_TIMEOUT_MS);
 			this.pending.set(id, {
 				resolve: (result) => {
 					clearTimeout(timer);

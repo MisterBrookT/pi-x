@@ -1,4 +1,5 @@
 // 4u's side of the phone hub: its list event, card fields on the 4u session, and /api/foryou routes.
+import { quietly } from "../core/stale.ts";
 import { doAllPrompt, dropLive, livePrompt, readLive, restoreLive, takeLive } from "./live-strip.ts";
 import { bringBack, filteredView, isRule, setRule } from "./filtered.ts";
 import { addFeedback, filterLog } from "./filter-log.ts";
@@ -74,7 +75,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 	// One wake timer per process: a reload or a lost port race must not leave the old one re-reading the inbox every minute.
 	const g = globalThis as any;
 	if (g.__phiForYouWake) clearInterval(g.__phiForYouWake);
-	const wake = g.__phiForYouWake = setInterval(() => { if (forYou().pending.some(i => !knownItems.has(i.id))) onProactive(); }, WAKE_MS);
+	const wake = g.__phiForYouWake = setInterval(quietly(() => { if (forYou().pending.some(i => !knownItems.has(i.id))) onProactive(); }), WAKE_MS);
 	wake.unref();
 	const failed = (error: unknown) => ({ status: 500, body: { error: `Could not start Pi: ${error instanceof Error ? error.message : String(error)}` } });
 

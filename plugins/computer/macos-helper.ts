@@ -1,3 +1,4 @@
+import { quietly } from "../core/stale.ts";
 import { spawn } from "node:child_process";
 import { constants as fsConstants } from "node:fs";
 import { access, mkdir, realpath, rm } from "node:fs/promises";
@@ -89,11 +90,11 @@ export async function runProcess(
 		let stderr = "";
 		let stdout = "";
 
-		const timer = setTimeout(() => {
+		const timer = setTimeout(quietly(() => {
 			child.kill("SIGTERM");
 			cleanup();
 			reject(new Error(`Command timed out after ${timeoutMs}ms: ${command} ${args.join(" ")}`));
-		}, timeoutMs);
+		}), timeoutMs);
 
 		const onAbort = () => {
 			child.kill("SIGTERM");
@@ -174,7 +175,7 @@ class MacosHelperClient {
 			const id = `req_${++this.requestSequence}`;
 			const socket = net.createConnection(HELPER_SOCKET_PATH);
 			let buffer = "";
-			const timer = setTimeout(() => { socket.destroy(); reject(new HelperTransportError(`Daemon command '${cmd}' timed out after ${timeoutMs}ms.`)); }, timeoutMs);
+			const timer = setTimeout(quietly(() => { socket.destroy(); reject(new HelperTransportError(`Daemon command '${cmd}' timed out after ${timeoutMs}ms.`)); }), timeoutMs);
 			const cleanup = () => { clearTimeout(timer); signal?.removeEventListener("abort", onAbort); };
 			const onAbort = () => { socket.destroy(); cleanup(); reject(new Error("Operation aborted.")); };
 			signal?.addEventListener("abort", onAbort, { once: true });

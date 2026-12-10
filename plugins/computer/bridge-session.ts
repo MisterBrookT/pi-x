@@ -1,3 +1,4 @@
+import { quietly } from "../core/stale.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { disconnectCdp } from "./cdp.ts";
 import { nodeByRef, outlineNodeLabel, type Outline, type OutlineNode } from "./outline.ts";
@@ -125,10 +126,10 @@ export async function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 	throwIfAborted(signal);
 
 	await new Promise<void>((resolve, reject) => {
-		const timer = setTimeout(() => {
+		const timer = setTimeout(quietly(() => {
 			cleanup();
 			resolve();
-		}, ms);
+		}), ms);
 
 		const onAbort = () => {
 			cleanup();

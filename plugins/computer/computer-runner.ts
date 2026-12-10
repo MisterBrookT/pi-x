@@ -7,6 +7,7 @@
  * traced, so a runaway or unexpected script is bounded and visible.
  */
 
+import { quietly } from "../core/stale.ts";
 import { type ScriptOutcome, renderOutcome } from "./computer-outcome.ts";
 import { type CuaRuntime, DEFAULT_BUDGET, ScriptHaltedError } from "./computer-api.ts";
 
@@ -59,7 +60,7 @@ export const runScript = async (
 		const onAbort = () => halt("Script was cancelled. The interface is left as-is; observe before acting again.");
 		signal?.addEventListener("abort", onAbort, { once: true });
 		const ms = options?.wallClockMs ?? WALL_CLOCK_MS;
-		const timer = setTimeout(() => halt(`Script was still running after ${Math.round(ms / 1000)}s (likely awaiting something that never finishes) and was stopped. Observe before acting again.`), ms);
+		const timer = setTimeout(quietly(() => halt(`Script was still running after ${Math.round(ms / 1000)}s (likely awaiting something that never finishes) and was stopped. Observe before acting again.`)), ms);
 		stop = () => { clearTimeout(timer); signal?.removeEventListener("abort", onAbort); };
 	});
 	halted.catch(() => {});

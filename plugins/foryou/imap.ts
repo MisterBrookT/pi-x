@@ -1,5 +1,6 @@
 // Minimal read-only Gmail IMAP reader (no deps). Opens the mailbox with EXAMINE, so it can
 // never mark mail read or change anything. Supports an HTTP CONNECT proxy.
+import { quietly } from "../core/stale.ts";
 import { connect as netConnect } from "node:net";
 import { connect as tlsConnect, type TLSSocket } from "node:tls";
 import type { Msg } from "./proactive.ts";
@@ -93,7 +94,7 @@ export interface ImapOpts { user: string; pass: string; query: string; max?: num
 export async function fetchGmailImap(o: ImapOpts): Promise<Msg[]> {
 	const sock = await open(o.host ?? "imap.gmail.com", 993, o.proxy);
 	let buf = Buffer.alloc(0), n = 0;
-	const timer = setTimeout(() => sock.destroy(new Error("imap timeout")), o.timeoutMs ?? 45_000);
+	const timer = setTimeout(quietly(() => sock.destroy(new Error("imap timeout"))), o.timeoutMs ?? 45_000);
 	sock.on("data", (d: Buffer) => { buf = Buffer.concat([buf, d]); });
 	const wait = (re: RegExp) => new Promise<Buffer>((res, rej) => {
 		const check = () => { const s = buf.toString("latin1"); const m = s.match(re); if (m) { const end = m.index! + m[0].length; const got = buf.subarray(0, end); buf = buf.subarray(end); cleanup(); res(got); } };

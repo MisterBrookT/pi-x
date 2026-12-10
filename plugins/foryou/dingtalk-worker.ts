@@ -1,5 +1,6 @@
 // Runs readDingTalk in a child process so a blocked macOS app-data read (TCC prompt, hung scandir/open)
 // cannot freeze the proactive daemon. The parent owns the temp dir, so cleanup still happens after SIGKILL.
+import { quietly } from "../core/stale.ts";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,7 +18,7 @@ export function readDingTalkIsolated(root?: string, account?: string, opts: { ti
 		const child = spawn(process.execPath, [opts.workerPath ?? self, "--dingtalk-worker", dir, root ?? "", account ?? ""], { stdio: ["ignore", "pipe", "pipe"] });
 		const out: Buffer[] = [], err: Buffer[] = [];
 		let timedOut = false;
-		const timer = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, timeoutMs);
+		const timer = setTimeout(quietly(() => { timedOut = true; child.kill("SIGKILL"); }), timeoutMs);
 		child.stdout.on("data", b => out.push(b));
 		child.stderr.on("data", b => err.push(b));
 		child.on("error", e => { clearTimeout(timer); reject(new Error(`DingTalk reader failed to start: ${e.message}`)); });

@@ -1,5 +1,6 @@
 // Watch one file for appends and call `run` after a short quiet spell. Watches the folder, so it works before
 // the file exists and across editors that replace it. While `run` is working, one more call is queued at most.
+import { quietly } from "../core/stale.ts";
 import { existsSync, mkdirSync, watch } from "node:fs";
 import { basename, dirname } from "node:path";
 
@@ -17,7 +18,7 @@ export function watchDocs(file: string, run: () => Promise<unknown>, debounceMs 
 	const w = watch(dir, (_e, f) => {
 		if (f && String(f) !== name) return;
 		clearTimeout(timer);
-		timer = setTimeout(fire, debounceMs);
+		timer = setTimeout(quietly(fire), debounceMs);
 	});
 	return () => { clearTimeout(timer); w.close(); };
 }
