@@ -16,7 +16,7 @@
     "people:install": "mkdir -p ~/.local/bin && ln -sf ~/.phi/live/personal/plugins/foryou/people-cli.ts ~/.local/bin/people"
   },
   "dependencies": {
-    "@brooktang/pi-x": "git+ssh://git@github.com/MisterBrookT/phi.git#f164757d7caead4e94150109f201f6f132a027ef"
+    "@brooktang/pi-x": "git+ssh://git@github.com/MisterBrookT/phi.git#28e93c6c744016ba5e74c11cefe3cef12556e71d"
   },
   "pi": {
     "extensions": [
