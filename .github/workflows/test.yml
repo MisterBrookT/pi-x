@@ -14,7 +14,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      # The base is a private git dependency: a deploy key / token with read access to MisterBrookT/phi (secret PHI_BASE_TOKEN).
-      - run: git config --global url."https://x-access-token:${{ secrets.PHI_BASE_TOKEN }}@github.com/".insteadOf "ssh://git@github.com/"
+      # The base is a private git dependency: a read-only deploy key on MisterBrookT/phi (secret PHI_BASE_SSH_KEY).
+      - run: |
+          mkdir -p ~/.ssh && echo "${{ secrets.PHI_BASE_SSH_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan github.com >> ~/.ssh/known_hosts
       - run: npm ci --no-audit --no-fund
       - run: node scripts/test.mjs --tier pr
