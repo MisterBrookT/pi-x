@@ -127,7 +127,7 @@ for (const vp of Object.keys(LAYOUTS)) test(`workspace counts line (${vp} ${LAYO
 	const { hub, browser } = await rig(t);
 	hub.state.details.work.screen.push({ kind: "status", status: { text: "1 background job running until 7h57m", kind: "jobs", spin: false } });
 	const { page, errors, ctx } = await openAt(browser, hub, vp);
-	assert.deepEqual(await page.$$eval("#wsStrip button", b => b.map(x => x.textContent)), ["1 helper", "1 job", "2 4u", "1/3 todo"], "brook 12-03: the 4u count in every session");
+	assert.deepEqual(await page.$$eval("#wsStrip button", b => b.map(x => x.textContent)), ["1 helper", "1 job", "4u 2", "1/3 todo"], "brook 12-03: the 4u count in every session");
 	assert.doesNotMatch(await page.textContent("#wsStrip"), /[·•●|,]/, "no dots or separators");
 	const font = await page.evaluate(() => [getComputedStyle(document.getElementById("wsStrip")).fontFamily, getComputedStyle(document.getElementById("piFooter")).fontFamily, getComputedStyle(document.getElementById("wsStrip")).color, getComputedStyle(document.getElementById("piFooter")).color]);
 	assert.equal(font[0], font[1], "footer font"); assert.equal(font[2], font[3], "footer colour");
@@ -182,7 +182,7 @@ for (const vp of Object.keys(LAYOUTS)) test(`strip holds helpers, waits, next ch
 	hub.state.foryou = { pending: Array.from({ length: 13 }, (_, i) => ({ id: "f" + i, text: "item " + i, status: "pending" })), handled: [], watching: 0 };
 	const { page, errors, ctx } = await openAt(browser, hub, vp);
 	const parts = await page.$$eval("#wsStrip button", b => b.map(x => x.textContent));
-	assert.deepEqual(parts, ["1 helper", "waiting on 4u", "check 14:36", "1 job", "13 4u", "1/3 todo"]);
+	assert.deepEqual(parts, ["1 helper", "waiting on 4u", "check 14:36", "1 job", "4u 13", "1/3 todo"]);
 	assert.doesNotMatch(await page.textContent("#wsStrip"), /[·,]/, "spaces only, no dots or commas");
 	const spin = await page.evaluate(() => document.getElementById("thinking")?.textContent || "");
 	assert.doesNotMatch(spin, /Waiting|agent|helper|check \d/, "the spinner holds no waits, helper counts or checks");

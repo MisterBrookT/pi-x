@@ -7,26 +7,40 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-const { fromLabel, forYouStrip } = await import("../../plugins/foryou/for-you-list.ts");
+const { fromLabel, forYouStrip, forYouDetail } = await import("../../plugins/foryou/for-you-list.ts");
 const db = await import("../../plugins/foryou/db.ts");
 
-test("the label names the app and chat, the watchdog check, a PR/CI check, health, or the session", () => {
-	assert.equal(fromLabel("WeChat: 罗娟", "wechat:wxid_1"), "WeChat: 罗娟");
-	assert.equal(fromLabel("mango-dev", "feishu:oc_9"), "Feishu: mango-dev");
-	assert.equal(fromLabel("DingTalk: 工作通知", "dingtalk:6"), "DingTalk: 工作通知");
-	assert.equal(fromLabel("Gmail", "gmail:inbox"), "Gmail");
-	assert.equal(fromLabel("mlinfra", "intake:mlinfra:tracked-runs:pool-ev"), "Watchdog (mlinfra): tracked-runs:pool-ev");
-	assert.equal(fromLabel("mlinfra", "intake:mlinfra:merge-gate:example/kestrel main"), "PR/CI (mlinfra): example/kestrel main");
-	assert.equal(fromLabel("health", "health:accounts"), "Health: accounts");
-	assert.equal(fromLabel("mlinfra", ""), "Session: mlinfra");
-	assert.equal(fromLabel("", ""), "Session: 4u");
+// brook 2026-12-13: "A short source label first on every row wherever rows show ... `WeChat: 刘洋53`, `Feishu: mango-dev`,
+// `PR #253`, `mlinfra watchdog`, `Health`, `Session: x` ... the long key shows only in the opened item." One case per kind.
+const KINDS = [
+	["WeChat", "WeChat: 刘洋53", "wechat:wxid_1", "WeChat: 刘洋53"],
+	["Feishu", "mango-dev", "feishu:oc_9", "Feishu: mango-dev"],
+	["DingTalk", "DingTalk: 工作通知", "dingtalk:6", "DingTalk: 工作通知"],
+	["Gmail", "Gmail", "gmail:inbox", "Gmail"],
+	["PR", "mlinfra", "intake:mlinfra:pr:253", "PR #253"],
+	["PR/CI gate", "mlinfra", "intake:mlinfra:merge-gate:example/kestrel main", "PR/CI"],
+	["watchdog", "mlinfra", "intake:mlinfra:tracked-runs:pool-ev", "mlinfra watchdog"],
+	["Health", "health", "health:accounts", "Health"],
+	["Session", "mlinfra", "", "Session: mlinfra"],
+	["Session (none)", "", "", "Session: 4u"],
+];
+for (const [kind, source, key, want] of KINDS) test(`source label (${kind}): ${want}`, () => assert.equal(fromLabel(source, key), want));
+
+test("the long watchdog key shows only in the opened item", () => {
+	const dir = mkdtempSync(join(tmpdir(), "fy-label-"));
+	const it = db.insertItem({ title: "pool-ev stalled", source: "mlinfra", sourceKey: "intake:mlinfra:tracked-runs:pool-ev", created: "2026-12-10T10:00:00Z" }, dir);
+	const row = forYouStrip(dir).rows[0];
+	assert.equal(row.from, "mlinfra watchdog");
+	assert.doesNotMatch(`${row.from} ${row.text}`, /tracked-runs/);
+	assert.match(forYouDetail(it.id, dir).join("\n"), /tracked-runs:pool-ev/);
+	db.closeDb(dir);
 });
 
 test("every strip row has its label, and the phone strip draws it before the text", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "fy-label-"));
 	db.insertItem({ title: "reply to the reimbursement", source: "WeChat: 某大 许晴 报销", sourceKey: "wechat:meijia", created: "2026-12-10T10:00:00Z" }, dir);
 	db.insertItem({ title: "disk 100%", source: "mlinfra", sourceKey: "intake:mlinfra:bmc-watch:server-g-disk", created: "2026-12-10T11:00:00Z" }, dir);
-	assert.deepEqual(forYouStrip(dir).rows.map(r => r.from), ["Watchdog (mlinfra): bmc-watch:server-g-disk", "WeChat: 某大 许晴 报销"]);
+	assert.deepEqual(forYouStrip(dir).rows.map(r => r.from), ["mlinfra watchdog", "WeChat: 某大 许晴 报销"]);
 	const page = (await import("../../plugins/foryou/web/js/06-live-strip.ts")).default;
 	assert.match(page, /r\.from\?'<small class="sr-from">'\+esc\(r\.from\)\+'<\/small>':''\)\+esc\(r\.text\)/);
 	db.closeDb(dir);

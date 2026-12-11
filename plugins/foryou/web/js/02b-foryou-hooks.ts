@@ -22,7 +22,7 @@ hooks.on('filteredLink',()=>{if(typeof fyLogHtml==='function'){openFeedLog();ret
 hooks.on('memorySeen',()=>{forYou.memoryNew=0});
 hooks.on('scAvailable',id=>id==='feed'&&typeof openFeedLog==='function');
 hooks.on('mentions',()=>({prefix:'foryou',label:'4u items',items:[...(forYou.pending||[]),...(forYou.onit||[])]}));
-hooks.on('stripParts',c=>{const n=(c?.id==='phi-foryou'&&scr('foryou')?.count)||(forYou?.pending||[]).length;return n?[['foryou',n+' 4u']]:[]});
+/* brook 12-13: the composer line's 4u part is one summary, '4u 32, 3 need you'; a tap opens the inspector's 4u section. */hooks.on('stripParts',c=>{const m=c?.id==='phi-foryou'&&scr('foryou'),n=m?.count||(forYou?.pending||[]).length,k=(m||(typeof fyStrip==='function'&&fyStrip())||{}).need||0;return n?[['foryou','4u '+n+(k?', '+k+' need you':'')]]:[]});
 keyAdd('inspector',['feed','Feed','The 4u feed (the inspector Feed tab)','global',['Mod+Shift+KeyO'],1]);
 keyAdd('clip',['foryouKeys','4u strip','Move through the 4u strip with the keys','global',['Meta+Shift+KeyY']]);
 hooks.on('icon',s=>s.id==='phi-foryou'?'spark':'');

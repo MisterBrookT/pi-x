@@ -45,8 +45,9 @@ test("11-09 brook 'we do have 3 4u items, it only showed 2 cards': one strip mod
 	const { d, macSub, sub } = state();
 	const strip = forYouStrip(d), mac = forYouLines(forYouRows(d));
 	assert.equal(strip.count, 3, "ask + two cards");
-	assert.equal(mac.length, 3);
-	assert.deepEqual(strip.rows.map(r => r.text), mac, "phone rows carry the Mac's exact line text, in Mac order");
+	assert.deepEqual(mac, ["4u 3"], "brook 12-13: the Mac at rest is one line");
+	const pop = forYouLines(forYouRows(d), strip.rows[0].id).slice(0, 3).map(l => l.slice(3));
+	assert.deepEqual(strip.rows.map(r => `${r.from}  ${r.text}`), pop, "phone rows carry the Mac popup's label and text, in Mac order");
 	assert.equal(strip.folded, false, "open by default");
 	assert.deepEqual(macSub, ["worker  split mlkit core  7m56s  opus 5.5", "scout  map the relay  12s  gpt-6.1-sol"]);
 	assert.deepEqual(sub.map(r => subagentLine(r, now)), macSub, "the phone's subagent text is the Mac widget's text");
@@ -74,7 +75,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		else { assert.match((await head.textContent()).trim(), /^4u 3$/, "the Mac count, not '2 cards'");
 		assert.equal(await head.getAttribute("aria-expanded"), "true", "open by default (an old phone-only fold no longer hides it)"); }
 		// brook 12-10 (#4): the phone row leads with its source label (fromLabel), then the Mac line text.
-		assert.deepEqual((await rows.allTextContents()).map(s => s.replace(/(Do|×|Decide)+$/, "").trim()), forYouStrip(d).rows.map((r, i) => `${r.from ?? ""}${forYouLines(forYouRows(d))[i]}`));
+		assert.deepEqual((await rows.allTextContents()).map(s => s.replace(/(Do|×|Decide)+$/, "").trim()), forYouStrip(d).rows.map(r => `${r.from ?? ""}${r.text}`));
 		await page.locator("#helpers .sa-row").nth(1).waitFor();
 		// brook 11-17 ("the spinner not the same"): each phone row leads with the Mac glyph (spinner frame or ✓/✗/■);
 		// the glyph is checked in subagent-rows-one-check.test.mjs, the line text after it here.

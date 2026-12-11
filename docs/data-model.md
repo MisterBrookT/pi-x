@@ -11,7 +11,7 @@ The personal plugins' data. The base's docs/data-model.md covers phi.db, config.
 | `foryou.db` (+wal) | SQLite WAL | items, people, every message read (+ brook's feedback), one row per round (problems, prompt, raw), per-source cursor + health, meta | `foryou/db.ts` only; hub watches the db and its wal (`hub.ts`) |
 | `foryou.db` `chat_rules` | sqlite | chat rules (source_key -> show/mute) | `filtered.ts` `setRule` |
 
-4u's settings (me, intervalSec, stripMax, wechatWorkGroups, sources) are `~/.phi/config.json` `foryou`; its model is `models.4u-round`. phi.db kv `fast` is a boolean, `tools` the overrides map, `strip` typed (booleans, numbers).
+4u's settings (me, intervalSec, wechatWorkGroups, sources) are `~/.phi/config.json` `foryou`; its model is `models.4u-round`. phi.db kv `fast` is a boolean, `tools` the overrides map, `strip` typed (booleans, numbers).
 | `prompt.md` | markdown (hand-edited) | the round prompt template; placeholders `{{me}} {{now}} {{memory}} {{feedback}} {{history}} {{open}} {{messages}} {{lines}}`; seeded from `DEFAULT_PROMPT` if missing; read every round; its hash goes into `rounds.prompt_hash` | `round.ts` `readPromptTemplate`; `scripts/foryou-replay.mjs` |
 | `daemon.log` | text | daemon log lines | `daemon.ts` |
 | `memory.log` | text | what 4u learned about brook | `proactive-memory.ts` |

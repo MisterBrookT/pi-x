@@ -252,16 +252,17 @@ test("switching to RPC removes terminal input ownership; another TUI session kee
  assert.equal(f.installed(),true);
 });
 
-test("Mac 4u list (brook 11-12): up to stripMax rows (default 3) newest first, then '+N more'; never a bare '4u N', folded or not", async t => {
+// brook 2026-12-13: "the main channel shows ONE line only ... `4u 32, 3 need you` ... No down arrow, no rows there."
+test("Mac 4u list: one line '4u N' at rest; ↓ opens every row, newest first; ctrl+\\ changes nothing", async t => {
  const { addLive } = await import("../../plugins/foryou/live-strip.ts");
  const { visibleWidth } = await import("@earendil-works/pi-tui");
  const d=tmp(loop("c"));for (const k of "abcdef") addLive(d,{source:`WeChat: ${k}`,sourceKey:`wechat:${k}`,why:`Ask ${k}`});
  const f=await liveKeyboard(t,d);
  const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);
- const v=live();assert.equal(v.length,3,"3 rows (stripMax default)");assert.match(v[0],/Ask f/,"newest first");assert.match(v[2],/\+4 more$/);
+ const v=live();assert.deepEqual(v,["4u 7"],"6 asks + the card");
  for (const l of v) assert.ok(visibleWidth(l)<=72);
  await f.open();for (let i=0;i<4;i++) f.key("\x1b[B");assert.match(live().find(l=>l.startsWith("›")),/Ask b/);f.key("\x1b");
- f.key("\x1c");assert.equal(live().length,3,"ctrl+\\ no longer collapses to '4u N'");assert.ok(!live().some(l=>/^4u \d+$/.test(l)));
+ f.key("\x1c");assert.deepEqual(live(),["4u 7"]);
 });
 
 
@@ -282,7 +283,7 @@ test("Mac list s shows the card's plain detail (title, source, prepared, notes),
 test("4u strip (brook 11-03): 4u's own cards show the text alone; other senders keep their name", async () => {
  const { forYouLines } = await import("../../plugins/foryou/for-you-list.ts");
  const now=Date.now(),r=(id,who)=>({id,kind:"card",who,gist:"G"+id,full:"F",source:"WeChat",at:now-3600e3,urgent:false});
- assert.deepEqual(forYouLines([r("a","4u"),r("b","Parker")],undefined,false,false,now),["Ga","Parker  Gb"]);
+ assert.deepEqual(forYouLines([r("a","4u"),r("b","Parker")],"a",false,false,now).slice(0,2).map(l=>l.slice(3)),["Ga","Parker  Gb"]); /* the ↓ popup rows */
 });
 
 test("Mac ↓ popup: d asks 'Drop N? y/n' for all marked rows; anything but y keeps them; y drops them at once (no undo window, brook 11-20), reversible", async t => {

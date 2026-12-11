@@ -35,7 +35,7 @@ for (const [layout, viewport] of [["iPhone", { width: 390, height: 844 }], ["iPa
 		await page.goto(`${base}/#token=${token}`); await page.getByText("screen fixture").waitFor();
 		await page.waitForTimeout(400);
 
-		const mac = stripPartLines(foryou);
+		const mac = foryou.rows.map(r => r.text); assert.deepEqual(stripPartLines(foryou), ["4u 3"], "brook 12-13: the Mac at rest is one line");
 		const phone = await page.$$eval("#liveStrip .sr-t", els => els.map(e => e.textContent));
 		assert.deepEqual(phone, mac, "phone strip rows are the Mac strip lines");
 

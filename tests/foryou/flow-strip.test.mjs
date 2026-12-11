@@ -30,12 +30,13 @@ const r = (id, h) => ({ id, kind: "card", who: "W" + id, gist: "G" + id, full: "
 const plain = (s) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
 test("every waiting card is its own row, no '+N older' counter (brook 11-08)", () => {
-	assert.deepEqual(forYouLines([r("a", 1), r("b", 30)], undefined, false, false, now), ["Wa  Ga", "Wb  Gb"]);
-	assert.deepEqual(forYouLines([r("b", 30), r("c", 80)], undefined, false, false, now), ["Wb  Gb", "Wc  Gc"]);
-	const ten = [..."abcdefghij"].map((k, i) => r(k, i + 1));
-	const v = forYouLines(ten, undefined, false, false, now);
-	assert.equal(v.length, 3, "stripMax caps it (default 3, brook 11-12)");
-	assert.match(v[2], /   \+7 more$/);
+	// brook 2026-12-13: at rest the Mac shows ONE line, "4u N, K need you"; every row is in the ↓ popup.
+	assert.deepEqual(forYouLines([r("a", 1), r("b", 30)], undefined, false, false, now), ["4u 2"]);
+	const ten = [..."abcdefghij"].map((k, i) => ({ ...r(k, i + 1), urgent: i < 3 }));
+	assert.deepEqual(forYouLines(ten, undefined, false, false, now), ["4u 10, 3 need you"]);
+	const pop = forYouLines(ten, "a", false, false, now);
+	assert.equal(pop.length, 9, "the popup: 8 rows and the keys line");
+	assert.doesNotMatch(pop.join("\n"), /more/);
 });
 
 test("strip rules span the full width given (like the input box line)", () => {
@@ -77,10 +78,8 @@ const part = forYouStrip(dir);
 
 test("Mac: the strip is the flat list, text only, no groups or statuses", () => {
 	assert.deepEqual(part.rows.map(r => r.text).sort(), ["Parker: confirm the Thursday demo", "WISE talk: waiting on host"]);
-	const lines = stripPartLines(part).join("\n");
-	assert.match(lines, /Parker: confirm the Thursday demo/);
-	assert.match(lines, /WISE talk: waiting on host/);
-	assert.doesNotMatch(lines, /Overdue|Today|Older|urgent|due |on it|Do it|Gone row/);
+	assert.deepEqual(stripPartLines(part), ["4u 2"], "brook 12-13: one line at rest");
+	assert.doesNotMatch(part.rows.map(r => r.text).join("\n"), /Overdue|Today|Older|urgent|due |on it|Do it|Gone row/);
 });
 }
 

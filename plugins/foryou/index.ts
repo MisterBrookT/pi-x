@@ -36,7 +36,7 @@ import "./registrations.ts";
 import { wordCut } from "../core/strip-render.ts";
 /** "when new" in /strip: rows that arrived within this long. */
 const NEW_MS = 3_600_000;
-import { CHIP_MARK, chipExpand, chipLabel, STRIP_RULE, stripRule, stripPartLines, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
+import { summaryLine, CHIP_MARK, chipExpand, chipLabel, STRIP_RULE, stripRule, stripPartLines, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
 import { paths } from "./proactive.ts";
 export const FOLD_KEY = "ctrl+\\";
 import { readFolded, toggleFolded } from "./for-you-list.ts";
@@ -234,7 +234,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	};
 	let asksShown = "";
 	const check = async (ctx: any) => {
-		try { { const n = readOpen(deps.dir).filter(i => i.status === "pending").length; setStripPart("foryou", n ? ["foryou", n + " 4u"] : null); } } catch { /* the strip count is best effort */ }
+		try { { const n = readOpen(deps.dir).filter(i => i.status === "pending").length; setStripPart("foryou", n ? ["foryou", summaryLine(n, readOpen(deps.dir).filter(i => i.status === "pending" && (i as { urgency?: number }).urgency).length)] : null); } } catch { /* the strip count is best effort */ }
 		if (showsStrip(ctx)) liveWidget(ctx);
 		if (!isForYou(ctx) || !ctx.hasUI) return;
 		// brook 11-17: other sessions' open questions show here as pointers (from the hub), never as copies.

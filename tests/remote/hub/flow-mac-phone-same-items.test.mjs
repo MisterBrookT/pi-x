@@ -65,7 +65,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.goto(`${base}/#token=${token}`); await page.getByText("same items fixture").waitFor();
 		await page.waitForTimeout(500);
 
-		assert.deepEqual(await page.$$eval("#liveStrip .sr-t", els => els.map(e => e.textContent)), stripPartLines(foryou), "4u strip");
+		assert.deepEqual(await page.$$eval("#liveStrip .sr-t", els => els.map(e => e.textContent)), foryou.rows.map(r => r.text), "4u strip rows (brook 12-13: the Mac at rest shows one line; rows are the same part)");
 		const active = renderTodoList(todo.items, 200).find(l => l.startsWith("> "));
 		assert.equal(`> 2 ${await page.locator("#todoNow").textContent()}`, active, "plan line");
 		assert.equal(await page.locator("#todoCount").textContent(), `${todo.done}/${todo.total}`, "plan count");

@@ -3,12 +3,11 @@
 import { bool, DAYS, hhmm, list, num, obj, oneOf, str, type ConfigPart } from "../core/config-nodes.ts";
 
 interface ForyouSource { kind: string; id: string; name: string; [k: string]: unknown }
-export interface ForyouSettings { me: string; intervalSec: number; stripMax: number; wechatWorkGroups: string[]; sources: ForyouSource[] }
+export interface ForyouSettings { me: string; intervalSec: number; wechatWorkGroups: string[]; sources: ForyouSource[] }
 export interface WeeklyAt { day: typeof DAYS[number]; time: string }
 export const FORYOU_DEFAULTS: ForyouSettings = {
 	me: "brook",
 	intervalSec: 600,
-	stripMax: 3,
 	wechatWorkGroups: ["Mango", "mango", "Kestrel", "新闻", "舆情", "VAI", "实验室", "课题组", "研究生", "可视化", "10000000007@chatroom", "10000000005@chatroom"],
 	sources: [],
 };
@@ -21,7 +20,6 @@ export const config: ConfigPart = {
 		foryou: obj({
 			me: str(/^.{1,80}$/, "name", "brook's name as his chats show it"),
 			intervalSec: num(60, 86400, "seconds between 4u rounds", true),
-			stripMax: num(1, 8, "rows the 4u strip shows before \"+N more\"", true),
 			wechatWorkGroups: list(str(/^.{1,80}$/, "text", "a WeChat group name part or id"), "WeChat groups 4u reads (others are muted)", { unique: true }),
 			sources: list(obj({
 				kind: oneOf(["feishu", "feishu-all", "feishu-meeting", "dingtalk", "dingtalk-all", "wechat", "wechat-all", "gmail", "docs-comments", "command"], "the source adapter"),

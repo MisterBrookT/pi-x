@@ -11,7 +11,7 @@
 // brook 2026-11-12: "Phone 4u card is unstable: he taps to open the popup, taps to close, then agent activity (tool runs,
 // steps, new events) re-opens it by itself. Rule: the popup opens/closes ONLY on a user tap." Cause: every Mac snapshot
 // carries the strip's folded flag as last drawn on the Mac; a snapshot sent before the Mac saw the tap overwrote it.
-// brook 12-09: "Inside the inspector, show every 4u item, with no cap and no '+N more' row; it's the full view." (stripMax stays for the Mac widget only.)
+// brook 12-09: "Inside the inspector, show every 4u item, with no cap and no '+N more' row; it's the full view."
 import assert from "node:assert/strict";
 import test from "node:test";
 import { useBrowser } from "../helpers/browser.mjs";

@@ -51,7 +51,6 @@ const FLIPS = {
 	"routing.account.skip_below_percent": [20, async () => (await import("../../plugins/account/routing-spec.ts")).routingSpec().account.skip_below_percent],
 	"foryou.me": ["小 brook", async () => (await import("../../plugins/foryou/proactive.ts")).foryouConfig().me],
 	"foryou.intervalSec": [120, async () => (await import("../../plugins/foryou/proactive.ts")).foryouConfig().intervalSec],
-	"foryou.stripMax": [6, async () => (await import("../../plugins/foryou/for-you-list.ts")).stripMax()],
 	"foryou.wechatWorkGroups": [["Lab"], async () => (await import("../../plugins/foryou/proactive.ts")).foryouConfig().wechatWorkGroups],
 	"foryou.sources": [[{ kind: "gmail", id: "inbox", name: "Gmail" }], async () => (await import("../../plugins/foryou/proactive-store.ts")).forYouView().watching, 1],
 	"remote.transports": [["tailscale"], async () => (await import("../../plugins/remote/transports/index.ts")).remoteConfig().transports],
