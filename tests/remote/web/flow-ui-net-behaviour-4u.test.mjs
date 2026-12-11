@@ -40,6 +40,8 @@ for (const vp of Object.keys(VIEWPORTS)) {
 		await t.test("the strip folds and unfolds", async () => {
 			const { page, errors, ctx } = await openPage(browser, hub, vp, { session: "phi-foryou", storage: { phiFyView: "chat", phiLiveFold: "0", phiWs: JSON.stringify({ insp: true }) /* brook 11-26: the 4u strip lives in the inspector */ } });
 			const fold = '#liveStrip [data-lv-fold]';
+			// brook 2026-12-13: on a wide screen with a fine pointer the inspector's 4u section has no fold (flow-inspector-one-header-4u).
+			if (!VIEWPORTS[vp].mobile) { assert.equal(await page.locator(fold).count(), 0, "no fold on the Mac"); assert.deepEqual(errors, []); await ctx.close(); return; }
 			assert.equal(await page.getAttribute(fold, "aria-expanded"), "true");
 			await page.click(fold); await settle(page, 300);
 			// brook 11-20 (2026-11-20) "redesign the 4u data model to be minimal": no shared fold file; the tap stays on this device.

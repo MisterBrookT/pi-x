@@ -110,6 +110,8 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.goto(`${base}/#token=${token}`);
 		const strip = page.locator("#liveStrip"), rows = strip.locator(".lv"), head = strip.locator("[data-lv-fold]");
 		await rows.nth(7).waitFor(); /* brook 12-09: every row, no cap */
+		// brook 2026-12-13: a wide fine-pointer screen has no fold in the inspector (flow-inspector-one-header-4u); the fold is a phone thing.
+		if (layout === "monitor") { assert.equal(await head.count(), 0, "no fold on the monitor"); assert.deepEqual(errors, []); return; }
 		assert.equal(await head.getAttribute("aria-expanded"), "true");
 		await page.screenshot({ path: `.shots/live-fold-open-${layout}.png` });
 		const open = (await strip.boundingBox()).height;

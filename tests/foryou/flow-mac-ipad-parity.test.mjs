@@ -70,8 +70,9 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const rows = page.locator("#liveStrip .fy-row");
 		await rows.nth(2).waitFor({ timeout: 12000 });
 		const head = page.locator("#liveStrip [data-lv-fold]");
-		assert.match((await head.textContent()).trim(), /^4u 3$/, "the Mac count, not '2 cards'");
-		assert.equal(await head.getAttribute("aria-expanded"), "true", "open by default (an old phone-only fold no longer hides it)");
+		if (layout === "monitor") assert.equal(await head.count(), 0, "brook 12-13: no fold or count under the inspector's 4u header on the monitor");
+		else { assert.match((await head.textContent()).trim(), /^4u 3$/, "the Mac count, not '2 cards'");
+		assert.equal(await head.getAttribute("aria-expanded"), "true", "open by default (an old phone-only fold no longer hides it)"); }
 		// brook 12-10 (#4): the phone row leads with its source label (fromLabel), then the Mac line text.
 		assert.deepEqual((await rows.allTextContents()).map(s => s.replace(/(Do|×|Decide)+$/, "").trim()), forYouStrip(d).rows.map((r, i) => `${r.from ?? ""}${forYouLines(forYouRows(d))[i]}`));
 		await page.locator("#helpers .sa-row").nth(1).waitFor();
@@ -86,6 +87,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		assert.ok(await page.evaluate(() => ["todoBar", "liveStrip", "helpers"].every(id => document.getElementById(id).closest("#inspector"))), JSON.stringify(ys));
 		assert.ok(await page.isVisible("#wsStrip"), "the counts line above the input");
 		await page.screenshot({ path: `.shots/parity-${layout}.png` });
+		if (layout === "monitor") { assert.deepEqual(errors, []); return; } // brook 12-13: the monitor inspector never folds
 		// brook 11-20: the fold is no longer a shared marker file; the Mac's fold reaches the phone through its snapshot.
 		const { setFolded } = await import("../../plugins/foryou/for-you-list.ts"); setFolded(true); t.after(() => setFolded(false)); /* in-process state */
 		// Like the real Mac: the fold changed the strip, so its snapshot is re-sent (the last one still said open).
