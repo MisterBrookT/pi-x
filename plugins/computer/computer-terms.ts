@@ -1,8 +1,9 @@
+import { quietly } from "../core/stale.ts";
 import { IRREVERSIBLE, MUTATING, labelForRef, type ComputerOperations, type ToolResultLike, type UiAction } from "./computer-api.ts";
 
 export const psArgs = async (pid: number): Promise<string> => {
 	const { execFile } = await import("node:child_process");
-	return await new Promise((resolve) => execFile("ps", ["-o", "args=", "-p", String(pid)], { timeout: 3000 }, (_e, out) => resolve(String(out ?? ""))));
+	return await new Promise((resolve) => execFile("ps", ["-o", "args=", "-p", String(pid)], { timeout: 3000 }, quietly((_e, out) => resolve(String(out ?? "")))));
 };
 
 export const textOf = (result: ToolResultLike | undefined): string =>

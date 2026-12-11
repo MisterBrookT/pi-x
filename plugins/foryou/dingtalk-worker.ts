@@ -19,15 +19,15 @@ export function readDingTalkIsolated(root?: string, account?: string, opts: { ti
 		const out: Buffer[] = [], err: Buffer[] = [];
 		let timedOut = false;
 		const timer = setTimeout(quietly(() => { timedOut = true; child.kill("SIGKILL"); }), timeoutMs);
-		child.stdout.on("data", b => out.push(b));
-		child.stderr.on("data", b => err.push(b));
-		child.on("error", e => { clearTimeout(timer); reject(new Error(`DingTalk reader failed to start: ${e.message}`)); });
-		child.on("close", code => {
+		child.stdout.on("data", quietly(b => out.push(b)));
+		child.stderr.on("data", quietly(b => err.push(b)));
+		child.on("error", quietly(e => { clearTimeout(timer); reject(new Error(`DingTalk reader failed to start: ${e.message}`)); }));
+		child.on("close", quietly(code => {
 			clearTimeout(timer);
 			if (timedOut) return reject(new Error(`DingTalk local read timed out after ${timeoutMs}ms; grant phi App Data / Full Disk Access permission for DingTalk`));
 			if (code !== 0) return reject(new Error(Buffer.concat(err).toString().trim().split("\n").pop() || `DingTalk reader exited with code ${code}`));
 			try { resolve(JSON.parse(Buffer.concat(out).toString())); } catch { reject(new Error("DingTalk reader returned invalid output")); }
-		});
+		}));
 	}).finally(() => rmSync(dir, { recursive: true, force: true }));
 }
 

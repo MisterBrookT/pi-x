@@ -1,3 +1,4 @@
+import { quiet } from "../core/stale.ts";
 import { findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -39,7 +40,7 @@ export function createPhiCodexStream(deps: Partial<Deps> = {}) {
 	const d = { ...defaults, ...deps };
 	return (model: any, context: any, options: any = {}) => {
 		const out = createAssistantMessageEventStream();
-		void (async () => {
+		void quiet(() => (async () => {
 			const session = options?.sessionId as string | undefined;
 			// The account layer, the same for Auto and a picked model (account/route-log.ts accountOrder).
 			const modelKey = `${model.provider}/${model.id}`, known = new Map(d.accounts().map(a => [a.id, a]));
@@ -75,7 +76,7 @@ export function createPhiCodexStream(deps: Partial<Deps> = {}) {
 			}
 			out.push(last ?? { type: "error", reason: "error", error: errorMessage(model, "phi-codex: no ChatGPT account ready. Sign in with: CODEX_HOME=~/.codex-<name> codex login --device-auth") });
 			out.end();
-		})();
+		})());
 		return out;
 	};
 }

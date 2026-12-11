@@ -74,10 +74,11 @@ async function open(host: string, port: number, proxy?: string): Promise<TLSSock
 	const u = new URL(proxy);
 	const raw = netConnect(Number(u.port || 80), u.hostname);
 	await new Promise<void>((res, rej) => {
-		raw.once("error", rej);
+		raw.once("error", quietly(rej));
 		raw.write(`CONNECT ${host}:${port} HTTP/1.1\r\nHost: ${host}:${port}\r\n\r\n`);
 		let acc = "";
-		const on = (d: Buffer) => { acc += d.toString("latin1"); if (acc.includes("\r\n\r\n")) { raw.off("data", on); / 200 /.test(acc.split("\r\n")[0]) ? res() : rej(new Error(`proxy: ${acc.split("\r\n")[0]}`)); } };
+		const on = quietly((d: Buffer) => { acc += d.toString("latin1"); if (acc.includes("\r\n\r\n")) { raw.off("data", on); / 200 /.test(acc.split("\r\n")[0]) ? res() : rej(new Error(`proxy: ${acc.split("\r\n")[0]}`)); } });
+		// eslint-disable-next-line no-restricted-syntax -- the listener is quietly() where it is defined (named so cleanup can remove it)
 		raw.on("data", on);
 	});
 	return tlsConnect({ socket: raw, servername: host });
@@ -95,12 +96,13 @@ export async function fetchGmailImap(o: ImapOpts): Promise<Msg[]> {
 	const sock = await open(o.host ?? "imap.gmail.com", 993, o.proxy);
 	let buf = Buffer.alloc(0), n = 0;
 	const timer = setTimeout(quietly(() => sock.destroy(new Error("imap timeout"))), o.timeoutMs ?? 45_000);
-	sock.on("data", (d: Buffer) => { buf = Buffer.concat([buf, d]); });
+	sock.on("data", quietly((d: Buffer) => { buf = Buffer.concat([buf, d]); }));
 	const wait = (re: RegExp) => new Promise<Buffer>((res, rej) => {
-		const check = () => { const s = buf.toString("latin1"); const m = s.match(re); if (m) { const end = m.index! + m[0].length; const got = buf.subarray(0, end); buf = buf.subarray(end); cleanup(); res(got); } };
-		const onErr = (e: Error) => { cleanup(); rej(e); };
+		const check = quietly(() => { const s = buf.toString("latin1"); const m = s.match(re); if (m) { const end = m.index! + m[0].length; const got = buf.subarray(0, end); buf = buf.subarray(end); cleanup(); res(got); } });
+		const onErr = quietly((e: Error) => { cleanup(); rej(e); });
 		const cleanup = () => { sock.off("data", check); sock.off("error", onErr); sock.off("close", onErr as any); };
-		sock.on("data", check); sock.once("error", onErr); sock.once("close", () => onErr(new Error("imap closed")));
+		// eslint-disable-next-line no-restricted-syntax -- the listener is quietly() where it is defined (named so cleanup can remove it)
+		sock.on("data", check); sock.once("error", onErr); sock.once("close", quietly(() => onErr(new Error("imap closed"))));
 		check();
 	});
 	const cmd = async (c: string) => {

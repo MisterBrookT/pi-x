@@ -25,6 +25,7 @@
  *   extras         billing header + cch attestation, X-Stainless-*, bootstrap identity
  */
 
+import { quiet } from "../core/stale.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { piCatalog } from "../core/pi-catalog.ts";
 import { claudeAuth } from "./claude-auth.ts";
@@ -134,7 +135,7 @@ export default async function (pi: ExtensionAPI) {
 	});
 
 	// Usage is read by the always-running hub service (remote/hub/hub-service.ts), not by each session.
-	if (typeof pi.on === "function") pi.on("session_start", (_e, ctx) => { void moveRetiredProvider(pi, ctx); });
+	if (typeof pi.on === "function") pi.on("session_start", (_e, ctx) => { void quiet(() => moveRetiredProvider(pi, ctx)); });
 
 	if (debug) {
 		process.stderr.write(

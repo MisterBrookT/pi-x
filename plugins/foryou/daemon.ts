@@ -3,6 +3,7 @@
 // new messages + every open item -> add / merge / update / close on foryou.db (db.ts). Rounds are logged in the db.
 // Usage: node plugins/foryou/daemon.ts [--once] [--dry-run]
 //        node plugins/foryou/daemon.ts list | db | update <id> <text> | remove <id> [why]
+import { quietly } from "../core/stale.ts";
 import { runParity } from "../../state/parity.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -55,9 +56,9 @@ async function ask(prompt: string, model: string): Promise<string> {
 	const ext = model.startsWith("phi-anthropic/") ? ["-e", phiAnthropic] : model.startsWith("phi-codex/") ? ["-e", phiCodex] : [];
 	const child = execFile("pi", ["-p", "--no-session", "-nt", "-ne", ...ext, "--model", model, "--thinking", "low"], { maxBuffer: 1 << 22, timeout: 120_000 });
 	child.stdin?.end(prompt);
-	let out = "", err = ""; child.stdout?.on("data", d => (out += d)); child.stderr?.on("data", d => (err += d));
+	let out = "", err = ""; child.stdout?.on("data", quietly(d => (out += d))); child.stderr?.on("data", quietly(d => (err += d)));
 	// The reason (e.g. "Codex error: The usage limit has been reached") goes with the error: a bare "pi exited 1" hid a quota for 37 h.
-	await new Promise<void>((ok, bad) => child.on("close", c => (c === 0 ? ok() : bad(new Error(`pi exited ${c}${(why => why ? `: ${why}` : "")(err.split("\n").map(l => l.trim()).filter(l => l && !/^Warning:/.test(l)).at(-1)?.slice(0, 200))}`)))));
+	await new Promise<void>((ok, bad) => child.on("close", quietly(c => (c === 0 ? ok() : bad(new Error(`pi exited ${c}${(why => why ? `: ${why}` : "")(err.split("\n").map(l => l.trim()).filter(l => l && !/^Warning:/.test(l)).at(-1)?.slice(0, 200))}`))))));
 	return out;
 }
 
@@ -219,7 +220,7 @@ async function tick(cfg: Config) {
 		const problems = [...healthSummary(next), ...staleSources(P.dir), ...silentSources(seen, kinds, Date.now(), 6), ...dingStale, ...quitters, ...gmailProblem(gmail.state, gmail.since), ...quotaProblem(quota)];
 		blockedApps.clear();
 		for (const f of failed) if (/lost Full Disk Access/.test(f.error)) blockedApps.add(f.source.startsWith("WeChat") ? "wechat" : "dingtalk");
-		if (askFda(blockedApps.size > 0, { asked: () => !!getMeta("fda_asked", P.dir), markAsked: () => setMeta("fda_asked", new Date().toISOString(), P.dir), open: url => execFile("open", [url], () => {}), addItem: text => addItem({ text, source: "Phi Proactive", sourceKey: "fda" }) })) log("asked for Full Disk Access (opened System Settings, added a 4u item)");
+		if (askFda(blockedApps.size > 0, { asked: () => !!getMeta("fda_asked", P.dir), markAsked: () => setMeta("fda_asked", new Date().toISOString(), P.dir), open: url => execFile("open", [url], quietly(() => {})), addItem: text => addItem({ text, source: "Phi Proactive", sourceKey: "fda" }) })) log("asked for Full Disk Access (opened System Settings, added a 4u item)");
 		const prevProblems = lastRounds(2, P.dir).find(r => r.id !== rid)?.problems ?? [];
 		if (JSON.stringify(problems) !== JSON.stringify(prevProblems)) log(`health: ${problems.map(p => p.text).join("; ") || "all fine"}`);
 		setRoundTrace(rid, { problems }, P.dir);

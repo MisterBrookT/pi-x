@@ -44,10 +44,10 @@ export function imageSize(path: string): { width?: number; height?: number } {
 const defaultRunner: Runner = (args, env, timeoutMs) => new Promise(resolve => {
   const child = spawn("codex", args, { env, stdio: ["ignore", "pipe", "ignore"] });
   let stdout = "";
-  child.stdout.on("data", d => { stdout += d; });
+  child.stdout.on("data", quietly(d => { stdout += d; }));
   const timer = setTimeout(quietly(() => child.kill("SIGTERM")), timeoutMs);
-  child.on("close", code => { clearTimeout(timer); resolve({ code, stdout }); });
-  child.on("error", () => { clearTimeout(timer); resolve({ code: -1, stdout }); });
+  child.on("close", quietly(code => { clearTimeout(timer); resolve({ code, stdout }); }));
+  child.on("error", quietly(() => { clearTimeout(timer); resolve({ code: -1, stdout }); }));
 });
 
 export async function generateImages(r: ImageRequest, outDir: string, run: Runner = defaultRunner, home = codexHome()): Promise<ImageResult[]> {

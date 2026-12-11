@@ -107,20 +107,20 @@ export async function runProcess(
 			signal?.removeEventListener("abort", onAbort);
 		};
 
-		child.stdout.on("data", (chunk) => {
+		child.stdout.on("data", quietly((chunk) => {
 			stdout += String(chunk);
-		});
+		}));
 
-		child.stderr.on("data", (chunk) => {
+		child.stderr.on("data", quietly((chunk) => {
 			stderr += String(chunk);
-		});
+		}));
 
-		child.on("error", (error) => {
+		child.on("error", quietly((error) => {
 			cleanup();
 			reject(error);
-		});
+		}));
 
-		child.on("close", (code) => {
+		child.on("close", quietly((code) => {
 			cleanup();
 			if (code === 0) {
 				resolve();
@@ -128,7 +128,7 @@ export async function runProcess(
 			}
 			const output = [stderr.trim(), stdout.trim()].filter(Boolean).join("\n");
 			reject(new Error(`Command failed (${code}): ${command} ${args.join(" ")}\n${output}`.trim()));
-		});
+		}));
 
 		signal?.addEventListener("abort", onAbort, { once: true });
 	});
@@ -180,8 +180,8 @@ class MacosHelperClient {
 			const onAbort = () => { socket.destroy(); cleanup(); reject(new Error("Operation aborted.")); };
 			signal?.addEventListener("abort", onAbort, { once: true });
 			socket.setEncoding("utf8");
-			socket.on("connect", () => socket.write(`${JSON.stringify({ id, cmd, ...args })}\n`));
-			socket.on("data", (chunk) => {
+			socket.on("connect", quietly(() => socket.write(`${JSON.stringify({ id, cmd, ...args })}\n`)));
+			socket.on("data", quietly((chunk) => {
 				buffer += chunk;
 				const newline = buffer.indexOf("\n");
 				if (newline < 0) return;
@@ -194,8 +194,8 @@ class MacosHelperClient {
 				} catch (error) {
 					reject(error);
 				}
-			});
-			socket.on("error", (error) => { cleanup(); reject(new HelperTransportError(error.message)); });
+			}));
+			socket.on("error", quietly((error) => { cleanup(); reject(new HelperTransportError(error.message)); }));
 		});
 	}
 

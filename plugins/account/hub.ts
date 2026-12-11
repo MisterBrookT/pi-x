@@ -1,7 +1,7 @@
 // Accounts on the phone: Kaji's numbers (same data: ~/.phi/config.json accounts, phi.db kv accounts-usage written by
 // Kaji's quota.py and by phi-anthropic's poll; Codex from Kaji's ~/.helm/sessions cache), which account each
 // session last ran on (a record: one route, one account, brook 11-09; no per-session pick). Never any token: only ids, labels and percents.
-import { quietly } from "../core/stale.ts";
+import { quiet, quietly } from "../core/stale.ts";
 import type { HubJob, HubPlugin, RelayRule } from "../core/hub-plugin.ts";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -81,7 +81,7 @@ export function startUsagePoll(log: (s: string) => void, o: { everyMs?: number; 
 		catch (e) { if (!stopped.signal.aborted) log(`usage poll: ${(e as Error)?.message ?? e}`); }
 		finally { busy = false; }
 	};
-	const first = setTimeout(quietly(() => void poll()), o.firstMs ?? FIRST_MS), timer = setInterval(quietly(() => void poll()), o.everyMs ?? POLL_MS);
+	const first = setTimeout(quietly(() => void quiet(() => poll())), o.firstMs ?? FIRST_MS), timer = setInterval(quietly(() => void quiet(() => poll())), o.everyMs ?? POLL_MS);
 	first.unref?.(); timer.unref?.();
 	return () => { stopped.abort(); clearTimeout(first); clearInterval(timer); };
 }

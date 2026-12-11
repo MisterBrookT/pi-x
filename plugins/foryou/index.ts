@@ -61,7 +61,7 @@ export interface ForYouDeps { sessions?: () => Promise<LiveSession[]>; dir?: str
 export const CARD_KEY = "super+shift+y";
 /** The hand icon on the 4u tab in Otty's sidebar while a card waits (like the phone). */
 
-export function ottyBadge(waiting: boolean, run: (cmd: string, args: string[]) => void = (c, a) => { try { execFile(c, a, () => {}); } catch { /* no otty */ } }, pane = process.env.OTTY_PANE_ID) {
+export function ottyBadge(waiting: boolean, run: (cmd: string, args: string[]) => void = (c, a) => { try { execFile(c, a, quietly(() => {})); } catch { /* no otty */ } }, pane = process.env.OTTY_PANE_ID) {
 	if (!pane) return;
 	run("otty", ["pane", "badge", pane.startsWith("p_") ? pane : `p_${pane}`, ...(waiting ? ["--kind", "awaiting-input"] : ["--clear"])]);
 }

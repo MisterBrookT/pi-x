@@ -4,6 +4,7 @@
  * finds a dead login early; it cannot extend a Testing-mode token's 7-day life. A failure becomes one health problem (shown once on 4u, logged
  * only when it changes), with the re-login command. Secrets never leave this function.
  */
+import { quietly } from "../core/stale.ts";
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -18,10 +19,10 @@ type Post = (url: string, body: string) => Promise<{ status: number; body: strin
 
 const curlPost: Post = (url, body) => new Promise(res => {
 	// The body (with the token) goes through stdin, never the process list.
-	const p = execFile("/usr/bin/curl", ["-sS", "-m", "15", "-w", "\n%{http_code}", "-X", "POST", "-H", "content-type: application/x-www-form-urlencoded", "--data-binary", "@-", url], { timeout: 20_000 }, (_e, stdout) => {
+	const p = execFile("/usr/bin/curl", ["-sS", "-m", "15", "-w", "\n%{http_code}", "-X", "POST", "-H", "content-type: application/x-www-form-urlencoded", "--data-binary", "@-", url], { timeout: 20_000 }, quietly((_e, stdout) => {
 		const out = String(stdout ?? ""), i = out.lastIndexOf("\n");
 		res({ status: Number(out.slice(i + 1)) || 0, body: out.slice(0, Math.max(0, i)) });
-	});
+	}));
 	p.stdin?.end(body);
 });
 

@@ -10,6 +10,7 @@
  * match, line refs, key mapping) are tested without a screen.
  */
 
+import { quietly } from "../core/stale.ts";
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -111,10 +112,10 @@ const run = (file: string, args: string[], input?: string): Promise<string> =>
 	new Promise((resolve, reject) => {
 		// launchd daemons (4u's WeChat check) get a bare PATH; macOS tools live in /usr/sbin and /usr/bin.
 		const env = { ...process.env, PATH: `${process.env.PATH ?? ""}:/usr/bin:/bin:/usr/sbin:/sbin` };
-		const child = execFile(file, args, { timeout: 30_000, maxBuffer: 8 << 20, env }, (error, stdout, stderr) => {
+		const child = execFile(file, args, { timeout: 30_000, maxBuffer: 8 << 20, env }, quietly((error, stdout, stderr) => {
 			if (error) reject(new Error(`${file} failed: ${String(stderr || error.message).trim()}`));
 			else resolve(stdout);
-		});
+		}));
 		if (input !== undefined) child.stdin?.end(input);
 	});
 

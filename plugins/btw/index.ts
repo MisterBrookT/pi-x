@@ -3,6 +3,7 @@
  * Each /btw forks the session's model context at that moment (the full conversation, plus the reply being written),
  * talks multi-turn with read-only tools, and is thrown away on Esc. It never writes to the session or its context.
  */
+import { quiet } from "../core/stale.ts";
 import { tickSubscribe, tickUnsubscribe } from "../core/screen-tick.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { convertToLlm, createReadOnlyTools } from "@earendil-works/pi-coding-agent";
@@ -63,10 +64,10 @@ export default function (pi: ExtensionAPI) {
 						} catch (e) { if (!ac.signal.aborted) lines.push({ kind: "error", text: `(failed: ${(e as Error).message})` }); }
 						busy = false; tui.requestRender();
 					};
-					editor.onSubmit = (v) => { const q = v.trim(); if (!q || busy) return; editor.setText(""); void ask(q); };
+					editor.onSubmit = (v) => { const q = v.trim(); if (!q || busy) return; editor.setText(""); void quiet(() => ask(q)); };
 					const move = (d: number) => { scroll = scrollBy(scroll, d, total, room); tui.requestRender(); };
 					const first = String(args ?? "").trim();
-					if (first) void ask(first);
+					if (first) void quiet(() => ask(first));
 					return {
 						focused: false,
 						render(width: number) {
@@ -80,7 +81,7 @@ export default function (pi: ExtensionAPI) {
 						handleInput(data: string) {
 							const w = wheel(data); if (w !== undefined) { if (w) move(w); return; }
 							if (matchesKey(data, Key.escape)) { ac.abort(); done(); return; }
-							if (matchesKey(data, Key.ctrl("s"))) { void saveNotes(lines, ctx.sessionManager.getSessionName?.() || ctx.sessionManager.getSessionId()).then(n => { note = n ? `saved to ~/.phi/btw-notes.md` : "nothing to save"; tui.requestRender(); }); return; }
+							if (matchesKey(data, Key.ctrl("s"))) { void quiet(() => saveNotes(lines, ctx.sessionManager.getSessionName?.() || ctx.sessionManager.getSessionId()).then(n => { note = n ? `saved to ~/.phi/btw-notes.md` : "nothing to save"; tui.requestRender(); })); return; }
 							if (matchesKey(data, Key.pageUp)) return move(-(room - 2));
 							if (matchesKey(data, Key.pageDown)) return move(room - 2);
 							if (matchesKey(data, Key.ctrl("end")) || (matchesKey(data, Key.end) && !editor.getText())) { scroll = { top: 0, follow: true }; tui.requestRender(); return; }
