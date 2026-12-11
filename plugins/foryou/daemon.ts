@@ -220,7 +220,7 @@ async function tick(cfg: Config) {
 		const problems = [...healthSummary(next), ...staleSources(P.dir), ...silentSources(seen, kinds, Date.now(), 6), ...dingStale, ...quitters, ...gmailProblem(gmail.state, gmail.since), ...quotaProblem(quota)];
 		blockedApps.clear();
 		for (const f of failed) if (/lost Full Disk Access/.test(f.error)) blockedApps.add(f.source.startsWith("WeChat") ? "wechat" : "dingtalk");
-		if (askFda(blockedApps.size > 0, { asked: () => !!getMeta("fda_asked", P.dir), markAsked: () => setMeta("fda_asked", new Date().toISOString(), P.dir), open: url => execFile("open", [url], quietly(() => {})), addItem: text => addItem({ text, source: "Phi Proactive", sourceKey: "fda" }) })) log("asked for Full Disk Access (opened System Settings, added a 4u item)");
+		if (askFda(blockedApps.size > 0, { asked: () => !!getMeta("fda_asked", P.dir), markAsked: () => setMeta("fda_asked", new Date().toISOString(), P.dir), open: url => execFile("open", [url], quietly(() => {})), addItem: text => addItem({ text, source: "Phi", sourceKey: "fda" }) })) log("asked for Full Disk Access (opened System Settings, added a 4u item)");
 		const prevProblems = lastRounds(2, P.dir).find(r => r.id !== rid)?.problems ?? [];
 		if (JSON.stringify(problems) !== JSON.stringify(prevProblems)) log(`health: ${problems.map(p => p.text).join("; ") || "all fine"}`);
 		setRoundTrace(rid, { problems }, P.dir);

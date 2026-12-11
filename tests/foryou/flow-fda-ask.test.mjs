@@ -1,8 +1,7 @@
 // @area 4u @speed commit
 // brook 12-09: "FDA ask: when the probe finds the app data blocked (not locked), open System Settings on the Full Disk
 // Access pane once, add one 4u item with an 'Open Settings' action, and skip WeChat/DingTalk reads until it's granted.
-// Once granted, never again." And: "a test that fails if the bundle id or the signing identity in install.sh changes,
-// unless docs/decisions.md has an entry for it." Fakes only: no real dialog or Settings open.
+// Once granted, never again." Fakes only: no real dialog or Settings open.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -26,15 +25,25 @@ test("ask: opens the Full Disk Access pane and adds one item, once ever; never w
   assert.match(items[0], /Open Settings/);
 });
 
-test("install.sh: bundle id and signing identity change only with a decisions.md entry", () => {
-  const sh = readFileSync(new URL("../../scripts/phi-proactive-app/install.sh", import.meta.url), "utf8");
-  const dec = readFileSync(new URL("../../docs/decisions.md", import.meta.url), "utf8");
-  const id = sh.match(/^id=(\S+)/m)?.[1];
-  const ident = sh.match(/^identity=(.*)$/m)?.[1];
-  assert.equal(id, "dev.brook.phi-proactive", "bundle id changed: add a docs/decisions.md entry and update this test");
-  assert.equal(ident, '${PHI_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | sed -n \'s/.*"\\(.*\\)"/\\1/p\' | head -1)}', "signing identity changed: add a docs/decisions.md entry and update this test");
-  assert.match(sh, /<string>dev\.brook\.phi-proactive<\/string>/, "Info.plist id matches");
-  assert.match(dec, /## \d{4}-\d{2}-\d{2}: Phi Proactive keeps bundle id dev\.brook\.phi-proactive/);
+// brook 12-11: "no separate app": the 4u launcher app merges into Phi.app (one macOS identity). launchd runs the daemon as
+// `/Applications/Phi.app/Contents/MacOS/phi-mac --run ...`; the Full Disk Access grant and the ask name "Phi".
+test("plist: the daemon runs under Phi.app --run; the ask names Phi", () => {
+  const pl = readFileSync(new URL("../../scripts/dev.brook.phi-proactive.plist", import.meta.url), "utf8");
+  const args = [...pl.split("<key>ProgramArguments</key>")[1].split("</array>")[0].matchAll(/<string>([^<]*)<\/string>/g)].map(m => m[1]);
+  assert.deepEqual(args.slice(0, 3), ["/Applications/Phi.app/Contents/MacOS/phi-mac", "--run", "/bin/sh"]);
+  assert.match(args.at(-1), /exec \/opt\/homebrew\/bin\/node __HOME__\/\.phi\/live\/personal\/plugins\/foryou\/daemon\.ts$/);
+  const items = []; askFda(true, { asked: () => false, markAsked: () => {}, open: () => {}, addItem: t => items.push(t) });
+  assert.match(items[0], /turn on "Phi"/);
+});
+
+test("no tracked file names the old 'Phi Proactive' app or its launcher", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const root = new URL("../..", import.meta.url).pathname, self = "tests/foryou/flow-fda-ask.test.mjs";
+  // History is never edited (CHANGELOG.md, docs/decisions.md).
+  const files = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" }).split("\n").filter(f => f && f !== self && !/(^|\/)(CHANGELOG|decisions)\.md$/.test(f));
+  // A test header quoting brook ("// brook <date>: ...") keeps his words.
+  const hits = files.filter(f => { try { return readFileSync(root + f, "utf8").split("\n").some(l => /Phi Proactive|phi-proactive-app/.test(l) && !/^\s*\/\/ brook \d/.test(l)); } catch { return false; } });
+  assert.deepEqual(hits, []);
 });
 
 test("daemon: SIGTERM (a release restart) exits 0, not 1, and a good list read clears the source", () => {

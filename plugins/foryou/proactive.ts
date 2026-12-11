@@ -320,7 +320,7 @@ export function updateLine(it: Item, u: LoopUpdate, now = Date.now()): Record<st
 
 const PERMISSION = "Mac permission required";
 /** WeChat/DingTalk data blocked while the Mac is unlocked: the app's Full Disk Access grant is gone. One warning for all. */
-export const FDA = "Phi Proactive lost Full Disk Access";
+export const FDA = "Phi lost Full Disk Access";
 export interface Problem { source: string; since: string; times: number; error: string }
 /** Plain words for a fetch error: a login that expired reads differently from a flaky network. */
 export function problemText(error: string): string {

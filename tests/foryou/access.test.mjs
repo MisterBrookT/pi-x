@@ -10,7 +10,7 @@ test("probe: hanging app data reads as sealed, with a reason that names the fix"
   assert.equal(await probeApp("wechat", { fda: async () => true, list: async () => "timeout" }), "sealed");
   assert.equal(await probeApp("other", { list: async () => assert.fail("not probed") }), "ok");
   assert.match(sealedReason("wechat", true), /WeChat.*locked/);
-  assert.match(sealedReason("dingtalk", false), /DingTalk.*Phi Proactive lost Full Disk Access.*"Phi Proactive"/);
+  assert.match(sealedReason("dingtalk", false), /DingTalk.*Phi lost Full Disk Access.*"Phi"/);
 });
 
 test("reaper: keeps only the newest young wx daemon; never touches other processes", async () => {
@@ -44,15 +44,6 @@ test("health: lost Full Disk Access is ONE line on 4u, at once, whatever the num
   const locked = trackHealth({}, [{ source: "WeChat: a", error: sealedReason("wechat", true) }], [], "t0");
   assert.equal(healthSummary(locked).some(p => p.text.includes(FDA)), false, "a locked Mac is not a lost grant");
   assert.deepEqual(healthSummary(trackHealth(st, [], ["WeChat: a", "WeChat: b", "DingTalk: c"], "t1")), []);
-});
-
-test("install: keeps the signed app and its certificate, so Full Disk Access is not silently dropped", async () => {
-  const { readFileSync } = await import("node:fs");
-  const sh = readFileSync(new URL("../../scripts/phi-proactive-app/install.sh", import.meta.url), "utf8");
-  assert.match(sh, /not rebuilt, so Full Disk Access stays/, "an already-correct app is not rebuilt");
-  assert.match(sh, /refusing: the app is signed by another certificate/, "a different certificate is refused");
-  assert.match(sh, /--identifier "\$id"/);
-  assert.match(sh, /id=dev\.brook\.phi-proactive/);
 });
 
 test("Feishu meeting notes: title, people, 总结 and 待办 with who asked, as plain text", async () => {
@@ -101,12 +92,3 @@ test("magicQuitList reads MagicQuit's toggle list through defaults", async () =>
   assert.deepEqual(calls, [["defaults", "export", "com.MagicQuit", "-"]]);
 });
 
-// brook 12-06: "Rename the 4u Mac app to phi ... give it the icon (build AppIcon.icns from the svg with rsvg-convert + iconutil, set CFBundleIconFile)".
-test("install: the Phi Proactive app gets the phi icon from phi-icon.svg", async () => {
-  const { readFileSync } = await import("node:fs");
-  const sh = readFileSync(new URL("../../scripts/phi-proactive-app/install.sh", import.meta.url), "utf8");
-  assert.match(sh, /rsvg-convert[^\n]*phi-icon\.svg/);
-  assert.match(sh, /iconutil -c icns[^\n]*AppIcon\.icns/);
-  assert.match(sh, /<key>CFBundleIconFile<\/key><string>AppIcon<\/string>/);
-  assert.match(sh, /Phi Proactive\.app/);
-});

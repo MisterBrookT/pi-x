@@ -54,7 +54,7 @@ export function sealedReason(app: string, locked: boolean): string {
 	return locked
 		? `${name} data is sealed while the Mac is locked; skipped this round`
 		// "Allow" on the prompt lasts only until the checker restarts; Full Disk Access is the lasting fix.
-		: `${name} data is blocked: Phi Proactive lost Full Disk Access (System Settings → Privacy & Security → Full Disk Access → turn on "Phi Proactive")`;
+		: `${name} data is blocked: Phi lost Full Disk Access (System Settings → Privacy & Security → Full Disk Access → turn on "Phi")`;
 }
 
 /**
@@ -81,7 +81,7 @@ export interface AskDeps { asked: () => boolean; markAsked: () => void; open: (u
 export function askFda(blocked: boolean, d: AskDeps): boolean {
 	if (!blocked || d.asked()) return false;
 	d.open(FDA_SETTINGS);
-	d.addItem(`Phi Proactive needs Full Disk Access to read WeChat and DingTalk. Open Settings: ${FDA_SETTINGS} and turn on "Phi Proactive"; reads resume within 30 s.`);
+	d.addItem(`Phi needs Full Disk Access to read WeChat and DingTalk. Open Settings: ${FDA_SETTINGS} and turn on "Phi"; reads resume within 30 s.`);
 	d.markAsked();
 	return true;
 }
