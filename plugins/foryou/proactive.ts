@@ -4,7 +4,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { modelFor } from "../core/models.ts";
+import { modelFor } from "../shared/models.ts";
 import { configSection } from "../core/config.ts";
 import type { ForyouSettings } from "./config.ts";
 

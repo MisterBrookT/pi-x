@@ -3,7 +3,7 @@
 Watches mail/chats (daemon dev.brook.phi-proactive), finds what needs brook, the 4u list, memory (`remember` asks Save / Don't save; no guard on direct edits).
 Replay a past round through the current prompt (dry): `node scripts/foryou-replay.mjs <round id>`.
 
-Models: the 4u session uses role `4u`, rounds `4u-round`, the quota fallback `helper-fallback` (`core/models.ts`; `~/.phi/config.json` `models` overrides; the proactive `config.json` `model` still wins for rounds once written).
+Models: the 4u session uses role `4u`, rounds `4u-round`, the quota fallback `helper-fallback` (`shared/models.ts`; `~/.phi/config.json` `models` overrides; the proactive `config.json` `model` still wins for rounds once written).
 
 ## How it is built
 

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { TuiMainScreen as TUI, SelectList } from "@earendil-works/pi-tui";
 import smartEditor from "../../plugins/editor/index.ts";
-import { editorHasKeyboard } from "../../plugins/core/editor-focus.ts";
+import { editorHasKeyboard } from "../../plugins/shared/editor-focus.ts";
 
 test("editor focus is shared: a picker taking focus (real TUI setFocus) turns ↓-for-For-you off; closing it turns it back on", () => {
 	let factory;

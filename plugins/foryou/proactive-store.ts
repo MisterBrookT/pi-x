@@ -12,7 +12,7 @@ import { configSection } from "../core/config.ts";
 import type { ForyouSettings } from "./config.ts";
 import { launchPi, type RemoteMode } from "../core/launch.ts";
 import { readForYouRules } from "./proactive-memory.ts";
-import { modelFor } from "../core/models.ts";
+import { modelFor } from "../shared/models.ts";
 
 export function readPending(dir?: string): Item[] {
 	return readAll(dir).filter(i => needsYou(i)).reverse();

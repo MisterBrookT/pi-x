@@ -43,7 +43,7 @@ const FLIPS = {
 	"knobs.reload.afterDeploy": ["off", async () => C.readConfig().knobs.reload.afterDeploy],
 	"knobs.subagents.model": ["same", async () => (await import("../../plugins/subagents/simple-subagent.ts")).childModel(undefined, { model: { provider: "a", id: "claude-opus-5-5" }, thinking: "high", available: [{ provider: "a", id: "claude-sonnet-5-5" }] }, "scout"), "a/claude-opus-5-5:high"],
 	"knobs.subagents.closeAfterSeconds": [5, async () => (await import("../../plugins/question/behavior.ts")).behavior("subagentCloseSeconds")],
-	...Object.fromEntries(S.ROLES.map(r => [`models.${r}`, [{ provider: "x-prov", family: "zeta", version: "zeta-9" }, async () => (await import("../../plugins/core/models.ts")).modelFor(r, []), "x-prov/zeta-9"]])),
+	...Object.fromEntries(S.ROLES.map(r => [`models.${r}`, [{ provider: "x-prov", family: "zeta", version: "zeta-9" }, async () => (await import("../../plugins/shared/models.ts")).modelFor(r, []), "x-prov/zeta-9"]])),
 	"accounts": [[{ id: "z", label: "Z" }], async () => (await import("../../plugins/account/accounts.ts")).inventory().map(a => a.id), ["z"]],
 	"routing.provider.auto_order": [["codex", "claude"], async () => (await import("../../plugins/account/routing-spec.ts")).routingSpec().provider.auto_order],
 	...Object.fromEntries(["switch_when_locked_out"].map(k => [`routing.provider.${k}`, [true, async () => (await import("../../plugins/account/routing-spec.ts")).routingSpec().provider[k]]])),
@@ -75,7 +75,7 @@ test("item 9: at start an unreadable or bad config.json is refused with the prob
 
 test("item 10: defaults spread in code come from the defaults file", async () => {
 	const d = C.configDefaults();
-	assert.deepEqual((await import("../../plugins/core/models.ts")).MODEL_DEFAULTS, d.models);
+	assert.deepEqual((await import("../../plugins/shared/models.ts")).MODEL_DEFAULTS, d.models);
 	assert.deepEqual((await import("../../plugins/account/routing-spec.ts")).ROUTING_DEFAULTS, d.routing);
 	assert.deepEqual((await import("../../plugins/remote/transports/index.ts")).DEFAULT_TRANSPORTS, d.remote.transports);
 	assert.equal((await import("../../plugins/foryou/filter-review.ts")).DEFAULT_AT, `${d.knobs["4u"].weeklyAt.day} ${d.knobs["4u"].weeklyAt.time}`);

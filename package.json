@@ -2,7 +2,7 @@
   "name": "@brooktang/phi-personal",
   "version": "0.1.0",
   "private": true,
-  "description": "brook's personal phi plugins (4u, accounts, Claude and Codex providers, chat, computer use, ...) on top of the phi base",
+  "description": "brook's phi plugins on top of the phi base: the Pi extras (subagents, background, todo, footer, web, ...) and the personal ones (4u, accounts, providers, chat, computer, ...)",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -19,10 +19,25 @@
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
-    "@brooktang/pi-x": "git+ssh://git@github.com/MisterBrookT/phi.git#5c99809d8af65a5a90059c776af165a36568e25a"
+    "@brooktang/pi-x": "git+ssh://git@github.com/MisterBrookT/phi.git#7cb5d902f71412c0383c08b621fa6bc070c38dbf",
+    "@narumitw/pi-lsp": "0.49.6"
   },
   "pi": {
     "extensions": [
+      "./plugins/background/index.ts",
+      "./plugins/context/index.ts",
+      "./plugins/fast-mode/index.ts",
+      "./plugins/footer/index.ts",
+      "./plugins/mermaid/index.ts",
+      "./plugins/math/index.ts",
+      "./plugins/question/index.ts",
+      "./plugins/editor/index.ts",
+      "./plugins/terminal-support/index.ts",
+      "./plugins/todo/index.ts",
+      "./plugins/subagents/index.ts",
+      "./plugins/web/index.ts",
+      "./plugins/resume/index.ts",
+      "./plugins/state/index.ts",
       "./plugins/chat/index.ts",
       "./plugins/phi-anthropic/index.ts",
       "./plugins/phi-codex/index.ts",
@@ -34,7 +49,12 @@
       "./plugins/history/index.ts",
       "./plugins/health/index.ts",
       "./plugins/time/index.ts"
-    ]
+    ],
+    "subagents": {
+      "agents": [
+        "./agents"
+      ]
+    }
   },
   "devDependencies": {
     "@earendil-works/pi-ai": "1.8.0",

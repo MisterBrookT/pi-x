@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { kvGet, kvSet, logAdd, logRead } from "../core/phidb.ts";
 import { homedir } from "node:os";
 import { accounts, noteOutcome, recordAccountUsed, routable, sessionAccounts, usage } from "./accounts.ts";
-import type { Outcome } from "../core/route-outcome.ts";
+import type { Outcome } from "../shared/route-outcome.ts";
 import { autoModels, decide, live, type Acct, type Ask, type Decision, type Ev, type Family, type Model, type Seat } from "./route-decide.ts";
 import { recheck } from "./usage-recheck.ts";
 import { ROUTING_DEFAULTS, routingSpec, type RoutingSpec } from "./routing-spec.ts";

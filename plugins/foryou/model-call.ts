@@ -2,7 +2,7 @@
 // failed for 37 h (messages read, never judged). Now a quota error moves the call to a fallback model on the Claude
 // subscription, and the quota itself is reported as a blocker, so it is never silent again.
 
-import { modelFor } from "../core/models.ts";
+import { modelFor } from "../shared/models.ts";
 
 /** Used when the main model is out of quota (the cheap Haiku on brook's Claude subscription, through phi-anthropic). */
 export const FALLBACK_MODEL = modelFor("helper-fallback");

@@ -11,7 +11,7 @@ import { nativeCallText } from "../core/tool-summary.ts";
 import { singleInterval } from "../core/single-timer.ts";
 import { statusOnce } from "../core/status-once.ts";
 import { injector } from "../core/inject.ts";
-import { sharedClock } from "../core/check-clock.ts";
+import { sharedClock } from "../shared/check-clock.ts";
 import { onTalkChange, setTalk, talkSend, talkText, TALK_STATUS , loadTalk, TALK_QUEUE_MSG, TALK_QUEUE_STATUS, talkQueueText, talkQueueList, talkQueueRead } from "../core/talk.ts";
 import { renderInjection } from "../core/inject.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
@@ -23,7 +23,7 @@ import { activeBoard, board, chatRoot, claimName, fixedName, isLive, nameBase, n
 import { startAsleep, type AlertDeps } from "./alert.ts";
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_CHANGED, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
-import { clock } from "../core/tracker.ts";
+import { clock } from "../shared/tracker.ts";
 import { coverChecks, openChatWaits, inboxHeard, closeWaits, loadWaiting, receivedNote, sameWaiting, saveWaiting, sentNote, stoppedText, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
 
 const WAIT_STATUS = "phi-chat";
@@ -70,7 +70,7 @@ export default function (pi: ExtensionAPI) {
     if (text !== shown) { shown = text; pi.events?.emit?.(CHAT_WAITING, { text }); }
     clockSource();
   };
-  // brook 11-11: quiet checks on chat waits run on the session's one check clock (core/check-clock.ts), shared with
+  // brook 11-11: quiet checks on chat waits run on the session's one check clock (shared/check-clock.ts), shared with
   // jobs and subagents; this plugin's own tick only catches events (the peer left or stopped without replying).
   const checks = sharedClock(pi);
   const clockSource = () => { const f = waitFile(); if (!f) return; checks.source("chat", {

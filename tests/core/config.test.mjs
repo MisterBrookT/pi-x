@@ -10,7 +10,7 @@ import { setKnobs, tempKnobsHome } from "../helpers/knobs-file.mjs";
 tempKnobsHome();
 const { readConfig, configDefaults, configPath } = await import("../../plugins/core/config.ts");
 const { leaves } = await import("../../plugins/core/config-schema.ts");
-const { WAIT_CHECKS } = await import("../../plugins/core/tracker.ts");
+const { WAIT_CHECKS } = await import("../../plugins/shared/tracker.ts");
 const FR = await import("../../plugins/foryou/filter-review.ts");
 const { loadConfig } = await import("../../plugins/health/rules.ts");
 const { behavior, behaviorHub } = await import("../../plugins/question/behavior.ts");

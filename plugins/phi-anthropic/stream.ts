@@ -38,7 +38,7 @@ import {
 	type ToolResultMessage,
 } from "@earendil-works/pi-ai";
 import { fastModeActiveFor, recordFastModeFallback } from "../core/fast-mode.ts";
-import { classifyClaude, isFastModeUnsupported } from "../core/route-outcome.ts";
+import { classifyClaude, isFastModeUnsupported } from "../shared/route-outcome.ts";
 import { accountOrder, reportAnswer } from "../account/route-log.ts";
 import { type Account, accounts } from "../account/accounts.ts";
 import { readClaudeToken } from "./claude-auth.ts";

@@ -1,0 +1,29 @@
+// @area models @speed commit
+// brook 2026-12-11: "every extra extension like subagents should move to phi-brook": these cases moved from phi's tests/core/model-auto.test.mjs with the plugins they test.
+// brook 11-04: the footer said only "(auto low)". It shows the real model behind Auto: "Auto: GPT-6.1 Sol, low",
+// from one function (core/model-auto.ts modelLabel) on the Mac footer, the phone and the iPad.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createJiti } from "jiti";
+const j = createJiti(import.meta.url);
+const { modelLabel } = await j.import("../../plugins/core/model-auto.ts");
+const auto = { provider: "phi-auto", id: "auto", name: "Auto" }, sol = { provider: "openai-codex", id: "gpt-6.1-sol", name: "GPT-6.1 Sol" };
+
+
+test("Mac footer: Auto shows 'Auto: <route>, <thinking>' from the chain's route query, and follows a failover", async (t) => {
+	const { default: footer } = await j.import("../../plugins/footer/index.ts");
+	const handlers = new Map(), bus = new Map();
+	let route = sol;
+	const pi = { events: { on: (n, f) => bus.set(n, [...(bus.get(n) ?? []), f]), emit: (n, d) => (bus.get(n) ?? []).forEach(f => f(d)) }, on: (n, f) => handlers.set(n, f), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {} };
+	pi.events.on("phi:auto-model:query", q => { q.model = route; });
+	footer(pi);
+	let make;
+	const ctx = { hasUI: true, cwd: "/tmp", model: auto, thinkingLevel: "low", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getBranch: () => [], getEntries: () => [], getLeafId: () => null }, ui: { setFooter: f => { make = f; }, setWidget() {}, setStatus() {}, setWorkingMessage() {}, onTerminalInput: () => () => {} }, getContextUsage: () => undefined };
+	await handlers.get("session_start")?.({}, ctx);
+	const c = make({ requestRender() {} }, { fg: (_c, s) => s }, { getExtensionStatuses: () => new Map(), onBranchChange: () => () => {}, getGitBranch: () => null });
+	const text = () => c.render(140).join("\n");
+	assert.match(text(), /Auto: GPT-6\.1 Sol, low/);
+	assert.doesNotMatch(text(), /\(auto|phi-auto/);
+	route = { provider: "phi-anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5" };
+	assert.match(text(), /Auto: Claude Opus 5\.5, low/, "a failover shows at once");
+});

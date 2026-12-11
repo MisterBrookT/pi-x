@@ -1,16 +1,16 @@
 // The one routing decision: an interpreter of the routing spec (routing-spec.ts, config.json `routing`). No rule is
 // hard-coded here; every choice below reads a spec key. One pure function: no file, no clock, no memory.
-// PROVIDER: Auto tries spec.provider.auto_order (claude, codex), each as its role model (core/models.ts main / fallback):
+// PROVIDER: Auto tries spec.provider.auto_order (claude, codex), each as its role model (shared/models.ts main / fallback):
 // the first provider with a usable account. A model brook picked locks its provider; when all its accounts are out it
 // moves to the auto order only if switch_when_locked_out, else it stops.
 // ACCOUNT: the same rules for every provider, each a spec.account key.
-import { modelFor } from "../core/models.ts";
+import { modelFor } from "../shared/models.ts";
 import { ROUTING_DEFAULTS, type Family, type RoutingSpec } from "./routing-spec.ts";
 export type { Family };
 type Scope = "model" | "account";
 export interface Model { model: string; family: Family }
 const ROLE: Record<Family, "main" | "fallback"> = { claude: "main", codex: "fallback" };
-/** The model Auto uses for a provider (core/models.ts roles; config.json `models` overrides). */
+/** The model Auto uses for a provider (shared/models.ts roles; config.json `models` overrides). */
 const modelOf = (f: Family): Model => ({ model: modelFor(ROLE[f]), family: f });
 /** Auto's model order: the spec's provider order, each as its role model. */
 export const autoModels = (spec: RoutingSpec = ROUTING_DEFAULTS): Model[] => spec.provider.auto_order.map(modelOf);

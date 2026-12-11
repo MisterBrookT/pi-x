@@ -10,7 +10,7 @@ import { createJiti } from "jiti";
 import { flat } from "../helpers/session-read.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "chat-knobs-")); // defaults, never brook's ~/.phi/knobs.json
 const jiti = createJiti(import.meta.url);
-const C = await jiti.import("../../plugins/core/check-clock.ts");
+const C = await jiti.import("../../plugins/shared/check-clock.ts");
 const W = await jiti.import("../../plugins/chat/waiting.ts");
 const chat = await jiti.import("../../plugins/chat/chat.ts");
 const registerChat = await jiti.import("../../plugins/chat/index.ts", { default: true });
@@ -174,7 +174,7 @@ test("chat plugin: due checks wait while this session works; a reply during the 
   await tools.chat.execute("1", { action: "send", to: "phi", message: "may I add a line?" }, undefined, undefined, ctx);
   const me = "phi-bell", file = W.waitingPath(root, me);  // brook 12-06: the board name is the session name
   const due = () => { C.sharedClock(pi).pick(1e-6); };  // brook 11-18: the session's one schedule
-  const checks = () => sent.filter(x => x.m.customType === "phi-check").length;  // brook 11-11 (via 4u): "one shared check" for all waits: quiet checks now arrive as one 'phi-check' message from core/check-clock.ts.
+  const checks = () => sent.filter(x => x.m.customType === "phi-check").length;  // brook 11-11 (via 4u): "one shared check" for all waits: quiet checks now arrive as one 'phi-check' message from shared/check-clock.ts.
   for (const f of handlers.agent_start) f({}, ctx);
   due();
   for (const f of handlers.session_start) f({}, ctx);  // a tick mid-turn

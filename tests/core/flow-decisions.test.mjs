@@ -15,7 +15,7 @@ import * as __m2 from "../../plugins/foryou/proactive-store.ts";
 const { cardChoices } = __m2;
 import * as __m3 from "../../plugins/foryou/index.ts";
 // brook 2026-11-22 (/strip): these rules describe the full strip; lean (the default) folds it to one line each.
-{ const { createJiti: cj } = await import("jiti"); (await cj(import.meta.url).import("../../plugins/core/strip-registry.ts")).applyStripPreset("full", false); }
+{ const { createJiti: cj } = await import("jiti"); (await cj(import.meta.url).import("../../plugins/shared/strip-registry.ts")).applyStripPreset("full", false); }
 const { unfinishedLines } = __m3;
 
 const src = path => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -39,9 +39,9 @@ test("11-05 brook: 'the todo widget is always above the 4u strip', whatever orde
 test("11-09 brook: 'subagent and 4u shortcuts collide, both use the down arrow', every shortcut around the input does exactly one thing", async () => {
 	const { readdirSync, readFileSync, statSync } = await import("node:fs");
 	const { join } = await import("node:path");
-	const { KEYMAP } = await import("../../plugins/core/keymap.ts");
+	const { KEYMAP } = await import("../../plugins/shared/keymap.ts");
 	// brook 2026-12-10 (repo split): a plugin registers its own keys; foryou's come with its strip pieces.
-	assert.doesNotMatch(readFileSync(new URL("../../plugins/core/keymap.ts", import.meta.url), "utf8"), /owner: "foryou"/, "the base keymap names no 4u key");
+	assert.doesNotMatch(readFileSync(new URL("../../plugins/shared/keymap.ts", import.meta.url), "utf8"), /owner: "foryou"/, "the base keymap names no 4u key");
 	await import("../../plugins/foryou/registrations.ts");
 	const root = new URL("../..", import.meta.url).pathname;
 	const files = d => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : p.endsWith(".ts") && !p.endsWith(".d.ts") ? [p] : []; });
@@ -67,7 +67,7 @@ test("11-09 brook: 'subagent and 4u shortcuts collide, both use the down arrow',
 		const owners = new Set(same.map(o => o.owner ?? o.file));
 		assert.ok(owners.size <= 2 && same.filter(o => !o.owner).length <= 1 && KEYMAP.filter(o => o.key === k.key && o.context === k.context).length <= 1, `${k.key} (${k.context}) is bound twice: ${[...owners]}`);
 	}
-	for (const f of found) assert.ok(KEYMAP.some(k => k.key === f.key && k.context === f.context), `${f.key} (${f.context}) from ${f.file} is missing from core/keymap.ts`);
+	for (const f of found) assert.ok(KEYMAP.some(k => k.key === f.key && k.context === f.context), `${f.key} (${f.context}) from ${f.file} is missing from shared/keymap.ts`);
 	// brook 11-10: "4u items use down arrow, because that's more frequent"; subagents keep only ←.
 	assert.equal(KEYMAP.find(k => k.key === "down").owner, "foryou", "↓ belongs to the 4u strip");
 	assert.equal(KEYMAP.find(k => k.key === "left").owner, "pi-subagents", "← stays the subagent line's");

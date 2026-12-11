@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { accounts as claudeAccounts, inventory } from "../../plugins/account/accounts.ts";
-import { isOAuthOrganizationDenied } from "../../plugins/core/route-outcome.ts";
+import { isOAuthOrganizationDenied } from "../../plugins/shared/route-outcome.ts";
 import { seed } from "../helpers/phi-state.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "accountkit-test-"));
 // Health now intentionally survives requests; unrelated cases must not share denial state.

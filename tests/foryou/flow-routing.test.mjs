@@ -16,7 +16,7 @@ import * as __m9 from "../../plugins/foryou/proactive-store.ts";
 const { answerCard, cardChoices, currentCard, sendTargets, suggestItem } = __m9;
 import register, * as __fy from "../../plugins/foryou/index.ts";
 // brook 2026-11-22 (/strip): these rules describe the full strip; lean (the default) folds it to one line each.
-{ const { createJiti: cj } = await import("jiti"); (await cj(import.meta.url).import("../../plugins/core/strip-registry.ts")).applyStripPreset("full", false); }
+{ const { createJiti: cj } = await import("jiti"); (await cj(import.meta.url).import("../../plugins/shared/strip-registry.ts")).applyStripPreset("full", false); }
 const { CARD_ALL, CARD_ELSE, CARD_NO, choiceLabel } = __fy;
 
 const loop = (id, extra = {}) => ({ id, at: "2026-10-09T08:34:00Z", title: `Loop ${id}`, why: "W", action: "Switch loader", refs: [], source: "Noel", sourceKey: "feishu:a", howToRead: "", status: "pending", ...extra });

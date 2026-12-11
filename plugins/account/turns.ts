@@ -4,7 +4,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { classify, fromMessage, record, type Trigger } from "./usage.ts";
 import { lastAccountUsed } from "./accounts.ts";
 import { mirror } from "../../state/index.ts";
-import { registerCacheWatch } from "../core/cache-watch.ts";
+import { registerCacheWatch } from "../shared/cache-watch.ts";
 
 export default function usage(pi: ExtensionAPI, opts: { write?: typeof record } = {}) {
 	const write = opts.write ?? record;

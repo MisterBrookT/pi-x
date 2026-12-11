@@ -4,7 +4,7 @@
  * talks multi-turn with read-only tools, and is thrown away on Esc. It never writes to the session or its context.
  */
 import { quiet } from "../core/stale.ts";
-import { tickSubscribe, tickUnsubscribe } from "../core/screen-tick.ts";
+import { tickSubscribe, tickUnsubscribe } from "../shared/screen-tick.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { convertToLlm, createReadOnlyTools } from "@earendil-works/pi-coding-agent";
 import { Editor, Key, matchesKey } from "@earendil-works/pi-tui";

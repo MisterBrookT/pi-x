@@ -229,6 +229,16 @@
       "count": 2
     }
   },
+  "plugins/background/index.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "plugins/background/subagent-settings.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "plugins/btw/btw.ts": {
     "complexity": {
       "count": 1
@@ -324,6 +334,36 @@
       "count": 1
     }
   },
+  "plugins/context/context-usage.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "plugins/context/image-tokens.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "plugins/editor/smart-editor.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "plugins/footer/index.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "plugins/footer/status-text.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "plugins/footer/strip-page.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "plugins/foryou/daemon.ts": {
     "complexity": {
       "count": 1
@@ -384,6 +424,11 @@
       "count": 2
     }
   },
+  "plugins/math/math.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "plugins/phi-anthropic/claude-auth.ts": {
     "complexity": {
       "count": 1
@@ -400,6 +445,251 @@
   "plugins/phi-codex/index.ts": {
     "complexity": {
       "count": 1
+    }
+  },
+  "plugins/question/index.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "plugins/shared/ask-question.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "plugins/shared/cache-watch.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "plugins/shared/route-outcome.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "plugins/shared/strip-render.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "plugins/state/index.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/agents/agent-management.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/agents/agent-refinements.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/agents/agents.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/agents/skills.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/extension/index.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/extension/rpc.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/intercom/native-supervisor-channel.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/background/active-async-capacity.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/background/async-execution.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/background/async-job-tracker.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/background/async-resume.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/background/async-retention.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/background/async-status.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/background/control-channel.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/background/fleet-view.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/background/notify.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/background/result-files.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/background/result-watcher.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/background/run-child-session.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/background/run-status.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/background/subagent-runner.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/background/subagent-wait.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/foreground/execution.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/foreground/subagent-executor.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/shared/acceptance.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/shared/async-status-projection.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/shared/child-session.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/shared/nested-events.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/shared/parallel-handoff.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/shared/structured-output.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/shared/subagent-prompt-runtime.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/shared/worktree-cleanup-plan.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/runs/shared/worktree.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/shared/utils.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/tui/fleet-status.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/tui/fleet.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/tui/render.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/backend/src/workflows/scripted-workflow.js": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "plugins/subagents/open-runs.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "plugins/subagents/simple-subagent.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "plugins/subagents/subagent-widget.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "plugins/terminal-support/otty-kitty-sync.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "plugins/web/search.ts": {
+    "complexity": {
+      "count": 3
     }
   },
   "scripts/deploy-gate.mjs": {

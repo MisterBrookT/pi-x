@@ -1,0 +1,109 @@
+/**
+ * One check clock per session (brook 11-11, via 4u: "one shared check" for all waits; "simpler and more elegant").
+ *
+ * brook 11-18: "treat all background jobs, other sessions, and subagents both as jobs, and jobs should checked
+ * together with like 30m, 60m, auto". Each kind of wait (chat waits, subagents, background jobs) is a source that only
+ * says how many are open and lists them. The clock owns the ONE schedule for the session: 30 min after the first wait
+ * opens, then 60 min, then the agent picks (or none). A wait added later joins the next check; it has no timer of its
+ * own. When the last wait ends, the schedule resets. Each check lists every open wait in one message.
+ * Events (a reply, an end, an error, a question) do not go through here: each role still wakes at once.
+ */
+import { quiet, quietly } from "../core/stale.ts";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { injector } from "../core/inject.ts";
+import { talkSend } from "../core/talk.ts";
+import { clock as hhmm, WAIT_CHECKS } from "./tracker.ts";
+
+export type Source = { open(): number; cover(now: number): string[] };
+/** The session's schedule: checks fired so far, and the next one (undefined: none; the agent picks). */
+export type Schedule = { n: number; next?: number; emptySince?: number };
+/** A /reload drops and re-adds every source within seconds; only a longer empty spell resets the schedule. */
+const RESET_AFTER_MS = 60_000;
+const M = 60_000;
+const USED_UP = `The default checks (${WAIT_CHECKS.join(", ")} min) are used up: pick the next one (background check minutes=N, or chat check checkMinutes=N), or nothing (ends and questions still wake you).`;
+type Timers = Pick<typeof globalThis, "setTimeout" | "clearTimeout">;
+/** The status key the clock owns; the status row shows this one time ("check 21:44") instead of each plugin's own. */
+export const CHECK_STATUS = "phi-check-time";
+export const checkStatus = (next?: number) => next === undefined ? undefined : `check ${hhmm(next)}`;
+
+/** brook 11-18: "remind main agent to check them by themselves ... to see if they are on right direction". */
+// brook 11-18: "check whether it's on the right path, including efficiency ... very general" (news-infra missed a
+// worker re-running the full suite 34 times: it judged the diff, not how the work was done).
+const CHECK_YOURSELF = `Check each one as its lead would. Open its log or session, not only its result, and judge:
+- Direction: is it doing what was asked, and is that still needed?
+- Approach: is the way it works sensible and efficient? Watch for slow steps repeated, broad runs where a focused one would do, waiting instead of working, going in circles.
+- Progress: is it closer to done than at the last check?
+If something is off, steer it with the specific fix, or stop it. If not, leave it alone.`;
+
+export function createCheckClock(o: { send: (text: string, n: number) => void; timers?: Timers; now?: () => number; changed?: (next?: number) => void; schedule?: Schedule }) {
+	const timers = o.timers ?? globalThis, now = o.now ?? Date.now;
+	const sources = new Map<string, Source>();
+	let s: Schedule = o.schedule ?? { n: 0 };
+	let timer: ReturnType<typeof setTimeout> | undefined, held = false, closed = false, last: number | undefined = -1;
+	const open = () => { let n = 0; for (const x of sources.values()) n += x.open(); return n; };
+	/** Nothing open: the schedule resets. The first open wait starts it (30 min). */
+	const next = () => {
+		const t = now();
+		if (!open()) { s.emptySince ??= t; return undefined; }
+		if (s.emptySince !== undefined && t - s.emptySince >= RESET_AFTER_MS) { s.n = 0; s.next = undefined; }
+		s.emptySince = undefined;
+		if (s.n === 0 && s.next === undefined) s.next = t + WAIT_CHECKS[0] * M;
+		return s.next;
+	};
+	const arm = () => {
+		timers.clearTimeout(timer); timer = undefined;
+		const n = closed ? undefined : next();
+		if (n !== last) { last = n; o.changed?.(n); }
+		if (n === undefined || held) return;
+		timer = timers.setTimeout(quietly(() => { timer = undefined; fire(); }), Math.max(0, n - now()));
+		(timer as { unref?: () => void } | undefined)?.unref?.();  // a pending check never keeps the process alive
+	};
+	const fire = () => {
+		if (closed) return;
+		const t = now(), due = next();
+		if (due === undefined || due > t) return arm();
+		const lines = [...sources.values()].flatMap(x => x.cover(t));
+		s.n++; s.next = s.n < WAIT_CHECKS.length ? t + WAIT_CHECKS[s.n] * M : undefined;
+		const after = s.next;
+		if (lines.length) o.send(`Check (${lines.length} open wait${lines.length === 1 ? "" : "s"}):\n${lines.map(l => `- ${l}`).join("\n")}\n${CHECK_YOURSELF}\n${after === undefined ? USED_UP : `Next check ${hhmm(after)}.`}`, lines.length);
+		arm();
+	};
+	return {
+		/** Add or replace a source (a /reload re-registers it), then re-arm. */
+		source(name: string, s: Source) { sources.set(name, s); arm(); },
+		drop(name: string) { sources.delete(name); arm(); },
+		/** Call after any wait changes: the timer moves to the new earliest check. */
+		arm,
+		next: () => closed ? undefined : next(),
+		/** Use this session's schedule (kept across /reload by session id; a new session starts fresh). */
+		session(id: string) { const all = ((globalThis as unknown as Record<symbol, Map<string, Schedule> | undefined>)[SCHEDULES] ??= new Map()); let x = all.get(id); if (!x || !open()) all.set(id, x = { n: 0 }); if (x !== s) { s = x; arm(); } },  // nothing open at start: a fresh schedule
+		/** The agent picked the next check, for all open waits. False when nothing is open. */
+		pick(minutes: number) { if (!open()) return false; s.n = Math.max(s.n, WAIT_CHECKS.length); s.next = now() + minutes * M; arm(); return true; },
+		/** While the session works, due checks wait (a reply during the turn may close them); release fires what is due. */
+		hold(on: boolean) { held = on; if (on) { timers.clearTimeout(timer); timer = undefined; } else fire(); },
+		close() { closed = true; timers.clearTimeout(timer); timer = undefined; sources.clear(); last = -1; },
+		open() { closed = false; arm(); },
+	};
+}
+/** Schedules by session id: a /reload makes a new clock instance, and the schedule carries over. */
+const SCHEDULES = Symbol.for("phi.check-schedules");
+export type CheckClock = ReturnType<typeof createCheckClock>;
+
+/** The session's one clock, shared by the plugins of one Pi process (keyed by its event bus). */
+const KEY = Symbol.for("phi.check-clock");
+
+export function sharedClock(pi: ExtensionAPI, o: { timers?: Timers; now?: () => number } = {}): CheckClock {
+	const g = globalThis as unknown as Record<symbol, WeakMap<object, CheckClock> | undefined>;
+	const all = g[KEY] ??= new WeakMap();
+	const key = (pi.events ?? pi) as object;
+	let c = all.get(key);
+	if (!c) {
+		const inject = injector(pi, "phi-check", (m, opt) => talkSend(pi.sendMessage.bind(pi), m, opt));
+		c = createCheckClock({ ...o, send: (text, n) => inject({ kind: "check", summary: `${n} open wait${n === 1 ? "" : "s"}`, text }, { triggerTurn: true, deliverAs: "followUp" }),
+			changed: () => quiet(() => pi.events?.emit?.(CHECK_CHANGED, {})) });
+		all.set(key, c);
+	}
+	return c;
+}
+/** Emitted when the shared next check moves (status rows repaint). */
+export const CHECK_CHANGED = "phi:check-changed";

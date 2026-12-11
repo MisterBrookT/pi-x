@@ -1,8 +1,8 @@
 import { registerMessageRenderer } from "../core/shown-renderers.ts";
 import { quietly } from "../core/stale.ts";
-import { setInjected } from "../core/injected-context.ts";
+import { setInjected } from "../shared/injected-context.ts";
 import { singleInterval } from "../core/single-timer.ts";
-import { editorHasKeyboard } from "../core/editor-focus.ts";
+import { editorHasKeyboard } from "../shared/editor-focus.ts";
 import { setOrderedWidget } from "../core/widget-order.ts";
 /**
  * The 4u coordinator: one Pi session (id "phi-foryou") that keeps brook's flat 4u list (brook 11-10).
@@ -31,9 +31,9 @@ import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
 import { setScreenPart } from "../core/screen-state.ts";
 import { setStripPart } from "../core/strip-line.ts";
-import { onStripChange, stripValue, stripWidth } from "../core/strip-registry.ts";
+import { onStripChange, stripValue, stripWidth } from "../shared/strip-registry.ts";
 import "./registrations.ts";
-import { wordCut } from "../core/strip-render.ts";
+import { wordCut } from "../shared/strip-render.ts";
 /** "when new" in /strip: rows that arrived within this long. */
 const NEW_MS = 3_600_000;
 import { summaryLine, CHIP_MARK, chipExpand, chipLabel, STRIP_RULE, stripRule, stripPartLines, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";

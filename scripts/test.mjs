@@ -19,5 +19,5 @@ const hermetic = join(root, "tests/helpers/hermetic.mjs");
 // PHI_PACKAGES = this repo: the base plus these plugins are installed, nothing from the Mac's Pi settings.
 const env = { ...process.env, PHI_PACKAGES: process.env.PHI_PACKAGES ?? root };
 console.log(`[test] ${pick.length} files (tier ${tier}${browser ? ", browser" : ""})`);
-const r = spawnSync(process.execPath, ["--import", hermetic, "--test", "--test-concurrency=4", "--test-timeout=120000", "--test-reporter=dot", ...pick], { cwd: root, env, stdio: "inherit" });
+const r = spawnSync(process.execPath, ["--import", hermetic, "--test", "--test-concurrency=4", "--test-timeout=120000", process.env.CI ? "--test-reporter=spec" : "--test-reporter=dot", ...pick], { cwd: root, env, stdio: "inherit" });
 process.exit(r.status ?? 1);

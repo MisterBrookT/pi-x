@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { pageBack, newSince, firstSeen, foryouConfig, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source, type WorkSession } from "./proactive.ts";
 import { memoryDir, memoryForPrompt } from "./proactive-memory.ts";
-import { readCacheLine } from "../core/cache-watch.ts";
+import { readCacheLine } from "../shared/cache-watch.ts";
 import { markReviewed, readSchedule, reviewDue as weeklyDue, weekCard, weekClosed, weekSummary } from "./filter-review.ts";
 import { ensureUnlocked } from "./unlock.ts";
 import { readRules } from "./filtered.ts";

@@ -1,9 +1,9 @@
 // brook 12-10 (repo split, PR 2): 4u's /strip pieces (the strip at rest, its max width) with their /strip preview, and
 // its keys and its row above the input (right after the todo list), registered with the base registries
-// (core/strip-registry.ts, core/keymap.ts, core/widget-order.ts) when the foryou plugin loads.
-import { registerStripPieces, STRIP_WIDTHS, stripValue, stripWidth } from "../core/strip-registry.ts";
-import { capWidth, wordCut } from "../core/strip-render.ts";
-import { registerKeys } from "../core/keymap.ts";
+// (shared/strip-registry.ts, shared/keymap.ts, core/widget-order.ts) when the foryou plugin loads.
+import { registerStripPieces, STRIP_WIDTHS, stripValue, stripWidth } from "../shared/strip-registry.ts";
+import { capWidth, wordCut } from "../shared/strip-render.ts";
+import { registerKeys } from "../shared/keymap.ts";
 import { registerWidgetSlot } from "../core/widget-order.ts";
 import "./message-kind.ts";
 

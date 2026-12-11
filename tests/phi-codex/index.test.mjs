@@ -159,7 +159,7 @@ test("stream: a 401 / invalidated token on account 1 moves to account 2, marks 1
 });
 
 test("classifyCodex: 401, invalidated, expired and refresh-failed tokens are auth; a limit stays a limit", async () => {
-  const { classifyCodex } = await import("../../plugins/core/route-outcome.ts");
+  const { classifyCodex } = await import("../../plugins/shared/route-outcome.ts");
   for (const m of ["401 Unauthorized", "Encountered invalidated oauth token for user", "Your authentication token has expired", "Codex token refresh failed: invalid_grant"])
     assert.equal(classifyCodex(m).kind, "auth", m);
   assert.equal(classifyCodex("You have hit your ChatGPT usage limit").kind, "limit");

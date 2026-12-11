@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { createPhiAnthropicStream } from "../../plugins/phi-anthropic/stream.ts";
 import { claudeKeychainService } from "../../plugins/phi-anthropic/claude-auth.ts";
 import { usage, sessionAccounts } from "../../plugins/account/accounts.ts";
-import { isOAuthOrganizationDenied } from "../../plugins/core/route-outcome.ts";
+import { isOAuthOrganizationDenied } from "../../plugins/shared/route-outcome.ts";
 import { logRead as __lr, logClear as __lc } from "../../plugins/core/phidb.ts";
 import { seed } from "../helpers/phi-state.mjs";
 delete process.env.PI_SUBAGENT_PARENT_SESSION; // a subagent caller's parent id would route these requests as that seat (brook 11-20)

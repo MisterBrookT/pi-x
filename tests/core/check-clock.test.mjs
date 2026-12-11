@@ -12,8 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-clock-"));
 const jiti = createJiti(import.meta.url);
-const C = await jiti.import("../../plugins/core/check-clock.ts");
-const T = await jiti.import("../../plugins/core/tracker.ts");
+const C = await jiti.import("../../plugins/shared/check-clock.ts");
+const T = await jiti.import("../../plugins/shared/tracker.ts");
 const W = await jiti.import("../../plugins/chat/waiting.ts");
 const { statusRowText } = await jiti.import("../../plugins/footer/status-text.ts");
 

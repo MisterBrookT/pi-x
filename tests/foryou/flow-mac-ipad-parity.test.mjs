@@ -19,7 +19,7 @@ import { screenRows, todoPart } from "../../plugins/core/screen-state.ts";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
 import { currentSubagentRows, subagentLine } from "../../plugins/core/subagent-line.ts";
 // brook 2026-11-22 (/strip): these rules describe the full strip; lean (the default) folds it to one line each.
-{ const { createJiti: cj } = await import("jiti"); (await cj(import.meta.url).import("../../plugins/core/strip-registry.ts")).applyStripPreset("full", false); }
+{ const { createJiti: cj } = await import("jiti"); (await cj(import.meta.url).import("../../plugins/shared/strip-registry.ts")).applyStripPreset("full", false); }
 
 const { renderWidget } = await import("../../plugins/subagents/subagent-widget.ts"); // Phi draws the lines since pi-subagents 0.87
 const theme = { fg: (_c, s) => s, bold: s => s };

@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import { type Account, accounts, markAlive, markDead, routable } from "../account/accounts.ts";
-import { classifyCodex } from "../core/route-outcome.ts";
+import { classifyCodex } from "../shared/route-outcome.ts";
 import { accountOrder, reportAnswer } from "../account/route-log.ts";
 import { accountIdOf, codexToken } from "./codex-auth.ts";
 

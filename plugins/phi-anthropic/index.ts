@@ -27,7 +27,7 @@
 
 import { quiet } from "../core/stale.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { piCatalog } from "../core/pi-catalog.ts";
+import { piCatalog } from "../shared/pi-catalog.ts";
 import { claudeAuth } from "./claude-auth.ts";
 import { createPhiAnthropicStream } from "./stream.ts";
 

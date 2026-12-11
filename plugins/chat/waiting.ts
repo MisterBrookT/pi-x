@@ -4,13 +4,13 @@
  *
  * - One wait per peer, keyed by its name. Sending starts it (or restarts its clock); any message from the peer ends it;
  *   `chat close` ends it by hand. Nothing else.
- * - Quiet checks: the session's one schedule (core/check-clock.ts, brook 11-18), shared with jobs and subagents.
+ * - Quiet checks: the session's one schedule (shared/check-clock.ts, brook 11-18), shared with jobs and subagents.
  * - The peer exiting, or ending its turn without replying, wakes the sender right away.
  * Kept in ~/.pi/agent/chat/<me>/waiting.json so it survives /reload.
  */
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { WAIT_CHECKS } from "../core/tracker.ts";
+import { WAIT_CHECKS } from "../shared/tracker.ts";
 
 const M = 60_000;
 /** @public used by tests via jiti */

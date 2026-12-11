@@ -19,7 +19,7 @@ import { accountOrder, reportAnswer } from '../../plugins/account/route-log.ts';
 import { logRead as __lr, logClear as __lc } from "../../plugins/core/phidb.ts";
 import { phiState, seed } from "../helpers/phi-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
-// Auto's order is the spec's provider order, each as its role model (core/models.ts main/fallback, config.json `models`).
+// Auto's order is the spec's provider order, each as its role model (shared/models.ts main/fallback, config.json `models`).
 const order = ([main, fallback]) => { const f=join(process.env.PHI_HOME,'config.json'), c=existsSync(f)?JSON.parse(readFileSync(f,'utf8')):{}; const ref=m=>{const i=m.indexOf('/');return {provider:m.slice(0,i),family:'x',version:m.slice(i+1)}}; if(main) c.models={main:ref(main),...(fallback?{fallback:ref(fallback)}:{})}; else delete c.models; writeFileSync(f,JSON.stringify(c)); };
 // The fake stream stands in for the provider's account layer: the first account in order answers with a limit or login failure.
 const fam=model=>model.provider.includes('codex')?'codex':'claude';

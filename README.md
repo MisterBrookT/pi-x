@@ -1,7 +1,15 @@
 # phi-personal
 
-brook's personal phi plugins: 4u (foryou), accounts, the Claude and Codex providers (phi-anthropic, phi-codex), chat,
-computer use, image-gen, btw, history, health, time. They run on the phi base (MisterBrookT/phi), pinned in package.json.
+brook's phi plugins, on the phi base (MisterBrookT/phi, pinned in package.json). The base is plain Pi plus the phone app;
+everything else is here:
+
+- Pi extras: subagents (worker, scout in `agents/`), background jobs, todo (`update_plan`), question, footer, editor,
+  context, mermaid, math, web search and fetch, fast mode, resume, state, terminal support.
+- Personal: 4u (foryou), accounts, the Claude and Codex providers (phi-anthropic, phi-codex), chat, computer use,
+  image-gen, btw, history, health, time.
+
+`plugins/shared/` holds the few modules 2+ of these plugins share that the base no longer uses (models, ask-question,
+route-outcome, ...); `../core/` is the base's core, linked in.
 
 ## How it fits
 
