@@ -18,7 +18,7 @@
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
-    "@brooktang/pi-x": "git+ssh://git@github.com/MisterBrookT/phi.git#b0f98054b8e476f35db7e6ffcda3bd0c41f95c79"
+    "@brooktang/pi-x": "git+ssh://git@github.com/MisterBrookT/phi.git#0a326334cc67704c7c4f3cb4a815f6718702d99a"
   },
   "pi": {
     "extensions": [
