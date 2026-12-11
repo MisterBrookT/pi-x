@@ -11,7 +11,7 @@ import type { DingChat } from "./dingtalk-local.ts";
 // Same path as dingtalk-local.ts; not imported so this module never loads node:sqlite (the reader runs in a worker).
 const dingRoot = join(homedir(), "Library/Containers/5ZSL2CJU2T.com.dingtalk.mac/Data/Library/Application Support/DingTalkMac");
 import { readDingTalkIsolated } from "./dingtalk-worker.ts";
-import { probeApp, reapWxDaemons, sealedReason } from "./access.ts";
+import { hasFullDiskAccess, probeApp, reapWxDaemons, sealedReason } from "./access.ts";
 import { isLocked } from "./unlock.ts";
 
 const run = promisify(execFile);
@@ -319,11 +319,13 @@ export const dingNewest: { at?: string; launched?: boolean } = {};
  * A quiet account (school groups silent for days) still syncs: the app keeps writing. Only a database
  * that stopped changing means DingTalk is closed, logged out or stuck.
  */
-export function dingSyncedAt(root = dingRoot): number {
+export function dingSyncedAt(root = dingRoot, d: { fda?: () => boolean; readdir?: (p: string) => string[]; stat?: (p: string) => { mtimeMs: number } } = {}): number {
+	if (!(d.fda ?? hasFullDiskAccess)()) return 0; // no FDA: never touch the container (it pops the macOS prompt)
+	const readdir = d.readdir ?? ((p: string) => readdirSync(p)), stat = d.stat ?? statSync;
 	try {
-		const prof = readdirSync(root).filter(n => n.endsWith("_v3"))[0]; if (!prof) return 0;
+		const prof = readdir(root).filter(n => n.endsWith("_v3"))[0]; if (!prof) return 0;
 		const db = join(root, prof, "DBFiles/dingtalk.db");
-		return Math.max(...[db, db + "-wal"].map(f => { try { return statSync(f).mtimeMs; } catch { return 0; } }));
+		return Math.max(...[db, db + "-wal"].map(f => { try { return stat(f).mtimeMs; } catch { return 0; } }));
 	} catch { return 0; }
 }
 /**

@@ -4,6 +4,7 @@
  * clear reason instead of hanging and leaving readers behind. Also clean up reader daemons that piled up.
  */
 import { execFile } from "node:child_process";
+import { closeSync, openSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -26,9 +27,15 @@ const listDir = async (dir: string, timeoutMs: number) => {
 /** macOS's own privacy db is readable only with Full Disk Access; checking it never shows the per-app prompt. */
 const tccDb = join(homedir(), "Library/Application Support/com.apple.TCC/TCC.db");
 export const FDA_SETTINGS = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
-const fdaCheck = async (timeoutMs: number) => {
-	try { await run("/usr/bin/head", ["-c", "1", tccDb], { timeout: timeoutMs, killSignal: "SIGKILL" }); return true; } catch { return false; }
-};
+/**
+ * brook 12-11: the one Full Disk Access probe. Every read under ~/Library/Containers (WeChat, DingTalk, anything
+ * else) calls this first and skips the read when it is false: without FDA, touching another app's container pops
+ * "would like to access data from other apps" each time. Opening TCC.db read-only needs FDA and never prompts.
+ */
+export function hasFullDiskAccess(open: (path: string, flags: string) => number = openSync, close: (fd: number) => void = closeSync): boolean {
+	try { close(open(tccDb, "r")); return true; } catch { return false; }
+}
+const fdaCheck = async (_timeoutMs: number) => hasFullDiskAccess();
 
 /** Can this app's data be read right now? "sealed" = it hangs (locked Mac or a pending macOS prompt). */
 export async function probeApp(app: keyof typeof appData | string, d: ProbeDeps = {}, timeoutMs = 6000): Promise<Access> {
