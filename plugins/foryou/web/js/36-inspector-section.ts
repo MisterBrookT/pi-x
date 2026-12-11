@@ -1,8 +1,10 @@
 // Phone page script, verbatim, in page order: the 4u strip is the inspector's 4u section (workspace inspSection), and the
-// 4u feed log is the inspector's Feed tab (brook 12-04), added through the page hooks.
+// 4u feed log is the inspector section 'feed' (brook 12-13: a section the config inspector.tabs places; was its own tab).
 export default String.raw`inspSection('foryou','4u','inspFy',$('liveStrip'));
-INSP_TABS.push('feed');insp.querySelector('.insp-tabs').insertAdjacentHTML('beforeend','<button type="button" role="tab" data-insp-tab="feed">Feed</button>');insp.querySelector('.insp-tabs').insertAdjacentHTML('afterend','<div id="inspFeed" hidden></div>');
-hooks.on('inspNoSession',tab=>tab==='feed');
-hooks.on('inspector',(open,tab)=>{document.body.classList.toggle('feed-open',open&&tab==='feed');$('inspFeed').hidden=tab!=='feed';if(open&&tab==='feed'&&!$('inspFeed').querySelector('.lg'))$('inspFeed').innerHTML=fyLogHtml()});
-keyRun.feed=()=>inspGo({type:'toggle',tab:'feed'});
+{const f=document.createElement('div');f.id='inspFeed';inspSection('feed','Feed','inspFeedSec',f)}
+/* Until GET /api/inspector answers (with 4u's config defaults, plugins/foryou/config.ts), the page defaults hold a Feed tab too. */if(!inspCfg.some(t=>t.sections.includes('feed')))inspApply([...inspCfg,{name:'Feed',icon:'list',sections:['feed']}]);
+const feedTab=()=>typeof inspTabOf==='function'?inspTabOf('feed'):undefined;
+hooks.on('inspNoSession',tab=>!!tab&&tab===feedTab());
+hooks.on('inspector',(open,tab)=>{const on=open&&!!feedTab()&&tab===feedTab();document.body.classList.toggle('feed-open',on);if(on&&!$('inspFeed').querySelector('.lg'))$('inspFeed').innerHTML=fyLogHtml()});
+keyRun.feed=()=>{const t=feedTab();if(t)inspGo({type:'toggle',tab:t})};
 `;

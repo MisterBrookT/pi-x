@@ -9,9 +9,10 @@ import { behaviorRelayAllowed } from "../../../../plugins/question/behavior.ts";
 import { relay as accountsRelayAllowed } from "../../../../plugins/account/hub.ts";
 import { macControlsRelayAllowed } from "../../../../plugins/remote/mac/mac-controls.ts";
 import { codeRelayAllowed } from "../../../../plugins/remote/hub/code-server.ts";
+import { inspectorRelayAllowed } from "../../../../plugins/remote/hub/inspector-routes.ts";
 
 // The plugins register these when Pi loads them (foryou, question, phi-anthropic, remote index.ts).
-for (const [name, rule] of [["foryou", forYouRelayAllowed], ["behavior", behaviorRelayAllowed], ["accounts", accountsRelayAllowed], ["mac-controls", macControlsRelayAllowed], ["code", codeRelayAllowed]])
+for (const [name, rule] of [["foryou", forYouRelayAllowed], ["behavior", behaviorRelayAllowed], ["accounts", accountsRelayAllowed], ["mac-controls", macControlsRelayAllowed], ["inspector", inspectorRelayAllowed], ["code", codeRelayAllowed]])
 	registerHubPlugin(name, () => ({}), rule);
 
 /** Split `src` at top-level commas/`?`/`:` (outside strings and brackets). */
@@ -64,7 +65,8 @@ export function blockedRoutes(html) {
 // relayAllowed, so it works through the relay and not only on the Mac.
 test("every api route the phone page calls passes relayAllowed", () => {
 	assert.ok(apiCalls(remoteAppHtml).length > 50, "the scan finds the page's api calls");
-	assert.deepEqual(blockedRoutes(remoteAppHtml), []);
+	// brook 12-13: Reveal in Finder / Open in VS Code act on the Mac itself; the phone hides them (base inspector PR 3).
+	assert.deepEqual(blockedRoutes(remoteAppHtml), ["POST /api/reveal"]);
 });
 
 test("the relay route scan catches a page call missing from relayAllowed", () => {

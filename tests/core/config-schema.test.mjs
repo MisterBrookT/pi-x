@@ -83,12 +83,13 @@ test("item 10: defaults spread in code come from the defaults file", async () =>
 });
 
 // Item 4: config.json is hand-edited only; accounts changes go through accounts-cli (a clean edit). No other code writes it.
-test("item 4: the only code write of config.json is writeAccounts; accounts-cli and the phone's Remove call it", () => {
+// brook 12-13 (base inspector PR 3): Settings > Inspector writes `inspector` through writeInspectorTabs (base hub route).
+test("item 4: the only code writes of config.json are writeAccounts (accounts-cli, the phone's Remove) and writeInspectorTabs", () => {
 	const src = f => readFileSync(root + f, "utf8");
-	assert.deepEqual(Object.keys(C).filter(k => /write|patch|set/i.test(k)), ["writeAccounts"]);
+	assert.deepEqual(Object.keys(C).filter(k => /write|patch|set/i.test(k)), ["writeAccounts", "writeInspectorTabs"]);
 	const callers = ["plugins/account/accounts.ts", "plugins/account/accounts-cli.ts"];
 	for (const f of callers) assert.match(src(f), /writeAccounts\(/, f);
-	const others = execSync("git grep -l -E 'writeAccounts|configPath\\(' -- 'plugins/*.ts' 'scripts/*.mjs'", { cwd: root, encoding: "utf8" }).trim().split("\n")
-		.filter(f => !["plugins/core/config.ts", ...callers, "scripts/migrate-config.mjs"].includes(f));
+	const others = execSync("git grep -l -E 'writeAccounts|writeInspectorTabs|configPath\\(' -- 'plugins/*.ts' 'scripts/*.mjs'", { cwd: root, encoding: "utf8" }).trim().split("\n")
+		.filter(f => !["plugins/core/config.ts", "plugins/remote/hub/inspector-routes.ts", ...callers, "scripts/migrate-config.mjs"].includes(f));
 	assert.deepEqual(others, [], "nothing else reaches the file");
 });

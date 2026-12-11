@@ -1,5 +1,5 @@
 // @area ui-phone @speed pr
-// @passes-on-base only the fixture changed: the Feed tab is now added by plugins/foryou (INSP_TABS.push), brook 12-10
+// @passes-on-base 12-13: Feed is the inspector section 'feed' in a configured Feed tab (was INSP_TABS.push); Work is now Info
 // brook 2026-12-04 (iPad, live): "⌘⇧F opens the Feed (shortcut conflict); ⌘⇧I opens the inspector but it has no Files tab."
 // "He also wants the Feed moved into the inspector as a tab (the inspector holds Files, Feed and the rest)." "The
 // panel/inspector state as a small explicit state machine: state = closed | open(tab); events = shortcuts and clicks.
@@ -14,24 +14,25 @@ const LAYOUTS = { iphone: { width: 402, height: 874, mobile: true }, ipad: { wid
 
 test("the inspector state machine: pure steps", async () => {
 	const src = (await import("../../../plugins/remote/web/features/workspace/js/36a-page-state.ts")).default;
-	const step = new Function("localStorage", "matchMedia", "current", src + "\nINSP_TABS.push('feed');/* 4u adds its Feed tab (plugins/foryou 36-inspector-section) */\nreturn inspStep;")({}, () => ({ matches: false }), null);
-	const closed = { open: false, tab: "work" };
+	const step = new Function("localStorage", "matchMedia", "current", src + "\nINSP_TABS.push('feed');/* the configured Feed tab */\nreturn inspStep;")({}, () => ({ matches: false }), null);
+	const closed = { open: false, tab: "info" };
 	assert.deepEqual(step(closed, { type: "toggle", tab: "files" }), { open: true, tab: "files" });
 	assert.deepEqual(step({ open: true, tab: "files" }, { type: "toggle", tab: "files" }), { open: false, tab: "files" });
 	assert.deepEqual(step({ open: true, tab: "feed" }, { type: "toggle", tab: "files" }), { open: true, tab: "files" }, "⌘⇧F from Feed lands on Files");
 	assert.deepEqual(step({ open: false, tab: "feed" }, { type: "inspector" }), { open: true, tab: "feed" }, "⌘⇧I shows the last tab");
 	assert.deepEqual(step({ open: true, tab: "feed" }, { type: "inspector" }), { open: false, tab: "feed" });
-	assert.deepEqual(step({ open: true, tab: "work" }, { type: "tab", tab: "nope" }), { open: true, tab: "work" }, "an unknown tab stays put");
+	assert.deepEqual(step({ open: true, tab: "info" }, { type: "tab", tab: "nope" }), { open: true, tab: "info" }, "an unknown tab stays put");
 	// ⌘⇧F from any state ends on Files open or closed.
-	for (const s of [closed, { open: true, tab: "work" }, { open: true, tab: "feed" }, { open: true, tab: "files" }, { open: false, tab: "files" }]) {
+	for (const s of [closed, { open: true, tab: "info" }, { open: true, tab: "feed" }, { open: true, tab: "files" }, { open: false, tab: "files" }]) {
 		const n = step(s, { type: "toggle", tab: "files" });
 		assert.ok(n.open ? n.tab === "files" : true, JSON.stringify(s));
 	}
 });
 
-for (const vp of Object.keys(LAYOUTS)) test(`inspector tabs by keys and clicks (${vp} ${LAYOUTS[vp].width}): Work, Files, Feed; ⌘⇧F, ⌘⇧O, ⌘⇧I; composer keeps Shift+Enter`, async t => {
+for (const vp of Object.keys(LAYOUTS)) test(`inspector tabs by keys and clicks (${vp} ${LAYOUTS[vp].width}): Info, Files, Feed; ⌘⇧F, ⌘⇧O, ⌘⇧I; composer keeps Shift+Enter`, async t => {
 	const hub = await startFakeHub(remoteAppHtml);
 	hub.extra = { "/api/sessions/work/files": () => ({ path: "/tmp/w", home: "/tmp/w", parent: "", entries: [{ name: "notes.md", path: "/tmp/w/notes.md", kind: "markdown", size: 120 }] }),
+		"/api/inspector": () => ({ tabs: [{ name: "Info", icon: "info", sections: ["info", "helpers", "cron", "todo", "foryou"] }, { name: "Files", icon: "folder", sections: ["files"] }, { name: "Feed", icon: "list", sections: ["feed"] }] }),
 		"/api/filter-log": () => ({ rows: [{ id: "b1", kind: "passed", source: "Gmail", at: STATE.now, count: 2, why: "a reply is due" }], stats: { in: 2, batches: 1, passed: 1, model: 0, rule: 0, cards: 0, errors: 0 } }) };
 	const browser = await launch();
 	t.after(async () => { await browser.close(); await hub.close(); });
@@ -45,8 +46,9 @@ for (const vp of Object.keys(LAYOUTS)) test(`inspector tabs by keys and clicks (
 	await settle(page);
 	const state = () => page.evaluate(() => ({ open: !document.getElementById("inspector").hidden, tab: document.querySelector('#inspector [data-insp-tab][aria-selected="true"]')?.dataset.inspTab }));
 	const press = async k => { await page.keyboard.press(k); await settle(page); }; // the dispatcher toggles the inspector synchronously; two frames paint it
+	await page.waitForFunction(() => document.querySelectorAll("#inspector [data-insp-tab]").length === 3);
 	const tabs = await page.locator("#inspector [data-insp-tab]").allTextContents();
-	assert.deepEqual(tabs, ["Work", "Files", "Feed"], "the inspector holds Work, Files and Feed");
+	assert.deepEqual(tabs, ["Info", "Files", "Feed"], "the inspector holds Info, Files and Feed");
 
 	// Keys from the composer: focus and Shift+Enter survive every state.
 	await page.click("#input");
@@ -80,7 +82,7 @@ for (const vp of Object.keys(LAYOUTS)) test(`inspector tabs by keys and clicks (
 
 	// Clicks reach every tab; Escape (from read mode) closes.
 	await press("Meta+Shift+KeyI");
-	for (const tab of ["work", "files", "feed"]) {
+	for (const tab of ["info", "files", "feed"]) {
 		await page.locator(`#inspector [data-insp-tab="${tab}"]`).evaluate(b => b.click()); await settle(page);
 		assert.deepEqual(await state(), { open: true, tab }, `click ${tab}`);
 	}
