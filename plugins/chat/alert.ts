@@ -37,7 +37,7 @@ export async function deliverAlert(r: AlertReq, deps: AlertDeps = {}): Promise<A
 	if (sent[id] === text) return { status: "unchanged", to };
 	send(from, to, `Alert (${key}), yours to handle: ${text}\nFix it or check it. Add a 4u item (foryou add, source "${from}") only if you need brook to decide; close it when the alert clears.`, root);
 	sent[id] = text; kvSet(SENT, sent);
-	const started = isLive(to, root) ? false : await start(to, root, now, deps.launch);
+	const started = isLive(to, root) ? false : await startAsleep(to, root, now, deps.launch);
 	return { status: "sent", to, ...(started ? { started } : {}) };
 }
 
@@ -52,7 +52,7 @@ function checked(r: AlertReq, root: string) {
 }
 
 /** Start an asleep session in its folder, resuming its own session file; once per cooldown per session. */
-async function start(name: string, root: string, now: number, launch?: AlertDeps["launch"]): Promise<boolean> {
+export async function startAsleep(name: string, root: string, now: number, launch?: AlertDeps["launch"]): Promise<boolean> {
 	const p = peerOf(name, root), at = kvGet<Record<string, number>>(STARTED, {});
 	if (!p?.cwd || now - (at[name] ?? 0) < START_COOLDOWN_MS) return false;
 	at[name] = now; kvSet(STARTED, at);

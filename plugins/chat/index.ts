@@ -20,6 +20,7 @@ import { Box, Markdown, Text } from "@earendil-works/pi-tui";
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { activeBoard, board, chatRoot, claimName, fixedName, isLive, nameBase, nameFree, retireName, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
+import { startAsleep, type AlertDeps } from "./alert.ts";
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_CHANGED, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
 import { clock } from "../core/tracker.ts";
@@ -43,6 +44,9 @@ export function format(n: Pick<Note, "from" | "text">): string {
   return `[chat from "${n.from}"]\n\n${n.text}\n\n${replyLine(n.from)}`;
 }
 const replyLine = (from: string) => `Answer with chat send to="${from}" if needed; no reply needed when nothing is open.`;
+
+/** Test seam: how wake:true starts a session (default: alert.ts launches Pi). */
+export const wakeDeps: { launch?: AlertDeps["launch"] } = {};
 
 export default function (pi: ExtensionAPI) {
   let me: Peer | undefined;
@@ -207,7 +211,7 @@ export default function (pi: ExtensionAPI) {
     name: "chat",
     label: "Chat",
     description: "Chat with other Pi sessions on this Mac, instead of asking brook to relay. One conversation per pair of sessions. " +
-      "send: a message to=session; it reaches them (wakes them if idle). " +
+      "send: a message to=session; it reaches them (wakes them if idle). A session that is not running is an error: resend with queue:true to leave it in its inbox (no wait opens), or wake:true to start it and wait for the reply. " +
       "While the last message in a conversation is yours, you are waiting: one shared check for all open waits (chats, jobs, subagents): 30 min after the first opens, then 60 min, then you pick (check checkMinutes=N, for all of them). Any message from them ends the wait; you are also woken if they exit or stop without replying. " +
       "close: stop waiting on to=session (or to=\"all\"). " +
       "board: the active sessions and what each is doing (subagent workers as a count under their parent; all=true lists every live session, idle and workers too); doing=… publishes your own line, name=… renames this session.",
@@ -218,6 +222,8 @@ export default function (pi: ExtensionAPI) {
       doing: Type.Optional(Type.String({ description: "board: one line on what this session is doing" })),
       name: Type.Optional(Type.String({ description: "board: give this session a task name (news-infra); the old name keeps forwarding" })),
       all: Type.Optional(Type.Boolean({ description: "board: every live session, not just the active top-level ones" })),
+      queue: Type.Optional(Type.Boolean({ description: "send: the session is not running; leave the message in its inbox, open no wait" })),
+      wake: Type.Optional(Type.Boolean({ description: "send: the session is not running; leave the message and start it, then wait for the reply" })),
       checkMinutes: Type.Optional(Type.Number({ minimum: 1, maximum: 1440, description: "check: the next shared check (all open waits) in this many minutes" })),
     }),
     renderCall(args, theme) {
@@ -230,6 +236,7 @@ export default function (pi: ExtensionAPI) {
       return new Text(`${theme.fg("accent", `to ${n.to}`)}\n${n.text}`, 0, 0);
     },
     async execute(_id, p, _signal, _update, _ctx: ExtensionContext) {
+      let woke: Promise<boolean> | undefined;
       const text = ((): string => {
         if (!me || !room) return "chat is not ready";
         const a = p.action === "set" ? "board" : p.action;
@@ -258,18 +265,24 @@ export default function (pi: ExtensionAPI) {
         if (!p.to || !p.message) return "send needs to and message";
         const to = find(p.to, undefined, me.name);
         if (typeof to !== "string") return to.error;
+        const live = isLive(to);
+        // brook 12-11: a send to a session that is not running fails loudly; queue or wake are explicit choices.
+        if (!live && !p.queue && !p.wake) throw new Error(`"${to}" is not running; nobody will read this until it is restarted. Resend with queue:true to leave it in its inbox, or wake:true to start it.`);
         const n = send(me.name, to, p.message);
         sent = { ...n, to };
-        const live = isLive(to);
+        if (!live && !p.wake) return `Queued in ${to}'s inbox. "${to}" is not running; it reads this only when restarted. No wait opened.`;
+        if (!live) woke = startAsleep(to, chatRoot(), Date.now(), wakeDeps.launch);
         // The last message is mine: I wait, and the clock (30, then 60 min) restarts.
         setWaiting(w => sentNote(w, { to, at: n.at, message: p.message }, live));
         const next = checks.next();
-        return `Sent to ${to}.` + (!live ? ` "${to}" is asleep (not running now); the message waits in its inbox and is delivered when it comes back.` : " Its answer will arrive as a message.") +
+        return `Sent to ${to}.` + (!live ? ` "${to}" was not running; starting it now, it reads this when it comes up.` : " Its answer will arrive as a message.") +
           (next ? ` Next check ${clock(next)} if no reply.` : "");
       })();
       const details = p.action === "send" && sent ? { sent } : {};
       sent = undefined;
-      return { content: [{ type: "text", text }], details };
+      const started = woke ? await woke.catch(() => false) : undefined;
+      const out = started === false ? `${text} (It was started in the last 10 min or has no folder, so it was not started again.)` : text;
+      return { content: [{ type: "text", text: out }], details };
     },
   });
 }
