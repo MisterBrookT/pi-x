@@ -6,14 +6,12 @@
  * tool that produced them and shows each share of the window.
  */
 
-import { execFile } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { promisify } from "node:util";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { renderContextHtml } from "./context-html.ts";
 import { sessionContextUsage } from "../core/session-cache.ts";
-import { buildParts, buildReport, renderParts, renderReport, sizeOf, type ContextPart } from "./context-usage.ts";
+import { buildReport } from "./context-usage.ts";
 import { originOf, toolChars } from "../core/tool-inventory.ts";
 import { injectedSections } from "../shared/injected-context.ts";
 
@@ -68,7 +66,6 @@ const HTML_EXPORT_PATH = join(".phi", "context.html");
  * reports the file either way.
  */
 import { openInBrowser } from "./open-browser.ts";
-export { openInBrowser };
 
 /** brook 11-15: the real source of a tool: builtin, phi extension, or mcp:<server> (Pi's MCP tools say "builtin"). */
 export const toolSource = (tool: { name: string; sourceInfo?: { source?: string }; namespace?: { name?: string } }): string => {
@@ -124,41 +121,15 @@ export const setBrowserOpener = (opener: typeof openInBrowser): void => {
 	openPage = opener;
 };
 
-/** Every part of the current window with its text: prompt sections, active tool schemas, memory, messages by source. */
-export const parts = async (pi: ExtensionAPI, ctx: ExtensionContext): Promise<ContextPart[]> => {
-	const active = new Set(pi.getActiveTools());
-	return buildParts({
-		systemPrompt: ctx.getSystemPrompt?.() ?? undefined,
-		tools: pi.getAllTools().filter((tool) => active.has(tool.name)),
-		injected: await injectedSections(ctx),
-		entries: contextEntries(ctx) as never[],
-	});
-};
-
-/** /context output is shown on the Mac and the phone (one session message) and never sent to the model. */
-const CONTEXT_MESSAGE = "phi-context";
-
 export default function context(pi: ExtensionAPI) {
-	let lastCtx: ExtensionContext | undefined;
-	pi.on("session_start", (_event, ctx) => { lastCtx = ctx; });
-	pi.on("context", (event: any) => {
-		const kept = event.messages.filter((message: any) => message?.customType !== CONTEXT_MESSAGE);
-		return kept.length === event.messages.length ? undefined : { messages: kept };
-	});
-	const show = (ctx: ExtensionContext, text: string) => {
-		if (typeof (pi as any).sendMessage === "function") pi.sendMessage({ customType: CONTEXT_MESSAGE, content: text, display: true }, { triggerTurn: false });
-		else ctx.ui.notify(text, "info");
-	};
 	// brook 11-15: one thing only. /context opens the full context as an HTML page; no subcommands.
 	pi.registerCommand("context", {
 		description: "Open the full context window as an HTML page in your browser",
 		handler: async (_args, ctx) => {
-			lastCtx = ctx;
 			try { ctx.ui.notify(`Context opened in your browser, ${await exportHtml(pi, ctx)}`, "info"); }
 			catch (error) { ctx.ui.notify(`Could not open the context page: ${(error as Error).message}`, "error"); }
 		},
 	});
-
 
 	pi.registerShortcut("alt+e", {
 		description: "Export the effective Phi system prompt",
@@ -170,17 +141,4 @@ export default function context(pi: ExtensionAPI) {
 			}
 		},
 	});
-
-	pi.registerShortcut("alt+h", {
-		description: "Open the full context as an HTML page in your browser",
-		handler: async (ctx) => {
-			try {
-				ctx.ui.notify(`Context opened in your browser, ${await exportHtml(pi, ctx)}`, "info");
-			} catch (error) {
-				ctx.ui.notify(`Could not export the context: ${(error as Error).message}`, "error");
-			}
-		},
-	});
 }
-
-export { sizeOf };

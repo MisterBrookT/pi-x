@@ -21,6 +21,7 @@ import { SUBAGENT_JOBS_SEEN } from "../core/subagent-line.ts";
 import { clearOpen, closeOpen, openJobs } from "./open-runs.ts";
 import { withPhiToolGuidance } from "../shared/tool-guidance.ts";
 import { withSpecialistExposure } from "../core/tool-discovery.ts";
+import { quietSubagentAttention } from "./subagent-settings.ts";
 
 type RegisteredTool = Parameters<ExtensionAPI["registerTool"]>[0];
 
@@ -117,6 +118,7 @@ export default function (pi: ExtensionAPI) {
   // (spawn ENOENT). When it is gone, launch helpers with the `pi` on PATH instead.
   if (!existsSync(process.execPath)) process.env.PI_SUBAGENT_PI_BINARY ??= "pi";
   process.env.PI_SUBAGENT_MAX_DEPTH ??= "1";
+  quietSubagentAttention(); // before pi-subagents reads its config.json
   const api = toolsOnly(pi);
   registerSubagents(api);
   registerLsp(api);

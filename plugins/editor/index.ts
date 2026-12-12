@@ -7,12 +7,9 @@ import { CURSOR_MARKER, matchesKey, sliceByColumn, truncateToWidth, visibleWidth
 import {
 	continuedListMarker,
 	createImageLabel,
-	createPasteLabel,
 	expandSmartMarkers,
 	type ImageReference,
-	type PasteReference,
 	pastedImagePath,
-	shouldCompactPaste,
 } from "./smart-editor.ts";
 import { WordCompletion } from "./word-completion.ts";
 
@@ -57,9 +54,7 @@ export function completionSuggestion(text: string, wordCompletion: Pick<WordComp
 
 export default function smartEditor(pi: ExtensionAPI) {
 	const images = new Map<number, ImageReference>();
-	const pastes = new Map<number, PasteReference>();
 	let nextImageId = 1;
-	let nextPasteId = 1;
 
 	pi.on("session_start", (_event, ctx) => {
 		if (ctx.mode !== "tui") return;
@@ -98,29 +93,22 @@ export default function smartEditor(pi: ExtensionAPI) {
 					return lines.map((line, index) => (index === cursorAt ? `${beforeCursor}${CURSOR_MARKER}${ghost(first, available)}` : truncateToWidth(line, width, "")));
 				}
 
+				/** An image path becomes a short label; any other paste goes to Pi, which folds a large one into [paste #N]. */
 				private insertPastedValue(text: string): void {
 					const imagePath = pastedImagePath(text);
-					if (imagePath) {
-						const id = nextImageId++;
-						const label = createImageLabel(id, imagePath);
-						images.set(id, { id, path: imagePath, label });
-						super.insertTextAtCursor(label);
+					if (!imagePath) {
+						super.handleInput(`${PASTE_START}${text}${PASTE_END}`);
 						return;
 					}
-
-					if (shouldCompactPaste(text)) {
-						const normalized = text.replace(/\r\n|\r/g, "\n");
-						const id = nextPasteId++;
-						const label = createPasteLabel(id, normalized);
-						pastes.set(id, { id, text: normalized, label });
-						super.insertTextAtCursor(label);
-						return;
-					}
-
-					super.insertTextAtCursor(text);
+					const id = nextImageId++;
+					const label = createImageLabel(id, imagePath);
+					images.set(id, { id, path: imagePath, label });
+					super.insertTextAtCursor(label);
 				}
 
 				override insertTextAtCursor(text: string): void {
+					const imagePath = pastedImagePath(text);
+					if (!imagePath) return super.insertTextAtCursor(text);
 					this.insertPastedValue(text);
 				}
 
@@ -181,7 +169,7 @@ export default function smartEditor(pi: ExtensionAPI) {
 	});
 
 	pi.on("input", (event) => {
-		const text = expandSmartMarkers(event.text, images, pastes);
+		const text = expandSmartMarkers(event.text, images);
 		if (text !== event.text) return { action: "transform", text };
 		return { action: "continue" };
 	});

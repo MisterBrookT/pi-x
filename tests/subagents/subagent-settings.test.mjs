@@ -1,7 +1,7 @@
 // @area background/subagents @speed commit
 // brook 11-10: "make our whole repo easy to diagnose and fix; each part clear." One owner for pi-subagents' config.json:
-// the one-time cleanup of the caps Phi once wrote (brook 11-09: no subagent ceiling) moved from
-// plugins/subagents/clear-agent-limits.ts into plugins/background/subagent-settings.ts, and the allowlist entry is gone.
+// the one-time cleanup of the caps Phi once wrote (brook 11-09: no subagent ceiling) lives in
+// plugins/subagents/subagent-settings.ts (with the other settings Phi writes there), and the allowlist entry is gone.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("quietSubagentAttention also drops the old caps", async () => {
-	const { quietSubagentAttention } = await import("../../plugins/background/subagent-settings.ts");
+	const { quietSubagentAttention } = await import("../../plugins/subagents/subagent-settings.ts");
 	const cfg = join(mkdtempSync(join(tmpdir(), "nocap-")), "config.json");
 	writeFileSync(cfg, JSON.stringify({ globalConcurrencyLimit: 4, maxActiveAsyncRunsPerSession: 4, maxSubagentSpawnsPerRun: 8, maxSubagentSpawnsPerSession: 24, parallel: { maxTasks: 4, concurrency: 4 }, other: 1 }));
 	quietSubagentAttention(cfg);

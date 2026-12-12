@@ -8,7 +8,7 @@ test("question: 1-3 everywhere", () => {
   assert.doesNotMatch(s, /2-4/); assert.match(s, /maxItems: 3/);
 });
 test("subagent bridge off: no contact_supervisor addendum", async () => {
-  const { quietSubagentAttention } = await import("../../plugins/background/subagent-settings.ts");
+  const { quietSubagentAttention } = await import("../../plugins/subagents/subagent-settings.ts");
   const p = join(mkdtempSync(join(tmpdir(), "sa-")), "config.json");
   quietSubagentAttention(p);
   const c = JSON.parse(readFileSync(p, "utf8"));

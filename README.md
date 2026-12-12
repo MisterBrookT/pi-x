@@ -4,7 +4,7 @@ brook's phi plugins, on the phi base (MisterBrookT/phi, pinned in package.json).
 everything else is here:
 
 - Pi extras: subagents (worker, scout in `agents/`), background jobs, todo (`update_plan`), question, footer, editor,
-  context, mermaid, math, web search and fetch, fast mode, resume, state, terminal support.
+  context, mermaid, web search and fetch, fast mode, resume, state, terminal support.
 - Personal: 4u (foryou), accounts, the Claude and Codex providers (phi-anthropic, phi-codex), chat, computer use,
   image-gen, btw, history, health, time.
 

@@ -10,7 +10,6 @@ import { BACKGROUND_CHANGED, BACKGROUND_JOB_END, BACKGROUND_STATE_QUERY, backgro
 import { subagentSnapshot } from "./subagent-snapshot.ts";
 import { clock, createTracker, type Item, type Wake } from "../shared/tracker.ts";
 import { CHECK_CHANGED, CHECK_STATUS, checkStatus, sharedClock } from "../shared/check-clock.ts";
-import { quietSubagentAttention } from "./subagent-settings.ts";
 import { publishSubagentChecks, SUBAGENT_CHECKS_CHANGED } from "../core/subagent-line.ts";
 
 /** pi-intercom detach request: pi-subagents emits it when a child asks its supervisor (the question itself wakes via upstream). */
@@ -106,7 +105,6 @@ const MAX_HISTORY = 32;
 /** The visible copy of the per-request status (brook 11-09); context hooks drop it so the model reads it only per request. */
 const STATUS_ROW = "phi-background-status-shown";
 export default function backgroundExtension(pi: ExtensionAPI, timers: Pick<typeof globalThis, "setTimeout" | "clearTimeout"> = globalThis, now: () => number = Date.now) {
-	quietSubagentAttention();
 	const jobs = new Map<string, Job>();
 	let nextId = 0;
 	let closed = false;

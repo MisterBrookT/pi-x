@@ -52,10 +52,10 @@ const harness = ({ sessionManager = SessionManager.inMemory(), model = { context
 const push = (manager, role, chars, toolName) =>
 	manager.appendMessage({ role, toolName, content: [{ type: "text", text: "x".repeat(chars) }], timestamp: 0 });
 
-test("/context registers one command and its export shortcuts", () => {
+test("/context registers one command and the prompt export shortcut", () => {
 	const h = harness();
 	assert.deepEqual(h.commandNames(), ["context"]);
-	assert.deepEqual(h.shortcutNames(), ["alt+e", "alt+h"]);
+	assert.deepEqual(h.shortcutNames(), ["alt+e"]);
 });
 
 test("alt+e exports the effective prompt to the project path", async () => {
@@ -151,19 +151,11 @@ test("/context html writes a self-contained page with prompt, schemas, and messa
 	assert.match(html, /class="label">system</, "the system prompt and schemas are the first turn");
 });
 
-test("alt+h exports the same page as /context html", async () => {
-	const cwd = await mkdtemp(join(tmpdir(), "phi-context-hotkey-"));
-	const h = harness({ cwd });
-	await h.shortcut("alt+h");
-	assert.equal(h.notices.at(-1).level, "info");
-	assert.ok((await readFile(join(cwd, ".phi", "context.html"), "utf8")).includes("Context snapshot"));
-});
-
 test("a failed html export is reported instead of thrown", async () => {
 	const h = harness({ cwd: "/proc/phi-nonexistent" });
-	await h.shortcut("alt+h");
+	await h.run();
 	assert.equal(h.notices.at(-1).level, "error");
-	assert.match(h.notices.at(-1).message, /Could not export the context:/);
+	assert.match(h.notices.at(-1).message, /Could not open the context page:/);
 });
 
 test("regression: /context html includes blocks plugins inject per request (4u memory), which Pi's /export misses", async () => {

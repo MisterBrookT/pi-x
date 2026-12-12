@@ -33,7 +33,7 @@ test("11-09 brook: no code path in plugins/ or scripts/ limits how many subagent
 	await new Function("runs", `return (async()=>{${request.options.script}})()`)({ all: async c => { received = c; } });
 	assert.equal(received.length, 12);
 
-	const { quietSubagentAttention: clearAgentLimits } = await import("../../plugins/background/subagent-settings.ts");
+	const { quietSubagentAttention: clearAgentLimits } = await import("../../plugins/subagents/subagent-settings.ts");
 	const cfg = join(mkdtempSync(join(tmpdir(), "nocap-")), "config.json");
 	writeFileSync(cfg, JSON.stringify({ globalConcurrencyLimit: 4, maxActiveAsyncRunsPerSession: 4, maxSubagentSpawnsPerRun: 8, maxSubagentSpawnsPerSession: 24, parallel: { maxTasks: 4, concurrency: 4 }, other: 1 }));
 	clearAgentLimits(cfg);

@@ -29,7 +29,6 @@
       "./plugins/fast-mode/index.ts",
       "./plugins/footer/index.ts",
       "./plugins/mermaid/index.ts",
-      "./plugins/math/index.ts",
       "./plugins/question/index.ts",
       "./plugins/editor/index.ts",
       "./plugins/terminal-support/index.ts",

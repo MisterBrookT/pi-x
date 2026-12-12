@@ -16,7 +16,7 @@ process.env.PI_CODING_AGENT_DIR = agentDir;
 const jiti = createJiti(import.meta.url);
 const T = await jiti.import("../../plugins/shared/tracker.ts");
 const W = await jiti.import("../../plugins/chat/waiting.ts");
-const { quietSubagentAttention, subagentConfigPath } = await jiti.import("../../plugins/background/subagent-settings.ts");
+const { quietSubagentAttention, subagentConfigPath } = await jiti.import("../../plugins/subagents/subagent-settings.ts");
 const registerBackground = await jiti.import("../../plugins/background/index.ts", { default: true });
 
 const M = 60_000;

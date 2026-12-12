@@ -1,6 +1,7 @@
 // @area ui-mac @speed pr
 // brook 2026-11-23: "math doesn't render in the phi TUI ... $$\$1 \;\rightarrow\; 1\ \text{YES} + 1\ \text{NO}$$ showed raw."
 // A real Pi TUI with every phi plugin: the faux model's math reply shows as Unicode; the saved text is unchanged.
+// Since pi 1.9.1 Pi's own Markdown renders LaTeX (pi-tui latex.js), so the math plugin is gone; this guards that native rendering holds.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai";

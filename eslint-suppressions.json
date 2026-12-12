@@ -234,11 +234,6 @@
       "count": 2
     }
   },
-  "plugins/background/subagent-settings.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "plugins/btw/btw.ts": {
     "complexity": {
       "count": 1
@@ -334,11 +329,6 @@
       "count": 1
     }
   },
-  "plugins/context/context-usage.ts": {
-    "complexity": {
-      "count": 2
-    }
-  },
   "plugins/context/image-tokens.ts": {
     "complexity": {
       "count": 1
@@ -422,11 +412,6 @@
   "plugins/history/store.ts": {
     "complexity": {
       "count": 2
-    }
-  },
-  "plugins/math/math.ts": {
-    "complexity": {
-      "count": 1
     }
   },
   "plugins/phi-anthropic/claude-auth.ts": {
@@ -675,6 +660,11 @@
   "plugins/subagents/simple-subagent.ts": {
     "complexity": {
       "count": 2
+    }
+  },
+  "plugins/subagents/subagent-settings.ts": {
+    "complexity": {
+      "count": 1
     }
   },
   "plugins/subagents/subagent-widget.ts": {

@@ -7,11 +7,9 @@ import test from "node:test";
 import {
 	continuedListMarker,
 	createImageLabel,
-	createPasteLabel,
 	expandSmartMarkers,
 	pastedImagePath,
 	readImageDimensions,
-	shouldCompactPaste,
 } from "../../plugins/editor/smart-editor.ts";
 
 test("continues ordered and bullet lists", () => {
@@ -32,22 +30,7 @@ test("detects pasted images without relying on a terminal filename", async () =>
 	assert.equal(pastedImagePath(path.replace(/\.png$/, ".txt")), undefined);
 });
 
-test("keeps ordinary dictation visible and compacts only large pastes", () => {
-	assert.equal(shouldCompactPaste("one\ntwo\nthree\nfour\nfive"), false);
-	assert.equal(shouldCompactPaste("x".repeat(501)), false);
-	assert.equal(shouldCompactPaste("x".repeat(4000)), false);
-	assert.equal(shouldCompactPaste("x".repeat(4001)), true);
-	for (const newline of ["\n", "\r\n", "\r"]) {
-		assert.equal(shouldCompactPaste(Array(20).fill("line").join(newline)), false);
-		assert.equal(shouldCompactPaste(Array(21).fill("line").join(newline)), true);
-	}
-	assert.equal(
-		createPasteLabel(1, "one\ntwo\nthree\nfour"),
-		"▤ paste 1  4 lines",
-	);
-});
-
-test("renders and expands compact image and paste rows", async () => {
+test("renders and expands the compact image row", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "phi-smart-editor-"));
 	const path = join(dir, "arbitrary-name.png");
 	const pngHeader = Buffer.alloc(24);
@@ -58,15 +41,29 @@ test("renders and expands compact image and paste rows", async () => {
 
 	assert.deepEqual(readImageDimensions(path), { width: 294, height: 490 });
 	const imageLabel = createImageLabel(1, path);
-	const pasteText = "one\ntwo\nthree\nfour";
-	const pasteLabel = createPasteLabel(1, pasteText);
 	assert.equal(imageLabel, "▣ image 1  294×490");
 	assert.equal(
 		expandSmartMarkers(
-			`${imageLabel}\n${pasteLabel}`,
+			`see ${imageLabel}`,
 			new Map([[1, { id: 1, path, label: imageLabel }]]),
-			new Map([[1, { id: 1, text: pasteText, label: pasteLabel }]]),
 		),
-		`${path}\n${pasteText}`,
+		`see ${path}`,
 	);
+});
+
+// Pi 1.9.1's editor folds a large paste into [paste #N +M lines] itself; the plugin hands every non-image paste to it.
+test("a large paste becomes Pi's own [paste #N] marker and expands on submit", async () => {
+	const { default: smartEditor } = await import("../../plugins/editor/index.ts");
+	const { TuiMainScreen: TUI } = await import("@earendil-works/pi-tui");
+	let factory;
+	smartEditor({ on: (e, f) => { if (e === "session_start") f({}, { mode: "tui", ui: { setEditorComponent: (fn) => { factory = fn; } } }); } });
+	const term = { write() {}, columns: 80, rows: 24, start() {}, stop() {}, hideCursor() {}, showCursor() {}, on() {}, kittyProtocolActive: false, setTitle() {} };
+	const theme = { borderColor: s => s, selectList: { selectedPrefix: s => s, selectedText: s => s, description: s => s, scrollInfo: s => s, noMatch: s => s } };
+	const editor = factory(new TUI(term), theme, { matches: () => false });
+	const big = Array.from({ length: 30 }, (_, i) => `line ${i}`).join("\n");
+	editor.handleInput(`\x1b[200~${big}\x1b[201~`);
+	assert.equal(editor.getText(), "[paste #1 +30 lines]");
+	assert.equal(editor.getExpandedText(), big);
+	editor.handleInput("\x1b[200~short\x1b[201~");
+	assert.equal(editor.getText(), "[paste #1 +30 lines]short", "a short paste stays inline");
 });

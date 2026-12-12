@@ -168,7 +168,7 @@ test("every plugin together: typing in a 30K-entry session stays under 16 ms per
 const SESSION_READ_ALLOWED = {
 	"todo/index.ts": "restore on session_start / tree change",
 	"core/session-cache.ts": "the one memoized helper",
-	"context/index.ts": "/context command and alt+e/alt+h export, run on demand",
+	"context/index.ts": "/context command and alt+e export, run on demand",
 	"core/capabilities.ts": "restore on session_start / tree change",
 	"core/tool-overrides.ts": "readOverrides has no callers in plugins/; not on a render path",
 	"phi-anthropic/index.ts": "moveRetiredProvider: one branch read on session start / model select, not a render path",

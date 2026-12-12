@@ -11,7 +11,6 @@ export const KEYMAP: KeyBinding[] = [
 	{ key: "left", context: "empty-input", owner: "pi-subagents", does: "select the subagent line" },
 	{ key: "ctrl+alt+f", context: "global", owner: "pi-subagents", does: "open the subagent fleet inspector" },
 	{ key: "alt+e", context: "global", owner: "context", does: "export the system prompt" },
-	{ key: "alt+h", context: "global", owner: "context", does: "open the full context as HTML" },
 ];
 /** A plugin's own keys (a /reload replaces them: same key and context). */
 export function registerKeys(list: KeyBinding[]): void {

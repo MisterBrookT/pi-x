@@ -16,12 +16,6 @@ export interface ImageReference {
 	label: string;
 }
 
-export interface PasteReference {
-	id: number;
-	text: string;
-	label: string;
-}
-
 /** Return the marker to continue after inserting a newline, or undefined for ordinary text. */
 export function continuedListMarker(
 	line: string,
@@ -54,11 +48,6 @@ export function pastedImagePath(text: string): string | undefined {
 	return undefined;
 }
 
-export function shouldCompactPaste(text: string): boolean {
-	// Dictation arrives as paste too; leave ordinary paragraphs editable inline.
-	return text.split(/\r\n|\r|\n/).length > 20 || text.length > 4000;
-}
-
 export function createImageLabel(id: number, path: string): string {
 	const dimensions = readImageDimensions(path);
 	const size = dimensions
@@ -67,23 +56,13 @@ export function createImageLabel(id: number, path: string): string {
 	return `▣ image ${id}  ${size || "file"}`;
 }
 
-export function createPasteLabel(id: number, text: string): string {
-	const lines = text.split(/\r\n|\r|\n/).length;
-	return lines > 1
-		? `▤ paste ${id}  ${lines} lines`
-		: `▤ paste ${id}  ${text.length} chars`;
-}
-
 export function expandSmartMarkers(
 	text: string,
 	images: ReadonlyMap<number, ImageReference>,
-	pastes: ReadonlyMap<number, PasteReference>,
 ): string {
 	let expanded = text;
 	for (const image of images.values())
 		expanded = expanded.replaceAll(image.label, image.path);
-	for (const paste of pastes.values())
-		expanded = expanded.replaceAll(paste.label, paste.text);
 	return expanded;
 }
 
