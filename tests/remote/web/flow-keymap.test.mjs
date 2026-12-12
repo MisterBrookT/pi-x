@@ -11,7 +11,7 @@ import { join } from "node:path";
 const src = (await import("../../../plugins/remote/web/core/js/14-keymap.ts")).default;
 const store = {};
 // 4u adds its Feed row from plugins/foryou (keyAdd); the conflict check covers the page as installed.
-const fyFeed = "keyAdd('inspector',['feed','Feed','The 4u feed (the inspector Feed tab)','global',['Mod+Shift+KeyO'],1]);";
+const fyFeed = "keyAdd('inspector',['feed','Feed','The 4u feed (the inspector Feed tab)','global',['Meta+Shift+KeyE'],1]);";
 assert.ok((await import("../../../plugins/foryou/web/js/02b-foryou-hooks.ts")).default.includes(fyFeed));
 const api = new Function("localStorage", "addEventListener", src + fyFeed + "\nreturn {KEYMAP,keyCombo,keyMatch,keyIs,keyConflicts,keymapReset,keyExpand};")(store, undefined);
 const ev = (o) => ({ ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, code: "", key: "", keyCode: 0, ...o });
@@ -30,7 +30,7 @@ test("⌘⇧F is Files on a Mac and on an iPad hardware keyboard, whatever e.key
 		{ metaKey: true, shiftKey: true, code: "", key: "f" },
 		{ ctrlKey: true, shiftKey: true, code: "KeyF", key: "F" }, // a PC keyboard
 	]) assert.equal(api.keyMatch(ev(e), "global"), "files", JSON.stringify(e));
-	assert.equal(api.keyMatch(ev({ metaKey: true, shiftKey: true, code: "KeyO", key: "O" }), "global"), "feed");
+	assert.equal(api.keyMatch(ev({ metaKey: true, shiftKey: true, code: "KeyE", key: "E" }), "global"), "feed");
 	assert.equal(api.keyMatch(ev({ metaKey: true, shiftKey: true, code: "KeyI", key: "I" }), "global"), "inspector");
 	assert.equal(api.keyMatch(ev({ metaKey: true, code: "", key: ",", keyCode: 188 }), "global"), "settings", "iPad ⌘, with keyCode only");
 	assert.equal(api.keyMatch(ev({ shiftKey: true, code: "Enter", key: "Enter" })), "newline", "Shift+Enter belongs to the text field");

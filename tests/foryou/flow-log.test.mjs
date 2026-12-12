@@ -70,7 +70,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
-		// brook 12-04: the Links section (Filtered) under Files is gone; the feed log opens with ⌘⇧O / openFeedLog.
+		// brook 12-04: the Links section (Filtered) under Files is gone; the feed log opens with ⌘⇧E / openFeedLog.
 		await page.waitForFunction(() => typeof openFeedLog === "function" && typeof token !== "undefined" && token);
 		await page.evaluate(() => openFeedLog());
 		const rows = page.locator(".lg-row:visible");

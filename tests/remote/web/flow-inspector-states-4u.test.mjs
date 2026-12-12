@@ -29,7 +29,7 @@ test("the inspector state machine: pure steps", async () => {
 	}
 });
 
-for (const vp of Object.keys(LAYOUTS)) test(`inspector tabs by keys and clicks (${vp} ${LAYOUTS[vp].width}): Info, Files, Feed; ⌘⇧F, ⌘⇧O, ⌘⇧I; composer keeps Shift+Enter`, async t => {
+for (const vp of Object.keys(LAYOUTS)) test(`inspector tabs by keys and clicks (${vp} ${LAYOUTS[vp].width}): Info, Files, Feed; ⌘⇧F, ⌘⇧E, ⌘⇧I; composer keeps Shift+Enter`, async t => {
 	const hub = await startFakeHub(remoteAppHtml);
 	hub.extra = { "/api/sessions/work/files": () => ({ path: "/tmp/w", home: "/tmp/w", parent: "", entries: [{ name: "notes.md", path: "/tmp/w/notes.md", kind: "markdown", size: 120 }] }),
 		"/api/inspector": () => ({ tabs: [{ name: "Info", icon: "info", sections: ["info", "helpers", "cron", "todo", "foryou"] }, { name: "Files", icon: "folder", sections: ["files"] }, { name: "Feed", icon: "list", sections: ["feed"] }] }),
@@ -65,8 +65,8 @@ for (const vp of Object.keys(LAYOUTS)) test(`inspector tabs by keys and clicks (
 	await page.locator("#fileList .file-row").first().waitFor();
 	if (vp !== "iphone") assert.equal(await page.evaluate(() => document.activeElement?.id), "input", "the composer keeps focus");
 	await checkComposer("files");
-	await press("Meta+Shift+KeyO");
-	assert.deepEqual(await state(), { open: true, tab: "feed" }, "⌘⇧O switches to the Feed tab");
+	await press("Meta+Shift+KeyE");
+	assert.deepEqual(await state(), { open: true, tab: "feed" }, "⌘⇧E switches to the Feed tab");
 	await page.locator("#inspFeed .lg-row").first().waitFor();
 	assert.match(await page.textContent("#inspFeed"), /Gmail/);
 	await checkComposer("feed");
@@ -90,6 +90,6 @@ for (const vp of Object.keys(LAYOUTS)) test(`inspector tabs by keys and clicks (
 	await press("Escape"); await press("Escape");
 	assert.equal((await state()).open, false, "Escape closes it");
 	assert.equal(await page.locator("#forYouPage:visible").count(), 0, "no separate feed page");
-	if (process.env.PHI_SHOTS) { await press("Meta+Shift+KeyO"); await page.screenshot({ path: `.shots/insp-feed-${vp}.png` }); }
+	if (process.env.PHI_SHOTS) { await press("Meta+Shift+KeyE"); await page.screenshot({ path: `.shots/insp-feed-${vp}.png` }); }
 	assert.deepEqual(errors, []);
 });
