@@ -18,9 +18,13 @@ export default function state(pi: ExtensionAPI, opts: { emit?: typeof emit } = {
 		id = ctx?.sessionManager?.getSessionId?.();
 		last = "";
 		busy = false;
-		// A helper's session file sits in <parent session>/<run id>/run-<n>/: that names its run and its parent.
+		// The parent (brook 12-11: workers nest under the session that started them), the base's rule in
+		// plugins/core/session-parent.ts (sessionParent; import it once the base pin has it): a helper's session file sits in
+		// <parent session>/<run id>/run-<n>/, which names its run and parent; else a worker started from a session's bash
+		// tool inherits PI_SESSION_ID (tmux's global env can carry a stale one: accepted). Its own id is no parent.
 		const m = /_([\w-]+)\/([0-9a-f-]{36})\/run-(\d+)\/[^/]*$/.exec(String(ctx?.sessionManager?.getSessionFile?.() ?? ""));
-		put("started", { name: pi.getSessionName?.() ?? null, cwd: ctx?.cwd ?? null, pid: process.pid, ...modelOf(ctx?.model), ...(e?.reason ? { reason: String(e.reason) } : {}), ...(m ? { parent: m[1], run: m[2], child: Number(m[3]) } : {}) });
+		const env = process.env.PI_SESSION_ID?.trim(), parent = m ? m[1] : env && env !== id ? env : undefined;
+		put("started", { name: pi.getSessionName?.() ?? null, cwd: ctx?.cwd ?? null, pid: process.pid, ...modelOf(ctx?.model), ...(e?.reason ? { reason: String(e.reason) } : {}), ...(parent ? { parent } : {}), ...(m ? { run: m[2], child: Number(m[3]) } : {}) });
 	});
 	// The selected model can be a router alias (auto / phi-auto); the reply says which model really answered.
 	let last = "";

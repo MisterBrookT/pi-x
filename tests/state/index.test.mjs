@@ -35,3 +35,25 @@ test("a writer failure never throws into Pi", async () => {
 	const h = {}; plugin({ on: (n, f) => { (h[n] ??= []).push(f); } }, { emit: () => { throw new Error("disk full"); } });
 	assert.doesNotThrow(() => { h.session_start[0]({}, { sessionManager: { getSessionId: () => "x" } }); h.agent_start[0]({}); });
 });
+
+// brook 2026-12-11 (plan): "worker sessions nest under the session that started them in the new page's sidebar."
+// Rule: `started` names the parent: a helper's run folder, else PI_SESSION_ID inherited from the starting session's bash
+// tool (the same rule as the base's plugins/core/session-parent.ts); a session's own id is never its parent.
+test("started names the parent: helper path first, else the inherited PI_SESSION_ID, never its own id", async () => {
+	process.env.STATE_EVENTS = mkdtempSync(join(tmpdir(), "state-"));
+	const { read } = await import("../../state/index.ts");
+	const plugin = (await import("../../plugins/state/index.ts")).default;
+	const start = (id, file, env) => {
+		const saved = process.env.PI_SESSION_ID;
+		if (env === undefined) delete process.env.PI_SESSION_ID; else process.env.PI_SESSION_ID = env;
+		try { const h = {}; plugin({ on: (n, f) => { (h[n] ??= []).push(f); } }); h.session_start[0]({}, { sessionManager: { getSessionId: () => id, getSessionFile: () => file } }); }
+		finally { if (saved === undefined) delete process.env.PI_SESSION_ID; else process.env.PI_SESSION_ID = saved; }
+		return read("session", id).find(e => e.event === "started");
+	};
+	assert.equal(start("w1", "/s/--w--/x_w1.jsonl", "lead").parent, "lead", "a worker started from a session's bash tool");
+	assert.equal(start("w2", "/s/--w--/x_w2.jsonl", "w2").parent, undefined, "its own id is no parent");
+	assert.equal(start("w3", "/s/--w--/x_w3.jsonl", undefined).parent, undefined);
+	const h = start("w4", "/s/--w--/2026-12-06T12-33-57-575Z_lead-2/be685260-8250-439d-8a8f-03fd5366ea55/run-1/session.jsonl", "other");
+	assert.equal(h.parent, "lead-2", "the helper path wins");
+	assert.equal(h.child, 1);
+});
