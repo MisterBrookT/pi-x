@@ -158,7 +158,7 @@ console.log("\n=== BODY: current Claude Code system blocks ===");
 check("system[0] is the billing header", String(b.system?.[0]?.text ?? "").startsWith(CLAUDE_BILLING_HEADER_PREFIX));
 check("system[0] carries cc_entrypoint=cli", String(b.system?.[0]?.text).includes("cc_entrypoint=cli"));
 // Layout E (brook's choice 2026-11-01, measured live): billing, Claude Code identity, then Pi's prompt with its own
-// identity line, minus only <docs> (available on demand through the deferred pi_docs tool).
+// identity line, minus only <docs>.
 check("system is billing, Claude Code identity, caller prompt", b.system?.length === 3, `got ${b.system?.length} blocks`);
 check("system[0] is the billing header", String(b.system?.[0]?.text).startsWith("x-anthropic-billing-header:"));
 check("system[1] is the Claude Code identity, verbatim", b.system?.[1]?.text === "You are Claude Code, Anthropic's official CLI for Claude.");

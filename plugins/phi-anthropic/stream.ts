@@ -367,7 +367,7 @@ const PI_DOCS_SECTION = /<docs>[\s\S]*?<\/docs>\n*/;
  *   CC identity block + prompt minus identity and <docs>    -> 200 (layout D, a001136)
  *   CC identity block + prompt minus <docs> (this, E)        -> 200
  *   no CC identity block + prompt minus <docs> (H)          -> 200 x3 (not used)
- * Observed results, not a statement of Anthropic's rules. The docs stay reachable via the deferred pi_docs tool.
+ * Observed results, not a statement of Anthropic's rules. Pi's docs paths stay in its README (phi#284 removed the unused pi_docs tool).
  * OAuth only: API-key Anthropic and every other provider (GPT etc.) get Pi's full prompt, docs included.
  */
 export function oauthSystemPrompt(prompt: string): string {
