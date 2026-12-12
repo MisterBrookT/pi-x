@@ -19,7 +19,7 @@
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
-    "@brooktang/pi-x": "git+ssh://git@github.com/MisterBrookT/phi.git#7cb5d902f71412c0383c08b621fa6bc070c38dbf",
+    "@brooktang/pi-x": "git+ssh://git@github.com/MisterBrookT/phi.git#ed9fa94c166c2c743cee850eed4522955669be20",
     "@narumitw/pi-lsp": "0.49.6"
   },
   "pi": {
@@ -57,6 +57,7 @@
     }
   },
   "devDependencies": {
+    "perfect-freehand": "1.2.3",
     "@earendil-works/pi-ai": "1.8.0",
     "@earendil-works/pi-coding-agent": "1.8.0",
     "@earendil-works/pi-tui": "1.8.0",
