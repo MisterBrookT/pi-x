@@ -1,4 +1,5 @@
 // @area ui-phone @speed pr
+// @passes-on-base the parent write is POST now (phi #306: the relay forwards a body only with POST); the rule is unchanged
 // brook 2026-12-13 (docs/agents.md "Two tiers, the board, the sidebar"): "phi-personal's sidebar.config shows group ->
 // sessions -> running subagents, with the run state on the row (phi  build: review 2/3). Finished subagents leave the
 // sidebar ... Drag a session onto a group in the sidebar to set its parent."
@@ -53,7 +54,7 @@ const read = (page, list) => page.evaluate(l => [...document.querySelector(l).qu
 	.map(el => el.dataset.id ? `${el.dataset.id}:${el.textContent.replace(/\s+/g, " ").trim()}` : `# ${el.textContent.replace(/\s+/g, " ").trim()}`), list);
 for (const [pageName, P] of Object.entries(PAGES)) for (const [device, viewport] of LAYOUTS) {
 	test(`${pageName} ${device} ${viewport.width}: group -> sessions -> running subagents, run state on the row; drag onto the group sets the parent`, async t => {
-		await fetch(`${base}/api/groups/parent`, { method: "PUT", headers, body: JSON.stringify({ session: "S-hub", parent: "" }) });
+		await fetch(`${base}/api/groups/parent`, { method: "POST", headers, body: JSON.stringify({ session: "S-hub", parent: "" }) });
 		const page = await newPage(t, { viewport, colorScheme: "dark" }), errors = [];
 		page.on("pageerror", e => errors.push(e.message));
 		await page.goto(`${base}${P.path}#token=${token}`);

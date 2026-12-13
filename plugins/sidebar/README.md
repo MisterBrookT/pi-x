@@ -7,7 +7,7 @@ default; the new page's group menu (Sidebar) switches back to phi's own list.
 
 - Data: the hub's board (base `plugins/remote/hub/groups.ts`, `GET /api/groups`, event `groups`): groups, roles, runs from
   `~/.phi/runs/<id>.jsonl`, todos, needs-you.
-- Drag a session row onto a group header: its parent becomes that group's orchestrator (`PUT /api/groups/parent`, kept in
+- Drag a session row onto a group header: its parent becomes that group's orchestrator (`POST /api/groups/parent`, kept in
   phi.db across restarts).
 
 ## Ownership
