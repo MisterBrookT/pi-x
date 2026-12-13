@@ -41,9 +41,9 @@ export const config: ConfigPart = {
 			}), "the chats and sources 4u reads each round"),
 		}),
 	},
-	// brook 12-13: the 4u feed is the inspector section 'feed'; with 4u installed the default tabs add a Feed tab.
+	// brook 12-13: the 4u feed is the inspector section 'feed'; with 4u installed the default tabs add a Feed tab (after the base's Info, Board, Files).
 	defaults: { knobs: { "4u": { weeklyAt: WEEKLY_DEFAULT } }, foryou: FORYOU_DEFAULTS, inspector: { tabs: [
-		{ name: "Info", icon: "info", sections: ["info", "helpers", "cron", "todo", "foryou"] }, { name: "Files", icon: "folder", sections: ["files"] }, { name: "Feed", icon: "list", sections: ["feed"] }] } },
+		{ name: "Info", icon: "info", sections: ["info", "helpers", "cron", "todo", "foryou"] }, { name: "Board", icon: "users", sections: ["board"] }, { name: "Files", icon: "folder", sections: ["files"] }, { name: "Feed", icon: "list", sections: ["feed"] }] } },
 	roles: {
 		"4u": { provider: "phi-codex", family: "sol", version: "newest" },
 		"4u-round": { provider: "phi-codex", family: "luna", version: "newest" },

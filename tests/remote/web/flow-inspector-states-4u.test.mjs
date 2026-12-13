@@ -1,5 +1,6 @@
 // @area ui-phone @speed pr
 // @passes-on-base 12-13: Feed is the inspector section 'feed' in a configured Feed tab (was INSP_TABS.push); Work is now Info
+// 12-13 (phi #301, one keymap): Files is ⌘E now; the base adds a Board tab (Info, Board, Files) and 4u adds Feed after it.
 // brook 2026-12-04 (iPad, live): "⌘⇧F opens the Feed (shortcut conflict); ⌘⇧I opens the inspector but it has no Files tab."
 // "He also wants the Feed moved into the inspector as a tab (the inspector holds Files, Feed and the rest)." "The
 // panel/inspector state as a small explicit state machine: state = closed | open(tab); events = shortcuts and clicks.
@@ -29,10 +30,10 @@ test("the inspector state machine: pure steps", async () => {
 	}
 });
 
-for (const vp of Object.keys(LAYOUTS)) test(`inspector tabs by keys and clicks (${vp} ${LAYOUTS[vp].width}): Info, Files, Feed; ⌘⇧F, ⌘⇧E, ⌘⇧I; composer keeps Shift+Enter`, async t => {
+for (const vp of Object.keys(LAYOUTS)) test(`inspector tabs by keys and clicks (${vp} ${LAYOUTS[vp].width}): Info, Board, Files, Feed; ⌘E, ⌘⇧E, ⌘⇧I; composer keeps Shift+Enter`, async t => {
 	const hub = await startFakeHub(remoteAppHtml);
 	hub.extra = { "/api/sessions/work/files": () => ({ path: "/tmp/w", home: "/tmp/w", parent: "", entries: [{ name: "notes.md", path: "/tmp/w/notes.md", kind: "markdown", size: 120 }] }),
-		"/api/inspector": () => ({ tabs: [{ name: "Info", icon: "info", sections: ["info", "helpers", "cron", "todo", "foryou"] }, { name: "Files", icon: "folder", sections: ["files"] }, { name: "Feed", icon: "list", sections: ["feed"] }] }),
+		"/api/inspector": () => ({ tabs: [{ name: "Info", icon: "info", sections: ["info", "helpers", "cron", "todo", "foryou"] }, { name: "Board", icon: "users", sections: ["board"] }, { name: "Files", icon: "folder", sections: ["files"] }, { name: "Feed", icon: "list", sections: ["feed"] }] }),
 		"/api/filter-log": () => ({ rows: [{ id: "b1", kind: "passed", source: "Gmail", at: STATE.now, count: 2, why: "a reply is due" }], stats: { in: 2, batches: 1, passed: 1, model: 0, rule: 0, cards: 0, errors: 0 } }) };
 	const browser = await launch();
 	t.after(async () => { await browser.close(); await hub.close(); });
@@ -46,9 +47,9 @@ for (const vp of Object.keys(LAYOUTS)) test(`inspector tabs by keys and clicks (
 	await settle(page);
 	const state = () => page.evaluate(() => ({ open: !document.getElementById("inspector").hidden, tab: document.querySelector('#inspector [data-insp-tab][aria-selected="true"]')?.dataset.inspTab }));
 	const press = async k => { await page.keyboard.press(k); await settle(page); }; // the dispatcher toggles the inspector synchronously; two frames paint it
-	await page.waitForFunction(() => document.querySelectorAll("#inspector [data-insp-tab]").length === 3);
+	await page.waitForFunction(() => document.querySelectorAll("#inspector [data-insp-tab]").length === 4);
 	const tabs = await page.locator("#inspector [data-insp-tab]").allTextContents();
-	assert.deepEqual(tabs, ["Info", "Files", "Feed"], "the inspector holds Info, Files and Feed");
+	assert.deepEqual(tabs, ["Info", "Board", "Files", "Feed"], "the inspector holds Info, Board, Files and Feed");
 
 	// Keys from the composer: focus and Shift+Enter survive every state.
 	await page.click("#input");
@@ -60,8 +61,8 @@ for (const vp of Object.keys(LAYOUTS)) test(`inspector tabs by keys and clicks (
 		assert.equal(await page.inputValue("#input"), "a\nb", `Shift+Enter = newline (${label})`);
 	};
 	await checkComposer("closed");
-	await press("Meta+Shift+KeyF");
-	assert.deepEqual(await state(), { open: true, tab: "files" }, "⌘⇧F opens Files, not the Feed");
+	await press("Meta+KeyE");
+	assert.deepEqual(await state(), { open: true, tab: "files" }, "⌘E opens Files, not the Feed");
 	await page.locator("#fileList .file-row").first().waitFor();
 	if (vp !== "iphone") assert.equal(await page.evaluate(() => document.activeElement?.id), "input", "the composer keeps focus");
 	await checkComposer("files");
@@ -70,10 +71,10 @@ for (const vp of Object.keys(LAYOUTS)) test(`inspector tabs by keys and clicks (
 	await page.locator("#inspFeed .lg-row").first().waitFor();
 	assert.match(await page.textContent("#inspFeed"), /Gmail/);
 	await checkComposer("feed");
-	await press("Meta+Shift+KeyF");
-	assert.deepEqual(await state(), { open: true, tab: "files" }, "⌘⇧F from Feed: Files");
-	await press("Meta+Shift+KeyF");
-	assert.equal((await state()).open, false, "⌘⇧F on Files: closed");
+	await press("Meta+KeyE");
+	assert.deepEqual(await state(), { open: true, tab: "files" }, "⌘E from Feed: Files");
+	await press("Meta+KeyE");
+	assert.equal((await state()).open, false, "⌘E on Files: closed");
 	await press("Meta+Shift+KeyI");
 	assert.deepEqual(await state(), { open: true, tab: "files" }, "⌘⇧I shows the last tab");
 	await press("Meta+Shift+KeyI");
