@@ -5,6 +5,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Agents, Role } from "./config.ts";
 import { loadAgents, promptText } from "./config.ts";
+import { registerRun, type Hub } from "./run.ts";
 
 const ENTRY = "phi-agent";
 
@@ -18,8 +19,10 @@ function findModel(ctx: ExtensionContext, id: string | undefined) {
 	return all.find(m => m.id === id && m.provider === ctx.model?.provider) ?? all.find(m => m.id === id);
 }
 
-export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = () => loadAgents()) {
+export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = () => loadAgents(), run?: { hub?: Hub; on?: () => boolean }) {
 	let current: Applied | undefined;
+	// Workflows (run.ts): `finish` in a subagent, `/run` and the inactive `run` tool; first, so a role's allowlist sees them.
+	registerRun(pi, run?.hub, run?.on);
 
 	const apply = async (name: string, ctx: ExtensionContext): Promise<string | undefined> => {
 		const roles = await load(), role = roles[name];

@@ -1,6 +1,6 @@
 # agents
 
-Agent roles and workflows (design: `docs/agents.md`). Built so far: steps 1 and 2 (roles, engine core, checks). Nothing starts sessions yet.
+Agent roles and workflows (design: `docs/agents.md`). Built: steps 1-4 (roles, engine, checks, the hub running subagents, `/run`, the `run` tool, the palette entry). Workflows are opt-in: config `agents.workflows` (default off).
 
 - **Roles** (`agents.config.ts` at the repo root, prompts in `prompts/`): a session started with `PHI_AGENT=<role>` takes the role at session start; `/agent <role>` switches a running one, `/agent` lists, `/agent pi` = plain pi. A role sets the prompt (`promptMode` replace or append), the tool allowlist, the model (`id`, `provider/id` or `inherit`) and thinking. The role is saved as a `phi-agent` session entry, so `/reload` and resume keep it. No PHI_AGENT and no `/agent` = nothing changes.
 - **Workflows** (`workflows.config.ts`): states of kind agent, fanout, choose, ask, end. Each agent state has `timeout`, `idle`, `retry` and `catch` (own or `defaults`); every loop carries `maxRounds` (running out ends the run `partial`).
@@ -12,9 +12,10 @@ Agent roles and workflows (design: `docs/agents.md`). Built so far: steps 1 and 
 - `values.ts`: result schema check, `choose` conditions (`field`, `!field`, `a.b`), `over` lookup, `{{goal}}` / `{{item}}` / `{{state.field}}` templates.
 - `lint.ts`: config lint (roles exist, every state reaches an end, every loop bounded, timeouts and catch, nothing unreachable).
 - `tla.ts`: one TLA+ spec per workflow (agents unfair, engine and timers weakly fair). `node scripts/tlc.mjs` runs TLC on `Spec` (must pass) and `SpecNoTimers` (must fail Termination).
-- `index.ts`: the Pi extension (listed in package.json `pi.extensions`).
+- `index.ts`: the Pi extension (listed in package.json `pi.extensions`); `run.ts`: its `finish` tool (subagents only), `/run` and the `run` tool.
+- `hub.ts`: the hub routes (`/api/agents/...`); `runner.ts`: feeds the engine, writes the log, carries out the effects (cap 2, deadline timer, tmux watch, restart replay); `store.ts`: the run log; `tmux.ts`: the hub's `phi-agents` tmux; `settings.ts`: the `agents.workflows` switch; `web.ts`: "Run workflow…" in the palette.
 
 ## Ownership
 
-- **Writes:** a `phi-agent` custom entry in the session file (the role).
-- **Check:** `node --test tests/agents/*.test.mjs`; TLC: `tests/agents/flow-tlc.test.mjs` (nightly) or `node scripts/tlc.mjs`.
+- **Writes:** a `phi-agent` (role) and `phi-run` (a subagent's run token) custom entry in the session file; `~/.phi/runs/<id>.jsonl` (the hub, only with workflows on); tmux sessions on the `phi-agents` socket.
+- **Check:** `node scripts/test.mjs tests/agents/*.test.mjs` (hub flows with a fake pi: `flow-hub-runs`; setting off: `flow-workflows-off`); TLC: `tests/agents/flow-tlc.test.mjs` (nightly) or `node scripts/tlc.mjs`.

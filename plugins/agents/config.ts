@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { bool, obj, type ConfigPart } from "../core/config-nodes.ts";
 
 export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
@@ -56,7 +57,13 @@ export interface EndState { end: EndStatus }
 export type EndStatus = "done" | "failed" | "partial";
 export type State = AgentState | FanoutState | ChooseState | AskState | EndState;
 
-export interface Workflow { start: string; states: Record<string, State>; defaults?: Guard }
+export interface Workflow {
+	/** One line for pickers (the palette's "Run workflow…", `/run`). */
+	description?: string;
+	start: string;
+	states: Record<string, State>;
+	defaults?: Guard;
+}
 export type Workflows = Record<string, Workflow>;
 
 export const defineAgents = <T extends Agents>(agents: T): T => agents;
@@ -79,3 +86,10 @@ export function promptText(role: Role, dir = CONFIG_DIR): string | undefined {
 	if (!/^\.{0,2}\//.test(p) && !/\.(md|txt)$/.test(p)) return p;
 	return readFileSync(isAbsolute(p) ? p : resolve(dir, p), "utf8").trim();
 }
+
+// brook 12-14: workflows are opt-in. `agents.workflows` (config.json) defaults to off; off = /run and the run tool say
+// "workflows are off" and the hub starts no run machinery (no run store, no timer, no sessions).
+export const config: ConfigPart = {
+	fields: { agents: obj({ workflows: bool("workflows on: /run, the run tool and the palette's Run workflow start runs in the hub") }) },
+	defaults: { agents: { workflows: false } },
+};

@@ -1,0 +1,27 @@
+#!/usr/bin/env node
+// A fake `pi` for the hub flow tests (tests/agents/flow-hub-runs.test.mjs): started by the hub's runner through launchPi
+// in the test's own tmux server, like a real subagent. It records how it was started (<FAKE_PI_DIR>/<run>-<token>.json),
+// registers with the hub as a live, busy session (PUT /agent/<id>, the session's own activity), and waits for the test to
+// say what to do in <FAKE_PI_DIR>/<run>-<token>.go: { result } or { failed } -> POST finish (a 422 drops the .go file); { exit: true } -> exit.
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const argv = process.argv.slice(2), arg = n => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
+const sessionId = arg("--session-id"), name = arg("--name"), prompt = argv.at(-1);
+const [run, state, token] = (process.env.PHI_RUN ?? "").split(":");
+const dir = process.env.FAKE_PI_DIR, base = join(dir, `${run}-${token}`);
+const port = process.env.PHI_REMOTE_PORT, auth = { authorization: `Bearer ${process.env.FAKE_HUB_TOKEN}`, "content-type": "application/json" };
+writeFileSync(`${base}.json`, JSON.stringify({ pid: process.pid, sessionId, name, prompt, cwd: process.cwd(), role: process.env.PHI_AGENT, run: process.env.PHI_RUN, parent: process.env.PI_SESSION_ID ?? null, state }));
+const hub = (method, path, body) => fetch(`http://127.0.0.1:${port}${path}`, { method, headers: auth, body: body && JSON.stringify(body) }).then(r => r.json().then(b => ({ status: r.status, body: b })), e => { writeFileSync(`${base}.err`, String(e?.cause ?? e)); return { status: 0 }; });
+setInterval(() => void hub("PUT", `/agent/${sessionId}`, { name, cwd: process.cwd(), busy: true }), 300);
+let sent = false;
+setInterval(async () => {
+	if (sent || !existsSync(`${base}.go`)) return;
+	const go = JSON.parse(readFileSync(`${base}.go`, "utf8"));
+	if (go.exit) process.exit(1);
+	const r = await hub("POST", `/api/agents/runs/${run}/finish`, { token, ...go });
+	if (r.status === 0) return; // the hub is down (a restart): try again
+	writeFileSync(`${base}.done`, JSON.stringify(r));
+	if (r.status !== 422) { sent = true; await hub("DELETE", `/agent/${sessionId}`); setTimeout(() => process.exit(0), 5000); }
+	else unlinkSync(`${base}.go`); // a rejected result: the test may give a better one
+}, 200);

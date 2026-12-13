@@ -1,6 +1,9 @@
 # Agents and workflows (design, brook 12-13)
 
-Status: steps 1 and 2 of the build order are built (`plugins/agents/`, `agents.config.ts`, `workflows.config.ts`); nothing starts sessions yet.
+Status: steps 1-4 are built (`plugins/agents/`, `agents.config.ts`, `workflows.config.ts`): roles, the engine, the hub
+running subagents, and `/run`, the `run` tool and the palette's "Run workflow…". Workflows are opt-in: config
+`agents.workflows` (default off). Off = `/run` and `run` say "workflows are off", the hub starts no run machinery, and the
+`subagent` tool is pi-subagents exactly as before (brook 12-14: no rerouting, no `single` backend yet).
 Research behind it: `refer/*/notes.md` (t3code, pi-subagents, Claude Code subagents, OpenAI Agents/Codex, XState, LangGraph,
 Temporal, Step Functions, TLA+). The TLA+ sketch in `refer/tla/` already checks with TLC.
 
@@ -167,6 +170,30 @@ Build order (replaces the one above from step 3): 3 hub runs subagents (start, f
 reattach); 4 `/run`, `run` tool, palette, `subagent` -> single, retire pi-subagents; 5 board data in the hub, then the
 configurable sidebar (phi) + phi-personal's config + drag to group; 6 inspector Board tab; 7 one real `build` run in the
 phi session with a subagent killed mid-run.
+
+## How steps 3-4 are built (brook 12-14)
+
+- **Run store:** `~/.phi/runs/<id>.jsonl`, the engine's events plus the hub's own lines (`hub`: run, start, session, ask,
+  rejected), replayed with `engine.replay`. A `start` line is written with the events, before the session starts; the
+  `session` line (pi session id, tmux name) before `tmux new-session`, so a hub that dies in between reattaches.
+- **Sessions:** plain `pi` via `launchPi` (tmux branch) on the hub's own tmux socket `phi-agents` (`tmux -L phi-agents
+  attach -t <run>-<token>` to watch one), `/bin/sh` with no user tmux config so the hub's env reaches pi unchanged.
+  Env: `PHI_AGENT`, `PHI_RUN=<run>:<state>:<token>`, `PI_SESSION_ID=<parent>` (so it nests). No Pi session owns the tmux
+  server: a parent's reload, restart or exit kills nothing. A `worktree: true` role gets `git worktree add` beside the repo.
+- **Cap:** at most 2 subagent sessions at once across every run; the rest wait in order.
+- **Reports:** the `finish` tool (only in a session started with `PHI_RUN`) posts `/api/agents/runs/<id>/finish`; a result
+  off the schema is sent back twice for a correction (422), the third counts as `bad_result`. Heartbeat = the session
+  busy in the hub's live list; a tmux session that is gone = `crashed`; a session that went idle without `finish` gets
+  one nudge. Deadlines: one timer at the next absolute deadline from the log, re-armed after a restart.
+- **Hub restart:** every open run is replayed, its running tokens reattached by session id, tokens that never got a
+  session started; a token that has a session is never started again.
+- **brook:** `ask` states and run ends go to the parent session as a quiet note, a push and an `agents` page event;
+  answer with `/run answer <id> <option>` (or POST `/api/agents/runs/<id>/answer`).
+- **Routes** (`plugins/agents/hub.ts`): `GET /api/agents/workflows` (with each `description`), `GET|POST /api/agents/runs`,
+  `GET /api/agents/runs/<id>`, `POST .../finish|heartbeat|error|answer|cancel`. The phone relay forwards list, start,
+  answer and cancel only.
+- **Triggers:** `/run <workflow> <goal>` (`/run` lists; `status`, `answer`, `cancel`), the `run` tool (registered
+  inactive; a role's allowlist turns it on, e.g. orchestrator), "Run workflow…" in the palette (⌃⌥R) for the open session.
 
 ## Open (decide later)
 

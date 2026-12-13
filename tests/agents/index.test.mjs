@@ -12,18 +12,20 @@ const ALL = ["read", "bash", "edit", "write", "web_search", "fetch_content", "ch
 const MODELS = [{ provider: "phi-anthropic", id: "claude-opus-5-5" }, { provider: "phi-anthropic", id: "claude-sonnet-5" }];
 
 function fakePi({ entries = [], roles = agentsConfig, auth = true } = {}) {
-	const handlers = new Map(), commands = new Map(), notes = [], appended = [];
+	const handlers = new Map(), commands = new Map(), tools = new Map(), notes = [], appended = [];
 	const s = { tools: [...ALL], model: MODELS[1], thinking: "high" };
+	const known = () => [...ALL, ...tools.keys()];
 	const pi = {
 		on: (n, h) => handlers.set(n, h),
 		registerCommand: (n, c) => commands.set(n, c),
+		registerTool: (t) => { tools.set(t.name, t); if (t.defaultActive !== false && !s.tools.includes(t.name)) s.tools.push(t.name); },
 		getActiveTools: () => [...s.tools],
-		setActiveTools: (t) => { s.tools = t.filter(x => ALL.includes(x)); },
+		setActiveTools: (t) => { s.tools = t.filter(x => known().includes(x)); },
 		setModel: async (m) => { if (auth) s.model = m; return auth; },
 		setThinkingLevel: (l) => { s.thinking = l; },
 		appendEntry: (customType, data) => { appended.push({ customType, data }); entries.push({ type: "custom", customType, data }); },
 	};
-	registerAgents(pi, async () => roles);
+	registerAgents(pi, async () => roles, { hub: async () => { throw new Error("no hub in this test"); }, on: () => false });
 	const ctx = {
 		get model() { return s.model; },
 		modelRegistry: { getAll: () => MODELS, find: (p, id) => MODELS.find(m => m.provider === p && m.id === id) },
@@ -46,7 +48,7 @@ test("no PHI_AGENT: nothing changes (plain pi)", async () => {
 test("PHI_AGENT=orchestrator at start: prompt replaced, tools narrowed to the allowlist, model and thinking set; the env is consumed", async () => {
 	const p = fakePi();
 	await withEnv("orchestrator", async () => { await p.start(); assert.equal(process.env.PHI_AGENT, undefined, "a pi started from this session's bash is not an orchestrator too"); });
-	assert.deepEqual(p.s.tools, ["read", "bash", "chat"], "allowlist; unknown tools (run, not built yet) are ignored");
+	assert.deepEqual(p.s.tools, ["read", "bash", "chat", "run"], "allowlist; `run` (registered inactive) is turned on by the role");
 	assert.equal(p.s.model.id, "claude-opus-5-5"); assert.equal(p.s.thinking, "medium");
 	const o = p.prompt();
 	assert.equal(o.customPrompt, promptText(agentsConfig.orchestrator)); assert.match(o.customPrompt, /orchestrator/);
