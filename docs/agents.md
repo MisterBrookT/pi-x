@@ -1,0 +1,176 @@
+# Agents and workflows (design, brook 12-13)
+
+Status: steps 1 and 2 of the build order are built (`plugins/agents/`, `agents.config.ts`, `workflows.config.ts`); nothing starts sessions yet.
+Research behind it: `refer/*/notes.md` (t3code, pi-subagents, Claude Code subagents, OpenAI Agents/Codex, XState, LangGraph,
+Temporal, Step Functions, TLA+). The TLA+ sketch in `refer/tla/` already checks with TLC.
+
+## What brook decided
+
+- **Agent roles** live in `agents.config.ts`: prompt, tools, skills, model. The plain role is pi itself.
+- **Workflows** live in a separate `workflows.config.ts`: states, which role runs each state, where each state goes next.
+  The engine is general (loops, n parallel workers, branches, round limits); recipes are just config.
+- **Code moves a workflow**, never a model. The orchestrator agent picks which workflow and with what goal.
+- **Groups are not configured**: a group is an orchestrator plus the sessions it started (the parent link, phi #292).
+- **Todos stay each agent's own.** Progress shows in the session strip, the inspector and a board.
+- **4u stays as it is.**
+- **TLA+ proves the engine**: every run ends, nothing hangs, no agent is left running.
+- **Our own code.** No pi-subagents runtime, no workflow library.
+- **Agents are normal pi sessions** in today's chat page. Terminal and magic tabs come later.
+- **With no workflow, nothing changes**: every session is plain pi, as today.
+
+## The parts
+
+```mermaid
+flowchart LR
+  B[brook / orchestrator agent] -- "run(workflow, goal)" --> E
+  subgraph hub["phi hub (long-lived, owns every run)"]
+    E["engine: decide(state, event) -> events + effects"] --> L[(runs/&lt;id&gt;.jsonl)]
+    E --> X[effects: start / prompt / stop a pi session]
+  end
+  X --> S1[pi session: role researcher]
+  X --> S2[pi session: role worker x n]
+  S1 & S2 -- "finish(token, result) / heartbeat / exit" --> E
+  T[timer: deadlines] --> E
+  L --> V[strip, inspector, board]
+```
+
+1. **The hub owns every run.** It already outlives sessions and releases. A session ending, a parent ending, or a
+   `/reload` kills nothing below it (the bug that lost a worker on 12-13). Watchers read runs from the hub over HTTP,
+   never from tmux, pid files or `$TMPDIR`.
+2. **The engine is a pure function** `decide(state, event) -> { events, effects }` with no I/O (t3code). Events go to an
+   append-only `~/.phi/runs/<id>.jsonl`; the run's state is a replay of it (Temporal). Effects run after the events are
+   written, so a crash between the two replays safely.
+3. **Agents run as plain pi sessions**, started with `launchPi` (phi-personal `core/launch.ts`) with `PHI_AGENT=<role>`
+   and `PHI_RUN=<run>:<state>:<token>`. The `agents` extension applies the role (prompt, tools, model) at session start.
+   The session's parent is the orchestrator, so it shows in its group.
+4. **An agent reports through one tool**, `finish(result)`, whose shape is the state's `result` schema. The token ties
+   the report to one state in one round; a report with an old token is ignored (Step Functions' task token). A result
+   that does not match the schema gets 2 correction prompts, then counts as `failed`.
+5. **Silence is an event.** Each agent state has a run timeout and an idle (heartbeat) timeout; the session's own
+   activity is the heartbeat. A session that exits, crashes or goes quiet becomes `timeout` or `crashed`. Deadlines are
+   absolute times in the log, re-armed after a hub restart.
+6. **On a hub restart** the engine replays each open run and reattaches to its live sessions by id; it never starts a
+   finished state again.
+
+## agents.config.ts
+
+```ts
+import { defineAgents } from "@phi/agents";
+
+export default defineAgents({
+  pi: {},                                            // plain pi: pi's own prompt, every tool
+  orchestrator: {
+    prompt: "./prompts/orchestrator.md",             // replaces pi's system prompt
+    tools: ["read", "bash", "chat", "run"],          // allowlist; `run` starts a workflow
+    model: "claude-opus-5-5", thinking: "medium",
+  },
+  researcher: { prompt: "./prompts/researcher.md", tools: ["read", "bash", "web_search", "fetch_content"] },
+  worker:     { prompt: "./prompts/worker.md",     tools: ["read", "bash", "edit", "write"], worktree: true },
+  reviewer:   { prompt: "./prompts/reviewer.md",   tools: ["read", "bash"], model: "inherit" },
+});
+```
+
+- Fields: `prompt` (file or inline; omitted = pi's own), `promptMode: "replace" | "append"`, `tools` (allowlist;
+  omitted = all), `skills`, `model` (or `inherit`), `thinking`, `maxTurns`, `worktree`.
+- A role can only narrow what an agent may do. Account, sandbox and approvals always come from the session that
+  started the run (Codex's rule).
+- The orchestrator is just a role. Starting one: `pi --agent orchestrator`, or `/agent orchestrator` in a running session.
+
+## workflows.config.ts
+
+```ts
+import { defineWorkflows } from "@phi/agents";
+
+export default defineWorkflows({
+  build: {
+    start: "research",
+    states: {
+      research: { agent: "researcher", result: { tasks: "string[]" }, next: "work" },
+      work: {
+        fanout: { agent: "worker", over: "tasks", maxConcurrency: 2, tolerate: 0 },
+        result: { summary: "string", pr: "number?" },
+        next: "review",
+      },
+      review: {
+        agent: "reviewer",
+        result: { ok: "boolean", redo: "string[]", notes: "string" },
+        choose: [{ if: "ok", go: "done" }, { else: "work", only: "redo", maxRounds: 3 }],
+      },
+      done: { end: "done" },
+    },
+    defaults: { timeout: "2h", idle: "20m", catch: "ask" },  // catch: any unhandled error goes to brook
+  },
+});
+```
+
+- **State kinds** (a closed set, so the TLA+ translation stays mechanical):
+  `agent` (one session), `fanout` (n sessions, n from a result field, at most `maxConcurrency` at once,
+  `tolerate` = failures allowed), `choose` (branch on the result, no agent), `ask` (waits for brook, with a timeout),
+  `end` (`done`, `failed` or `partial`).
+- **Every back-edge carries `maxRounds`.** Running out goes to `partial`, never loops again.
+- **Every agent state has `timeout` and `idle`** (from `defaults` when not set) and handles the built-in errors
+  `timeout`, `idle`, `crashed`, `failed`, `bad_result` with `retry` then `catch`. Unhandled = a config error.
+- **A fan-out keeps finished results.** A redo round restarts only the tasks the reviewer named (`only: "redo"`).
+- **Prompts for each state** are built from the run goal plus earlier results (`{{goal}}`, `{{research.tasks}}`), plain
+  templates, no code in config.
+- One global cap: at most 2 workflow sessions run at once on this Mac (16 GB); the rest queue.
+
+## Checks
+
+| Check | When | What it proves |
+|---|---|---|
+| Config lint (TypeScript, plain test) | commit | every role named exists; every state reaches an `end`; every back-edge has `maxRounds`; every agent state has timeouts and handles every error; no unreachable state |
+| Engine unit tests (`decide` is pure) | commit | each transition, replay of a log gives the same state, stale tokens ignored |
+| TLA+, generated per workflow from the config | nightly | `Termination` (every run ends, agents may crash or hang), `NoOrphans` (no session running when a run ends), `EndsStay`; a twin spec with timers off must fail, so CI shows the timeouts do the work |
+| One real run end to end | PR of the engine | a `build` run on a small phi task, with a worker killed mid-run |
+
+TLC runs with Homebrew's OpenJDK (`/opt/homebrew/opt/openjdk@21`) and `tla2tools.jar`; `/usr/bin/java` is a stub.
+
+## What brook sees
+
+- **Session strip:** the run's state next to `todo 3/9`, e.g. `build: review 2/3`.
+- **Inspector:** for the selected session, its role, run, state and result; for an orchestrator, its runs.
+- **Board:** every group (orchestrator + its sessions), each session's todos and status, each run's current state,
+  and a "needs you" list (`ask` states and failed runs), answered with one click.
+
+## Build order (each a small PR, tests first)
+
+1. `@phi/agents` types + `agents.config.ts` + the `agents` extension (roles applied at session start; `/agent`).
+2. Engine core: `decide`, the run log, config lint, unit tests, the TLA+ generator + TLC in the nightly.
+3. The hub side: run store, effects through `launchPi`, `finish`/heartbeat routes, deadlines, restart replay.
+4. The `run` tool for orchestrators; first real `build` run on a phi task.
+5. Strip, inspector, board.
+6. Retire pi-subagents once nothing uses it (move what we still need, delete the rest).
+
+## Two tiers, the board, the sidebar (brook 12-13, round 2)
+
+| Tier | Kinds | What it means |
+|---|---|---|
+| **Session agent** | `pi` (plain), `orchestrator` | Long-lived, owns an area or a repo. Its role is applied on start, `/reload` and resume. brook talks to any of them directly; by default he talks to an orchestrator (e.g. `tools` over hub, phi, phi-personal). |
+| **Subagent** | `researcher`, `scout`, `worker`, `reviewer`, ... | Short-lived, one task inside a session's repo. Run by the hub, so the starting session's reload, restart or exit kills nothing. Ends with `finish`. |
+
+- `agents.config.ts` marks each role's tier (`tier: "session" | "subagent"`).
+- **Workflows run inside a session**, with that session's subagents: `/run <workflow> <goal>`, the palette's
+  "Run workflow…", or because the session's orchestrator asked by message. Orchestrators coordinate sessions; they do
+  not run workflows themselves.
+- **One mechanism for helpers**: the `subagent` tool becomes `run("single", { agent, goal })`, a one-state workflow.
+  pi-subagents goes once nothing uses it.
+- **The board is the one source of truth** (hub data): groups (an orchestrator and the sessions whose parent it is),
+  sessions, running subagents, each run's state, todos, what waits on brook. The sidebar and the inspector only show it.
+- **The sidebar is configurable in phi** (levels, row parts, sort and filter), shared by both pages, one code path;
+  phi's default is today's list. phi-personal's `sidebar.config.ts` shows group -> sessions -> running subagents, with
+  the run state on the row (`phi · build: review 2/3`). Finished subagents leave the sidebar; their results stay in the run.
+- **Drag a session onto a group** in the sidebar to set its parent; an orchestrator can also adopt or start sessions.
+- The inspector gets a **Board** tab: the selected group or session as a tree with roles, run states, todos, needs-you.
+
+Build order (replaces the one above from step 3): 3 hub runs subagents (start, finish, heartbeat, deadlines, replay,
+reattach); 4 `/run`, `run` tool, palette, `subagent` -> single, retire pi-subagents; 5 board data in the hub, then the
+configurable sidebar (phi) + phi-personal's config + drag to group; 6 inspector Board tab; 7 one real `build` run in the
+phi session with a subagent killed mid-run.
+
+## Open (decide later)
+
+- What counts as finished per role beyond `finish` (e.g. a worker's PR open with CI green), and the orchestrator's
+  periodic check.
+- Board layout and what else it lists.
+- Approvals before risky actions (merge, deploy, outbound messages).

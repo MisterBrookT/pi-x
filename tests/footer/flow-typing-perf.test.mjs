@@ -167,6 +167,7 @@ test("every plugin together: typing in a 30K-entry session stays under 16 ms per
 // a new call site fails until it is either moved to session-cache or listed.
 const SESSION_READ_ALLOWED = {
 	"todo/index.ts": "restore on session_start / tree change",
+	"agents/index.ts": "restore the role once on session_start",
 	"core/session-cache.ts": "the one memoized helper",
 	"context/index.ts": "/context command and alt+e export, run on demand",
 	"core/capabilities.ts": "restore on session_start / tree change",
