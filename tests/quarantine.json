@@ -1,0 +1,4 @@
+{
+  "why": "Test files that were flaky (failed, then passed alone) in the PR gate or the nightly (scripts/quarantine.mjs). They still run in the gate, non-blocking, and in the nightly; out after 3 green nightlies in a row or with the fix PR, which removes the entry.",
+  "files": []
+}

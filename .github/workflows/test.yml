@@ -1,5 +1,6 @@
 name: test
 # brook 2026-12-10 (repo split): phi-personal's tests against the phi base pinned in package.json (page tests in headless chromium too).
+# brook 12-14: the files the diff can affect, flaky files quarantined at once (hub testing.md rule 8 and the pr row).
 # brook 12-14: PRs only. A push to main re-ran exactly what its PR had just passed (half the private minutes).
 on:
   pull_request:
@@ -8,8 +9,16 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # brook 12-14 (hub testing.md rule 8): a file flaky in this gate goes to tests/quarantine.json through a small
+    # auto-merge PR (the base's scripts/quarantine.mjs); this gate still passes.
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the affected files are picked by the diff against the PR's base
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -19,5 +28,17 @@ jobs:
       - run: node node_modules/@brooktang/pi-x/scripts/checks.mjs
       # brook 2026-12-11: "CI on phi-personal PRs should have caught this when the pin moved": the page tests (4u strip,
       # inspector) run here too, so a base fixture or page change that breaks them fails the PR, the nightly pin bump included.
-      - run: npx playwright install --with-deps chromium
-      - run: node scripts/test.mjs --tier pr --browser
+      # brook 12-14: Playwright only when a selected file needs a browser (most PRs touch no page).
+      - id: sel
+        run: |
+          n=$(node scripts/test.mjs --tier pr --browser ${{ github.event_name == 'pull_request' && format('--affected --base {0}', github.event.pull_request.base.sha) || '' }} --list-browser | tail -1)
+          echo "browser=$n" >> "$GITHUB_OUTPUT"; echo "browser files: $n"
+      - if: steps.sel.outputs.browser != '0'
+        run: npx playwright install --with-deps chromium
+      # brook 12-14 (hub testing.md, the pr row): a PR runs the pr files its diff can affect; the whole tier when a shared
+      # foundation (package files, test helpers, this workflow) changed.
+      - run: node scripts/test.mjs --tier pr --browser ${{ github.event_name == 'pull_request' && format('--affected --base {0}', github.event.pull_request.base.sha) || '' }} --flaky-out ${{ runner.temp }}/flaky.jsonl
+      - if: always() && github.event_name == 'pull_request'
+        run: node scripts/quarantine.mjs --pr ${{ github.event.pull_request.number }} --workflow test.yml ${{ runner.temp }}/flaky.jsonl
+        env:
+          GH_TOKEN: ${{ github.token }}

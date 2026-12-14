@@ -25,7 +25,8 @@ route-outcome, ...); `../core/` is the base's core, linked in.
 ## Develop and test
 
     npm install                      # installs the pinned base and links it
-    node scripts/test.mjs            # commit + pr tests, no browser (CI adds --browser)
+    node scripts/test.mjs            # commit + pr tests, no browser (CI adds --browser and --affected: only the
+                                     # files the PR can affect; flaky ones go to tests/quarantine.json)
     node scripts/test.mjs --tier nightly --browser
     node --test tests/<file>.test.mjs   # one file (set PHI_PACKAGES=$PWD)
 
