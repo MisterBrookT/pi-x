@@ -1,33 +1,53 @@
 // @area health @speed commit
-// 4u decision: add `memory` (pressure warn/critical or high swap, sustained over 3 samples, no flapping) and `disk` (below 15 GB free, hysteresis +2 GB) health checks with injected readers.
+// hub 12-14: `memory` alerts on critical pressure, warn held ~15 min, one process +3 GB RSS in ~10 min, or swap +4 GB in ~30 min (not on swap used); closes after 3 good samples.
+// 4u decision: and `disk` (below 15 GB free, hysteresis +2 GB) health checks with injected readers.
 import test from "node:test";
 import assert from "node:assert/strict";
 const R = await import("../../plugins/health/resources.ts");
 const { CHECKS } = await import("../../plugins/health/runner.ts");
 const GB = 1024 ** 3;
-const ok = { pressure: 1, swapUsed: 0, swapTotal: 4 * GB };
-const mem = (...samples) => { let st, i = 0; return () => R.checkMemory({ read: () => samples[i++], state: () => st, save: s => { st = s; } }); };
+const MIN = 60_000, T = 10 * MIN;
+const ok = (i, x = {}) => ({ at: i * T, pressure: 1, swapUsed: 9 * GB, procs: [{ pid: 7, rss: GB, comm: "node" }], ...x });
+const mem = () => { let st; return s => R.checkMemory({ read: () => s, state: () => st, save: x => { st = x; } }); };
 
-test("memory: a blip does not alert; sustained bad does; 3 good samples close it", () => {
-	const run = mem(...Array(R.MEMORY_SAMPLES - 1).fill({ ...ok, pressure: 2 }), ok, ...Array(R.MEMORY_SAMPLES).fill({ ...ok, pressure: 2 }), ok, ok, ok);
-	for (let i = 0; i < R.MEMORY_SAMPLES - 1; i++) assert.deepEqual(run(), {});
-	assert.deepEqual(run(), {}); // good sample resets the streak
-	for (let i = 0; i < R.MEMORY_SAMPLES - 1; i++) assert.deepEqual(run(), {});
-	assert.match(run().fail, /memory pressure warn/);
-	for (let i = 0; i < R.MEMORY_SAMPLES - 1; i++) assert.ok(run().fail); // still open while recovering
-	assert.deepEqual(run(), {});
+test("memory noise: 9 GB swap, normal pressure, no growth never alerts", () => {
+	const run = mem();
+	for (let i = 0; i < 20; i++) assert.deepEqual(run(ok(i)), {});
 });
-test("memory: critical pressure and high swap are named", () => {
-	assert.match(R.memoryProblem({ ...ok, pressure: R.PRESSURE_CRITICAL }), /critical/);
-	assert.match(R.memoryProblem({ ...ok, swapUsed: R.SWAP_USED_MAX_BYTES + 1, swapTotal: 100 * GB }), /swap/);
-	assert.match(R.memoryProblem({ ...ok, swapUsed: 3 * GB, swapTotal: 4 * GB }), /swap/);
-	assert.equal(R.memoryProblem(ok), "");
+test("memory: critical pressure alerts at once; 3 good samples close it", () => {
+	const run = mem();
+	assert.match(run(ok(0, { pressure: R.PRESSURE_CRITICAL })).fail, /critical/);
+	for (let i = 1; i < R.MEMORY_SAMPLES; i++) assert.match(run(ok(i)).fail, /recovering/);
+	assert.deepEqual(run(ok(R.MEMORY_SAMPLES)), {});
 });
+test("memory: warn pressure alerts only when held ~15 min", () => {
+	const run = mem();
+	for (let i = 0; i < R.WARN_SAMPLES - 1; i++) assert.deepEqual(run(ok(i, { pressure: 2 })), {});
+	assert.deepEqual(run(ok(5)), {}); // a normal sample resets the streak
+	for (let i = 0; i < R.WARN_SAMPLES - 1; i++) assert.deepEqual(run(ok(6 + i, { pressure: 2 })), {});
+	assert.match(run(ok(9, { pressure: 2 })).fail, /pressure warn/);
+});
+test("memory: one process growing > 3 GB in ~10 min is named", () => {
+	const run = mem();
+	assert.deepEqual(run(ok(0, { procs: [{ pid: 42, rss: GB, comm: "git" }] })), {});
+	assert.match(run(ok(1, { procs: [{ pid: 42, rss: 5 * GB, comm: "git" }] })).fail, /pid 42 git at 5\.0 GB RSS, \+4\.0 GB/);
+	const steady = mem(); // slow growth (2 GB per run) does not alert
+	for (let i = 0; i < 5; i++) assert.deepEqual(steady(ok(i, { procs: [{ pid: 9, rss: (1 + 2 * i) * GB, comm: "x" }] })), {});
+});
+test("memory: swap growing > 4 GB within 30 min alerts", () => {
+	const run = mem();
+	assert.deepEqual(run(ok(0, { swapUsed: 5 * GB })), {});
+	assert.deepEqual(run(ok(1, { swapUsed: 7 * GB })), {});
+	assert.match(run(ok(3, { swapUsed: 10 * GB })).fail, /swap grew \+5\.0 GB/);
+	const slow = mem(); // the same growth over hours does not
+	for (let i = 0; i < 10; i++) assert.deepEqual(slow(ok(i * 2, { swapUsed: (5 + i) * GB })), {});
+});
+test("ps output is parsed", () => assert.deepEqual(R.parsePs("  1  2048 /sbin/launchd\n 42 10 git grep\n"), [{ pid: 1, rss: 2048 * 1024, comm: "launchd" }, { pid: 42, rss: 10240, comm: "git grep" }]));
 test("swapusage text is parsed", () => assert.deepEqual(R.parseSwap("vm.swapusage: total = 2048.00M  used = 1024.50M  free = 1023.50M  (encrypted)"), { used: 1024.5 * 1024 ** 2, total: 2 * GB }));
 test("disk: alerts below the minimum with free GB and hints; closes only above minimum + margin", () => {
 	let alerting = false, free = R.DISK_MIN_FREE_BYTES - GB;
-	const run = () => { const r = R.checkDisk({ freeBytes: () => free, hints: () => ["~/.phi/releases 9.0 GB"], alerting: () => alerting, save: a => { alerting = a; } }); return r; };
-	assert.match(run().fail, /14\.0 GB free.*~\/\.phi\/releases 9\.0 GB/);
+	const run = () => { const r = R.checkDisk({ freeBytes: () => free, hints: () => ["~/.phi/releases 9.0 GB"], swapBytes: () => 8 * GB, alerting: () => alerting, save: a => { alerting = a; } }); return r; };
+	assert.match(run().fail, /14\.0 GB free.*~\/\.phi\/releases 9\.0 GB.*swap files take 8\.0 GB/);
 	free = R.DISK_MIN_FREE_BYTES + R.DISK_MARGIN_BYTES / 2;
 	assert.ok(run().fail); // inside the margin: still open
 	free = R.DISK_MIN_FREE_BYTES + R.DISK_MARGIN_BYTES;
