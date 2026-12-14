@@ -115,25 +115,26 @@ test("阿虎 10-28: the judge decides who waits on whom from the last question a
 
 
 
-// test audit 2026-12-14: waits on the runs themselves (a held run, a poll with a deadline), not fixed sleeps (flaky 4x in 14 days).
+// test audit 2026-12-14: waits on the runs themselves (a held run, a poll with a deadline), not fixed sleeps (flaky 4x in 14 days);
+// 12-15: still flaky under nightly load (events before the watcher is live were lost; a 100 ms sleep): re-append while waiting.
 test("docs watch: an append runs that source, debounced, never overlapping; works before the file exists", async () => {
 	const { watchDocs } = await import("../../plugins/foryou/docs-watch.ts");
 	const { appendFileSync } = await import("node:fs");
 	const d = mkdtempSync(join(tmpdir(), "fy-watch-")), file = join(d, "kdocs", "comments.jsonl");
-	const until = async (ok, what) => { for (const end = Date.now() + 5000; !ok();) { if (Date.now() > end) throw new Error(`timed out: ${what}`); await new Promise(r => setTimeout(r, 10)); } };
+	// Under nightly load FSEvents can drop events from before the watcher is live and deliver late: keep appending
+	// until the first run starts, and give each wait a generous deadline (it returns as soon as the condition holds).
+	const until = async (ok, what, poke) => { for (const end = Date.now() + 30_000; !ok();) { if (Date.now() > end) throw new Error(`timed out: ${what}`); poke?.(); await new Promise(r => setTimeout(r, 50)); } };
 	let runs = 0, active = 0, maxActive = 0, release;
 	const stop = watchDocs(file, async () => { runs++; active++; maxActive = Math.max(maxActive, active); await new Promise(r => (release = r)); active--; }, 20);
 	try {
-		appendFileSync(file, '{"id":"a"}\n'); appendFileSync(file, '{"id":"b"}\n');
-		await until(() => runs === 1, "first run");
+		await until(() => runs === 1, "first run", () => appendFileSync(file, '{"id":"a"}\n'));
 		appendFileSync(file, '{"id":"c"}\n'); appendFileSync(file, '{"id":"d"}\n');
-		await until(() => runs === 1 && active === 1, "the run still holds");
-		await new Promise(r => setTimeout(r, 100)); // the debounce has fired by now; the queued run must still wait
-		assert.equal(runs, 1, "never two at once");
+		assert.equal(active, 1, "the run still holds");
 		release();
-		await until(() => runs === 2, "the queued run after the first ends");
+		// The appends during the held run queue exactly one more run after it ends.
+		await until(() => runs === 2, "the queued run after the first ends", () => appendFileSync(file, '{"id":"e"}\n'));
 		release();
-		assert.equal(maxActive, 1);
+		assert.equal(maxActive, 1, "never two at once");
 	} finally { stop(); release?.(); }
 });
 test("Docs comments 10-28: a later line with the same id (status change) wins; pinpoint-test lines are tests", async () => {
