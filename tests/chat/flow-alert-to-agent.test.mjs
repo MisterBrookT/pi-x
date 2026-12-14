@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "alert-home-"));
-const { deliverAlert, AlertError, START_COOLDOWN_MS } = await import("../../plugins/chat/alert.ts");
+const { deliverAlert, AlertError, START_COOLDOWN_MS, REMIND_MS } = await import("../../plugins/chat/alert.ts");
 
 const room = (peers) => { const root = mkdtempSync(join(tmpdir(), "alert-chat-")); for (const p of peers) { mkdirSync(join(root, p.name, "inbox"), { recursive: true }); writeFileSync(join(root, p.name, "me.json"), JSON.stringify({ at: 1, ...p })); } return root; };
 const inbox = (root, name) => readdirSync(join(root, name, "inbox")).sort().map(f => JSON.parse(readFileSync(join(root, name, "inbox", f), "utf8")));
@@ -25,6 +25,17 @@ test("an alert reaches its owner's inbox once per text; a live owner is not star
 	assert.match(got[0].text, /^Alert \(tracked-runs:pool-ev\), yours to handle: pool-ev: no events for 10 min/);
 	assert.match(got[0].text, /only if you need brook/);
 	assert.deepEqual(starts, []);
+});
+
+// hub 12-14: an unchanged alert repeated every health run (11 times); now quiet until it changes, one reminder per REMIND_MS.
+test("an unchanged alert is quiet until REMIND_MS, then reminded once", async () => {
+	const root = room([{ name: "hub", cwd: "/w/hub", pid: process.pid, session: "s1" }]), launch = async () => {}, t = 1_800_000_000_000;
+	const a = { to: "hub", from: "health", key: "memory-remind", text: "memory: pressure warn" };
+	assert.equal((await deliverAlert(a, { root, launch, now: t })).status, "sent");
+	assert.equal((await deliverAlert(a, { root, launch, now: t + REMIND_MS - 1 })).status, "unchanged");
+	assert.equal((await deliverAlert(a, { root, launch, now: t + REMIND_MS })).status, "sent", "a reminder after REMIND_MS");
+	assert.equal((await deliverAlert(a, { root, launch, now: t + REMIND_MS + 60_000 })).status, "unchanged", "quiet again after it");
+	assert.ok(REMIND_MS >= 3_600_000);
 });
 
 test("an asleep owner gets it in its inbox and is started in its folder on its own session, once per cooldown", async () => {

@@ -25,7 +25,9 @@ test("memory: warn pressure alerts only when held ~15 min", () => {
 	for (let i = 0; i < R.WARN_SAMPLES - 1; i++) assert.deepEqual(run(ok(i, { pressure: 2 })), {});
 	assert.deepEqual(run(ok(5)), {}); // a normal sample resets the streak
 	for (let i = 0; i < R.WARN_SAMPLES - 1; i++) assert.deepEqual(run(ok(6 + i, { pressure: 2 })), {});
-	assert.match(run(ok(9, { pressure: 2 })).fail, /pressure warn/);
+	const first = run(ok(9, { pressure: 2 })).fail;
+	assert.match(first, /pressure warn/);
+	assert.equal(run(ok(10, { pressure: 2 })).fail, first, "the text stays the same while warn holds (no counter: it would re-send every run)");
 });
 test("memory: one process growing > 3 GB in ~10 min is named", () => {
 	const run = mem();

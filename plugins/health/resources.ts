@@ -35,7 +35,8 @@ const gb = (b: number) => (b / GB).toFixed(1);
 function memoryProblem(s: MemorySample, warn: number, history: Past[]): string {
 	const parts: string[] = [];
 	if (s.pressure >= PRESSURE_CRITICAL) parts.push("memory pressure critical");
-	else if (s.pressure >= PRESSURE_WARN && warn >= WARN_SAMPLES) parts.push(`memory pressure warn for ${warn} samples (~${warn * RUN_MINUTES} min)`);
+	// The text stays the same while the state does (hub 12-14: a counter in it re-sent the alert every run, 11 times).
+	else if (s.pressure >= PRESSURE_WARN && warn >= WARN_SAMPLES) parts.push(`memory pressure warn for over ~${WARN_SAMPLES * RUN_MINUTES} min`);
 	const recent = history.filter(h => s.at - h.at <= PROC_WINDOW_MS);
 	const grown = s.procs.map(p => {
 		const before = recent.map(h => h.procs.find(q => q.pid === p.pid && q.comm === p.comm)?.rss).filter((r): r is number => r !== undefined);
@@ -61,7 +62,7 @@ export function checkMemory(o: { read: () => MemorySample; state?: () => MemoryS
 		: { warn, good: prev.good + 1, alert: prev.alert && prev.good + 1 < MEMORY_SAMPLES, history };
 	(o.save ?? (st => kvSet(MEMORY_KEY, st)))(next);
 	if (!next.alert) return {};
-	return { fail: problem ? `memory: ${problem}; close heavy apps or sessions` : `memory: recovering (${next.good} of ${MEMORY_SAMPLES} good samples)` };
+	return { fail: problem ? `memory: ${problem}; close heavy apps or sessions` : "memory: recovering" };
 }
 
 /** Free space on the data volume; opens below DISK_MIN_FREE_BYTES, closes above it plus DISK_MARGIN_BYTES. */

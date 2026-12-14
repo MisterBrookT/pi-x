@@ -17,7 +17,8 @@ export interface AlertDeps { root?: string; launch?: (cwd: string, session?: str
 
 /** A session is started at most once per this long, so a burst of alerts opens one session, not many. */
 export const START_COOLDOWN_MS = 10 * 60_000;
-const SENT = "alert-sent", STARTED = "alert-started";
+const SENT = "alert-sent", STARTED = "alert-started", SENT_AT = "alert-sent-at";
+export const REMIND_MS = 4 * 3_600_000; // an unchanged alert is sent again at most this often
 const peerOf = (name: string, root: string): Peer | undefined => { try { return JSON.parse(readFileSync(join(root, name, "me.json"), "utf8")); } catch { return undefined; } };
 
 /**
@@ -34,9 +35,12 @@ export async function deliverAlert(r: AlertReq, deps: AlertDeps = {}): Promise<A
 		send(from, to, `Alert fixed (${key}): ${text || "cleared"}. If you opened a 4u item for it, close it.`, root);
 		return { status: "fixed", to };
 	}
-	if (sent[id] === text) return { status: "unchanged", to };
+	// Same alert: quiet, except one reminder every REMIND_MS (hub 12-14: "alert once, then quiet until it changes, or
+	// remind once every few hours"). A changed text (critical, a new process, cleared) is sent at once.
+	const at = kvGet<Record<string, number>>(SENT_AT, {});
+	if (sent[id] === text && now - (at[id] ?? now) < REMIND_MS) return { status: "unchanged", to };
 	send(from, to, `Alert (${key}), yours to handle: ${text}\nFix it or check it. Add a 4u item (foryou add, source "${from}") only if you need brook to decide; close it when the alert clears.`, root);
-	sent[id] = text; kvSet(SENT, sent);
+	sent[id] = text; kvSet(SENT, sent); kvSet(SENT_AT, { ...at, [id]: now });
 	const started = isLive(to, root) ? false : await startAsleep(to, root, now, deps.launch);
 	return { status: "sent", to, ...(started ? { started } : {}) };
 }
