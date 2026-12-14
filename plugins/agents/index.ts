@@ -2,6 +2,8 @@
 // role from agents.config.ts at session start; `/agent <role>` switches a running session (`/agent` lists, `/agent pi`
 // goes back to plain pi). A role sets the prompt (replace or append), the tool allowlist, the model and the thinking level.
 // With no PHI_AGENT and no /agent, nothing changes. Account, sandbox and approvals are never touched (a role only narrows).
+// brook 12-14: `/session <role>` is the same as `/agent <role>` (`/session meta` makes this an area's meta session,
+// `/session pi` plain again); a bare `/session` stays pi's own session info. A prompt's `{{session}}` is the session name.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Agents, Role } from "./config.ts";
 import { loadAgents, promptText } from "./config.ts";
@@ -51,27 +53,35 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 	});
 
 	pi.on("before_agent_start", (event) => {
-		const p = current?.prompt;
+		const p = current?.prompt?.replace(/\{\{session\}\}/g, () => pi.getSessionName?.() || "unnamed");
 		if (!p) return;
 		const o = event.systemPromptOptions;
 		if ((current!.role.promptMode ?? "replace") === "append") o.appendSystemPrompt = [o.appendSystemPrompt, p].filter(Boolean).join("\n\n");
 		else o.customPrompt = p;
 	});
 
+	const take = async (args: string, ctx: ExtensionContext) => {
+		const name = args.trim();
+		if (!name) {
+			const roles = Object.keys(await load());
+			ctx.ui.notify(`agent: ${current?.name ?? "pi"}. Roles: ${roles.join(", ")}`, "info");
+			return;
+		}
+		const err = await apply(name, ctx).catch((e: unknown) => String(e));
+		if (err) return ctx.ui.notify(`agent: ${err}`, "error");
+		pi.appendEntry(ENTRY, { role: name });
+		ctx.ui.notify(`agent: now ${name}`, "info");
+	};
 	pi.registerCommand("agent", {
-		description: "Take an agent role from agents.config.ts (/agent <role>; /agent lists them; /agent pi = plain pi)",
+		description: "Take an agent role from agents.config.ts (/agent <role>; /agent lists them; /agent pi = plain pi; /session <role> is the same)",
 		getArgumentCompletions: async (prefix: string) => Object.keys(await load()).filter(n => n.startsWith(prefix)).map(n => ({ value: n, label: n })),
-		handler: async (args: string, ctx: ExtensionContext) => {
-			const name = args.trim();
-			if (!name) {
-				const roles = Object.keys(await load());
-				ctx.ui.notify(`agent: ${current?.name ?? "pi"}. Roles: ${roles.join(", ")}`, "info");
-				return;
-			}
-			const err = await apply(name, ctx).catch((e: unknown) => String(e));
-			if (err) return ctx.ui.notify(`agent: ${err}`, "error");
-			pi.appendEntry(ENTRY, { role: name });
-			ctx.ui.notify(`agent: now ${name}`, "info");
-		},
+		handler: take,
+	});
+	// `/session` is pi's own command (exact text only), so `/session <role>` comes here as input, not as a command.
+	pi.on("input", async (event, ctx) => {
+		const m = /^\/session\s+(\S+)\s*$/.exec(event.text ?? "");
+		if (!m) return { action: "continue" as const };
+		await take(m[1]!, ctx);
+		return { action: "handled" as const };
 	});
 }

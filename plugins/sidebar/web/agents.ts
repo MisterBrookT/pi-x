@@ -1,6 +1,6 @@
 // brook 12-13 (docs/agents.md "Two tiers, the board, the sidebar"): brook's sidebar on both phi pages. Group -> sessions ->
-// running subagents: a header per group (an orchestrator and the sessions whose parent it is, from the hub's board), the
-// orchestrator's row first with its sessions nested under it and each session's running subagents under that session;
+// running subagents: a header per group (a meta session and the sessions whose parent it is, from the hub's board), the
+// meta session's row first with its sessions nested under it and each session's running subagents under that session;
 // the run state on the row (`phi  build: review 2/3`) and the todo. Finished subagents leave; their results stay in the run.
 // Sessions in no group stay plain rows. Drag a session row onto a group header to set its parent (phi's sideGroupDrop).
 export default String.raw`

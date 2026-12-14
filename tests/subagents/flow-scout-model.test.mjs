@@ -17,16 +17,28 @@ test("11-20 brook: subagents.model knob, default sonnet", () => {
 	parseConfig({ knobs: { subagents: { model: "same" } } }); assert.throws(() => parseConfig({ knobs: { subagents: { model: "opus" } } }));
 });
 // Rule: under an Opus parent a scout gets the same-generation Sonnet by default.
-test("11-20 brook: scout gets sonnet under an opus parent", () => { setKnobs(undefined); assert.equal(start("scout", opus), "anthropic/claude-sonnet-5-5:high"); });
+test("11-20 brook: scout gets sonnet under an opus parent", () => { setKnobs(undefined); assert.equal(start("scout", opus), "anthropic/claude-sonnet-5-5:low"); });
 // Rule: a worker keeps the parent's model.
-test("11-20 brook: worker keeps parent model", () => { setKnobs(undefined); assert.equal(start("worker", opus), "anthropic/claude-opus-5-5:high"); });
+test("11-20 brook: worker keeps parent model", () => { setKnobs(undefined); assert.equal(start("worker", opus), "anthropic/claude-opus-5-5:low"); });
 // Rule: knob "same" keeps the parent's model for scouts.
-test("11-20 brook: knob same keeps parent for scouts", () => { setKnobs({ subagents: { model: "same" } }); assert.equal(start("scout", opus), "anthropic/claude-opus-5-5:high"); setKnobs(undefined); });
+test("11-20 brook: knob same keeps parent for scouts", () => { setKnobs({ subagents: { model: "same" } }); assert.equal(start("scout", opus), "anthropic/claude-opus-5-5:low"); setKnobs(undefined); });
 // Rule: an explicit task model always wins.
 test("11-20 brook: explicit model wins", () => {
 	setKnobs(undefined);
-	assert.equal(start("scout", opus, "opus-5-5"), "anthropic/claude-opus-5-5:high");
-	assert.equal(start("worker", opus, "sonnet-5-5"), "anthropic/claude-sonnet-5-5:high");
+	assert.equal(start("scout", opus, "opus-5-5"), "anthropic/claude-opus-5-5:low");
+	assert.equal(start("worker", opus, "sonnet-5-5"), "anthropic/claude-sonnet-5-5:low");
 });
 // Rule: with no Sonnet in the parent's family (a Codex parent) the scout silently uses the parent's model.
-test("11-20 brook: codex parent falls back to its own model", () => { setKnobs(undefined); assert.equal(start("scout", codex), "openai/gpt-5.5:high"); });
+test("11-20 brook: codex parent falls back to its own model", () => { setKnobs(undefined); assert.equal(start("scout", codex), "openai/gpt-5.5:low"); });
+
+// brook 12-14 (/pulse: workers spent 20k-token thinking turns at 200k context): worker and scout think low by default;
+// knobs.subagents.thinking overrides it (same = the parent's level).
+test("12-14 brook: worker and scout think low by default; the knob sets it, same = the parent's", () => {
+	setKnobs(undefined);
+	assert.equal(start("worker", opus), "anthropic/claude-opus-5-5:low");
+	assert.equal(start("scout", opus), "anthropic/claude-sonnet-5-5:low");
+	setKnobs({ subagents: { thinking: "medium" } }); assert.equal(start("worker", opus), "anthropic/claude-opus-5-5:medium");
+	setKnobs({ subagents: { thinking: "same" } }); assert.equal(start("worker", opus), "anthropic/claude-opus-5-5:high");
+	assert.throws(() => parseConfig({ knobs: { subagents: { thinking: "max" } } }));
+	setKnobs(undefined);
+});

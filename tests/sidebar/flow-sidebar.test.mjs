@@ -3,9 +3,9 @@
 // brook 2026-12-13 (docs/agents.md "Two tiers, the board, the sidebar"): "phi-personal's sidebar.config shows group ->
 // sessions -> running subagents, with the run state on the row (phi  build: review 2/3). Finished subagents leave the
 // sidebar ... Drag a session onto a group in the sidebar to set its parent."
-// Rule: with this package installed, both pages at iPhone 402, iPad 1180 and monitor 1920 show the orchestrator's group header,
+// Rule: with this package installed, both pages at iPhone 402, iPad 1180 and monitor 1920 show the meta session's group header,
 // its sessions nested, a running subagent under its session, a finished one gone, the run state and todo on the row; dragging
-// a session row onto the group header makes the orchestrator its parent (the hub keeps it). Shots: ~/.phi/shots/board-*.png
+// a session row onto the group header makes the meta session its parent (the hub keeps it). Shots: ~/.phi/shots/board-*.png
 // when PHI_SHOTS=1.
 import "../helpers/hermetic.mjs";
 import assert from "node:assert/strict";
@@ -23,7 +23,7 @@ const { emit } = await import("../../state/index.ts");
 const { startRemoteHub } = await import("../../plugins/remote/hub/remote-hub.ts");
 const { groupsHub } = await import("../../plugins/remote/hub/groups.ts");
 const todos = [{ text: "a", status: "done" }, { text: "b", status: "active" }, { text: "c", status: "pending" }];
-const SESSIONS = [["S-orch", "tools", "/w/tools", { role: "orchestrator" }], ["S-phi", "phi", "/w/tools/phi", { parent: "S-orch", todos }],
+const SESSIONS = [["S-orch", "tools", "/w/tools", { role: "meta" }], ["S-phi", "phi", "/w/tools/phi", { parent: "S-orch", todos }],
 	["S-w", "worker-1", "/w/tools/phi", { parent: "S-phi", role: "worker", run: "R1:review:t" }], ["S-old", "worker-0", "/w/tools/phi", { parent: "S-phi", role: "worker", run: "R0:work:t" }],
 	["S-hub", "hub", "/w/hub", {}]];
 // Their pid is an orphaned sleep: run from a tmux pane, the page would attach to that pane (base flow-term.test.mjs, 12-12).

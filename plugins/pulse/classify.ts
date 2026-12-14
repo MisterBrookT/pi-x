@@ -1,8 +1,8 @@
 /**
- * /time classification (brook 12-08: "see where agent time goes, so we know which workflow step to speed up").
+ * /pulse classification (brook 12-08: "see where agent time goes, so we know which workflow step to speed up").
  * One row per tool call; the category comes from the tool and its command. A wait (bash with `sleep N`, `--watch`,
  * `gh run watch`) gets a kind from what the same command polls. Whether a wait was needed or avoidable is decided
- * from its neighbours in the same session (rule in docs/method/time.md and on `avoidable` below).
+ * from its neighbours in the same session (rule in plugins/pulse/README.md and on `avoidable` below).
  */
 
 export type Row = { session: string; at: number; tool: string; cat: string; kind: string; cmd: string; sec: number; out: string };

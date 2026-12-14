@@ -24,7 +24,7 @@ export const simpleSubagentParameters = Type.Object({
 }, { additionalProperties: false });
 
 /** @public used by tests via jiti */
-export const simpleSubagentDescription = `Delegate tasks to child agents. A child has your system prompt, tools, permissions, model and effort, plus its role lines.
+export const simpleSubagentDescription = `Delegate tasks to child agents. A child has your system prompt, tools, permissions and model, plus its role lines; it thinks at low effort by default (config).
 Scouts default to the cheaper Sonnet model; set model on a worker for routine jobs.
 ${subagentRoleGuidance}
 Brief a worker with explicit file ownership (the files it may edit), tell it it is not alone in the codebase, and say what done means, and how to check it cheaply (focused tests while working, the full suite once at the end). Give scouts specific, well-scoped questions; run independent ones in parallel and trust their answers.
@@ -38,7 +38,8 @@ export type SubagentParent = { model: { provider: string; id: string }; thinking
 const generation = (id: string) => (id.match(/(\d+(?:[-.]\d+)*)$/)?.[1] ?? "").replace(/\./g, "-");
 const normalized = (id: string) => id.toLowerCase().replace(/\./g, "-");
 
-/** brook 11-09: a child's model stays in the parent's family (same provider, same generation); effort is always the parent's. @public */
+/** brook 11-09: a child's model stays in the parent's family (same provider, same generation). brook 12-14: its effort is
+ * knobs.subagents.thinking (default low); `same` = the parent's. @public */
 export function childModel(requested: string | undefined, parent: SubagentParent, agent?: string): string {
   const { provider, id } = parent.model;
   const family = [...new Set([id, ...parent.available.filter(m => m.provider === provider && m.id.split("-")[0] === id.split("-")[0] && generation(m.id) === generation(id)).map(m => m.id)])].sort();
@@ -52,7 +53,8 @@ export function childModel(requested: string | undefined, parent: SubagentParent
     // brook 11-20: scouts default to the family's Sonnet; none (e.g. a Codex parent) keeps the parent's model.
     chosen = family.find(m => /(^|-)sonnet(-|$)/.test(normalized(m))) ?? id;
   }
-  return `${provider}/${chosen}:${parent.thinking}`;
+  const thinking = subagentKnobs(readConfig().knobs).thinking ?? "low";
+  return `${provider}/${chosen}:${thinking === "same" ? parent.thinking : thinking}`;
 }
 
 /** Translate a small public contract into the upstream executor's existing API. */

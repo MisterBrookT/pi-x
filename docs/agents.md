@@ -12,8 +12,8 @@ Temporal, Step Functions, TLA+). The TLA+ sketch in `refer/tla/` already checks 
 - **Agent roles** live in `agents.config.ts`: prompt, tools, skills, model. The plain role is pi itself.
 - **Workflows** live in a separate `workflows.config.ts`: states, which role runs each state, where each state goes next.
   The engine is general (loops, n parallel workers, branches, round limits); recipes are just config.
-- **Code moves a workflow**, never a model. The orchestrator agent picks which workflow and with what goal.
-- **Groups are not configured**: a group is an orchestrator plus the sessions it started (the parent link, phi #292).
+- **Code moves a workflow**, never a model. The session that starts it picks which workflow and with what goal.
+- **Groups are not configured**: a group is a meta session plus the sessions it started or adopted (the parent link, phi #292).
 - **Todos stay each agent's own.** Progress shows in the session strip, the inspector and a board.
 - **4u stays as it is.**
 - **TLA+ proves the engine**: every run ends, nothing hangs, no agent is left running.
@@ -25,7 +25,7 @@ Temporal, Step Functions, TLA+). The TLA+ sketch in `refer/tla/` already checks 
 
 ```mermaid
 flowchart LR
-  B[brook / orchestrator agent] -- "run(workflow, goal)" --> E
+  B[brook / a session] -- "run(workflow, goal)" --> E
   subgraph hub["phi hub (long-lived, owns every run)"]
     E["engine: decide(state, event) -> events + effects"] --> L[(runs/&lt;id&gt;.jsonl)]
     E --> X[effects: start / prompt / stop a pi session]
@@ -45,7 +45,7 @@ flowchart LR
    written, so a crash between the two replays safely.
 3. **Agents run as plain pi sessions**, started with `launchPi` (phi-personal `core/launch.ts`) with `PHI_AGENT=<role>`
    and `PHI_RUN=<run>:<state>:<token>`. The `agents` extension applies the role (prompt, tools, model) at session start.
-   The session's parent is the orchestrator, so it shows in its group.
+   The session's parent is the session that started the run, so it shows under it.
 4. **An agent reports through one tool**, `finish(result)`, whose shape is the state's `result` schema. The token ties
    the report to one state in one round; a report with an old token is ignored (Step Functions' task token). A result
    that does not match the schema gets 2 correction prompts, then counts as `failed`.
@@ -62,11 +62,7 @@ import { defineAgents } from "@phi/agents";
 
 export default defineAgents({
   pi: {},                                            // plain pi: pi's own prompt, every tool
-  orchestrator: {
-    prompt: "./prompts/orchestrator.md",             // replaces pi's system prompt
-    tools: ["read", "bash", "chat", "run"],          // allowlist; `run` starts a workflow
-    model: "claude-opus-5-5", thinking: "medium",
-  },
+  meta: { prompt: "./prompts/meta.md", promptMode: "append" }, // pi's prompt + meta.md, every tool
   researcher: { prompt: "./prompts/researcher.md", tools: ["read", "bash", "web_search", "fetch_content"] },
   worker:     { prompt: "./prompts/worker.md",     tools: ["read", "bash", "edit", "write"], worktree: true },
   reviewer:   { prompt: "./prompts/reviewer.md",   tools: ["read", "bash"], model: "inherit" },
@@ -77,7 +73,7 @@ export default defineAgents({
   omitted = all), `skills`, `model` (or `inherit`), `thinking`, `maxTurns`, `worktree`.
 - A role can only narrow what an agent may do. Account, sandbox and approvals always come from the session that
   started the run (Codex's rule).
-- The orchestrator is just a role. Starting one: `pi --agent orchestrator`, or `/agent orchestrator` in a running session.
+- meta is just a role. Starting one: `PHI_AGENT=meta pi`, or `/session meta` (same as `/agent meta`) in a running session; `/session pi` makes it plain again.
 
 ## workflows.config.ts
 
@@ -132,8 +128,8 @@ TLC runs with Homebrew's OpenJDK (`/opt/homebrew/opt/openjdk@21`) and `tla2tools
 ## What brook sees
 
 - **Session strip:** the run's state next to `todo 3/9`, e.g. `build: review 2/3`.
-- **Inspector:** for the selected session, its role, run, state and result; for an orchestrator, its runs.
-- **Board:** every group (orchestrator + its sessions), each session's todos and status, each run's current state,
+- **Inspector:** for the selected session, its role, run, state and result; for a meta session, its group.
+- **Board:** every group (meta session + its sessions), each session's todos and status, each run's current state,
   and a "needs you" list (`ask` states and failed runs), answered with one click.
 
 ## Build order (each a small PR, tests first)
@@ -141,29 +137,42 @@ TLC runs with Homebrew's OpenJDK (`/opt/homebrew/opt/openjdk@21`) and `tla2tools
 1. `@phi/agents` types + `agents.config.ts` + the `agents` extension (roles applied at session start; `/agent`).
 2. Engine core: `decide`, the run log, config lint, unit tests, the TLA+ generator + TLC in the nightly.
 3. The hub side: run store, effects through `launchPi`, `finish`/heartbeat routes, deadlines, restart replay.
-4. The `run` tool for orchestrators; first real `build` run on a phi task.
+4. The `run` tool; first real `build` run on a phi task.
 5. Strip, inspector, board.
 6. Retire pi-subagents once nothing uses it (move what we still need, delete the rest).
 
-## Two tiers, the board, the sidebar (brook 12-13, round 2)
+## Two tiers, the board, the sidebar (brook 12-13, round 2; meta 12-14)
+
+Two tiers: **meta sessions lead sessions; any session orchestrates its own subagents.**
 
 | Tier | Kinds | What it means |
 |---|---|---|
-| **Session agent** | `pi` (plain), `orchestrator` | Long-lived, owns an area or a repo. Its role is applied on start, `/reload` and resume. brook talks to any of them directly; by default he talks to an orchestrator (e.g. `tools` over hub, phi, phi-personal). |
-| **Subagent** | `researcher`, `scout`, `worker`, `reviewer`, ... | Short-lived, one task inside a session's repo. Run by the hub, so the starting session's reload, restart or exit kills nothing. Ends with `finish`. |
+| **Session** | `pi` (plain), `meta` | Long-lived, owns an area or a repo. Its role is applied on start, `/reload` and resume. brook talks to any of them directly; by default he talks to a meta session. |
+| **Subagent** | `researcher`, `scout`, `worker`, `reviewer`, ... | Short-lived, one task inside a session's repo, started by that session (`subagent` tool or a workflow). Ends with `finish` or its report. |
 
+- **meta** (brook 12-14): an area session (ML, Tool, Learn) that leads the long-lived sessions of its area. `/session meta`
+  sets it (the same as `/agent meta`, kept as a `phi-agent` entry); `/session pi` makes it plain again. Its prompt is pi's
+  plus one shared `prompts/meta.md` (from 4u's: protect brook's attention, keep sessions moving, decide what it can, bring
+  only real decisions, short reports; no mail or chat inbox, that stays 4u's). The area is not in the prompt: it is the
+  session's name (`{{session}}`) and its child sessions on the board (parent links). A Learn meta teaches (the `learn`
+  skill) rather than manages. It keeps pi's full toolset and may start subagents. The hub's board makes a `meta` session
+  a group head (phi `plugins/remote/hub/groups.ts`).
+- **Workers** (brook 12-14, from `/pulse`: workers spent 20k-token thinking turns at 200k context and up to 75% of their time
+  waiting on CI and releases): never wait on CI or a release (open the PR with auto-merge via `pr` and finish, or do
+  other work; a needed wait goes to `background`); print only failures from test runs (`agents/worker.md`,
+  `prompts/worker.md`). Worker and scout subagents think `low` by default (`knobs.subagents.thinking`, `same` = the
+  parent's); the workflow `worker` role sets `thinking: "low"`.
 - `agents.config.ts` marks each role's tier (`tier: "session" | "subagent"`).
 - **Workflows run inside a session**, with that session's subagents: `/run <workflow> <goal>`, the palette's
-  "Run workflow…", or because the session's orchestrator asked by message. Orchestrators coordinate sessions; they do
-  not run workflows themselves.
+  "Run workflow…", or because the session's meta session asked by message.
 - **One mechanism for helpers**: the `subagent` tool becomes `run("single", { agent, goal })`, a one-state workflow.
   pi-subagents goes once nothing uses it.
-- **The board is the one source of truth** (hub data): groups (an orchestrator and the sessions whose parent it is),
+- **The board is the one source of truth** (hub data): groups (a meta session and the sessions whose parent it is),
   sessions, running subagents, each run's state, todos, what waits on brook. The sidebar and the inspector only show it.
 - **The sidebar is configurable in phi** (levels, row parts, sort and filter), shared by both pages, one code path;
   phi's default is today's list. phi-personal's `sidebar.config.ts` shows group -> sessions -> running subagents, with
   the run state on the row (`phi · build: review 2/3`). Finished subagents leave the sidebar; their results stay in the run.
-- **Drag a session onto a group** in the sidebar to set its parent; an orchestrator can also adopt or start sessions.
+- **Drag a session onto a group** in the sidebar to set its parent; a meta session can also adopt or start sessions.
 - The inspector gets a **Board** tab: the selected group or session as a tree with roles, run states, todos, needs-you.
 
 Build order (replaces the one above from step 3): 3 hub runs subagents (start, finish, heartbeat, deadlines, replay,
@@ -193,11 +202,11 @@ phi session with a subagent killed mid-run.
   `GET /api/agents/runs/<id>`, `POST .../finish|heartbeat|error|answer|cancel`. The phone relay forwards list, start,
   answer and cancel only.
 - **Triggers:** `/run <workflow> <goal>` (`/run` lists; `status`, `answer`, `cancel`), the `run` tool (registered
-  inactive; a role's allowlist turns it on, e.g. orchestrator), "Run workflow…" in the palette (⌃⌥R) for the open session.
+  inactive; a role's allowlist turns it on, e.g. a role that lists `run`), "Run workflow…" in the palette (⌃⌥R) for the open session.
 
 ## Open (decide later)
 
-- What counts as finished per role beyond `finish` (e.g. a worker's PR open with CI green), and the orchestrator's
+- What counts as finished per role beyond `finish` (e.g. a worker's PR open with CI green), and the meta session's
   periodic check.
 - Board layout and what else it lists.
 - Approvals before risky actions (merge, deploy, outbound messages).

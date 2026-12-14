@@ -1,5 +1,5 @@
 // @area health @speed commit
-// brook 2026-12-08: "/time: see where agent time goes, so we know which workflow step to speed up". One row per tool
+// brook 2026-12-14: /pulse replaces /time, and adds one line per session (below). brook 2026-12-08: "/time: see where agent time goes, so we know which workflow step to speed up". One row per tool
 // call (result time - call time, paired by id), model = toolResult -> next assistant under 600 s; incremental by offset.
 // A wait (sleep/--watch) is classed by what it polls (gh = ci, /version|release = deploy, ssh/mk status = dgx, test = tests)
 // and is avoidable on overshoot (same output as the previous same-kind wait) or idle (nothing else running and the next
@@ -16,9 +16,9 @@ const root = mkdtempSync(join(tmpdir(), "time-"));
 process.env.PHI_HISTORY_DB = join(root, "history.db");
 const sessions = join(root, "sessions");
 mkdirSync(join(sessions, "repo"), { recursive: true });
-const store = await jiti.import("../../plugins/time/store.ts");
-const { category, waitKind, avoidable } = await jiti.import("../../plugins/time/classify.ts");
-const { render, parseArgs } = await jiti.import("../../plugins/time/report.ts");
+const store = await jiti.import("../../plugins/pulse/store.ts");
+const { category, waitKind, avoidable } = await jiti.import("../../plugins/pulse/classify.ts");
+const { render, parseArgs, sessionLines } = await jiti.import("../../plugins/pulse/report.ts");
 
 const T0 = new Date(2026, 11, 7, 10, 0, 0).getTime();
 const at = (s) => new Date(T0 + s * 1000).toISOString();
@@ -70,7 +70,7 @@ test("index pairs call and result by id, adds model gaps < 600 s, and a rerun re
 	const text = lines.join("\n");
 	assert.match(text, /^avoidable\s+0\.1/m, "the idle CI wait (next call rg) counts as avoidable");
 	assert.match(text, /Top avoidable waits[\s\S]*1\s+0\.1h\s+ci: gh pr checks N/);
-	assert.ok(lines.every((l) => l.length <= 46), "fits a phone");
+	assert.ok(lines.slice(0, lines.indexOf("") > 0 ? lines.findIndex((l) => l.startsWith("Sessions")) : lines.length).every((l) => l.length <= 46), "the table fits a phone");
 });
 
 test("month view: 4 week columns, the % of the latest week, a bar per week", () => {
@@ -80,4 +80,51 @@ test("month view: 4 week columns, the % of the latest week, a bar per week", () 
 	assert.match(lines.find((l) => l.startsWith("model")), /2\.0\s+100%$/);
 	assert.equal(lines.filter((l) => /^\d\d-\d\d /.test(l)).length, 4);
 	assert.deepEqual(parseArgs("week kestrel"), { span: "week", repo: "kestrel" });
+});
+
+// brook 2026-12-14: "/pulse: one line per session (last day by default): wall, agent % (model + files + edits), wait %
+// (all wait:* + PR/CI cmds polling), run % (bash/tests/hooks), verdict: ok when agent >= 60%, else the top 3 wait
+// sources." Rule 12-14: more than 60% of time in the agent's own work (thinking, writing) is healthy; most time on CI or
+// waiting is bad. Fixture: one session file per case, indexed for real, names from session_info.
+test("per session: agent/wait/run %, ok at agent >= 60%, else the top 3 wait sources; named from session_info", () => {
+	const dir = join(sessions, "pulse"); mkdirSync(dir, { recursive: true });
+	const info = (name) => JSON.stringify({ type: "session_info", timestamp: at(1), name }) + "\n";
+	// healthy: 20 min of model (4 gaps of 300 s), one 60 s edit, one 60 s bash.
+	let a = head("good", "/w/tools/phi") + info("phi-good");
+	let t = 10;
+	for (let i = 0; i < 4; i++) { a += call(t, `e${i}`, "", "edit") + result(t + 15, `e${i}`); t += 15 + 300; }
+	a += call(t, "b1", "rg x") + result(t + 60, "b1");
+	writeFileSync(join(dir, "good.jsonl"), a);
+	// waiting: 5 min model, then CI waits (2 x 600 s gh), a 300 s release wait, a 120 s sleep, a 60 s pr view.
+	let b = head("bad", "/w/tools/phi-personal") + info("pp-worker");
+	b += call(10, "x0", "ls") + result(11, "x0");
+	b += call(311, "w1", "sleep 600; gh pr checks 3") + result(911, "w1", "pending") + call(912, "w2", "sleep 600; gh pr checks 3") + result(1512, "w2", "pending");
+	b += call(1513, "w3", "sleep 300; curl -s localhost/version") + result(1813, "w3", "v1");
+	b += call(1814, "w4", "sleep 120") + result(1934, "w4") + call(1935, "p1", "gh pr view 3") + result(1995, "p1");
+	writeFileSync(join(dir, "bad.jsonl"), b);
+	// tiny: 2 min of work, left out.
+	writeFileSync(join(dir, "tiny.jsonl"), head("tiny", "/w/x") + call(10, "y", "ls") + result(130, "y"));
+	store.indexAll(dir, 0);
+	const rows = store.rowsSince(T0 - 1).filter((r) => r.file.includes("/pulse/"));
+	const lines = sessionLines(rows, parseArgs(""), T0 + 3 * 3600_000);
+	assert.match(lines[0], /^Sessions, last 24 h \(ok = agent >= 60%\)/);
+	assert.match(lines[1], /session\s+wall\s+agent\s+wait\s+run\s+verdict/);
+	assert.equal(lines.length, 4, "header, columns, two sessions (tiny under 5 min left out)");
+	const bad = lines.find((l) => l.startsWith("pp-worker")), good = lines.find((l) => l.startsWith("phi-good"));
+	// good: model 1200 + edits 60 = 1260 of 1320 -> 95% agent; bash 60 -> 5% run.
+	assert.match(good, /^phi-good\s+0\.4h\s+95%\s+0%\s+5%\s+ok$/);
+	// bad: model 300 (11 -> 311), waits 1200 + 300 + 120 + pr view 60 = 1680, ls 1 -> agent 15%, wait 85%.
+	assert.match(bad, /^pp-worker\s+0\.6h\s+15%\s+85%\s+0%\s+/);
+	const verdict = bad.split(/0%\s+/).at(-1);
+	assert.deepEqual(verdict.split("; "), ["0.3h ci: gh pr checks N", "0.1h deploy: curl -s localhost/ve", "0.0h other: sleep"], "top 3 wait sources (hours, kind: command), biggest first");
+	// the full /pulse output ends with the session lines.
+	assert.deepEqual(render(rows, parseArgs(""), T0 + 3 * 3600_000).slice(-4), lines);
+});
+
+test("/pulse is the one command (no /time); /pulse usage is the slash usage list", async () => {
+	const commands = new Map();
+	const { default: pulse } = await jiti.import("../../plugins/pulse/index.ts");
+	pulse({ registerCommand: (n, c) => commands.set(n, c), on: () => {}, registerMessageRenderer: () => {} });
+	assert.deepEqual([...commands.keys()], ["pulse"]);
+	assert.match(commands.get("pulse").description, /\/pulse usage/);
 });

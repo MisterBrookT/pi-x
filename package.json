@@ -47,7 +47,7 @@
       "./plugins/btw/index.ts",
       "./plugins/history/index.ts",
       "./plugins/health/index.ts",
-      "./plugins/time/index.ts",
+      "./plugins/pulse/index.ts",
       "./plugins/agents/index.ts"
     ],
     "subagents": {

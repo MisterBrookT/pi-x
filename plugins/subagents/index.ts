@@ -41,7 +41,7 @@ function boundedSubagentTool(pi: ExtensionAPI, tool: RegisteredTool) {
     pi.registerTool(tool);
     return;
   }
-  // Auto is a virtual model; the child runs the model Auto routes to, at the parent's effort.
+  // Auto is a virtual model; the child runs the model Auto routes to (effort: knobs.subagents.thinking).
   tool = simplifySubagent(tool, () => pi.getThinkingLevel(), selected => {
     if (`${selected.provider}/${selected.id}` !== AUTO_KEY) return selected;
     const q: { model?: { provider: string; id: string } } = {};

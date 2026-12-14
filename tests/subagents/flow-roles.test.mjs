@@ -8,6 +8,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createJiti } from 'jiti';
+import { setKnobs } from '../helpers/knobs-file.mjs';
+setKnobs(undefined); // a temp PHI_HOME with no config: the knob defaults
 
 const jiti = createJiti(import.meta.url);
 const { discoverAgents } = await jiti.import('../../plugins/subagents/backend/src/agents/agents.js');
@@ -41,10 +43,13 @@ test("brook's settings.json carries no role overrides or subagent defaults (0.87
 });
 const role = (cwd, name) => discoverAgents(cwd, 'both', 'phi-anthropic').agents.find(a => a.name === name);
 
-test("the child's effort equals the parent's, at every parent level", () => {
+// brook 12-14: the child's effort is knobs.subagents.thinking (default low; flow-scout-model.test.mjs); `same` = the parent's.
+test("with thinking same, the child's effort equals the parent's, at every parent level", () => {
+  setKnobs({ subagents: { thinking: 'same' } });
   for (const level of ['high', 'minimal', 'off']) assert.equal(subagentRequest(start(), parent(level)).model, `phi-anthropic/claude-opus-5-5:${level}`);
   const parallel = subagentRequest({ action: 'start', tasks: [{ agent: 'worker', task: 'a' }, { agent: 'scout', task: 'b' }] }, parent('medium'));
   assert.match(parallel.options.script, /"model":"phi-anthropic\/claude-opus-5-5:medium"/);
+  setKnobs(undefined);
 });
 
 test("roles carry no thinking of their own, even with settings that pin it", t => {
@@ -58,12 +63,12 @@ test("roles carry no thinking of their own, even with settings that pin it", t =
 });
 
 test("the model arg is limited to the parent's family: same provider, same generation", () => {
-  assert.equal(subagentRequest(start({ model: 'claude-sonnet-5-5' }), parent('high')).model, 'phi-anthropic/claude-sonnet-5-5:high');
-  assert.equal(subagentRequest(start({ model: 'phi-anthropic/claude-opus-5-5' }), parent('high')).model, 'phi-anthropic/claude-opus-5-5:high');
+  assert.equal(subagentRequest(start({ model: 'claude-sonnet-5-5' }), parent('high')).model, 'phi-anthropic/claude-sonnet-5-5:low');
+  assert.equal(subagentRequest(start({ model: 'phi-anthropic/claude-opus-5-5' }), parent('high')).model, 'phi-anthropic/claude-opus-5-5:low');
   assert.equal(subagentRequest(start({ model: 'sonnet-5.5' }), parent('low')).model, 'phi-anthropic/claude-sonnet-5-5:low');
   for (const model of ['claude-sonnet-5', 'openai/gpt-5.5', 'phi-anthropic/claude-sonnet-5-5:low', 'nope'])
     assert.throws(() => subagentRequest(start({ model }), parent('high')), /parent's family.*claude-opus-5-5, claude-sonnet-5-5/);
-  assert.equal(subagentRequest(start(), parent('high')).model, 'phi-anthropic/claude-opus-5-5:high', 'default = the parent model');
+  assert.equal(subagentRequest(start(), parent('high')).model, 'phi-anthropic/claude-opus-5-5:low', 'default = the parent model');
 });
 
 test("the child's system prompt is the parent's prompt plus the role text", t => {
@@ -92,6 +97,20 @@ test("the child's tool list equals the parent's, with settings that pin tools an
   }
 });
 
+// brook 12-14 (/pulse: workers spent up to 75% of their time waiting on CI and releases): a worker never waits on CI or
+// a release (PR with auto-merge via `pr`, then finish or other work; a needed wait goes to `background`) and prints only
+// failures from test runs. The workflow worker (prompts/worker.md) has the same rules.
+test('worker rules: never wait on CI or a release, a needed wait goes to background, print only test failures', t => {
+  const cwd = home(t);
+  const workflow = readFileSync(resolve('prompts/worker.md'), 'utf8');
+  for (const text of [role(cwd, 'worker').systemPrompt, workflow]) {
+    assert.match(text, /Never wait on CI or a release: open the PR with auto-merge \(`pr`\) and finish, or do other work/);
+    assert.match(text, /goes to `background`/);
+    assert.match(text, /Print only failures from test runs/);
+  }
+  assert.match(role(cwd, 'scout').systemPrompt, /Never wait on CI or a release; print only failures/);
+});
+
 test('the tool description carries the briefing rules the parent must follow', () => {
   for (const rule of [/owns|ownership/i, /not alone/, /done means/i, /specific, well-scoped questions/, /in parallel/, /trust/i, /model/])
     assert.match(simpleSubagentDescription, rule);
@@ -108,7 +127,7 @@ test('execute fills the parent model and effort from the live session', async ()
   let sent;
   const tool = simplifySubagent({ name: 'subagent', execute: async (_id, params) => { sent = params; return { content: [] }; } }, () => 'xhigh');
   await tool.execute('t', start(), undefined, undefined, { model: opus, modelRegistry: { getAvailable: () => family } });
-  assert.equal(sent.model, 'phi-anthropic/claude-opus-5-5:xhigh');
+  assert.equal(sent.model, 'phi-anthropic/claude-opus-5-5:low', 'effort = knobs.subagents.thinking (default low)');
 });
 
 // brook 11-09 (live check failed): "child = the parent's same system prompt + AGENTS file + same tools/permissions,
@@ -128,7 +147,7 @@ test('the spawned child gets the parent model and effort, the same extensions, a
   const tool = simplifySubagent({ name: 'subagent', execute: async (_id, p) => { sent = p; return { content: [] }; } }, () => 'high', () => opus);
   for (const name of ['worker', 'scout']) {
     await tool.execute('t', { action: 'start', tasks: [{ agent: name, task: 'x' }] }, undefined, undefined, { model: { provider: 'phi-auto', id: 'auto' }, modelRegistry: { getAvailable: () => family } });
-    const want = name === 'scout' ? 'phi-anthropic/claude-sonnet-5-5:high' : 'phi-anthropic/claude-opus-5-5:high';
+    const want = name === 'scout' ? 'phi-anthropic/claude-sonnet-5-5:low' : 'phi-anthropic/claude-opus-5-5:low';
     assert.equal(sent.model, want);
     const session = launch(cwd, name, sent);
     assert.equal(session.model, want);

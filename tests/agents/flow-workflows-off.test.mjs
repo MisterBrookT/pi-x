@@ -51,7 +51,7 @@ test("off: /run and the run tool say workflows are off and reach no hub; a plain
 	assert.ok(!h.session.getAllTools().some(x => x.name === "finish"), "`finish` exists only in a subagent");
 	await h.session.prompt("/run build make x");
 	assert.deepEqual(notes, [OFF]); assert.equal(calls, 0);
-	// The run tool, for a role that turns it on (orchestrator): the same answer.
+	// The run tool, for a role that turns it on: the same answer.
 	h.session.setActiveToolsByName([...active, "run"]);
 	await h.session.prompt("go");
 	const result = h.session.messages.find(m => m.role === "toolResult" && m.toolName === "run");

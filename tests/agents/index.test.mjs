@@ -24,6 +24,7 @@ function fakePi({ entries = [], roles = agentsConfig, auth = true } = {}) {
 		setModel: async (m) => { if (auth) s.model = m; return auth; },
 		setThinkingLevel: (l) => { s.thinking = l; },
 		appendEntry: (customType, data) => { appended.push({ customType, data }); entries.push({ type: "custom", customType, data }); },
+		getSessionName: () => "Tool",
 	};
 	registerAgents(pi, async () => roles, { hub: async () => { throw new Error("no hub in this test"); }, on: () => false });
 	const ctx = {
@@ -33,7 +34,7 @@ function fakePi({ entries = [], roles = agentsConfig, auth = true } = {}) {
 		ui: { notify: (m, level) => notes.push({ m, level }) },
 	};
 	const prompt = () => { const ev = { systemPromptOptions: { cwd: "/", appendSystemPrompt: "user append" } }; handlers.get("before_agent_start")(ev); return ev.systemPromptOptions; };
-	return { s, ctx, notes, appended, prompt, start: () => handlers.get("session_start")({}, ctx), command: (a) => commands.get("agent").handler(a, ctx), commands };
+	return { s, ctx, notes, appended, prompt, start: () => handlers.get("session_start")({}, ctx), command: (a) => commands.get("agent").handler(a, ctx), commands, input: (text) => handlers.get("input")({ text }, ctx) };
 }
 
 const withEnv = async (v, f) => { const old = process.env.PHI_AGENT; if (v === undefined) delete process.env.PHI_AGENT; else process.env.PHI_AGENT = v; try { return await f(); } finally { if (old === undefined) delete process.env.PHI_AGENT; else process.env.PHI_AGENT = old; } };
@@ -45,15 +46,32 @@ test("no PHI_AGENT: nothing changes (plain pi)", async () => {
 	assert.deepEqual(p.prompt(), { cwd: "/", appendSystemPrompt: "user append" });
 });
 
-test("PHI_AGENT=orchestrator at start: prompt replaced, tools narrowed to the allowlist, model and thinking set; the env is consumed", async () => {
+// brook 12-14: "Session role meta (an area session: ML, Tool, Learn) leads the long-lived sessions of its area. Replace
+// the orchestrator role with meta; keep the full toolset (it may start subagents); one shared prompt; the area comes from
+// the session name and its child sessions on the board, not from the prompt."
+test("PHI_AGENT=meta at start: pi's prompt + meta.md with the session name, every tool, the model kept; the env is consumed", async () => {
 	const p = fakePi();
-	await withEnv("orchestrator", async () => { await p.start(); assert.equal(process.env.PHI_AGENT, undefined, "a pi started from this session's bash is not an orchestrator too"); });
-	assert.deepEqual(p.s.tools, ["read", "bash", "chat", "run"], "allowlist; `run` (registered inactive) is turned on by the role");
-	assert.equal(p.s.model.id, "claude-opus-5-5"); assert.equal(p.s.thinking, "medium");
+	await withEnv("meta", async () => { await p.start(); assert.equal(process.env.PHI_AGENT, undefined, "a pi started from this session's bash is not meta too"); });
+	assert.deepEqual(p.s.tools, ALL, "full toolset"); assert.equal(p.s.model.id, "claude-sonnet-5"); assert.equal(p.s.thinking, "high");
 	const o = p.prompt();
-	assert.equal(o.customPrompt, promptText(agentsConfig.orchestrator)); assert.match(o.customPrompt, /orchestrator/);
-	assert.equal(o.appendSystemPrompt, "user append", "replace swaps pi's base prompt only");
-	assert.deepEqual(p.appended, [{ customType: "phi-agent", data: { role: "orchestrator" } }], "kept for /reload and resume");
+	assert.equal(o.customPrompt, undefined, "pi's base prompt stays");
+	assert.ok(o.appendSystemPrompt.startsWith("user append\n\n## You are a meta session"));
+	assert.match(o.appendSystemPrompt, /this session's name \(Tool\)/, "{{session}} = the session name");
+	assert.match(o.appendSystemPrompt, /learn` skill/, "a Learn meta teaches");
+	assert.doesNotMatch(o.appendSystemPrompt, /inbox|filter reads his chats|foryou/, "no mail/chat inbox reading (4u's job)");
+	assert.deepEqual(p.appended, [{ customType: "phi-agent", data: { role: "meta" } }], "kept for /reload and resume");
+	assert.equal(agentsConfig.orchestrator, undefined, "orchestrator is gone");
+});
+
+test("/session meta = /agent meta (persisted); /session pi back to plain; bare /session and other text pass through", async () => {
+	const p = fakePi();
+	await withEnv(undefined, () => p.start());
+	assert.deepEqual(await p.input("/session meta"), { action: "handled" });
+	assert.match(p.prompt().appendSystemPrompt, /meta session/);
+	assert.deepEqual(await p.input("/session pi"), { action: "handled" });
+	assert.deepEqual(p.prompt(), { cwd: "/", appendSystemPrompt: "user append" });
+	for (const t of ["/session", "/sessions meta", "hello /session meta"]) assert.deepEqual(await p.input(t), { action: "continue" }, t);
+	assert.deepEqual(p.appended.map(a => a.data.role), ["meta", "pi"]);
 });
 
 test("promptMode append adds to pi's prompt; model inherit keeps the session's model", async () => {
@@ -80,7 +98,7 @@ test("/agent <role> switches a running session; /agent pi goes back to every too
 	await p.command("pi");
 	assert.deepEqual(p.s.tools, ALL); assert.equal(p.prompt().customPrompt, undefined);
 	await p.command("");
-	assert.match(p.notes.at(-1).m, /agent: pi\. Roles: pi, orchestrator, researcher, worker, reviewer/);
+	assert.match(p.notes.at(-1).m, /agent: pi\. Roles: pi, meta, researcher, worker, reviewer/);
 	await p.command("critic");
 	assert.equal(p.notes.at(-1).level, "error"); assert.match(p.notes.at(-1).m, /no role "critic"/);
 	assert.deepEqual(p.appended.map(a => a.data.role), ["worker", "researcher", "pi"]);
@@ -88,8 +106,8 @@ test("/agent <role> switches a running session; /agent pi goes back to every too
 });
 
 test("a model without auth or not found: a warning, the session's model stays", async () => {
-	const p = fakePi({ auth: false });
-	await withEnv("orchestrator", () => p.start());
+	const p = fakePi({ auth: false, roles: { o: { model: "claude-opus-5-5" } } });
+	await withEnv("o", () => p.start());
 	assert.equal(p.s.model.id, "claude-sonnet-5"); assert.match(p.notes[0].m, /no auth for claude-opus-5-5/);
 	const q = fakePi({ roles: { r: { model: "gpt-9" } } });
 	await withEnv("r", () => q.start());

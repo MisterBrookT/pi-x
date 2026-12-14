@@ -1,5 +1,5 @@
 /**
- * /time index: one row per tool call (and per model gap) of ~/.pi/agent/sessions, in ~/.phi/history.db.
+ * /pulse index: one row per tool call (and per model gap) of ~/.pi/agent/sessions, in ~/.phi/history.db.
  * Duration = toolResult time - toolCall time (paired by id); model = toolResult -> next assistant message, under 600 s.
  * Incremental per file by byte offset, like history/store.ts; calls still waiting for their result are kept in
  * time_pending so a result in a later read still pairs.
@@ -28,6 +28,8 @@ function open(): DatabaseSync {
 		CREATE INDEX IF NOT EXISTS time_calls_file ON time_calls(file);
 		CREATE TABLE IF NOT EXISTS time_pending(file TEXT, id TEXT, at INTEGER, tool TEXT, cmd TEXT, PRIMARY KEY(file, id));
 		CREATE TABLE IF NOT EXISTS time_meta(k TEXT PRIMARY KEY, v TEXT);`);
+	// brook 12-14 (/pulse per-session lines): the session's name (pi's session_info); NULL = not read yet (older index).
+	if (!(db.prepare("PRAGMA table_info(time_files)").all() as { name: string }[]).some((c) => c.name === "name")) db.exec("ALTER TABLE time_files ADD COLUMN name TEXT");
 	const v = (db.prepare("SELECT v FROM time_meta WHERE k='rules'").get() as any)?.v;
 	if (v !== String(RULES)) db.exec(`DELETE FROM time_calls; DELETE FROM time_pending; DELETE FROM time_files; INSERT OR REPLACE INTO time_meta VALUES ('rules', '${RULES}');`);
 	return db;
@@ -37,12 +39,13 @@ const textOf = (c: unknown) => Array.isArray(c) ? c.filter((p: any) => p?.type =
 /** Output fingerprint for overshoot: last 200 chars, digits and spaces dropped (timers and counters change). */
 const fingerprint = (s: string) => s.slice(-400).replace(/[\d\s]+/g, "").slice(-200);
 
-type Pos = { session: string; cwd: string; lastRole: string; lastAt: number; added: number };
+type Pos = { session: string; cwd: string; name: string; lastRole: string; lastAt: number; added: number };
 type Stmts = { ins: any; pend: any; take: any };
 
 /** One parsed jsonl entry: track session/cwd, add a model gap or a paired call. */
 function entry(path: string, e: any, p: Pos, s: Stmts) {
 	if (e.type === "session") { if (e.id) p.session = String(e.id); if (e.cwd) p.cwd = String(e.cwd); return; }
+	if (e.type === "session_info") { if (typeof e.name === "string") p.name = e.name; return; }
 	const m = e.message, role = m?.role, t = Date.parse(e.timestamp);
 	if (!role || !Number.isFinite(t)) return;
 	if (role === "assistant") assistant(path, m, t, p, s);
@@ -66,11 +69,11 @@ function paired(path: string, c: any, t: number, m: any, p: Pos, s: Stmts) {
 export function indexFile(path: string): number {
 	const d = open();
 	let st; try { st = statSync(path); } catch { return 0; }
-	const row = d.prepare("SELECT offset, ino, session, cwd, last_role, last_at FROM time_files WHERE path=?").get(path) as any;
+	const row = d.prepare("SELECT offset, ino, session, cwd, name, last_role, last_at FROM time_files WHERE path=?").get(path) as any;
 	if (row && st.size === row.offset && row.ino === st.ino) return 0;
 	const reset = !row || row.ino !== st.ino || st.size < row.offset;
 	if (reset) for (const t of ["time_calls", "time_pending"]) d.prepare(`DELETE FROM ${t} WHERE file=?`).run(path);
-	const p: Pos = reset ? { session: basename(path, ".jsonl"), cwd: "", lastRole: "", lastAt: 0, added: 0 } : { session: row.session, cwd: row.cwd, lastRole: row.last_role, lastAt: row.last_at, added: 0 };
+	const p: Pos = reset ? { session: basename(path, ".jsonl"), cwd: "", name: "", lastRole: "", lastAt: 0, added: 0 } : { session: row.session, cwd: row.cwd, name: row.name ?? nameOf(path), lastRole: row.last_role, lastAt: row.last_at, added: 0 };
 	const s: Stmts = {
 		ins: d.prepare("INSERT INTO time_calls(file, session, cwd, at, tool, cat, kind, cmd, sec, out) VALUES (?,?,?,?,?,?,?,?,?,?)"),
 		pend: d.prepare("INSERT OR REPLACE INTO time_pending(file, id, at, tool, cmd) VALUES (?,?,?,?,?)"),
@@ -79,15 +82,22 @@ export function indexFile(path: string): number {
 	d.exec("BEGIN");
 	try {
 		const offset = readLines(path, reset ? 0 : row.offset, (line) => {
-			if (!/"type":"(?:message|session)"/.test(line.subarray(0, 300).toString())) return;
+			if (!/"type":"(?:message|session|session_info)"/.test(line.subarray(0, 300).toString())) return;
 			let e: any; try { e = JSON.parse(line.toString()); } catch { return; }
 			entry(path, e, p, s);
 		});
-		d.prepare("INSERT INTO time_files(path, offset, ino, session, cwd, last_role, last_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET offset=excluded.offset, ino=excluded.ino, session=excluded.session, cwd=excluded.cwd, last_role=excluded.last_role, last_at=excluded.last_at")
-			.run(path, offset, st.ino, p.session, p.cwd, p.lastRole, p.lastAt);
+		d.prepare("INSERT INTO time_files(path, offset, ino, session, cwd, name, last_role, last_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET offset=excluded.offset, ino=excluded.ino, session=excluded.session, cwd=excluded.cwd, name=excluded.name, last_role=excluded.last_role, last_at=excluded.last_at")
+			.run(path, offset, st.ino, p.session, p.cwd, p.name, p.lastRole, p.lastAt);
 		d.exec("COMMIT");
 	} catch (e) { d.exec("ROLLBACK"); throw e; }
 	return p.added;
+}
+
+/** The last session_info name in a file (for files indexed before names were kept). */
+function nameOf(path: string): string {
+	let name = "";
+	try { readLines(path, 0, (line) => { if (line.includes('"type":"session_info"')) { try { const e = JSON.parse(line.toString()); if (typeof e.name === "string") name = e.name; } catch {} } }); } catch {}
+	return name;
 }
 
 /** Call `each` for every complete line from `offset`; returns the offset after the last complete line. */
@@ -114,14 +124,17 @@ export function indexAll(root = sessionsDir(), sinceMs = 0): number {
 	return n;
 }
 
-export type DbRow = Row & { cwd: string; file: string };
-/** Rows since `from` (ms), optional repo filter (substring of cwd). */
+export type DbRow = Row & { cwd: string; file: string; name: string };
+/** Rows since `from` (ms), optional repo filter (substring of cwd), each with its session's name. */
 export function rowsSince(from: number, repo = ""): DbRow[] {
-	const q = "SELECT file, session, cwd, at, tool, cat, kind, cmd, sec, out FROM time_calls WHERE at >= ?" + (repo ? " AND cwd LIKE ?" : "") + " ORDER BY file, at";
-	return (repo ? open().prepare(q).all(from, `%${repo}%`) : open().prepare(q).all(from)) as any;
+	const d = open();
+	// Files indexed before names were kept: read the name once (only files with rows in range).
+	for (const { path } of d.prepare("SELECT DISTINCT f.path FROM time_files f JOIN time_calls c ON c.file = f.path WHERE f.name IS NULL AND c.at >= ?").all(from) as { path: string }[]) d.prepare("UPDATE time_files SET name=? WHERE path=?").run(nameOf(path), path);
+	const q = "SELECT c.file, c.session, c.cwd, COALESCE(f.name, '') AS name, c.at, c.tool, c.cat, c.kind, c.cmd, c.sec, c.out FROM time_calls c LEFT JOIN time_files f ON f.path = c.file WHERE c.at >= ?" + (repo ? " AND c.cwd LIKE ?" : "") + " ORDER BY c.file, c.at";
+	return (repo ? d.prepare(q).all(from, `%${repo}%`) : d.prepare(q).all(from)) as any;
 }
 
-// `node plugins/time/store.ts [days]` indexes the real sessions once (background job; never in a test).
+// `node plugins/pulse/store.ts [days]` indexes the real sessions once (background job; never in a test).
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\/plugins\//, "/plugins/"))) {
 	const days = Number(process.argv[2] ?? 0), t0 = Date.now();
 	const n = indexAll(sessionsDir(), days ? Date.now() - days * 86400_000 : 0);

@@ -2,7 +2,7 @@
 // someone asks (`/run`, the `run` tool, the page's "Run workflow…") and `agents.workflows` is on.
 // - `finish`: registered only in a subagent (started by the hub with PHI_RUN=<run>:<state>:<token>); reports its result.
 // - `/run <workflow> <goal>`: starts a run with this session as its parent; `/run` lists; status, answer, cancel.
-// - `run` tool: the same for an orchestrator. Registered inactive (`defaultActive: false`), so a plain session's tools do
+// - `run` tool: the same for a session whose role turns it on. Registered inactive (`defaultActive: false`), so a plain session's tools do
 //   not change; a role whose allowlist names `run` turns it on.
 // The `subagent` tool (pi-subagents) is not touched.
 import { readFileSync } from "node:fs";
