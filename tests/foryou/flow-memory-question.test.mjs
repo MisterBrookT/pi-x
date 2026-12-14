@@ -36,8 +36,7 @@ const bus = () => { const opened = []; return { opened, events: { on() { return 
 
 const fixture = () => {
 	const d = mkdtempSync(join(tmpdir(), "fy-q-")); mkdirSync(join(d, "memory"));
-	writeFileSync(join(d, "memory", "SKILL.md"), "---\nname: about-me\n---\n# brook\n- PhD student\n");
-	writeFileSync(join(d, "memory", "4u.md"), "# How 4u works\n- be brief\n");
+	writeFileSync(join(d, "memory", "SKILL.md"), "---\nname: about-me\n---\n# brook\n- PhD student\n- be brief\n");
 		return d;
 };
 const tools = d => {
@@ -49,9 +48,9 @@ const tools = d => {
 
 test("remember goes through the question component: Save writes; phone gets the same question with the lines", async () => {
 	const d = fixture(), { run, opened } = tools(d), { ctx, shown } = tui({ pick: "Save" });
-	const out = await run({ action: "remember", target: "4u", add: ["No long dashes"] }, ctx);
+	const out = await run({ action: "remember", target: "brook", add: ["No long dashes"] }, ctx);
 	assert.match(out, /^Saved/);
-	assert.match(readFileSync(join(d, "memory", "4u.md"), "utf8"), /No long dashes/);
+	assert.match(readFileSync(join(d, "memory", "SKILL.md"), "utf8"), /No long dashes/);
 	assert.match(shown[0], /1\. Save[\s\S]*2\. Don't save[\s\S]*3\. Something else/, "Save, Don't save and a typed answer");
 	assert.match(shown[0], /\+ .*No long dashes/);
 	assert.equal(opened.length, 1);
@@ -61,17 +60,17 @@ test("remember goes through the question component: Save writes; phone gets the 
 
 test("remember: Don't save writes nothing", async () => {
 	const d = fixture(), { run } = tools(d);
-	const out = await run({ action: "remember", target: "4u", add: ["x fact"] }, tui({ pick: "Don't save" }).ctx);
+	const out = await run({ action: "remember", target: "brook", add: ["x fact"] }, tui({ pick: "Don't save" }).ctx);
 	assert.match(out, /^Not saved: brook chose Don't save/);
-	assert.doesNotMatch(readFileSync(join(d, "memory", "4u.md"), "utf8"), /x fact/);
+	assert.doesNotMatch(readFileSync(join(d, "memory", "SKILL.md"), "utf8"), /x fact/);
 });
 
 test("remember: a typed reply writes nothing and reaches the proposing agent as 'brook on proposal <id>: <text>'", async () => {
 	const d = fixture(), { run } = tools(d);
-	const out = await run({ action: "remember", target: "4u", add: ["x fact"] }, tui({ typed: "this shouldn't be memory" }).ctx, "call-9");
+	const out = await run({ action: "remember", target: "brook", add: ["x fact"] }, tui({ typed: "this shouldn't be memory" }).ctx, "call-9");
 	assert.match(out, /brook on proposal call-9: this shouldn't be memory/);
 	assert.match(out, /Nothing was written/);
-	assert.doesNotMatch(readFileSync(join(d, "memory", "4u.md"), "utf8"), /x fact/);
+	assert.doesNotMatch(readFileSync(join(d, "memory", "SKILL.md"), "utf8"), /x fact/);
 	assert.ok(!existsSync(join(d, "memory.log")));
 });
 

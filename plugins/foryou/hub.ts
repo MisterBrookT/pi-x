@@ -164,7 +164,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 				return ok ? { status: 200, body: { ok: true } } : { status: 404, body: { error: "line not found" } };
 			}
 			// What 4u sees now: each section of its injected prompt and its size.
-			if (method === "GET" && path === "/api/foryou/context") return { status: 200, body: { sections: contextSections(coordinatorContext(dir)) } };
+			if (method === "GET" && path === "/api/foryou/context") return { status: 200, body: { sections: contextSections(coordinatorContext()) } };
 			if (method === "POST" && path === "/api/foryou/memory/seen") { markMemorySeen(pdir); onProactive(); return { status: 200, body: { ok: true } }; }
 			if (method === "POST" && path === "/api/foryou/memory/remove") {
 				const input = await body().catch(() => ({})) as any;

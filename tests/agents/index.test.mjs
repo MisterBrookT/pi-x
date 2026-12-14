@@ -49,10 +49,10 @@ test("no PHI_AGENT: nothing changes (plain pi)", async () => {
 // brook 12-14: "Session role meta (an area session: ML, Tool, Learn) leads the long-lived sessions of its area. Replace
 // the orchestrator role with meta; keep the full toolset (it may start subagents); one shared prompt; the area comes from
 // the session name and its child sessions on the board, not from the prompt."
-test("PHI_AGENT=meta at start: pi's prompt + meta.md with the session name, every tool, the model kept; the env is consumed", async () => {
+test("PHI_AGENT=meta at start: pi's prompt + meta.md with the session name, every tool, model claude-opus-5-5 and thinking medium (brook 12-14); the env is consumed", async () => {
 	const p = fakePi();
 	await withEnv("meta", async () => { await p.start(); assert.equal(process.env.PHI_AGENT, undefined, "a pi started from this session's bash is not meta too"); });
-	assert.deepEqual(p.s.tools, ALL, "full toolset"); assert.equal(p.s.model.id, "claude-sonnet-5"); assert.equal(p.s.thinking, "high");
+	assert.deepEqual(p.s.tools, ALL, "full toolset"); assert.equal(p.s.model.id, "claude-opus-5-5"); assert.equal(p.s.thinking, "medium");
 	const o = p.prompt();
 	assert.equal(o.customPrompt, undefined, "pi's base prompt stays");
 	assert.ok(o.appendSystemPrompt.startsWith("user append\n\n## You are a meta session"));

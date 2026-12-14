@@ -35,3 +35,11 @@ test("default board: active named sessions, workers as a count under the parent;
   assert.equal(rows.find(r => r.name === "phi").workers ?? 0, 0);
   assert.equal(chat.board(root).length, 11, "board() (all) still lists every live session");
 });
+
+test("board by group (brook 12-14): each meta with the sessions it leads, then the ungrouped", () => {
+  const P = (name, session) => ({ name, session, cwd: "/x", pid: 1, at: now });
+  const rows = [P("ML", "s-ml"), P("kestrel", "s-k"), P("phi", "s-phi"), P("misc", "s-misc")];
+  const parts = chat.groupedBoard(rows, [{ id: "s-ml", members: ["s-k"] }, { id: "s-gone", members: ["s-none"] }, { id: "s-tool", members: ["s-phi"] }]);
+  assert.deepEqual(parts.map(g => [g.lead?.name, g.members.map(m => m.name)]), [["ML", ["kestrel"]], [undefined, ["phi", "misc"]]]);
+  assert.deepEqual(chat.groupedBoard(rows, []).map(g => g.members.length), [4]);
+});

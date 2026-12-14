@@ -1,7 +1,7 @@
 // @area 4u @speed commit
 // @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // brook 11-10 (prompt audit items 7-8): 4u's prompt does not carry the about-me SKILL.md (it is a skill and loads when
-// needed): 4u gets 4u-prompt.md and 4u.md only (brook 11-18: people live in the about-me skill). The Gmail MCP tools stay deferred in 4u
+// needed): 4u gets 4u-prompt.md only (12-14: 4u.md is gone) (brook 11-18: people live in the about-me skill). The Gmail MCP tools stay deferred in 4u
 // (found with tool_search), never switched on up front by the foryou plugin.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -11,14 +11,14 @@ import { join } from "node:path";
 import { coordinatorContext } from "../../plugins/foryou/proactive-store.ts";
 import register from "../../plugins/foryou/index.ts";
 
-test("4u's prompt has 4u.md, not SKILL.md or people", () => {
+test("4u's prompt is 4u-prompt.md only: not SKILL.md, a leftover 4u.md (brook 12-14) or people", () => {
 	const d = mkdtempSync(join(tmpdir(), "fy-audit-")), m = join(d, "memory"); mkdirSync(m);
 		writeFileSync(join(m, "SKILL.md"), "# brook\n- SKILL-ONLY-FACT-4410\n");
 	writeFileSync(join(m, "4u.md"), "# How 4u works\n- FORYOU-RULE-2207\n");
 	writeFileSync(join(m, "people.md"), "# People\n\n## Parker (PM)\n- Parker-LINE-9031\n- second line not shown\n");
-	const p = coordinatorContext(d);
+	const p = coordinatorContext();
 	assert.doesNotMatch(p, /SKILL-ONLY-FACT/);
-	assert.match(p, /FORYOU-RULE-2207/);
+	assert.doesNotMatch(p, /FORYOU-RULE-2207/);
 	assert.doesNotMatch(p, /Parker-LINE-9031/);
 });
 

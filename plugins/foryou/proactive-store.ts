@@ -11,7 +11,6 @@ import { autoLaunchAllowed } from "../core/launch-guard.ts";
 import { configSection } from "../core/config.ts";
 import type { ForyouSettings } from "./config.ts";
 import { launchPi, type RemoteMode } from "../core/launch.ts";
-import { readForYouRules } from "./proactive-memory.ts";
 import { modelFor } from "../shared/models.ts";
 
 export function readPending(dir?: string): Item[] {
@@ -264,11 +263,11 @@ export function contextSections(prompt: string): { title: string; tokens: number
 }
 
 /**
- * The 4u system prompt (brook 11-10): 4u-prompt.md + 4u.md (hub) + people one-liners, nothing else. No live items,
+ * The 4u system prompt (brook 11-10): 4u-prompt.md, nothing else (brook 12-14: 4u.md is gone). No live items,
  * lines or card state: 4u reads them with foryou list. SKILL.md is a skill and loads when needed (prompt audit item 7).
  */
 const PROMPT_FILE = fileURLToPath(new URL("./4u-prompt.md", import.meta.url));
 /** brook 11-18: people live in the about-me skill (loaded when needed), not in 4u's prompt. */
-export function coordinatorContext(dir?: string): string {
-	return [readFileSync(PROMPT_FILE, "utf8").trim(), readForYouRules(paths(dir).dir).trim()].filter(Boolean).join("\n\n");
+export function coordinatorContext(): string {
+	return readFileSync(PROMPT_FILE, "utf8").trim();
 }

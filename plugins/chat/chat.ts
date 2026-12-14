@@ -65,6 +65,24 @@ export function activeBoard(root = chatRoot(), now = Date.now()): Peer[] {
     .map((p) => { const n = live.filter((c) => isChild(c) && c.parent && c.parent === p.session).length; return n ? { ...p, workers: n } : p; });
 }
 
+/**
+ * The board by group (brook 12-14): each meta session with the sessions it leads (the hub's GET /api/groups parent
+ * links, group id = the meta's session id), then the sessions in no group. Rows come from `rows`; a member that is not
+ * there but is live in `all` still shows under its lead.
+ */
+export function groupedBoard(rows: Peer[], groups: { id: string; members: string[] }[], all: Peer[] = rows): { lead?: Peer; members: Peer[] }[] {
+  const by = (id: string): Peer | undefined => rows.find((p) => p.session === id) ?? all.find((p) => p.session === id);
+  const used = new Set<string>(), out: { lead?: Peer; members: Peer[] }[] = [];
+  for (const g of groups) {
+    const lead = by(g.id), members = g.members.filter((m) => m !== g.id).map(by).filter((p): p is Peer => !!p);
+    if (!lead) continue;  // a lead that is gone: its sessions show as ungrouped
+    out.push({ lead, members });
+    for (const p of [lead, ...members]) if (p?.session) used.add(p.session);
+  }
+  const rest = rows.filter((p) => !p.session || !used.has(p.session));
+  return rest.length ? [...out, { members: rest }] : out;
+}
+
 /** The fixed name of brook's own sessions: the 4u coordinator is "4u", the learn session "learn" (11-15). Any prefix:
  *  running ones kept the old project prefix in their ids after the rename (12-06: the board showed "me", "me-3"). */
 export const fixedName = (sessionId?: string) => /^[a-z]+-foryou$/.test(sessionId ?? "") ? "4u" : /^[a-z]+-learn$/.test(sessionId ?? "") ? "learn" : undefined;

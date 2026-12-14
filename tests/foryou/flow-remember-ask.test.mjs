@@ -18,8 +18,7 @@ import register from "../../plugins/foryou/index.ts";
 
 const fixture = () => {
 	const d = mkdtempSync(join(tmpdir(), "fy-ask-")); mkdirSync(join(d, "memory"));
-	writeFileSync(join(d, "memory", "SKILL.md"), "---\nname: about-me\n---\n# brook\n- PhD student\n");
-	writeFileSync(join(d, "memory", "4u.md"), "# How 4u works\n- be brief\n");
+	writeFileSync(join(d, "memory", "SKILL.md"), "---\nname: about-me\n---\n# brook\n- PhD student\n- be brief\n");
 		return d;
 };
 const tools = d => {
@@ -35,14 +34,14 @@ const ui = answer => { const shown = [], asked = []; const ctx = questionUi(answ
 
 test("remember asks at once with the target and exact lines; Save writes and logs", async () => {
 	const d = fixture(), run = tools(d), { asked, ctx } = ui("Save");
-	const out = await run("foryou", { action: "remember", target: "4u", add: ["No long dashes in drafts"], remove: ["be brief"] }, ctx);
+	const out = await run("foryou", { action: "remember", target: "brook", add: ["No long dashes in drafts"], remove: ["be brief"] }, ctx);
 	assert.equal(asked.length, 1);
 	assert.deepEqual(asked[0].options, ["Save", "Don't save", "Something else"]);
-	assert.match(asked[0].title, /4u/); assert.match(asked[0].title, /\+ .*No long dashes in drafts/); assert.match(asked[0].title, /− .*be brief/);
+	assert.match(asked[0].title, /brook/); assert.match(asked[0].title, /\+ .*No long dashes in drafts/); assert.match(asked[0].title, /− .*be brief/);
 	assert.match(out, /^Saved/);
-	const f = readFileSync(join(d, "memory", "4u.md"), "utf8");
+	const f = readFileSync(join(d, "memory", "SKILL.md"), "utf8");
 	assert.match(f, /No long dashes in drafts/); assert.doesNotMatch(f, /be brief/);
-	assert.match(readFileSync(join(d, "memory.log"), "utf8"), / 4u \+ .*No long dashes/);
+	assert.match(readFileSync(join(d, "memory.log"), "utf8"), / index \+ .*No long dashes/);
 	assert.ok(!existsSync(join(d, "memory-proposals.jsonl")), "no proposal store");
 });
 

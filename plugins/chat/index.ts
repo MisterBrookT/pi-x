@@ -19,7 +19,9 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Box, Markdown, Text } from "@earendil-works/pi-tui";
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { activeBoard, board, chatRoot, claimName, fixedName, isLive, nameBase, nameFree, retireName, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
+import { readFileSync } from "node:fs";
+import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
+import { activeBoard, board, groupedBoard, chatRoot, claimName, fixedName, isLive, nameBase, nameFree, retireName, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
 import { startAsleep, type AlertDeps } from "./alert.ts";
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_CHANGED, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
@@ -207,6 +209,22 @@ export default function (pi: ExtensionAPI) {
   const show = (ps: Peer[]) => ps.map((p) =>
     `${p.name === me?.name ? "* " : "  "}${p.name}${p.session ? ` (${p.session})` : ""} [${p.status}]${p.workers ? ` +${p.workers} worker${p.workers > 1 ? "s" : ""}` : ""} ${p.cwd}\n    doing: ${p.doing || "-"}`).join("\n");
 
+  /** Groups from the hub (GET /api/groups); none when it is not running. */
+  const hubGroups = async (): Promise<{ id: string; members: string[] }[]> => {
+    try {
+      const token = readFileSync(remoteTokenPath, "utf8").trim();
+      const res = await fetch(`http://127.0.0.1:${remoteDefaultPort}/api/groups`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(1500) });
+      return res.ok ? ((await res.json()) as { groups?: { id: string; members: string[] }[] }).groups ?? [] : [];
+    } catch { return []; }
+  };
+  const showGrouped = (ps: Peer[], groups: { id: string; members: string[] }[]) => {
+    const parts = groupedBoard(ps, groups, board());
+    if (parts.length === 1 && !parts[0].lead) return show(ps);
+    return parts.map((g) => g.lead
+      ? [`${g.lead.name} leads:`, show([g.lead]), ...(g.members.length ? [show(g.members).replace(/^/gm, "    ")] : [])].join("\n")
+      : `No group:\n${show(g.members)}`).join("\n");
+  };
+
   pi.registerTool({
     name: "chat",
     label: "Chat",
@@ -237,6 +255,7 @@ export default function (pi: ExtensionAPI) {
     },
     async execute(_id, p, _signal, _update, _ctx: ExtensionContext) {
       let woke: Promise<boolean> | undefined;
+      const groups = p.action === "board" || p.action === "set" ? await hubGroups() : [];
       const text = ((): string => {
         if (!me || !room) return "chat is not ready";
         const a = p.action === "set" ? "board" : p.action;
@@ -248,7 +267,7 @@ export default function (pi: ExtensionAPI) {
             out.push(r);
           }
           if (p.doing !== undefined) room!.update({ doing: p.doing });
-          return [...out, `You are "${me!.name}".`, (() => { const rows = p.all ? board() : activeBoard(); return show(me && !rows.some(r => r.name === me!.name) && !p.all ? [...rows, { ...me, workers: undefined }] : rows); })(), ...(p.all ? [] : ["(active only; all=true for every live session)"])].join("\n");
+          return [...out, `You are "${me!.name}".`, (() => { const rows = p.all ? board() : activeBoard(); return showGrouped(me && !rows.some(r => r.name === me!.name) && !p.all ? [...rows, { ...me, workers: undefined }] : rows, groups); })(), ...(p.all ? [] : ["(active only; all=true for every live session)"])].join("\n");
         }
         if (a === "close") {
           const to = p.to ?? (p.thread === "all" ? "all" : undefined);

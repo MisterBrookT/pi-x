@@ -1,12 +1,13 @@
-// Shared memory, flat in the hub about-me skill (brook 11-10): SKILL.md (who brook is), 4u.md (how 4u works).
+// Shared memory, flat in the hub about-me skill (brook 11-10): SKILL.md (who brook is and his preferences). brook 12-14:
+// 4u.md is gone; its coordination lines live in prompts/meta.md and 4u-prompt.md.
 // People are rows in foryou.db (people.ts, brook 12-01), not a file. See memoryHome. Lines of work have no card (their AGENTS.md).
 // Who reads what, fresh on every turn:
-//   4u (coordinator)       4u-prompt.md + 4u.md (coordinatorContext)
+//   4u (coordinator)       4u-prompt.md (coordinatorContext)
 //   a session on a line         index "About me" (lineMemory); its rules come from the folder's AGENTS.md, which Pi loads;
 //                               the line's owner and any session holding an open loop on it (sessionLine)
 //   the source-message judge    the index plus the people the new messages touch (memoryForPrompt)
 //   any other session           nothing; rules for every session live in AGENTS.md and skills, not here
-// brook 11-11: agents' memory changes (foryou remember, targets brook and 4u) are asked right away in the session as a Save / Don't save
+// brook 11-11: agents' memory changes (foryou remember, target brook) are asked right away in the session as a Save / Don't save
 // question (memory-ask.ts); people are written directly (people.ts, brook 12-01). Save writes and appends to memory.log. brook's own edits in the view apply at once.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -22,31 +23,28 @@ const norm = (l: string) => l.trim().replace(/^[-*]\s*/, "").replace(/^\d{4}-\d{
 const OLD_GENERATED = ["## People (generated", "## Cards"];
 
 /**
- * The memory target from tool input: target=brook|4u. brook 11-17: the old card= names are gone. target=person goes to
+ * The memory target from tool input: target=brook. brook 11-17: the old card= names are gone. target=person goes to
  * the people table (people.ts), not here.
  */
 export function memoryTarget(p: { target?: string }): string | undefined {
 	const t = String(p.target ?? "").trim().toLowerCase();
-	return t === "brook" ? "index" : t === "4u" ? "4u" : undefined;
+	return t === "brook" ? "index" : undefined;
 }
 
-/** A safe card name: "index" (SKILL.md) or "4u" (4u.md). Old log lines say "foryou". */
+/** The one card name: "index" (SKILL.md). */
 export function cardName(raw: unknown): string | undefined {
-	const s = String(raw ?? "").trim().replace(/\.md$/, "");
-	if (s === "index" || s === "4u") return s;
-	return s === "foryou" ? "4u" : undefined;
+	return String(raw ?? "").trim().replace(/\.md$/, "") === "index" ? "index" : undefined;
 }
 
 /**
- * Where the memory lives (brook 11-10: flat, in the hub about-me skill). Two files:
- *   SKILL.md   who brook is and his preferences (card "index"; its frontmatter is kept)
- *   4u.md      how 4u works (card "4u"; only the 4u session loads it)
+ * Where the memory lives (brook 11-10: flat, in the hub about-me skill): SKILL.md, who brook is and his preferences
+ * (card "index"; its frontmatter is kept).
  * People are the foryou.db people table (brook 12-01). The real proactive folder uses ~/workspace/hub/skills/about-me;
  * PHI_ABOUT_ME overrides; any other folder (tests, PHI_PROACTIVE_DIR) keeps the files under <dir>/memory.
  * @public */
 export function memoryHome(dir: string, home = homedir()) {
 	const root = process.env.PHI_ABOUT_ME ?? (resolve(dir) === join(home, ".phi", "proactive") ? join(home, "workspace", "hub", "skills", "about-me") : join(dir, "memory"));
-	return { root, index: join(root, "SKILL.md"), foryou: join(root, "4u.md") };
+	return { root, index: join(root, "SKILL.md") };
 }
 export const memoryDir = (dir: string) => memoryHome(dir).root;
 
@@ -55,13 +53,10 @@ const put = (f: string, t: string) => { mkdirSync(dirname(f), { recursive: true 
 
 /** One card's text. */
 function readCard(dir: string, name: string): string | undefined {
-	const h = memoryHome(dir), f = name === "index" ? h.index : h.foryou;
-	return existsSync(f) ? read(f) : undefined;
+	const f = memoryHome(dir).index;
+	return name === "index" && existsSync(f) ? read(f) : undefined;
 }
-function putCard(dir: string, name: string, text: string) { const h = memoryHome(dir); put(name === "index" ? h.index : h.foryou, text); }
-
-/** 4u's own operating rules and preferences (how to work with brook), apart from facts about him and others. */
-export const readForYouRules = (dir: string) => readCard(dir, "4u") ?? "";
+function putCard(dir: string, _name: string, text: string) { put(memoryHome(dir).index, text); }
 /** @public */
 export const readIndex = (dir: string) => readCard(dir, "index") ?? "";
 
@@ -84,7 +79,7 @@ function editCards(dir: string, edits: CardEdit[], o: { source?: string; now?: D
 	for (const e of edits) {
 		const name = cardName(e.card);
 		if (!name) continue;
-		const old = readCard(dir, name) ?? (name === "index" ? "# About brook\n" : "# How 4u works with brook\n");
+		const old = readCard(dir, name) ?? "# About brook\n";
 		const drop = new Set(e.remove.map(norm));
 		const removed: string[] = [];
 		const lines = old.split("\n").filter(l => { if (l.trim() && !l.startsWith("#") && drop.has(norm(l))) { removed.push(l.trim()); return false; } return true; });
@@ -131,7 +126,7 @@ export { markMemorySeen, memoryUnseen };
 
 /** The Memory view: every card (index first) and the recent changes. Only this folder; nothing else is readable. */
 export function memoryView(dir: string) {
-	return { cards: [{ name: "4u", text: readForYouRules(dir) }, { name: "index", text: readIndex(dir) }].filter(c => c.text.trim()), changes: memoryChanges(dir), seenAt: memorySeenAt(dir), unseen: memoryUnseen(dir) };
+	return { cards: [{ name: "index", text: readIndex(dir) }].filter(c => c.text.trim()), changes: memoryChanges(dir), seenAt: memorySeenAt(dir), unseen: memoryUnseen(dir) };
 }
 
 /** brook rewrites one line (from the view): remove the old, add the new, both logged. */

@@ -17,10 +17,10 @@ const remember = (d, card, add, at) => logCardChanges(join(d, "memory.log"), app
 
 test("memory view: cards (index first), recent changes newest first, +N until seen", () => {
   const d = tmp();
-  remember(d, "4u", ["Wants raw backtest data"], new Date("2026-10-18T08:00:00Z"));
+  remember(d, "index", ["Wants raw backtest data"], new Date("2026-10-18T08:00:00Z"));
   remember(d, "index", ["Dislikes em dashes"], new Date("2026-10-18T09:00:00Z"));
   const v = memoryView(d);
-  assert.deepEqual(v.cards.map(c => c.name), ["4u", "index"], "brook 12-01: people are the People list, not memory cards");
+  assert.deepEqual(v.cards.map(c => c.name), ["index"], "brook 12-01: people are the People list, and 12-14: no 4u card");
   assert.match(v.changes[0].line, /Dislikes em dashes \(from 4u\)/);
   assert.equal(v.changes[0].card, "index");
   assert.equal(memoryUnseen(d), 2);
@@ -69,31 +69,11 @@ test("phone: Memory link is plain (no +N), opens the view with recent changes, R
   await page.evaluate(() => openMemory());
   await page.locator(".mem-ch.new").waitFor();
   assert.match(await page.locator(".mem-ch").first().textContent(), /Added, .*, index[\s\S]*Dislikes em dashes/);
-  remember(d, "4u", ["Finish the current thread first"], new Date());
-  await page.evaluate(() => openMemory());
-  await page.locator(".mem-fy .mem-ln").first().waitFor();
-  assert.match(await page.locator(".mem-fy").textContent(), /Finish the current thread first/, "4u's own rules show in their own section, editable");
-  assert.equal(await page.locator(".mem-fy [data-mem-ed]").count(), 1);
   if (process.env.PHI_SHOT) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: process.env.PHI_SHOT }); }
   await page.locator("[data-mem-rm=index]").first().click();
   await page.locator(".mem-ch p.gone").first().waitFor();
   assert.doesNotMatch(readFileSync(join(d, "memory", "SKILL.md"), "utf8"), /em dashes/);
   assert.equal(memoryUnseen(d), 0, "opening the view marks it seen");
-});
-
-test("4u card: its own operating rules, first on the Memory page, editable, injected into the prompt apart from facts", async () => {
-  const { coordinatorContext } = await import("../../plugins/foryou/proactive-store.ts");
-  const { editMemoryLine } = await import("../../plugins/foryou/proactive-memory.ts");
-  const d = tmp();   remember(d, "4u", ["No long dashes in drafts"], new Date());
-  remember(d, "index", ["brook is a PhD student"], new Date());
-  const v = memoryView(d);
-  assert.deepEqual(v.cards.map(c => c.name).slice(0, 2), ["4u", "index"]);
-  const ctx = coordinatorContext(d);
-  assert.match(ctx, /# How 4u works with brook[^\n]*\n[^#]*No long dashes/);
-  assert.doesNotMatch(ctx, /PhD student/, "facts stay out of the prompt (11-10: prompt = 4u-prompt.md + rules + people)");
-  const line = v.cards[0].text.split("\n").find(l => l.includes("long dashes"));
-  assert.equal(editMemoryLine(d, "4u", line, "No long dashes anywhere"), true);
-  assert.match(memoryView(d).cards[0].text, /anywhere/);
 });
 
 // brook, 2026-11-11: "change the 4u memory adding approach, not in 4u, instead, they should just as a normal question."

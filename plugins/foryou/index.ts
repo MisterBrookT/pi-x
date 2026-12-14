@@ -86,11 +86,11 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		// brook 12-01: people are written directly to the people table, no Save / Don't save.
 		if (String(p.target ?? "").toLowerCase() === "person" || (!p.target && p.person)) return say(rememberPerson(p, deps.dir));
 		const t = memoryTarget(p as any), dir = memoryDirOf(deps.dir), add = p.add ?? [], rm = p.remove ?? [];
-		if (!t || !(add.length + rm.length)) return say("Nothing saved (target brook|4u|person with person=<name>, and lines to add or remove).");
+		if (!t || !(add.length + rm.length)) return say("Nothing saved (target brook|person with person=<name>, and lines to add or remove).");
 		const by = ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "4u";
 		const c = previewMemoryEdit(dir, t, add, rm, by);
 		if (!c) return say("Nothing to save: already there, or the lines to remove were not found.");
-		const label = t === "index" ? "brook" : "4u";
+		const label = "brook";
 		const lines = [...c.removed.map(l => `- ${l}`), ...c.added.map(l => `+ ${l}`)].join("\n");
 		const a = await askBrook(ctx, { id, question: `${by} wants to remember this in ${label} memory. Save it?`, context: lines, events: pi.events });
 		if (a.kind === "noui") return say(noUiText);
@@ -110,7 +110,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	const update = (id?: string, text?: string) => say(id && updateItem(id, text ?? "", deps.dir) ? `Updated ${id}.` : `No item ${id}, or empty text.`);
 	const remove = (id?: string, why?: string) => say(id && removeItem(id, why ?? "", deps.dir) ? `Removed ${id}.` : `No item ${id}.`);
 	const memoryParams = {
-		target: Type.Optional(StringEnum(["brook", "4u", "person"] as const, { description: "remember: 4u (how you work with brook), brook (facts about him), person (with person=<name>)" })),
+		target: Type.Optional(StringEnum(["brook", "person"] as const, { description: "remember: brook (facts about him and his preferences), person (with person=<name>)" })),
 		person: Type.Optional(Type.String({ description: "remember, target=person: the person's name" })),
 		aliases: Type.Optional(Type.Array(Type.String(), { description: "remember, target=person: other names, Feishu/WeChat ids" })),
 		add: Type.Optional(Type.Array(Type.String(), { description: "remember: short lasting facts to add" })),
@@ -316,11 +316,11 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		liveContext = undefined; liveFocus.reset();
 	});
 	// /context html shows this block as "4u memory"; Pi's own /export cannot see it.
-	setInjected("4u memory", async (ctx: any) => isForYou(ctx) ? coordinatorContext(deps.dir) : undefined);
+	setInjected("4u memory", async (ctx: any) => isForYou(ctx) ? coordinatorContext() : undefined);
 	pi.on("before_agent_start", async (event, ctx) => {
 		apply(ctx);
 		if (!isForYou(ctx)) return undefined;
-		try { return { systemPrompt: `${event.systemPrompt}\n\n${coordinatorContext(deps.dir)}` }; } catch { return undefined; }
+		try { return { systemPrompt: `${event.systemPrompt}\n\n${coordinatorContext()}` }; } catch { return undefined; }
 	});
 	// "@foryou:<id>" in any session: completion in the input box, and the full loop on send.
 	pi.on("session_start", (_e, ctx) => { if (ctx.mode === "tui") ctx.ui.addAutocompleteProvider?.(current => withForYou(current, () => readOpen())); });
