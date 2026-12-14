@@ -14,6 +14,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { claudeUsageWindows, isStale, windows } from "@brooktang/kaji-quota";
 
 export interface Account { id: string; label: string; email?: string; provider?: string; configDir?: string; dir?: string; disabled?: boolean }
 export interface Usage { left?: number; resetsAt?: string; fiveHourLeft?: number; fiveHourResetsAt?: string; sevenDayLeft?: number; sevenDayResetsAt?: string; checkedAt?: number }
@@ -189,33 +190,22 @@ export function noteOutcome(id: string, status: number, reason: AccountOutcome["
 	write("accounts-health", all);
 	mirror("account", id, "outcome", { status, reason, requestId: all[id]!.requestId ?? null }, "accountkit");
 }
-/** % left from Anthropic's /api/oauth/usage: the tighter of the 5-hour and weekly windows. */
-export function leftFromUsage(d: Record<string, { utilization?: number | null; resets_at?: string } | unknown>): Usage {
-	let left: number | undefined, resetsAt: string | undefined;
-	const at: Record<string, string | undefined> = {}, each: Record<string, number | undefined> = {};
-	for (const k of ["five_hour", "seven_day"]) {
-		const w = d[k] as { utilization?: number | null; resets_at?: string } | null;
-		at[k] = w?.resets_at ?? undefined;
-		if (w && typeof w.utilization === "number") { const l = Math.max(0, 100 - w.utilization); each[k] = l; if (left === undefined || l < left) { left = l; resetsAt = w.resets_at; } }
-	}
-	return { left, resetsAt, ...(each.five_hour !== undefined ? { fiveHourLeft: each.five_hour } : {}), ...(at.five_hour ? { fiveHourResetsAt: at.five_hour } : {}),
-		...(each.seven_day !== undefined ? { sevenDayLeft: each.seven_day } : {}), ...(at.seven_day ? { sevenDayResetsAt: at.seven_day } : {}) };
+/** Kaji's windows (@brooktang/kaji-quota) as a usage reading: % left of each window and of the tighter one. */
+function asUsage(w: ReturnType<typeof windows>): Usage {
+	return { left: w.left, resetsAt: w.resetsAt, ...(w.fiveHourLeft !== undefined ? { fiveHourLeft: w.fiveHourLeft } : {}), ...(w.fiveHourResetsAt ? { fiveHourResetsAt: w.fiveHourResetsAt } : {}),
+		...(w.weeklyLeft !== undefined ? { sevenDayLeft: w.weeklyLeft } : {}), ...(w.weeklyResetsAt ? { sevenDayResetsAt: w.weeklyResetsAt } : {}) };
 }
+/** % left from Anthropic's /api/oauth/usage: the tighter of the 5-hour and weekly windows (Kaji's rule). */
+export const leftFromUsage = (d: unknown): Usage => asUsage(claudeUsageWindows(d));
 
-/** % left from ChatGPT's backend-api/wham/usage: the tighter of its windows (5h and/or weekly); 0 once a limit is reached. */
+/** % left from ChatGPT's backend-api/wham/usage (primary = 5-hour, secondary = weekly), by Kaji's rule; 0 once a limit is reached. */
 export function leftFromCodexUsage(d: { rate_limit?: { limit_reached?: boolean; primary_window?: { used_percent?: number; reset_at?: number } | null; secondary_window?: { used_percent?: number; reset_at?: number } | null } | null }): Usage {
-	let left: number | undefined, resetsAt: string | undefined;
-	const rl = d?.rate_limit, out: Usage = {};
-	// primary = the 5-hour window, secondary = the weekly one.
-	for (const [w, name] of [[rl?.primary_window, "fiveHour"], [rl?.secondary_window, "sevenDay"]] as const) {
-		if (w && typeof w.used_percent === "number") {
-			const l = Math.max(0, 100 - w.used_percent), at = typeof w.reset_at === "number" ? new Date(w.reset_at * 1000).toISOString() : undefined;
-			out[`${name}Left`] = l; if (at) out[`${name}ResetsAt`] = at;
-			if (left === undefined || l < left) { left = l; resetsAt = at; }
-		}
-	}
-	if (rl?.limit_reached) left = 0;
-	return { left, resetsAt, ...out };
+	const rl = d?.rate_limit, l: Record<string, unknown> = {};
+	for (const [w, k] of [[rl?.primary_window, "five_hour"], [rl?.secondary_window, "seven_day"]] as const)
+		if (w && typeof w.used_percent === "number") { l[`${k}_used_percent`] = w.used_percent; if (typeof w.reset_at === "number") l[`${k}_resets_at`] = w.reset_at; }
+	const u = asUsage(windows(l));
+	if (rl?.limit_reached) u.left = 0;
+	return u;
 }
 
 /** Stored Claude Code OAuth token of a profile, read-only: <configDir>/.credentials.json, else the macOS keychain
@@ -257,26 +247,10 @@ export async function refreshUsage(options: { token?: (a: Account) => Promise<st
 
 
 // ---- Phone/footer rows (moved from account/hub.ts, step 3 of docs/architecture-map.md) ----
-const STALE_MS = 15 * 60_000; // Kaji's AccountRouting.staleAfterMs
 const helm = () => process.env.PHI_HELM_SESSIONS ?? join(homedir(), ".helm", "sessions");
 const readJsonFile = (p: string): any => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return undefined; } };
 
 export interface AccountRow { id: string; label: string; provider: "claude" | "codex"; left?: number; resetsAt?: string; window?: "5h" | "week"; state: "ok" | "signedOut" | "unknown" | "stale"; resting?: boolean; observedAt?: number; lastResponse?: { status: number; reason: string; at: number }; retryAt?: number; retryEligible?: boolean }
-
-/** Binding window like Kaji: the tighter of 5-hour and weekly (% left = 100 - used), with its reset. */
-function binding(l: any): { left?: number; resetsAt?: string; window?: "5h" | "week" } {
-	let out: { left?: number; resetsAt?: string; window?: "5h" | "week" } = {};
-	for (const [k, w] of [["five_hour", "5h"], ["seven_day", "week"]] as const) {
-		const used = l?.[`${k}_used_percent`];
-		if (typeof used !== "number") continue;
-		const left = Math.max(0, 100 - used);
-		if (out.left === undefined || left < out.left) {
-			const r = l[`${k}_resets_at`];
-			out = { left, window: w, ...(r !== undefined ? { resetsAt: typeof r === "number" ? new Date(r * 1000).toISOString() : String(r) } : {}) };
-		}
-	}
-	return out;
-}
 
 export function rows(now = Date.now()): AccountRow[] {
 	const u = usage();
@@ -284,11 +258,11 @@ export function rows(now = Date.now()): AccountRow[] {
 	const rows: AccountRow[] = inventory().filter(a => !a.disabled).map(a => {
 		const provider = a.provider === "codex" ? "codex" : "claude";
 		const x = u[a.id], cache = provider === "claude" ? readJsonFile(join(helm(), a.configDir ? `claude-limits-${a.id}-cache.json` : "claude-limits-cache.json")) : undefined;
-		const b = binding(cache);
+		const b = windows(cache);
 		const left = x?.left ?? b.left, isReady = ready(a);
-		const state = !isReady ? "signedOut" : left === undefined ? "unknown" : !x?.checkedAt || now - x.checkedAt > STALE_MS ? "stale" : "ok";
+		const state = !isReady ? "signedOut" : left === undefined ? "unknown" : !x?.checkedAt || isStale(x.checkedAt, now) ? "stale" : "ok";
 		const last = health[a.id];
-		return { id: a.id, label: a.label, provider, ...(left !== undefined ? { left } : {}), ...(x?.resetsAt ?? b.resetsAt ? { resetsAt: x?.resetsAt ?? b.resetsAt } : {}), ...(b.window ? { window: b.window } : {}), state,
+		return { id: a.id, label: a.label, provider, ...(left !== undefined ? { left } : {}), ...(x?.resetsAt ?? b.resetsAt ? { resetsAt: x?.resetsAt ?? b.resetsAt } : {}), ...(b.binding ? { window: b.binding } : {}), state,
 			...(x?.checkedAt ? { observedAt: x.checkedAt } : {}),
 			...(last ? { lastResponse: { status: last.status, reason: last.reason, at: last.at } } : {}) };
 	});
