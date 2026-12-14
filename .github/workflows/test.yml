@@ -1,8 +1,7 @@
 name: test
 # brook 2026-12-10 (repo split): phi-personal's tests against the phi base pinned in package.json (page tests in headless chromium too).
+# brook 12-14: PRs only. A push to main re-ran exactly what its PR had just passed (half the private minutes).
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 jobs:
