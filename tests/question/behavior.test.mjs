@@ -1,4 +1,5 @@
 // @area tools @speed pr
+// @passes-on-base test audit 2026-12-14: removes duplicate cases or shares one browser; same behaviour
 // Phi behavior settings: phone Settings > Behavior shows the knobs (brook 11-09). brook 12-06 (config PR 2): config.json is
 // hand-edited only, so the phone shows the value and does not save it.
 import test from "node:test";
@@ -28,6 +29,8 @@ test("11-17 brook: Settings > Behavior has subagents.closeAfterSeconds (60 s) fr
 	setKnobs(undefined);
 });
 
+let browser;
+test.after(() => browser?.close());
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	test(`phone (${layout}): Settings > Behavior shows the knobs; a tap saves on the Mac`, async t => {
 		const { chromium } = await import("playwright");
@@ -38,11 +41,13 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		setKnobs({});
 		registerHubPlugin("behavior", behaviorHub(), behaviorRelayAllowed);
 		assert.ok(relayAllowed("/api/behavior", "POST") && relayAllowed("/api/behavior", "GET"), "relay forwards it");
-		const token = "b".repeat(32), hub = await startRemoteHub({ token, port: 0, plugins: [behaviorHub()] }), browser = await chromium.launch();
-		t.after(async () => { await browser.close(); await hub.close(); });
+		const token = "b".repeat(32), hub = await startRemoteHub({ token, port: 0, plugins: [behaviorHub()] });
+		browser ??= await chromium.launch(); // test audit 2026-12-14: one Chromium for the three layouts (was one launch each)
+		t.after(() => hub.close());
 		const base = `http://127.0.0.1:${hub.port}`;
 		await fetch(`${base}/agent/s1`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "work", named: true, cwd: "/tmp", busy: false, messages: [{ id: "u", role: "user", text: "hi" }] }) });
 		const page = await browser.newPage({ viewport, hasTouch: true });
+		t.after(() => page.close());
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.addInitScript(() => { localStorage.phiRemoteSession = "s1"; });
 		await page.goto(`${base}/#token=${token}`);

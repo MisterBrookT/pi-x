@@ -1,4 +1,5 @@
 // @area 4u @speed pr
+// @passes-on-base test audit 2026-12-14: the docs-watch case waits on the runs, not fixed sleeps (flaky 4x in 14 days)
 // @passes-on-base repo split 1b: the test-only feed view (fyChat=false) is gone, rewritten to the real 4u chat; the failing-first check is tests/remote/web/flow-base-no-4u.test.mjs
 // @passes-on-base brook 12-09 prepare for public: real people swapped for synthetic names; same behaviour checked
 import { fyItems, fyStatus, fyClose, fyAdd, fySeed } from "../helpers/fy-db.mjs";
@@ -105,27 +106,28 @@ test("阿虎 10-28: the judge decides who waits on whom from the last question a
 });
 
 
-for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }]]) {
-}
 
-test("docs watch: an append runs that source within ~300 ms, debounced, never overlapping; works before the file exists", async () => {
+// test audit 2026-12-14: waits on the runs themselves (a held run, a poll with a deadline), not fixed sleeps (flaky 4x in 14 days).
+test("docs watch: an append runs that source, debounced, never overlapping; works before the file exists", async () => {
 	const { watchDocs } = await import("../../plugins/foryou/docs-watch.ts");
 	const { appendFileSync } = await import("node:fs");
 	const d = mkdtempSync(join(tmpdir(), "fy-watch-")), file = join(d, "kdocs", "comments.jsonl");
-	let runs = 0, active = 0, maxActive = 0; const t0 = Date.now(); let first = 0;
-	const stop = watchDocs(file, async () => { runs++; if (!first) first = Date.now() - t0; active++; maxActive = Math.max(maxActive, active); await new Promise(r => setTimeout(r, 400)); active--; }, 100);
-	await new Promise(r => setTimeout(r, 50));
-	appendFileSync(file, '{"id":"a"}\n'); appendFileSync(file, '{"id":"b"}\n');
-	await new Promise(r => setTimeout(r, 250));
-	appendFileSync(file, '{"id":"c"}\n');
-	await new Promise(r => setTimeout(r, 1200));
-	stop();
-	assert.ok(first > 0 && first < 1000, `first run after ${first} ms`);
-	assert.equal(maxActive, 1, "never two at once");
-	assert.ok(runs >= 2 && runs <= 3, `burst debounced, the later append still runs (${runs})`);
+	const until = async (ok, what) => { for (const end = Date.now() + 5000; !ok();) { if (Date.now() > end) throw new Error(`timed out: ${what}`); await new Promise(r => setTimeout(r, 10)); } };
+	let runs = 0, active = 0, maxActive = 0, release;
+	const stop = watchDocs(file, async () => { runs++; active++; maxActive = Math.max(maxActive, active); await new Promise(r => (release = r)); active--; }, 20);
+	try {
+		appendFileSync(file, '{"id":"a"}\n'); appendFileSync(file, '{"id":"b"}\n');
+		await until(() => runs === 1, "first run");
+		appendFileSync(file, '{"id":"c"}\n'); appendFileSync(file, '{"id":"d"}\n');
+		await until(() => runs === 1 && active === 1, "the run still holds");
+		await new Promise(r => setTimeout(r, 100)); // the debounce has fired by now; the queued run must still wait
+		assert.equal(runs, 1, "never two at once");
+		release();
+		await until(() => runs === 2, "the queued run after the first ends");
+		release();
+		assert.equal(maxActive, 1);
+	} finally { stop(); release?.(); }
 });
-
-
 test("Docs comments 10-28: a later line with the same id (status change) wins; pinpoint-test lines are tests", async () => {
 	const { adapters } = await import("../../plugins/foryou/proactive-sources.ts");
 	const d = mkdtempSync(join(tmpdir(), "fy-docs2-")), file = join(d, "comments.jsonl");

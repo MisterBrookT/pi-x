@@ -1,4 +1,5 @@
 // @area ui-phone @speed pr
+// @passes-on-base test audit 2026-12-14: removes duplicate cases or shares one browser; same behaviour
 // @passes-on-base 12-13: Feed is the inspector section 'feed' in a configured Feed tab (was INSP_TABS.push); Work is now Info
 // 12-13 (phi #301, one keymap): Files is ⌘E now; the base adds a Board tab (Info, Board, Files) and 4u adds Feed after it.
 // brook 2026-12-04 (iPad, live): "⌘⇧F opens the Feed (shortcut conflict); ⌘⇧I opens the inspector but it has no Files tab."
@@ -13,22 +14,7 @@ import { launch, settle, startFakeHub, STATE } from "../../helpers/ui-net.mjs";
 const { remoteAppHtml } = await import("../../../plugins/remote/web/build.ts");
 const LAYOUTS = { iphone: { width: 402, height: 874, mobile: true }, ipad: { width: 1180, height: 820, mobile: true }, monitor: { width: 1920, height: 1080, mobile: false } };
 
-test("the inspector state machine: pure steps", async () => {
-	const src = (await import("../../../plugins/remote/web/features/workspace/js/36a-page-state.ts")).default;
-	const step = new Function("localStorage", "matchMedia", "current", src + "\nINSP_TABS.push('feed');/* the configured Feed tab */\nreturn inspStep;")({}, () => ({ matches: false }), null);
-	const closed = { open: false, tab: "info" };
-	assert.deepEqual(step(closed, { type: "toggle", tab: "files" }), { open: true, tab: "files" });
-	assert.deepEqual(step({ open: true, tab: "files" }, { type: "toggle", tab: "files" }), { open: false, tab: "files" });
-	assert.deepEqual(step({ open: true, tab: "feed" }, { type: "toggle", tab: "files" }), { open: true, tab: "files" }, "⌘⇧F from Feed lands on Files");
-	assert.deepEqual(step({ open: false, tab: "feed" }, { type: "inspector" }), { open: true, tab: "feed" }, "⌘⇧I shows the last tab");
-	assert.deepEqual(step({ open: true, tab: "feed" }, { type: "inspector" }), { open: false, tab: "feed" });
-	assert.deepEqual(step({ open: true, tab: "info" }, { type: "tab", tab: "nope" }), { open: true, tab: "info" }, "an unknown tab stays put");
-	// ⌘⇧F from any state ends on Files open or closed.
-	for (const s of [closed, { open: true, tab: "info" }, { open: true, tab: "feed" }, { open: true, tab: "files" }, { open: false, tab: "files" }]) {
-		const n = step(s, { type: "toggle", tab: "files" });
-		assert.ok(n.open ? n.tab === "files" : true, JSON.stringify(s));
-	}
-});
+// The inspector state machine's pure steps are tested in phi's tests/remote/web/flow-inspector-states.test.mjs (test audit 2026-12-14: an exact copy lived here).
 
 for (const vp of Object.keys(LAYOUTS)) test(`inspector tabs by keys and clicks (${vp} ${LAYOUTS[vp].width}): Info, Board, Files, Feed; ⌘E, ⌘⇧E, ⌘⇧I; composer keeps Shift+Enter`, async t => {
 	const hub = await startFakeHub(remoteAppHtml);
