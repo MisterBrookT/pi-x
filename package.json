@@ -19,7 +19,7 @@
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
-    "@brooktang/pi-x": "git+https://github.com/MisterBrookT/phi.git#f890fb999d3112896b07b1307cc5ab6fe5fe9ece",
+    "@brooktang/pi-x": "git+https://github.com/MisterBrookT/phi.git#64cc9d2f0590cfb889d0061722b38f1ebe652536",
     "@narumitw/pi-lsp": "0.49.6"
   },
   "pi": {
