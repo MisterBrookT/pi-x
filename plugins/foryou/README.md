@@ -3,15 +3,15 @@
 Watches mail/chats (daemon dev.brook.phi-proactive), finds what needs brook, the 4u list, memory (`remember` asks Save / Don't save; no guard on direct edits).
 Replay a past round through the current prompt (dry): `node scripts/foryou-replay.mjs <round id>`.
 
-Models: the 4u session uses role `4u`, rounds `4u-round`, the quota fallback `helper-fallback` (`shared/models.ts`; `~/.phi/config.json` `models` overrides; the proactive `config.json` `model` still wins for rounds once written).
+Models: rounds use role `4u-round`, the quota fallback `helper-fallback` (`shared/models.ts`; `~/.phi/config.json` `models` overrides; the proactive `config.json` `model` still wins for rounds once written).
 
 ## How it is built
 
-`index.ts` is the Pi extension (4u list on the Mac, `remember`); `daemon.ts` is the launchd daemon that runs rounds; `hub.ts` its phone routes; `web.ts` + `web/` its phone page pieces.
+`index.ts` is the Pi extension (the 4u list in every session, `remember`); `route.ts` picks where a prompt from the list goes (no 4u session since 12-14: the area's meta session, else the open session, else it stays); `daemon.ts` is the launchd daemon that runs rounds; `hub.ts` its phone routes; `web.ts` + `web/` its phone page pieces.
 
 ```mermaid
 flowchart LR
-  src[mail imap.ts / Feishu / DingTalk / WeChat] --> sources[proactive-sources.ts] --> round[round.ts + 4u-prompt.md]
+  src[mail imap.ts / Feishu / DingTalk / WeChat] --> sources[proactive-sources.ts] --> round[round.ts + prompt.md]
   round --> model[model-call.ts] --> items[items.ts] --> db[(foryou.db via db.ts)]
   db --> hub[hub.ts: phone 4u view] & mac[index.ts: Mac strip]
 ```

@@ -55,7 +55,7 @@ const isChild = (p: Peer) => !!p.parent || /^(worker|reviewer|scout|planner)-/.t
 const ACTIVE_UNNAMED_MS = 60 * 60_000, ACTIVE_NAMED_MS = 24 * 60 * 60_000;
 /**
  * The default board (brook 11-17: "Only active needed ... another command like --all"): top-level sessions only.
- * Named ones (a chosen name, 4u, learn) show when busy or active in the last day; folder-named ones (mango-2) only
+ * Named ones (a chosen name, learn) show when busy or active in the last day; folder-named ones (mango-2) only
  * when their entry changed in the last hour. Subagent children are not rows: `workers` counts them under the parent.
  */
 export function activeBoard(root = chatRoot(), now = Date.now()): Peer[] {
@@ -83,9 +83,9 @@ export function groupedBoard(rows: Peer[], groups: { id: string; members: string
   return rest.length ? [...out, { members: rest }] : out;
 }
 
-/** The fixed name of brook's own sessions: the 4u coordinator is "4u", the learn session "learn" (11-15). Any prefix:
- *  running ones kept the old project prefix in their ids after the rename (12-06: the board showed "me", "me-3"). */
-export const fixedName = (sessionId?: string) => /^[a-z]+-foryou$/.test(sessionId ?? "") ? "4u" : /^[a-z]+-learn$/.test(sessionId ?? "") ? "learn" : undefined;
+/** The fixed name of brook's learn session, "learn" (11-15; no 4u session since 12-14). Any prefix: running ones kept the
+ *  old project prefix in their ids after the rename (12-06: the board showed "me", "me-3"). */
+export const fixedName = (sessionId?: string) => /^[a-z]+-learn$/.test(sessionId ?? "") ? "learn" : undefined;
 /** The board name base of a session without a name: its folder name, or its fixed name. */
 export const nameBase = (cwd: string, sessionId?: string) => fixedName(sessionId) ?? (cwd.split("/").filter(Boolean).pop() || "pi");
 
@@ -148,18 +148,6 @@ export function find(to: string, root = chatRoot(), self?: string): string | { e
 
 /** Is this name a running session (mail is delivered now) or asleep (mail waits)? */
 export const isLive = (name: string, root = chatRoot()) => entries(root).some((p) => p.name === name && p.live);
-
-/**
- * Point an old board name at a new one (brook 11-08: "for-you" became "4u"): mail and lookups for the old name
- * go to the new one, and mail already waiting under it moves along. No-op when the old name is unused or forwards.
- */
-export function retireName(old: string, now: string, session?: string, root = chatRoot()): boolean {
-  const p = readJson<Peer>(join(root, old, "me.json"));
-  if (!p || p.movedTo === now || alive(p.pid)) return false;
-  writeAtomic(join(root, old, "me.json"), { name: old, cwd: p.cwd, pid: 0, session: session ?? p.session, at: Date.now(), status: "gone", movedTo: now });
-  try { mkdirSync(join(root, now, "inbox"), { recursive: true }); for (const f of readdirSync(join(root, old, "inbox"))) renameSync(join(root, old, "inbox", f), join(root, now, "inbox", f)); } catch {}
-  return true;
-}
 
 /** @public used by tests via jiti */
 export function forward(name: string, root = chatRoot()): string {

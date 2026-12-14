@@ -46,21 +46,19 @@ test("relay lets the phone use 4u, and nothing broader", () => {
   assert.ok(!forYouRelayAllowed("/api/foryou/../x/act", "POST"));
 });
 
-test("hub: × on a card (answer no) closes it silently: nothing reaches the 4u chat, no new tab", async t => {
+test("hub: × on a card (answer no) closes it silently: nothing reaches any session, no new tab", async t => {
   const dir = await folder(t);
   fySeed(dir, [item("a")].map(x => JSON.stringify(x)).join("\n") + "\n");
-  let launched = 0;
-  const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir, act: async () => { launched++; }, start: async () => { launched++; } })] });
+  const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
   t.after(() => hub.close());
   const base = `http://127.0.0.1:${hub.port}`;
   const auth = { authorization: `Bearer ${token}`, "content-type": "application/json" };
-  await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", cwd: dir, busy: false, messages: [] }) });
+  await fetch(`${base}/agent/s1`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "phi", cwd: dir, busy: false, messages: [] }) });
   /* brook 11-09: x closes silently: nothing reaches the 4u chat. */
   assert.equal((await fetch(`${base}/api/foryou/a/card`, { method: "POST", headers: auth, body: JSON.stringify({ answer: "no" }) })).status, 200);
-  const quiet = await (await fetch(`${base}/agent/phi-foryou/next?wait=0`, { headers: auth })).json();
+  const quiet = await (await fetch(`${base}/agent/s1/next?wait=0`, { headers: auth })).json();
   assert.ok(!JSON.stringify(quiet).includes("[decision]"), "no message for x");
   assert.equal(fyItems(dir).find(i => i.id === "a").status, "dismissed");
-  assert.equal(launched, 0, "no tab started or resumed");
 });
 
 test("phone composer: typing @ suggests 4u items and a tap inserts the mention that is sent", async t => {
@@ -95,46 +93,9 @@ test("phone composer: typing @ suggests 4u items and a tap inserts the mention t
 
 const launch = async () => chromium.launch({ headless: true, ...(process.env.PHI_TEST_BROWSER_PATH ? { executablePath: process.env.PHI_TEST_BROWSER_PATH } : {}) });
 
-// brook 2026-12-10 (repo split PR 1b): the feed view's own status row went with the feed view (set only by tests). In the
-// real 4u chat the work shows like any session: Pi's one Thinking row, no waits above the input.
-test("4u at work: the real 4u chat shows the one Thinking row; no waits above the input", async t => {
-  const dir = await folder(t);
-  fySeed(dir, JSON.stringify(item("q1")) + "\n");
-  const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
-  t.after(() => hub.close());
-  const base = `http://127.0.0.1:${hub.port}`, auth = { authorization: `Bearer ${token}` };
-  await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: auth, body: JSON.stringify({ name: "4u", named: true, cwd: dir, busy: true, messages: [{ role: "user", text: "hi" }] }) });
-  const browser = await launch(); t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"], colorScheme: process.env.PHI_DARK ? "dark" : "light" });
-  await page.addInitScript(() => { localStorage.phiRemoteSession = "phi-foryou"; });
-  await page.goto(`${base}/#token=${token}`);
-  await page.waitForFunction(() => current?.id === "phi-foryou");
-  await page.locator("#thinking:not([hidden])").waitFor();
-  assert.ok(await page.evaluate(() => document.body.classList.contains("fy-chatmode")), "4u opens in its chat");
-  assert.equal(await page.locator("#fyFeed").count(), 0, "no in-chat feed view");
-  await page.waitForTimeout(300); assert.equal(await page.locator("#phoneWaits .sr-t").textContent(), "");
-});
-
 test("judge prompt: a question @-addressed to someone else is theirs; already-tracked work updates its line instead of a new loop", async () => {
   const { judgePrompt } = await import("../../plugins/foryou/proactive.ts");
   const p = judgePrompt({ me: "brook", memory: "", source: { name: "g", kind: "feishu" }, context: [], fresh: [], pending: [], now: "x" });
   assert.match(p, /@mentions someone else[\s\S]*that question is\s+theirs/);
   assert.match(p, /already tracked or already done[\s\S]*do not create a new loop/);
-});
-
-// Regression (brook 11-03): the count showed 12 while the list showed 3. brook 11-09: every open loop is its own
-// row ("They should all seen by me"), so the count equals the open loops, same-line ones included.
-test("4u count matches the rows the list shows: one per open loop", async t => {
-  const dir = await folder(t);
-  fySeed(dir, ["a", "b", "c"].map(id => JSON.stringify(item(id, { line: "kestrel" }))).join("\n") + "\n" + JSON.stringify(item("d")) + "\n");
-  const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
-  t.after(() => hub.close());
-  // 4u is an ordinary session row (brook 11-23); its count is the row's unread badge.
-  await fetch(`http://127.0.0.1:${hub.port}/agent/phi-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", cwd: dir, messages: [] }) });
-  const browser = await chromium.launch({ headless: true, ...(process.env.PHI_TEST_BROWSER_PATH ? { executablePath: process.env.PHI_TEST_BROWSER_PATH } : {}) });
-  t.after(() => browser.close());
-  const page = await browser.newPage({ ...devices["iPhone 13"] });
-  await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
-  await page.locator("#sessions .row[data-id=phi-foryou] .row-count:not([hidden])").waitFor({ state: "attached" });
-  assert.equal(await page.locator("#sessions .row[data-id=phi-foryou] .row-count").textContent(), "4");
 });

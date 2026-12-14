@@ -31,18 +31,6 @@ async function session(root, t, { cwd, sid, name }) {
 }
 const names = (root) => chat.board(root).map((p) => p.name);
 
-test("4u and learn keep their names under their old-prefix session ids, whatever name a stale entry holds", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "chat-fixed-"));
-  chat.join_(peer("me", { session: "old-foryou", pid: 0, cwd: "/Users/x" }), () => {}, root).close();
-  const fy = await session(root, t, { cwd: "/Users/x", sid: "old-foryou", name: "me" });
-  fy.start();
-  const ln = await session(root, t, { cwd: "/Users/x", sid: "old-learn", name: "me-3" });
-  ln.start();
-  assert.deepEqual(names(root), ["4u", "learn"]);
-  assert.equal(fy.s.name, "4u", "the session name follows");
-  assert.equal(ln.s.name, "learn");
-});
-
 test("the board name is the session name: /name shows at once and survives a restart", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "chat-own-"));
   const a = await session(root, t, { cwd: "/w/mango", sid: "S1", name: undefined });

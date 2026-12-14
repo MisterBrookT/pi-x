@@ -8,7 +8,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import register from "../../plugins/foryou/index.ts";
-import { coordinatorContext } from "../../plugins/foryou/proactive-store.ts";
 
 const fixture = () => {
 	const d = mkdtempSync(join(tmpdir(), "fy-noauto-")); mkdirSync(join(d, "memory"));

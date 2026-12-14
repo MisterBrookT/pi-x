@@ -3,10 +3,8 @@
 // brook 11-09, "one screen state": "ipad, mac, iphone side'd better share some same status, so that no one drift".
 // One screen model is built on the Mac (plugins/core/screen-state.ts) and every screen only draws it: for one core-built
 // model, the Mac 4u strip lines are the phone strip's text, the Mac todo widget's current line is the phone todo line,
-// and the phone's 4u badge is foryou.count. The page has no fallback of its own (one case per layout).
-// brook 11-10 ("one 4u list on Mac and phone ... one badge source", 3f7827d): the badge shows on every session, so it
-// reads the hub's 4u payload (`macStrip`, the same foryou model: plugins/foryou/hub.ts shownStrip), not the open
-// session's screen rows. This case hands the page that payload; foryou-one-strip.test.mjs checks the hub ships it.
+// The page has no fallback of its own (one case per layout). (12-14: no 4u session, so no 4u row badge; any session
+// shows the strip.)
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -25,13 +23,13 @@ const todo = todoPart([{ id: 1, text: "Write the test", status: "done" }, { id: 
 const screen = screenRows({ foryou, todo });
 
 for (const [layout, viewport] of [["iPhone", { width: 390, height: 844 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
-	test(`one screen state (${layout} ${viewport.width}): Mac 4u strip == phone strip, Mac todo == phone todo line, badge == foryou.count`, async t => {
+	test(`one screen state (${layout} ${viewport.width}): Mac 4u strip == phone strip, Mac todo == phone todo line`, async t => {
 		const token = "s".repeat(32), hub = await startRemoteHub({ token, port: 0 }), browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`;
-		await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", cwd: "/tmp", busy: false, screen, messages: [{ id: "u1", role: "user", text: "screen fixture" }] }) });
+		await fetch(`${base}/agent/s1`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "phi", cwd: "/tmp", busy: false, screen, messages: [{ id: "u1", role: "user", text: "screen fixture" }] }) });
 		const page = await (await browser.newContext({ viewport, hasTouch: layout !== "monitor" })).newPage();
-		await page.addInitScript(() => { localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyChat = "1"; });
+		await page.addInitScript(() => { localStorage.phiRemoteSession = "s1"; localStorage.phiFyChat = "1"; });
 		await page.goto(`${base}/#token=${token}`); await page.getByText("screen fixture").waitFor();
 		await page.waitForTimeout(400);
 
@@ -43,8 +41,6 @@ for (const [layout, viewport] of [["iPhone", { width: 390, height: 844 }], ["iPa
 		assert.equal(active, `> 2 ${await page.locator("#todoNow").textContent()}`, "phone todo line is the Mac's current todo");
 		assert.equal(await page.locator("#todoCount").textContent(), `${todo.done}/${todo.total}`);
 
-		await page.evaluate(m => { forYou.macStrip = m; renderList(); }, foryou);
-		assert.equal(await page.locator("#sessions .row[data-id=phi-foryou] .row-count").textContent(), String(foryou.count), "4u badge is foryou.count");
 	});
 }
 

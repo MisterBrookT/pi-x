@@ -44,8 +44,7 @@ test("quota shows as a blocker on 4u, not a vague 'model call failed'", () => {
 import { modelErrorStreak } from "../../plugins/foryou/model-call.ts";
 import { MODEL_DEFAULTS } from "../../plugins/shared/models.ts";
 
-test("4u model roles go through phi-codex, which reads and refreshes the ~/.codex login (not Pi's stale openai-codex copy)", () => {
-  assert.equal(MODEL_DEFAULTS["4u"].provider, "phi-codex");
+test("the 4u round model role goes through phi-codex, which reads and refreshes the ~/.codex login (not Pi's stale openai-codex copy)", () => {
   assert.equal(MODEL_DEFAULTS["4u-round"].provider, "phi-codex");
 });
 

@@ -45,7 +45,6 @@ export const config: ConfigPart = {
 	defaults: { knobs: { "4u": { weeklyAt: WEEKLY_DEFAULT } }, foryou: FORYOU_DEFAULTS, inspector: { tabs: [
 		{ name: "Info", icon: "info", sections: ["info", "helpers", "cron", "todo", "foryou"] }, { name: "Board", icon: "users", sections: ["board"] }, { name: "Files", icon: "folder", sections: ["files"] }, { name: "Feed", icon: "list", sections: ["feed"] }] } },
 	roles: {
-		"4u": { provider: "phi-codex", family: "sol", version: "newest" },
 		"4u-round": { provider: "phi-codex", family: "luna", version: "newest" },
 		"helper-fallback": { provider: "phi-anthropic", family: "haiku", version: "newest" },
 	},

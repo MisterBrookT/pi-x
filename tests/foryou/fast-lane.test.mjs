@@ -50,20 +50,28 @@ test("fast lane: time parse, judge budget, Gmail only from known people", () => 
 });
 
 
-test("hub: live strip in /api/foryou; Reply now tells 4u, Close only clears; relay-allowed", async (t) => {
+// brook 12-14 (no 4u session): Reply now goes to the session brook has open (`session`); with none open and no meta
+// session for the area it is not taken (503) and stays on the strip.
+test("hub: live strip in /api/foryou; Reply now goes to the open session, Close only clears; relay-allowed", async (t) => {
 	const d = mkdtempSync(join(tmpdir(), "fy-live-")); mkdirSync(join(d, "memory")); 	const a = addLive(d, { source: "WeChat: Rook", sourceKey: "wechat:wxid_k", why: "Rook asks for the CSV" });
 	addLive(d, { source: "Feishu: G", sourceKey: "feishu:oc_g", why: "@brook review" });
-	const token = "t".repeat(32), told = [];
-	const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, start: async m => { told.push(m); } })] });
+	const token = "t".repeat(32);
+	const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, parents: () => ({}) })] });
 	t.after(() => hub.close());
 	registerHubPlugin("foryou", forYouHub({ dir: d }), forYouRelayAllowed);
-	const call = (p, m = "GET") => fetch(`http://127.0.0.1:${hub.port}${p}`, { method: m, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(m === "POST" ? { body: "{}" } : {}) });
+	const H = { authorization: `Bearer ${token}`, "content-type": "application/json" }, base = `http://127.0.0.1:${hub.port}`;
+	const call = (p, m = "GET", body = {}) => fetch(`${base}${p}`, { method: m, headers: H, ...(m === "POST" ? { body: JSON.stringify(body) } : {}) });
+	await fetch(`${base}/agent/s-open`, { method: "PUT", headers: H, body: JSON.stringify({ name: "travel", cwd: "/w", busy: false, messages: [] }) });
+	const told = async () => JSON.stringify(await (await fetch(`${base}/agent/s-open/next?wait=0`, { headers: H })).json());
 	assert.deepEqual((await (await call("/api/foryou")).json()).live.map(x => x.why), ["Rook asks for the CSV", "@brook review"]);
-	assert.equal((await call(`/api/foryou/live/${a.id}/reply`, "POST")).status, 200);
-	assert.match(told.join("\n"), /Reply now\] WeChat: Rook .*Rook asks for the CSV/);
+	assert.equal((await call(`/api/foryou/live/${a.id}/reply`, "POST")).status, 503, "no session open, no meta session: not taken");
+	assert.equal(readLive(d).length, 2, "it stays on the strip");
+	const r = await call(`/api/foryou/live/${a.id}/reply`, "POST", { session: "s-open" });
+	assert.equal(r.status, 200); assert.equal((await r.json()).to, "travel");
+	assert.match(await told(), /Reply now\] WeChat: Rook .*Rook asks for the CSV/);
 	const b = readLive(d)[0];
 	assert.equal((await call(`/api/foryou/live/${b.id}/close`, "POST")).status, 200);
-	assert.equal(told.length, 1, "close does not wake 4u");
+	assert.equal(await told(), '{"prompts":[]}', "close sends nothing");
 	assert.deepEqual(readLive(d), []);
 	assert.equal((await call(`/api/foryou/live/nope/show`, "POST")).status, 404);
 	assert.ok(relayAllowed(`/api/foryou/live/${a.id}/show`, "POST"));
@@ -273,16 +281,17 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 // brook 2026-12-10 (repo split PR 1b): the in-chat feed view (fyChat=false) was set only by tests, never by the page; it is
 // deleted. The same keys on the real view (the 4u strip: ⌘⇧Y, Space, Enter, d y/n, u) are the strip-keys test above.
 
-test("batch (brook 11-03): several selected cards and asks answered at once reach 4u as ONE message with every id and his instruction once", async (t) => {
+test("batch (brook 11-03): several selected cards and asks answered at once reach the open session as ONE message with every id and his instruction once", async (t) => {
 	const d = mkdtempSync(join(tmpdir(), "fy-batch-")); mkdirSync(join(d, "memory"));
 	const { addItem } = await import("../../plugins/foryou/items.ts");
 		const c1 = addItem({ text: "Send Rook the CSV", source: "WeChat: Rook" }, d).id, c2 = addItem({ text: "Review the deck", source: "WeChat: Rook" }, d).id;
 	const a = addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "G wants the deck" });
-	const sent = [];
 	const token = "b".repeat(32);
-	const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, start: async text => { sent.push(text); } })] });
+	const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, parents: () => ({}) })] });
 	t.after(() => hub.close());
-	const post = (items, text) => fetch(`http://127.0.0.1:${hub.port}/api/foryou/batch`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ items, text }) });
+	const H = { authorization: `Bearer ${token}` }, base = `http://127.0.0.1:${hub.port}`, sent = [];
+	await fetch(`${base}/agent/s-open`, { method: "PUT", headers: H, body: JSON.stringify({ name: "phi", cwd: "/w", busy: false, messages: [] }) });
+	const post = async (items, text) => { const r = await fetch(`${base}/api/foryou/batch`, { method: "POST", headers: H, body: JSON.stringify({ items, text, session: "s-open" }) }); for (const p of (await (await fetch(`${base}/agent/s-open/next?wait=0`, { headers: H })).json()).prompts) sent.push(typeof p === "string" ? p : p.text); return r; };
 	const r = await post([{ id: c1, kind: "card" }, { id: c2, kind: "card" }, { id: a.id, kind: "live" }], "wait until Friday");
 	assert.equal(r.status, 200, await r.clone().text());
 	assert.equal(sent.length, 1, "one message, not one per card");

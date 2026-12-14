@@ -46,11 +46,3 @@ test("12-05 brook: a picked item becomes a chip in a normal session's input and 
 	assert.match(sent, /First ask/);
 });
 
-test("12-05 brook: the badge and asks pointer run only in the 4u session", async t => {
-	const plain = await session(t, "plain-session");
-	assert.deepEqual(plain.badges, []);
-	assert.ok(!plain.keys().includes("foryou-asks"));
-	const fy = await session(t, "phi-foryou");
-	assert.deepEqual(fy.badges, [true]);
-	assert.ok(fy.keys().includes("foryou-asks"));
-});

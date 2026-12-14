@@ -1,7 +1,7 @@
 // @area 4u @speed commit
 // @passes-on-base setup only: an unused empty inbox.jsonl is no longer written (old-file migration deleted)
 // brook 11-10: "4u item only have two status: comment (select, add to input box, discuss/do) and drop." "simple is greatest".
-// One tool `foryou`: add(text, source, refs?), update(id, text), remove(id, why), list. Old `loops` stays one release as an alias.
+// One tool `foryou`: add(text, source, refs?), update(id, text), remove(id, why), list. (The old `loops` alias went with the 4u session, 12-14.)
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
@@ -56,24 +56,6 @@ test("the foryou tool: add, update, remove, list (+ remember); no old fields", a
 	assert.equal(listItems(d).length, 0);
 });
 
-test("old loops tool, one release: create→add, note/prepared→update, done/drop/finished→remove; the rest politely errors", async () => {
-	const d = dir(), { run } = tools(d);
-	await run("loops", { action: "create", title: "Reply to Parker", why: "she asked", source: "WeChat" });
-	const id = listItems(d)[0].id;
-	assert.equal(listItems(d)[0].text, "Reply to Parker");
-	await run("loops", { action: "note", id, text: "asked Kai" });
-	assert.equal(listItems(d)[0].text, "asked Kai");
-	await run("loops", { action: "prepared", id, text: "draft" });
-	assert.equal(listItems(d)[0].text, "draft");
-	for (const a of ["done", "drop", "finished"]) {
-		const x = addItem({ text: a, source: "Pi" }, d);
-		await run("loops", { action: a, id: x.id, text: "ok" });
-		assert.ok(!listItems(d).some(i => i.id === x.id), a);
-	}
-	for (const a of ["choices", "next", "handoff", "line", "later", "remind"]) assert.match(await run("loops", { action: a, id }), /no longer|use the foryou tool/i, a);
-});
-
-
 // brook 11-27 (via learn): any session lists, adds and updates 4u items directly (same foryou.db, no messaging 4u).
 // The tool is active in every session; an add records the session as `by` and uses its name when no source is given.
 test("foryou tool is active in every session; an add records the adding session", async () => {
@@ -83,8 +65,8 @@ test("foryou tool is active in every session; an add records the adding session"
 	register(pi, { dir: d, sessions: async () => [], cardPollMs: 60_000, badge: () => {} });
 	const ctx = { sessionManager: { getSessionId: () => "some-other-session", getSessionName: () => "learn" }, ui: { setWidget() {}, notify() {}, setStatus() {}, onTerminalInput: () => () => {} }, hasUI: false, isIdle: () => true };
 	for (const h of handlers.session_start ?? []) await h({}, ctx);
-	assert.ok(active.includes("foryou"), "foryou is active outside the 4u session");
-	assert.ok(!active.includes("loops"), "the old alias stays 4u's");
+	assert.ok(active.includes("foryou"), "foryou is active in every session");
+	assert.ok(!active.includes("loops"), "the old loops alias is gone (12-14)");
 	const out = (await t.foryou.execute("x", { action: "add", text: "Read later: Flyleaf review" }, undefined, undefined, ctx)).content[0].text;
 	const id = /Added (\w+)/.exec(out)[1];
 	assert.equal(getItem(id, d).source, "learn");

@@ -57,17 +57,6 @@ test("the todo list starts with its own full-width rule (divider between the 4u 
 });
 }
 
-{ // flow-one-strip
-const dir = () => { const d = mkdtempSync(join(tmpdir(), "fy-one-")); mkdirSync(join(d, "memory")); return d; };
-
-test("the 4u badge has one source: the foryou strip count", async () => {
-	const { remoteAppHtml: web } = await import("../../plugins/remote/web/build.ts");
-	const badge = web.match(/function fyBadge\(\)\{const n=([^;]*);/)[1];
-	assert.doesNotMatch(badge, /scr\('foryou'\)/, "no second count source");
-	assert.match(badge, /forYou\.macStrip\?\.count/);
-});
-}
-
 { // flow-flat-strip (Mac half)
 const dir = mkdtempSync(join(tmpdir(), "fy-flat-strip-"));
 const a = addItem({ text: "Parker: confirm the Thursday demo", source: "Feishu · Parker" }, dir);

@@ -1,8 +1,7 @@
 // Shared memory, flat in the hub about-me skill (brook 11-10): SKILL.md (who brook is and his preferences). brook 12-14:
-// 4u.md is gone; its coordination lines live in prompts/meta.md and 4u-prompt.md.
+// 4u.md is gone; its coordination lines live in prompts/meta.md; the reader daemon has its own round prompt (round.ts, prompt.md).
 // People are rows in foryou.db (people.ts, brook 12-01), not a file. See memoryHome. Lines of work have no card (their AGENTS.md).
 // Who reads what, fresh on every turn:
-//   4u (coordinator)       4u-prompt.md (coordinatorContext)
 //   a session on a line         index "About me" (lineMemory); its rules come from the folder's AGENTS.md, which Pi loads;
 //                               the line's owner and any session holding an open loop on it (sessionLine)
 //   the source-message judge    the index plus the people the new messages touch (memoryForPrompt)

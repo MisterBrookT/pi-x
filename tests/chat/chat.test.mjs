@@ -79,10 +79,10 @@ test("title: the terminal tab shows the board name, '<name>' with no prefix, and
   assert.deepEqual(titles, ["mango"]);
 });
 
-test("names: folder name only; an old task-title name is replaced; 4u is \"4u\" (11-08)", () => {
+test("names: folder name only; an old task-title name is replaced; the learn session is \"learn\"", () => {
   const root = mkdtempSync(join(tmpdir(), "chat-names2-"));
   assert.equal(chat.nameBase("/Users/x/workspace/tools/kaji", "loop-a48c0460"), "kaji");
-  assert.equal(chat.nameBase("/Users/x/4u", "phi-foryou"), "4u");
+  assert.equal(chat.nameBase("/Users/x", "pix-learn"), "learn");
   const old = chat.join_(peer("polish-kaji-multi-account-u", { session: "L1", pid: 0, cwd: "/k/kaji" }), () => {}, root); old.close();
   assert.equal(chat.claimName("kaji", 5151, root, "L1"), "kaji", "title-slug name is dropped for the folder name");
   const live = chat.join_(peer("kaji", { session: "L1" }), () => {}, root);

@@ -18,19 +18,19 @@ const put = (root, p) => { mkdirSync(join(root, p.name), { recursive: true }); w
 
 test("default board: active named sessions, workers as a count under the parent; all=true lists everything", () => {
   const root = mkdtempSync(join(tmpdir(), "chat-active-"));
-  put(root, { name: "4u", session: "phi-foryou", status: "busy", at: now - 2 * H });
+  put(root, { name: "learn", session: "pix-learn", status: "busy", at: now - 2 * H });               // fixed name (12-14: learn; 4u is gone)
   put(root, { name: "phi", session: "s-phi", chosen: true, at: now - 5 * 60_000 });
   put(root, { name: "news-infra", session: "s-ni", chosen: true, status: "busy", at: now - 3 * H });
   put(root, { name: "kaji", session: "s-k", chosen: true, at: now - 30 * 24 * H });           // named, idle for weeks
   put(root, { name: "mango", session: "s-m1", status: "busy", at: now - 2 * H });            // unnamed, stale
   put(root, { name: "mango-2", session: "s-m2", at: now - 5 * 60_000 });                    // unnamed, recent
-  for (let i = 0; i < 3; i++) put(root, { name: `worker-a${i}`, session: `w${i}`, chosen: true, parent: "phi-foryou", status: "busy", at: now });
+  for (let i = 0; i < 3; i++) put(root, { name: `worker-a${i}`, session: `w${i}`, chosen: true, parent: "pix-learn", status: "busy", at: now });
   put(root, { name: "worker-b", session: "wb", chosen: true, parent: "s-ni", status: "busy", at: now });
   put(root, { name: "worker-legacy-old", session: "wl", chosen: true, status: "busy", at: now });  // joined before parent was recorded
 
   const rows = chat.activeBoard(root, now);
-  assert.deepEqual(rows.map(r => r.name), ["4u", "mango-2", "news-infra", "phi"]);
-  assert.equal(rows.find(r => r.name === "4u").workers, 3);
+  assert.deepEqual(rows.map(r => r.name), ["learn", "mango-2", "news-infra", "phi"]);
+  assert.equal(rows.find(r => r.name === "learn").workers, 3);
   assert.equal(rows.find(r => r.name === "news-infra").workers, 1);
   assert.equal(rows.find(r => r.name === "phi").workers ?? 0, 0);
   assert.equal(chat.board(root).length, 11, "board() (all) still lists every live session");

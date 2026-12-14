@@ -11,21 +11,10 @@ const { remoteAppHtml } = await import("../../../plugins/remote/web/build.ts");
 const posts = (hub, re) => hub.calls.filter(c => c.method === "POST" && re.test(c.path));
 
 for (const vp of Object.keys(VIEWPORTS)) {
-	test(`behaviour unchanged (${vp} ${VIEWPORTS[vp].width}): 4u, ×, strip`, async t => {
+	test(`behaviour unchanged (${vp} ${VIEWPORTS[vp].width}): ×, strip (12-14: no 4u session row)`, async t => {
 		const hub = await startFakeHub(remoteAppHtml), browser = await launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const phone = vp === "iphone";
-
-		await t.test("open 4u: the row opens the 4u session in its chat", async () => {
-			const { page, errors, ctx } = await openPage(browser, hub, vp, { session: "work", storage: { phiFyView: "chat", phiLiveFold: "0" } });
-			if (phone) { await page.evaluate(() => setDrawer(true)); await settle(page, 300); }
-			assert.equal((await page.textContent("#sessions .row[data-id=phi-foryou] .row-count")).trim(), "3");
-			await page.click("#sessions .row[data-id=phi-foryou]"); await settle(page);
-			assert.equal(await page.textContent("#title"), "4u");
-			assert.ok(await page.evaluate(() => document.body.classList.contains("fy-chatmode")));
-			assert.equal(await page.locator("#fyFeed").count(), 0, "repo split 1b (brook 12-10): 4u is its chat; the in-chat feed view is gone");
-			assert.deepEqual(errors, []); await ctx.close();
-		});
 
 		await t.test("× on a strip row removes it at once and dismisses on the Mac", async () => {
 			const { page, errors, ctx } = await openPage(browser, hub, vp, { session: "phi-foryou", storage: { phiFyView: "chat", phiLiveFold: "0", phiWs: JSON.stringify({ insp: true }) /* brook 11-26: the 4u strip lives in the inspector */ } });

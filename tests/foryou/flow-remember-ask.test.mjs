@@ -24,7 +24,7 @@ const fixture = () => {
 const tools = d => {
 	const t = {};
 	const pi = { registerTool: x => { t[x.name] = x; }, registerShortcut() {}, registerCommand() {}, registerMessageRenderer() {}, registerMarkdownTransformer() {}, sendMessage() {}, sendUserMessage() {}, getActiveTools: () => [], setActiveTools() {}, on() {}, getSessionName: () => "4u", events: { on() { return () => {}; }, emit() {} } };
-	register(pi, { dir: d, sessions: async () => [], cardPollMs: 60_000, badge: () => {} });
+	register(pi, { dir: d, cardPollMs: 60_000 });
 	return (name, p, ctx) => t[name].execute("x", p, undefined, undefined, ctx).then(r => r.content[0].text);
 };
 const plain = { fg: (_c, t) => t, bold: t => t };
@@ -56,17 +56,16 @@ test("remember: Don't save writes nothing; the result says so", async () => {
 test("remember with no UI: nothing written or queued; tells the agent to ask brook in its reply", async () => {
 	const d = fixture(), run = tools(d);
 	for (const ctx of [{ hasUI: false, ui: { select: async () => "Save" } }, undefined]) {
-		const out = await run("loops", { action: "remember", target: "brook", add: ["Likes tables"] }, ctx);
+		const out = await run("foryou", { action: "remember", target: "brook", add: ["Likes tables"] }, ctx);
 		assert.match(out, /Not saved[\s\S]*ask brook in your reply/i);
 	}
 	assert.doesNotMatch(readFileSync(join(d, "memory", "SKILL.md"), "utf8"), /tables/);
 	assert.ok(!existsSync(join(d, "memory-proposals.jsonl")));
 });
 
-test("tool description and prompt no longer send memory to 4u for approval", () => {
+test("the tool description no longer sends memory to 4u for approval", () => {
 	const idx = readFileSync(new URL("../../plugins/foryou/index.ts", import.meta.url), "utf8");
-	const prompt = readFileSync(new URL("../../plugins/foryou/4u-prompt.md", import.meta.url), "utf8");
-	assert.doesNotMatch(idx + prompt, /approves|approve in 4u|Save \/ Don't save\)\. Continue/);
+	assert.doesNotMatch(idx, /approves|approve in 4u|Save \/ Don't save\)\. Continue/);
 	assert.match(idx, /remember: [^"]*ask brook now/);
 	for (const f of ["memory-proposals.ts", "memory-proposal-rows.ts"]) assert.ok(!existsSync(new URL(`../../plugins/foryou/${f}`, import.meta.url)), `${f} removed`);
 });

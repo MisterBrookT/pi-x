@@ -133,26 +133,6 @@ test("Mac: old loop prompts stored as plain user messages are folded when drawn"
 	assert.equal(pi.renderers.md(md, { messageType: "assistant" }), md);
 });
 
-test("Otty sidebar: the 4u tab shows the hand icon while a card waits, and clears when none", async () => {
-	const d = tmp(loop("a"));
-	const pi = fakePi(), badges = [];
-	register(pi, { dir: d, sessions: async () => [], answer: async () => "ok", cardPollMs: 60_000, badge: w => badges.push(w) });
-	const ctx = macCtx("phi-foryou", []);
-	await pi.handlers.agent_end[0]({}, ctx); await new Promise(r => setTimeout(r, 20));
-	await pi.handlers.agent_end[0]({}, ctx); await new Promise(r => setTimeout(r, 20));
-	assert.deepEqual(badges, [true], "set once, not on every check");
-	fyClose(d, "a");
-	await pi.handlers.agent_end[0]({}, ctx); await new Promise(r => setTimeout(r, 20));
-	assert.deepEqual(badges, [true, false]);
-	const { ottyBadge } = await import("../../plugins/foryou/index.ts");
-	const calls = []; ottyBadge(true, (c, a) => calls.push([c, ...a]), "1a2b"); ottyBadge(false, (c, a) => calls.push([c, ...a]), "p_1a2b");
-	assert.deepEqual(calls, [["otty", "pane", "badge", "p_1a2b", "--kind", "awaiting-input"], ["otty", "pane", "badge", "p_1a2b", "--clear"]]);
-});
-
-
-
-
-
 
 test("regression: the judge is told to close a loop brook already answered himself, and not to re-alert a repeat ask", async () => {
 	const { judgePrompt } = await import("../../plugins/foryou/proactive.ts");

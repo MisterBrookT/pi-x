@@ -31,7 +31,6 @@ test("memory reads SKILL.md; a people.md left behind is not read", () => {
 	assert.match(m, /PhD student/);
 	assert.doesNotMatch(m, /runs Kestrel|Oak: old/, "people come from the table only; the old generated list is cut");
 	assert.equal(typeof mem.listCards, "undefined");
-	assert.doesNotMatch(store.coordinatorContext(), /be brief/, "a 4u.md left behind is not read (brook 12-14)");
 });
 
 test("a memory edit, once saved: index -> SKILL.md (frontmatter kept), 4u is not a card; people/<name> is not a card; logged", () => {

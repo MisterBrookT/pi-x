@@ -11,7 +11,6 @@ import { join } from "node:path";
 import register from "../../plugins/foryou/index.ts";
 import registerChat from "../../plugins/chat/index.ts";
 import * as chat from "../../plugins/chat/chat.ts";
-import { coordinatorContext } from "../../plugins/foryou/proactive-store.ts";
 
 const tmp = p => mkdtempSync(join(tmpdir(), p));
 const loop = (id, extra = {}) => JSON.stringify({ id, at: new Date().toISOString(), title: `Loop ${id}`, why: "w", action: "x", refs: [], source: "Feishu", sourceKey: "f", howToRead: "", status: "pending", ...extra }) + "\n";

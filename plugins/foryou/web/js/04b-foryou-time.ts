@@ -6,6 +6,6 @@ const fySrc=i=>FYG[i.kind]?'<span class="fy-src '+esc(i.kind)+'" role="img" aria
 const fyReplied={};
 const fyLink=t=>esc(t).replace(/https?:\/\/[^\s<]+/g,u=>'<a href="'+u+'" target="_blank" rel="noopener">'+(u.replace(/^https?:\/\//,'').slice(0,32))+'</a>');
 const fyTs=t=>{const d=/^\d{4}-\d\d-\d\d$/.test(t)?Date.parse(t+'T12:00'):Date.parse(t);return Number.isFinite(d)?d:0};
-function fyStatusTop(){const s=sessions.find(x=>x.id==='phi-foryou');if(!s?.busy)return'';return '<p class="fy-status fp-status" role="status">'+(s.busy?'<span class="fy-pulse" aria-hidden="true"></span>4u is working':'')+'</p>'}
+
 let fyPre=null;/* A picked card goes into the input, not sent (brook 11-03): unchanged = the pick; edited = his words; '↳' removed = a normal message. */function fyPrefill(label,title,go,own){fyPre={text:'↳ '+label+': '+String(title||'').replace(/\s+/g,' ').trim(),go,own};const i=$('input');i.value=fyPre.text;i.dispatchEvent(new Event('input',{bubbles:true}));i.focus({preventScroll:true});composerStatus('Enter sends it, or edit it first')}const fyCard=(id,body)=>api('/api/foryou/'+encodeURIComponent(id)+'/card',{method:'POST',body:JSON.stringify(body)});const fyOpen=new Set();
 `;

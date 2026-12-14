@@ -5,30 +5,26 @@ import { singleInterval } from "../core/single-timer.ts";
 import { editorHasKeyboard } from "../shared/editor-focus.ts";
 import { setOrderedWidget } from "../core/widget-order.ts";
 /**
- * The 4u coordinator: one Pi session (id "phi-foryou") that keeps brook's flat 4u list (brook 11-10).
- * One `foryou` tool: add, update, remove, list (+ remember). Behaviour text lives in 4u-prompt.md.
- * In every other session this extension does nothing.
+ * brook's flat 4u list in every session (brook 11-10, 12-05): the `foryou` tool (add, update, remove, list, remember), the
+ * strip above the input and its keys. brook 12-14: there is no 4u session; meta sessions lead their areas and a prompt
+ * from the list goes to one of them (route.ts). The daemon (daemon.ts) keeps reading mail and chats into the list.
  */
 import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { Box, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { LOOP_MESSAGE, loopMessage, loopPromptSummary, quietSummary } from "../core/loop-message.ts";
-import { readFileSync } from "node:fs";
 import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
-import { execFile } from "node:child_process";
 import { lineMemory, memoryTarget, previewMemoryEdit, saveMemoryEdit } from "./proactive-memory.ts";
 import { rememberPerson } from "./people.ts";
 import { askBrook, declinedText, noUiText, typedText } from "./memory-ask.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 import { paths as proactivePaths } from "./proactive.ts";
-import { coordinatorContext, forYouSession, readOpen, type LiveSession } from "./proactive-store.ts";
+import { readOpen } from "./proactive-store.ts";
 import { registerHubPlugin } from "../core/hub-plugin.ts";
 import { forYouHub, forYouRelayAllowed, shownStrip } from "./hub.ts";
 import { expandForYou, withForYou } from "./foryou-mention.ts";
-import { askPointers } from "../core/question-events.ts";
-import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
-import { dropLive, livePrompt, readLive, takeLive } from "./live-strip.ts";
+import { dropLive, readLive } from "./live-strip.ts";
 import { setScreenPart } from "../core/screen-state.ts";
 import { setStripPart } from "../core/strip-line.ts";
 import { onStripChange, stripValue, stripWidth } from "../shared/strip-registry.ts";
@@ -43,41 +39,19 @@ import { readFolded, toggleFolded } from "./for-you-list.ts";
 import { createLiveFocus, type LiveAction } from "./live-focus.ts";
 
 const TOOL = "foryou";
-/** The old tool name, kept one release as an alias (brook 11-10). */
-const OLD_TOOL = "loops";
 
-/** Live Pi sessions from the Remote hub; empty when it is not running. */
-async function hubSessions(): Promise<LiveSession[]> {
-	try {
-		const token = readFileSync(remoteTokenPath, "utf8").trim();
-		const res = await fetch(`http://127.0.0.1:${remoteDefaultPort}/api/sessions`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(1500) });
-		return res.ok ? await res.json() : [];
-	} catch { return []; }
-}
-
-export interface ForYouDeps { sessions?: () => Promise<LiveSession[]>; dir?: string; cardPollMs?: number; badge?: (waiting: boolean) => void }
-
+export interface ForYouDeps { dir?: string; cardPollMs?: number }
 /** Cmd+Shift+Y (Otty sends Cmd as super via the kitty keyboard protocol; plain Cmd+Y is Otty's Redo). */
 export const CARD_KEY = "super+shift+y";
-/** The hand icon on the 4u tab in Otty's sidebar while a card waits (like the phone). */
-
-export function ottyBadge(waiting: boolean, run: (cmd: string, args: string[]) => void = (c, a) => { try { execFile(c, a, quietly(() => {})); } catch { /* no otty */ } }, pane = process.env.OTTY_PANE_ID) {
-	if (!pane) return;
-	run("otty", ["pane", "badge", pane.startsWith("p_") ? pane : `p_${pane}`, ...(waiting ? ["--kind", "awaiting-input"] : ["--clear"])]);
-}
 // The 4u card re-checks the inbox every 4 s: new items show quickly without a file watch per session.
 const CARD_POLL_MS = 4000;
 const memoryDirOf = (dir?: string) => proactivePaths(dir).dir;
 
 export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
-	// The phone side: the bell page, cards on the 4u session, and its /api/foryou routes.
+	// The phone side: the bell page and its /api/foryou routes.
 	registerHubPlugin("foryou", forYouHub(), forYouRelayAllowed);
-	// brook 12-05 "it should be general": every TUI session draws the strip and handles its keys (showsStrip);
-	// only the 4u session keeps 4u's own jobs: rounds, the old tool alias, the badge, the asks pointer, the memory block (isForYou).
-	const isForYou = (ctx: any) => ctx?.sessionManager?.getSessionId?.() === forYouSession.id;
+	// brook 12-05 "it should be general": every TUI session draws the strip and handles its keys (showsStrip).
 	const showsStrip = (ctx: any) => ctx?.mode === "tui" && !!ctx?.hasUI;
-	let isForYouProcess = false;
-	const sessions = deps.sessions ?? hubSessions;
 
 	// brook 11-10: one tool, flat items. add / update / remove / list. 11-11: remember asks brook now as a normal question (Save / Don't save / his own words: not written, sent back).
 	const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
@@ -138,37 +112,15 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 			return remove(p.id, p.why);
 		},
 	});
-	// One release only: the old loops tool maps onto foryou (brook 11-10).
-	pi.registerTool({
-		name: OLD_TOOL,
-		label: "Loops (old)",
-		description: "Old name of the foryou tool; use foryou. create = add, note/prepared = update, done/drop/finished = remove.",
-		parameters: Type.Object({
-			action: Type.String(),
-			id: Type.Optional(Type.String()), title: Type.Optional(Type.String()), why: Type.Optional(Type.String()), source: Type.Optional(Type.String()),
-			sourceKey: Type.Optional(Type.String()), refs: Type.Optional(Type.Array(Type.String())), text: Type.Optional(Type.String()), ...memoryParams,
-		}),
-		async execute(_id, p: any, _signal, _update, ctx) {
-			const a = p.action;
-			if (a === "list") return say(listText());
-			if (a === "remember") return rememberFact(p, ctx, _id);
-			if (a === "create") return add({ text: p.title ?? p.text, source: p.source, refs: p.refs, sourceKey: p.sourceKey });
-			if (a === "note" || a === "prepared") return update(p.id, p.text);
-			if (a === "done" || a === "drop" || a === "finished") return remove(p.id, p.text ?? a);
-			return say(`loops action "${a}" no longer exists. Use the foryou tool: add, update, remove, list.`);
-		},
-	});
-
 	const apply = (ctx: any) => {
 		const active = new Set(pi.getActiveTools());
-		// foryou is in every session (brook 11-27); the old loops alias stays 4u's only.
+		// foryou is in every session (brook 11-27).
 		active.add(TOOL);
-		if (isForYou(ctx)) active.add(OLD_TOOL); else active.delete(OLD_TOOL);
 		active.delete("memory"); active.delete("job");
 		pi.setActiveTools([...active]);
 	};
 	// The strip is the only 4u UI (brook 11-10): a flat list above the input; Enter puts a row's text in the input, × removes it.
-	let timer: ReturnType<typeof setInterval> | undefined, badged: boolean | undefined;
+	let timer: ReturnType<typeof setInterval> | undefined;
 	let savedDraft = "";
 	// The pick takes the input for now; an unsent draft comes back once he sends it.
 	const putInInput = (ctx: any, text: string) => { const d = ctx.ui.getEditorText?.() ?? ""; savedDraft = d && !d.startsWith(CHIP_MARK) ? d : savedDraft; ctx.ui.setEditorText(text); };
@@ -195,13 +147,11 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		// A component, so the rule spans the full pane width like the input box line (brook 11-05).
 		setOrderedWidget(ctx.ui, "foryou-live", body ? () => ({ render: (w: number) => [stripRule(w), ...body.map(l => truncateToWidth(l, w))], invalidate() {} }) : undefined);
 	};
-	const actLive = (id: string, verb: "reply" | "show" | "close", ctx: ExtensionContext) => {
-		// Claim by id, exactly like the phone endpoint; a stale selection never replies twice.
-		// Close drops the ask (undoable), never parks it (brook 11-09: "do it or delete it").
-		const a = verb === "close" ? dropLive(id, deps.dir, Date.now(), true) : takeLive(id, deps.dir);
+	// Close drops an ask (undoable), never parks it (brook 11-09: "do it or delete it"); a stale selection drops nothing twice.
+	const closeAsk = (id: string, ctx: ExtensionContext) => {
+		const a = dropLive(id, deps.dir, Date.now(), true);
 		liveWidget(ctx);
-		if (!a) { ctx.ui.notify("That ask was already handled.", "info"); return; }
-		if (verb !== "close") pi.sendUserMessage(livePrompt(a, verb), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
+		if (!a) ctx.ui.notify("That ask was already handled.", "info");
 	};
 	const liveFocus = createLiveFocus({
 		rows: visibleRows,
@@ -224,7 +174,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	};
 	const actRow = (id: string, verb: LiveAction, ctx: ExtensionContext) => {
 		if (verb === "close") {
-			if (readLive(deps.dir).some(a => a.id === id)) return actLive(id, verb, ctx);
+			if (readLive(deps.dir).some(a => a.id === id)) return closeAsk(id, ctx);
 			removeRow(id); liveWidget(ctx);
 			return;
 		}
@@ -232,16 +182,9 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		if (!text) { ctx.ui.notify("That ask was already handled.", "info"); return; }
 		putInInput(ctx, `${text} `);
 	};
-	let asksShown = "";
 	const check = async (ctx: any) => {
 		try { { const n = readOpen(deps.dir).filter(i => i.status === "pending").length; setStripPart("foryou", n ? ["foryou", summaryLine(n, readOpen(deps.dir).filter(i => i.status === "pending" && (i as { urgency?: number }).urgency).length)] : null); } } catch { /* the strip count is best effort */ }
 		if (showsStrip(ctx)) liveWidget(ctx);
-		if (!isForYou(ctx) || !ctx.hasUI) return;
-		// brook 11-17: other sessions' open questions show here as pointers (from the hub), never as copies.
-		const asks = askPointers(await sessions().catch(() => []) as never, forYouSession.id), k = asks.join("\n");
-		if (k !== asksShown) { asksShown = k; ctx.ui.setWidget?.("foryou-asks", asks.length ? asks : undefined); }
-		const any = forYouRows(deps.dir).length > 0;
-		if (any !== badged) { badged = any; (deps.badge ?? ottyBadge)(any); }
 	};
 	const focusForYou = async (ctx: ExtensionContext) => {
 		if (!showsStrip(ctx)) return;
@@ -275,7 +218,6 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	// Phi's own loop prompts (card answers, handoffs) fold to one line on screen; the model still gets all of it.
 	// Older loop prompts were stored as plain user messages: fold them the same way when drawn.
 	pi.registerMarkdownTransformer?.((md, c) => {
-		if (c.messageType === "assistant" && isForYouProcess && /^\s*No change\.?\s*$/i.test(md)) return "";
 		if (c.messageType !== "user") return md;
 		const q = quietSummary(md);
 		if (q) return `↳ ${q}`;
@@ -301,7 +243,6 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	});
 	pi.on("session_start", (_e, ctx) => {
 		onStripChange("foryou", () => { liveShown = ""; liveWidget(ctx); });
-		isForYouProcess = isForYou(ctx);
 		apply(ctx);
 		installLiveInput(ctx);
 		clearInterval(timer);
@@ -309,19 +250,13 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		timer.unref?.();
 	});
 	pi.on("agent_end", (_e, ctx) => { void check(ctx).catch(() => {}); });
-	pi.on("session_start", (_e, ctx) => { badged = undefined; void check(ctx).catch(() => {}); });
+	pi.on("session_start", (_e, ctx) => { void check(ctx).catch(() => {}); });
 	pi.on("session_shutdown", () => {
 		clearInterval(timer);
 		removeLiveInput?.(); removeLiveInput = undefined;
 		liveContext = undefined; liveFocus.reset();
 	});
-	// /context html shows this block as "4u memory"; Pi's own /export cannot see it.
-	setInjected("4u memory", async (ctx: any) => isForYou(ctx) ? coordinatorContext() : undefined);
-	pi.on("before_agent_start", async (event, ctx) => {
-		apply(ctx);
-		if (!isForYou(ctx)) return undefined;
-		try { return { systemPrompt: `${event.systemPrompt}\n\n${coordinatorContext()}` }; } catch { return undefined; }
-	});
+	pi.on("before_agent_start", async (_event, ctx) => { apply(ctx); return undefined; });
 	// "@foryou:<id>" in any session: completion in the input box, and the full loop on send.
 	pi.on("session_start", (_e, ctx) => { if (ctx.mode === "tui") ctx.ui.addAutocompleteProvider?.(current => withForYou(current, () => readOpen())); });
 	pi.on("input", (event, ctx) => {

@@ -1,17 +1,10 @@
 import { emit as emitState, mirror } from "../../state/index.ts";
 // The one list, with IO. Every view (Mac 4u list, iPhone via the Remote hub)
 // reads and changes items only through here, so they always agree.
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { allItems, closeItem, lastProblems, reopenItem, setOwner, type DbItem } from "./db.ts";
-import { homedir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { isOpen, needsYou, paths, publicItem as basePublic, type Item } from "./proactive.ts";
-import { autoLaunchAllowed } from "../core/launch-guard.ts";
 import { configSection } from "../core/config.ts";
 import type { ForyouSettings } from "./config.ts";
-import { launchPi, type RemoteMode } from "../core/launch.ts";
-import { modelFor } from "../shared/models.ts";
 
 export function readPending(dir?: string): Item[] {
 	return readAll(dir).filter(i => needsYou(i)).reverse();
@@ -147,127 +140,4 @@ export function takeItem(id: string, session: string, dir?: string, cwd?: string
 	if (!it) return undefined;
 	setOwner(id, session, cwd ?? "", dir); loopEvent({ id, status: "onit" });
 	return it;
-}
-
-/** The coordinator: one Pi session that sees every loop, does small ones itself, and hands big ones to work sessions. */
-export const forYouSession = { id: "phi-foryou", name: "4u", get model() { return modelFor("4u"); } };
-
-/** Where the coordinator runs: ~/4u, whose AGENTS.md holds its rules (brook 11-08). It reaches projects by path. */
-export const forYouFolder = (home = homedir()) => join(home, "4u");
-const RULES_FILE = "AGENTS" + ".md";
-
-/**
- * Before launching the coordinator in ~/4u: copy its Pi session file over from the old home-folder session dir
- * (Pi finds a session by id only in the cwd's dir), so 4u keeps 4u's history. Runs only when no 4u copy exists;
- * the old file is renamed *.moved-to-4u, not deleted.
- */
-export function moveForYouSession(home = homedir(), agentDir = join(home, ".pi", "agent")): string | undefined {
-	const enc = (cwd: string) => join(agentDir, "sessions", `--${cwd.replace(/^\//, "").replace(/[\/:]/g, "-")}--`);
-	const from = enc(home), to = enc(forYouFolder(home));
-	const mine = (d: string) => { try { return readdirSync(d).filter(f => f.endsWith(`_${forYouSession.id}.jsonl`)); } catch { return []; } };
-	if (mine(to).length || !mine(from).length) return undefined;
-	mkdirSync(to, { recursive: true }); mkdirSync(forYouFolder(home), { recursive: true });
-	for (const f of mine(from)) {
-		const text = readFileSync(join(from, f), "utf8"), nl = text.indexOf("\n");
-		const head = JSON.parse(nl < 0 ? text : text.slice(0, nl));
-		writeFileSync(join(to, f), JSON.stringify({ ...head, cwd: forYouFolder(home) }) + (nl < 0 ? "" : text.slice(nl)));
-		renameSync(join(from, f), join(from, `${f}.moved-to-4u`));
-	}
-	return to;
-}
-
-/** Lines of a file read in chunks: a session file can pass V8's 512 MB string limit. */
-function* fileLines(file: string): Generator<string> {
-	const fd = openSync(file, "r"), buf = Buffer.alloc(1 << 20);
-	let rest = "";
-	try {
-		for (let n; (n = readSync(fd, buf, 0, buf.length, null)) > 0;) {
-			const parts = (rest + buf.toString("utf8", 0, n)).split("\n");
-			rest = parts.pop() ?? "";
-			yield* parts;
-		}
-		if (rest) yield rest;
-	} finally { closeSync(fd); }
-}
-
-/** 4u's session file cap (brook 12-03, 4u 03334d2b): Pi holds every entry in memory; a 539 MB file cost 744 MB RSS. */
-export const FORYOU_SESSION_CAP = 20e6;
-
-/**
- * Cut a session file over `cap` bytes to what the model still sees: the header, then everything from the last
- * compaction's first kept entry on (that entry becomes the root). Assumes one linear branch, as 4u's is.
- * Returns true when the file was cut.
- */
-/** The id of the last compaction's first kept entry, or undefined. */
-function lastKeptId(file: string): string | undefined {
-	let id: string | undefined;
-	for (const line of fileLines(file)) {
-		if (!line.includes('"type":"compaction"')) continue;
-		try { const e = JSON.parse(line); if (e.type === "compaction") id = e.firstKeptEntryId; } catch { /* skip */ }
-	}
-	return id;
-}
-
-/** Write the header and the entries from `keepFrom` on (it becomes the root) to `out`; false if never found. */
-function writeTail(file: string, keepFrom: string, out: string): boolean {
-	const fd = openSync(out, "w");
-	let keeping = false, header = true;
-	try {
-		for (const line of fileLines(file)) {
-			if (!line.trim()) continue;
-			if (header || keeping) { writeSync(fd, line + "\n"); header = false; continue; }
-			if (!line.includes(`"id":"${keepFrom}"`)) continue;
-			const e = JSON.parse(line);
-			if (e.id !== keepFrom) continue;
-			keeping = true;
-			writeSync(fd, JSON.stringify({ ...e, parentId: null }) + "\n");
-		}
-	} finally { closeSync(fd); }
-	return keeping;
-}
-
-export function trimForYouSession(file: string, cap = FORYOU_SESSION_CAP): boolean {
-	try { if (statSync(file).size <= cap) return false; } catch { return false; }
-	const keepFrom = lastKeptId(file);
-	if (!keepFrom) return false;
-	const tmp = `${file}.trim`;
-	if (!writeTail(file, keepFrom, tmp)) { unlinkSync(tmp); return false; }
-	renameSync(tmp, file);
-	return true;
-}
-
-/** Where 4u's session file can live: ~/4u's session dir, or the home dir's (older launches). */
-const forYouSessionDirs = (home = homedir()) => [forYouFolder(home), home].map(cwd => join(home, ".pi", "agent", "sessions", `--${cwd.replace(/^\//, "").replace(/[\/:]/g, "-")}--`));
-const readdirSafe = (d: string) => { try { return readdirSync(d); } catch { return []; } };
-
-/** A Pi session connected to Remote, as the hub knows it. */
-export interface LiveSession { id: string; name: string; cwd: string; busy?: boolean; /** Its open question (hub). */ asks?: string }
-
-/** Start (or resume) the 4u session with a prompt, when it is not open. */
-export async function startForYou(prompt: string, options: { mode?: RemoteMode; launch?: typeof launchPi; home?: string; allowed?: (id: string) => boolean } = {}) {
-	// Automatic: at most once per cooldown, and after a boot only if 4u was registered before it.
-	if (!(options.allowed ?? autoLaunchAllowed)(forYouSession.id)) throw new Error("auto-launch held by launch guard");
-	if (!options.launch) { moveForYouSession(); for (const dir of forYouSessionDirs()) for (const f of readdirSafe(dir)) if (f.endsWith(`_${forYouSession.id}.jsonl`)) trimForYouSession(join(dir, f)); }
-	await (options.launch ?? launchPi)(forYouFolder(options.home), options.mode ?? "1", { prompt, sessionId: forYouSession.id, name: forYouSession.name, model: forYouSession.model, focus: false });
-}
-
-/**
- * What the coordinator ("4u" session) knows at the start of each turn, rebuilt from files,
- * so its own chat can stay short: memory (projects and folders), every open loop with its brief,
- * and the Pi sessions open right now. Work stays in per-loop sessions; this is the map.
- */
-/** The injected prompt split by "##"/"###" heading, with a rough token size (chars/4 Latin, 1/char CJK). */
-export function contextSections(prompt: string): { title: string; tokens: number; text: string }[] {
-	const tok = (s: string) => Math.round((s.match(/[\u3000-\u9fff]/g)?.length ?? 0) + s.replace(/[\u3000-\u9fff]/g, "").length / 4);
-	return prompt.split(/\n(?=#{2,3} )/).map(s => s.trim()).filter(Boolean).map(s => ({ title: s.match(/^#{2,3} (.+)/)?.[1] ?? "(top)", tokens: tok(s), text: s.slice(0, 4000) }));
-}
-
-/**
- * The 4u system prompt (brook 11-10): 4u-prompt.md, nothing else (brook 12-14: 4u.md is gone). No live items,
- * lines or card state: 4u reads them with foryou list. SKILL.md is a skill and loads when needed (prompt audit item 7).
- */
-const PROMPT_FILE = fileURLToPath(new URL("./4u-prompt.md", import.meta.url));
-/** brook 11-18: people live in the about-me skill (loaded when needed), not in 4u's prompt. */
-export function coordinatorContext(): string {
-	return readFileSync(PROMPT_FILE, "utf8").trim();
 }

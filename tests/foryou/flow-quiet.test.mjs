@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { quietSummary } from "../../plugins/core/loop-message.ts";
 import "../../plugins/foryou/message-kind.ts"; // 4u registers its message kind (brook 12-10 repo split)
 import { remoteMessages } from "../../plugins/remote/session/remote-state.ts";
-import { coordinatorContext } from "../../plugins/foryou/proactive-store.ts";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

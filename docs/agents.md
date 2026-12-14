@@ -15,7 +15,8 @@ Temporal, Step Functions, TLA+). The TLA+ sketch in `refer/tla/` already checks 
 - **Code moves a workflow**, never a model. The session that starts it picks which workflow and with what goal.
 - **Groups are not configured**: a group is a meta session plus the sessions it started or adopted (the parent link, phi #292).
 - **Todos stay each agent's own.** Progress shows in the session strip, the inspector and a board.
-- **4u stays as it is.**
+- **No 4u session** (brook 12-14): each meta session leads its area (4u handed its ML work to `ml`). The 4u daemon
+  (mail and chat reading), the 4u list and its page stay; a prompt from the list goes to a meta session (below).
 - **TLA+ proves the engine**: every run ends, nothing hangs, no agent is left running.
 - **Our own code.** No pi-subagents runtime, no workflow library.
 - **Agents are normal pi sessions** in today's chat page. Terminal and magic tabs come later.
@@ -153,7 +154,7 @@ Two tiers: **meta sessions lead sessions; any session orchestrates its own subag
 - **meta** (brook 12-14): an area session (ML, Tool, Learn) that leads the long-lived sessions of its area. `/session meta`
   sets it (the same as `/agent meta`, kept as a `phi-agent` entry); `/session pi` makes it plain again. Its prompt is pi's
   plus one shared `prompts/meta.md` (from 4u's: protect brook's attention, keep sessions moving, decide what it can, bring
-  only real decisions, short reports; no mail or chat inbox, that stays 4u's). The area is not in the prompt: it is the
+  only real decisions, short reports; no mail or chat inbox: the 4u daemon reads those onto the 4u list). The area is not in the prompt: it is the
   session's name (`{{session}}`) and its child sessions on the board (parent links). A Learn meta teaches (the `learn`
   skill) rather than manages. It keeps pi's full toolset and may start subagents. The hub's board makes a `meta` session
   a group head (phi `plugins/remote/hub/groups.ts`).
@@ -203,6 +204,26 @@ phi session with a subagent killed mid-run.
   answer and cancel only.
 - **Triggers:** `/run <workflow> <goal>` (`/run` lists; `status`, `answer`, `cancel`), the `run` tool (registered
   inactive; a role's allowlist turns it on, e.g. a role that lists `run`), "Run workflow…" in the palette (⌃⌥R) for the open session.
+
+## The 4u list without a 4u session (brook 12-14)
+
+The 4u session (`phi-foryou`) is gone; nothing starts it. The 4u daemon keeps reading mail and chats onto the 4u list, and
+the list's page and strip stay. A prompt from the list (Reply now or Show on an ask, Do all, a multi-select answer, a
+filtered batch brought back) goes, in this order (`plugins/foryou/route.ts`):
+
+1. the meta session over the item's area: the item's line, source, adding session or intake sender, matched by name to a
+   live session, then up the board's parents (brook's drag included) to its top meta session;
+2. else the session brook has open (the page sends its id);
+3. else nowhere: the hub answers 503 and the item stays on the list.
+
+The `4u.md` rules card stays on the Memory page (brook edits it); no session loads it now.
+
+## Sidebar (brook 12-14)
+
+A meta session is its group, drawn once: its own row is the group's header (the base's `head: true` level), its sessions
+indented under it, sessions in no group after every group. No todo on rows or the Board tab; the todo bar and the
+inspector keep it. A session that comes back under a new id after `/reload` (no session file) keeps its links: the hub
+moves them by pid, or by name and cwd once the old id is gone (base `relinkParents`).
 
 ## Open (decide later)
 

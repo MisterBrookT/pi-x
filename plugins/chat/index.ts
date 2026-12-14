@@ -21,7 +21,7 @@ import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { readFileSync } from "node:fs";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
-import { activeBoard, board, groupedBoard, chatRoot, claimName, fixedName, isLive, nameBase, nameFree, retireName, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
+import { activeBoard, board, groupedBoard, chatRoot, claimName, fixedName, isLive, nameBase, nameFree, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
 import { startAsleep, type AlertDeps } from "./alert.ts";
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_CHANGED, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
@@ -38,7 +38,7 @@ const TICK_MS = 30_000;  // safety net only: waits and busy all move on events f
 
 const MSG = "phi-chat";
 const MSG_CHECK = "phi-chat-check";
-/** Sessions that never join chat. (4u joins: it hands work out and gets replies back here.) */
+/** Sessions that never join chat. */
 const OFF = new Set<string>();
 
 /** brook 11-10: the delivered text is the sender, the message and one short line. No thread ids. */
@@ -137,7 +137,7 @@ export default function (pi: ExtensionAPI) {
     { const sid = ctx.sessionManager?.getSessionId?.(); if (sid) loadTalk(sid, pi.sendMessage.bind(pi) as never); }
     talkStatus();
     // brook 12-06: the board name is the Pi session name, one source of truth. A session without one gets its folder
-    // name (kaji, mango-2), written back as its session name; 4u and learn always have their fixed names.
+    // name (kaji, mango-2), written back as its session name; learn always has its fixed name.
     const sid = ctx.sessionManager?.getSessionId?.();
     const base = nameBase(ctx.cwd, sid);
     if (OFF.has(slug(base)) || process.env.PHI_CHAT_OFF) return;  // brook's personal session stays out of project chat
@@ -147,8 +147,6 @@ export default function (pi: ExtensionAPI) {
     if (pi.getSessionName() !== name) (pi as { setSessionName?: (n: string) => void }).setSessionName?.(name);
     const fam = new RegExp(`^${slug(base).replace(/[.]/g, "\\.")}(-\\d+)?$`);
     me = { name, cwd: ctx.cwd, pid: process.pid, session: sid, at: Date.now(), status: "idle", doing: "", ...(process.env.PI_SUBAGENT_PARENT_SESSION ? { parent: process.env.PI_SUBAGENT_PARENT_SESSION } : {}), ...(fam.test(name) ? {} : { chosen: true }) };
-    // The coordinator was "for-you" until 11-08: that name now forwards to "4u".
-    if (name === "4u") retireName("for-you", "4u", me.session);
     room = join_(me, receive);
     ui = ctx.hasUI ? ctx.ui : undefined;
     statusSet.forget();
@@ -165,7 +163,7 @@ export default function (pi: ExtensionAPI) {
     if (!me || !room) return "chat is not ready";
     const name = slug(wanted);
     if (name === me.name) return `Already "${name}".`;
-    if (name === "for-you" || name === "4u" || !nameFree(name, me.session)) return `"${name}" is taken by another live session.`;
+    if (!nameFree(name, me.session)) return `"${name}" is taken by another live session.`;
     const old = me.name;
     room = (room as any).rename(name);
     me = { ...me, name, chosen: true };

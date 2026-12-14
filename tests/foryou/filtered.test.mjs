@@ -27,18 +27,21 @@ test("filtered view lists judged batches newest first (verdict, reason, messages
 	assert.equal(v.batches[1].msgs[0].text, "hello");
 });
 
-test("hub: GET filtered, bring a dropped batch back to 4u, set a chat rule; all allowed through the relay", async (t) => {
-	const d = tmp(), token = "t".repeat(32), told = [];
-	const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, start: async m => { told.push(m); } })] });
+test("hub: GET filtered, bring a dropped batch back to the open session, set a chat rule; all allowed through the relay", async (t) => {
+	const d = tmp(), token = "t".repeat(32);
+	const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, parents: () => ({}) })] });
 	t.after(() => hub.close());
 	registerHubPlugin("foryou", forYouHub({ dir: d }), forYouRelayAllowed);
 	const call = (path, body) => fetch(`http://127.0.0.1:${hub.port}${path}`, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
 	const list = await (await call("/api/foryou/filtered")).json();
 	const dropped = list.batches.find(b => !b.pass);
-	assert.equal((await call(`/api/foryou/filtered/${dropped.id}/back`, {})).status, 200);
-	assert.match(told.join("\n"), /brought back a batch[\s\S]*盟军四人帮[\s\S]*\[36396\] 15:10 A: hello/);
+	assert.equal((await call(`/api/foryou/filtered/${dropped.id}/back`, {})).status, 503, "no session open: nothing to bring it back to");
+	await fetch(`http://127.0.0.1:${hub.port}/agent/s-open`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "phi", cwd: "/w", busy: false, messages: [] }) });
+	assert.equal((await call(`/api/foryou/filtered/${dropped.id}/back`, { session: "s-open" })).status, 200);
+	const told = [JSON.stringify(await (await fetch(`http://127.0.0.1:${hub.port}/agent/s-open/next?wait=0`, { headers: { authorization: `Bearer ${token}` } })).json())];
+	assert.match(told.join("\n").replace(/\\n/g, "\n"), /brought back a batch[\s\S]*盟军四人帮[\s\S]*\[36396\] 15:10 A: hello/);
 	assert.equal((await (await call("/api/foryou/filtered")).json()).batches.find(b => b.id === dropped.id).broughtBack, true);
-	assert.equal((await call("/api/foryou/filtered/nope/back", {})).status, 404);
+	assert.equal((await call("/api/foryou/filtered/nope/back", { session: "s-open" })).status, 404);
 	assert.equal((await call("/api/foryou/filtered/rule", { sourceKey: "wechat:10000000004@chatroom", rule: "show" })).status, 200);
 	assert.deepEqual(readRules(d), { "wechat:10000000004@chatroom": "show" });
 	assert.equal((await call("/api/foryou/filtered/rule", { sourceKey: "wechat:x", rule: "maybe" })).status, 400);
