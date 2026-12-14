@@ -36,8 +36,9 @@ function imagesInsideSync(output) {
 test("Otty images stay outside synchronized output at session start and after resume", async (t) => {
   // brook 2026-12-05 nightly red: launchd has no PI_IMAGE_PROTOCOL; Pi's InteractiveMode reset the plugin's overrides,
   // so no image was drawn. Run without the shell's capability env, as launchd does.
-  const saved = { TERM_PROGRAM: process.env.TERM_PROGRAM, TMUX: process.env.TMUX, SSH_CONNECTION: process.env.SSH_CONNECTION, PI_OFFLINE: process.env.PI_OFFLINE, PI_IMAGE_PROTOCOL: process.env.PI_IMAGE_PROTOCOL, PI_HYPERLINKS: process.env.PI_HYPERLINKS };
-  Object.assign(process.env, { TERM_PROGRAM: "otty", PI_OFFLINE: "1" });
+  // brook 12-14 audit: run from a tmux shell, TERM=tmux-256color made ottyCapabilities skip images (red on main); pin TERM too.
+  const saved = { TERM: process.env.TERM, TERM_PROGRAM: process.env.TERM_PROGRAM, TMUX: process.env.TMUX, SSH_CONNECTION: process.env.SSH_CONNECTION, PI_OFFLINE: process.env.PI_OFFLINE, PI_IMAGE_PROTOCOL: process.env.PI_IMAGE_PROTOCOL, PI_HYPERLINKS: process.env.PI_HYPERLINKS };
+  Object.assign(process.env, { TERM: "xterm-256color", TERM_PROGRAM: "otty", PI_OFFLINE: "1" });
   delete process.env.TMUX; delete process.env.SSH_CONNECTION; delete process.env.PI_IMAGE_PROTOCOL; delete process.env.PI_HYPERLINKS;
   const dir = await mkdtemp(join(tmpdir(), "phi-otty-session-"));
   t.after(async () => {
