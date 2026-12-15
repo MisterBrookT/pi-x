@@ -3,13 +3,16 @@
 // unused exports and files are not ours to trim).
 import { readFileSync } from "node:fs";
 const base = JSON.parse(readFileSync(new URL("./node_modules/@brooktang/pi-x/knip.json", import.meta.url), "utf8"));
-const own = p => !/subagents|remote\/|^state/.test(p);
+// The base's own entry paths (subagents, remote, state, core) and its ignore lists are dropped; brook 2026-12-15: only
+// what this repo needs is listed (knip reports no config hints).
+const own = p => !/subagents|remote\/|^state|core\//.test(p);
 const backend = "plugins/subagents/backend";
 export default {
 	...base,
 	entry: [...base.entry.filter(own), `${backend}/index.js`, `${backend}/src/**/*.{ts,js,mjs,cjs}`, `${backend}/*.{mjs,cjs}`],
 	project: [...base.project.filter(own), `${backend}/**/*.{ts,js,mjs,cjs}`],
-	ignore: [".base/**", `${backend}/**/*.d.ts`],
+	ignore: [`${backend}/**/*.d.ts`],
 	ignoreIssues: { [`${backend}/**`]: ["exports", "types", "files", "duplicates", "unlisted"] },
-	ignoreDependencies: [...base.ignoreDependencies, "eslint", "typescript-eslint", "fast-check"],
+	ignoreBinaries: ["sips", "codex"],
+	ignoreDependencies: ["eslint", "typescript-eslint"],
 };

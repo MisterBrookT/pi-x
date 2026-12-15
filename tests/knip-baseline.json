@@ -1,9 +1,4 @@
 {
   "//": "knip findings (base scripts/checks.mjs knip); only shrinks.",
-  "findings": [
-    "exports plugins/foryou/avatarkit.ts avatarDir",
-    "exports plugins/foryou/avatarkit.ts resolveWho",
-    "exports plugins/foryou/avatarkit.ts sourceOf",
-    "types plugins/foryou/avatarkit.ts WhoSource"
-  ]
+  "findings": []
 }

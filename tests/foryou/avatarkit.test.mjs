@@ -37,10 +37,12 @@ test("a card's comment is its last note (no session status lines; brook 11-18)",
 test("aliases map an ambiguous or photo-less name to a real account", async () => {
 	const { writeFileSync, mkdirSync } = await import("node:fs");
 	process.env.PHI_HOME_OVERRIDE = mkdtempSync(join(tmpdir(), "ak-"));
-	mkdirSync(kit.avatarDir(), { recursive: true });
-	writeFileSync(join(kit.avatarDir(), "aliases.json"), JSON.stringify({ "谢琳": { source: "wechat", id: "wxid_c" } }));
-	assert.deepEqual(kit.resolveWho({ name: "谢琳", source: "gmail" }), { name: "谢琳", source: "wechat", id: "wxid_c" });
-	assert.deepEqual(kit.resolveWho({ name: "Oak", source: "feishu" }), { name: "Oak", source: "feishu" });
+	// brook 2026-12-15 (code audit item 14): resolveWho is internal now; an alias shows as the same cached photo as the account.
+	const dir = join(process.env.PHI_HOME_OVERRIDE, ".phi", "avatars"); mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, "aliases.json"), JSON.stringify({ "谢琳": { source: "wechat", id: "wxid_c" } }));
+	const o = { lookup: () => "u", fetchUrl: () => Buffer.alloc(300) };
+	assert.equal(kit.avatarFile({ name: "谢琳", source: "gmail" }, o), kit.avatarFile({ name: "x", source: "wechat", id: "wxid_c" }, o));
+	assert.notEqual(kit.avatarFile({ name: "Oak", source: "feishu" }, o), kit.avatarFile({ name: "Oak", source: "gmail" }, o));
 	delete process.env.PHI_HOME_OVERRIDE;
 });
 

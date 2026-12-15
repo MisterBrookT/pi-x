@@ -11,18 +11,12 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export type WhoSource = "wechat" | "feishu" | "dingtalk" | "gmail" | "pi";
+type WhoSource = "wechat" | "feishu" | "dingtalk" | "gmail" | "pi";
 export interface Who { name: string; source?: WhoSource; id?: string }
 
 const home = () => process.env.PHI_HOME_OVERRIDE || homedir();
-export const avatarDir = () => join(home(), ".phi", "avatars");
+const avatarDir = () => join(home(), ".phi", "avatars");
 const WEEK = 7 * 86_400_000;
-
-/** The source kind of a loop, from its kind/source/sourceKey. */
-export function sourceOf(x: { kind?: string; source?: string; sourceKey?: string }): WhoSource {
-	const k = `${x.kind ?? ""} ${x.sourceKey ?? ""} ${x.source ?? ""}`;
-	return /gmail|mail/i.test(k) ? "gmail" : /wechat/i.test(k) ? "wechat" : /dingtalk/i.test(k) ? "dingtalk" : /feishu|lark/i.test(k) ? "feishu" : "pi";
-}
 
 const avatarKey = (w0: Who) => { const w = resolveWho(w0); return createHash("sha1").update(`${w.source ?? ""}:${w.id || w.name}`).digest("hex").slice(0, 16); };
 
@@ -67,7 +61,7 @@ function feishuHead(w: Who): string | undefined {
  * {"谢琳": {"source": "wechat", "id": "wxid_..."}}. Needed when the name is ambiguous ("谢琳" = several contacts)
  * or the source has no photos (Gmail, DingTalk).
  */
-export function resolveWho(w: Who): Who {
+function resolveWho(w: Who): Who {
 	try { const a = JSON.parse(readFileSync(join(avatarDir(), "aliases.json"), "utf8"))[w.name]; if (a?.source) return { name: a.name ?? w.name, source: a.source, id: a.id }; } catch {}
 	return w;
 }
