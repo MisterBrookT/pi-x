@@ -31,3 +31,5 @@ route-outcome, ...); `../core/` is the base's core, linked in.
     node --test tests/<file>.test.mjs   # one file (set PHI_PACKAGES=$PWD)
 
 Bump the base: change the sha after `#` in package.json, `npm install`, run the tests.
+
+Method docs: [models and accounts](docs/method/models.md), [tools and Mac UI](docs/method/tools.md), [alerts](docs/method/alerts.md).
