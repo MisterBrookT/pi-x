@@ -24,7 +24,7 @@ const fakeEvents = fake.events;
 
 const pi = await import('../../node_modules/@earendil-works/pi-coding-agent/dist/index.js');
 const { loadExtensions } = await import('../../node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/loader.js');
-const extensionPath = resolve('plugins/subagents/backend/index.js');
+const extensionPath = resolve('node_modules/pi-subagents/index.js');
 const spawnedPids = new Set();
 
 test.after(() => {

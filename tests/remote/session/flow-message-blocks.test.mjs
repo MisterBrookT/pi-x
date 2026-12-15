@@ -11,7 +11,7 @@ import test from "node:test";
 import { chromium } from "playwright";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { createJiti } from "jiti";
-import { SUBAGENT_MESSAGE_TYPES } from "../../../plugins/subagents/backend/src/tui/subagent-messages.js";
+import { SUBAGENT_MESSAGE_TYPES } from "../../../node_modules/pi-subagents/src/tui/subagent-messages.js";
 import { remoteMessages } from "../../../plugins/remote/session/remote-state.ts";
 import { startRemoteHub } from "../../../plugins/remote/hub/remote-hub.ts";
 import { injectionMessage, injector } from "../../../plugins/core/inject.ts";

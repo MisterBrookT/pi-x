@@ -46,14 +46,14 @@ test("Phi turns pi-subagents' bg_wait tool off through waitTool.enabled:false an
 	assert.deepEqual(c.waitTool, { defaultTimeoutMs: 5, enabled: false });
 	assert.equal(c.timeoutMs, 86_400_000);
 	assert.equal(c.asyncWidget, false, "Phi draws the subagent lines");
-	const { loadConfig } = await jiti.import("../../plugins/subagents/backend/src/extension/config.js");
+	const { loadConfig } = await jiti.import("../../node_modules/pi-subagents/src/extension/config.js");
 	assert.equal(loadConfig().waitTool.enabled, false);
 });
 
 test("'needs attention' never reaches the agent: upstream drops every control event under Phi's config", async () => {
 	quietSubagentAttention();
-	const { loadConfig } = await jiti.import("../../plugins/subagents/backend/src/extension/config.js");
-	const C = await jiti.import("../../plugins/subagents/backend/src/runs/shared/subagent-control.js");
+	const { loadConfig } = await jiti.import("../../node_modules/pi-subagents/src/extension/config.js");
+	const C = await jiti.import("../../node_modules/pi-subagents/src/runs/shared/subagent-control.js");
 	const config = C.resolveControlConfig(loadConfig().control);
 	for (const reason of ["idle", "supervisor_request", "tool_failures"]) {
 		const event = C.buildControlEvent({ type: "needs_attention", to: "needs_attention", runId: "r1", agent: "worker", message: "x", reason });

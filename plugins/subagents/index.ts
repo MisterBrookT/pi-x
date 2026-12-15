@@ -4,8 +4,8 @@ import { quietly } from "../core/stale.ts";
 import { ensureSubagentActive } from "./active-tool.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import registerLsp from "@narumitw/pi-lsp/dist/index.ts";
-// brook 11-21: Phi owns its copy of pi-subagents (plugins/subagents/backend, from 0.87.0); upgrades are a merge we choose.
-import registerSubagents from "./backend/index.js";
+// brook 12-15: pi-subagents is the plain npm package (exact pin, no patch); Phi changes it only from this wrapper.
+import registerSubagents from "pi-subagents";
 import { simplifySubagent } from "./simple-subagent.ts";
 import { AUTO_KEY } from "../core/model-auto.ts";
 import { talkSender } from "../core/talk.ts";
@@ -22,6 +22,8 @@ import { clearOpen, closeOpen, openJobs } from "./open-runs.ts";
 import { withPhiToolGuidance } from "../shared/tool-guidance.ts";
 import { withSpecialistExposure } from "../core/tool-discovery.ts";
 import { quietSubagentAttention } from "./subagent-settings.ts";
+import { withFleetLine } from "./fleet-line.ts";
+import { registerChild } from "./child.ts";
 
 type RegisteredTool = Parameters<ExtensionAPI["registerTool"]>[0];
 
@@ -61,7 +63,7 @@ function boundedSubagentTool(pi: ExtensionAPI, tool: RegisteredTool) {
     ...tool,
     execute(toolCallId: string, params: Record<string, unknown>, signal: AbortSignal, onUpdate: unknown, rawCtx: unknown) {
       toolCtx = rawCtx;
-      const ctx = withAnimatedSubagentWidgets(rawCtx as Parameters<typeof withAnimatedSubagentWidgets>[0]);
+      const ctx = withFleetLine(withAnimatedSubagentWidgets(rawCtx as Parameters<typeof withAnimatedSubagentWidgets>[0]));
       return execute(toolCallId, params, signal, onUpdate, ctx);
     },
   });
@@ -106,7 +108,7 @@ function toolsOnly(pi: ExtensionAPI): ExtensionAPI {
       // Upstream widgets cache rendered lines per 1s frame; animate them at pi's spinner cadence.
       if (property === "on") return (event: string, handler: (e: unknown, ctx: unknown) => unknown) =>
         target.on(event as Parameters<ExtensionAPI["on"]>[0], ((e: unknown, ctx: unknown) =>
-          handler(e, withAnimatedSubagentWidgets(ctx as Parameters<typeof withAnimatedSubagentWidgets>[0]))) as Parameters<ExtensionAPI["on"]>[1]);
+          handler(e, withFleetLine(withAnimatedSubagentWidgets(ctx as Parameters<typeof withAnimatedSubagentWidgets>[0])))) as Parameters<ExtensionAPI["on"]>[1]);
       const value = Reflect.get(target, property, receiver);
       return typeof value === "function" ? value.bind(target) : value;
     },
@@ -118,6 +120,7 @@ export default function (pi: ExtensionAPI) {
   // (spawn ENOENT). When it is gone, launch helpers with the `pi` on PATH instead.
   if (!existsSync(process.execPath)) process.env.PI_SUBAGENT_PI_BINARY ??= "pi";
   process.env.PI_SUBAGENT_MAX_DEPTH ??= "1";
+  if (process.env.PI_SUBAGENT_CHILD === "1") registerChild(pi); // pi-subagents itself registers nothing in a child
   quietSubagentAttention(); // before pi-subagents reads its config.json
   const api = toolsOnly(pi);
   registerSubagents(api);

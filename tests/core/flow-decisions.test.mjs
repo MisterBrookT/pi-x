@@ -48,7 +48,7 @@ test("11-09 brook: 'subagent and 4u shortcuts collide, both use the down arrow',
 	const consts = { CARD_KEY: "super+shift+y", FOLD_KEY: "ctrl+\\", FLEET_OPEN_SHORTCUT: "ctrl+alt+f" };
 	// Global shortcuts: every registerShortcut in Phi and pi-subagents.
 	const found = [];
-	for (const f of [...files(join(root, "plugins")), ...files(join(root, "plugins/subagents/backend/src"))]) {
+	for (const f of [...files(join(root, "plugins")), ...files(join(root, "node_modules/pi-subagents/src"))]) {
 		for (const m of readFileSync(f, "utf8").matchAll(/registerShortcut\(\s*("([^"]+)"|([A-Z_]+))/g)) {
 			const key = m[2] ?? consts[m[3]];
 			if (m[3] && !key && /foregroundDetach/.test(m[0])) continue;
@@ -58,10 +58,12 @@ test("11-09 brook: 'subagent and 4u shortcuts collide, both use the down arrow',
 	}
 	// Empty-input keys: who reacts to an arrow on an empty input.
 	const fy = readFileSync(join(root, "plugins/foryou/index.ts"), "utf8");
-	const fleet = readFileSync(join(root, "plugins/subagents/backend/src/tui/fleet-status.js"), "utf8");
+	const fleet = readFileSync(join(root, "node_modules/pi-subagents/src/tui/fleet-status.js"), "utf8");
 	if (/matchesKey\(data, "down"\)[^\n]*getEditorText\(\)/.test(fy)) found.push({ key: "down", context: "empty-input", file: "foryou" });
+	// brook 12-15: pi-subagents (npm, unpatched) reacts to ↓ and ←; Phi's fleet-line.ts drops ↓ before it while its line is closed.
 	const act = fleet.match(/activates = ([^;]+);/)?.[1] ?? "";
-	for (const k of ["down", "left"]) if (act.includes(`matchesKey(data, "${k}")`)) found.push({ key: k, context: "empty-input", file: "pi-subagents" });
+	const dropsDown = /!open && matchesKey\(data, "down"\)/.test(readFileSync(join(root, "plugins/subagents/fleet-line.ts"), "utf8"));
+	for (const k of ["down", "left"]) if (act.includes(`matchesKey(data, "${k}")`) && !(k === "down" && dropsDown)) found.push({ key: k, context: "empty-input", file: "pi-subagents" });
 	for (const k of [...found, ...KEYMAP]) {
 		const same = [...found, ...KEYMAP].filter(o => o.key === k.key && o.context === k.context);
 		const owners = new Set(same.map(o => o.owner ?? o.file));
@@ -71,7 +73,7 @@ test("11-09 brook: 'subagent and 4u shortcuts collide, both use the down arrow',
 	// brook 11-10: "4u items use down arrow, because that's more frequent"; subagents keep only ←.
 	assert.equal(KEYMAP.find(k => k.key === "down").owner, "foryou", "↓ belongs to the 4u strip");
 	assert.equal(KEYMAP.find(k => k.key === "left").owner, "pi-subagents", "← stays the subagent line's");
-	assert.ok(!act.includes('"down"'), "pi-subagents no longer reacts to ↓");
+	assert.ok(dropsDown, "pi-subagents no longer gets ↓ on an empty input");
 });
 
 // Rule (brook 11-09): 'weekly filter review, together with memory', one weekly card, Sunday 20:00 by default: what the filter forwarded/dropped per chat (keep or change each rule) and the open memory proposals (Save / Don't save)

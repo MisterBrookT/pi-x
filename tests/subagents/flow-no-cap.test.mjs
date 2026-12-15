@@ -14,10 +14,10 @@ const files = dir => readdirSync(join(root, dir)).flatMap(n => {
 
 // Rule (brook 11-09): no subagent ceiling at all. "Each agent decides on its own; if an error happens, fix the error instead of adding a gate."
 test("11-09 brook: no code path in plugins/ or scripts/ limits how many subagents start", async () => {
-	// plugins/subagents/backend is upstream pi-subagents code (moved from packages/ 12-05) and keeps its own defaults.
+	// pi-subagents (npm, node_modules) keeps its own defaults; only Phi's own files are checked.
 	// Naming a cap key only to delete it from upstream's config.json is fine; setting one is not.
 	const CAP = /agents\.atOnce|agent-caps|AGENT_SPAWNS_PER|(globalConcurrencyLimit|maxActiveAsyncRunsPerSession|maxSubagentSpawnsPer(Run|Session)|maxTasks)\s*:|PI_SUBAGENT_MAX_SPAWNS_PER_\w+\s*\??=/;
-	const hits = ["plugins", "scripts"].flatMap(files).filter(f => !f.startsWith("plugins/subagents/backend/") && CAP.test(readFileSync(join(root, f), "utf8")));
+	const hits = ["plugins", "scripts"].flatMap(files).filter(f => CAP.test(readFileSync(join(root, f), "utf8")));
 	assert.deepEqual(hits, []);
 
 	const { configDefaults } = await import("../../plugins/core/config.ts");

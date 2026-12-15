@@ -2,7 +2,8 @@
 // brook 2026-12-11: "every extra extension like subagents should move to phi-brook": these cases moved from phi's tests/core/flow-no-patches.test.mjs with the plugins they test.
 // @passes-on-base repo split 3b (2026-12-10): personal-plugin cases moved to phi-personal; the base cases are unchanged
 // brook 11-21 (via 4u): "no patches on node_modules; either use upstream as-is or own the code in packages/."
-// pi-subagents and pi-computer-use are Phi's own copies (plugins/subagents/backend, plugins/computer); pi-vcc stays a plain
+// brook 2026-12-15: pi-subagents is the plain npm package again, exact pin, no patch; Phi changes it only from its wrapper
+// (plugins/subagents). pi-computer-use is Phi's own copy (plugins/computer); pi-vcc stays a plain
 // upstream dependency. Upgrades are a merge we choose, never automatic.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -13,12 +14,12 @@ const root = new URL("../..", import.meta.url).pathname;
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 
 
-test("subagents load from Phi's own packages, not node_modules", () => {
-	assert.equal(pkg.dependencies["pi-subagents"], undefined);
-	assert.ok(!(pkg.bundledDependencies ?? []).includes("pi-subagents"));
-	assert.match(readFileSync(join(root, "plugins/subagents/index.ts"), "utf8"), /from "\.\/backend\/index\.js"/);
-	assert.ok(existsSync(join(root, "plugins/subagents/backend/LICENSE")), "subagents keeps its LICENSE");
-	assert.match(readFileSync(join(root, "plugins/subagents/README.md"), "utf8"), /LICENSE|pi-subagents/);
+test("pi-subagents is the npm package, pinned exactly, loaded by the wrapper, with no patch", () => {
+	assert.equal(pkg.dependencies["pi-subagents"], "0.87.0");
+	assert.match(readFileSync(join(root, "plugins/subagents/index.ts"), "utf8"), /from "pi-subagents"/);
+	assert.ok(!existsSync(join(root, "plugins/subagents/backend")), "no vendored copy");
+	assert.ok(!existsSync(join(root, "patches")), "no patch-package patches");
+	assert.equal(pkg.scripts.postinstall.includes("patch"), false);
 });
 
 

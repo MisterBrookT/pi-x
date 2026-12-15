@@ -7,7 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { createAllToolRenderers } from "../../node_modules/@earendil-works/pi-coding-agent/dist/core/tools/renderers/index.js";
-import { renderSubagentMessage } from "../../plugins/subagents/backend/src/tui/subagent-messages.js";
+import { renderSubagentMessage } from "../../node_modules/pi-subagents/src/tui/subagent-messages.js";
 import { recordToolRenderers, registerMessageRenderer, shownTool } from "../../plugins/core/shown-renderers.ts";
 import { remoteMessages } from "../../plugins/remote/session/remote-state.ts";
 

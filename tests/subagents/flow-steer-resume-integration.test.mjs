@@ -24,7 +24,7 @@ test.after(() => { fake.close(); try { rmSync(root, { recursive: true, force: tr
 const noop = () => {};
 const models = { getAvailable: () => [], getAll: () => [], find: () => undefined, getError: () => undefined, refresh: async () => {} };
 async function runtime() {
-  const loaded = await loadExtensions([resolve('plugins/subagents/backend/index.js')], root, pi.createEventBus());
+  const loaded = await loadExtensions([resolve('node_modules/pi-subagents/index.js')], root, pi.createEventBus());
   assert.deepEqual(loaded.errors, []);
   const runner = new pi.ExtensionRunner(loaded.extensions, loaded.runtime, root, pi.SessionManager.inMemory(root), models);
   runner.bindCore(

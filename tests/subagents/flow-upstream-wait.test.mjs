@@ -40,7 +40,7 @@ test("real upstream registration omits bg_wait but retains delegation and other 
 });
 
 test("the installed subagent completion notifier wakes without registering any wait tool", async (t) => {
-	const registerNotify = await createJiti(import.meta.url).import("../../plugins/subagents/backend/src/runs/background/notify.js", { default: true });
+	const registerNotify = await createJiti(import.meta.url).import("../../node_modules/pi-subagents/src/runs/background/notify.js", { default: true });
 	const messages = [];
 	const pi = { events: createEventBus(), isHeld: () => false, sendMessage: (message, options) => (messages.push({ message, options }), true) };
 	const notifier = registerNotify(pi, { currentSessionId: "session", completionOwnerId: "owner" });

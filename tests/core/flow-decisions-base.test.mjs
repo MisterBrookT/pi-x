@@ -74,7 +74,7 @@ test("11-09 brook: 'model should show opus 5.5. and prompt redacted? what is thi
 // Rule (brook 11-09): a reload that stops only the workflow wrapper is not a red ✗: one quiet line 're-attached: 1 running, 1 done'; red only when a child actually failed
 test("11-09 brook: a reload that stops only the workflow wrapper is not a red ✗: one quiet line 're-attached: 1 running, 1 done'; red only when a child actually failed", async () => {
 	const { createJiti } = await import("jiti");
-	const { buildCompletionDetails } = await createJiti(import.meta.url).import("../../plugins/subagents/backend/src/runs/background/notify.js");
+	const { buildCompletionDetails } = await createJiti(import.meta.url).import("../../node_modules/pi-subagents/src/runs/background/notify.js");
 	const { reattachedLine } = await import("../../plugins/subagents/subagent-widget.ts");
 	const reload = (kids) => buildCompletionDetails({ id: "w1", runId: "w1", agent: "workflow", mode: "workflow", success: false, state: "stopped", stopped: true,
 		summary: "Workflow stopped because the extension session was replaced or reloaded. Async children that were still running keep running; relaunch the same workflow script to reuse finished children.",

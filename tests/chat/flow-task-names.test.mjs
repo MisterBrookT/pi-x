@@ -12,7 +12,10 @@ import { join } from "node:path";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
 const chat = await jiti.import("../../plugins/chat/chat.ts");
-const { deriveChildSessionName } = await import("../../plugins/subagents/backend/src/shared/child-session-name.js");
+const { deriveChildSessionName } = await import("../../node_modules/pi-subagents/src/shared/child-session-name.js");
+const { taskSessionName } = await jiti.import("../../plugins/subagents/child.ts");
+// brook 12-15: pi-subagents is the npm package (no patch); Phi's child plugin renames the child (plugins/subagents/child.ts).
+const childName = (input) => { const n = deriveChildSessionName(input); return taskSessionName(n) ?? n; };
 
 test("task names: the brief's name: line wins; short names stay; long or prompt-like ones become a short slug", () => {
   assert.equal(chat.boardName("name: kaji-quota\ntask: fix the quota"), "kaji-quota");
@@ -36,8 +39,8 @@ test("subagents: '<parent>/<task-name>' from pi-subagents' '<agent>: <task>' ses
   assert.equal(chat.boardName("worker: fix kaji quota", "tools"), "tools/fix-kaji-quota");
   assert.equal(chat.boardName("worker: You are the env worker for the ML kit", "tools"), "tools/env-ml-kit");
   // pi-subagents names the child from the brief's name: line, not its first 60 chars.
-  assert.equal(deriveChildSessionName({ agent: "worker", task: "name: coord-prompts\ntask: apply the review" }), "worker: coord-prompts");
-  assert.equal(deriveChildSessionName({ agent: "worker", task: "fix it" }), "worker: fix it");
+  assert.equal(childName({ agent: "worker", task: "name: coord-prompts\ntask: apply the review and a long tail of words here" }), "worker: coord-prompts");
+  assert.equal(childName({ agent: "worker", task: "fix it" }), "worker: fix it");
 });
 
 // One fake Pi with a real session name (as in flow-names-send).

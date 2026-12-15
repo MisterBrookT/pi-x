@@ -16,7 +16,7 @@ for (const name of ["worker", "scout"]) {
 }
 
 test("the async launch uses the agent's timeout, not the 30-min default", async () => {
-	const { resolveSingleAgentLaunchTimeout } = await jiti.import("../../plugins/subagents/backend/src/runs/foreground/subagent-executor.js");
+	const { resolveSingleAgentLaunchTimeout } = await jiti.import("../../node_modules/pi-subagents/src/runs/foreground/subagent-executor.js");
 	const { WAIT_CHECKS } = await jiti.import("../../plugins/shared/tracker.ts");
 	const r = resolveSingleAgentLaunchTimeout({ agent: "worker", task: "x" }, true, DAY);
 	assert.equal(r.timeoutMs, DAY);

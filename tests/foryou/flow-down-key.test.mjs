@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import register from "../../plugins/foryou/index.ts";
 import { createJiti } from "jiti";
-const { SubagentFleetStatus } = await createJiti(import.meta.url).import("../../plugins/subagents/backend/src/tui/fleet-status.js");
+import { fleetThroughWrapper } from "../helpers/fleet-line.mjs";
 
 const DOWN = "\x1b[B", LEFT = "\x1b[D";
 
@@ -28,12 +28,6 @@ async function mac(t, draft) {
 	return { key: k => input?.(k), live: () => widgets.filter(([k]) => k === "foryou-live").at(-1)?.[1]?.slice(1) ?? [] };
 }
 
-function fleet(text = "") {
-	const f = new SubagentFleetStatus({ asyncJobs: new Map(), foregroundRuns: new Map() }, () => {});
-	const editor = { render() {}, invalidate() {}, handleInput() {}, getText: () => text, setText() {} };
-	Object.assign(f, { ctx: { hasUI: true, ui: { getEditorText: () => text } }, tui: { focusedComponent: editor, requestRender() {} }, entries: [{ key: "x" }], refresh() {} });
-	return f;
-}
 
 test("11-10 brook: ↓ on an empty Mac input focuses the 4u strip's first item", async t => {
 	const f = await mac(t, "");
@@ -47,9 +41,14 @@ test("11-10 brook: ↓ with text in the Mac input stays the editor's", async t =
 	assert.ok(!f.live().some(l => l.startsWith("›")));
 });
 
-test("11-10 brook: the subagent line no longer takes ↓; ← still selects it", () => {
-	assert.equal(fleet().handleKey(DOWN), undefined, "↓ is 4u's");
-	const f = fleet();
-	assert.deepEqual(f.handleKey(LEFT), { consume: true });
-	assert.equal(f.active, true);
+// brook 12-15: pi-subagents is the npm package; Phi's wrapper (plugins/subagents/fleet-line.ts) keeps ↓ away from it.
+test("11-10 brook: the subagent line no longer takes ↓; ← still selects it, then ↓ moves in its roster", t => {
+	const h = fleetThroughWrapper(); t.after(h.dispose);
+	h.f.entries = [{ key: "x", state: "running", tokens: 1 }];
+	assert.equal(h.key(DOWN), undefined, "↓ is 4u's");
+	assert.equal(h.f.active, false);
+	assert.deepEqual(h.key(LEFT), { consume: true });
+	assert.equal(h.f.active, true);
+	assert.ok(h.lines().some(l => l.includes("↑↓/jk select")), "the roster shows");
+	assert.deepEqual(h.key(DOWN), { consume: true }, "inside the roster ↓ selects");
 });

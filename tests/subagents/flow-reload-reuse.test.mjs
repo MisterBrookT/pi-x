@@ -10,7 +10,7 @@ import { createJiti } from 'jiti';
 import { subagentRequest } from '../../plugins/subagents/simple-subagent.ts';
 
 const jiti = createJiti(import.meta.url);
-const { prepareWorkflowLaunchParams } = await jiti.import('../../plugins/subagents/backend/src/runs/foreground/subagent-executor.js');
+const { prepareWorkflowLaunchParams } = await jiti.import('../../node_modules/pi-subagents/src/runs/foreground/subagent-executor.js');
 
 test('phi multi-task start launches a workflow whose children default to durable runners', () => {
   const request = subagentRequest({ action: 'start', tasks: [{ agent: 'scout', task: 'A' }, { agent: 'scout', task: 'B' }] });

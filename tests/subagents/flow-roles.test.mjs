@@ -12,9 +12,9 @@ import { setKnobs } from '../helpers/knobs-file.mjs';
 setKnobs(undefined); // a temp PHI_HOME with no config: the knob defaults
 
 const jiti = createJiti(import.meta.url);
-const { discoverAgents } = await jiti.import('../../plugins/subagents/backend/src/agents/agents.js');
+const { discoverAgents } = await jiti.import('../../node_modules/pi-subagents/src/agents/agents.js');
 // pi-subagents 0.87 runs children in-process through the Pi SDK: the launch is session options, not argv.
-const { buildInProcessChildLaunch } = await jiti.import('../../plugins/subagents/backend/src/runs/shared/child-launch.js');
+const { buildInProcessChildLaunch } = await jiti.import('../../node_modules/pi-subagents/src/runs/shared/child-launch.js');
 const childLaunch = input => buildInProcessChildLaunch({ host: 'runner', childIndex: 0, ...input }).session;
 const { simplifySubagent, subagentRequest, simpleSubagentDescription } = await jiti.import('../../plugins/subagents/simple-subagent.ts');
 
@@ -132,7 +132,7 @@ test('execute fills the parent model and effort from the live session', async ()
 
 // brook 11-09 (live check failed): "child = the parent's same system prompt + AGENTS file + same tools/permissions,
 // model = the parent's, effort = the parent's." Build the child's session the way the background runner launches it.
-const { rewriteSubagentPrompt } = await jiti.import('../../plugins/subagents/backend/src/runs/shared/subagent-prompt-runtime.js');
+const { rewriteSubagentPrompt } = await jiti.import('../../node_modules/pi-subagents/src/runs/shared/subagent-prompt-runtime.js');
 function launch(cwd, name, request) {
   const agent = role(cwd, name);
   return childLaunch({ ...agent, model: request.model, cwd, childAgentName: name });

@@ -42,7 +42,7 @@ const fakeTimers = () => {
 
 test("the real upstream async widget animates at deterministic 80ms ticks", async () => {
 	const { createJiti } = await import("jiti");
-	const { renderWidget } = await createJiti(import.meta.url).import("../../plugins/subagents/backend/src/tui/render.js");
+	const { renderWidget } = await createJiti(import.meta.url).import("../../node_modules/pi-subagents/src/tui/render.js");
 	const widgets = new Map();
 	const theme = { fg: (_color, text) => text, bold: (text) => text };
 	const ui = { theme, setWidget: (key, content) => widgets.set(key, content), getToolsExpanded: () => false };

@@ -90,7 +90,7 @@ test('executor preserves context, abort signal, updates, results and errors',asy
 
 test('translated requests validate against the installed upstream public schema',async()=>{
  const {createJiti}=await import('jiti');
- const {SubagentParams}=await createJiti(import.meta.url).import('../../plugins/subagents/backend/src/extension/schemas.js');
+ const {SubagentParams}=await createJiti(import.meta.url).import('../../node_modules/pi-subagents/src/extension/schemas.js');
  const backend={...tool,parameters:SubagentParams};
  for(const input of [
  {action:'start',tasks:[{agent:'worker',task:'Fix tests'}]},
