@@ -26,6 +26,9 @@ jobs:
       - run: npm ci --no-audit --no-fund
       # brook 2026-12-10: the base's eslint, file-size, knip and types checks, from the pinned base (one source).
       - run: node node_modules/@brooktang/pi-x/scripts/checks.mjs
+      # brook 2026-12-15 (code audit item 5): type-aware lint (floating/misused promises, exhaustive switch), PR gate only:
+      # about 2x plain lint (5 s -> 10 s), so not in pre-commit `npm run check`.
+      - run: node node_modules/@brooktang/pi-x/scripts/checks.mjs eslint-typed
       # brook 2026-12-11: "CI on phi-personal PRs should have caught this when the pin moved": the page tests (4u strip,
       # inspector) run here too, so a base fixture or page change that breaks them fails the PR, the nightly pin bump included.
       # brook 12-14: Playwright only when a selected file needs a browser (most PRs touch no page).

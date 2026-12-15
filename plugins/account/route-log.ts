@@ -52,7 +52,7 @@ export function current(i: Inputs): Decision {
 	if (!i.models.length) throw new Error("Invalid routing policy: no Claude or Codex model in scope");
 	for (const s of i.models) { const [provider, id] = s.model.split("/"); if (!i.find(provider!, id!)) throw new Error(`Auto model unavailable: ${s.model}`); }
 	const now = i.now ?? Date.now(), events = readEvents(i.home, now);
-	if (i.recheck !== false) recheck(events, i.accounts, now);
+	if (i.recheck !== false) void recheck(events, i.accounts, now)?.catch(() => undefined);
 	const d = decide(i.models, i.accounts, events, now, i.seats, i.session, i.spec ?? ROUTING_DEFAULTS, i.ask);
 	print(i.home, d, now);
 	if (!d) throw new Error(stopMessage(i.accounts, events, now, i.ask?.locked ? [i.ask.locked.family] : [...new Set(i.models.map(m => m.family))], i.ask?.locked));

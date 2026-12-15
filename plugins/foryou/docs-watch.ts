@@ -18,7 +18,7 @@ export function watchDocs(file: string, run: () => Promise<unknown>, debounceMs 
 	const w = watch(dir, quietly((_e, f) => {
 		if (f && String(f) !== name) return;
 		clearTimeout(timer);
-		timer = setTimeout(quietly(fire), debounceMs);
+		timer = setTimeout(quietly(() => { void quiet(fire); }), debounceMs);
 	}));
 	return () => { clearTimeout(timer); w.close(); };
 }

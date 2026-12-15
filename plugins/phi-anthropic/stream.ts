@@ -37,7 +37,7 @@ import {
 	type ToolCall,
 	type ToolResultMessage,
 } from "@earendil-works/pi-ai";
-import { fastModeActiveFor, recordFastModeFallback } from "../core/fast-mode.ts";
+import { fastModeActiveFor, recordFastModeFallback } from "../core/fast-mode.ts"; import { quiet } from "../core/stale.ts";
 import { classifyClaude, isFastModeUnsupported } from "../shared/route-outcome.ts";
 import { accountOrder, reportAnswer } from "../account/route-log.ts";
 import { type Account, accounts } from "../account/accounts.ts";
@@ -476,7 +476,8 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 			messages: messages.filter(message => message.role !== "system"),
 		};
 
-		(async () => {
+		// The body catches everything and reports it on the stream.
+		void quiet(async () => {
 			const output: AssistantMessage = {
 				role: "assistant",
 				content: [],
@@ -890,7 +891,7 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 				stream.push({ type: "error", reason: output.stopReason, error: output });
 				stream.end();
 			}
-		})();
+		});
 
 		return stream;
 	};
