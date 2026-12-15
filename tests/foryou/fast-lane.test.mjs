@@ -162,10 +162,10 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
-		await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
+		await fetch(`${base}/agent/phi-main`, { method: "PUT", headers: h, body: JSON.stringify({ name: "main", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
-		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyView = "chat"; });
+		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-main"; localStorage.phiFyView = "chat"; });
 		await page.goto(`${base}/#token=${token}`);
 		const rows = page.locator("#liveStrip .lv");
 		await rows.nth(2).waitFor();
@@ -193,10 +193,10 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
-		await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
+		await fetch(`${base}/agent/phi-main`, { method: "PUT", headers: h, body: JSON.stringify({ name: "main", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
-		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyView = "chat"; });
+		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-main"; localStorage.phiFyView = "chat"; });
 		await page.goto(`${base}/#token=${token}`);
 		const rows = page.locator("#liveStrip .lv"); await rows.nth(2).waitFor();
 		const longPress = async loc => { const b = await loc.locator("p").boundingBox(); await page.mouse.move(b.x + 20, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(600); await page.mouse.up(); };
@@ -210,7 +210,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.locator('[data-lv-bar="no"]').click();
 		assert.equal(readLive(d).length, 3, "no drop without the confirm");
 		// The Mac's 4u session re-sends its snapshot with the core-built foryou screen part after each change.
-		const macSends = () => fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }], screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
+		const macSends = () => fetch(`${base}/agent/phi-main`, { method: "PUT", headers: h, body: JSON.stringify({ name: "main", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }], screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
 		await page.locator('[data-lv-bar="drop"]').click(); await page.locator('[data-lv-bar="yes"]').click();
 		await liveCount(d, 1); await macSends();
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 1);
@@ -241,10 +241,10 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`, h = { authorization: `Bearer ${token}` };
-		await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
+		await fetch(`${base}/agent/phi-main`, { method: "PUT", headers: h, body: JSON.stringify({ name: "main", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }] }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
-		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyView = "chat"; });
+		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-main"; localStorage.phiFyView = "chat"; });
 		await page.goto(`${base}/#token=${token}`);
 		await page.locator("#liveStrip .lv").nth(2).waitFor();
 		await page.locator("#input").focus();
@@ -260,7 +260,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.keyboard.press("d"); assert.match(await bar(), /Drop 2\?/);
 		await page.keyboard.press("n"); assert.equal(readLive(d).length, 3, "anything but y keeps them"); assert.match(await bar(), /2 selected/);
 		// The Mac's 4u session re-sends its snapshot with the core-built foryou screen part after each change.
-		const macSends = () => fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }], screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
+		const macSends = () => fetch(`${base}/agent/phi-main`, { method: "PUT", headers: h, body: JSON.stringify({ name: "main", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning chat" }], screen: [{ kind: "foryou", foryou: forYouStrip(d) }] }) });
 		await page.keyboard.press("Backspace"); await page.keyboard.press("y");
 		await liveCount(d, 1); await macSends();
 		await page.waitForFunction(() => document.querySelectorAll("#liveStrip .lv").length === 1);
