@@ -23,9 +23,9 @@ test("Mac: a session message renders as one Pi box: sender, the whole message, t
 	assert.match(shut, /\[bg\]/, "a box with a background");
 	assert.match(shut, /for-you/); assert.doesNotMatch(shut, /thread/, "no thread ids (brook 11-10)");
 	assert.match(shut, /brook OK'd: retire Kestrel dev on 3300\.[\s\S]*Then point the pin at 3301[\s\S]*Third line/, "the whole message");
-	assert.doesNotMatch(shut, /Answer with chat send|\[chat from/, "no boilerplate collapsed");
+	assert.doesNotMatch(shut, /reply: chat send|\[chat from/, "no boilerplate collapsed");
 	const open = strip(r(msg, { expanded: true }, theme).render(80).join("\n"));
-	assert.match(open, /Answer with chat send to="for-you" if needed/);
+	assert.match(open, /\(reply: chat send to="for-you"\)/);
 	for (const w of [20, 40, 120]) for (const l of r(msg, { expanded: true }, theme).render(w)) assert.ok(visibleWidth(l.replaceAll("[bg]", "")) <= w, `fits ${w}`);
 });
 
@@ -36,6 +36,6 @@ test("phone: the same message is one card (msgcard chat): sender on top, markdow
 	assert.match(h, /^<div class="msgcard mc-chat"><div class="mc-head"><b>for-you<\/b><\/div><div class="mc-body rich">/);
 	assert.match(h, /Then point the pin at 3301[\s\S]*Third line/, "the full text");
 	assert.doesNotMatch(h, /\[chat from/, "no raw header");
-	assert.match(h, /<div class="mc-extra">Answer with chat send/, "the reply boilerplate sits in the hidden extra");
+	assert.match(h, /<div class="mc-extra">\(reply: chat send/, "the reply boilerplate sits in the hidden extra");
 	assert.equal((h.match(/brook OK/g) || []).length, 1, "the message shows once");
 });

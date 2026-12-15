@@ -21,7 +21,7 @@ import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { readFileSync } from "node:fs";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
-import { activeBoard, board, groupedBoard, chatRoot, claimName, fixedName, isLive, nameBase, nameFree, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
+import { activeBoard, board, boardName, groupedBoard, chatRoot, claimName, fixedName, isLive, nameBase, nameFree, nameOfSession, nameProblem, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
 import { startAsleep, type AlertDeps } from "./alert.ts";
 import { CHAT_WAITING } from "../core/chat-waiting.ts";
 import { BACKGROUND_CHANGED, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
@@ -45,7 +45,8 @@ const OFF = new Set<string>();
 export function format(n: Pick<Note, "from" | "text">): string {
   return `[chat from "${n.from}"]\n\n${n.text}\n\n${replyLine(n.from)}`;
 }
-const replyLine = (from: string) => `Answer with chat send to="${from}" if needed; no reply needed when nothing is open.`;
+// brook 12-15 (coordination review 2b): the message's kind (done/fyi vs ask) says whether a reply is wanted.
+const replyLine = (from: string) => `(reply: chat send to="${from}")`;
 
 /** Test seam: how wake:true starts a session (default: alert.ts launches Pi). */
 export const wakeDeps: { launch?: AlertDeps["launch"] } = {};
@@ -142,7 +143,9 @@ export default function (pi: ExtensionAPI) {
     const base = nameBase(ctx.cwd, sid);
     if (OFF.has(slug(base)) || process.env.PHI_CHAT_OFF) return;  // brook's personal session stays out of project chat
     const own = pi.getSessionName()?.replace(/^π\s*-\s*/, "");
-    const wanted = fixedName(sid) ?? (own ? slug(own) : undefined);
+    parentName = process.env.PI_SUBAGENT_PARENT_SESSION ? nameOfSession(process.env.PI_SUBAGENT_PARENT_SESSION) : undefined;
+    // A subagent whose name is not set yet (pi-subagents sets it before its first turn) waits as "<parent>/<role>".
+    const wanted = fixedName(sid) ?? (own ? want(own) : parentName ? `${parentName}/${slug(process.env.PHI_AGENT || "worker")}` : undefined);
     const name = wanted && nameFree(wanted, sid) ? wanted : claimName(wanted ?? base, process.pid, undefined, sid);
     if (pi.getSessionName() !== name) (pi as { setSessionName?: (n: string) => void }).setSessionName?.(name);
     const fam = new RegExp(`^${slug(base).replace(/[.]/g, "\\.")}(-\\d+)?$`);
@@ -159,20 +162,28 @@ export default function (pi: ExtensionAPI) {
   const title = (ctx: ExtensionContext) => { if (me && ctx.hasUI) (ctx.ui as { setTitle?: (t: string) => void }).setTitle?.(me.name); };
   // A name set with /name (or chat set name=) becomes this session's board name: news-infra instead of mango-1.
   // Same session id, same history; the old name forwards so mail still arrives.
+  // brook 12-15 (2g): the board name is the task name: at most 24 chars, never a prompt's first words; a subagent's is
+  // "<parent>/<task-name>". The parent's board name is read once at start (its session id from PI_SUBAGENT_PARENT_SESSION).
+  let parentName: string | undefined;
+  const isSub = () => !!process.env.PI_SUBAGENT_PARENT_SESSION;
+  const want = (raw: string) => parentName && raw.startsWith(`${parentName}/`) ? raw : boardName(raw, parentName, isSub());
   const rename = (wanted: string): string => {
     if (!me || !room) return "chat is not ready";
-    const name = slug(wanted);
+    const name = want(wanted), why = parentName ? undefined : nameProblem(wanted);
     if (name === me.name) return `Already "${name}".`;
-    if (!nameFree(name, me.session)) return `"${name}" is taken by another live session.`;
+    // Two subagents on the same task name get numbered (tools/kaji-quota-2); a top-level session is told it is taken.
+    const free = nameFree(name, me.session) ? name : isSub() ? claimName(name, process.pid, undefined, me.session) : undefined;
+    if (!free) return `"${name}" is taken by another live session.`;
+    if (free === me.name) return `Already "${free}".`;
     const old = me.name;
-    room = (room as any).rename(name);
-    me = { ...me, name, chosen: true };
-    return `Renamed "${old}" to "${name}". Messages to "${old}" still reach you.`;
+    room = (room as any).rename(free);
+    me = { ...me, name: free, chosen: true };
+    return `Renamed "${old}" to "${free}"${why ? ` ("${wanted.trim().slice(0, 60)}" ${why}; names are short task names like kaji-quota)` : ""}. Messages to "${old}" still reach you.`;
   };
   pi.on("session_info_changed" as any, (e: { name?: string }, ctx: ExtensionContext) => {
     const fixed = fixedName(me?.session);
     if (e?.name && me && fixed && e.name !== fixed) (pi as { setSessionName?: (n: string) => void }).setSessionName?.(fixed);
-    else if (e?.name && me && slug(e.name) !== me.name) {
+    else if (e?.name && me && want(e.name) !== me.name) {
       const r = rename(e.name);
       if (!r.startsWith("Renamed") && ctx.hasUI && !r.startsWith("Already")) ctx.ui.notify(r, "warning");
     }
@@ -227,10 +238,11 @@ export default function (pi: ExtensionAPI) {
     name: "chat",
     label: "Chat",
     description: "Chat with other Pi sessions on this Mac, instead of asking brook to relay. One conversation per pair of sessions. " +
-      "send: a message to=session; it reaches them (wakes them if idle). A session that is not running is an error: resend with queue:true to leave it in its inbox (no wait opens), or wake:true to start it and wait for the reply. " +
+      "send: a message to=session; it reaches them (wakes them if idle). " +
+      "Message shape: `<kind>: <one line>` (kind = done | ask | blocked | fyi | decision), then at most 5 short lines; anything longer goes in a file and you send the path. An ask names one question and your recommended answer. A correction starts `fix to <time>:`. A session that is not running is an error: resend with queue:true to leave it in its inbox (no wait opens), or wake:true to start it and wait for the reply. " +
       "While the last message in a conversation is yours, you are waiting: one shared check for all open waits (chats, jobs, subagents): 30 min after the first opens, then 60 min, then you pick (check checkMinutes=N, for all of them). Any message from them ends the wait; you are also woken if they exit or stop without replying. " +
       "close: stop waiting on to=session (or to=\"all\"). " +
-      "board: the active sessions and what each is doing (subagent workers as a count under their parent; all=true lists every live session, idle and workers too); doing=… publishes your own line, name=… renames this session.",
+      "board: the active sessions and what each is doing (subagent workers as a count under their parent; all=true lists every live session, idle and workers too); doing=… publishes your own line, name=… renames this session (a short task name, at most 24 chars).",
     parameters: Type.Object({
       action: StringEnum(["send", "close", "board", "check", "set"]),
       to: Type.Optional(Type.String({ description: "Session name (unique prefix works)" })),

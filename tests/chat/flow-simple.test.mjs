@@ -64,7 +64,7 @@ test("the peer exiting or stopping without replying still wakes the sender at on
 
 test("delivered format: '[chat from \"phi\"]', the text, one short reply line; no thread anywhere", () => {
   assert.equal(format({ from: "phi", text: "done" }),
-    '[chat from "phi"]\n\ndone\n\nAnswer with chat send to="phi" if needed; no reply needed when nothing is open.');
+    '[chat from "phi"]\n\ndone\n\n(reply: chat send to="phi")');
   assert.doesNotMatch(format({ from: "phi", text: "x", thread: "abc", hop: 9, kind: "ask" }), /thread|abc|limit/);
 });
 
@@ -95,7 +95,7 @@ test("plugin: send waits and shows the label; the peer's reply ends it; close en
   assert.deepEqual(a.waits().map(x => [x.to, x.what]), [["beta", "restyle the leaderboard"]], "wait=false and label are ignored; the label comes from the message");
   assert.match(a.status.get("phi-chat-waits"), /^beta$/);
   await until(() => b.got.length);
-  assert.equal(b.got[0].m.content, '[chat from "alpha"]\n\nPlease restyle the leaderboard. Details follow.\n\nAnswer with chat send to="alpha" if needed; no reply needed when nothing is open.');
+  assert.equal(b.got[0].m.content, '[chat from "alpha"]\n\nPlease restyle the leaderboard. Details follow.\n\n(reply: chat send to="alpha")');
   assert.deepEqual(b.got[0].o, { triggerTurn: true, deliverAs: "steer" });
   assert.equal(b.waits().length, 0, "receiving does not make the receiver wait");
   await b.run({ action: "send", to: "alpha", message: "done" });
@@ -107,7 +107,8 @@ test("plugin: send waits and shows the label; the peer's reply ends it; close en
   assert.match((await b.run({ action: "close", thread: "whatever" })).content[0].text, /close needs to/);
   // brook 11-10 ("cool. do it"): the ignored fields are gone from the schema; calls carrying them still work (above).
   for (const k of ["wait", "kind", "keep", "grant", "label", "check", "thread", "claims"]) assert.ok(!(k in a.tools.chat.parameters.properties), k);
-  assert.doesNotMatch(a.tools.chat.description, /thread|FYI|grant|claim|keep/i);
+  // brook 12-15 (2a): "fyi" is back, as one of the message-shape kinds the sender writes, not a tool field.
+  assert.doesNotMatch(a.tools.chat.description, /thread|grant|claim|keep/i);
 });
 
 test("old waiting.json (thread-keyed waits) loads as one wait per peer", async () => {

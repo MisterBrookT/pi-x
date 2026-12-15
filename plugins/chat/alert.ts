@@ -5,7 +5,7 @@
 // CLI: scripts/alert.mjs. State: phi.db kv `alert-sent` (key -> last text sent) and `alert-started` (session -> ms).
 import { kvGet, kvSet } from "../core/phidb.ts";
 import { launchPi } from "../core/launch.ts";
-import { chatRoot, find, isLive, send } from "./chat.ts";
+import { chatRoot, dirOf, find, isLive, send } from "./chat.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -19,7 +19,7 @@ export interface AlertDeps { root?: string; launch?: (cwd: string, session?: str
 export const START_COOLDOWN_MS = 10 * 60_000;
 const SENT = "alert-sent", STARTED = "alert-started", SENT_AT = "alert-sent-at";
 export const REMIND_MS = 4 * 3_600_000; // an unchanged alert is sent again at most this often
-const peerOf = (name: string, root: string): Peer | undefined => { try { return JSON.parse(readFileSync(join(root, name, "me.json"), "utf8")); } catch { return undefined; } };
+const peerOf = (name: string, root: string): Peer | undefined => { try { return JSON.parse(readFileSync(join(dirOf(root, name), "me.json"), "utf8")); } catch { return undefined; } };
 
 /**
  * Deliver one alert. `key` is the alert's identity (check + subject): while its text is the same it is sent once;

@@ -34,6 +34,48 @@ const readJson = <T>(f: string): T | undefined => { try { return JSON.parse(read
 const DRAIN_POLL_MS = 5000;
 const writeAtomic = (f: string, v: unknown) => { const t = `${f}.${process.pid}.${randomUUID().slice(0, 4)}.tmp`; writeFileSync(t, JSON.stringify(v)); renameSync(t, f); };
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "pi";
+/** A board name's folder under the chat root: a subagent's "tools/kaji-quota" lives in "tools+kaji-quota". */
+export const dirOf = (root: string, name: string) => join(root, name.replaceAll("/", "+"));
+
+// brook 12-15 (coordination review 2g): a session started for a task takes its task name, never the prompt's first
+// words (the 40-char "worker-you-are-the-env-worker-for-the-" names) and never folder + number. Subagents show as
+// "<parent>/<task-name>". A task name is at most 24 chars and does not read like a prompt.
+const NAME_MAX = 24;
+const PROMPTY = /^(do-the-task|you-are|you-own|you-work|your-|read-|phi-personal-(?!\d+$)|worker-|scout-|reviewer-|planner-|researcher-|write-a-|urgent-|work-only-|this-is-|here-is-)/;
+const FILLER = new Set("a an the and or of for to in on at by with from into is are be you your we i it this that do does task brief read write work worker scout reviewer planner researcher only own owns please urgent here full repo phi personal pi new now then first one".split(" "));
+const words = (s: string) => s.toLowerCase().split(/[^a-z0-9.]+/).map((w) => w.replace(/^\.+|\.+$/g, "")).filter(Boolean);
+/** Cut at a word boundary to at most NAME_MAX chars. */
+const cut = (s: string) => { if (s.length <= NAME_MAX) return s; const h = s.slice(0, NAME_MAX + 1), i = h.lastIndexOf("-"); return (i > 0 ? h.slice(0, i) : s.slice(0, NAME_MAX)).replace(/-+$/, ""); };
+/** Why `raw` is not a task name (too long, reads like a prompt), or undefined when it is fine. */
+export function nameProblem(raw: string): string | undefined {
+  const s = raw.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+  if (s.length > NAME_MAX) return `is over ${NAME_MAX} characters`;
+  if (PROMPTY.test(s)) return "reads like a prompt";
+  return undefined;
+}
+/**
+ * The task name for a raw session name or brief: the brief's `name:` line when present, else the name itself when it
+ * is short and not prompt-like, else a short slug of the task's words. `child`: a subagent's session name is
+ * "<agent>: <task excerpt>", so the agent part is dropped first.
+ */
+function taskName(raw: string, child = false): string {
+  let t = raw.trim();
+  if (child) t = t.replace(/^[A-Za-z][\w-]*:\s+/, "");
+  const line = /^\s*name:\s*([A-Za-z0-9._-]+)/im.exec(t)?.[1];
+  if (line) return cut(slug(line));
+  if (!nameProblem(t)) return slug(t);
+  const s = t.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+  if (!PROMPTY.test(s)) return cut(s);
+  const keep = words(t).filter((w) => !FILLER.has(w) && !/^\d+$/.test(w)).slice(0, 3).join("-");
+  return cut(keep) || "task";
+}
+/** The board name: the task name, under the parent's board name for a subagent ("tools/kaji-quota"). */
+export const boardName = (raw: string, parent?: string, child = !!parent) => {
+  const t = taskName(raw, child);
+  return parent ? `${parent}/${t}` : t;
+};
+/** The board name of a session id (live or asleep), e.g. a subagent's parent. */
+export const nameOfSession = (session: string, root = chatRoot()) => entries(root).find((p) => p.session === session)?.name;
 
 /** Every name with a board entry, live or not. A dead one keeps its inbox (mail waits). */
 function entries(root: string): Array<Peer & { live: boolean }> {
@@ -50,8 +92,8 @@ function entries(root: string): Array<Peer & { live: boolean }> {
 export const board = (root = chatRoot()): Peer[] =>
   entries(root).filter((p) => p.live).map(({ live: _, ...p }) => p).sort((a, b) => a.name.localeCompare(b.name));
 
-/** A subagent child: it has a parent, or (joined before parent was recorded) a "worker-…" task name. */
-const isChild = (p: Peer) => !!p.parent || /^(worker|reviewer|scout|planner)-/.test(p.name);
+/** A subagent child: it has a parent, a "<parent>/<task>" name, or (joined before parent was recorded) an old "worker-…" name. */
+const isChild = (p: Peer) => !!p.parent || p.name.includes("/") || /^(worker|reviewer|scout|planner)-/.test(p.name);
 const ACTIVE_UNNAMED_MS = 60 * 60_000, ACTIVE_NAMED_MS = 24 * 60 * 60_000;
 /**
  * The default board (brook 11-17: "Only active needed ... another command like --all"): top-level sessions only.
@@ -91,16 +133,17 @@ export const nameBase = (cwd: string, sessionId?: string) => fixedName(sessionId
 
 /** Pick a free name for a new session: base, base-2, ... (a dead holder's name can be taken over, with its mail). */
 export function claimName(base: string, pid: number, root = chatRoot(), session?: string): string {
+  const b = base.includes("/") ? base : slug(base);  // a subagent's "<parent>/<task>" is already a board name
   const all = entries(root), taken = new Map(all.map((p) => [p.name, p]));
   // The same Pi session gets its old name back (so a rename like mango -> mango-1 sticks across restarts).
   // Only if it is still in this folder's family: old task-title names (polish-kaji-…) are replaced by the folder name.
   const mine = session && all.find((p) => p.session === session && (!p.live || p.pid === pid));
   if (mine && mine.chosen) return mine.name;
-  if (mine && (mine.name === slug(base) || new RegExp(`^${slug(base).replace(/[.]/g, "\\.")}-\\d+$`).test(mine.name))) return mine.name;
+  if (mine && (mine.name === b || new RegExp(`^${b.replace(/[.]/g, "\\.")}-\\d+$`).test(mine.name))) return mine.name;
   // Once a family is numbered (mango-1, mango-2), new members are numbered too: no bare "mango".
-  const numbered = taken.has(`${slug(base)}-1`);
+  const numbered = taken.has(`${b}-1`);
   for (let i = 1; ; i++) {
-    const n = i === 1 && !numbered ? slug(base) : `${slug(base)}-${i}`;
+    const n = i === 1 && !numbered ? b : `${b}-${i}`;
     const p = taken.get(n);
     if (!p || !p.live || p.pid === pid) return n;
   }
@@ -151,13 +194,13 @@ export const isLive = (name: string, root = chatRoot()) => entries(root).some((p
 
 /** @public used by tests via jiti */
 export function forward(name: string, root = chatRoot()): string {
-  for (let i = 0, n = name; i < 5; i++) { const m = readJson<Peer>(join(root, n, "me.json"))?.movedTo; if (!m) return n; n = m; }
+  for (let i = 0, n = name; i < 5; i++) { const m = readJson<Peer>(join(dirOf(root, n), "me.json"))?.movedTo; if (!m) return n; n = m; }
   return name;
 }
 
 /** Can this session take the name? Free, dead, an alias of itself, or already its own. */
 export function nameFree(name: string, session: string | undefined, root = chatRoot()): boolean {
-  const p = readJson<Peer>(join(root, name, "me.json"));
+  const p = readJson<Peer>(join(dirOf(root, name), "me.json"));
   if (!p) return true;
   if (p.movedTo) return true;
   return p.session === session || !alive(p.pid);
@@ -167,7 +210,7 @@ let sent = 0;
 export function send(from: string, to: string, text: string, root = chatRoot()): Note {
   to = forward(to, root);
   const note: Note = { id: randomUUID().slice(0, 8), from, text, at: Date.now() };
-  const dir = join(root, to, "inbox");
+  const dir = join(dirOf(root, to), "inbox");
   mkdirSync(dir, { recursive: true });
   logLine(root, note, to);
   // The inbox is read in file-name order: two notes sent in the same millisecond keep their order by the counter.
@@ -183,7 +226,7 @@ function logLine(root: string, n: Note, to: string) {
 
 /** Join under a name: publish the board entry, deliver queued and new mail. */
 export function join_(me: Peer, onNote: (n: Note) => void, root = chatRoot()) {
-  const dir = join(root, me.name), inbox = join(dir, "inbox");
+  const dir = dirOf(root, me.name), inbox = join(dir, "inbox");
   const publish = () => { mkdirSync(inbox, { recursive: true }); writeAtomic(join(dir, "me.json"), { ...me, at: Date.now() }); };
   publish();
   const drain = () => {
@@ -211,7 +254,7 @@ export function join_(me: Peer, onNote: (n: Note) => void, root = chatRoot()) {
       const oldDir = dir, oldInbox = inbox;
       const next = join_({ ...me, name, chosen: true }, onNote, root);
       writeAtomic(join(oldDir, "me.json"), { name: me.name, cwd: me.cwd, pid: 0, session: me.session, at: Date.now(), status: "gone", movedTo: name });
-      try { for (const f of readdirSync(oldInbox)) renameSync(join(oldInbox, f), join(root, name, "inbox", f)); } catch {}
+      try { for (const f of readdirSync(oldInbox)) renameSync(join(oldInbox, f), join(dirOf(root, name), "inbox", f)); } catch {}
       return next;
     },
     // Leave the board but keep the inbox: mail sent while we are gone waits for the name.

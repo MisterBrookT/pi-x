@@ -32,7 +32,9 @@ export function deriveChildSessionName(input) {
         : rawTask && rawTask !== PROMPT_REDACTED
             ? rawTask
             : "";
-    const excerpt = excerptSource ? previewDisplayText(excerptSource, TASK_EXCERPT_MAX_CHARS) : "";
+    // Phi (brook 12-15, coordination review 2g): a brief's `name: <task-name>` line is the name, not its first words.
+    const named = !rawLabel && /^\s*name:\s*([A-Za-z0-9._-]+)/im.exec(excerptSource)?.[1];
+    const excerpt = named || (excerptSource ? previewDisplayText(excerptSource, TASK_EXCERPT_MAX_CHARS) : "");
     const base = agent && excerpt ? `${agent}: ${excerpt}` : agent || excerpt;
     if (!base)
         return undefined;

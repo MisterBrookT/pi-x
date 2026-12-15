@@ -28,7 +28,7 @@ type Notice = { to: string; text: string; at: number };
 export type Waiting = { waits: Wait[]; notices: Notice[] };
 
 
-export const waitingPath = (root: string, me: string) => join(root, me, "waiting.json");
+export const waitingPath = (root: string, me: string) => join(root, me.replaceAll("/", "+"), "waiting.json");
 
 export function loadWaiting(path: string): Waiting {
 	try {
@@ -66,7 +66,7 @@ export function closeWaits(w: Waiting, to: string): { w: Waiting; closed: Wait[]
 
 /** Messages already in my inbox but not yet read (a reply written just before its turn ended): sender -> newest time. */
 export function inboxHeard(root: string, me: string): Map<string, number> {
-	const out = new Map<string, number>(), dir = join(root, me, "inbox");
+	const out = new Map<string, number>(), dir = join(root, me.replaceAll("/", "+"), "inbox");
 	try { for (const f of readdirSync(dir)) { if (!f.endsWith(".json")) continue; try { const n = JSON.parse(readFileSync(join(dir, f), "utf8")); if (n?.from && n.at >= (out.get(n.from) ?? -Infinity)) out.set(n.from, n.at); } catch {} } } catch {}
 	return out;
 }

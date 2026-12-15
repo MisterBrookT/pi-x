@@ -163,6 +163,14 @@ Two tiers: **meta sessions lead sessions; any session orchestrates its own subag
   other work; a needed wait goes to `background`); print only failures from test runs (`agents/worker.md`,
   `prompts/worker.md`). Worker and scout subagents think `low` by default (`knobs.subagents.thinking`, `same` = the
   parent's); the workflow `worker` role sets `thinking: "low"`.
+- **Messages and names** (brook 12-15, coordination review 2a-2g): every chat message has one shape, set once in the
+  chat tool's description (`<kind>: <one line>`, kind = done | ask | blocked | fyi | decision, at most 5 more lines,
+  longer in a file); the delivered footer is `(reply: chat send to="<from>")`. Workers report `done:`/`blocked:` that
+  way; scouts lead with the answer. A meta session's briefs use the template in `prompts/meta.md` (name, task, owns,
+  done + check, report, not alone). A session takes its task name: `pi --name <task-name>`, or the brief's `name:`
+  line; a subagent shows as `<parent>/<task-name>` (`tools/kaji-quota`). The board (`plugins/chat/chat.ts` `taskName`)
+  never uses a prompt's first words: names over 24 chars are cut at a word boundary, prompt-like ones (`you-are-…`,
+  `read-…`, `worker-…`) become a short slug of the task's words.
 - `agents.config.ts` marks each role's tier (`tier: "session" | "subagent"`).
 - **Workflows run inside a session**, with that session's subagents: `/run <workflow> <goal>`, the palette's
   "Run workflow…", or because the session's meta session asked by message.
