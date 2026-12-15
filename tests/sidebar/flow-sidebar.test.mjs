@@ -88,7 +88,11 @@ for (const [pageName, P] of Object.entries(PAGES)) for (const [device, viewport]
 			if (await parented()) break;
 			assert.ok(Date.now() < end, "the drag never set the parent");
 		}
-		await page.waitForFunction(l => { const ids = [...document.querySelector(l).querySelectorAll(".row[data-id]")].map(el => el.dataset.id); return ids.indexOf("S-hub") > ids.indexOf("S-orch") && ids.indexOf("S-hub") < Math.max(ids.indexOf("S-life"), ids.indexOf("S-w")) + 1 && ids.indexOf("S-hub") - ids.indexOf("S-orch") <= 3; }, P.list, { timeout: 10000, polling: 100 });
+		// @passes-on-base flake fix. After the drag, hub is one of tools' sessions: depth 1, inside tools' block (after it, before the next top row).
+		// The order among a group's sessions is not promised (the 12-15 nightly had hub after w), so it is not checked.
+		await page.waitForFunction(l => { const rows = [...document.querySelector(l).querySelectorAll(".row[data-id]")], ids = rows.map(el => el.dataset.id), d = el => Number(el.closest('[style*="--depth"]')?.style.getPropertyValue("--depth") || 0);
+			const o = ids.indexOf("S-orch"), h = ids.indexOf("S-hub"); if (o < 0 || h <= o || d(rows[h]) !== 1) return false;
+			return rows.slice(o + 1, h).every(el => d(el) >= 1); }, P.list, { timeout: 10000, polling: 100 });
 		assert.deepEqual(errors, []);
 	});
 }
