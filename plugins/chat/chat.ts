@@ -110,19 +110,27 @@ export function activeBoard(root = chatRoot(), now = Date.now()): Peer[] {
 /**
  * The board by group (brook 12-14): each meta session with the sessions it leads (the hub's GET /api/groups parent
  * links, group id = the meta's session id), then the sessions in no group. Rows come from `rows`; a member that is not
- * there but is live in `all` still shows under its lead.
+ * there but is live in `all` still shows under its lead. A group whose lead is a member of another group (a meta under
+ * the desk) comes right after that group with `depth` one more, and its lead is not listed again as a plain member.
  */
-export function groupedBoard(rows: Peer[], groups: { id: string; members: string[] }[], all: Peer[] = rows): { lead?: Peer; members: Peer[] }[] {
+export function groupedBoard(rows: Peer[], groups: { id: string; members: string[] }[], all: Peer[] = rows): { lead?: Peer; members: Peer[]; depth: number }[] {
   const by = (id: string): Peer | undefined => rows.find((p) => p.session === id) ?? all.find((p) => p.session === id);
-  const used = new Set<string>(), out: { lead?: Peer; members: Peer[] }[] = [];
-  for (const g of groups) {
-    const lead = by(g.id), members = g.members.filter((m) => m !== g.id).map(by).filter((p): p is Peer => !!p);
-    if (!lead) continue;  // a lead that is gone: its sessions show as ungrouped
-    out.push({ lead, members });
+  const live = groups.filter((g) => by(g.id)), ids = new Set(live.map((g) => g.id));
+  const owner = new Map<string, string>();
+  for (const g of live) for (const m of g.members) if (m !== g.id && ids.has(m) && !owner.has(m)) owner.set(m, g.id);
+  const used = new Set<string>(), out: { lead?: Peer; members: Peer[]; depth: number }[] = [], done = new Set<string>();
+  const put = (g: { id: string; members: string[] }, depth: number) => {
+    if (done.has(g.id) || depth > 20) return;
+    done.add(g.id);
+    const lead = by(g.id)!, members = g.members.filter((m) => m !== g.id && !ids.has(m)).map(by).filter((p): p is Peer => !!p);
+    out.push({ lead, members, depth });
     for (const p of [lead, ...members]) if (p?.session) used.add(p.session);
-  }
+    for (const sub of live) if (owner.get(sub.id) === g.id) put(sub, depth + 1);
+  };
+  for (const g of live) if (!owner.has(g.id) || !ids.has(owner.get(g.id)!)) put(g, 0);
+  for (const g of live) put(g, 0);  // a loop of leads: still listed once
   const rest = rows.filter((p) => !p.session || !used.has(p.session));
-  return rest.length ? [...out, { members: rest }] : out;
+  return rest.length ? [...out, { members: rest, depth: 0 }] : out;
 }
 
 /** The fixed name of brook's learn session, "learn" (11-15; no 4u session since 12-14). Any prefix: running ones kept the

@@ -43,3 +43,11 @@ test("board by group (brook 12-14): each meta with the sessions it leads, then t
   assert.deepEqual(parts.map(g => [g.lead?.name, g.members.map(m => m.name)]), [["ML", ["kestrel"]], [undefined, ["phi", "misc"]]]);
   assert.deepEqual(chat.groupedBoard(rows, []).map(g => g.members.length), [4]);
 });
+
+// brook 12-16: the desk sits above the metas, so the board shows each meta group under the desk's, indented once.
+test("board by group with a desk: the desk first, each meta's group after it one level deeper, then the ungrouped", () => {
+  const P = (name, session) => ({ name, session, cwd: "/x", pid: 1, at: now });
+  const rows = [P("desk", "s-d"), P("ML", "s-ml"), P("kestrel", "s-k"), P("tools", "s-t"), P("phi", "s-phi"), P("misc", "s-misc")];
+  const parts = chat.groupedBoard(rows, [{ id: "s-d", members: ["s-ml", "s-t"] }, { id: "s-ml", members: ["s-k"] }, { id: "s-t", members: ["s-phi"] }]);
+  assert.deepEqual(parts.map(g => [g.lead?.name, g.members.map(m => m.name), g.depth]), [["desk", [], 0], ["ML", ["kestrel"], 1], ["tools", ["phi"], 1], [undefined, ["misc"], 0]]);
+});

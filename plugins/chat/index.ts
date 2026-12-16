@@ -229,9 +229,9 @@ export default function (pi: ExtensionAPI) {
   const showGrouped = (ps: Peer[], groups: { id: string; members: string[] }[]) => {
     const parts = groupedBoard(ps, groups, board());
     if (parts.length === 1 && !parts[0].lead) return show(ps);
-    return parts.map((g) => g.lead
+    return parts.map((g) => (g.lead
       ? [`${g.lead.name} leads:`, show([g.lead]), ...(g.members.length ? [show(g.members).replace(/^/gm, "    ")] : [])].join("\n")
-      : `No group:\n${show(g.members)}`).join("\n");
+      : `No group:\n${show(g.members)}`).replace(/^/gm, "    ".repeat(g.depth))).join("\n");
   };
 
   pi.registerTool({

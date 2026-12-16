@@ -98,7 +98,7 @@ test("/agent <role> switches a running session; /agent pi goes back to every too
 	await p.command("pi");
 	assert.deepEqual(p.s.tools, ALL); assert.equal(p.prompt().customPrompt, undefined);
 	await p.command("");
-	assert.match(p.notes.at(-1).m, /agent: pi\. Roles: pi, meta, researcher, worker, reviewer/);
+	assert.match(p.notes.at(-1).m, /agent: pi\. Roles: pi, meta, desk, researcher, worker, reviewer/);
 	await p.command("critic");
 	assert.equal(p.notes.at(-1).level, "error"); assert.match(p.notes.at(-1).m, /no role "critic"/);
 	assert.deepEqual(p.appended.map(a => a.data.role), ["worker", "researcher", "pi"]);

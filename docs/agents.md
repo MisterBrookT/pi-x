@@ -158,6 +158,15 @@ Two tiers: **meta sessions lead sessions; any session orchestrates its own subag
   session's name (`{{session}}`) and its child sessions on the board (parent links). A Learn meta teaches (the `learn`
   skill) rather than manages. It keeps pi's full toolset and may start subagents. The hub's board makes a `meta` session
   a group head (phi `plugins/remote/hub/groups.ts`).
+- **desk** (brook 12-16): one session above every meta, for brook's overall status talks. `/session desk` makes the
+  current session the desk; there is exactly one (phi.db kv `desk`): a second `/session desk` takes it, the old desk
+  goes back to plain pi at its next input or within 15 s (`plugins/agents/desk.ts`). Taking the desk sets the parent of
+  every live meta with no parent (or the old desk as parent) to the desk through the hub's parent links (`POST
+  /api/groups/parent`); a meta brook dragged elsewhere stays. A session that becomes meta while a desk exists goes under
+  it. Its prompt (`prompts/desk.md`) reads every meta's state live (hub `/api/groups`, the chat board, each meta's last
+  report), answers brook's overall questions in one line per area, and passes work to the right meta; it does no repo
+  work and starts no workers (no edit, write or subagent tools). Metas report up only when something needs brook or
+  crosses areas. The board, the chat board and the sidebar show each meta's group under the desk.
 - **Workers** (brook 12-14, from `/pulse`: workers spent 20k-token thinking turns at 200k context and up to 75% of their time
   waiting on CI and releases): never wait on CI or a release (open the PR with auto-merge via `pr` and finish, or do
   other work; a needed wait goes to `background`); print only failures from test runs (`agents/worker.md`,

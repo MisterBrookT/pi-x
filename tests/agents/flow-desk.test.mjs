@@ -1,0 +1,80 @@
+// @area agents @speed pr
+// brook 12-16: "a desk role: one session above all meta sessions, for brook's overall status talks. /session desk makes the
+// current session the desk. Exactly one desk; setting a second moves it (the old one goes back to plain pi). Meta sessions
+// show under the desk on the board and hub /api/groups; their parent is the desk."
+// Rule: /session desk sets the role and puts every live meta with no parent (or the old desk as parent) under it, through
+// the hub's parent links; a meta brook put elsewhere stays. A second desk takes the metas and the first goes back to pi
+// at its next input. A session that becomes meta while a desk exists goes under the desk. The board's groups show it.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
+import { groupsHub } from "../../plugins/remote/hub/groups.ts";
+import registerAgents from "../../plugins/agents/index.ts";
+import { hubClient } from "../../plugins/agents/run.ts";
+import agentsConfig from "../../agents.config.ts";
+
+const token = "d".repeat(40), tools = ["read", "bash", "edit", "write", "chat", "question", "subagent"];
+
+function session(id, hub) {
+	const handlers = new Map(), commands = new Map(), entries = [], notes = [], s = { tools: [...tools] };
+	const pi = {
+		on: (n, h) => handlers.set(n, h), registerCommand: (n, c) => commands.set(n, c), registerTool: () => {},
+		getActiveTools: () => [...s.tools], setActiveTools: t => { s.tools = t.filter(x => tools.includes(x)); },
+		setModel: async () => true, setThinkingLevel: () => {}, getSessionName: () => id,
+		appendEntry: (customType, data) => entries.push({ type: "custom", customType, data }),
+	};
+	registerAgents(pi, async () => agentsConfig, { hub, on: () => false });
+	const ctx = { model: undefined, modelRegistry: { getAll: () => [], find: () => undefined }, sessionManager: { getEntries: () => entries, getSessionId: () => id }, ui: { notify: (m, level) => notes.push({ m, level }) } };
+	const role = () => entries.filter(e => e.customType === "phi-agent").at(-1)?.data.role ?? "pi";
+	return { s, notes, role, start: () => handlers.get("session_start")({}, ctx), input: text => handlers.get("input")({ text }, ctx) };
+}
+
+test("/session desk puts the metas under it; a second desk takes them and the first goes back to pi; a new meta goes under the desk", async t => {
+	const phiHome = mkdtempSync(join(tmpdir(), "phi-desk-"));
+	process.env.PHI_HOME = phiHome;
+	const hub = await startRemoteHub({ token, port: 0, transports: [], plugins: [groupsHub({ phiHome, runsDir: join(phiHome, "runs"), tickMs: 50 })] });
+	t.after(() => hub.close());
+	const base = `http://127.0.0.1:${hub.port}`, headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+	const put = (id, x = {}) => fetch(`${base}/agent/${id}`, { method: "PUT", headers, body: JSON.stringify({ name: id, cwd: "/w", busy: false, messages: [], ...x }) });
+	const board = async () => (await fetch(`${base}/api/groups`, { headers })).json();
+	const parentOf = async id => (await board()).sessions.find(s => s.id === id)?.parent;
+	const until = async (f, what) => { for (const end = Date.now() + 5000; Date.now() < end; await new Promise(r => setTimeout(r, 50))) if (await f()) return; assert.fail(what); };
+	for (const id of ["tools", "ml", "learn"]) await put(id, { role: "meta" });
+	await put("kestrel", { parent: "ml" });
+	await put("travel", { role: "meta" });
+	await fetch(`${base}/api/groups/parent`, { method: "POST", headers, body: JSON.stringify({ session: "travel", parent: "learn" }) }); // brook's drag
+	await put("deskA"); await put("deskB");
+	const api = hubClient({ port: hub.port, token });
+
+	const a = session("deskA", api);
+	await a.start();
+	await a.input("/session desk");
+	assert.equal(a.role(), "desk");
+	assert.ok(!a.s.tools.includes("edit") && !a.s.tools.includes("subagent"), `the desk does no repo work and starts no workers: ${a.s.tools}`);
+	await until(async () => (await parentOf("tools")) === "deskA" && (await parentOf("ml")) === "deskA" && (await parentOf("learn")) === "deskA", "the metas go under the desk");
+	assert.equal(await parentOf("kestrel"), "ml", "a meta's own sessions stay under it");
+	assert.equal(await parentOf("travel"), "learn", "a meta brook put elsewhere stays there");
+	const g = (await board()).groups.find(x => x.id === "deskA");
+	assert.deepEqual(g.members.sort(), ["learn", "ml", "tools"], "the board's groups show the metas under the desk");
+
+	const b = session("deskB", api);
+	await b.start();
+	await b.input("/session desk");
+	await until(async () => (await parentOf("tools")) === "deskB" && (await parentOf("ml")) === "deskB" && (await parentOf("learn")) === "deskB", "a second desk takes the metas");
+	assert.equal(await parentOf("travel"), "learn");
+	assert.deepEqual(await a.input("hello"), { action: "continue" });
+	assert.equal(a.role(), "pi", "the first desk goes back to plain pi");
+	assert.ok(a.s.tools.includes("edit"), "with every tool again");
+	assert.match(a.notes.at(-1).m, /another session is the desk/);
+	assert.equal(b.role(), "desk");
+
+	await put("news");
+	const n = session("news", api);
+	await n.start();
+	await n.input("/session meta");
+	await until(async () => (await parentOf("news")) === "deskB", "a new meta goes under the desk");
+	assert.ok((await board()).groups.find(x => x.id === "deskB").members.includes("news"));
+});

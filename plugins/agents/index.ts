@@ -7,7 +7,9 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Agents, Role } from "./config.ts";
 import { loadAgents, promptText } from "./config.ts";
-import { registerRun, type Hub } from "./run.ts";
+import { hubClient, registerRun, type Hub } from "./run.ts";
+import { claimDesk, DESK, DESK_TICK_MS, deskNow, leaveDesk, linkMetas, linkUnderDesk, META } from "./desk.ts";
+import { singleInterval } from "../core/single-timer.ts";
 
 const ENTRY = "phi-agent";
 
@@ -22,7 +24,8 @@ function findModel(ctx: ExtensionContext, id: string | undefined) {
 }
 
 export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = () => loadAgents(), run?: { hub?: Hub; on?: () => boolean }) {
-	let current: Applied | undefined;
+	let current: Applied | undefined, last: ExtensionContext | undefined;
+	const hub = run?.hub ?? hubClient();
 	// Workflows (run.ts): `finish` in a subagent, `/run` and the inactive `run` tool; first, so a role's allowlist sees them.
 	registerRun(pi, run?.hub, run?.on);
 
@@ -39,17 +42,37 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 		return undefined;
 	};
 
+	// The desk (desk.ts): one session above the metas. Taking it links the metas under it; a new meta goes under it.
+	const myId = (ctx: ExtensionContext) => ctx.sessionManager.getSessionId?.() ?? "";
+	const placed = (name: string, was: string | undefined, ctx: ExtensionContext) => {
+		const id = myId(ctx), warn = (e: unknown) => ctx.ui.notify(`agent ${name}: board not updated (${(e as Error)?.message ?? e})`, "warning");
+		if (!id) return;
+		if (was === DESK && name !== DESK) leaveDesk(id);
+		if (name === DESK) { const old = claimDesk(id); void linkMetas(hub, id, old).catch(warn); }
+		if (name === META) void linkUnderDesk(hub, id).catch(warn);
+	};
+	// Another session took the desk: this one goes back to plain pi.
+	const stillDesk = async (ctx: ExtensionContext) => {
+		if (current?.name !== DESK || !myId(ctx) || deskNow() === myId(ctx)) return;
+		await apply("pi", ctx);
+		pi.appendEntry(ENTRY, { role: "pi" });
+		ctx.ui.notify("agent: another session is the desk now; this one is plain pi", "info");
+	};
+	singleInterval("agents-desk", () => { if (last) void stillDesk(last).catch(() => {}); }, DESK_TICK_MS);
+
 	// PHI_AGENT is read once and removed, so a pi started from this session's bash is plain pi unless told otherwise;
 	// the role is kept as a session entry, so /reload and resume keep it.
 	pi.on("session_start", async (_e, ctx) => {
 		const env = process.env.PHI_AGENT?.trim();
 		delete process.env.PHI_AGENT;
 		const saved = ctx.sessionManager.getEntries().filter(e => e.type === "custom" && e.customType === ENTRY).at(-1) as { data?: { role?: string } } | undefined;
+		last = ctx;
 		const name = env || saved?.data?.role;
 		if (!name || name === current?.name) return;
 		const err = await apply(name, ctx).catch((e: unknown) => String(e));
 		if (err) return ctx.ui.notify(`PHI_AGENT: ${err}`, "error");
-		if (env && env !== saved?.data?.role) pi.appendEntry(ENTRY, { role: name });
+		if (env && env !== saved?.data?.role) { pi.appendEntry(ENTRY, { role: name }); placed(name, saved?.data?.role, ctx); }
+		else await stillDesk(ctx); // resumed or reloaded: a desk taken meanwhile by another session is not taken back
 	});
 
 	pi.on("before_agent_start", (event) => {
@@ -67,9 +90,10 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 			ctx.ui.notify(`agent: ${current?.name ?? "pi"}. Roles: ${roles.join(", ")}`, "info");
 			return;
 		}
-		const err = await apply(name, ctx).catch((e: unknown) => String(e));
+		const was = current?.name, err = await apply(name, ctx).catch((e: unknown) => String(e));
 		if (err) return ctx.ui.notify(`agent: ${err}`, "error");
 		pi.appendEntry(ENTRY, { role: name });
+		placed(name, was, ctx);
 		ctx.ui.notify(`agent: now ${name}`, "info");
 	};
 	pi.registerCommand("agent", {
@@ -79,6 +103,7 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 	});
 	// `/session` is pi's own command (exact text only), so `/session <role>` comes here as input, not as a command.
 	pi.on("input", async (event, ctx) => {
+		await stillDesk(ctx);
 		const m = /^\/session\s+(\S+)\s*$/.exec(event.text ?? "");
 		if (!m) return { action: "continue" as const };
 		await take(m[1]!, ctx);
