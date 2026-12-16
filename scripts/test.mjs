@@ -15,7 +15,8 @@ import { execFileSync } from "node:child_process";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runFiles, failsOnBase, shardOf } from "./test-run.mjs";
-import { affected } from "./test-select.mjs";
+import { affected, importers } from "./test-select.mjs";
+import { selectInput } from "./pin-diff.mjs";
 import { addQuarantine, nightTally, quarantinedFiles } from "./quarantine.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -33,9 +34,12 @@ let pick = files.length ? files : all.filter(f => order.indexOf(tagged(f)) <= or
 if (!files.length && !ci && tier !== "nightly") pick = pick.filter(f => !q.includes(f));
 const changed = base ? execFileSync("git", ["diff", "--name-only", base], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean) : [];
 if (args.includes("--affected") && base) {
-	const a = affected(changed, pick, { root, smoke: [] });
-	console.log(`[test] affected: ${a.files.length} of ${pick.length} files${a.all ? " (whole tier: a foundation changed)" : ""}`);
-	pick = a.files;
+	// brook 2026-12-16: a pin-only bump selects by the phi files that moved (scripts/pin-diff.mjs), not the whole tier.
+	const s = selectInput(root, base, changed, pick);
+	if (s.bump) console.log(`[test] pin bump ${s.bump.from.slice(0, 8)}..${s.bump.to.slice(0, 8)}: selecting by the phi files that moved`);
+	const a = affected(s.changed, pick, { root, smoke: [], rev: s.files && importers(root, s.files) });
+	console.log(`[test] affected: ${a.files.length + s.extra.filter(f => !a.files.includes(f)).length} of ${pick.length} files${a.all ? " (whole tier: a foundation changed)" : ""}`);
+	pick = pick.filter(f => a.files.includes(f) || s.extra.includes(f));
 }
 if (val("--shard")) pick = shardOf(pick, val("--shard"));
 // PHI_PACKAGES = this repo: the base plus these plugins are installed, nothing from the Mac's Pi settings.

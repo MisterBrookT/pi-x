@@ -24,11 +24,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      # brook 2026-12-16: cache keys skip the pin lines, so a pin bump keeps node_modules' other packages and chromium warm.
+      - id: lock
+        run: echo "key=$(node scripts/pin-diff.mjs --lock-key)" >> "$GITHUB_OUTPUT"
       - id: nm
         uses: actions/cache/restore@v4
         with:
           path: node_modules
-          key: nm-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
+          key: nm-${{ runner.os }}-node24-${{ steps.lock.outputs.key }}
       # brook 2026-12-14: the base MisterBrookT/phi is public, so the pinned git dependency installs over https with no key.
       - if: steps.nm.outputs.cache-hit != 'true'
         run: npm ci --no-audit --no-fund
@@ -37,9 +40,13 @@ jobs:
         with:
           path: node_modules
           key: ${{ steps.nm.outputs.cache-primary-key }}
-      # A cache hit skips npm ci and its postinstall: link the base here.
+      # A cache hit skips npm ci and its postinstall: link the base here. The key skips the pin, so the cached pi-x may be
+      # the old pin's: npm install then fetches only the new one.
       - if: steps.nm.outputs.cache-hit == 'true'
-        run: node scripts/link-base.mjs
+        run: |
+          sha=$(node -p 'require("./package.json").dependencies["@brooktang/pi-x"].split("#")[1]')
+          grep -q "#$sha\"" node_modules/.package-lock.json || npm install --no-save --no-audit --no-fund
+          node scripts/link-base.mjs
       # brook 2026-12-10: the base's eslint, file-size, knip and types checks, from the pinned base (one source).
       - if: matrix.shard == '1/3'
         run: node node_modules/@brooktang/pi-x/scripts/checks.mjs
@@ -59,7 +66,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          key: playwright-${{ runner.os }}-${{ steps.lock.outputs.key }}
       - if: steps.sel.outputs.browser != '0'
         run: npx playwright install --with-deps chromium
       - if: steps.sel.outputs.browser != '0' && steps.pw.outputs.cache-hit != 'true'
@@ -68,7 +75,8 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ steps.pw.outputs.cache-primary-key }}
       # brook 12-14 (hub testing.md, the pr row): a PR runs the pr files its diff can affect; the whole tier when a shared
-      # foundation (package files, the hermetic preload, this workflow) changed.
+      # foundation (package files, the hermetic preload, this workflow) changed. brook 2026-12-16: a pin-only bump selects by the
+      # phi files that moved (scripts/pin-diff.mjs; the nightly bump already ran the full suite on the new pin).
       - run: node scripts/test.mjs --tier pr --browser --shard ${{ matrix.shard }} ${{ github.event_name == 'pull_request' && format('--affected --base {0}', github.event.pull_request.base.sha) || '' }} --flaky-out ${{ runner.temp }}/flaky.jsonl
       - if: always()
         uses: actions/upload-artifact@v4
