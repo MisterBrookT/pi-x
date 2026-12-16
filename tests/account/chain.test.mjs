@@ -240,45 +240,12 @@ test('the footer can name Auto\'s model right after a start or reload, before an
  assert.equal(modelLabel(auto,ask(),'low'),'Auto: claude-opus-5-5, low');
 });
 
-// brook 11-14: "scoped model change should be covered to all sessions"; model switch: "all".
-test('model sync: a pick or a scope change in one session reaches the others; helper children are left alone', async()=>{
- const { modelSync } = await import('../../plugins/account/model-sync.ts');
- const agentDir=process.env.PI_CODING_AGENT_DIR; process.env.PI_CODING_AGENT_DIR=mkdtempSync(join(tmpdir(),'msync-'));
- try {
- const reg={find:(p,i)=>({provider:p,id:i})};
- const mk=()=>{ const hs={}, scope=[]; const s={hs,scope,model:{provider:'phi-auto',id:'auto'}}; const pi={on:(e,f)=>{hs[e]=f;},setModel:async m=>{ const prev=s.model; s.model=m; await hs.model_select({model:m,previousModel:prev,source:'set'}); return true; }};
-  s.sync=modelSync(pi,{timer:false}); s.ctx={get model(){return s.model;},modelRegistry:reg,getScopedModels:()=>scope}; return s; };
- const a=mk(), b=mk();
- await a.hs.session_start({}, a.ctx); await b.hs.session_start({}, b.ctx);
- await new Promise(r=>setTimeout(r,5));
- await a.hs.model_select({model:{provider:'phi-anthropic',id:'claude-opus-5-5'},source:'set'});
- await b.sync.tick();
- assert.equal(`${b.model.provider}/${b.model.id}`,'phi-anthropic/claude-opus-5-5','the pick reached b');
- await a.sync.tick();
- assert.equal(`${a.model.provider}/${a.model.id}`,'phi-auto/auto','a is not moved by its own pick (it was never switched in this fake)');
- await new Promise(r=>setTimeout(r,5));
- a.scope.push({model:{provider:'phi-auto',id:'auto'}},{model:{provider:'phi-codex',id:'gpt-6.1-sol'}});
- await a.sync.tick(); await b.sync.tick();
- assert.deepEqual(b.scope.map(s=>`${s.model.provider}/${s.model.id}`),['phi-auto/auto','phi-codex/gpt-6.1-sol'],'the scope reached b');
- const saved=process.env.PI_SUBAGENT_CHILD; process.env.PI_SUBAGENT_CHILD='1';
- try { const c=mk(); await c.hs.session_start?.({}, c.ctx); await c.sync.tick(); assert.equal(c.model.id,'auto','a child keeps its model'); }
- finally { if(saved===undefined) delete process.env.PI_SUBAGENT_CHILD; else process.env.PI_SUBAGENT_CHILD=saved; }
- // brook 11-14: the picker lost Fable and gpt-6.1-sol; a synced scope may add or reorder, never drop a saved picker model.
- writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:['phi-auto/auto','phi-anthropic/claude-fable-5-2','phi-codex/gpt-6.1-sol']}));
- await new Promise(r=>setTimeout(r,5));
- a.scope.splice(0,a.scope.length,{model:{provider:'phi-auto',id:'auto'}});
- await a.sync.tick(); await b.sync.tick();
- assert.deepEqual(b.scope.map(s=>`${s.model.provider}/${s.model.id}`),['phi-auto/auto','phi-anthropic/claude-fable-5-2','phi-codex/gpt-6.1-sol'],'a shorter synced scope keeps every saved picker model');
- assert.deepEqual(JSON.parse(readFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),'utf8')).enabledModels.length,3,'settings untouched');
- } finally { if(agentDir===undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR=agentDir; }
-});
-
 // brook 11-14 "last night I changed context to 220k, now the footer still shows 200k, seems reload changed something".
-test('real runtime: after a reload and a synced pick, a stale 200k model object reads 220k again by the next turn (footer and compaction)', {timeout:30000}, async t=>{
+test('real runtime: after a reload and a pick, a stale 200k model object reads 220k again by the next turn (footer and compaction)', {timeout:30000}, async t=>{
  const h=await piSession(t,()=>say('ok'),{extensions:[register]});
  await h.session.reload();
  const first=h.session.modelRuntime.getModels('anthropic')[0];
- // The synced pick (model-sync.ts) calls pi.setModel; here the session picks the same way.
+ // A pick (/model, Ctrl+P, an agent role) goes through setModel.
  await h.session.setModel(h.session.modelRuntime.getModel(first.provider,first.id));
  const { realWindow } = await import('../../plugins/account/context-cap.ts');
  const want=Math.min(realWindow(undefined, first) ?? first.contextWindow, 220000);

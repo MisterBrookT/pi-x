@@ -31,7 +31,7 @@ The foryou.db tables (items, lines, people, messages, rounds, sources, meta) are
 | `phi.db` kv `session-accounts` | sqlite | account each session last ran on | `account/accounts.ts` |
 | `phi.db` kv `route` | sqlite | current route printout (Kaji reads it); a stop has provider, model and account null, reason `Auto stopped` | `account/route-log.ts` |
 | `phi.db` log `route-event` | sqlite | one row per account failure | `account/route-log.ts` |
-| `phi.db` kv `model-pick`, `fast-fallbacks` | sqlite | model choice, fast-mode fallbacks | `account/model-sync.ts`, `core/fast-mode.ts` |
+| `phi.db` kv `fast-fallbacks` | sqlite | fast-mode fallbacks | `core/fast-mode.ts` |
 | `usage-turns.jsonl` | jsonl | one line per model turn | `account/usage.ts:59` |
 
 ## Health
