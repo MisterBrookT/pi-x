@@ -6,6 +6,7 @@
 //   --affected --base <sha>   CI: only the files the diff since <sha> can affect (the whole tier on a foundation change)
 //   --list-browser            print how many selected files need a browser (CI installs Playwright only then)
 //   --flaky-out <file>        CI: the gate's flaky files ({file, why} per line) for scripts/quarantine.mjs
+//   --shard i/n               CI: part i of n (brook 2026-12-16, pr budget 3 min: the whole tier took 7-9 min in one job)
 // brook 12-14 (hub testing.md rule 8): in CI a test file the PR changed must pass; any other failing file is rerun once
 // alone and a pass = flaky (quarantined, not blocking); quarantined files run, reported, never blocking. Locally every
 // failing file is rerun once. The nightly (--tier nightly) runs everything and keeps the quarantine list current.
@@ -13,7 +14,7 @@ import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runFiles, failsOnBase } from "./test-run.mjs";
+import { runFiles, failsOnBase, shardOf } from "./test-run.mjs";
 import { affected } from "./test-select.mjs";
 import { addQuarantine, nightTally, quarantinedFiles } from "./quarantine.mjs";
 
@@ -36,6 +37,7 @@ if (args.includes("--affected") && base) {
 	console.log(`[test] affected: ${a.files.length} of ${pick.length} files${a.all ? " (whole tier: a foundation changed)" : ""}`);
 	pick = a.files;
 }
+if (val("--shard")) pick = shardOf(pick, val("--shard"));
 // PHI_PACKAGES = this repo: the base plus these plugins are installed, nothing from the Mac's Pi settings.
 process.env.PHI_PACKAGES ??= root;
 if (args.includes("--list-browser")) { console.log(pick.filter(usesBrowser).length); process.exit(0); }

@@ -14,10 +14,21 @@ const read = f => readFileSync(root + f, "utf8");
 
 test("CI: affected files only, Playwright on demand, flaky files quarantined", () => {
 	const y = read(".github/workflows/test.yml");
-	assert.match(y, /scripts\/test\.mjs --tier pr --browser \$\{\{[^\n]*--affected --base/);
+	assert.match(y, /scripts\/test\.mjs --tier pr --browser --shard [^\n]*--affected --base/);
 	assert.match(y, /if: steps\.sel\.outputs\.browser != '0'\n\s+run: npx playwright install/);
 	assert.match(y, /scripts\/quarantine\.mjs --pr [^\n]*--workflow test\.yml/);
 	assert.ok(Array.isArray(JSON.parse(read("tests/quarantine.json")).files));
+});
+
+// brook 2026-12-16 ("a normal PR's required CI check finishes under 3 min"): a pin bump (package files = a foundation) ran
+// all 291 files in one job, 7-9 min (runs 49726073565, 49545910017, 49465007765). The tests split 3 ways by --shard;
+// one aggregate job keeps the required check name `test`.
+test("CI: 3 test shards in parallel, one aggregate `test` check", () => {
+	const y = read(".github/workflows/test.yml");
+	assert.match(y, /shard: \[1\/3, 2\/3, 3\/3\]/);
+	assert.match(y, /scripts\/test\.mjs --tier pr --browser --shard \$\{\{ matrix\.shard \}\}/);
+	assert.match(y, /\n  test:\n\s+name: test\n\s+if: always\(\)\n\s+needs: \[shard\]/);
+	assert.match(read("scripts/test.mjs"), /shardOf\(pick, /);
 });
 
 test("the runner reuses the base's runFiles with the gate's policy", () => {
