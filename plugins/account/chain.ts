@@ -29,11 +29,13 @@ const byProvider = (models: Model[]): Model[] => [...new Set(models.map(m => m.f
 /**
  * Auto's model order: brook's Pi scope (settings.json enabledModels, read through Pi's SettingsManager on every call, so
  * an edit applies on the next decision), minus Auto itself and models no account layer sends, grouped by provider. An
- * empty or Auto-only scope falls back to the provider defaults and says so in `notice`.
+ * empty or Auto-only scope falls back to the provider defaults and says so in `notice`; `skipped` names scoped models
+ * Auto cannot route (no account layer sends their provider).
  */
-export function config(catalog: Ref[] = defaultCatalog()): { chain: string[]; models: Model[]; notice?: string } {
+export function config(catalog: Ref[] = defaultCatalog()): { chain: string[]; models: Model[]; notice?: string; skipped: string[] } {
 	const patterns = SettingsManager.create(process.cwd(), getAgentDir()).getEnabledModels() ?? [];
 	const keys = [...new Set(patterns.flatMap(p => catalog.filter(m => matches(p, m)).map(m => `${m.provider}/${m.id}`)))];
+	const skipped = keys.filter(k => k !== AUTO_KEY && !familyOf(k));
 	let models = keys.filter(k => k !== AUTO_KEY).flatMap(k => { const family = familyOf(k); return family ? [{ model: k, family }] : []; });
 	let notice: string | undefined;
 	if (!models.length) {
@@ -41,7 +43,7 @@ export function config(catalog: Ref[] = defaultCatalog()): { chain: string[]; mo
 		models = FALLBACK_ROLES.map(r => modelFor(r)).flatMap(k => { const family = familyOf(k); return family ? [{ model: k, family }] : []; });
 	}
 	models = byProvider(models);
-	return { chain: models.map(m => m.model), models, ...(notice ? { notice } : {}) };
+	return { chain: models.map(m => m.model), models, skipped, ...(notice ? { notice } : {}) };
 }
 export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhaust|exceed)|usage limit|no Claude account ready|account.{0,30}left\s*[=:]\s*0\b|insufficient.{0,10}(balance|credit)/i.test(text);
 /** @public used by tests via jiti */
@@ -61,7 +63,11 @@ export default function modelChain(pi: ExtensionAPI) {
 	const drop = () => { active = undefined; };
 	let session = "";
 	// Rule 5: an empty or Auto-only scope is said once per change, not on every request.
-	let said: string | undefined;
+	let said: string | undefined, toldSkipped = false;
+	const tellSkipped = (ctx: { modelRegistry?: { getAll?: () => Ref[] }; ui?: Ui }) => {
+		const s = toldSkipped ? [] : config(ctx.modelRegistry?.getAll?.()).skipped;
+		if (s.length) { toldSkipped = true; ctx.ui?.notify?.(`Auto skips scoped models it cannot route: ${s.join(", ")}`, "info"); }
+	};
 	type Ui = { notify?: (text: string, kind: "info") => void } | undefined;
 	const autoModels = (ui?: Ui) => { const c = config(registry.getAll?.()); if (c.notice !== said) { said = c.notice; if (c.notice) ui?.notify?.(c.notice, "info"); } return c.models; };
 	let ui: Ui;
@@ -98,6 +104,8 @@ export default function modelChain(pi: ExtensionAPI) {
 		if (!wrapped || over.length) ctx.ui?.notify?.(`Context cap not applied: ${wrapped ? over.slice(0, 3).join(", ") : "Pi model catalog shape changed"}`, "warning");
 		// brook 11-13 "current footer only show auto instead of auto(fable5-2)": after a start or reload no request has been
 		// routed yet, so the footer had no model to name until the next answer. Ask decide once here.
+		// A scoped model Auto cannot route is said once per session, never dropped silently.
+		tellSkipped(ctx);
 		try { registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; const [provider, id] = now().model.split("/"); effective = capContext(ctx.modelRegistry.find(provider!, id!)); } catch { /* no route now: plain "Auto" */ }
 	});
 	pi.on("before_agent_start", () => { hops = 0; quiet = 0; failed = undefined; drop(); });

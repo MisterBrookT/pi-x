@@ -78,3 +78,20 @@ test("a scope edit reaches the next decision (no stale copy)", () => {
 	setScope([CODEX[1], CLAUDE[0]]);
 	assert.deepEqual(config(CATALOG).chain, [CODEX[1], CLAUDE[0]]);
 });
+
+// Follow-up 2026-12-16: "A scoped model whose provider Auto can't route must not be skipped silently: one-line notice at
+// session start naming each such model (once per session, not per request)."
+test("a scoped model Auto cannot route is named once per session at start", async () => {
+	const { default: register } = await import("../../plugins/account/chain.ts");
+	const other = [{ provider: "other", id: "big" }, { provider: "amazon-bedrock", id: "nova" }];
+	setScope([CLAUDE[0], "other/big", "amazon-bedrock/nova"]);
+	const handlers = {}, notes = [];
+	register({ on: (n, f) => handlers[n] = f, registerVirtualModel() {}, events: { on() {} } });
+	const all = [...CATALOG, ...other];
+	const ctx = { model: { provider: "phi-auto", id: "auto" }, ui: { notify: t => notes.push(t) }, sessionManager: { getSessionId: () => "s" }, modelRegistry: { getAll: () => all, find: (p, id) => all.find(m => m.provider === p && m.id === id) } };
+	for (const reason of ["startup", "reload"]) handlers.session_start({ reason }, ctx);
+	const told = notes.filter(n => /cannot route/.test(n));
+	assert.equal(told.length, 1, "once per session");
+	assert.match(told[0], /other\/big/); assert.match(told[0], /amazon-bedrock\/nova/);
+	assert.equal(told[0].includes("\n"), false, "one line");
+});
