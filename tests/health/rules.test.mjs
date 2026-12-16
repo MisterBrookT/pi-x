@@ -35,11 +35,11 @@ test("only brook's own text warns; slash commands and agent-to-agent text never 
 	assert.equal(R.isBrookText("[4u: brook tapped Do] fix the deploy"), false);
 	assert.equal(R.isBrookText("[chat from phi-bell] deploy done"), false);
 });
-// brook 11-19: the status row is one evening line; empty outside the evening. brook 11-20: no work late.
+// brook 11-19: the status row is one evening line; brook 12-16: one moon in the footer; empty outside the evening. brook 11-20: no work late.
 test("status row text: evening", () => {
 	assert.equal(healthStatus(at(12), c), "");
-	assert.equal(healthStatus(at(18, 35), c), "evening: wrap up");
-	assert.equal(healthStatus(at(23), c), "evening: wrap up");
+	assert.equal(healthStatus(at(18, 35), c), "☾");
+	assert.equal(healthStatus(at(23), c), "☾");
 });
 
 let fakeN = 0;
@@ -63,7 +63,7 @@ test("evening: nothing is blocked; one warning per clock hour across sessions", 
 	a.h.session_start({}, a.ctx); b.h.session_start({}, b.ctx);
 	assert.equal(say(a, "fix the bug"), "continue"); assert.equal(a.sent.length, 0, "no warning before 18:00");
 	d = at(18); tick(); assert.equal(a.sent.length, 0, "no tick message");
-	assert.equal(a.status.get("phi-health"), "evening: wrap up", "status row stays");
+	assert.equal(a.status.get("phi-health"), "☾", "status row stays");
 	d = at(21, 5);
 	assert.equal(say(a, "fix the bug"), "continue");
 	assert.deepEqual(a.sent, ["It's 21:05, evening. Time to wrap up."]);

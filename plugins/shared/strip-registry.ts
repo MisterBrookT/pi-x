@@ -23,7 +23,7 @@ export const STRIP_PIECES: StripPiece[] = [
 	metric("folder", "Folder"), metric("model", "Model"),
 	metric("thinking", "Thinking level"), metric("provider", "Provider"),
 	metric("input", "Input tokens"), metric("output", "Output tokens"), metric("cacheRead", "Cache reads"), metric("cacheWrite", "Cache writes"),
-	metric("cacheHit", "Cache hit rate"), metric("tokenSpeed", "Token speed"), metric("cost", "Estimated cost", "off"), metric("context", "Context usage"),
+	metric("cacheHit", "Cache hit rate"), metric("cost", "Estimated cost", "off"), metric("context", "Context usage"),
 ];
 /** A plugin's own pieces (and their /strip preview), added once; a /reload replaces them. A width piece is `<id>.width`. */
 export function registerStripPieces(list: StripPiece[], preview?: StripPreviewer): void {

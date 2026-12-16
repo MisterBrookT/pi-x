@@ -4,7 +4,6 @@ export interface FooterOptions {
   cacheRead: boolean;
   cacheWrite: boolean;
   cacheHit: boolean;
-  tokenSpeed: boolean;
   cost: boolean;
   context: boolean;
   provider: boolean;
@@ -17,7 +16,6 @@ export const defaultFooterOptions: FooterOptions = {
   cacheRead: true,
   cacheWrite: true,
   cacheHit: true,
-  tokenSpeed: true,
   cost: false,
   context: true,
   provider: true,
@@ -30,13 +28,6 @@ export function formatTokens(count: number): string {
   if (count < 1_000_000) return `${Math.round(count / 1000)}k`;
   if (count < 10_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
   return `${Math.round(count / 1_000_000)}M`;
-}
-
-// brook 11-09: "26500.0 tok/s" came from a burst over a tiny interval. Output tokens only, ≥1 s, clamped.
-export const MAX_TOKEN_SPEED = 1000;
-export function tokenSpeed(outputTokens: number, startedAt: number | undefined, endedAt: number, last?: number): number | undefined {
-  if (!startedAt || outputTokens <= 0 || endedAt - startedAt < 1000) return last;
-  return Math.min(MAX_TOKEN_SPEED, outputTokens / ((endedAt - startedAt) / 1000));
 }
 
 /** Session cache hit since the last compaction/branch summary (Pi core cache-stats.js reset rule). */

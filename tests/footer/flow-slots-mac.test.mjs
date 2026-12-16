@@ -73,8 +73,8 @@ test("phone footer fields come from the same model: metrics, notices, model; no 
 });
 
 test("brook 11-12: the footer never shows '4u N held'; notices are talk and health only", async () => {
-	const m = new Map([["phi-health", "evening: wrap up"]]);
-	assert.equal(footerNotices(m), "evening: wrap up");
+	const m = new Map([["phi-health", "☾"]]);
+	assert.equal(footerNotices(m), "☾");
 	assert.equal(footerNotices(new Map()), undefined);
 });
 

@@ -1,18 +1,16 @@
 // @area ui-mac @speed commit
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultFooterOptions, formatTokens, tokenSpeed } from "../../plugins/footer/footer.ts";
+import { defaultFooterOptions, formatTokens } from "../../plugins/footer/footer.ts";
 
 test("footer defaults favor useful operational metrics over cost", () => {
-  assert.equal(defaultFooterOptions.tokenSpeed, true);
   assert.equal(defaultFooterOptions.cacheHit, true);
   assert.equal(defaultFooterOptions.cost, false);
 });
 
-test("footer formats usage and computes latest-request rates", () => {
+test("footer formats token counts", () => {
   assert.equal(formatTokens(2100), "2.1k");
   assert.equal(formatTokens(156000), "156k");
-  assert.equal(tokenSpeed(120, 1000, 4000), 40);
 });
 
 // brook 11-10 (core step 4d): the phone footer reads the store's footer part; behaviour covered in screen-behaviour.test.mjs.

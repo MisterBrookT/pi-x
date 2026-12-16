@@ -7,7 +7,8 @@ Health runner: `runner.ts` sends alerts to the owning session, not to 4u. Every 
 ## How it is built
 
 `index.ts` is the Pi extension (listed in package.json `pi.extensions`); the other files are its logic.
-Files: `index.ts`, `runner.ts`, `resources.ts`, `report.ts`, `rules.ts`, `usage.ts`.
+Evening mark: `healthStatus` puts one moon (☾) in the footer during the evening; `web.ts` gives it the tooltip "evening" on the phone page.
+Files: `index.ts`, `runner.ts`, `resources.ts`, `report.ts`, `rules.ts`, `usage.ts`, `web.ts`.
 
 ## Ownership
 

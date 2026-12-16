@@ -17,8 +17,8 @@ const m = (o) => new Map(Object.entries(o));
 test("one wait format (brook 11-04): 'Waiting on a, b, next check HH:MM'", () => {
 	const w = m({ "phi-chat-waits": "phi, phi-bell, news-infra, next check 14:30" });
 	assert.equal(statusRowText(w), "Waiting on phi, phi-bell, news-infra, next check 14:30");
-	assert.equal(statusRowText(m({ "phi-health": "evening: wrap up" })), undefined, "health is in the footer (brook 11-09)");
-	assert.equal(placed(m({ "phi-health": "evening: wrap up" }), "footer"), "evening: wrap up");
+	assert.equal(statusRowText(m({ "phi-health": "☾" })), undefined, "health is in the footer (brook 11-09)");
+	assert.equal(placed(m({ "phi-health": "☾" }), "footer"), "☾");
 	assert.equal(statusRowText(m({ "phi-chat-waits": "phi-ui", "phi-background": "1 job running, look 18:00" })), "Waiting on phi-ui, 1 background job running, next check 18:00");
 	for (const t of [statusRowText(w)]) assert.doesNotMatch(t, /·|sessions|\(/, "no counts, no brackets, no '·'");
 });

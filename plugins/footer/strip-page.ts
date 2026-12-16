@@ -28,7 +28,7 @@ export function stripPreview(width: number, theme: Theme, now = Date.now()): str
 	const loc = [stripOn("folder") ? "~/workspace/tools/phi (main)" : ""].filter(Boolean);
 	if (loc.length) out.push(loc.join("  "));
 	const m = [stripOn("input") && `↑${formatTokens(48200)}`, stripOn("output") && `↓${formatTokens(9100)}`, stripOn("cacheRead") && `R${formatTokens(1_200_000)}`,
-		stripOn("cacheWrite") && `W${formatTokens(61000)}`, stripOn("cacheHit") && cacheHitPart(91.4), stripOn("tokenSpeed") && " 62.0 tok/s",
+		stripOn("cacheWrite") && `W${formatTokens(61000)}`, stripOn("cacheHit") && cacheHitPart(91.4),
 		stripOn("cost") && "$1.204", stripOn("context") && " 31.0%/250k"].filter(Boolean).join(" ");
 	const model = !stripOn("model") ? "" : [stripOn("provider") ? "(anthropic)" : "", "claude-opus-5-5", stripOn("thinking") ? "high" : ""].filter(Boolean).join(" ");
 	if (m || model) { const room = width - visibleWidth(m) - visibleWidth(model); out.push(room >= 2 ? m + " ".repeat(room) + model : `${m}  ${model}`); }

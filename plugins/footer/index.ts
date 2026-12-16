@@ -11,7 +11,7 @@ import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { fastModeActiveFor } from "../core/fast-mode.js";
 import { AUTO_KEY, effectiveAutoModel, modelLabel } from "../core/model-auto.ts";
 import { SUBAGENT_SPINNER_FRAMES, SUBAGENT_SPINNER_INTERVAL_MS } from "../shared/subagent-spinner.ts";
-import { cacheHitPart, defaultFooterOptions, formatTokens, tokenSpeed, type FooterOptions } from "./footer.js";
+import { cacheHitPart, defaultFooterOptions, formatTokens, type FooterOptions } from "./footer.js";
 import { stripOn, stripWidth, onStripChange } from "../shared/strip-registry.ts";
 import { capWidth } from "../shared/strip-render.ts";
 import { stripText, stripExtra } from "../core/strip-line.ts";
@@ -40,23 +40,8 @@ const emptySum = (): UsageSum => ({ n: 0, last: undefined, leaf: undefined, inpu
 
 export default function (pi: ExtensionAPI) {
   let options = { ...defaultFooterOptions };
-  let firstOutputAt: number | undefined;
-  let latestSpeed: number | undefined;
   let installFooter: ((ctx: ExtensionContext) => void) | undefined;
   // brook 11-24: line 1 is the path, nothing else (pins and goal state were removed).
-
-  pi.on("message_start", (event) => {
-    if (event.message.role === "assistant") firstOutputAt = undefined;
-  });
-  pi.on("message_update", (event) => {
-    const type = event.assistantMessageEvent.type;
-    if (!firstOutputAt && (type === "text_delta" || type === "thinking_delta" || type === "toolcall_delta")) firstOutputAt = Date.now();
-  });
-  pi.on("message_end", (event) => {
-    if (event.message.role === "assistant") {
-      latestSpeed = tokenSpeed(event.message.usage.output, firstOutputAt ?? event.message.timestamp, Date.now(), latestSpeed);
-    }
-  });
 
   pi.on("session_start", async (_event, ctx) => {
     options = await loadOptions();
@@ -96,7 +81,6 @@ export default function (pi: ExtensionAPI) {
     if (options.cacheRead && cacheRead) parts.push(`R${formatTokens(cacheRead)}`);
     if (options.cacheWrite && cacheWrite) parts.push(`W${formatTokens(cacheWrite)}`);
     if (options.cacheHit && sessionHit !== undefined) parts.push(cacheHitPart(sessionHit));
-    if (options.tokenSpeed && latestSpeed !== undefined) parts.push(`${latestSpeed.toFixed(1).padStart(5)} tok/s`);
     if (options.cost && cost) parts.push(`$${cost.toFixed(3)}`);
     const context = sessionContextUsage(ctx);
     if (options.context && context) parts.push(`${context.percent === null ? "?" : context.percent.toFixed(1).padStart(4) + "%"}/${formatTokens(context.contextWindow)}`);

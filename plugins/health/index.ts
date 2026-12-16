@@ -13,9 +13,10 @@ import { isBrookText, isEvening, hourKey, warnText, dbWarned, loadConfig, logHea
 export const MSG = "phi-health";
 // The evening is by the minute (HH:MM), so check once a minute.
 const TICK_MS = 60_000;
-/** Status row text (the row above the input, Mac and phone). Empty outside the evening. */
+/** The footer's evening mark: one moon (the page adds the tooltip "evening", health/web.ts). Empty outside the evening. */
+export const MOON = "☾";
 export function healthStatus(d: Date, c: HealthConfig): string {
-  if (isEvening(d, c)) return "evening: wrap up";
+  if (isEvening(d, c)) return MOON;
   return "";
 }
 
