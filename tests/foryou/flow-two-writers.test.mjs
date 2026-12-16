@@ -19,9 +19,9 @@ const { addItem } = await import("../../plugins/foryou/items.ts");
 
 test("the round model cannot close a health item or a session note; it closes channel items", () => {
 	const dir = tmp();
-	const h = db.insertItem({ title: "4u model step failed", source: "health", sourceKey: "health:4u-model" }, dir);
-	const note = db.insertItem({ title: "Read later: TLA+", source: "learn" }, dir);
-	const chat = db.insertItem({ title: "Noel asks for the CSV", source: "WeChat: Noel", sourceKey: "wechat:k" }, dir);
+	const h = db.insertItem({ title: "4u model step failed", source: "health", sourceKey: "health:4u-model" }, dir, { kind: "direct-prompt" });
+	const note = db.insertItem({ title: "Read later: TLA+", source: "learn" }, dir, { kind: "direct-prompt" });
+	const chat = db.insertItem({ title: "Noel asks for the CSV", source: "WeChat: Noel", sourceKey: "wechat:k" }, dir, { kind: "direct-prompt" });
 	const v = { add: [], merge: [{ item_id: note.id, msg_ids: ["m1"], title: "hijack" }], update: [{ item_id: h.id, title: "hijack" }], lines: [],
 		close: [{ item_id: h.id, why: "x" }, { item_id: note.id, why: "x" }, { item_id: chat.id, why: "replied" }] };
 	const r = round.applyRound(v, [{ source: "WeChat: Noel", sourceKey: "wechat:k", fresh: [{ id: "m1", time: "2026-12-05T10:00:00Z", sender: "K", text: "x" }], context: [] }], 1, dir);
@@ -39,13 +39,6 @@ test("only channel items are the model's (its open list); health and session ite
 	assert.equal(round.isChannelItem({ source: "health", source_key: "health:sources" }), false);
 	assert.equal(round.isChannelItem({ source: "learn", source_key: "" }), false);
 	assert.equal(round.isChannelItem({ source: "4u", source_key: "line:kestrel" }), false);
-});
-
-test("a session cannot write a health item through the foryou tool path (addItem); its own notes are fine", () => {
-	const dir = tmp();
-	assert.equal(addItem({ text: "fake alert", source: "health" }, dir), undefined);
-	assert.ok(addItem({ text: "Read later: X", source: "learn" }, dir));
-	db.closeDb(dir);
 });
 
 test("an item row has no card columns any more; an old db loses them on open, rows kept", () => {

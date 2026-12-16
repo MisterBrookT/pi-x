@@ -76,30 +76,6 @@ test("11-09 brook: 'subagent and 4u shortcuts collide, both use the down arrow',
 	assert.ok(dropsDown, "pi-subagents no longer gets ↓ on an empty input");
 });
 
-// Rule (brook 11-09): 'weekly filter review, together with memory', one weekly card, Sunday 20:00 by default: what the filter forwarded/dropped per chat (keep or change each rule) and the open memory proposals (Save / Don't save)
-test("11-09 brook: 'weekly filter review, together with memory', one weekly card, Sunday 20:00 by default: what the filter forwarded/dropped per chat (keep or change each rule) and the open memory proposals (Save / Don't save)", async () => {
-	const { DEFAULT_AT, weekCard, lastSlot } = await import("../../plugins/foryou/filter-review.ts");
-	assert.equal(DEFAULT_AT, "Sat 20:00");
-	assert.equal(new Date(lastSlot(DEFAULT_AT, Date.parse("2026-11-10T00:00:00Z")) + 8 * 3_600_000).toISOString(), "2026-11-07T20:00:00.000Z", "Saturday 20:00 Shanghai (brook 11-09: Sat, was Sun)");
-	// brook 11-11: memory left the weekly card ("not in 4u, instead, they should just as a normal question").
-	const c = weekCard([{ source: "Group A", sourceKey: "g", passed: 1, dropped: 3 }]);
-	assert.match(c.title, /^Weekly review: 1 forwarded, 3 dropped$/);
-	assert.match(c.prepared, /Group A: 1 forwarded, 3 dropped \(filter decides\)/);
-	assert.doesNotMatch(c.prepared + c.why, /Memory|Don't save/);
-	assert.deepEqual(c.choices.map(x => x.label), ["Keep all rules", "Change some"]);
-	assert.deepEqual((await import("../../plugins/core/config.ts")).configDefaults().knobs["4u"].weeklyAt, { day: "Sat", time: "20:00" }, "no 'when?' card: the config default applies (brook 11-09)");
-	assert.doesNotMatch(JSON.stringify(c), /·/);
-});
-
-
-// Rule (brook 11-09): the weekly review card also comes only at its slot (Sat 20:00), never caught up on a restart
-test("11-09 brook: the weekly review card also comes only at its slot (Sat 20:00), never caught up on a restart", async () => {
-	const { reviewDue } = await import("../../plugins/foryou/filter-review.ts");
-	const sh = s => Date.parse(s + "+08:00");
-	assert.equal(reviewDue({}, sh("2026-11-07T20:01:00"), "Sat 20:00"), true);
-	assert.equal(reviewDue({}, sh("2026-11-08T16:56:00"), "Sat 20:00"), false, "Sunday restart: no late card");
-});
-
 // Why "later" survived 6f2ebe7 / 9a685a5 / 366b28c / d58677e: each removed a visible button or word but kept the mechanism
 // (statuses "later"/"waiting" + wakeAt in isOpen, remindItem, the 6 h stale park, the strip filtered to needsYou and grouped
 // per line), and the tests only grepped the word. This test checks the mechanism: data in, every open loop out.

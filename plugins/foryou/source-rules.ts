@@ -19,7 +19,7 @@ export function pastDue<T extends Pick<Item, "status" | "due">>(items: T[], now 
 /** 3. Made by 4u or a session, not from a person's message: no chat behind it and an internal source. */
 const INTERNAL = /^(4u|for you|.*\bsession\b.*)$/i;
 export function isBacklog(i: { source?: string; sourceKey?: string }): boolean {
-	if (i.sourceKey) return false;  // a real chat, or a 4u card brook asked for (foryou:filter-review)
+	if (i.sourceKey) return false;  // A chat or a card with a source key.
 	return INTERNAL.test(String(i.source ?? "").trim());
 }
 

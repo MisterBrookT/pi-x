@@ -11,15 +11,12 @@ tempKnobsHome();
 const { readConfig, configDefaults, configPath } = await import("../../plugins/core/config.ts");
 const { leaves } = await import("../../plugins/core/config-schema.ts");
 const { WAIT_CHECKS } = await import("../../plugins/shared/tracker.ts");
-const FR = await import("../../plugins/foryou/filter-review.ts");
 const { loadConfig } = await import("../../plugins/health/rules.ts");
 const { behavior, behaviorHub } = await import("../../plugins/question/behavior.ts");
-const sh = s => Date.parse(s + "+08:00");
 
 
-test("an edit applies live to each reader: weekly review, evening hours", () => {
-	setKnobs({ health: { evening: { from: "21:30", until: "07:00" } }, "4u": { weeklyAt: { day: "Mon", time: "09:00" } } });
-	assert.equal(FR.reviewDue({}, sh("2026-11-09T09:01:00")), true, "Mon 09:00 weekly"); assert.equal(FR.reviewDue({}, sh("2026-11-08T20:01:00")), false);
+test("an edit applies live to each reader: evening hours", () => {
+	setKnobs({ health: { evening: { from: "21:30", until: "07:00" } } });
 	assert.deepEqual(loadConfig().evening, ["21:30", "07:00"]);
 	// brook 11-09: wait checks hardcoded at 30, 60 min, then the agent picks.
 	assert.deepEqual([...WAIT_CHECKS], [30, 60], "after the listed checks the agent picks");
@@ -31,6 +28,5 @@ test("brook 12-06: Settings > Behavior shows the knob; a tap is refused, config.
 	const r = await behaviorHub()({}).route("POST", "/api/behavior", async () => ({ key: "subagentCloseSeconds", value: 10 }));
 	assert.equal(r.status, 409); assert.match(r.body.error, /config\.json/);
 	assert.equal(behavior("subagentCloseSeconds"), 12, "nothing written");
-	assert.equal(FR.setScheduleAt, undefined, "no weekly-time command writing config.json");
 	setKnobs(undefined); assert.equal(existsSync(configPath()), false);
 });

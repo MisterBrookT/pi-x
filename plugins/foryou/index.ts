@@ -18,6 +18,8 @@ import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
 import { lineMemory, memoryTarget, previewMemoryEdit, saveMemoryEdit } from "./proactive-memory.ts";
 import { rememberPerson } from "./people.ts";
 import { askBrook, declinedText, noUiText, typedText } from "./memory-ask.ts";
+import { ADD_REFUSED } from "./db.ts";
+import { promptOrigin } from "./prompt-origin.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import { readOpen } from "./proactive-store.ts";
@@ -73,12 +75,13 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		saveMemoryEdit(dir, t, add, rm, by);
 		return say(`Saved to ${label} memory:\n${lines}`);
 	};
-	// brook 11-27: every session reads and writes the same list (no messaging 4u). The adding session is recorded as `by`;
-	// with no source given, the source is that session's name.
+	// Record the session carrying out the user's request. Its name is also the default source.
 	const sessionName = (ctx: any) => ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "";
+	const origin = promptOrigin(pi);
 	const add = (p: { text?: string; source?: string; refs?: string[]; sourceKey?: string }, ctx?: any) => {
+		if (!origin.direct()) return say(ADD_REFUSED);
 		const by = sessionName(ctx);
-		const it = addItem({ text: p.text ?? "", source: p.source || by, refs: p.refs, sourceKey: p.sourceKey, by }, deps.dir);
+		const it = addItem({ text: p.text ?? "", source: p.source || by, refs: p.refs, sourceKey: p.sourceKey, by }, deps.dir, undefined, { kind: "direct-prompt" });
 		return say(it ? `Added ${it.id}.` : "add needs text (and a source when the session has no name).");
 	};
 	const update = (id?: string, text?: string) => say(id && updateItem(id, text ?? "", deps.dir) ? `Updated ${id}.` : `No item ${id}, or empty text.`);
@@ -93,7 +96,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	pi.registerTool({
 		name: TOOL,
 		label: "4u",
-		description: "brook's 4u list, shared by every session: one flat list of items (text + source). list: read it. add: text, source (default: this session's name), refs. update: id, text. remove: id, why. remember: brook/4u targets ask brook now (Save / Don't save) to add or remove memory lines; target=person writes the people table directly, no question (add = facts appended to the background, remove = text dropped from it, aliases = other names or ids).",
+		description: "brook's 4u list, shared by every session: one flat list of items (text + source). list: read it. add only when brook directly asked you in this run: text, source (default: this session's name), refs. update: id, text. remove: id, why. remember: brook/4u targets ask brook now (Save / Don't save) to add or remove memory lines; target=person writes the people table directly, no question (add = facts appended to the background, remove = text dropped from it, aliases = other names or ids).",
 		parameters: Type.Object({
 			action: StringEnum(["list", "add", "update", "remove", "remember"] as const),
 			id: Type.Optional(Type.String({ description: "update, remove: item id" })),
@@ -256,13 +259,14 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		removeLiveInput?.(); removeLiveInput = undefined;
 		liveContext = undefined; liveFocus.reset();
 	});
-	pi.on("before_agent_start", async (_event, ctx) => { apply(ctx); return undefined; });
+	pi.on("before_agent_start", (_event, ctx) => { apply(ctx); });
 	// "@foryou:<id>" in any session: completion in the input box, and the full loop on send.
 	pi.on("session_start", (_e, ctx) => { if (ctx.mode === "tui") ctx.ui.addAutocompleteProvider?.(current => withForYou(current, () => readOpen())); });
 	pi.on("input", (event, ctx) => {
 		// "@" makes this session the loop's home: later taps on the loop come back here.
 		let text = event.text;
 		try { text = expandForYou(text, ctx?.sessionManager?.getSessionId?.() ?? "pi", undefined, ctx?.cwd); } catch { /* list unreadable: keep text */ }
+		origin.input(event, text, ctx?.isIdle?.() ?? false);
 		return text !== event.text ? { action: "transform", text } : { action: "continue" };
 	});
 }

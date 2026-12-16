@@ -19,7 +19,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addItem, removeItem } from "../../plugins/foryou/items.ts";
-import { addLive, dropLive, readLive, restoreLive, takeLive } from "../../plugins/foryou/live-strip.ts";
+import { addLive } from "../helpers/fy-live.mjs";
+import { dropLive, readLive, restoreLive, takeLive } from "../../plugins/foryou/live-strip.ts";
 
 { // flow-strip-layout
 // brook 2026-11-22 (/strip): these rules describe the full strip; lean (the default) folds it to one line each.
@@ -59,9 +60,9 @@ test("the todo list starts with its own full-width rule (divider between the 4u 
 
 { // flow-flat-strip (Mac half)
 const dir = mkdtempSync(join(tmpdir(), "fy-flat-strip-"));
-const a = addItem({ text: "Parker: confirm the Thursday demo", source: "Feishu · Parker" }, dir);
-addItem({ text: "WISE talk: waiting on host", source: "Gmail" }, dir);
-const c = addItem({ text: "Gone row", source: "Gmail" }, dir);
+const a = addItem({ text: "Parker: confirm the Thursday demo", source: "Feishu · Parker" }, dir, undefined, { kind: "direct-prompt" });
+addItem({ text: "WISE talk: waiting on host", source: "Gmail" }, dir, undefined, { kind: "direct-prompt" });
+const c = addItem({ text: "Gone row", source: "Gmail" }, dir, undefined, { kind: "direct-prompt" });
 removeItem(c.id, "test", dir);
 const part = forYouStrip(dir);
 

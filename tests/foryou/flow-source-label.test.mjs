@@ -28,7 +28,7 @@ for (const [kind, source, key, want] of KINDS) test(`source label (${kind}): ${w
 
 test("the long watchdog key shows only in the opened item", () => {
 	const dir = mkdtempSync(join(tmpdir(), "fy-label-"));
-	const it = db.insertItem({ title: "pool-ev stalled", source: "mlinfra", sourceKey: "intake:mlinfra:tracked-runs:pool-ev", created: "2026-12-10T10:00:00Z" }, dir);
+	const it = db.insertItem({ title: "pool-ev stalled", source: "mlinfra", sourceKey: "intake:mlinfra:tracked-runs:pool-ev", created: "2026-12-10T10:00:00Z" }, dir, { kind: "direct-prompt" });
 	const row = forYouStrip(dir).rows[0];
 	assert.equal(row.from, "mlinfra watchdog");
 	assert.doesNotMatch(`${row.from} ${row.text}`, /tracked-runs/);
@@ -38,8 +38,8 @@ test("the long watchdog key shows only in the opened item", () => {
 
 test("every strip row has its label, and the phone strip draws it before the text", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "fy-label-"));
-	db.insertItem({ title: "reply to the reimbursement", source: "WeChat: 某大 许晴 报销", sourceKey: "wechat:meijia", created: "2026-12-10T10:00:00Z" }, dir);
-	db.insertItem({ title: "disk 100%", source: "mlinfra", sourceKey: "intake:mlinfra:bmc-watch:server-g-disk", created: "2026-12-10T11:00:00Z" }, dir);
+	db.insertItem({ title: "reply to the reimbursement", source: "WeChat: 某大 许晴 报销", sourceKey: "wechat:meijia", created: "2026-12-10T10:00:00Z" }, dir, { kind: "direct-prompt" });
+	db.insertItem({ title: "disk 100%", source: "mlinfra", sourceKey: "intake:mlinfra:bmc-watch:server-g-disk", created: "2026-12-10T11:00:00Z" }, dir, { kind: "direct-prompt" });
 	assert.deepEqual(forYouStrip(dir).rows.map(r => r.from), ["mlinfra watchdog", "WeChat: 某大 许晴 报销"]);
 	const page = (await import("../../plugins/foryou/web/js/06-live-strip.ts")).default;
 	assert.match(page, /r\.from\?'<small class="sr-from">'\+esc\(r\.from\)\+'<\/small>':''\)\+esc\(r\.text\)/);

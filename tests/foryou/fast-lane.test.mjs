@@ -9,7 +9,8 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { feishuAskChats, wechatAskChats, toUnix, underBudget, fromKnown } from "../../plugins/foryou/fast-lane.ts";
-import { addLive, readLive } from "../../plugins/foryou/live-strip.ts";
+import { addLive } from "../helpers/fy-live.mjs";
+import { readLive } from "../../plugins/foryou/live-strip.ts";
 import { forYouStrip } from "../../plugins/foryou/for-you-list.ts";
 import { forYouHub, forYouRelayAllowed } from "../../plugins/foryou/hub.ts";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
@@ -285,7 +286,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 test("batch (brook 11-03): several selected cards and asks answered at once reach the open session as ONE message with every id and his instruction once", async (t) => {
 	const d = mkdtempSync(join(tmpdir(), "fy-batch-")); mkdirSync(join(d, "memory"));
 	const { addItem } = await import("../../plugins/foryou/items.ts");
-		const c1 = addItem({ text: "Send Rook the CSV", source: "WeChat: Rook" }, d).id, c2 = addItem({ text: "Review the deck", source: "WeChat: Rook" }, d).id;
+		const c1 = addItem({ text: "Send Rook the CSV", source: "WeChat: Rook" }, d, undefined, { kind: "direct-prompt" }).id, c2 = addItem({ text: "Review the deck", source: "WeChat: Rook" }, d, undefined, { kind: "direct-prompt" }).id;
 	const a = addLive(d, { source: "Feishu: G", sourceKey: "feishu:g", why: "G wants the deck" });
 	const token = "b".repeat(32);
 	const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, parents: () => ({}) })] });

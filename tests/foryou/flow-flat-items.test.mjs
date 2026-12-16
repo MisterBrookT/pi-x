@@ -12,30 +12,37 @@ import { getItem } from "../../plugins/foryou/db.ts";
 import { addItem, updateItem, removeItem, listItems } from "../../plugins/foryou/items.ts";
 
 const dir = () => { const d = mkdtempSync(join(tmpdir(), "fy-flat-")); return d; };
+const startDirect = async (handlers, ctx, text) => {
+	for (const h of handlers.input ?? []) await h({ text, source: "interactive" }, ctx);
+	for (const h of handlers.before_agent_start ?? []) await h({ messageType: "user", prompt: text }, ctx);
+};
 const tools = d => {
-	const t = {};
-	const pi = { registerTool: x => { t[x.name] = x; }, registerShortcut() {}, registerCommand() {}, registerMessageRenderer() {}, registerMarkdownTransformer() {}, sendMessage() {}, sendUserMessage() {}, getActiveTools: () => [], setActiveTools() {}, on() {}, getSessionName: () => "4u" };
+	const t = {}, handlers = {}; const ctx = { isIdle: () => true };
+	const pi = { registerTool: x => { t[x.name] = x; }, registerShortcut() {}, registerCommand() {}, registerMessageRenderer() {}, registerMarkdownTransformer() {}, sendMessage() {}, sendUserMessage() {}, getActiveTools: () => [], setActiveTools() {}, on: (e, h) => { (handlers[e] ??= []).push(h); }, getSessionName: () => "4u" };
 	register(pi, { dir: d, sessions: async () => [], cardPollMs: 60_000, badge: () => {} });
-	const run = async (name, p) => (await t[name].execute("x", p, undefined, undefined, {})).content[0].text;
+	const run = async (name, p) => {
+		if (p.action === "add") await startDirect(handlers, ctx, p.text);
+		return (await t[name].execute("x", p, undefined, undefined, ctx)).content[0].text;
+	};
 	return { t, run };
 };
 
 test("add: text + source (+refs) puts one row on the list", () => {
-	const d = dir(), it = addItem({ text: "Parker: reply about the demo", source: "WeChat: Parker", refs: ["m1"] }, d);
+	const d = dir(), it = addItem({ text: "Parker: reply about the demo", source: "WeChat: Parker", refs: ["m1"] }, d, undefined, { kind: "direct-prompt" });
 	assert.ok(it?.id);
 	assert.deepEqual(listItems(d).map(i => [i.id, i.text, i.source]), [[it.id, "Parker: reply about the demo", "WeChat: Parker"]]);
-	assert.equal(addItem({ text: " ", source: "x" }, d), undefined, "empty text refused");
+	assert.equal(addItem({ text: " ", source: "x" }, d, undefined, { kind: "direct-prompt" }), undefined, "empty text refused");
 });
 
 test("update: new text replaces the row's text", () => {
-	const d = dir(), it = addItem({ text: "old", source: "Pi" }, d);
+	const d = dir(), it = addItem({ text: "old", source: "Pi" }, d, undefined, { kind: "direct-prompt" });
 	assert.equal(updateItem(it.id, "Draft ready: 'Thanks, Friday works'", d), true);
 	assert.equal(listItems(d)[0].text, "Draft ready: 'Thanks, Friday works'");
 	assert.equal(updateItem("nope", "x", d), false);
 });
 
 test("remove: id + why takes the row off (logged, never erased)", () => {
-	const d = dir(), it = addItem({ text: "t", source: "Pi" }, d);
+	const d = dir(), it = addItem({ text: "t", source: "Pi" }, d, undefined, { kind: "direct-prompt" });
 	assert.equal(removeItem(it.id, "brook replied", d), true);
 	assert.equal(listItems(d).length, 0);
 	assert.match(getItem(it.id, d).closed_why, /brook replied/);
@@ -67,6 +74,7 @@ test("foryou tool is active in every session; an add records the adding session"
 	for (const h of handlers.session_start ?? []) await h({}, ctx);
 	assert.ok(active.includes("foryou"), "foryou is active in every session");
 	assert.ok(!active.includes("loops"), "the old loops alias is gone (12-14)");
+	await startDirect(handlers, ctx, "Add Flyleaf to read later");
 	const out = (await t.foryou.execute("x", { action: "add", text: "Read later: Flyleaf review" }, undefined, undefined, ctx)).content[0].text;
 	const id = /Added (\w+)/.exec(out)[1];
 	assert.equal(getItem(id, d).source, "learn");

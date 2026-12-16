@@ -72,16 +72,15 @@ export async function reapWxDaemons(maxAgeSec = 900, d: { ps?: () => Promise<str
 	return doomed.length;
 }
 
-export interface AskDeps { asked: () => boolean; markAsked: () => void; open: (url: string) => void; addItem: (text: string) => void }
+export interface AskDeps { asked: () => boolean; markAsked: () => void; open: (url: string) => void }
 /**
  * brook 12-09: the bundle-id rename dropped Full Disk Access and macOS asked per app on every restart. When the app
- * data is blocked (not locked), open the Full Disk Access pane and add one 4u item, once ever (meta fda_asked).
+ * data is blocked (not locked), open the Full Disk Access pane once (meta fda_asked).
  * Returns true when it asked now.
  */
 export function askFda(blocked: boolean, d: AskDeps): boolean {
 	if (!blocked || d.asked()) return false;
 	d.open(FDA_SETTINGS);
-	d.addItem(`Phi needs Full Disk Access to read WeChat and DingTalk. Open Settings: ${FDA_SETTINGS} and turn on "Phi"; reads resume within 30 s.`);
 	d.markAsked();
 	return true;
 }

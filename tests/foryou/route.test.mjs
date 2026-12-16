@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { addItem } from "../../plugins/foryou/items.ts";
-import { addLive } from "../../plugins/foryou/live-strip.ts";
+import { addLive } from "../helpers/fy-live.mjs";
 import { forYouHub } from "../../plugins/foryou/hub.ts";
 import { areaNames, routeTarget } from "../../plugins/foryou/route.ts";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
@@ -33,9 +33,9 @@ test("route: the item's area -> its meta session; else the open session; else no
 
 test("area names: line, source, adding session, intake sender", () => {
 	const d = mkdtempSync(join(tmpdir(), "fy-route-")); mkdirSync(join(d, "memory"));
-	const a = addItem({ text: "pool-ev stuck", source: "mlinfra", sourceKey: "intake:mlinfra:tracked-runs:pool-ev" }, d);
+	const a = addItem({ text: "pool-ev stuck", source: "mlinfra", sourceKey: "intake:mlinfra:tracked-runs:pool-ev" }, d, undefined, { kind: "direct-prompt" });
 	assert.deepEqual(areaNames(a.id, d), ["mlinfra", "mlinfra"]);
-	const b = addItem({ text: "read later", source: "WeChat: Rook", by: "learn" }, d);
+	const b = addItem({ text: "read later", source: "WeChat: Rook", by: "learn" }, d, undefined, { kind: "direct-prompt" });
 	assert.deepEqual(areaNames(b.id, d), ["wechat: rook", "learn"]);
 	assert.deepEqual(areaNames("nope", d), []);
 });

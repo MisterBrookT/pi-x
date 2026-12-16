@@ -44,6 +44,4 @@ test("brook 11-09: the daily script flags >2 mid-session changes with one line, 
 	// brook 11-09: "too complicated, like wrap up, rest at 20:00, cache: phi... should be simple": the file stays, the footer drops it.
 	assert.doesNotMatch(placed(new Map(), slot) ?? "", /cache:/, "the footer health slot leaves the cache line out");
 	delete process.env.PHI_HOME;
-	const { weekCard } = await import("../../plugins/foryou/filter-review.ts");
-	assert.match(weekCard([], [], "cache: 4u prompt changed 3x today").prepared, /cache: 4u prompt changed 3x/, "the weekly review carries it");
 });

@@ -1,6 +1,8 @@
 # foryou (4u)
 
 Watches mail/chats (daemon dev.brook.phi-proactive), finds what needs brook, the 4u list, memory (`remember` asks Save / Don't save; no guard on direct edits).
+New items come from a person's fresh message that asks brook for something, or from `foryou add` when brook asks in a direct prompt. Alerts, other sessions, and 4u's own housekeeping do not add items.
+
 Replay a past round through the current prompt (dry): `node scripts/foryou-replay.mjs <round id>`.
 
 Models: rounds use role `4u-round`, the quota fallback `helper-fallback` (`shared/models.ts`; `~/.phi/config.json` `models` overrides; the proactive `config.json` `model` still wins for rounds once written).
@@ -12,7 +14,7 @@ Models: rounds use role `4u-round`, the quota fallback `helper-fallback` (`share
 ```mermaid
 flowchart LR
   src[mail imap.ts / Feishu / DingTalk / WeChat] --> sources[proactive-sources.ts] --> round[round.ts + prompt.md]
-  round --> model[model-call.ts] --> items[items.ts] --> db[(foryou.db via db.ts)]
+  round --> model[model-call.ts] --> db[(foryou.db via db.ts)]
   db --> hub[hub.ts: phone 4u view] & mac[index.ts: Mac strip]
 ```
 

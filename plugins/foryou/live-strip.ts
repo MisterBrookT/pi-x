@@ -1,8 +1,7 @@
 // Live strip: asks that reached 4u while brook was mid-thread with it. The page shows them as a small
 // strip in the 4u chat ("Noel asks for the CSV": Reply now / Show / Later) instead of holding them silently.
 import { isMe, type Msg, type Source } from "./proactive.ts";
-import { randomUUID } from "node:crypto";
-import { closeByKey, closeItem, db, getItem, insertItem, mergeInto, openItems, reopenItem, type DbItem } from "./db.ts";
+import { closeByKey, closeItem, getItem, openItems, reopenItem, type DbItem } from "./db.ts";
 
 export interface LiveAsk { id: string; at: string; source: string; sourceKey: string; why: string; /** Short sender name. */ who?: string; /** "do": a task (review comment), shown as Do instead of Reply now. */ verb?: "do"; /** Item ids in this row (docs comment ids). */ refs?: string[]; /** Short English gist ("asks for the October CSV"); `why` is the fallback. */ gist?: string; /** Due today or someone blocked on him now: the strip marks it. */ urgent?: boolean }
 // brook 11-20: rows live in foryou.db items (db.ts). A row = an open item; a dropped row = a closed item (restore = reopen).
@@ -12,20 +11,6 @@ export function readLive(dir?: string, _now = Date.now()): LiveAsk[] {
 	return openItems(dir).filter(i => i.who || i.verb).reverse().map(toAsk);
 }
 
-/** Later (×) holds that chat off the strip this long, so a re-forward does not bring it straight back. */
-const LATER_MS = 3 * 3_600_000;
-/** A chat is held while brook closed one of its rows with × (closed_why "brook ×") in the last LATER_MS. */
-const heldAt = (sourceKey: string, dir?: string): number => { const r = db(dir).prepare("SELECT max(closed) AS t FROM items WHERE source_key=? AND closed_why='brook ×'").get(sourceKey) as any; return r?.t ? Date.parse(r.t) : -Infinity; };
-
-/** One open row per chat: a newer ask from the same chat updates that row. */
-export function addLive(dir: string | undefined, a: Omit<LiveAsk, "id" | "at">, now = Date.now()): LiveAsk {
-	const title = (a.gist ?? a.why).replace(/\s+/g, " ").slice(0, 160);
-	const ghost: LiveAsk = { id: randomUUID().slice(0, 8), at: new Date(now).toISOString(), ...a, why: a.why.replace(/\s+/g, " ").slice(0, 160) };
-	if (now - heldAt(a.sourceKey, dir) < LATER_MS) return ghost;
-	const same = openItems(dir).find(i => i.source_key === a.sourceKey);
-	if (same) { mergeInto(same.id, { refs: a.refs, title, urgency: a.urgent ? 1 : 0 }, dir); return toAsk(getItem(same.id, dir)!); }
-	return toAsk(insertItem({ id: ghost.id, created: ghost.at, title, source: a.source, sourceKey: a.sourceKey, who: a.who || a.source.split(":").slice(1).join(":").trim() || a.source, verb: a.verb, refs: a.refs, urgency: a.urgent ? 1 : 0 }, dir));
-}
 export function takeLive(id: string, dir?: string, later = false, now = Date.now()): LiveAsk | undefined {
 	const it = getItem(id, dir);
 	if (!it || it.status !== "open") return undefined;
@@ -52,7 +37,7 @@ export function clearLive(sourceKey: string, dir?: string): number {
 
 /** "Do all": one 4u turn for every row. Rows stay until handled (auto-clear) so nothing vanishes unseen. */
 export function doAllPrompt(list: LiveAsk[]): string {
-	return `[4u: brook tapped Do all] Handle every waiting ask now, per his rules: reply (routine, in an existing thread), route it to the session on that work, or make a card when he must decide. Use the loops tool for that chat (create / done / drop) so each one clears from the strip.
+	return `[4u: brook tapped Do all] Handle every waiting ask now, per his rules: reply (routine, in an existing thread), or route it to the session on that work. Use the loops tool for that chat (create / done / drop) so each one clears from the strip.
 ${list.map((a, i) => `${i + 1}. ${a.who ? `${a.who}: ` : ""}${a.gist ?? a.why} — ${a.source} (source key ${a.sourceKey})`).join("\n")}`;
 }
 
@@ -97,7 +82,7 @@ export function clearClosed(sourceKey: string, open: (ref: string) => boolean, d
 /** What makes a docs comment "new" to 4u: its id plus status, note and text. Same fingerprint = already sent. */
 export const commentPrint = (m: { id: string; text: string; resolved?: boolean }) => `${m.text.length}:${m.resolved ? 1 : 0}:${[...m.text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)}`;
 
-/** Drop a live ask on brook's word: closed with why "brook ×" (or "brook dropped"), so restore can reopen it and the weekly review counts it.
+/** Drop a live ask on brook's word: closed with why "brook ×" (or "brook dropped"), so restore can reopen it.
  *  hold: also keep that chat off the strip for LATER_MS, so a re-forward does not bring it straight back. */
 export function dropLive(id: string, dir?: string, now = Date.now(), hold = false): LiveAsk | undefined {
 	const it = getItem(id, dir);

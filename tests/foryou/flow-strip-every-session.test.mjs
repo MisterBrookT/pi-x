@@ -4,6 +4,7 @@
 // (↓ focuses, Enter puts the chip in THAT session's input, which expands on send); only the 4u session keeps
 // 4u's own jobs: the Otty badge and the asks-pointer widget.
 import assert from "node:assert/strict";
+import { addLive } from "../helpers/fy-live.mjs";
 import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,7 +14,7 @@ import register from "../../plugins/foryou/index.ts";
 const DOWN = "\x1b[B";
 
 async function session(t, id) {
-	const { addLive } = await import("../../plugins/foryou/live-strip.ts");
+
 	const d = mkdtempSync(join(tmpdir(), "phi-fy-every-")); 	addLive(d, { source: "WeChat: A", sourceKey: "wechat:a", why: "First ask" });
 	const handlers = {}, widgets = [], badges = [];
 	let editor = "";

@@ -27,50 +27,32 @@ test("seed once: kestrel, phd, phi, personal; no rules", () => {
 	db.closeDb(dir);
 });
 
-test("round: line on add, line ops applied and logged, quiet strip item, x undoes the op", () => {
+test("round: line on add; line ops are applied and logged without items", () => {
 	const dir = tmp();
-	const v = round.parseRound(JSON.stringify({ add: [{ title: "review draft", source_key: "w:a", msg_ids: ["m1"], line: "Teaching" }],
+	const v = round.parseRound(JSON.stringify({ add: [{ title: "review draft", source_key: "wechat:a", msg_ids: ["m1"], line: "Teaching" }],
 		lines: [{ op: "create", name: "Teaching", memory: "TA work for the vis course" }, { op: "update_memory", id: "phd", memory: "lab with 周杰58" }, { op: "bogus" }] }));
 	assert.equal(v.lines.length, 2);
 	const rid = db.startRound(dir);
-	const r = round.applyRound(v, [batch("w:a", "m1")], rid, dir);
+	const r = round.applyRound(v, [batch("wechat:a", "m1")], rid, dir);
 	db.setRoundTrace(rid, { lines: r.lineOps }, dir);
 	assert.deepEqual(r.lineOps.map(o => o.op), ["create", "update_memory"]);
 	assert.equal(JSON.parse(db.db(dir).prepare("SELECT lines FROM rounds WHERE id=?").get(rid).lines).length, 2);
 	const item = db.openItems(dir).find(i => i.title === "review draft");
 	assert.equal(item.line, "teaching");
-	assert.equal(db.sourceLine("w:a", dir), "teaching", "a source learns its line from its first item");
-	const quiet = db.openItems(dir).filter(i => i.who === "4u");
-	assert.deepEqual(quiet.map(i => i.title).sort(), ["line note: phd: lab with 周杰58", "new line: Teaching"]);
-	// x on "new line" undoes the create; the close records it.
-	const nl = quiet.find(i => i.title.startsWith("new line"));
-	assert.ok(db.closeItem(nl.id, "brook ×", dir));
-	assert.equal(db.getLine("teaching", dir), undefined);
-	assert.equal(db.getItem(item.id, dir).line, "");
-	assert.match(db.getItem(nl.id, dir).closed_why, /undid line op/);
-	// x on the memory note restores the old memory
-	db.closeItem(quiet.find(i => i.title.startsWith("line note")).id, "brook ×", dir);
-	assert.equal(db.getLine("phd", dir).memory, "");
-	db.closeDb(dir);
+	assert.equal(db.sourceLine("wechat:a", dir), "teaching", "a source learns its line from its first item");
+	assert.deepEqual(db.openItems(dir).map(i => i.id), [item.id]);
+		db.closeDb(dir);
 });
 
-test("merge moves items; x undoes it; expiry of the quiet item is not an undo", () => {
+test("merge moves items and retire changes the line without adding items", () => {
 	const dir = tmp();
-	const a = db.insertItem({ title: "x", source: "s", sourceKey: "k", who: "A", line: "phi" }, dir);
+	const a = db.insertItem({ title: "x", source: "s", sourceKey: "k", who: "A", line: "phi" }, dir, { kind: "direct-prompt" });
 	const r = round.applyRound(round.parseRound(JSON.stringify({ lines: [{ op: "merge", from: "phi", into: "kestrel" }] })), [], db.startRound(dir), dir);
 	assert.equal(r.lineOps.length, 1);
 	assert.equal(db.getItem(a.id, dir).line, "kestrel");
 	assert.equal(db.getLine("phi", dir).merged_into, "kestrel");
-	const q = db.openItems(dir).find(i => i.who === "4u");
-	assert.equal(q.title, "line merged: phi into kestrel");
-	assert.ok(q.expires, "quiet item goes by itself");
-	db.closeItem(q.id, "brook ×", dir);
-	assert.equal(db.getItem(a.id, dir).line, "phi");
-	assert.equal(db.getLine("phi", dir).status, "active");
-	// retire then expire: stays retired
 	round.applyRound(round.parseRound(JSON.stringify({ lines: [{ op: "retire", id: "personal", why: "unused" }] })), [], db.startRound(dir), dir);
-	const q2 = db.openItems(dir).find(i => i.who === "4u");
-	db.closeItem(q2.id, "expired", dir);
+	assert.deepEqual(db.openItems(dir).map(i => i.id), [a.id]);
 	assert.equal(db.getLine("personal", dir).status, "retired");
 	db.closeDb(dir);
 });
@@ -78,9 +60,9 @@ test("merge moves items; x undoes it; expiry of the quiet item is not an undo", 
 test("prompt: lines with memory and counts, each open item's line, same-line closes first", () => {
 	const dir = tmp();
 	db.setLineMemory("phd", "lab work", dir);
-	const o = db.insertItem({ title: "open phd", source: "s", sourceKey: "k", who: "A", line: "phd" }, dir);
-	for (let n = 0; n < 35; n++) { const c = db.insertItem({ title: `kestrel close ${n}`, source: "s", sourceKey: "k2", line: "kestrel" }, dir); db.closeItem(c.id, "done", dir); }
-	const old = db.insertItem({ title: "old phd close", source: "s", sourceKey: "k", line: "phd", created: "2026-01-01T00:00:00.000Z" }, dir);
+	const o = db.insertItem({ title: "open phd", source: "s", sourceKey: "k", who: "A", line: "phd" }, dir, { kind: "direct-prompt" });
+	for (let n = 0; n < 35; n++) { const c = db.insertItem({ title: `kestrel close ${n}`, source: "s", sourceKey: "k2", line: "kestrel" }, dir, { kind: "direct-prompt" }); db.closeItem(c.id, "done", dir); }
+	const old = db.insertItem({ title: "old phd close", source: "s", sourceKey: "k", line: "phd", created: "2026-01-01T00:00:00.000Z" }, dir, { kind: "direct-prompt" });
 	db.db(dir).prepare("UPDATE items SET status='done', closed='2026-01-02T00:00:00.000Z', closed_why='brook: not mine' WHERE id=?").run(old.id);
 	const p = round.roundPrompt({ me: "brook", memory: "", batches: [], open: [o], now: "N", template: "L={{lines}}\nO={{open}}\nH={{history}}",
 		lines: db.activeLines(dir), closed: db.recentClosed(30, dir), closedOfLine: l => db.recentClosed(5, dir, undefined, l) });

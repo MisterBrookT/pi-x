@@ -15,9 +15,9 @@ import { addItem, removeItem } from "../../plugins/foryou/items.ts";
 import { forYouStrip } from "../../plugins/foryou/for-you-list.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "fy-flat-strip-"));
-const a = addItem({ text: "Parker: confirm the Thursday demo", source: "Feishu · Parker" }, dir);
-addItem({ text: "WISE talk: waiting on host", source: "Gmail" }, dir);
-const c = addItem({ text: "Gone row", source: "Gmail" }, dir);
+const a = addItem({ text: "Parker: confirm the Thursday demo", source: "Feishu · Parker" }, dir, undefined, { kind: "direct-prompt" });
+addItem({ text: "WISE talk: waiting on host", source: "Gmail" }, dir, undefined, { kind: "direct-prompt" });
+const c = addItem({ text: "Gone row", source: "Gmail" }, dir, undefined, { kind: "direct-prompt" });
 removeItem(c.id, "test", dir);
 const part = forYouStrip(dir);
 

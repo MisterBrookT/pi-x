@@ -22,7 +22,8 @@ import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
 import { forYouHub } from "../../plugins/foryou/hub.ts";
 import { addItem, removeItem } from "../../plugins/foryou/items.ts";
 import { forYouStrip, stripPartLines, readFolded } from "../../plugins/foryou/for-you-list.ts";
-import { addLive, dropLive, readLive, restoreLive, takeLive } from "../../plugins/foryou/live-strip.ts";
+import { addLive } from "../helpers/fy-live.mjs";
+import { dropLive, readLive, restoreLive, takeLive } from "../../plugins/foryou/live-strip.ts";
 
 const browser = useBrowser();
 
@@ -33,7 +34,7 @@ const stackTop = () => Math.min(...["#liveStrip", "#phoneWaits", "#input", "#for
 for (const [layout, viewport] of [["iPad", { width: 1180, height: 820 }], ["iPad 820", { width: 820, height: 1180 }]]) {
   test(`4u chat (${layout}): with the card strip, a 4-line draft keeps the last line of the last reply visible`, async t => {
     const d = mkdtempSync(join(tmpdir(), "fy-grow-")), token = "grow-token-1234567890abcdef";
-    addItem({ text: "WISE: missed Day 1 talk, email organizers", source: "Feishu: WISE" }, d);
+    addItem({ text: "WISE: missed Day 1 talk, email organizers", source: "Feishu: WISE" }, d, undefined, { kind: "direct-prompt" });
     const hub = await startRemoteHub({ token, port: 0, home: d, plugins: [forYouHub({ dir: d, start: async () => {} })] });
     t.after(() => hub.close());
     const messages = Array.from({ length: 30 }, (_, i) => ({ id: "m" + i, role: i % 2 ? "assistant" : "user", text: `msg ${i} ` + "word ".repeat(60) }));

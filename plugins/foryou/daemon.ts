@@ -14,8 +14,6 @@ import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { pageBack, newSince, firstSeen, foryouConfig, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source, type WorkSession } from "./proactive.ts";
 import { memoryDir, memoryForPrompt } from "./proactive-memory.ts";
-import { readCacheLine } from "../shared/cache-watch.ts";
-import { markReviewed, readSchedule, reviewDue as weeklyDue, weekCard, weekClosed, weekSummary } from "./filter-review.ts";
 import { ensureUnlocked } from "./unlock.ts";
 import { readRules } from "./filtered.ts";
 import { clearClosed, commentPrint, repliedSince } from "./live-strip.ts";
@@ -23,7 +21,7 @@ import { adapterFor, autoQuitApps, magicQuitList, dingLooksStale, dingNewest, di
 import { askFda, probeApp } from "./access.ts";
 import { checkGmailAuth, gmailProblem } from "./gmail-health.ts";
 import { modelErrorStreak, askWithFallback, FALLBACK_MODEL, quotaProblem, takeBudget, BATCH_BUDGET } from "./model-call.ts";
-import { addItem, listItems, removeItem, updateItem } from "./items.ts";
+import { listItems, removeItem, updateItem } from "./items.ts";
 import { meetingsForBrook, wechatGroupMuted } from "./source-rules.ts";
 import { activeLines, sourceLine, endRound, expireItems, itemMessages, recentClosed, getCursor, getMeta, healthState, lastRounds, openItems, prune, saveHealth, seenByKind, setCursor, setMeta, setRoundTrace, sourceFailed, sourceOk, sourceRows, staleSources, startRound } from "./db.ts";
 import { feedbackForPrompt } from "./filter-log.ts";
@@ -87,14 +85,9 @@ async function workSessions(): Promise<WorkSession[]> {
 }
 
 const DAY = 86_400_000;
-/** Weekly review card, and once a day the prune (messages 30 d, round prompt/raw 30 d, rounds 90 d). */
-async function housekeeping(_cfg: Config) {
+/** Once a day, prune old messages and round logs. */
+function housekeeping() {
 	const now = Date.now();
-	// Weekly filter review (brook 11-08): one card per week at the time he picked.
-	const fr = readSchedule();
-	const open = openItems(P.dir).some(i => i.source_key === "foryou:filter-review");
-	if (weeklyDue(fr, now) && !open) { const w = weekSummary();
-		{ const c = weekCard(w, weekClosed(P.dir), readCacheLine()); addItem({ text: c.title, source: c.source, sourceKey: c.sourceKey }); } markReviewed(); log(`weekly review: ${w.length} chats`); }
 	if (now - Date.parse(getMeta("prune", P.dir) ?? "0") > DAY) {
 		const r = prune(P.dir, now); setMeta("prune", new Date(now).toISOString(), P.dir);
 		if (r.messages || r.traces || r.rounds) log(`prune: ${r.messages} messages, ${r.traces} round traces, ${r.rounds} rounds`);
@@ -171,7 +164,7 @@ async function tick(cfg: Config) {
 				marks.push({ key, mark });
 			}
 			msgsRead += fresh.length;
-			if (fresh.length) batches.push({ source: src.name, sourceKey: key, ...(src.chat ? { chat: String(src.chat) } : {}), fresh: fresh.slice(-MAX_FRESH), context, ...(sourceLine(key, P.dir) ? { line: sourceLine(key, P.dir) } : {}), ...(src.always ? { verb: "do" as const } : {}) });
+			if (fresh.length) batches.push({ source: src.name, sourceKey: key, me, ...(src.chat ? { chat: String(src.chat) } : {}), fresh: fresh.slice(-MAX_FRESH), context, ...(sourceLine(key, P.dir) ? { line: sourceLine(key, P.dir) } : {}), ...(src.always ? { verb: "do" as const } : {}) });
 		} catch (e) { failed.push({ source: src.name, error: (e as Error).message }); if (!dry) sourceFailed(key, src.name, (e as Error).message); if (logOnce(`${src.name}: ${(e as Error).message}`)) log(`${src.name}: error ${(e as Error).message}`); }
 	}
 	// brook 11-20: items whose model-set expiry passed close as 'expired' (brook/session items have none).
@@ -220,11 +213,11 @@ async function tick(cfg: Config) {
 		const problems = [...healthSummary(next), ...staleSources(P.dir), ...silentSources(seen, kinds, Date.now(), 6), ...dingStale, ...quitters, ...gmailProblem(gmail.state, gmail.since), ...quotaProblem(quota)];
 		blockedApps.clear();
 		for (const f of failed) if (/lost Full Disk Access/.test(f.error)) blockedApps.add(f.source.startsWith("WeChat") ? "wechat" : "dingtalk");
-		if (askFda(blockedApps.size > 0, { asked: () => !!getMeta("fda_asked", P.dir), markAsked: () => setMeta("fda_asked", new Date().toISOString(), P.dir), open: url => execFile("open", [url], quietly(() => {})), addItem: text => addItem({ text, source: "Phi", sourceKey: "fda" }) })) log("asked for Full Disk Access (opened System Settings, added a 4u item)");
+		if (askFda(blockedApps.size > 0, { asked: () => !!getMeta("fda_asked", P.dir), markAsked: () => setMeta("fda_asked", new Date().toISOString(), P.dir), open: url => execFile("open", [url], quietly(() => {})) })) log("asked for Full Disk Access (opened System Settings)");
 		const prevProblems = lastRounds(2, P.dir).find(r => r.id !== rid)?.problems ?? [];
 		if (JSON.stringify(problems) !== JSON.stringify(prevProblems)) log(`health: ${problems.map(p => p.text).join("; ") || "all fine"}`);
 		setRoundTrace(rid, { problems }, P.dir);
-		await housekeeping(cfg);
+		housekeeping();
 		setMeta("tick", tickStarted, P.dir);
 		endRound(rid, { sources_read: sourcesRead, msgs_read: msgsRead, items_open: openItems(P.dir).length, errors: failed, model: batches.length ? cfg.model : "", model_ms: modelMs, prompt_chars: promptChars, ...counts });
 	}

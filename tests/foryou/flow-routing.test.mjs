@@ -3,6 +3,7 @@
 // 4u redesign: memory cards, work context + "to" routing, job cards (nothing runs without brook's tap),
 // the daily pile check, and the judgment log.
 import { fyItems, fyStatus, fyClose, fyAdd, fySeed } from "../helpers/fy-db.mjs";
+import { addLive } from "../helpers/fy-live.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as __m8 from "../../plugins/foryou/hub.ts";
@@ -214,7 +215,7 @@ async function liveKeyboard(t, dir, draft = "", batchHub = async () => "nohub") 
 
 
 test("Mac stale strip selection never replies to another row; shutdown releases the terminal hook", async t => {
- const { addLive, takeLive } = await import("../../plugins/foryou/live-strip.ts");
+ const { takeLive } = await import("../../plugins/foryou/live-strip.ts");
  const d=tmp();addLive(d,{source:"B",sourceKey:"wechat:b",why:"Still waiting"});const first=addLive(d,{source:"A",sourceKey:"wechat:a",why:"Already handled"});
  const f=await liveKeyboard(t,d);await f.open();takeLive(first.id,d);f.key("\r");
  assert.deepEqual(f.pi.sent,[]);
@@ -234,7 +235,7 @@ test("switching to RPC removes terminal input ownership; another TUI session kee
 
 // brook 2026-12-13: "the main channel shows ONE line only ... `4u 32, 3 need you` ... No down arrow, no rows there."
 test("Mac 4u list: one line '4u N' at rest; ↓ opens every row, newest first; ctrl+\\ changes nothing", async t => {
- const { addLive } = await import("../../plugins/foryou/live-strip.ts");
+
  const { visibleWidth } = await import("@earendil-works/pi-tui");
  const d=tmp(loop("c"));for (const k of "abcdef") addLive(d,{source:`WeChat: ${k}`,sourceKey:`wechat:${k}`,why:`Ask ${k}`});
  const f=await liveKeyboard(t,d);
@@ -267,7 +268,7 @@ test("4u strip (brook 11-03): 4u's own cards show the text alone; other senders 
 });
 
 test("Mac ↓ popup: d asks 'Drop N? y/n' for all marked rows; anything but y keeps them; y drops them at once (no undo window, brook 11-20), reversible", async t => {
- const { addLive, readLive, restoreLive } = await import("../../plugins/foryou/live-strip.ts");
+ const { readLive, restoreLive } = await import("../../plugins/foryou/live-strip.ts");
  const db = await import("../../plugins/foryou/db.ts");
  const { restoreItem } = await import("../../plugins/foryou/proactive-store.ts");
  const d=tmp(loop("c"));addLive(d,{source:"WeChat: A",sourceKey:"wechat:a",why:"Ask a"});const b=addLive(d,{source:"WeChat: B",sourceKey:"wechat:b",why:"Ask b"});
@@ -309,7 +310,7 @@ test("pass list (11-03): brook's own message is never forced (his WeChat name ha
 // One item kind: ask, card, weekly review are all title + ×. Enter only puts the item's text into the input: no popup,
 // no Save / Don't save, no Do flow; sending it is a normal message to 4u.
 test("11-09 brook 'items just be same. I enter, it comes into the input box': Mac Enter on any row only fills the input", async t => {
- const { addLive, readLive } = await import("../../plugins/foryou/live-strip.ts");
+ const { readLive } = await import("../../plugins/foryou/live-strip.ts");
  const d=tmp(loop("c"),loop("w",{title:"Weekly review: 2 forwarded"}));addLive(d,{source:"WeChat: A",sourceKey:"wechat:a",why:"First ask"});
  const f=await liveKeyboard(t,d);const selects=[];f.ctx.ui.select=async(...a)=>(selects.push(a),undefined);
  const live=()=>f.widgets.filter(([k])=>k==="foryou-live").at(-1)[1]?.slice(1);

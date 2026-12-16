@@ -7,9 +7,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { paths } from "./proactive.ts";
 import { addPersonFromItem, touchPeople } from "./people.ts";
-import { activeLines, closeItem, createLine, insertItem, lineId, lineOpItem, mergeInto, mergeLines, openItems, retireLine, saveMessages, setExpires, setItemLine, setLineMemory, setTitle, sourceLine, setSourceLine, type DbItem, type Line, type LineOp } from "./db.ts";
+import { activeLines, closeItem, createLine, hasAskMessage, insertItem, lineId, mergeInto, mergeLines, openItems, retireLine, saveMessages, setExpires, setItemLine, setLineMemory, setTitle, sourceLine, setSourceLine, type DbItem, type Line, type LineOp } from "./db.ts";
 
-export interface Batch { source: string; sourceKey: string; chat?: string; fresh: Msg[]; context: Msg[]; /** Docs comments: "do" rows. */ verb?: "do"; /** The chat's line, if known. */ line?: string }
+export interface Batch { source: string; sourceKey: string; chat?: string; me?: string; fresh: Msg[]; context: Msg[]; /** Docs comments: "do" rows. */ verb?: "do"; /** The chat's line, if known. */ line?: string }
 export interface RoundVerdict {
 	add: { title: string; source_key: string; who?: string; urgent?: boolean; msg_ids: string[]; expires?: string; line?: string }[];
 	merge: { item_id: string; msg_ids: string[]; title?: string; source_key?: string; expires?: string; line?: string }[];
@@ -19,9 +19,7 @@ export interface RoundVerdict {
 	lines: ({ op: "create"; name: string; memory: string } | { op: "retire"; id: string; why: string } | { op: "merge"; from: string; into: string } | { op: "update_memory"; id: string; memory: string })[];
 }
 
-/** brook 12-05 (B v2): two writers only. The round model makes and closes channel items (a chat, mail, a meeting, doc
- *  comments: source_key kind:id). Health items (source "health", the health runner's) and session notes (a session's name,
- *  no chat behind them; only brook closes them) are not in its open list and its ops on them are dropped. */
+/** The round may maintain existing channel items, but only fresh asks can create new ones. */
 const CHANNEL = /^(feishu|feishu-all|feishu-meeting|wechat|wechat-all|dingtalk|dingtalk-all|gmail|docs-comments|command):/;
 export const isChannelItem = (i: Pick<DbItem, "source" | "source_key">) => i.source !== "health" && CHANNEL.test(i.source_key);
 
@@ -34,8 +32,7 @@ Below: every new message from his chats and mail since the last round (grouped b
 (with its age, when it expires and its last messages), and the items he recently closed.
 
 Decide, in one answer:
-- add: a new item when a new message needs {{me}} himself: it asks or @mentions him by name, waits on his answer or decision,
-  replies to something he asked, or sets a deadline in his own work. who = the person's short name; title = what they want in
+- add: a new item only when a new message asks {{me}} personally for an answer, action, or decision. who = the person's short name; title = what they want in
   plain words without the name, at most 80 chars. One item per thing; several messages about one thing = one item.
 - merge: new messages about an item already open (same person and topic, even from another chat): give its item_id.
 - update: an open item whose title or expiry should change (new facts).
@@ -81,7 +78,10 @@ export function readPromptTemplate(dir?: string): string {
 	if (!existsSync(p)) { mkdirSync(paths(dir).dir, { recursive: true }); writeFileSync(p, DEFAULT_PROMPT); }
 	try { return readFileSync(p, "utf8") || DEFAULT_PROMPT; } catch { return DEFAULT_PROMPT; }
 }
-export const promptHash = (template: string) => createHash("sha256").update(template).digest("hex").slice(0, 12);
+// This rule also applies to a hand-edited prompt.md.
+const ADD_RULE = "An add needs a fresh message from a person that asks {{me}} personally for an answer, action, or decision. Cite that message in msg_ids. A mention alone, an automated notice, or a message from {{me}} does not qualify.";
+const withAddRule = (template: string) => `${template.trimEnd()}\n\n${ADD_RULE}\n`;
+export const promptHash = (template: string) => createHash("sha256").update(withAddRule(template)).digest("hex").slice(0, 12);
 
 const ageOf = (iso: string, nowMs: number) => { const m = Math.max(0, Math.round((nowMs - Date.parse(iso)) / 60_000)); return m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
 
@@ -103,7 +103,7 @@ export function roundPrompt(o: PromptInput): string {
 	const messages = o.batches.map(b => `## ${b.source} (source_key ${b.sourceKey}${b.line ? `, line ${b.line}` : ""}${b.chat ? `, ${b.chat} chat` : ""}${b.verb === "do" ? ", review comments: each open one is a task" : ""})
 ${b.context.length ? `Earlier (context only):\n${b.context.map(fmt).join("\n")}\nNew:\n` : ""}${b.fresh.map(fmt).join("\n")}`).join("\n\n");
 	const vars: Record<string, string> = { me: o.me, now: o.now, memory: o.memory.slice(0, 6000) || "(no memory)", feedback: o.feedback ? `\n${o.me} corrected earlier calls; lean the same way:\n${o.feedback}\n` : "", history, open, messages, lines };
-	return (o.template ?? DEFAULT_PROMPT).replace(/\{\{(\w+)\}\}/g, (m, k) => k in vars ? vars[k] : m);
+	return withAddRule(o.template ?? DEFAULT_PROMPT).replace(/\{\{(\w+)\}\}/g, (m, k) => k in vars ? vars[k] : m);
 }
 
 /** An expiry the model gave: ISO, or "" (stays until done). Unparseable = undefined (not given). */
@@ -148,13 +148,13 @@ export function parseRound(raw: string): RoundVerdict | undefined {
 }
 
 /** Apply a verdict to the store and record every message with its verdict. Returns the counts for the round row. */
-export function applyRound(v: RoundVerdict, batches: Batch[], round: number, dir?: string): { added: number; merged: number; closed: number; passed: number; dropped: number; lineOps: LineOp[] } {
-	// Line ops first (a new line can be used by this round's items), each shown on the strip as one quiet item.
+export function applyRound(v: RoundVerdict, batches: Batch[], round: number, dir?: string, me = "brook"): { added: number; merged: number; closed: number; passed: number; dropped: number; lineOps: LineOp[] } {
+	// Line ops first so a new line can be used by this round's items.
 	const lineOps: LineOp[] = [];
 	for (const o of v.lines ?? []) {
 		const r = o.op === "create" ? createLine(o.name, o.memory, dir) : o.op === "retire" ? retireLine(lineId(o.id, dir), o.why, dir)
 			: o.op === "merge" ? mergeLines(lineId(o.from, dir), lineId(o.into, dir), dir) : setLineMemory(lineId(o.id, dir), o.memory, dir);
-		if (r) { lineOps.push(r); lineOpItem(r, dir); }
+		if (r) lineOps.push(r);
 	}
 	const setLine = (id: string, ref?: string) => { const l = lineId(ref, dir); if (l) setItemLine(id, l, dir); };
 	const open = new Set(openItems(dir).filter(isChannelItem).map(i => i.id)), keys = new Map(batches.map(b => [b.sourceKey, b]));
@@ -167,10 +167,11 @@ export function applyRound(v: RoundVerdict, batches: Batch[], round: number, dir
 		if (mergeInto(m.item_id, { sourceKey: key, refs: m.msg_ids, title: m.title, ...(m.expires !== undefined ? { expires: m.expires } : {}) }, dir)) { merged++; setLine(m.item_id, m.line); for (const id of m.msg_ids) itemOf.set(id, m.item_id); }
 	}
 	for (const a of v.add) {
-		const b = keys.get(a.source_key) ?? batches.find(x => x.fresh.some(m => a.msg_ids.includes(m.id)));
-		if (!b) continue;
+		const b = keys.get(a.source_key);
+		const self = b?.me ?? me;
+		if (!b || !hasAskMessage(b.sourceKey, a.msg_ids, b.fresh, self)) continue;
 		const it = insertItem({ title: a.title, source: b.source, sourceKey: b.sourceKey, who: a.who || b.source.split(":").slice(1).join(":").trim() || b.source, urgency: a.urgent ? 1 : 0, refs: a.msg_ids, verb: b.verb,
-			line: lineId(a.line, dir) || lineId(b.line ?? sourceLine(b.sourceKey, dir), dir), expires: a.expires ?? (b.verb === "do" ? "" : defaultExpires(b.fresh.filter(m => a.msg_ids.includes(m.id)).length ? b.fresh.filter(m => a.msg_ids.includes(m.id)) : b.fresh)) }, dir);
+			line: lineId(a.line, dir) || lineId(b.line ?? sourceLine(b.sourceKey, dir), dir), expires: a.expires ?? (b.verb === "do" ? "" : defaultExpires(b.fresh.filter(m => a.msg_ids.includes(m.id)).length ? b.fresh.filter(m => a.msg_ids.includes(m.id)) : b.fresh)) }, dir, { kind: "message", fresh: b.fresh, me: self });
 		if (it.line && !sourceLine(b.sourceKey, dir)) setSourceLine(b.sourceKey, it.line, dir);
 		added++; for (const id of a.msg_ids) itemOf.set(id, it.id);
 		// brook 12-01: someone new who needs brook becomes a person (no approval).

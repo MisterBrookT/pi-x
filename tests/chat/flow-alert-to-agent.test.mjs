@@ -23,7 +23,7 @@ test("an alert reaches its owner's inbox once per text; a live owner is not star
 	const got = inbox(root, "mlinfra");
 	assert.equal(got.length, 2); assert.equal(got[0].from, "mlinfra");
 	assert.match(got[0].text, /^Alert \(tracked-runs:pool-ev\), yours to handle: pool-ev: no events for 10 min/);
-	assert.match(got[0].text, /only if you need brook/);
+	assert.match(got[0].text, /Fix it or check it\.$/);
 	assert.deepEqual(starts, []);
 });
 
@@ -55,7 +55,7 @@ test("fixed: one note for a key that was sent, nothing for one that was not; an 
 	assert.deepEqual(await deliverAlert({ to: "hub", from: "health", key: "memory", fixed: true }, { root }), { status: "not_open", to: "hub" });
 	await deliverAlert({ to: "hub", from: "health", key: "memory", text: "swap 4 of 5 GB" }, { root });
 	assert.deepEqual(await deliverAlert({ to: "hub", from: "health", key: "memory", fixed: true, text: "swap 1 GB" }, { root }), { status: "fixed", to: "hub" });
-	assert.match(inbox(root, "hub").at(-1).text, /^Alert fixed \(memory\): swap 1 GB\. If you opened a 4u item for it, close it\./);
+	assert.match(inbox(root, "hub").at(-1).text, /^Alert fixed \(memory\): swap 1 GB\.$/);
 	await assert.rejects(deliverAlert({ to: "nobody", from: "x", key: "k", text: "t" }, { root }), AlertError);
 	await assert.rejects(deliverAlert({ to: "hub", from: "x", key: "", text: "t" }, { root }), /key needed/);
 });

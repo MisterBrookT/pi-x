@@ -1,9 +1,4 @@
-// brook 12-05 (4u alerts B v2): the ONE writer of system alerts on the 4u list (source "health"). A small list of checks,
-// each ok | fail(detail) | skip. Fail upserts one item keyed health:<check id> (extra.count + 1, extra.last_seen, the newest
-// detail as its text); ok closes it with "passed <time>"; skip (nothing known yet) leaves it as it is.
-// The other writers only record facts: phi-codex marks dead logins (kv accounts-health), the 4u daemon its sources
-// (foryou.db sources) and model streak (meta model_error), scripts/nightly.mjs its result (kv nightly), release.mjs its
-// fetch and deploy failures (kv release-fetch-fails, <kv>-deploy-failed).
+// Checks record failures and route owned alerts to their sessions, never to 4u.
 import { homedir } from "node:os";
 import { accounts, outcomes, type AccountOutcome } from "../account/accounts.ts";
 import { kvGet, kvSet } from "../core/phidb.ts";
@@ -13,7 +8,6 @@ import { checkDisk, checkMemory, phiDirHints, readFreeBytes, readMemory, readSwa
 export const HEALTH = "health";
 export type Result = { id: string; fail?: string; skip?: boolean };
 export type Check = { id: string; run: () => Omit<Result, "id"> | Promise<Omit<Result, "id">> };
-const keyOf = (id: string) => `${HEALTH}:${id}`;
 // foryou.db is 4u's store; loaded lazily so health loads without the 4u plugin (and no static cross-plugin import).
 const store = () => import("../foryou/db.ts");
 
@@ -85,45 +79,30 @@ export async function runChecks(checks: Check[] = CHECKS): Promise<Result[]> {
 	return out;
 }
 
-/**
- * brook 12-10 (approved plan): a check an agent can fix goes to that agent, not to brook's list (chat/alert.ts): phi's own
- * nightly, pi bump and release to the phi session, Mac memory and disk to hub. The rest need brook himself (a login, a
- * config edit, a source he must reconnect) and stay 4u items.
- */
 export const OWNER: Record<string, string> = { nightly: "phi", "pi-bump": "phi", release: "phi", memory: "hub", disk: "hub" };
 type Deliver = (r: { to: string; from: string; key: string; text: string; fixed?: boolean }) => Promise<unknown>;
 const deliverDefault: Deliver = async r => (await import("../chat/alert.ts")).deliverAlert(r);
 
-/** One owned check to its agent. An item left from before the owner rule is closed: the agent has it now. */
-async function toOwner(x: Result, to: string, db: Awaited<ReturnType<typeof store>>, dir: string | undefined, deliver: Deliver): Promise<boolean> {
-	const old = db.openItems(dir).find(i => i.source_key === keyOf(x.id));
-	if (old) db.closeItem(old.id, `sent to ${to}`, dir);
-	try { await deliver({ to, from: HEALTH, key: x.id, text: x.fail ?? "", ...(x.fail ? {} : { fixed: true }) }); return !!x.fail; }
-	catch { return false; /* the owner is unknown here (a fresh Mac): the alert is not lost, it is sent again next run */ }
-}
-
-/** Results -> the owner agent (OWNER) or the 4u list: one open item per failing check, closed when it passes. */
-export async function applyResults(results: Result[], dir?: string, now = new Date(), deliver: Deliver = deliverDefault): Promise<{ opened: string[]; updated: string[]; closed: string[]; sent: string[] }> {
-	const db = await store(), at = now.toISOString(), r = { opened: [] as string[], updated: [] as string[], closed: [] as string[], sent: [] as string[] };
+export async function applyResults(results: Result[], deliver: Deliver = deliverDefault): Promise<{ sent: string[] }> {
+	const sent: string[] = [];
 	for (const x of results) {
-		if (x.skip) continue;
-		if (OWNER[x.id]) { if (await toOwner(x, OWNER[x.id], db, dir, deliver)) r.sent.push(x.id); continue; }
-		const key = keyOf(x.id), open = db.openItems(dir).find(i => i.source_key === key);
-		if (x.fail) {
-			if (open) { db.setTitleExtra(open.id, x.fail, { ...open.extra, count: Number(open.extra.count ?? 1) + 1, last_seen: at }, dir); r.updated.push(x.id); }
-			else { db.insertItem({ title: x.fail, source: HEALTH, sourceKey: key, who: HEALTH, created: at, extra: { count: 1, last_seen: at } }, dir); r.opened.push(x.id); }
-		} else if (open && db.closeItem(open.id, `passed ${at}`, dir)) r.closed.push(x.id);
+		const to = OWNER[x.id];
+		if (x.skip || !to) continue;
+		try {
+			await deliver({ to, from: HEALTH, key: x.id, text: x.fail ?? "", ...(x.fail ? {} : { fixed: true }) });
+			if (x.fail) sent.push(x.id);
+		} catch { /* Owner may not be available yet; try again next run. */ }
 	}
-	return r;
+	return { sent };
 }
 
 /** One run, at most every `everyMs` across all Phi processes (phi.db kv health-run-at). */
-export async function healthRun(o: { dir?: string; now?: Date; everyMs?: number; force?: boolean } = {}) {
+export async function healthRun(o: { now?: Date; everyMs?: number; force?: boolean } = {}) {
 	const now = o.now ?? new Date(), last = Number(kvGet("health-run-at", 0)) || 0;
 	if (!o.force && now.getTime() - last < (o.everyMs ?? 9 * 60_000)) return undefined;
 	kvSet("health-run-at", now.getTime());
 	const results = await runChecks();
-	return { results, ...await applyResults(results, o.dir, now) };
+	return { results, ...await applyResults(results) };
 }
 
 // `node plugins/health/runner.ts` runs it once now (and prints what it did).

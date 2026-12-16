@@ -26,10 +26,10 @@ test("1. only items with an explicit due date before today close; old items with
 });
 
 test("3. items made by 4u or a session go to the backlog, not brook's list; a person's message stays", () => {
-	const d = mkdtempSync(join(tmpdir(), "fy-bl-")); 	addItem({ text: "Parker asks for the demo", source: "WeChat: Parker", sourceKey: "wechat:a" }, d);
-	addItem({ text: "mlkit audit: go?", source: "4u" }, d);
-	addItem({ text: "RustDesk setup", source: "Phi session" }, d);
-	addItem({ text: "Weekly review", source: "4u", sourceKey: "foryou:filter-review" }, d);
+	const d = mkdtempSync(join(tmpdir(), "fy-bl-")); 	addItem({ text: "Parker asks for the demo", source: "WeChat: Parker", sourceKey: "wechat:a" }, d, undefined, { kind: "direct-prompt" });
+	addItem({ text: "mlkit audit: go?", source: "4u" }, d, undefined, { kind: "direct-prompt" });
+	addItem({ text: "RustDesk setup", source: "Phi session" }, d, undefined, { kind: "direct-prompt" });
+	addItem({ text: "Weekly review", source: "4u", sourceKey: "foryou:filter-review" }, d, undefined, { kind: "direct-prompt" });
 	assert.deepEqual(listItems(d).map(i => i.text).sort(), ["Parker asks for the demo", "Weekly review"]);
 	assert.deepEqual(backlogItems(d).map(i => i.text).sort(), ["RustDesk setup", "mlkit audit: go?"]);
 	assert.equal(isBacklog({ source: "For you" }), true);
@@ -72,6 +72,6 @@ test("2. brook's reply in another channel marks open items about the same person
 
 // brook 2026-12-13: "Remove foryou.stripMax and the '+N more' code." The Mac strip at rest is one summary line.
 test("Mac strip at rest: one line '4u N', no cap, no '+N more'", () => {
-	const d = mkdtempSync(join(tmpdir(), "fy-max-")); 	for (let i = 0; i < 6; i++) addItem({ text: `Ask ${i}`, source: `WeChat: P${i}`, sourceKey: `wechat:p${i}` }, d);
+	const d = mkdtempSync(join(tmpdir(), "fy-max-")); 	for (let i = 0; i < 6; i++) addItem({ text: `Ask ${i}`, source: `WeChat: P${i}`, sourceKey: `wechat:p${i}` }, d, undefined, { kind: "direct-prompt" });
 	assert.deepEqual(stripPartLines(forYouStrip(d)), ["4u 6"]);
 });

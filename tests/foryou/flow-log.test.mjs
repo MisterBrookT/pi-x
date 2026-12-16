@@ -30,7 +30,7 @@ const tmp = () => {
 		db.endRound(r, { sources_read: 1, msgs_read: msgs.length, passed: 0, dropped: 0, items_open: 0, added: 0, merged: 0, closed: 0, errors, model: "", model_ms: 0, prompt_chars: 0 }, d);
 		db.db(d).prepare("UPDATE rounds SET started=? WHERE id=?").run(at(iso), r);
 	};
-	const c2 = db.insertItem({ title: "Review due Fri", source: "Gmail", sourceKey: "gmail:inbox" }, d);
+	const c2 = db.insertItem({ title: "Review due Fri", source: "Gmail", sourceKey: "gmail:inbox" }, d, { kind: "direct-prompt" });
 	round("2026-11-15T10:01:00.000Z", [{ id: "1", source: "Feishu: G", sourceKey: "feishu:oc_1", time: "", sender: "B", text: "can you review?", verdict: "drop" }, { id: "2", source: "WeChat: A", sourceKey: "wechat:a@chatroom", time: "", sender: "x", text: "hi", verdict: "drop" }]);
 	round("2026-11-15T10:20:00.000Z", [{ id: "5", source: "Feishu: Bugs", sourceKey: "feishu:oc_2", time: "", sender: "bot", text: '<card title="Updated">**fixed** [log](https://x.y/z)</card>', verdict: "drop" }], [{ source: "WeChat: C", error: "Command failed: wechat-cli msg get_message {\"talker\":\"c\"}\n" }]);
 	round("2026-11-15T10:40:00.000Z", [{ id: "6", source: "Gmail", sourceKey: "gmail:inbox", time: "", sender: "PC", text: "review due", verdict: "pass", itemId: c2.id }]);

@@ -6,13 +6,13 @@
 //   sources   per source: read cursor, last good read, last error, failures in a row
 //   lines     brook's lines of work (kestrel, phd…): name, the model's short memory, active|retired, merged_into
 //   people    who brook deals with: name, aliases (other names, Feishu/WeChat ids), background, last connection (people.ts)
-//   meta      a few global values (last tick, weekly review, memory seen, last prune)
+//   meta      a few global values (last tick, memory seen, last prune)
 // Pruned daily: messages after 30 days, round prompt/raw after 30 days, rounds after 90 days (prune()).
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { paths } from "./proactive.ts";
+import { isMe, paths, type Msg } from "./proactive.ts";
 
 export interface DbItem {
 	id: string; title: string; status: "open" | "done"; urgency: number; owner: string; owner_cwd: string;
@@ -143,11 +143,6 @@ export const lineOpTitle = (o: LineOp, dir?: string): string => {
 	const n = (id: string) => getLine(id, dir)?.name ?? id;
 	return o.op === "create" ? `new line: ${o.name}` : o.op === "retire" ? `line retired: ${n(o.id)} (${o.why})` : o.op === "merge" ? `line merged: ${n(o.from)} into ${n(o.into)}` : `line note: ${n(o.id)}: ${o.memory}`;
 };
-/** The quiet strip item for a line op: who 4u; brook's × on it undoes the op (closeItem). Gone by itself after a day. */
-export function lineOpItem(o: LineOp, dir?: string, at = Date.now()): DbItem {
-	return insertItem({ title: lineOpTitle(o, dir), source: "4u", sourceKey: `line:${o.op === "merge" ? o.into : o.id}`, who: "4u", line: o.op === "merge" ? o.into : o.id, extra: { lineOp: o }, expires: new Date(at + 86_400_000).toISOString() }, dir);
-}
-
 export function closeDb(dir?: string) { const p = dbPath(dir); dbs.get(p)?.close(); dbs.delete(p); }
 
 const row = (r: any): DbItem => ({ ...r, source_keys: JSON.parse(r.source_keys || "[]"), refs: JSON.parse(r.refs || "[]"), extra: JSON.parse(r.extra || "{}") });
@@ -159,15 +154,23 @@ export const getItem = (id: string, dir?: string): DbItem | undefined => { const
 
 export interface NewItem { title: string; source: string; sourceKey?: string; who?: string; verb?: string; refs?: string[]; urgency?: number; id?: string; created?: string;
 	extra?: Record<string, unknown>; expires?: string; line?: string }
-export function insertItem(a: NewItem, dir?: string): DbItem {
+export type ItemOrigin = { kind: "direct-prompt" } | { kind: "message"; fresh: readonly Msg[]; me: string };
+export const ADD_REFUSED = "4u add refused: only a direct prompt from brook or a person's fresh ask can add an item.";
+
+export function hasAskMessage(sourceKey: string, refs: readonly string[], fresh: readonly Msg[], me: string): boolean {
+	return /^(feishu|wechat|dingtalk|gmail|docs-comments):.+/.test(sourceKey)
+		&& fresh.some(m => refs.includes(m.id) && !!m.sender.trim() && !!m.text.trim() && !isMe(m.sender, me));
+}
+
+const mayAdd = (a: NewItem, o?: ItemOrigin): boolean => o?.kind === "direct-prompt"
+	|| (o?.kind === "message" && hasAskMessage(a.sourceKey ?? "", a.refs ?? [], o.fresh, o.me));
+
+export function insertItem(a: NewItem, dir?: string, origin?: ItemOrigin): DbItem {
+	if (!mayAdd(a, origin)) throw new Error(ADD_REFUSED);
 	const id = a.id ?? randomUUID().slice(0, 8), t = a.created ?? now(), key = a.sourceKey ?? "";
 	db(dir).prepare("INSERT INTO items(id,title,status,urgency,source,source_key,source_keys,who,verb,refs,created,updated,extra,expires,line) VALUES(?,?,'open',?,?,?,?,?,?,?,?,?,?,?,?)")
 		.run(id, a.title.replace(/\s+/g, " ").trim().slice(0, 400), a.urgency ? 1 : 0, a.source.slice(0, 80), key, JSON.stringify(key ? [key] : []), (a.who ?? "").slice(0, 30), a.verb ?? "", JSON.stringify((a.refs ?? []).map(String).slice(0, 40)), t, t, JSON.stringify(a.extra ?? {}), a.expires ?? "", a.line ?? "");
 	return getItem(id, dir)!;
-}
-/** Replace an open item's text and extra (the health runner's upsert). */
-export function setTitleExtra(id: string, title: string, extra: Record<string, unknown>, dir?: string): boolean {
-	return Number(db(dir).prepare("UPDATE items SET title=?, extra=?, updated=? WHERE id=? AND status='open'").run(title.replace(/\s+/g, " ").trim().slice(0, 400), JSON.stringify(extra), now(), id).changes) > 0;
 }
 export function setTitle(id: string, title: string, dir?: string): boolean {
 	return Number(db(dir).prepare("UPDATE items SET title=?, updated=? WHERE id=? AND status='open'").run(title.replace(/\s+/g, " ").trim().slice(0, 400), now(), id).changes) > 0;
@@ -242,7 +245,7 @@ export function staleSources(dir?: string, nowMs = Date.now(), hours = 1): { tex
 		.map(s => ({ text: `${s.name}: no good read for ${Math.round((nowMs - Date.parse(s.last_ok ?? s.error_at!)) / 3_600_000)} h (${s.last_error})`, since: s.last_ok ?? s.error_at! }));
 }
 
-/** Small global values: last tick, weekly review, memory seen, last prune, wechat fetch streaks, parity day. */
+/** Small global values: last tick, memory seen, last prune, wechat fetch streaks, parity day. */
 export const getMeta = (k: string, dir?: string): string | undefined => (db(dir).prepare("SELECT v FROM meta WHERE k=?").get(k) as any)?.v ?? undefined;
 export const setMeta = (k: string, v: string, dir?: string) => { db(dir).prepare("INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(k, v); };
 
@@ -291,10 +294,6 @@ export function setFeedback(round: number, sourceKey: string, label: string, dir
 }
 export const messagesSince = (since: string, dir?: string): { id: string; source: string; source_key: string; time: string; sender: string; text: string; verdict: string; item_id: string; round: number; feedback: string; at: string }[] =>
 	db(dir).prepare("SELECT m.*, coalesce(r.started,'') AS at FROM messages m LEFT JOIN rounds r ON r.id=m.round WHERE coalesce(r.started,'') >= ? ORDER BY m.round DESC, m.source_key").all(since) as any;
-/** Items brook closed himself (× / drop) since a time: the weekly review's "he keeps closing X". */
-export const closedByBrook = (since: string, dir?: string): DbItem[] =>
-	(db(dir).prepare("SELECT * FROM items WHERE status='done' AND closed >= ? AND closed_why LIKE 'brook%'").all(since) as any[]).map(row);
-
 /** brook 11-20: messages after 30 days, a round's prompt/raw after 30 days, rounds after 90 days. */
 export function prune(dir?: string, nowMs = Date.now()): { messages: number; traces: number; rounds: number } {
 	const d = db(dir), ago = (days: number) => new Date(nowMs - days * 86_400_000).toISOString();

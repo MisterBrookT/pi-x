@@ -1,20 +1,17 @@
-// brook 12-10 (repo split, PR 2): 4u's config part: the `foryou` section, the weekly review knob and its model roles.
+// brook 12-10 (repo split, PR 2): 4u's config part: the `foryou` section and its model roles.
 // The base config merges it in through plugins/installed-config.ts.
-import { bool, DAYS, hhmm, list, num, obj, oneOf, str, type ConfigPart } from "../core/config-nodes.ts";
+import { bool, list, num, obj, oneOf, str, type ConfigPart } from "../core/config-nodes.ts";
 
 interface ForyouSource { kind: string; id: string; name: string; [k: string]: unknown }
 export interface ForyouSettings { me: string; intervalSec: number; wechatWorkGroups: string[]; sources: ForyouSource[] }
-export interface WeeklyAt { day: typeof DAYS[number]; time: string }
 export const FORYOU_DEFAULTS: ForyouSettings = {
 	me: "brook",
 	intervalSec: 600,
 	wechatWorkGroups: ["Mango", "mango", "Kestrel", "新闻", "舆情", "VAI", "实验室", "课题组", "研究生", "可视化", "10000000007@chatroom", "10000000005@chatroom"],
 	sources: [],
 };
-export const WEEKLY_DEFAULT: WeeklyAt = { day: "Sat", time: "20:00" };
 
 export const config: ConfigPart = {
-	knobs: { "4u": obj({ weeklyAt: obj({ day: oneOf(DAYS, "weekday of the 4u weekly filter review"), time: hhmm("time of the weekly review (Shanghai)") }) }) },
 	fields: {
 		// brook 12-06 (item 5): 4u's settings, folded in from ~/.phi/proactive/config.json.
 		foryou: obj({
@@ -42,7 +39,7 @@ export const config: ConfigPart = {
 		}),
 	},
 	// brook 12-13: the 4u feed is the inspector section 'feed'; with 4u installed the default tabs add a Feed tab (after the base's Info, Board, Files).
-	defaults: { knobs: { "4u": { weeklyAt: WEEKLY_DEFAULT } }, foryou: FORYOU_DEFAULTS, inspector: { tabs: [
+	defaults: { foryou: FORYOU_DEFAULTS, inspector: { tabs: [
 		{ name: "Info", icon: "info", sections: ["info", "helpers", "cron", "todo", "foryou"] }, { name: "Board", icon: "users", sections: ["board"] }, { name: "Files", icon: "folder", sections: ["files"] }, { name: "Feed", icon: "list", sections: ["feed"] }] } },
 	roles: {
 		"4u-round": { provider: "phi-codex", family: "luna", version: "newest" },

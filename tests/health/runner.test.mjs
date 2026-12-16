@@ -15,27 +15,11 @@ const tmp = () => mkdtempSync(join(tmpdir(), "health-run-"));
 const db = await import("../../plugins/foryou/db.ts");
 const { applyResults, runChecks, CHECKS, checkAccounts, checkSources, checkModel, checkNightly, checkPiBump, checkRelease, HEALTH } = await import("../../plugins/health/runner.ts");
 
-test("fail upserts ONE item per check id (count+1, last_seen, newest text); ok closes it with 'passed <time>'", async () => {
-	const dir = tmp(), t1 = new Date("2026-12-05T10:00:00Z"), t2 = new Date("2026-12-05T10:10:00Z"), t3 = new Date("2026-12-05T10:20:00Z");
-	await applyResults([{ id: "4u-model", fail: "4u model step failed 3 rounds: token expired" }], dir, t1);
-	await applyResults([{ id: "4u-model", fail: "4u model step failed 4 rounds: token expired" }], dir, t2);
-	let open = db.openItems(dir).filter(i => i.source === HEALTH);
-	assert.equal(open.length, 1);
-	assert.equal(open[0].source_key, "health:4u-model");
-	assert.equal(open[0].title, "4u model step failed 4 rounds: token expired");
-	assert.deepEqual([open[0].extra.count, open[0].extra.last_seen], [2, t2.toISOString()]);
-	await applyResults([{ id: "4u-model" }], dir, t3);
-	open = db.openItems(dir).filter(i => i.source === HEALTH);
-	assert.equal(open.length, 0);
-	assert.equal(db.allItems(dir).find(i => i.source_key === "health:4u-model").closed_why, `passed ${t3.toISOString()}`);
-	db.closeDb(dir);
-});
-
-test("a check that has nothing to say (skip) leaves its item alone", async () => {
-	const dir = tmp();
-	await applyResults([{ id: "sources", fail: "Feishu unread" }], dir);
-	await applyResults([{ id: "sources", skip: true }], dir);
-	assert.equal(db.openItems(dir).filter(i => i.source_key === "health:sources").length, 1);
+test("health alerts never change the 4u list", async () => {
+	const dir = tmp(), old = db.insertItem({ title: "old health notice", source: HEALTH, sourceKey: "health:accounts" }, dir, { kind: "direct-prompt" });
+	await applyResults([{ id: "accounts", fail: "signed out" }, { id: "4u-model", fail: "model failed" }], async () => assert.fail("unowned alerts are not delivered"));
+	assert.deepEqual(db.openItems(dir).map(i => i.id), [old.id]);
+	assert.equal(db.getItem(old.id, dir).title, "old health notice");
 	db.closeDb(dir);
 });
 
@@ -104,15 +88,11 @@ test("a red night on a reverted pi is the pi-bump check's failure only", () => {
 });
 
 // brook 12-10 (approved plan): "health check goes directly to corresponding agents, deterministic, by rule match".
-test("an owned check goes to its agent, not the 4u list; a pass sends 'fixed'; an old item of it is closed", async () => {
+test("an owned check goes to its agent, not the 4u list; a pass sends 'fixed'", async () => {
 	const { OWNER } = await import("../../plugins/health/runner.ts");
 	assert.deepEqual(OWNER, { nightly: "phi", "pi-bump": "phi", release: "phi", memory: "hub", disk: "hub" });
-	const dir = tmp(), sent = [], deliver = async r => { sent.push(r); };
-	db.insertItem({ title: "old memory item", source: HEALTH, sourceKey: "health:memory", who: HEALTH, created: "2026-12-09T00:00:00Z" }, dir);
-	const r = await applyResults([{ id: "memory", fail: "swap 4 of 5 GB" }, { id: "nightly" }, { id: "accounts", fail: "apple is signed out" }], dir, new Date(), deliver);
+	const sent = [], deliver = async r => { sent.push(r); };
+	const r = await applyResults([{ id: "memory", fail: "swap 4 of 5 GB" }, { id: "nightly" }, { id: "accounts", fail: "apple is signed out" }], deliver);
 	assert.deepEqual(sent, [{ to: "hub", from: HEALTH, key: "memory", text: "swap 4 of 5 GB" }, { to: "phi", from: HEALTH, key: "nightly", text: "", fixed: true }]);
 	assert.deepEqual(r.sent, ["memory"]);
-	assert.deepEqual(db.openItems(dir).map(i => i.source_key), ["health:accounts"], "only the check that needs brook is a 4u item");
-	assert.equal(db.allItems(dir).find(i => i.title === "old memory item").closed_why, "sent to hub");
-	db.closeDb(dir);
 });

@@ -24,7 +24,7 @@ const { addItem } = await import("../../plugins/foryou/items.ts");
 /* A phone on cellular/Wi-Fi to the Worker and on to the Mac: each relay hop waits LAG ms. */
 const LAG = 150;
 async function rig(t, { fail = false } = {}) {
-	const d = mkdtempSync(join(tmpdir(), "fy-fc-")); mkdirSync(join(d, "memory")); 	const items = ["Oak Yang shares an image", "Chen Kai: timesheet", "WISE talk slides"].map(title => addItem({ text: title, source: "Feishu: K", sourceKey: "feishu:k" }, d));
+	const d = mkdtempSync(join(tmpdir(), "fy-fc-")); mkdirSync(join(d, "memory")); 	const items = ["Oak Yang shares an image", "Chen Kai: timesheet", "WISE talk slides"].map(title => addItem({ text: title, source: "Feishu: K", sourceKey: "feishu:k" }, d, undefined, { kind: "direct-prompt" }));
 	const page = remoteAppHtml.replace("<script>", `<script>\n${remoteRelayWebScript}\n`);
 	const srv = createServer((_q, res) => { res.writeHead(200, { "content-type": "text/html" }); res.end(page); });
 	const rooms = new Map(), wss = new WebSocketServer({ noServer: true });

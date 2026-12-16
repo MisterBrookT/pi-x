@@ -20,7 +20,7 @@ test("expires: model value kept, default 1 h after the last message, brook items
 		{ source: "Feishu: B", sourceKey: "feishu:b", fresh: [{ id: "m2", time: "2026-11-20T02:00:00.000Z", sender: "B", text: "paper due Fri" }], context: [] }];
 	const v = round.parseRound(JSON.stringify({ add: [{ title: "where to go", source_key: "wechat:a", msg_ids: ["m1"] }, { title: "paper", source_key: "feishu:b", msg_ids: ["m2"], expires: "" }], merge: [], update: [], close: [] }));
 	round.applyRound(v, batches, db.startRound(dir), dir);
-	const mine = db.insertItem({ title: "brook's own todo", source: "4u chat" }, dir);
+	const mine = db.insertItem({ title: "brook's own todo", source: "4u chat" }, dir, { kind: "direct-prompt" });
 	const byKey = Object.fromEntries(db.openItems(dir).map(i => [i.source_key || "me", i]));
 	assert.equal(byKey["wechat:a"].expires, "2026-11-20T03:00:00.000Z");
 	assert.equal(byKey["feishu:b"].expires, "");
@@ -44,7 +44,8 @@ test("prompt.md: seeded with the default when missing, read as the template, has
 	const t2 = round.readPromptTemplate(dir);
 	assert.notEqual(round.promptHash(t2), round.promptHash(t));
 	const p = round.roundPrompt({ me: "brook", memory: "", batches: [], open: [], now: "N", template: t2 });
-	assert.equal(p, "ME=brook NOW=N OPEN=(none) HIST=(none) MSG=");
+	assert.ok(p.startsWith("ME=brook NOW=N OPEN=(none) HIST=(none) MSG="));
+	assert.match(p, /fresh message from a person that asks brook/);
 	const rid = db.startRound(dir);
 	db.setRoundTrace(rid, { prompt: p, raw: "{}", promptHash: round.promptHash(t2) }, dir);
 	assert.equal(db.db(dir).prepare("SELECT prompt_hash FROM rounds WHERE id=?").get(rid).prompt_hash, round.promptHash(t2));
@@ -53,9 +54,9 @@ test("prompt.md: seeded with the default when missing, read as the template, has
 
 test("memory in the prompt: open items with age, expires, last 3 messages; recent closes with closed_why", () => {
 	const dir = tmp();
-	const it = db.insertItem({ title: "asks for CSV", source: "WeChat: K", sourceKey: "wechat:k", who: "K", created: "2026-11-20T00:00:00.000Z", expires: "2026-11-20T05:00:00.000Z" }, dir);
+	const it = db.insertItem({ title: "asks for CSV", source: "WeChat: K", sourceKey: "wechat:k", who: "K", created: "2026-11-20T00:00:00.000Z", expires: "2026-11-20T05:00:00.000Z" }, dir, { kind: "direct-prompt" });
 	db.saveMessages([1, 2, 3, 4].map(n => ({ id: `k${n}`, source: "WeChat: K", sourceKey: "wechat:k", time: `2026-11-20 0${n}:00`, sender: "K", text: `msg ${n}`, verdict: "pass", itemId: it.id })), 1, dir);
-	const x = db.insertItem({ title: "group asks for notes", source: "WeChat: G", sourceKey: "wechat:g" }, dir);
+	const x = db.insertItem({ title: "group asks for notes", source: "WeChat: G", sourceKey: "wechat:g" }, dir, { kind: "direct-prompt" });
 	db.closeItem(x.id, "brook: not mine", dir);
 	const p = round.roundPrompt({ me: "brook", memory: "", batches: [], open: db.openItems(dir), now: "N", nowMs: Date.parse("2026-11-20T02:00:00.000Z"),
 		closed: db.recentClosed(30, dir), lastMsgs: id => db.itemMessages(id, 3, dir) });

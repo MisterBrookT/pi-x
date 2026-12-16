@@ -7,6 +7,7 @@
 // returning add/merge(item_id)/update/close. Remove the 60s fast lane ... NO urgent exception."
 import assert from "node:assert/strict";
 import test from "node:test";
+import { addLive } from "../helpers/fy-live.mjs";
 import { mkdtempSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,7 +38,7 @@ test("old inbox.jsonl and live.json are ignored and left untouched", () => {
 
 test("tool API: add / update / remove / restore on the db, nothing written to inbox.jsonl", () => {
 	const dir = tmp();
-	const it = items.addItem({ text: "Reply to Noel", source: "WeChat: Noel", sourceKey: "wechat:k" }, dir);
+	const it = items.addItem({ text: "Reply to Noel", source: "WeChat: Noel", sourceKey: "wechat:k" }, dir, undefined, { kind: "direct-prompt" });
 	assert.ok(items.listItems(dir).some(x => x.id === it.id));
 	assert.ok(items.updateItem(it.id, "Reply to Noel today", dir));
 	assert.equal(db.getItem(it.id, dir).title, "Reply to Noel today");
@@ -52,8 +53,8 @@ test("tool API: add / update / remove / restore on the db, nothing written to in
 
 test("live rows are items: one per chat, close drops it, restore brings it back", () => {
 	const dir = tmp();
-	const a = live.addLive(dir, { source: "WeChat: K", sourceKey: "wechat:k", why: "K asks", gist: "asks for CSV" });
-	live.addLive(dir, { source: "WeChat: K", sourceKey: "wechat:k", why: "K again", gist: "asks again" });
+	const a = addLive(dir, { source: "WeChat: K", sourceKey: "wechat:k", why: "K asks", gist: "asks for CSV" });
+	addLive(dir, { source: "WeChat: K", sourceKey: "wechat:k", why: "K again", gist: "asks again" });
 	assert.equal(live.readLive(dir).length, 1);
 	assert.ok(live.dropLive(a.id, dir));
 	assert.equal(live.readLive(dir).length, 0);
@@ -64,8 +65,8 @@ test("live rows are items: one per chat, close drops it, restore brings it back"
 
 test("round: one verdict adds, merges, updates, closes; every message is logged with its verdict", () => {
 	const dir = tmp();
-	const old = db.insertItem({ title: "Noel asks for CSV", source: "WeChat: Noel", sourceKey: "wechat:k" }, dir);
-	const gone = db.insertItem({ title: "Lee asks for slides", source: "Feishu: Lee", sourceKey: "feishu:l" }, dir);
+	const old = db.insertItem({ title: "Noel asks for CSV", source: "WeChat: Noel", sourceKey: "wechat:k" }, dir, { kind: "direct-prompt" });
+	const gone = db.insertItem({ title: "Lee asks for slides", source: "Feishu: Lee", sourceKey: "feishu:l" }, dir, { kind: "direct-prompt" });
 	const batches = [
 		{ source: "WeChat: Noel", sourceKey: "wechat:k", fresh: [{ id: "m1", time: "t", sender: "Noel", text: "the Oct one pls" }], context: [] },
 		{ source: "Feishu: Ann", sourceKey: "feishu:a", fresh: [{ id: "m2", time: "t", sender: "Ann", text: "can you review my PR today?" }, { id: "m3", time: "t", sender: "Ann", text: "lol" }], context: [] },

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addLive } from "../../plugins/foryou/live-strip.ts";
+import { addLive } from "../helpers/fy-live.mjs";
 import { forYouHub, forYouRelayAllowed } from "../../plugins/foryou/hub.ts";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
 import { registerHubPlugin } from "../../plugins/core/hub-plugin.ts";

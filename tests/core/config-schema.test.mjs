@@ -38,8 +38,6 @@ const FLIPS = {
 	"knobs.health.days": [["Sat"], async () => (await import("../../plugins/health/rules.ts")).loadConfig().days, [6]],
 	"knobs.ui.aboveInput": [["waits", "jobs", "health"], async () => (await import("../../plugins/core/screen-state.ts")).PLACE().health, "aboveInput", { "knobs.ui.footer": ["talk"] }],
 	"knobs.ui.footer": [["talk", "health", "jobs"], async () => (await import("../../plugins/core/screen-state.ts")).PLACE().jobs, "footer", { "knobs.ui.aboveInput": ["waits"] }],
-	"knobs.4u.weeklyAt.day": ["Mon", async () => (await import("../../plugins/foryou/filter-review.ts")).reviewDue({}, Date.parse("2026-11-09T12:01:00Z")), true],
-	"knobs.4u.weeklyAt.time": ["09:00", async () => (await import("../../plugins/foryou/filter-review.ts")).reviewDue({}, Date.parse("2026-11-07T01:01:00Z")), true],
 	"knobs.reload.afterDeploy": ["off", async () => C.readConfig().knobs.reload.afterDeploy],
 	"knobs.subagents.model": ["same", async () => (await import("../../plugins/subagents/simple-subagent.ts")).childModel(undefined, { model: { provider: "a", id: "claude-opus-5-5" }, thinking: "high", available: [{ provider: "a", id: "claude-sonnet-5-5" }] }, "scout"), "a/claude-opus-5-5:low"],
 	"knobs.subagents.thinking": ["same", async () => (await import("../../plugins/subagents/simple-subagent.ts")).childModel(undefined, { model: { provider: "a", id: "claude-opus-5-5" }, thinking: "high", available: [] }, "worker"), "a/claude-opus-5-5:high"],
@@ -80,7 +78,6 @@ test("item 10: defaults spread in code come from the defaults file", async () =>
 	assert.deepEqual((await import("../../plugins/shared/models.ts")).MODEL_DEFAULTS, d.models);
 	assert.deepEqual((await import("../../plugins/account/routing-spec.ts")).ROUTING_DEFAULTS, d.routing);
 	assert.deepEqual((await import("../../plugins/remote/transports/index.ts")).DEFAULT_TRANSPORTS, d.remote.transports);
-	assert.equal((await import("../../plugins/foryou/filter-review.ts")).DEFAULT_AT, `${d.knobs["4u"].weeklyAt.day} ${d.knobs["4u"].weeklyAt.time}`);
 	assert.deepEqual((await import("../../plugins/remote/web/themes/theme-hub.ts")).autoThemes(), d.remote.theme);
 });
 

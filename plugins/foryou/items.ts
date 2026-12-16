@@ -1,7 +1,7 @@
 // brook 11-10 ("simple is greatest"): a 4u item is text, a source and maybe refs. Two things happen to it: brook
 // comments on it (Enter puts the text in the input) or it is removed (× or the foryou tool). No statuses, lines,
 // buttons, owners or levels. Stored in foryou.db items (title = the text).
-import { closeItem, getItem, insertItem, openItems, reopenItem, setTitle, type DbItem } from "./db.ts";
+import { closeItem, getItem, insertItem, openItems, reopenItem, setTitle, type DbItem, type ItemOrigin } from "./db.ts";
 import { clearLive } from "./live-strip.ts";
 import { loopEvent } from "./proactive-store.ts";
 import { isBacklog } from "./source-rules.ts";
@@ -21,12 +21,11 @@ export function backlogItems(dir?: string): FlatItem[] {
 	return openItems(dir).filter(backlog).map(flat);
 }
 
-export function addItem(a: { text: string; source: string; refs?: string[]; sourceKey?: string; quiet?: boolean; by?: string }, dir?: string, now = new Date()): FlatItem | undefined {
+export function addItem(a: { text: string; source: string; refs?: string[]; sourceKey?: string; quiet?: boolean; by?: string }, dir?: string, now = new Date(), origin?: ItemOrigin): FlatItem | undefined {
 	const text = a.text?.replace(/\s+/g, " ").trim(), source = a.source?.trim();
-	// brook 12-05 (B v2): "health" items have one writer, the health runner (plugins/health/runner.ts).
-	if (!text || !source || /^health$/i.test(source)) return undefined;
+	if (!text || !source) return undefined;
+	const it = insertItem({ title: text, source, sourceKey: a.sourceKey ?? "", refs: a.refs, created: now.toISOString(), id: Math.random().toString(16).slice(2, 10), ...(a.by ? { extra: { by: a.by } } : {}) }, dir, origin);
 	if (a.sourceKey) clearLive(a.sourceKey, dir);
-	const it = insertItem({ title: text, source, sourceKey: a.sourceKey ?? "", refs: a.refs, created: now.toISOString(), id: Math.random().toString(16).slice(2, 10), ...(a.by ? { extra: { by: a.by } } : {}) }, dir);
 	loopEvent({ id: it.id, status: "pending", title: it.title }, "created");
 	return flat(it);
 }

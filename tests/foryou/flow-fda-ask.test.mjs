@@ -13,27 +13,23 @@ test("probe: without Full Disk Access the app folder is not touched (no per-app 
   assert.equal(await probeApp("wechat", { fda: async () => true, list: async () => "ok" }), "ok");
 });
 
-test("ask: opens the Full Disk Access pane and adds one item, once ever; never when not blocked", () => {
-  let asked = false; const opened = [], items = [];
-  const d = { asked: () => asked, markAsked: () => { asked = true; }, open: u => opened.push(u), addItem: t => items.push(t) };
+test("ask: opens the Full Disk Access pane once; never when not blocked", () => {
+  let asked = false; const opened = [];
+  const d = { asked: () => asked, markAsked: () => { asked = true; }, open: u => opened.push(u) };
   assert.equal(askFda(false, d), false);
   assert.equal(askFda(true, d), true);
   assert.equal(askFda(true, d), false);
   assert.deepEqual(opened, [FDA_SETTINGS]);
   assert.match(FDA_SETTINGS, /Privacy_AllFiles/);
-  assert.equal(items.length, 1);
-  assert.match(items[0], /Open Settings/);
 });
 
 // brook 12-11: "no separate app": the 4u launcher app merges into Phi.app (one macOS identity). launchd runs the daemon as
 // `/Applications/Phi.app/Contents/MacOS/phi-mac --run ...`; the Full Disk Access grant and the ask name "Phi".
-test("plist: the daemon runs under Phi.app --run; the ask names Phi", () => {
+test("plist: the daemon runs under Phi.app --run", () => {
   const pl = readFileSync(new URL("../../scripts/dev.brook.phi-proactive.plist", import.meta.url), "utf8");
   const args = [...pl.split("<key>ProgramArguments</key>")[1].split("</array>")[0].matchAll(/<string>([^<]*)<\/string>/g)].map(m => m[1]);
   assert.deepEqual(args.slice(0, 3), ["/Applications/Phi.app/Contents/MacOS/phi-mac", "--run", "/bin/sh"]);
   assert.match(args.at(-1), /exec \/opt\/homebrew\/bin\/node __HOME__\/\.phi\/live\/personal\/plugins\/foryou\/daemon\.ts$/);
-  const items = []; askFda(true, { asked: () => false, markAsked: () => {}, open: () => {}, addItem: t => items.push(t) });
-  assert.match(items[0], /turn on "Phi"/);
 });
 
 test("no tracked file names the old 'Phi Proactive' app or its launcher", async () => {

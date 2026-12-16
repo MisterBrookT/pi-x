@@ -8,13 +8,13 @@ export const fyStatus = (dir, id) => fyItems(dir).find(i => i.id === id)?.status
 /** What appending {id, status: done} to inbox.jsonl used to do. */
 export const fyClose = (dir, id, why = "done") => closeItem(id, why, dir);
 /** What appending a new item line used to do. */
-export const fyAdd = (dir, it) => insertItem({ id: it.id, title: it.title, source: it.source ?? "", sourceKey: it.sourceKey ?? "", refs: it.refs, created: it.at, draft: it.note, who: it.who?.name }, dir);
+export const fyAdd = (dir, it) => insertItem({ id: it.id, title: it.title, source: it.source ?? "", sourceKey: it.sourceKey ?? "", refs: it.refs, created: it.at, draft: it.note, who: it.who?.name }, dir, { kind: "direct-prompt" });
 /** Seed items the way an old inbox.jsonl text read (its open and on-it items); brook 12-09: foryou.db is the only store. */
 export function fySeed(dir, text) {
 	const KNOWN = new Set(["id", "at", "title", "why", "action", "howToRead", "prepared", "preparedAt", "note", "source", "sourceKey", "refs", "status", "session", "sessionCwd", "who"]);
 	for (const i of parseInbox(text).filter(i => i.status === "pending" || i.status === "onit")) {
 		const extra = Object.fromEntries(Object.entries(i).filter(([k]) => !KNOWN.has(k)));
-		insertItem({ id: i.id, title: i.title ?? "", source: i.source ?? "", sourceKey: i.sourceKey ?? "", refs: i.refs, created: i.at, who: i.who?.name ?? (typeof i.who === "string" ? i.who : undefined), extra }, dir);
+		insertItem({ id: i.id, title: i.title ?? "", source: i.source ?? "", sourceKey: i.sourceKey ?? "", refs: i.refs, created: i.at, who: i.who?.name ?? (typeof i.who === "string" ? i.who : undefined), extra }, dir, { kind: "direct-prompt" });
 		if (i.status === "onit") setOwner(i.id, i.session || "session", i.sessionCwd ?? "", dir);
 	}
 }

@@ -13,3 +13,9 @@ Why the personal plugins are the way they are. Same rules as the base's docs/dec
 - **Decision:** replaces 12-09 "Phi Proactive keeps bundle id ...". The launcher app and its installer are gone. The plist runs `/Applications/Phi.app/Contents/MacOS/phi-mac --run /bin/sh -c ...` (base `apps/phi-mac`, signed with "TapTalk Dev" as `dev.brook.phi`; its build fails on ad hoc or a changed certificate). Install: `npm run daemon:install`. The first-run ask (one Full Disk Access pane open, one 4u item, meta `fda_asked`) now names "Phi".
 - **Why:** brook 12-11: "no separate app". One app, one identity, one grant.
 - **Cost:** brook turns on Full Disk Access for "Phi" once by hand.
+
+## 2026-12-16: only direct requests and intake from people add 4u items
+
+- **Decision:** a fresh ask from a person can be added by the 4u round. Otherwise, only the `foryou add` tool in a run started by brook's direct prompt may add an item. Health and other alerts go to their owning session if there is one. Line changes, the weekly review, and the Full Disk Access prompt no longer add items; old outside senders may resolve existing notices but not add them.
+- **Why:** the list is for what brook wants to act on, not a feed of automated notices.
+- **Cost:** outside senders that used 4u for alerts must deliver them to an owner instead.

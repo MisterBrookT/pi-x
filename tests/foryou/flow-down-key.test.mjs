@@ -3,6 +3,7 @@
 // brook 11-10 (via 4u): "for you and subagents change their shortcut, 4u items use down arrow, because that's more frequent."
 // ↓ on an empty input focuses the 4u strip's first item; the subagent line keeps only ←.
 import assert from "node:assert/strict";
+import { addLive } from "../helpers/fy-live.mjs";
 import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,7 +15,7 @@ import { fleetThroughWrapper } from "../helpers/fleet-line.mjs";
 const DOWN = "\x1b[B", LEFT = "\x1b[D";
 
 async function mac(t, draft) {
-	const { addLive } = await import("../../plugins/foryou/live-strip.ts");
+
 	const d = mkdtempSync(join(tmpdir(), "phi-fy-down-")); 	addLive(d, { source: "WeChat: A", sourceKey: "wechat:a", why: "First ask" });
 	const handlers = {}, widgets = [];
 	const pi = { registerTool() {}, registerShortcut() {}, registerCommand() {}, registerMessageRenderer() {}, registerMarkdownTransformer() {}, sendMessage() {}, getActiveTools: () => [], setActiveTools() {}, on: (e, h) => { (handlers[e] ??= []).push(h); }, sendUserMessage() {} };

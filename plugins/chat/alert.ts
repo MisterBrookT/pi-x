@@ -1,7 +1,7 @@
 // brook 12-10 (approved plan): a watchdog or health alert goes to the agent that owns it, not to brook's 4u list.
 // One fixed rule per alert, set by the sender (watch.toml `notify = "<session>"`, health runner OWNER): the same alert
 // always reaches the same session. A session that is not running gets the alert in its chat inbox and is started, so
-// nothing waits on someone opening it. The agent works on it and adds a 4u item only when it needs brook.
+// nothing waits on someone opening it. The owning session handles it.
 // CLI: scripts/alert.mjs. State: phi.db kv `alert-sent` (key -> last text sent) and `alert-started` (session -> ms).
 import { kvGet, kvSet } from "../core/phidb.ts";
 import { launchPi } from "../core/launch.ts";
@@ -32,14 +32,14 @@ export async function deliverAlert(r: AlertReq, deps: AlertDeps = {}): Promise<A
 	if (r.fixed) {
 		if (!(id in sent)) return { status: "not_open", to };
 		delete sent[id]; kvSet(SENT, sent);
-		send(from, to, `Alert fixed (${key}): ${text || "cleared"}. If you opened a 4u item for it, close it.`, root);
+		send(from, to, `Alert fixed (${key}): ${text || "cleared"}.`, root);
 		return { status: "fixed", to };
 	}
 	// Same alert: quiet, except one reminder every REMIND_MS (hub 12-14: "alert once, then quiet until it changes, or
 	// remind once every few hours"). A changed text (critical, a new process, cleared) is sent at once.
 	const at = kvGet<Record<string, number>>(SENT_AT, {});
 	if (sent[id] === text && now - (at[id] ?? now) < REMIND_MS) return { status: "unchanged", to };
-	send(from, to, `Alert (${key}), yours to handle: ${text}\nFix it or check it. Add a 4u item (foryou add, source "${from}") only if you need brook to decide; close it when the alert clears.`, root);
+	send(from, to, `Alert (${key}), yours to handle: ${text}\nFix it or check it.`, root);
 	sent[id] = text; kvSet(SENT, sent); kvSet(SENT_AT, { ...at, [id]: now });
 	const started = isLive(to, root) ? false : await startAsleep(to, root, now, deps.launch);
 	return { status: "sent", to, ...(started ? { started } : {}) };
