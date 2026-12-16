@@ -1,6 +1,6 @@
 // @area models @speed commit
 // brook 11-12 (via 4u): "launch all jobs tonight": a small live smoke, because three bugs passed tests but were wrong
-// live. `npm run smoke:live` sends one real one-word prompt per DEFAULT_CHAIN model; this tests its logic only
+// live. `npm run smoke:live` sends one real one-word prompt per model in Auto's order; this tests its logic only
 // (no network): one line per model, a 4xx is named and fails loudly, and a fallback cannot hide a broken model.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -30,14 +30,12 @@ test("a 4xx is named and fails loudly (11-12: claude_code_version_too_old)", () 
 	assert.equal(report([{ ok: true, line: "x" }]).exitCode, 0);
 });
 
-test("each model is asked directly: Phi's provider plugins only, never the fallback chain; each default model, one-word prompt", async () => {
+test("each model is asked directly: Phi's provider plugins only, never the fallback chain; one-word prompt", async () => {
 	const args = smokeArgs("phi-codex/gpt-6.1-sol");
 	assert.ok(args.includes("--no-extensions") && args.includes("--no-session") && args.includes("--print"));
 	assert.ok(args.some(a => a.endsWith("plugins/phi-anthropic/index.ts")) && args.some(a => a.endsWith("plugins/phi-codex/index.ts")));
 	assert.equal(args.some(a => /model-chain/.test(a)), false, "a fallback would hide the broken model");
 	assert.equal(args[args.indexOf("--model") + 1], "phi-codex/gpt-6.1-sol");
 	assert.equal(args.at(-1), PROMPT); assert.ok(PROMPT.length < 40);
-	const { DEFAULT_CHAIN } = await import('../../plugins/account/chain.ts');
-	assert.equal(DEFAULT_CHAIN.length, 2, "one prompt per default model, no DeepSeek");
 	assert.match(readFileSync(new URL("../../package.json", import.meta.url), "utf8"), /"smoke:live": "node scripts\/smoke-live.mjs"/);
 });

@@ -12,8 +12,8 @@ const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "route-global-"));
 // The default order: Opus then Sol.
 process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "route-global-agent-"));
-const { autoModels } = await import("../../plugins/account/route-decide.ts");
-const DEFAULT_MODELS = autoModels();
+const DEFAULT_MODELS = [{ model: "phi-anthropic/claude-opus-5-5", family: "claude" }, { model: "phi-codex/gpt-6.2-sol", family: "codex" }];
+writeFileSync(join(process.env.PI_CODING_AGENT_DIR, "settings.json"), JSON.stringify({ enabledModels: DEFAULT_MODELS.map(m => m.model) }));
 const { default: register, evidence } = await import("../../plugins/account/chain.ts");
 const [OPUS, SOL] = DEFAULT_MODELS.map(s => s.model);
 

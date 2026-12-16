@@ -14,7 +14,7 @@ flowchart LR
 | Part | File | Job |
 |---|---|---|
 | Rule | `plugins/account/route-decide.ts` | `decide(models, accounts, events, now, seats, session, spec, ask)` → model + account, interpreting config.json `routing`. No file, no clock: same inputs, same answer |
-| Models | `routing.provider.auto_order`, each as its role model | Order to try, top to bottom |
+| Models | Pi's scoped models (settings.json `enabledModels`), grouped by provider | Order to try, top to bottom |
 | Chain | `plugins/account/chain.ts` | Auto mode, failure log (`route-log.ts` only writer), context cap, model pick synced across sessions (`model-pick.json`) |
 | Accounts | `plugins/account/accounts.ts` | Which logins exist, enabled, signed in as which email, last usage. Never picks |
 | Claude | `plugins/phi-anthropic` | Ported from omp; reads Claude Code credentials read-only. Unofficial transport: may risk the account |
@@ -29,11 +29,11 @@ Context cap: `context-limit.json` (from the hub, default 220k); scoped models re
 The rule is one strict config section, `routing` in `~/.phi/config.json` (defaults and schema in `plugins/account/routing-spec.ts`); `route-decide.ts` interprets it and hard-codes no rule. An unknown, missing or wrong-typed key is refused, naming the key.
 
 ```json
-{"provider":{"auto_order":["claude","codex"],"switch_when_locked_out":false},
+{"provider":{"switch_when_locked_out":false},
  "account":{"keep_while_working":true,"spread_new_session":true,"spread_new_subagent":true,"next_on_limit":true,"skip_below_percent":5}}
 ```
 
-**Provider.** Auto (`phi-auto/auto`) tries `auto_order`, each provider as its role model (`main` = newest Opus, `fallback` = newest sol in `plugins/shared/models.ts`; config.json `models` overrides): the first provider with a usable account. A model brook picked (`/model`, Ctrl+P, the phone) locks its provider. When the provider is locked and all its accounts are out, `switch_when_locked_out: false` stops with a message naming each account, its reset time and "/model to switch"; it never switches silently. Auto with nothing usable stops the same way and names no model.
+**Provider.** Auto (`phi-auto/auto`) tries brook's Pi scoped models (settings.json `enabledModels`, read through Pi's `SettingsManager` on every decision, minus Auto itself): the first with a usable account. On failure: the same model's other accounts, then the next scoped model of the same provider, then the next provider in list order. An empty or Auto-only scope falls back to the `main`/`fallback` roles (`plugins/shared/models.ts`) with a one-line notice. A model brook picked (`/model`, Ctrl+P, the phone) locks its provider. When the provider is locked and all its accounts are out, `switch_when_locked_out: false` stops with a message naming each account, its reset time and "/model to switch"; it never switches silently. Auto with nothing usable stops the same way and names no model.
 
 **Account.** The same rules for every provider:
 
@@ -53,7 +53,7 @@ A live session = last request within `LIVE_MS` (30 min), read from phi.db kv `se
 
 | Input | Where it comes from |
 |---|---|
-| models | `auto_order` as role models |
+| models | Pi scope, grouped by provider |
 | accounts | `accounts.ts`: on/off, signed in (as the right email), denied, last usage reading and when it was measured |
 | events | phi.db log `route-event`: one row per reported failure, append-only |
 | seats | phi.db kv `session-accounts`: the account each session last used, and when |

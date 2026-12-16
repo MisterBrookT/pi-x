@@ -1,19 +1,18 @@
 // The one routing decision: an interpreter of the routing spec (routing-spec.ts, config.json `routing`). No rule is
 // hard-coded here; every choice below reads a spec key. One pure function: no file, no clock, no memory.
-// PROVIDER: Auto tries spec.provider.auto_order (claude, codex), each as its role model (shared/models.ts main / fallback):
-// the first provider with a usable account. A model brook picked locks its provider; when all its accounts are out it
-// moves to the auto order only if switch_when_locked_out, else it stops.
+// PROVIDER: Auto tries the models it is given (chain.ts: brook's Pi scope, grouped by provider) in order: the first with a
+// usable account. A model brook picked locks its provider; when all its accounts are out it moves on only if
+// switch_when_locked_out, else it stops.
 // ACCOUNT: the same rules for every provider, each a spec.account key.
-import { modelFor } from "../shared/models.ts";
 import { ROUTING_DEFAULTS, type Family, type RoutingSpec } from "./routing-spec.ts";
 export type { Family };
 type Scope = "model" | "account";
 export interface Model { model: string; family: Family }
-const ROLE: Record<Family, "main" | "fallback"> = { claude: "main", codex: "fallback" };
-/** The model Auto uses for a provider (shared/models.ts roles; config.json `models` overrides). */
-const modelOf = (f: Family): Model => ({ model: modelFor(ROLE[f]), family: f });
-/** Auto's model order: the spec's provider order, each as its role model. */
-export const autoModels = (spec: RoutingSpec = ROUTING_DEFAULTS): Model[] => spec.provider.auto_order.map(modelOf);
+/** The account family that sends a "provider/id" model; undefined when no account layer serves its provider. */
+export function familyOf(model: string): Family | undefined {
+	const provider = model.split("/")[0] ?? "";
+	return provider.includes("codex") ? "codex" : provider.includes("anthropic") ? "claude" : undefined;
+}
 /** A session is live while its last request is this recent; only live sessions count on an account. */
 export const LIVE_MS = 30 * 60_000;
 /** One account as data: `usable` = enabled, signed in as its configured email, not denied. `left` is % left, `readAt` when that was measured (epoch ms). */
@@ -70,7 +69,7 @@ function account(m: Model, accounts: Acct[], failed: Ev[], now: number, seats: S
 	return keep(ids.find(id => !near.has(id)) ?? ids[0]!);
 }
 
-/** Auto (no lock): the first provider of `models` with an account. Locked: that model only, unless switch_when_locked_out. */
+/** Auto (no lock): the first of `models` with an account. Locked: that model only, unless switch_when_locked_out. */
 export function decide(models: Model[], accounts: Acct[], events: Ev[], now: number, seats: Seat[], session: string, spec: RoutingSpec = ROUTING_DEFAULTS, ask: Ask = {}): Decision | undefined {
 	const failed = live(events, accounts, now), one = (m: Model) => account(m, accounts, failed, now, seats, session, ask, spec);
 	if (ask.locked) {

@@ -6,7 +6,7 @@ Everything about which login a request runs on: the accounts, their usage readin
 
 `routing-spec.ts` holds the rule as one strict config section (`~/.phi/config.json` `routing`, defaults there); `route-decide.ts` interprets it, hard-coding no rule (docs/method/models.md):
 
-1. Provider: Auto tries `auto_order` (claude, codex), each as its role model; a picked model locks its provider, and when its accounts are all out it stops unless `switch_when_locked_out`.
+1. Provider: Auto tries brook's Pi scoped models (settings.json `enabledModels`, minus Auto), grouped by provider in list order (empty scope: the `main`/`fallback` roles, with a notice); a picked model locks its provider, and when its accounts are all out it stops unless `switch_when_locked_out`.
 2. Account: keep the session's account while working, spread new sessions and subagents over the fewest-sessions account, move only on a limit, skip accounts at or below `skip_below_percent`.
 
 There is no account pin. Failures go to phi.db log `route-event` (`route-log.ts`); kv `route` is only a printout. `chain.ts` is the Pi extension that asks `decide()` on every request; `context-cap.ts` caps context to the model's window; `usage-recheck.ts` reads usage when a limit's time has passed with no newer reading; `default-guard.ts` reports an unknown default provider.

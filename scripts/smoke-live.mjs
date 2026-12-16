@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // brook 11-12 (via 4u): "three bugs today passed tests but were wrong live" (e.g. claude_code_version_too_old, a 400).
-// npm run smoke:live: one real one-word prompt to each model in DEFAULT_CHAIN through Phi's own provider plugins,
+// npm run smoke:live: one real one-word prompt to each model in Auto's order (the Pi scope) through Phi's own provider plugins,
 // one line per model, exit 1 when any fails. Paid calls (three one-word prompts); run by hand, never on reload.
 // The model-chain plugin is NOT loaded: a fallback to the next model would hide the broken one.
 import { spawnSync } from "node:child_process";
@@ -38,8 +38,8 @@ export function report(verdicts) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { createJiti } = await import("jiti");
-  const { DEFAULT_CHAIN } = await createJiti(import.meta.url).import("../plugins/account/chain.ts");
-  const verdicts = DEFAULT_CHAIN.map(model => {
+  const chain = (await createJiti(import.meta.url).import("../plugins/account/chain.ts")).config().chain;
+  const verdicts = chain.map(model => {
     const t0 = Date.now();
     const r = spawnSync("pi", smokeArgs(model), { encoding: "utf8", timeout: 45_000, cwd: root });
     const v = verdict(model, { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", timedOut: r.error?.code === "ETIMEDOUT", ms: Date.now() - t0 });

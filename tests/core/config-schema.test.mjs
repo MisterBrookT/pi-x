@@ -44,7 +44,6 @@ const FLIPS = {
 	"knobs.subagents.closeAfterSeconds": [5, async () => (await import("../../plugins/question/behavior.ts")).behavior("subagentCloseSeconds")],
 	...Object.fromEntries(S.ROLES.map(r => [`models.${r}`, [{ provider: "x-prov", family: "zeta", version: "zeta-9" }, async () => (await import("../../plugins/shared/models.ts")).modelFor(r, []), "x-prov/zeta-9"]])),
 	"accounts": [[{ id: "z", label: "Z" }], async () => (await import("../../plugins/account/accounts.ts")).inventory().map(a => a.id), ["z"]],
-	"routing.provider.auto_order": [["codex", "claude"], async () => (await import("../../plugins/account/routing-spec.ts")).routingSpec().provider.auto_order],
 	...Object.fromEntries(["switch_when_locked_out"].map(k => [`routing.provider.${k}`, [true, async () => (await import("../../plugins/account/routing-spec.ts")).routingSpec().provider[k]]])),
 	...Object.fromEntries(["keep_while_working", "spread_new_session", "spread_new_subagent", "next_on_limit"].map(k => [`routing.account.${k}`, [false, async () => (await import("../../plugins/account/routing-spec.ts")).routingSpec().account[k]]])),
 	"routing.account.skip_below_percent": [20, async () => (await import("../../plugins/account/routing-spec.ts")).routingSpec().account.skip_below_percent],

@@ -1,24 +1,47 @@
 import { registerMessageRenderer } from "../core/shown-renderers.ts";
-import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, matchesGlob } from "node:path";
 import { Text } from "@earendil-works/pi-tui";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, SettingsManager, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { AUTO_KEY } from "../core/model-auto.ts";
-import { autoModels, type Model } from "./route-decide.ts";
+import { defaultCatalog, modelFor } from "../shared/models.ts";
+import { familyOf, type Model } from "./route-decide.ts";
 import { current, evidence, readEvents, seats } from "./route-log.ts";
 import { routingSpec } from "./routing-spec.ts";
 export { evidence };
 import { contextLimit, capContext, installContextCap, loadScope, overLimit, refresh, scopeFresh } from "./context-cap.ts";
 export { capContext };
 
-export const DEFAULT_CHAIN = autoModels().map(s => s.model);
 const home = () => process.env.PHI_HOME ?? join(homedir(), ".phi");
 
-/** Auto's model order (brook 12-06): config.json routing.provider.auto_order, each provider as its role model. No per-session list. */
-export function config(): { chain: string[]; models: Model[] } {
-	const models = autoModels(routingSpec());
-	return { chain: models.map(m => m.model), models };
+/** The roles Auto falls back to when the scope names no model it can route (shared/models.ts, config.json `models`). */
+const FALLBACK_ROLES = ["main", "fallback"];
+const FALLBACK_NOTICE = "Auto: no routable model in your scoped models (settings.json enabledModels); using the provider defaults.";
+type Ref = { provider: string; id: string };
+/** One enabledModels pattern against the catalog, as Pi matches it: "provider/id" or a bare id, globs allowed, ":thinking" ignored. */
+const matches = (pattern: string, m: Ref) => {
+	const p = pattern.replace(/:(off|minimal|low|medium|high|xhigh)$/, ""), key = p.includes("/") ? `${m.provider}/${m.id}` : m.id;
+	return /[*?[]/.test(p) ? matchesGlob(key, p) : key === p;
+};
+/** Rule 2: scoped models grouped by provider, providers in order of first appearance, each group in list order. */
+const byProvider = (models: Model[]): Model[] => [...new Set(models.map(m => m.family))].flatMap(f => models.filter(m => m.family === f));
+
+/**
+ * Auto's model order: brook's Pi scope (settings.json enabledModels, read through Pi's SettingsManager on every call, so
+ * an edit applies on the next decision), minus Auto itself and models no account layer sends, grouped by provider. An
+ * empty or Auto-only scope falls back to the provider defaults and says so in `notice`.
+ */
+export function config(catalog: Ref[] = defaultCatalog()): { chain: string[]; models: Model[]; notice?: string } {
+	const patterns = SettingsManager.create(process.cwd(), getAgentDir()).getEnabledModels() ?? [];
+	const keys = [...new Set(patterns.flatMap(p => catalog.filter(m => matches(p, m)).map(m => `${m.provider}/${m.id}`)))];
+	let models = keys.filter(k => k !== AUTO_KEY).flatMap(k => { const family = familyOf(k); return family ? [{ model: k, family }] : []; });
+	let notice: string | undefined;
+	if (!models.length) {
+		notice = FALLBACK_NOTICE;
+		models = FALLBACK_ROLES.map(r => modelFor(r)).flatMap(k => { const family = familyOf(k); return family ? [{ model: k, family }] : []; });
+	}
+	models = byProvider(models);
+	return { chain: models.map(m => m.model), models, ...(notice ? { notice } : {}) };
 }
 export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhaust|exceed)|usage limit|no Claude account ready|account.{0,30}left\s*[=:]\s*0\b|insufficient.{0,10}(balance|credit)/i.test(text);
 /** @public used by tests via jiti */
@@ -37,12 +60,17 @@ export default function modelChain(pi: ExtensionAPI) {
 	let failed: { id: string; modelKey: string; learned: number; output: boolean } | undefined;
 	const drop = () => { active = undefined; };
 	let session = "";
-	const now = () => current({ home: home(), models: config().models, spec: routingSpec(), ask: { parent: process.env.PI_SUBAGENT_PARENT_SESSION }, accounts: evidence(), seats: seats(), session: session ?? "", find: (p, id) => registry.find(p, id) });
+	// Rule 5: an empty or Auto-only scope is said once per change, not on every request.
+	let said: string | undefined;
+	type Ui = { notify?: (text: string, kind: "info") => void } | undefined;
+	const autoModels = (ui?: Ui) => { const c = config(registry.getAll?.()); if (c.notice !== said) { said = c.notice; if (c.notice) ui?.notify?.(c.notice, "info"); } return c.models; };
+	let ui: Ui;
+	const now = () => current({ home: home(), models: autoModels(ui), spec: routingSpec(), ask: { parent: process.env.PI_SUBAGENT_PARENT_SESSION }, accounts: evidence(), seats: seats(), session: session ?? "", find: (p, id) => registry.find(p, id) });
 
 	pi.events?.on("phi:auto-model:query", (q: any) => { q.model = effective; });
 	pi.registerVirtualModel?.({ provider: "phi-auto", id: "auto", name: "Auto", contextWindow: contextLimit(), thinkingLevels: ["off", "low", "medium", "high"],
 		route(request, ctx) {
-			registry = ctx.modelRegistry; session = ctx.sessionManager?.getSessionId?.() ?? "";
+			registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? "";
 			const d = now(), [provider, id] = d.model.split("/");
 			active = { at: Date.now(), modelKey: d.model };
 			effective = capContext(ctx.modelRegistry.find(provider!, id!));
@@ -70,7 +98,7 @@ export default function modelChain(pi: ExtensionAPI) {
 		if (!wrapped || over.length) ctx.ui?.notify?.(`Context cap not applied: ${wrapped ? over.slice(0, 3).join(", ") : "Pi model catalog shape changed"}`, "warning");
 		// brook 11-13 "current footer only show auto instead of auto(fable5-2)": after a start or reload no request has been
 		// routed yet, so the footer had no model to name until the next answer. Ask decide once here.
-		try { registry = ctx.modelRegistry; session = ctx.sessionManager?.getSessionId?.() ?? ""; const [provider, id] = now().model.split("/"); effective = capContext(ctx.modelRegistry.find(provider!, id!)); } catch { /* no route now: plain "Auto" */ }
+		try { registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; const [provider, id] = now().model.split("/"); effective = capContext(ctx.modelRegistry.find(provider!, id!)); } catch { /* no route now: plain "Auto" */ }
 	});
 	pi.on("before_agent_start", () => { hops = 0; quiet = 0; failed = undefined; drop(); });
 	// What a request's accounts answered went to the shared log the moment the provider reported it (route-log.ts reportAnswer),
@@ -91,7 +119,7 @@ export default function modelChain(pi: ExtensionAPI) {
 		const was = failed;
 		failed = undefined;
 		// Only an error before any output moves on, and one turn can never move more often than the rule has accounts.
-		if (was.output || hops >= config().models.length * evidence().length) return;
+		if (was.output || hops >= autoModels().length * evidence().length) return;
 		const notice = (content: string) => ({ type: "custom_message" as const, customType: "phi-model-chain", content, display: true });
 		let next;
 		try { next = now(); }

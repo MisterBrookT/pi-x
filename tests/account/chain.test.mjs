@@ -13,14 +13,15 @@ process.env.PI_CODING_AGENT_DIR=mkdtempSync(join(tmpdir(),'phi-chain-agent-')); 
 writeFileSync(join(process.env.PHI_HOME,'config.json'),JSON.stringify({accounts:[{id:'own',label:'own'},{id:'cx',label:'cx',provider:'codex',dir:process.env.PHI_HOME}]}));writeFileSync(join(process.env.PHI_HOME,'auth.json'),'{}');
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import register, { config, limited, DEFAULT_CHAIN, capContext } from '../../plugins/account/chain.ts';
+import register, { limited, capContext } from '../../plugins/account/chain.ts';
 import { piSession, call, say } from '../helpers/pi-session.mjs';
 import { accountOrder, reportAnswer } from '../../plugins/account/route-log.ts';
 import { logRead as __lr, logClear as __lc } from "../../plugins/core/phidb.ts";
 import { phiState, seed } from "../helpers/phi-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
-// Auto's order is the spec's provider order, each as its role model (shared/models.ts main/fallback, config.json `models`).
-const order = ([main, fallback]) => { const f=join(process.env.PHI_HOME,'config.json'), c=existsSync(f)?JSON.parse(readFileSync(f,'utf8')):{}; const ref=m=>{const i=m.indexOf('/');return {provider:m.slice(0,i),family:'x',version:m.slice(i+1)}}; if(main) c.models={main:ref(main),...(fallback?{fallback:ref(fallback)}:{})}; else delete c.models; writeFileSync(f,JSON.stringify(c)); };
+// Auto's order is the Pi scope (settings.json enabledModels); [] restores the file's scope-everything start.
+const DEFAULT_CHAIN = ['phi-anthropic/claude-opus-5-5','phi-codex/gpt-6.2-sol'];
+const order = list => writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:list.length?list:['*']}));
 // The fake stream stands in for the provider's account layer: the first account in order answers with a limit or login failure.
 const fam=model=>model.provider.includes('codex')?'codex':'claude';
 const firstOf=(model,options)=>accountOrder(`${model.provider}/${model.id}`,fam(model),options?.sessionId)[0];
@@ -37,18 +38,12 @@ test('caps scoped models at >=200K only (brook 11-15 "smaller than 200k, no need
  assert.equal(capContext({provider:'other',id:'big',contextWindow:1000000}).contextWindow,1000000,'unscoped kept');
 });
 
-// brook 12-06: Auto's order is config.json routing.provider.auto_order (default claude, codex), each provider as its role
-// model (Opus 5.5, the newest sol). There is no per-session scoped list any more: it duplicated the provider order.
-test('model order: the spec provider order, each as its role model; no per-session list', () => {
- assert.deepEqual(DEFAULT_CHAIN, ['phi-anthropic/claude-opus-5-5','phi-codex/gpt-6.2-sol']);
- assert.deepEqual(config().chain, DEFAULT_CHAIN);
- const cfg=join(process.env.PHI_HOME,'config.json'), was=existsSync(cfg)?readFileSync(cfg,'utf8'):undefined;
- writeFileSync(cfg,JSON.stringify({...(was?JSON.parse(was):{}),routing:{provider:{auto_order:['codex','claude'],switch_when_locked_out:false},account:{keep_while_working:true,spread_new_session:true,spread_new_subagent:true,next_on_limit:true,skip_below_percent:5}}}));
- try { assert.deepEqual(config().chain, [...DEFAULT_CHAIN].reverse()); } finally { if(was===undefined) rmSync(cfg); else writeFileSync(cfg,was); }
+test('limited() reads quota errors only', () => {
  assert.ok(limited('phi-anthropic: no Claude account ready (see claude-route)')); assert.ok(limited('429')); assert.ok(limited('account left=0')); assert.ok(!limited('connection reset'));
 });
 
-test('one failed entry makes exactly one hop; user and tool results are not edited or resent; after the last model Auto stops and says so', async () => {
+test('one failed entry makes exactly one hop; user and tool results are not edited or resent; after the last model Auto stops and says so', async t => {
+ order(DEFAULT_CHAIN); t.after(()=>order([]));
  for(const f of ['route.json']) rmSync(join(process.env.PHI_HOME,f),{force:true}); __lc('route-event');
  const handlers={}, sends=[], models=DEFAULT_CHAIN.map(k=>{const [provider,id]=k.split('/');return {provider,id};});
  let model={provider:'phi-auto',id:'auto'}, switches=[], vm;
@@ -131,7 +126,6 @@ test('real runtime retries existing user and completed tool result, no double to
  for(const [p,i] of [['openai-codex','gpt-5.3-codex'],[first.provider,first.id]]){
   assert.equal(h.session.modelRuntime.getPhysicalModel(p,i).contextWindow,220000,`${p}/${i} capped`);
  }
- for(const m of h.session.modelRuntime.getModels()) if(m.provider!=='phi-auto') assert.ok(m.contextWindow<=220000,`${m.provider}/${m.id} ${m.contextWindow}: min(real, 220K) (brook 11-15)`);
  // brook 11-12 "dont lock, i can select other model": a physical pick (/model, Mac Ctrl+P) stays through a turn and a reload.
  await h.session.setModel(h.session.modelRuntime.getModel('openai-codex','gpt-5.3-codex'));
  await h.session.prompt('on the picked model');
@@ -229,7 +223,8 @@ test('real runtime: a login failure mid-turn moves to the next account on the sa
 });
 
 // brook 11-13: "i found current footer only show auto instead of auto(fable5-2) such feeling".
-test('the footer can name Auto\'s model right after a start or reload, before any request', async () => {
+test('the footer can name Auto\'s model right after a start or reload, before any request', async t => {
+ order(DEFAULT_CHAIN); t.after(()=>order([]));
  const { modelLabel }=await import('../../plugins/core/model-auto.ts');
  for(const f of ['route.json']) rmSync(join(process.env.PHI_HOME,f),{force:true}); __lc('route-event');
  const handlers={}, bus={}, models=DEFAULT_CHAIN.map(k=>{const [provider,id]=k.split('/');return {provider,id,name:id};});

@@ -2,9 +2,9 @@
 // @passes-on-base 12-10: auto_order and switch_when_locked_out examples moved to the R2/R4 property (flow-route-props)
 // brook 2026-12-06 (handoff "routing + config", approved): the routing rule is one strict config section, `routing` in
 // ~/.phi/config.json, defaults in plugins/account/routing-spec.ts, exactly
-//   {"provider":{"auto_order":["claude","codex"],"switch_when_locked_out":false},
+//   {"provider":{"switch_when_locked_out":false},
 //    "account":{"keep_while_working":true,"spread_new_session":true,"spread_new_subagent":true,"next_on_limit":true,"skip_below_percent":5}}
-// Two layers. Provider: Auto uses auto_order (the first provider with a usable account); a model brook picked locks its
+// Two layers. Provider: Auto uses its model order (the first with a usable account); a model brook picked locks its
 // provider; locked + all its accounts out + switch_when_locked_out false = stop. Account: always the same rules.
 // route-decide.ts interprets the spec with no rule hard-coded. One test per key flips it and checks the behavior changes.
 // Older rules kept: brook 11-16 sessions spread, a session keeps its account (prompt cache), only the limited one moves;
@@ -26,7 +26,7 @@ const spec = (group, key, value) => ({ ...structuredClone(ROUTING_DEFAULTS), [gr
 const run = (session, seats = [], o = {}) => decide(o.models ?? M(OPUS, SOL), o.accounts ?? ACCTS(), o.events ?? [], NOW, seats, session, o.spec ?? ROUTING_DEFAULTS, o.ask ?? {});
 
 test("the defaults are exactly the approved spec", () => {
-	assert.deepEqual(ROUTING_DEFAULTS, { provider: { auto_order: ["claude", "codex"], switch_when_locked_out: false },
+	assert.deepEqual(ROUTING_DEFAULTS, { provider: { switch_when_locked_out: false },
 		account: { keep_while_working: true, spread_new_session: true, spread_new_subagent: true, next_on_limit: true, skip_below_percent: 5 } });
 	assert.deepEqual(parseRouting(ROUTING_DEFAULTS), ROUTING_DEFAULTS);
 });
@@ -40,8 +40,7 @@ test("schema: an unknown, missing or wrong-typed key is refused with the key nam
 	bad({ ...ROUTING_DEFAULTS, account: missing }, "account.next_on_limit");
 	bad(spec("account", "keep_while_working", "yes"), "account.keep_while_working");
 	bad(spec("account", "skip_below_percent", 500), "account.skip_below_percent");
-	bad(spec("provider", "auto_order", ["claude", "openrouter"]), "provider.auto_order");
-	bad(spec("provider", "auto_order", []), "provider.auto_order");
+	bad(spec("provider", "auto_order", ["claude"]), "provider.auto_order"); // the old key: Auto's order is the Pi scope now
 	assert.throws(() => parseRouting("sticky"), /routing/);
 });
 
