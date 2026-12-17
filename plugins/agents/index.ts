@@ -23,7 +23,8 @@ function findModel(ctx: ExtensionContext, id: string | undefined) {
 	return all.find(m => m.id === id && m.provider === ctx.model?.provider) ?? all.find(m => m.id === id);
 }
 
-export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = () => loadAgents(), run?: { hub?: Hub; on?: () => boolean }) {
+export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = () => loadAgents(), run?: { hub?: Hub; on?: () => boolean; deskTickMs?: number }) {
+	const deskTickMs = run?.deskTickMs ?? DESK_TICK_MS;
 	let current: Applied | undefined, last: ExtensionContext | undefined;
 	const hub = run?.hub ?? hubClient();
 	// Workflows (run.ts): `finish` in a subagent, `/run` and the inactive `run` tool; first, so a role's allowlist sees them.
@@ -51,14 +52,15 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 		if (name === DESK) { const old = claimDesk(id); void linkMetas(hub, id, old).catch(warn); }
 		if (name === META) void linkUnderDesk(hub, id).catch(warn);
 	};
-	// Another session took the desk: this one goes back to plain pi.
+	// Another session took the desk: this one goes back to plain pi. Still the desk: place what is not placed yet.
 	const stillDesk = async (ctx: ExtensionContext) => {
-		if (current?.name !== DESK || !myId(ctx) || deskNow() === myId(ctx)) return;
+		if (current?.name !== DESK || !myId(ctx)) return;
+		if (deskNow() === myId(ctx)) return void linkMetas(hub, myId(ctx)).catch(() => {}); // the next tick tries again
 		await apply("pi", ctx);
 		pi.appendEntry(ENTRY, { role: "pi" });
 		ctx.ui.notify("agent: another session is the desk now; this one is plain pi", "info");
 	};
-	singleInterval("agents-desk", () => { if (last) void stillDesk(last).catch(() => {}); }, DESK_TICK_MS);
+	singleInterval("agents-desk", () => { if (last) void stillDesk(last).catch(() => {}); }, deskTickMs);
 
 	// PHI_AGENT is read once and removed, so a pi started from this session's bash is plain pi unless told otherwise;
 	// the role is kept as a session entry, so /reload and resume keep it.

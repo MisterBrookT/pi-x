@@ -18,7 +18,7 @@ import agentsConfig from "../../agents.config.ts";
 
 const token = "d".repeat(40), tools = ["read", "bash", "edit", "write", "chat", "question", "subagent"];
 
-function session(id, hub) {
+function session(id, hub, deskTickMs) {
 	const handlers = new Map(), commands = new Map(), entries = [], notes = [], s = { tools: [...tools] };
 	const pi = {
 		on: (n, h) => handlers.set(n, h), registerCommand: (n, c) => commands.set(n, c), registerTool: () => {},
@@ -26,7 +26,7 @@ function session(id, hub) {
 		setModel: async () => true, setThinkingLevel: () => {}, getSessionName: () => id,
 		appendEntry: (customType, data) => entries.push({ type: "custom", customType, data }),
 	};
-	registerAgents(pi, async () => agentsConfig, { hub, on: () => false });
+	registerAgents(pi, async () => agentsConfig, { hub, on: () => false, ...(deskTickMs ? { deskTickMs } : {}) });
 	const ctx = { model: undefined, modelRegistry: { getAll: () => [], find: () => undefined }, sessionManager: { getEntries: () => entries, getSessionId: () => id }, ui: { notify: (m, level) => notes.push({ m, level }) } };
 	const role = () => entries.filter(e => e.customType === "phi-agent").at(-1)?.data.role ?? "pi";
 	return { s, notes, role, start: () => handlers.get("session_start")({}, ctx), input: text => handlers.get("input")({ text }, ctx) };
@@ -77,4 +77,32 @@ test("/session desk puts the metas under it; a second desk takes them and the fi
 	await n.input("/session meta");
 	await until(async () => (await parentOf("news")) === "deskB", "a new meta goes under the desk");
 	assert.ok((await board()).groups.find(x => x.id === "deskB").members.includes("news"));
+});
+
+// tools 12-17 (bug in the first desk): started from tools' bash (`PHI_AGENT=desk pi`), the desk landed under tools and
+// none of the 4 metas moved: the desk was not on the hub yet when it took the role, and a desk under a meta makes that
+// meta's link a loop. The desk never has a parent, and it keeps placing the metas until they are under it.
+test("a desk started from a meta's bash (PHI_AGENT=desk, its snapshot naming that meta as parent) has no parent and gets all 4 metas", async t => {
+	const phiHome = mkdtempSync(join(tmpdir(), "phi-desk-env-"));
+	process.env.PHI_HOME = phiHome;
+	const hub = await startRemoteHub({ token, port: 0, transports: [], plugins: [groupsHub({ phiHome, runsDir: join(phiHome, "runs"), tickMs: 50 })] });
+	t.after(() => hub.close());
+	const base = `http://127.0.0.1:${hub.port}`, headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+	const put = (id, x = {}) => fetch(`${base}/agent/${id}`, { method: "PUT", headers, body: JSON.stringify({ name: id, cwd: "/w", busy: false, messages: [], ...x }) });
+	const board = async () => (await fetch(`${base}/api/groups`, { headers })).json();
+	const metas = ["tools", "ml", "learn", "life"];
+	for (const id of metas) await put(id, { role: "meta" });
+	await put("desk", { parent: "tools" }); // its snapshot names the session whose bash started it
+	const d = session("desk", hubClient({ port: hub.port, token }), 50);
+	const old = process.env.PHI_AGENT;
+	process.env.PHI_AGENT = "desk";
+	try { await d.start(); } finally { if (old === undefined) delete process.env.PHI_AGENT; else process.env.PHI_AGENT = old; }
+	assert.equal(d.role(), "desk");
+	await put("desk", { role: "desk", parent: "tools" });
+	for (const end = Date.now() + 5000; ; await new Promise(r => setTimeout(r, 50))) {
+		const b = await board(), parent = id => b.sessions.find(s => s.id === id)?.parent;
+		if (parent("desk") === undefined && metas.every(m => parent(m) === "desk")) break;
+		assert.ok(Date.now() < end, `desk parent ${parent("desk")}; metas ${metas.map(m => `${m}->${parent(m)}`).join(", ")}`);
+	}
+	assert.deepEqual((await board()).groups.find(g => g.id === "desk").members.sort(), [...metas].sort());
 });

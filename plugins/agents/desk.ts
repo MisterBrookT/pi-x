@@ -35,13 +35,23 @@ const sessions = async (hub: Hub): Promise<BoardSession[]> => {
 };
 const setParent = async (hub: Hub, session: string, parent: string) => {
 	const r = await hub("/api/groups/parent", { session, parent });
-	if (r.status !== 200) throw new Error(`hub /api/groups/parent answered ${r.status}`);
+	if (r.status !== 200) throw new Error(`hub /api/groups/parent answered ${r.status}${r.body?.error ? `: ${r.body.error}` : ""}`);
 };
 
-/** Put every live meta with no parent, or the old desk as parent, under `desk`. Returns how many moved. */
+/**
+ * The desk has no parent (one started from another session's bash names that session), then every live meta with no
+ * parent, or the old desk as parent, goes under it. The desk's own parent goes first: a desk under a meta made linking
+ * that meta a loop, which the hub refuses. One failed link does not stop the rest; all failures are thrown together.
+ * The desk runs it again on its tick, so a desk not yet on the hub, or a meta that came later, is placed within a tick.
+ * Returns how many metas moved.
+ */
 export async function linkMetas(hub: Hub, desk: string, old?: string): Promise<number> {
-	const metas = (await sessions(hub)).filter(s => s.role === META && s.id !== desk && (!s.parent || s.parent === old));
-	for (const m of metas) await setParent(hub, m.id, desk);
+	const all = await sessions(hub), me = all.find(s => s.id === desk);
+	if (!me || me.parent) await setParent(hub, desk, "");
+	const metas = all.filter(s => s.role === META && s.id !== desk && (!s.parent || s.parent === old));
+	const failed: string[] = [];
+	for (const m of metas) await setParent(hub, m.id, desk).catch((e: Error) => failed.push(`${m.id}: ${e.message}`));
+	if (failed.length) throw new Error(`metas not linked: ${failed.join("; ")}`);
 	return metas.length;
 }
 /** A session that just became meta goes under the desk, unless it has a parent already. */

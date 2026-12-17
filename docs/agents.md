@@ -162,7 +162,8 @@ Two tiers: **meta sessions lead sessions; any session orchestrates its own subag
   current session the desk; there is exactly one (phi.db kv `desk`): a second `/session desk` takes it, the old desk
   goes back to plain pi at its next input or within 15 s (`plugins/agents/desk.ts`). Taking the desk sets the parent of
   every live meta with no parent (or the old desk as parent) to the desk through the hub's parent links (`POST
-  /api/groups/parent`); a meta brook dragged elsewhere stays. A session that becomes meta while a desk exists goes under
+  /api/groups/parent`); a meta brook dragged elsewhere stays. The desk itself never has a parent (one started from another
+  session's bash is cleared), and it places metas again on each tick, so one not yet on the hub is placed within 15 s. A session that becomes meta while a desk exists goes under
   it. Its prompt (`prompts/desk.md`) reads every meta's state live (hub `/api/groups`, the chat board, each meta's last
   report), answers brook's overall questions in one line per area, and passes work to the right meta; it does no repo
   work and starts no workers (no edit, write or subagent tools). Metas report up only when something needs brook or
