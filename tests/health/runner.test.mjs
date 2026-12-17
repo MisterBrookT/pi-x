@@ -56,6 +56,7 @@ test("nightly and pi bump read what scripts/nightly.mjs wrote (kv nightly); no r
 	assert.equal(checkNightly(undefined).skip, true);
 	assert.match(checkNightly({ ok: false, text: "2 tests broke since yesterday; likely commits abc" }).fail, /2 tests broke/);
 	assert.equal(checkNightly({ ok: true }).fail, undefined);
+	assert.equal(checkNightly({ ok: false, text: "x", at: "2026-12-16T20:12:14Z" }).run, "2026-12-16T20:12:14Z", "the alert names its nightly run (sent once per run)");
 	assert.match(checkPiBump({ ok: true, bump: { from: "1.6.0", to: "1.8.0", kept: false } }).fail, /pi 1\.8\.0 broke tests; staying on 1\.6\.0/);
 	assert.equal(checkPiBump({ ok: true, bump: { from: "1.6.0", to: "1.8.0", kept: true } }).fail, undefined);
 	assert.equal(checkPiBump({ ok: true }).fail, undefined, "no newer pi tonight: ok");
@@ -95,4 +96,10 @@ test("an owned check goes to its agent, not the 4u list; a pass sends 'fixed'", 
 	const r = await applyResults([{ id: "memory", fail: "swap 4 of 5 GB" }, { id: "nightly" }, { id: "accounts", fail: "apple is signed out" }], deliver);
 	assert.deepEqual(sent, [{ to: "hub", from: HEALTH, key: "memory", text: "swap 4 of 5 GB" }, { to: "phi", from: HEALTH, key: "nightly", text: "", fixed: true }]);
 	assert.deepEqual(r.sent, ["memory"]);
+});
+
+test("a nightly alert carries its run to delivery, so it is sent once per run", async () => {
+	const sent = [], deliver = async r => { sent.push(r); };
+	await applyResults([{ id: "nightly", fail: "nightly: red", run: "2026-12-16T20:12:14Z" }], deliver);
+	assert.deepEqual(sent, [{ to: "phi", from: HEALTH, key: "nightly", text: "nightly: red", run: "2026-12-16T20:12:14Z" }]);
 });

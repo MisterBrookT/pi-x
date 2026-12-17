@@ -9,7 +9,8 @@ import { chatRoot, dirOf, find, isLive, send } from "./chat.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-export interface AlertReq { to: string; from: string; key: string; text: string; fixed?: boolean }
+/** `run`: the source result the alert is about (a nightly run): the same text from the same run is sent once, never reminded. */
+export interface AlertReq { to: string; from: string; key: string; text: string; fixed?: boolean; run?: string }
 export type AlertReply = { status: "sent" | "unchanged" | "fixed" | "not_open"; to: string; started?: boolean };
 export class AlertError extends Error {}
 type Peer = { name: string; cwd: string; session?: string };
@@ -17,7 +18,7 @@ export interface AlertDeps { root?: string; launch?: (cwd: string, session?: str
 
 /** A session is started at most once per this long, so a burst of alerts opens one session, not many. */
 export const START_COOLDOWN_MS = 10 * 60_000;
-const SENT = "alert-sent", STARTED = "alert-started", SENT_AT = "alert-sent-at";
+const SENT = "alert-sent", STARTED = "alert-started", SENT_AT = "alert-sent-at", SENT_RUN = "alert-sent-run";
 export const REMIND_MS = 4 * 3_600_000; // an unchanged alert is sent again at most this often
 const peerOf = (name: string, root: string): Peer | undefined => { try { return JSON.parse(readFileSync(join(dirOf(root, name), "me.json"), "utf8")); } catch { return undefined; } };
 
@@ -36,11 +37,14 @@ export async function deliverAlert(r: AlertReq, deps: AlertDeps = {}): Promise<A
 		return { status: "fixed", to };
 	}
 	// Same alert: quiet, except one reminder every REMIND_MS (hub 12-14: "alert once, then quiet until it changes, or
-	// remind once every few hours"). A changed text (critical, a new process, cleared) is sent at once.
-	const at = kvGet<Record<string, number>>(SENT_AT, {});
-	if (sent[id] === text && now - (at[id] ?? now) < REMIND_MS) return { status: "unchanged", to };
+	// remind once every few hours"). A changed text (critical, a new process, cleared) is sent at once. An alert about a
+	// source run (a nightly) is never reminded: the same text from the same run was already said; a new run may say it again.
+	const at = kvGet<Record<string, number>>(SENT_AT, {}), runs = kvGet<Record<string, string>>(SENT_RUN, {});
+	const run = str(r.run);
+	if (sent[id] === text && (run ? runs[id] === run : now - (at[id] ?? now) < REMIND_MS)) return { status: "unchanged", to };
 	send(from, to, `Alert (${key}), yours to handle: ${text}\nFix it or check it.`, root);
 	sent[id] = text; kvSet(SENT, sent); kvSet(SENT_AT, { ...at, [id]: now });
+	if (run) kvSet(SENT_RUN, { ...runs, [id]: run });
 	const started = isLive(to, root) ? false : await startAsleep(to, root, now, deps.launch);
 	return { status: "sent", to, ...(started ? { started } : {}) };
 }

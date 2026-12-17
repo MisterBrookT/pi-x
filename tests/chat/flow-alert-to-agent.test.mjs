@@ -38,6 +38,18 @@ test("an unchanged alert is quiet until REMIND_MS, then reminded once", async ()
 	assert.ok(REMIND_MS >= 3_600_000);
 });
 
+// phi 12-17: the nightly alert came back every 4 h with the same text, about the same night, after it was fixed.
+// An alert about a source run (`run`, the nightly's time) is sent once per run, never reminded; a new run may send it again.
+test("an alert about a source run is sent once per run: no reminder after REMIND_MS; a new run with the same text is sent", async () => {
+	const root = room([{ name: "phi", cwd: "/w/phi", pid: process.pid, session: "s3" }]), launch = async () => {}, t = 1_800_000_000_000;
+	const a = { to: "phi", from: "health", key: "nightly-run", text: "nightly: 2 red since #56", run: "2026-12-16T20:12:14Z" };
+	assert.equal((await deliverAlert(a, { root, launch, now: t })).status, "sent");
+	assert.equal((await deliverAlert(a, { root, launch, now: t + REMIND_MS })).status, "unchanged", "same run: no 4 h reminder");
+	assert.equal((await deliverAlert(a, { root, launch, now: t + 3 * REMIND_MS })).status, "unchanged");
+	assert.equal((await deliverAlert({ ...a, run: "2026-12-17T20:12:00Z" }, { root, launch, now: t + 3 * REMIND_MS })).status, "sent", "a new run: sent again");
+	assert.equal(inbox(root, "phi").length, 2);
+});
+
 test("an asleep owner gets it in its inbox and is started in its folder on its own session, once per cooldown", async () => {
 	const root = room([{ name: "kestrel", cwd: "/w/kestrel", pid: 0, status: "gone", session: "s-k" }]), starts = [];
 	const launch = async (cwd, s) => { starts.push([cwd, s]); };

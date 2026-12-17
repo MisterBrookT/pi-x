@@ -6,7 +6,8 @@ import { configProblem } from "../core/config.ts";
 import { checkDisk, checkMemory, phiDirHints, readFreeBytes, readMemory, readSwapBytes } from "./resources.ts";
 
 export const HEALTH = "health";
-export type Result = { id: string; fail?: string; skip?: boolean };
+/** `run`: the source run the result is about (the nightly's `at`); its alert is sent once per run, never reminded. */
+export type Result = { id: string; fail?: string; skip?: boolean; run?: string };
 export type Check = { id: string; run: () => Omit<Result, "id"> | Promise<Omit<Result, "id">> };
 // foryou.db is 4u's store; loaded lazily so health loads without the 4u plugin (and no static cross-plugin import).
 const store = () => import("../foryou/db.ts");
@@ -38,14 +39,15 @@ export function checkNightly(n: Nightly | undefined) {
 	if (!n || n.ok === undefined) return { skip: true };
 	const q = n.quarantined?.length ? `${n.quarantined.length} test file${n.quarantined.length === 1 ? "" : "s"} quarantined (flaky twice in 7 days): ${n.quarantined.join(", ")}; fix and remove from tests/quarantine.json` : "";
 	if (!n.ok && n.bump && !n.bump.kept) return {}; // a red night on a new pi is the pi bump's failure, not the tests'
-	return !n.ok ? { fail: `nightly: ${n.text || "red, see ~/.phi/logs/nightly.log"}${q ? `; ${q}` : ""}` } : q ? { fail: `nightly: ${q}` } : {};
+	const run = n.at ? { run: n.at } : {};
+	return !n.ok ? { fail: `nightly: ${n.text || "red, see ~/.phi/logs/nightly.log"}${q ? `; ${q}` : ""}`, ...run } : q ? { fail: `nightly: ${q}`, ...run } : {};
 }
 /** The nightly's pi auto-update: a newer pi that broke tests was reverted. */
 export function checkPiBump(n: Nightly | undefined) {
 	if (!n || n.ok === undefined) return { skip: true };
 	const b = n.bump;
 	if (!b || b.kept) return {};
-	return { fail: `pi ${b.to} broke tests; staying on ${b.from} (see ~/.phi/logs/nightly.log)${b.revertError ? `; the revert failed: ${b.revertError}` : ""}` };
+	return { fail: `pi ${b.to} broke tests; staying on ${b.from} (see ~/.phi/logs/nightly.log)${b.revertError ? `; the revert failed: ${b.revertError}` : ""}`, ...(n.at ? { run: n.at } : {}) };
 }
 
 /** phi release: git fetch failing in a row, or the relay deploy given up for a sha (scripts/release.mjs records both). */
@@ -80,7 +82,7 @@ export async function runChecks(checks: Check[] = CHECKS): Promise<Result[]> {
 }
 
 export const OWNER: Record<string, string> = { nightly: "phi", "pi-bump": "phi", release: "phi", memory: "hub", disk: "hub" };
-type Deliver = (r: { to: string; from: string; key: string; text: string; fixed?: boolean }) => Promise<unknown>;
+type Deliver = (r: { to: string; from: string; key: string; text: string; fixed?: boolean; run?: string }) => Promise<unknown>;
 const deliverDefault: Deliver = async r => (await import("../chat/alert.ts")).deliverAlert(r);
 
 export async function applyResults(results: Result[], deliver: Deliver = deliverDefault): Promise<{ sent: string[] }> {
@@ -89,7 +91,7 @@ export async function applyResults(results: Result[], deliver: Deliver = deliver
 		const to = OWNER[x.id];
 		if (x.skip || !to) continue;
 		try {
-			await deliver({ to, from: HEALTH, key: x.id, text: x.fail ?? "", ...(x.fail ? {} : { fixed: true }) });
+			await deliver({ to, from: HEALTH, key: x.id, text: x.fail ?? "", ...(x.fail ? {} : { fixed: true }), ...(x.run ? { run: x.run } : {}) });
 			if (x.fail) sent.push(x.id);
 		} catch { /* Owner may not be available yet; try again next run. */ }
 	}
