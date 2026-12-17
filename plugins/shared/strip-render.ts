@@ -49,7 +49,7 @@ const mins = (ms: number) => { const m = Math.floor(Math.max(0, ms) / 60000); re
 
 /**
  * The one work line: `2 workers, 1 job  opus-5-5 Tonight's main goal, sol mlkit  9m`. Head = counts and the status text
- * (waits, jobs), then each running worker's model and short task, then the longest time used. Too wide: task words go
+ * (jobs), then each running worker's model and short task, then the longest time used. Too wide: task words go
  * first (shortest kept last), never the model names or the time. A spinner frame leads it only while something is live.
  */
 export function workLine(rows: readonly SubagentRow[], status: string | undefined, width: number, now = Date.now(), spin = true): string | undefined {
@@ -60,7 +60,7 @@ export function workLine(rows: readonly SubagentRow[], status: string | undefine
 	const head = [running.length ? `${running.length} worker${running.length === 1 ? "" : "s"}` : "", statusText].filter(Boolean).join(", ");
 	const oldest = Math.min(...running.map(r => r.startedAt ?? now));
 	const time = running.length ? mins(now - oldest) : "";
-	const lead = spin && (running.length || /^Waiting on /.test(statusText ?? "")) ? `${SUBAGENT_SPINNER_FRAMES[0]} ` : "";
+	const lead = spin && running.length ? `${SUBAGENT_SPINNER_FRAMES[0]} ` : "";
 	const models = running.map(r => stripModel(r.model) || r.agent);
 	const tasks = running.map(r => r.task.replace(/\s*(…|\.\.\.)$/, ""));
 	const build = (room: number[]) => {

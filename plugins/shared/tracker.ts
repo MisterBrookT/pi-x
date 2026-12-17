@@ -1,5 +1,5 @@
 /**
- * One tracker for background jobs, subagents and chat waits (brook 11-10: "they can split from the role ... just in
+ * One tracker for background jobs and subagents (brook 11-10: "they can split from the role ... just in
  * code part, they can organized together, share some mechanism and code"; checks: "just as we said 30->60->decide").
  *
  * Each role reports three events: started, ended (done/failed), asked (a question or real news).
@@ -9,7 +9,7 @@
  *   3. quiet checks: one schedule for all open waits, kept by shared/check-clock.ts (brook 11-18).
  * Nothing else wakes it. `list()`/`line()` are the one list of what is running (prompt line, footer, phone).
  */
-export type Role = "background" | "subagent" | "chat";
+export type Role = "background" | "subagent";
 /** Quiet checks: 30, then 60 min, then the agent picks. */
 export const WAIT_CHECKS = [30, 60] as const;
 const M = 60_000;
@@ -18,7 +18,7 @@ export const clock = (t: number) => { const d = new Date(t); return `${String(d.
 export type Item = { role: Role; id: string; label: string; at: number; asked?: string[] };
 export type Wake = { role: Role; id: string; kind: "ended" | "asked"; text: string };
 
-const NAME: Record<Role, string> = { background: "Job", subagent: "Subagent", chat: "Chat with" };
+const NAME: Record<Role, string> = { background: "Job", subagent: "Subagent" };
 
 export function createTracker(wake: (w: Wake) => void, onChange: () => void = () => {}) {
 	const items = new Map<string, Item>();
@@ -63,6 +63,6 @@ export type Tracker = ReturnType<typeof createTracker>;
 /** The one prompt line: "[ACTIVE BACKGROUND WORK] job 1 (rerun), subagent r1 (worker); next check 14:30". @public */
 export function trackerLine(list: Item[], next?: number): string | undefined {
 	if (!list.length) return undefined;
-	const word: Record<Role, string> = { background: "job", subagent: "subagent", chat: "chat" };
+	const word: Record<Role, string> = { background: "job", subagent: "subagent" };
 	return `[ACTIVE BACKGROUND WORK] ${list.map(x => `${word[x.role]} ${x.id} (${x.label})`).join(", ")}${next ? `; next check ${clock(next)}` : ""}. Ends and questions wake you; no polling.`;
 }

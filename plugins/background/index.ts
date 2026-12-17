@@ -113,7 +113,7 @@ export default function backgroundExtension(pi: ExtensionAPI, timers: Pick<typeo
 	let statusCtx: Parameters<typeof showStatus>[0] | undefined;
 	// brook 11-10: one tracker wakes the agent: an end or a question once (each role's own message).
 	// brook 11-11: quiet checks (30, 60, then the agent picks) run on the session's one check clock (shared/check-clock.ts),
-	// shared with chat waits: one timer at the earliest check, one wake-up covering every open wait.
+	// shared with subagents: one timer at the earliest check, one wake-up covering every open wait.
 	const checks = sharedClock(pi, { timers, now });
 	const source = { open: () => closed ? 0 : tracker.list().length, cover: (t: number) => closed ? [] : tracker.cover(t, { extra: x => x.role === "subagent" ? subagentSnapshot(x.id, t) : "" }) };
 	const armQuiet = () => { if (!closed) checks.source("jobs", source); };

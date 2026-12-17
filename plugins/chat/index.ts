@@ -1,17 +1,13 @@
 /**
  * Sessions coordinate with each other directly, so brook only hears about real decisions.
  *
- * Tool `chat` (brook 11-10: "one conversation per pair of sessions, like a WeChat chat. If the last message is mine,
- * I'm waiting, so checks run."): send, close (stop waiting on a peer), board (live sessions and what they do).
- * Waiting is computed: I wait on a peer exactly when the last message between us is mine and I have not closed it.
+ * Tool `chat` (brook 12-17: "chat is only send and receive"): send, board (live sessions and what they do), set.
+ * A reply is just a message; nothing waits on it.
  */
 import { registerMessageRenderer } from "../core/shown-renderers.ts";
 import { quietly } from "../core/stale.ts";
 import { nativeCallText } from "../core/tool-summary.ts";
 import { singleInterval } from "../core/single-timer.ts";
-import { statusOnce } from "../core/status-once.ts";
-import { injector } from "../core/inject.ts";
-import { sharedClock } from "../shared/check-clock.ts";
 import { onTalkChange, setTalk, talkSend, talkText, TALK_STATUS , loadTalk, TALK_QUEUE_MSG, TALK_QUEUE_STATUS, talkQueueText, talkQueueList, talkQueueRead } from "../core/talk.ts";
 import { renderInjection } from "../core/inject.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
@@ -23,21 +19,14 @@ import { readFileSync } from "node:fs";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { activeBoard, board, boardName, groupedBoard, chatRoot, claimName, fixedName, isLive, nameBase, nameFree, nameOfSession, nameProblem, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
 import { startAsleep, type AlertDeps } from "./alert.ts";
-import { CHAT_WAITING } from "../core/chat-waiting.ts";
-import { BACKGROUND_CHANGED, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState } from "../core/background-state.ts";
-import { clock } from "../shared/tracker.ts";
-import { coverChecks, openChatWaits, inboxHeard, closeWaits, loadWaiting, receivedNote, sameWaiting, saveWaiting, sentNote, stoppedText, tick, waitingLines, waitingPath, waitingText, type Waiting } from "./waiting.ts";
+import { BACKGROUND_CHANGED, backgroundState } from "../core/background-state.ts";
 
-const WAIT_STATUS = "phi-chat";
 /** Every chat message to a live session arrives like a user steer (brook 11-09: "only steer is needed, that is much
  *  more simple"): busy, at its next step mid-job; idle, it starts a turn. */
 const DELIVERY = { triggerTurn: true, deliverAs: "steer" as const };
-const WAITS_STATUS = "phi-chat-waits";  // the footer shows this on its own line
-const STOPPED_STATUS = "phi-chat-stopped";  // "phi stopped without replying": the status row, never "Waiting on"
-const TICK_MS = 30_000;  // safety net only: waits and busy all move on events first
+const TICK_MS = 30_000;  // safety net only: busy moves on events first
 
 const MSG = "phi-chat";
-const MSG_CHECK = "phi-chat-check";
 /** Sessions that never join chat. */
 const OFF = new Set<string>();
 
@@ -56,52 +45,9 @@ export default function (pi: ExtensionAPI) {
   let room: ReturnType<typeof join_> | undefined;
   let sent: (Note & { to: string }) | undefined;  // last message sent, rendered as a bubble in this pane
 
-  // Who I wait on (asks/handoffs without a reply), shown quietly in the footer and kept across /reload.
-  let ui: { setStatus?: (key: string, text?: string) => void; notify?: (text: string, kind?: string) => void; getEditorText?: () => string } | undefined;
-  const statusSet = statusOnce();
-  let timer: ReturnType<typeof setInterval> | undefined, shown: string | undefined;
-  const waitFile = () => me && waitingPath(chatRoot(), me.name);
-  const setWaiting = (next: (w: Waiting) => Waiting) => {
-    const f = waitFile(); if (!f) return;
-    const old = loadWaiting(f), w = next(old);
-    if (!sameWaiting(old, w)) saveWaiting(f, w);
-    const text = waitingText(w);
-    // brook 11-04: no "No reply from X" / "X left" in the footer; the waiting session gets a wake-up instead (tick).
-    statusSet.set(ui, WAIT_STATUS, undefined);
-    statusSet.set(ui, WAITS_STATUS, waitingLines(w));
-    statusSet.set(ui, STOPPED_STATUS, stoppedText(w));
-    if (text !== shown) { shown = text; pi.events?.emit?.(CHAT_WAITING, { text }); }
-    clockSource();
-  };
-  // brook 11-11: quiet checks on chat waits run on the session's one check clock (shared/check-clock.ts), shared with
-  // jobs and subagents; this plugin's own tick only catches events (the peer left or stopped without replying).
-  const checks = sharedClock(pi);
-  const clockSource = () => { const f = waitFile(); if (!f) return; checks.source("chat", {
-    open: () => openChatWaits(loadWaiting(f)),
-    cover: (t) => coverChecks(loadWaiting(f), t, new Map(board().map(x => [x.name, x.status ?? ""]))),
-  }); };
-  // A reply I wait for is background work another session does: it counts like a running job (goal, phone),
-  // and its health check is a next check time like a job's. It is not a local process, so autoreload ignores it.
-  pi.events?.on?.(BACKGROUND_STATE_QUERY, (data: unknown) => {
-    const f = waitFile(); if (!f || !data || typeof data !== "object") return;
-    const w = loadWaiting(f).waits.filter(x => !x.stopped), q = data as BackgroundState;
-    q.waits = (q.waits ?? 0) + w.length;
-    const next = checks.next(); if (w.length && next !== undefined && (q.nextLook === undefined || next < q.nextLook)) q.nextLook = next;
-  });
-  // While this session works, due checks wait: a follow-up queued mid-turn arrives after the turn, often after the
-  // reply already closed the wait, and several pile up (brook 11-04: four stale "no reply for N min" in a row).
+  let timer: ReturnType<typeof setInterval> | undefined;
   let working = false;
-  const injectCheck = injector(pi, MSG_CHECK, (m, o) => talkSend(pi.sendMessage.bind(pi), m, o));
-  const check = () => {
-    if (working) return;
-    if (ui && me) (ui as { setTitle?: (t: string) => void }).setTitle?.(me.name);
-    let wakes: string[] = [];
-    setWaiting(w => { const r = tick(w, new Map(board().map(x => [x.name, x.status ?? ""])), Date.now(), me ? inboxHeard(chatRoot(), me.name) : undefined); wakes = r.wakes; return { waits: r.waits, notices: r.notices }; });
-    for (const text of wakes) injectCheck({ kind: "chat wake", summary: text.replace(/\s+/g, " ").split(". ")[0].slice(0, 160), text, details: { text } }, { triggerTurn: true, deliverAs: "followUp" });
-  };
-
   const receive = (n: Note) => {
-    setWaiting(w => receivedNote(w, n));  // the last message is theirs: I no longer wait on them
     talkSend(pi.sendMessage.bind(pi), { customType: MSG, display: true, details: n, content: format(n) }, DELIVERY);
   };
 
@@ -151,11 +97,8 @@ export default function (pi: ExtensionAPI) {
     const fam = new RegExp(`^${slug(base).replace(/[.]/g, "\\.")}(-\\d+)?$`);
     me = { name, cwd: ctx.cwd, pid: process.pid, session: sid, at: Date.now(), status: "idle", doing: "", ...(process.env.PI_SUBAGENT_PARENT_SESSION ? { parent: process.env.PI_SUBAGENT_PARENT_SESSION } : {}), ...(fam.test(name) ? {} : { chosen: true }) };
     room = join_(me, receive);
-    ui = ctx.hasUI ? ctx.ui : undefined;
-    statusSet.forget();
     title(ctx);
-    check();
-    clearInterval(timer); timer = singleInterval("chat-waits", () => { publish(); check(); }, TICK_MS);
+    clearInterval(timer); timer = singleInterval("chat-board", () => publish(), TICK_MS);
   });
   // The terminal tab/pane title is the board name ("mango-2"), so Otty tabs match the board.
   // Pi rewrites the title on session_info_changed and some redraws; re-apply ours after it.
@@ -189,19 +132,17 @@ export default function (pi: ExtensionAPI) {
     }
     setTimeout(quietly(() => title(ctx)), 0);
   });
-  // brook 11-09: running background jobs or subagents keep the board status busy after the turn ends, so a waiter
-  // does not see "stopped without replying" while this session still works for it.
+  // brook 11-09: running background jobs or subagents keep the board status busy after the turn ends.
   const subs = new Set<string>();
-  // brook 11-14 (4 false "news-infra stopped without replying" in a day): the local set is empty after a /reload and
-  // misses runs adopted after it, so the background plugin's count of running helpers counts too.
+  // The local set is empty after a /reload and misses runs adopted after it, so the background plugin's count counts too.
   const bgBusy = () => { const b = backgroundState(pi); return subs.size > 0 || b.running > 0 || (b.subagents ?? 0) > 0; };
   const publish = () => { const s = working || bgBusy() ? "busy" : "idle"; if (room && board().find(x => x.name === me?.name)?.status !== s) room.update({ status: s }); };
   pi.events?.on?.(BACKGROUND_CHANGED, () => publish());
   pi.events?.on?.("subagent:async-started", (d: unknown) => { const r = d as { id?: unknown; sessionId?: unknown } | undefined; if (typeof r?.id === "string" && r.sessionId === me?.session) { subs.add(r.id); publish(); } });
   pi.events?.on?.("subagent:async-complete", (d: unknown) => { const r = d as { id?: unknown } | undefined; if (typeof r?.id === "string" && subs.delete(r.id)) publish(); });
-  pi.on("agent_start", (_e, ctx) => { working = true; checks.hold(true); room?.update({ status: "busy" }); title(ctx); });
-  pi.on("agent_end", () => { working = false; publish(); check(); checks.hold(false); });
-  pi.on("session_shutdown", () => { checks.drop("chat"); clearInterval(timer); timer = undefined; room?.close(); room = undefined; });
+  pi.on("agent_start", (_e, ctx) => { working = true; room?.update({ status: "busy" }); title(ctx); });
+  pi.on("agent_end", () => { working = false; publish(); });
+  pi.on("session_shutdown", () => { clearInterval(timer); timer = undefined; room?.close(); room = undefined; });
 
   registerMessageRenderer(pi, MSG, (message: any, { expanded }: any, theme: any) => {
     const n = message.details as Note;
@@ -239,20 +180,17 @@ export default function (pi: ExtensionAPI) {
     label: "Chat",
     description: "Chat with other Pi sessions on this Mac, instead of asking brook to relay. One conversation per pair of sessions. " +
       "send: a message to=session; it reaches them (wakes them if idle). " +
-      "Message shape: `<kind>: <one line>` (kind = done | ask | blocked | fyi | decision), then at most 5 short lines; anything longer goes in a file and you send the path. An ask names one question and your recommended answer. A correction starts `fix to <time>:`. A session that is not running is an error: resend with queue:true to leave it in its inbox (no wait opens), or wake:true to start it and wait for the reply. " +
-      "While the last message in a conversation is yours, you are waiting: one shared check for all open waits (chats, jobs, subagents): 30 min after the first opens, then 60 min, then you pick (check checkMinutes=N, for all of them). Any message from them ends the wait; you are also woken if they exit or stop without replying. " +
-      "close: stop waiting on to=session (or to=\"all\"). " +
+      "Message shape: `<kind>: <one line>` (kind = done | ask | blocked | fyi | decision), then at most 5 short lines; anything longer goes in a file and you send the path. An ask names one question and your recommended answer. A correction starts `fix to <time>:`. A session that is not running is an error: resend with queue:true to leave it in its inbox, or wake:true to start it. A reply is just a message. " +
       "board: the active sessions and what each is doing (subagent workers as a count under their parent; all=true lists every live session, idle and workers too); doing=… publishes your own line, name=… renames this session (a short task name, at most 24 chars).",
     parameters: Type.Object({
-      action: StringEnum(["send", "close", "board", "check", "set"]),
+      action: StringEnum(["send", "board", "set"]),
       to: Type.Optional(Type.String({ description: "Session name (unique prefix works)" })),
       message: Type.Optional(Type.String()),
       doing: Type.Optional(Type.String({ description: "board: one line on what this session is doing" })),
       name: Type.Optional(Type.String({ description: "board: give this session a task name (news-infra); the old name keeps forwarding" })),
       all: Type.Optional(Type.Boolean({ description: "board: every live session, not just the active top-level ones" })),
-      queue: Type.Optional(Type.Boolean({ description: "send: the session is not running; leave the message in its inbox, open no wait" })),
-      wake: Type.Optional(Type.Boolean({ description: "send: the session is not running; leave the message and start it, then wait for the reply" })),
-      checkMinutes: Type.Optional(Type.Number({ minimum: 1, maximum: 1440, description: "check: the next shared check (all open waits) in this many minutes" })),
+      queue: Type.Optional(Type.Boolean({ description: "send: the session is not running; leave the message in its inbox" })),
+      wake: Type.Optional(Type.Boolean({ description: "send: the session is not running; leave the message and start it" })),
     }),
     renderCall(args, theme) {
       return new Text(nativeCallText("chat", args, theme), 0, 0);
@@ -279,18 +217,6 @@ export default function (pi: ExtensionAPI) {
           if (p.doing !== undefined) room!.update({ doing: p.doing });
           return [...out, `You are "${me!.name}".`, (() => { const rows = p.all ? board() : activeBoard(); return showGrouped(me && !rows.some(r => r.name === me!.name) && !p.all ? [...rows, { ...me, workers: undefined }] : rows, groups); })(), ...(p.all ? [] : ["(active only; all=true for every live session)"])].join("\n");
         }
-        if (a === "close") {
-          const to = p.to ?? (p.thread === "all" ? "all" : undefined);
-          if (!to) return "close needs to (a session, or \"all\")";
-          const name = to === "all" ? "all" : (() => { const f = find(to, undefined, me!.name); return typeof f === "string" ? f : to; })();
-          let closed: { to: string }[] = [];
-          setWaiting(w => { const r = closeWaits(w, name); closed = r.closed; return r.w; });
-          return closed.length ? `Stopped waiting on: ${closed.map(x => x.to).join(", ")}.` : "Not waiting on that session.";
-        }
-        if (a === "check") {
-          if (!(typeof p.checkMinutes === "number" && p.checkMinutes >= 1)) return "check needs checkMinutes (or chat close to stop waiting)";
-          return checks.pick(p.checkMinutes) ? `Next check in ${p.checkMinutes} min, for every open wait.` : "Nothing to wait on.";
-        }
         if (!p.to || !p.message) return "send needs to and message";
         const to = find(p.to, undefined, me.name);
         if (typeof to !== "string") return to.error;
@@ -299,13 +225,9 @@ export default function (pi: ExtensionAPI) {
         if (!live && !p.queue && !p.wake) throw new Error(`"${to}" is not running; nobody will read this until it is restarted. Resend with queue:true to leave it in its inbox, or wake:true to start it.`);
         const n = send(me.name, to, p.message);
         sent = { ...n, to };
-        if (!live && !p.wake) return `Queued in ${to}'s inbox. "${to}" is not running; it reads this only when restarted. No wait opened.`;
+        if (!live && !p.wake) return `Queued in ${to}'s inbox. "${to}" is not running; it reads this only when restarted.`;
         if (!live) woke = startAsleep(to, chatRoot(), Date.now(), wakeDeps.launch);
-        // The last message is mine: I wait, and the clock (30, then 60 min) restarts.
-        setWaiting(w => sentNote(w, { to, at: n.at, message: p.message }, live));
-        const next = checks.next();
-        return `Sent to ${to}.` + (!live ? ` "${to}" was not running; starting it now, it reads this when it comes up.` : " Its answer will arrive as a message.") +
-          (next ? ` Next check ${clock(next)} if no reply.` : "");
+        return `Sent to ${to}.` + (!live ? ` "${to}" was not running; starting it now, it reads this when it comes up.` : "");
       })();
       const details = p.action === "send" && sent ? { sent } : {};
       sent = undefined;

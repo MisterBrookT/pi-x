@@ -46,14 +46,12 @@ for (const [layout, viewport] of [["iPhone", { width: 390, height: 844 }], ["iPa
 
 // Step 2 (decided 11-10, one wording from core/live-line.ts): the Working line is the screen model's `working` part.
 // The Mac's Pi Working row, the phone's #thinking row, the sidebar .row-live and the hub's `live` all show its text as given.
-const W = await import("../../plugins/chat/waiting.ts");
 const { liveSession } = await import("../../plugins/core/live-session.ts");
-const { statusRowText } = await import("../../plugins/footer/status-text.ts");
 const { statusPart } = await import("../../plugins/core/screen-state.ts");
-const waitNote = { waits: W.sentNote({ waits: [], notices: [] }, { to: "phi", at: 0, message: "x" }, true).waits.map(({ check: _, ...x }) => x), notices: [] };
-/** One session the way the Mac builds it: statuses -> status row -> screen model -> live session (with its working part). */
-const session = (busy, statuses) => { const status = statusRowText(statuses); return liveSession({ busy, screen: screenRows({ status: statusPart(status, busy) }), footer: status ? { status } : {}, subagents: [] }); };
-const LIVE = { think: session(true, new Map()), wait: session(true, new Map([["phi-chat-waits", W.waitingLines(waitNote)]])) };
+/** One session the way the Mac builds it: status row -> screen model -> live session (with its working part). */
+const session = (busy, status) => {
+	return liveSession({ busy, screen: screenRows({ status: statusPart(status, busy) }), footer: status ? { status } : {}, subagents: [] }); };
+const LIVE = { think: session(true, undefined), wait: session(true, "Waiting on phi") };
 // brook 12-03: the spinner keeps Pi's own text; a wait never reaches it (it rides the strip).
 const LIVE_WANT = { think: "Thinking...", wait: "Thinking..." };
 
@@ -83,7 +81,7 @@ for (const [layout, viewport] of [["iPhone", { width: 390, height: 844 }], ["iPa
 		for (const [id, want] of Object.entries(LIVE_WANT)) {
 			const s = LIVE[id];
 			assert.equal(s.screen.find(r => r.kind === "working").working.text, want, `${id}: the working part`);
-			assert.equal(await macWorkingRow(id === "wait" ? new Map([["phi-chat-waits", W.waitingLines(waitNote)]]) : new Map()), undefined, `${id}: Mac Working row keeps Pi's own text (never set)`);
+			assert.equal(await macWorkingRow(id === "wait" ? new Map([["phi-background", "1 job running"]]) : new Map()), undefined, `${id}: Mac Working row keeps Pi's own text (never set)`);
 			assert.equal(list.find(x => x.id === id)?.live, id === "wait" ? "Waiting on phi" : want, `${id}: hub live (the lists say what it does)`);
 			await page.locator(`#sessions .row[data-id="${id}"]`).waitFor({ state: "attached" });
 			assert.equal(await page.locator(`#sessions .row[data-id="${id}"] .state.working`).count(), 1, `${id}: sidebar spinner symbol (brook 11-09: not text)`);

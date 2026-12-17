@@ -33,7 +33,7 @@ export default function state(pi: ExtensionAPI, opts: { emit?: typeof emit } = {
 	pi.on("turn_end", (e: any) => { const m = e?.message; if (m?.role === "assistant" && m.model) model({ model: String(m.model), provider: m.provider ? String(m.provider) : null }, { answered: true }); });
 	pi.on("agent_start", () => { busy = true; put("busy"); });
 	// What an idle agent still has open: the gap until it works again is waiting, not rest.
-	const open = () => { try { const s = backgroundState(pi); return [s.running ? "job" : "", s.subagents ? "subagent" : "", s.waits ? "chat" : ""].filter(Boolean); } catch { return []; } };
+	const open = () => { try { const s = backgroundState(pi); return [s.running ? "job" : "", s.subagents ? "subagent" : ""].filter(Boolean); } catch { return []; } };
 	pi.on("agent_end", () => { busy = false; const o = open(); put("idle", o.length ? { open: o } : {}); });
 	// The end event carries no arguments: the label is taken at the start.
 	const started = new Map<string, { at: number; label: string }>();

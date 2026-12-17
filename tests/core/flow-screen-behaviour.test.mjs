@@ -69,28 +69,27 @@ test("footer line from fake statuses: path alone on the first line, metrics, tal
 	for (const w of [1, 10, 30, 80]) for (const line of h.footer(w)) assert.ok(visibleWidth(line) <= w, `${w}: ${line}`);
 });
 
-test("status row from fake statuses: idle waits then jobs, one line; nothing to say is 0 lines", async (t) => {
+test("status row from fake statuses: jobs, one line; nothing to say is 0 lines", async (t) => {
 	const h = await macHarness(t);
 	assert.deepEqual(h.row(), []);
-	h.set("phi-chat-waits", "phi (spinner fix)");
 	h.set("phi-background", "1 job running · look 18:00");
 	const [line] = h.row();
 	// brook 12-03: the Mac row is the phone strip (core/strip-line.ts): spaces only, counts from the job count.
-	assert.match(line, /^\S waiting on phi  check 18:00$/);
+	assert.match(line, /check 18:00$/);
 	assert.doesNotMatch(h.footer().join("\n"), /Waiting|background job/, "never in the footer");
 });
 
 test("parity: the Mac status row, Working row and model label are what the phone payload carries", async (t) => {
 	const h = await macHarness(t);
-	h.set("phi-chat-waits", "phi (spinner fix)");
+	h.set("phi-background", "1 job running"); h.set("phi-check-time", "check 18:00");
 	await h.reply();
-	const rowText = h.row()[0].replace(/^\S /, "");
+	const rowText = h.row()[0];
 	h.footer(); // the footer paint (until the one store, the payload was filled from it)
 	const idle = currentLiveSession(h.pi, false);
 	// brook 12-03: the phone strip is built from this status by the same function the Mac row uses.
 	const { stripText } = await createJiti(import.meta.url).import("../../plugins/core/strip-line.ts");
 	assert.equal(stripText({ status: idle.screen.find((r) => r.kind === "status")?.status.text }), rowText, "phone strip == Mac strip");
-	assert.equal(idle.screen.find((r) => r.kind === "working")?.working.text, "", "brook 12-03: idle, no spinner text; the wait is in the strip");
+	assert.equal(idle.screen.find((r) => r.kind === "working")?.working.text, "", "brook 12-03: idle, no spinner text; the job is in the strip");
 	const right = h.footer()[1].match(/(\(p\) )?opus-x high$/)[0];
 	assert.equal(idle.footer.right, right, "phone model label == Mac model label");
 	await h.emit("agent_start");
@@ -103,21 +102,21 @@ test("parity: the Mac status row, Working row and model label are what the phone
 // brook 11-10 (core step 4a): "rows.status is written by a status listener, not inside footer render()".
 test("a status change with no paint reaches the phone payload's status row", async (t) => {
 	const h = await macHarness(t);
-	h.set("phi-chat-waits", "phi (no paint)");
+	h.set("phi-background", "1 job running");
 	const s = currentLiveSession(h.pi, false);
-	assert.equal(s.screen.find((r) => r.kind === "status")?.status.text, "Waiting on phi (no paint)");
-	h.set("phi-chat-waits", undefined);
+	assert.equal(s.screen.find((r) => r.kind === "status")?.status.text, "1 background job running");
+	h.set("phi-background", undefined);
 	assert.equal(currentLiveSession(h.pi, false).screen.find((r) => r.kind === "status"), undefined, "cleared without a paint");
 });
 
 // brook 11-10 (core step 4b): the Mac Working line comes from liveSession() like the phone's, not a fake `screen: []`.
-test("parity: Mac Working row == phone working row with subagents and a wait in the store", async (t) => {
+test("parity: Mac Working row == phone working row with subagents and a job in the store", async (t) => {
 	const h = await macHarness(t);
 	setScreenPart("subagents", [{ agent: "worker", task: "x", running: true }]);
 	t.after(() => setScreenPart("subagents", undefined));
 	await h.emit("agent_start");
 	h.row();
-	h.set("phi-chat-waits", "phi (b)");
+	h.set("phi-background", "1 job running");
 	h.row();
 	assert.equal(h.working(), undefined, "brook 12-03: no wait or worker count on the Mac Working row");
 	assert.equal(currentLiveSession(h.pi, true).screen.find((r) => r.kind === "working")?.working.text, "Thinking...");

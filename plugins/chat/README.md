@@ -1,11 +1,11 @@
 # chat
 
-Pi sessions on this Mac message each other; waits and notices per session.
+Pi sessions on this Mac message each other: send and receive only (brook 12-17). A reply is just a message; nothing waits on it. A lead checks a session by looking (board, hub tail).
 
 ## How it is built
 
 `index.ts` is the Pi extension (listed in package.json `pi.extensions`); the other files are its logic.
-Files: `chat.ts`, `index.ts`, `waiting.ts`.
+Files: `chat.ts`, `index.ts`, `alert.ts`.
 
 ## Rules
 
@@ -14,5 +14,5 @@ Files: `chat.ts`, `index.ts`, `waiting.ts`.
 
 ## Ownership
 
-- **Writes:** ~/.pi/agent/chat/<me>/{me.json,waiting.json,inbox/}, chat log.md.
+- **Writes:** ~/.pi/agent/chat/<me>/{me.json,inbox/}, chat log.md.
 - **Check:** `node scripts/test-run.mjs --area chat`.

@@ -1,5 +1,5 @@
 import { quiet, quietly } from "../core/stale.ts";
-import { setLoaderBusy, tickSubscribe, tickUnsubscribe } from "../shared/screen-tick.ts";
+import { setLoaderBusy } from "../shared/screen-tick.ts";
 import { screenFooter, setScreenPart, statusPart } from "../core/screen-state.ts";
 import { footerNotices, statusRowText } from "./status-text.ts";
 import { setOrderedWidget } from "../core/widget-order.ts";
@@ -10,7 +10,6 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { fastModeActiveFor } from "../core/fast-mode.js";
 import { AUTO_KEY, effectiveAutoModel, modelLabel } from "../core/model-auto.ts";
-import { SUBAGENT_SPINNER_FRAMES, SUBAGENT_SPINNER_INTERVAL_MS } from "../shared/subagent-spinner.ts";
 import { cacheHitPart, defaultFooterOptions, formatTokens, type FooterOptions } from "./footer.js";
 import { stripOn, stripWidth, onStripChange } from "../shared/strip-registry.ts";
 import { capWidth } from "../shared/strip-render.ts";
@@ -100,7 +99,7 @@ export default function (pi: ExtensionAPI) {
     // The one footer model (brook 11-11): every screen renders these slots; the Mac, iPad and iPhone decide nothing.
     setScreenPart("footer", {
       path: stripOn("folder") ? `${shortCwd(ctx.cwd)}${branch ? ` (${branch})` : ""}` : "",
-      // Jobs and waits live in the status row above the input (statusRowText).
+      // Jobs live in the status row above the input (statusRowText).
       metrics: parts.join(" ") || undefined,
       // Notices beside the stats, fixed order: talk, health, "4u N held" (brook 11-11).
       notices: footerNotices(rawStatuses),
@@ -147,7 +146,7 @@ export default function (pi: ExtensionAPI) {
   }); };
 
   // One line just above the input, like Pi's "Working" row: spinner + muted text while something temporary runs
-  // (other sessions we wait on, background jobs, next check). One line when there is something to say, else 0 lines (brook 11-05: blank rows read as a gap).
+  // (background jobs, next check). One line when there is something to say, else 0 lines (brook 11-05: blank rows read as a gap).
   let liveStatuses: () => ReadonlyMap<string, string> = () => new Map();
   const STATUS_ROW_HOLD_MS = 1_200;
   let stripGen = 0;
@@ -156,8 +155,7 @@ export default function (pi: ExtensionAPI) {
   // (brook 11-10, core step 4: the phone saw a stale row while the Mac did not repaint).
   const publishStatus = () => {
     const text = statusRowText(liveStatuses());
-    // While working the row keeps only a wait: the strip says it (liveActivity reads it from the rows for the lists; the
-    // phone hides a status row equal to the working line). Jobs show only when idle.
+    // Jobs show only when idle.
     setScreenPart("status", statusPart(text, working));
     // The row's text even while working (statusPart is idle-only), for /btw's job line.
     setScreenPart("statusText", text);
@@ -183,12 +181,6 @@ export default function (pi: ExtensionAPI) {
   pi.on("agent_end", (_e, ctx) => { setLoaderBusy(false); working = false; publishStatus(); try { ctx.ui.setWorkingMessage?.(undefined); } catch {} statusTui?.requestRender(); });
   const installStatusRow = (ctx: ExtensionContext) => setOrderedWidget(ctx.ui, "phi-status", (tui: any, theme: any) => {
     statusTui = tui;
-    let timer = false;
-    // brook 11-20 (one spinner): the wait spinner rides the shared screen tick (shared/screen-tick.ts), no own interval.
-    const animate = (on: boolean) => {
-      if (on && !timer) { timer = true; tickSubscribe("footer-status", { ms: SUBAGENT_SPINNER_INTERVAL_MS, tui }); }
-      if (!on && timer) { timer = false; tickUnsubscribe("footer-status"); }
-    };
     // brook 11-10 (jitter): a row that ends and comes back within a second (a wait settling and reopening) collapsed and
     // regrew, moving the input up and down twice. An emptied row keeps its last text for STATUS_ROW_HOLD_MS first.
     let lastRow: string | undefined, holdUntil = 0, holdTimer: ReturnType<typeof setTimeout> | undefined, rowGen = stripGen;
@@ -203,30 +195,22 @@ export default function (pi: ExtensionAPI) {
     };
     const shown = (line: string): string[] => { lastRow = line; rowGen = stripGen; holdUntil = 0; return [line]; };
     return {
-      dispose: () => { animate(false); clearTimeout(holdTimer); },
+      dispose: () => { clearTimeout(holdTimer); },
       invalidate() {},
       render(width: number): string[] {
-        // While working, Pi's Working row is the only spinner and shows the one live line (core workingPart: "Thinking..." /
-        // "Waiting on phi (x)"), the same words as the phone's Thinking row and every session list. Our row is 0 lines
-        // (brook 11-05: a blank line here stacked on Pi's own spacer into a gap above the 4u strip).
-        // Idle: "Waiting on <sessions>…" spins like Working (brook 10-31); anything else (background jobs) is static text,
-        // so an idle session with only a job repaints nothing on a timer (brook 11-03, idle CPU).
+        // Pi's Working row is the only spinner. Our row is static text, so an idle session with only a job repaints nothing
+        // on a timer (brook 11-03, idle CPU); empty, it is 0 lines (brook 11-05: no blank gap above the 4u strip).
         // The row comes from the one screen model (core/screen-state.ts): same text and kind on every screen.
-        // brook 2026-11-22: no separate status row; waits and jobs ride the one work line with the workers
-        // ("2 workers, 1 job  opus-5-5 task  9m"). Subagents "each" / "off": the line keeps only the waits and jobs.
-        // brook 12-03: the Mac strip is the phone strip: one function (core/strip-line.ts) builds helpers, questions, waits,
+        // brook 2026-11-22: no separate status row; jobs ride the one work line with the workers
+        // ("2 workers, 1 job  opus-5-5 task  9m"). Subagents "each" / "off": the line keeps only the jobs.
+        // brook 12-03: the Mac strip is the phone strip: one function (core/strip-line.ts) builds helpers, questions,
         // check, jobs and the 4u count, spaces only. Pi's Working row keeps its own text; this line never spins while working.
         const st = statusRowText(liveStatuses());
         const helpers = currentSubagentRows().filter(r => r.running !== false).length;
         const text = stripText({ helpers, questions: openQuestions(ctx.sessionManager?.getSessionId?.()).length, status: st, jobs: backgroundState(pi).running, extra: stripExtra() });
-        const line = text ? truncateToWidth(((!working && /waiting on /.test(text)) ? SUBAGENT_SPINNER_FRAMES[0] + " " : "") + text, width, "") : undefined;
-        const spin = !!line && line.startsWith(SUBAGENT_SPINNER_FRAMES[0]);
-        animate(spin);
+        const line = text ? truncateToWidth(text, width, "") : undefined;
         if (!line) return held(); // nothing to say: 0 lines, no blank gap above the strip (brook 11-05), after the hold
-        if (!spin) return shown(theme.fg("muted", line));
-        // A wait spins in the muted tone, never the agents' accent colour (brook 11-09: it read like a worker).
-        const frame = SUBAGENT_SPINNER_FRAMES[Math.floor(Date.now() / SUBAGENT_SPINNER_INTERVAL_MS) % SUBAGENT_SPINNER_FRAMES.length];
-        return shown(theme.fg("muted", frame + line.slice(SUBAGENT_SPINNER_FRAMES[0].length)));
+        return shown(theme.fg("muted", line));
       },
     };
   });

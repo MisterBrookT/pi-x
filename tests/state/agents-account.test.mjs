@@ -24,7 +24,7 @@ test("each event kind lands in the log: tool call, model time, waiting, reload, 
 	const { BACKGROUND_STATE_QUERY } = await import("../../plugins/core/background-state.ts");
 	const { pi, h } = fake();
 	state(pi); usage(pi);
-	pi.events.on(BACKGROUND_STATE_QUERY, s => { s.running = 1; s.subagents = 1; s.waits = 2; });
+	pi.events.on(BACKGROUND_STATE_QUERY, s => { s.running = 1; s.subagents = 1; });
 	const file = "/s/--w--/2026-10-27T09-17-56-395Z_01a17ca6-eb29-711a-b6c6-db09ddee9aab/22e7747b-5ef0-499e-9a29-eb2a06825458/run-0/session.jsonl";
 	const ctx = { cwd: "/w/phi", model: { id: "auto", provider: "phi-auto" }, sessionManager: { getSessionId: () => "helper-1", getSessionFile: () => file } };
 	const fire = (n, e = {}) => (h[n] ?? []).forEach(f => f({ type: n, ...e }, ctx));
@@ -42,7 +42,7 @@ test("each event kind lands in the log: tool call, model time, waiting, reload, 
 	assert.deepEqual([t1.tool, t1.label, t1.ms, t1.ok], ["bash", "npm run check", 4200, false]);
 	assert.deepEqual([t2.tool, t2.label, t2.ok], ["read", undefined, true]); assert.ok(t2.ms >= 0);
 	assert.equal(by("turn")[0].ms, 9100); assert.equal(by("turn")[0].model, "claude-fable-5-2");
-	assert.deepEqual(by("idle")[0].open, ["job", "subagent", "chat"]);
+	assert.deepEqual(by("idle")[0].open, ["job", "subagent"]);
 	assert.equal(by("reload")[0].midTurn, false); assert.equal(by("ended").length, 1);
 	assert.doesNotMatch(readFileSync(pathOf("session", "helper-1"), "utf8"), /secret|hunter2|private|notes\.md/, "no prompt, answer, output, path or argument");
 });

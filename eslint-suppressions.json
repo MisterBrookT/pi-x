@@ -24,11 +24,6 @@
       "count": 1
     }
   },
-  "plugins/account/model-sync.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "plugins/account/turns.ts": {
     "complexity": {
       "count": 1
@@ -52,11 +47,6 @@
   "plugins/chat/index.ts": {
     "complexity": {
       "count": 2
-    }
-  },
-  "plugins/chat/waiting.ts": {
-    "complexity": {
-      "count": 1
     }
   },
   "plugins/computer/actions.ts": {
@@ -150,11 +140,6 @@
     }
   },
   "plugins/footer/index.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "plugins/footer/status-text.ts": {
     "complexity": {
       "count": 1
     }

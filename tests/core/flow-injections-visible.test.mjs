@@ -37,8 +37,8 @@ const macRow = (renderers, m) => {
 const visible = (m) => { assert.equal(m.display, true, `${m.customType} is visible`); assert.ok(m.details?.inject, `${m.customType} is marked as an injection`); };
 
 
-test("chat wake, 4u input: sent through inject with a Mac row", () => {
-	for (const [file, call] of [["chat/index.ts", /injectCheck\(\{ kind: "chat wake"/], ["remote/index.ts", /injectKind\(content, /]]) {
+test("4u input: sent through inject with a Mac row", () => {
+	for (const [file, call] of [["remote/index.ts", /injectKind\(content, /]]) {
 		assert.match(readFileSync(new URL(`../../plugins/${file}`, import.meta.url), "utf8"), call, file);
 	}
 	const { pi, sent, renderers } = fakePi();

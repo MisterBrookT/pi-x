@@ -13,20 +13,16 @@ import { createJiti } from "jiti";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-strip-"));
 const jiti = createJiti(import.meta.url);
 const { stripText, stripParts, setStripPart } = await jiti.import("../../plugins/core/strip-line.ts");
-const W = await jiti.import("../../plugins/chat/waiting.ts");
 const { statusRowText } = await jiti.import("../../plugins/footer/status-text.ts");
 const { default: strip36d } = await jiti.import("../../plugins/remote/web/features/workspace/js/36d-strip.ts");
 
-const waits = { waits: [W.sentNote({ waits: [], notices: [] }, { to: "phi", at: 0, message: "Math bug on the phone/iPad page (brook). Please fix." }, true).waits[0]], notices: [] };
-
-test("the wait is just 'waiting on <session>': the message is never quoted", () => {
-	assert.equal(W.waitingLines(waits), "phi");
+test("a wait status is just 'waiting on <session>': the message is never quoted", () => {
 	assert.equal(stripText({ status: "Waiting on learn (PR #97 is rebased (x)), check 14:36" }), "waiting on learn  check 14:36");
 });
 
-test("one strip line: helpers, question, waits, check, jobs, 4u; spaces only; empty when nothing", () => {
-	const status = statusRowText(new Map([["phi-chat-waits", W.waitingLines(waits)], ["phi-background", "1 job running"], ["phi-check-time", "check 14:36"]]));
-	assert.equal(stripText({ helpers: 2, questions: 1, status, jobs: 1, extra: [["foryou", "13 4u"]] }), "2 helpers  1 question  waiting on phi  check 14:36  1 job  13 4u");
+test("one strip line: helpers, question, check, jobs, 4u; spaces only; empty when nothing", () => {
+	const status = statusRowText(new Map([["phi-background", "1 job running"], ["phi-check-time", "check 14:36"]]));
+	assert.equal(stripText({ helpers: 2, questions: 1, status, jobs: 1, extra: [["foryou", "13 4u"]] }), "2 helpers  1 question  check 14:36  1 job  13 4u");
 	assert.equal(stripText({}), "", "no question, nothing: no row");
 	assert.doesNotMatch(stripText({ helpers: 1, status, extra: [["foryou", "2 4u"]] }), /[·,(]/);
 });
@@ -40,7 +36,7 @@ test("the phone page embeds the very same function (one source)", () => {
 test("Mac: the working message is never set to a wait, helper count or check; the strip row says them", async () => {
 	const { default: footer } = await jiti.import("../../plugins/footer/index.ts");
 	const handlers = new Map(); let widget; const msgs = [];
-	const statuses = new Map([["phi-chat-waits", W.waitingLines(waits)], ["phi-check-time", "check 14:36"]]);
+	const statuses = new Map([["phi-background", "1 job running"], ["phi-check-time", "check 14:36"]]);
 	const pi = { events: { on: (n, f) => handlers.set(n, f), emit: (n, d) => handlers.get(n)?.(d) }, on: (n, f) => handlers.set("pi:" + n, f), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, appendEntry() {}, sendMessage() {} };
 	footer(pi);
 	const ctx = { hasUI: true, cwd: "/tmp", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getEntries: () => [], getLeafId: () => null }, ui: { setFooter: f => f({ requestRender() {} }, { fg: (_c, t) => t }, { getExtensionStatuses: () => statuses, onBranchChange: () => () => {}, getGitBranch: () => null }), setWidget: (k, f) => { if (k === "phi-status") widget = f; }, setStatus() {}, setWorkingMessage: m => msgs.push(m) }, getContextUsage: () => undefined };
@@ -48,7 +44,7 @@ test("Mac: the working message is never set to a wait, helper count or check; th
 	setStripPart("foryou", ["foryou", "3 4u"]); // brook 12-10 repo split PR 2: 4u registers its strip part
 	await handlers.get("pi:agent_start")?.({}, ctx);
 	const row = widget({ requestRender() {} }, { fg: (_c, t) => t });
-	assert.deepEqual(row.render(200), ["waiting on phi  check 14:36  3 4u"], "same text as the phone strip, no spinner glyph while working");
+	assert.deepEqual(row.render(200), ["check 14:36  3 4u"], "same text as the phone strip, no spinner glyph while working");
 	for (const m of msgs) assert.ok(m === undefined || !/wait|helper|check \d/i.test(m), `working message: ${m}`);
 	row.dispose?.(); setStripPart("foryou", null);
 });

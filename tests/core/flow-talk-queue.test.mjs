@@ -41,7 +41,7 @@ test("talk mode queues a chat message, a subagent notice and a 4u batch; row sho
 	assert.equal(h.sent.length, 0, "nothing injected mid-talk");
 	assert.equal(T.talkQueued(), 3);
 	assert.equal(statusRowText(new Map()), "queue 3", "Mac/phone row above the input");
-	assert.equal(statusRowText(new Map([["phi-chat-waits", "phi"]])), "Waiting on phi, queue 3");
+	assert.equal(statusRowText(new Map([["phi-background", "1 job running"]])), "1 background job running, queue 3");
 	assert.equal(T.talkText(), "talk mode", "the footer stays 'talk mode' (11-09)");
 
 	assert.ok(h.tools.talk_queue, "talk_queue tool registered");

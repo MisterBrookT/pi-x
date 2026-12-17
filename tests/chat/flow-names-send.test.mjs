@@ -57,7 +57,7 @@ test("send: an unknown name fails with similar live names", async (t) => {
   assert.match(r, /No live session named "4uu"/);
   const p = await a.call({ action: "send", to: "phx", message: "hi" });
   assert.match(p, /No live session named "phx".*similar names: phi\b/);
-  assert.match(await a.call({ action: "send", to: "phi", message: "now" }), /Sent to phi\. Its answer/);
+  assert.match(await a.call({ action: "send", to: "phi", message: "now" }), /^Sent to phi\.$/);
 });
 
 test("old names forward only to the renamed live session, never to a finished worker", () => {
@@ -78,33 +78,28 @@ test("old names forward only to the renamed live session, never to a finished wo
 });
 
 // brook 12-11: "chat send to a session that is not running must fail loudly." A closed session never reads it, so a
-// plain send is an error: nothing is written and no wait opens. queue:true leaves it in the inbox with no wait;
-// wake:true leaves it and starts the session (alert.ts start code), then waits normally.
-test("send to a session that is not running: error by default, queue:true inboxes without a wait, wake:true starts it and waits", async (t) => {
+// plain send is an error: nothing is written. queue:true leaves it in the inbox; wake:true leaves it and starts the
+// session (alert.ts start code).
+test("send to a session that is not running: error by default, queue:true inboxes it, wake:true starts it", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "chat-asleep-"));
   process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "chat-asleep-home-"));
   chat.join_(peer("phi-ui", { session: "U", pid: 0, cwd: "/w/phi-ui" }), () => {}, root).close();
   chat.join_(peer("old", { session: "O", pid: 0, cwd: "/w/old" }), () => {}, root).close();
   const { wakeDeps } = await jiti.import("../../plugins/chat/index.ts");
-  const { waitingPath, loadWaiting } = await jiti.import("../../plugins/chat/waiting.ts");
   const starts = []; wakeDeps.launch = async (cwd, s) => { starts.push([cwd, s]); };
   t.after(() => { delete wakeDeps.launch; });
   const a = await session(root, t, { cwd: "/w/kaji", sid: "K", name: "kaji" });
   a.start();
   const inbox = (n) => { try { return readdirSync(join(root, n, "inbox")).length; } catch { return 0; } };
-  const waits = () => loadWaiting(waitingPath(root, "kaji")).waits.map((w) => w.to);
 
   await assert.rejects(a.call({ action: "send", to: "phi-ui", message: "hi" }), /"phi-ui" is not running; nobody will read this until it is restarted\. Resend with queue:true .* or wake:true/);
   assert.equal(inbox("phi-ui"), 0, "nothing written");
-  assert.deepEqual(waits(), [], "no wait");
 
-  assert.match(await a.call({ action: "send", to: "phi-ui", message: "later", queue: true }), /Queued in phi-ui's inbox.*No wait opened/);
+  assert.match(await a.call({ action: "send", to: "phi-ui", message: "later", queue: true }), /Queued in phi-ui's inbox.*only when restarted\.$/);
   assert.equal(inbox("phi-ui"), 1);
-  assert.deepEqual(waits(), [], "queue opens no wait");
   assert.deepEqual(starts, []);
 
   assert.match(await a.call({ action: "send", to: "old", message: "wake up", wake: true }), /Sent to old\..*starting it now/);
   assert.equal(inbox("old"), 1);
   assert.deepEqual(starts, [["/w/old", "O"]], "started in its folder on its own session");
-  assert.deepEqual(waits(), ["old"], "wake waits for the reply");
 });

@@ -2,7 +2,7 @@
  * One check clock per session (brook 11-11, via 4u: "one shared check" for all waits; "simpler and more elegant").
  *
  * brook 11-18: "treat all background jobs, other sessions, and subagents both as jobs, and jobs should checked
- * together with like 30m, 60m, auto". Each kind of wait (chat waits, subagents, background jobs) is a source that only
+ * together with like 30m, 60m, auto". Each kind of wait (subagents, background jobs) is a source that only
  * says how many are open and lists them. The clock owns the ONE schedule for the session: 30 min after the first wait
  * opens, then 60 min, then the agent picks (or none). A wait added later joins the next check; it has no timer of its
  * own. When the last wait ends, the schedule resets. Each check lists every open wait in one message.
@@ -20,7 +20,7 @@ export type Schedule = { n: number; next?: number; emptySince?: number };
 /** A /reload drops and re-adds every source within seconds; only a longer empty spell resets the schedule. */
 const RESET_AFTER_MS = 60_000;
 const M = 60_000;
-const USED_UP = `The default checks (${WAIT_CHECKS.join(", ")} min) are used up: pick the next one (background check minutes=N, or chat check checkMinutes=N), or nothing (ends and questions still wake you).`;
+const USED_UP = `The default checks (${WAIT_CHECKS.join(", ")} min) are used up: pick the next one (background check minutes=N), or nothing (ends and questions still wake you).`;
 type Timers = Pick<typeof globalThis, "setTimeout" | "clearTimeout">;
 /** The status key the clock owns; the status row shows this one time ("check 21:44") instead of each plugin's own. */
 export const CHECK_STATUS = "phi-check-time";

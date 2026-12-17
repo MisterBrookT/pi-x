@@ -16,8 +16,6 @@ import { chromium } from "playwright";
 import { formatProgramStatus } from "@earendil-works/pi-tui";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-one-live-")); // default knobs, no machine cache line
 const jiti = createJiti(import.meta.url);
-const W = await jiti.import("../../plugins/chat/waiting.ts");
-const { statusRowText } = await jiti.import("../../plugins/footer/status-text.ts");
 const { screenRows, statusPart } = await jiti.import("../../plugins/core/screen-state.ts");
 const { liveActivity } = await jiti.import("../../plugins/core/live-line.ts");
 const { liveSession } = await jiti.import("../../plugins/core/live-session.ts");
@@ -25,25 +23,15 @@ const { ownProgramStatus } = await jiti.import("../../plugins/terminal-support/p
 const { startRemoteHub } = await jiti.import("../../plugins/remote/hub/remote-hub.ts");
 
 const M = 60_000, worker = { agent: "worker", task: "split core.py", startedAt: 0, running: true };
-// The check time is dropped so the row reads as a fixed string (chat-simple.test.mjs covers the schedule).
-const noCheck = w => ({ ...w, waits: w.waits.map(({ check: _, ...x }) => x) });
-const sent = noCheck(W.sentNote({ waits: [], notices: [] }, { to: "phi", at: 0, message: "spinner fix" }, true));
-const busyPeer = W.tick(sent, new Map([["phi", "busy"]]), M);
-const stoppedPeer = W.tick(W.tick(busyPeer, new Map([["phi", "idle"]]), 2 * M), new Map([["phi", "idle"]]), 2 * M + W.IDLE_GRACE_MS);
-const exitedPeer = W.tick(W.tick(stoppedPeer, new Map(), 5 * M), new Map(), 5 * M + W.GONE_GRACE_MS);
-
-/** One session's inputs, the way the plugins publish them: chat statuses -> footer status row -> screen model. */
-function inputs({ busy = false, subagents = [], waiting }) {
-	const statuses = new Map(Object.entries({ "phi-chat-waits": waiting && W.waitingLines(waiting), "phi-chat-stopped": waiting && W.stoppedText(waiting) }).filter(([, v]) => v));
-	const status = statusRowText(statuses);
+/** One session's inputs, the way the plugins publish them: status row -> screen model. A wait row ("Waiting on …")
+ *  still comes from the base's screen model; brook 12-17: chat no longer sets one. */
+function inputs({ busy = false, subagents = [], status }) {
 	return liveSession({ busy, screen: screenRows({ status: statusPart(status, busy), subagents }), footer: status ? { status } : {}, subagents });
 }
 const STEPS = [
 	["busy", inputs({ busy: true }), "Thinking...", undefined],
 	["worker", inputs({ subagents: [worker] }), "1 worker running", undefined],
-	["wait", inputs({ waiting: busyPeer }), "Waiting on phi", "Waiting on phi"],
-	["stopped", inputs({ waiting: stoppedPeer }), "", "phi stopped without replying"],
-	["exited", inputs({ waiting: exitedPeer }), "", undefined],
+	["wait", inputs({ status: "Waiting on phi" }), "Waiting on phi", "Waiting on phi"],
 ];
 
 const osc = s => { const out = []; ownProgramStatus({ setProgramStatus: x => out.push(formatProgramStatus(x)) }).report(s); return out.at(-1); };
@@ -58,18 +46,7 @@ async function withHub(t) {
 	return { token, base, live: Object.fromEntries(list.map(s => [s.id, s.live ?? ""])) };
 }
 
-test("chat wait: the receiver ending its turn without replying turns 'Waiting on phi' into 'phi stopped without replying'; its exit closes it", () => {
-	assert.equal(W.waitingLines(busyPeer), "phi");
-	assert.equal(W.waitingLines(stoppedPeer), undefined, "no longer 'Waiting on phi'");
-	assert.equal(W.stoppedText(stoppedPeer), "phi stopped without replying");
-	assert.equal(stoppedPeer.waits.length, 1, "still open until a reply or the receiver exits");
-	assert.equal(W.stoppedText(W.tick(stoppedPeer, new Map([["phi", "busy"]]), 3 * M)), undefined, "busy again: waiting again");
-	assert.equal(W.waitingLines(W.tick(stoppedPeer, new Map([["phi", "busy"]]), 3 * M)), "phi");
-	assert.deepEqual([exitedPeer.waits, exitedPeer.notices], [[], []], "the receiver exited: the wait is closed, no stale entry");
-	assert.equal(W.receivedNote(stoppedPeer, { from: "phi" }).waits.length, 0, "a late reply closes it");
-});
-
-test("one state per step: spinner text, Otty OSC 7501 and hub /api/sessions live are equal (busy -> worker -> wait -> stopped -> exited)", async t => {
+test("one state per step: spinner text, Otty OSC 7501 and hub /api/sessions live are equal (busy -> worker -> wait)", async t => {
 	const { live } = await withHub(t);
 	for (const [id, s, want, row] of STEPS) {
 		const spinner = liveActivity(s); // brook 12-03: what the session does (lists, Otty); the spinner itself keeps Pi's text
