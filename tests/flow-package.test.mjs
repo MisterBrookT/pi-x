@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir, access } from "node:fs/promises";
 const root=new URL("../",import.meta.url);
 // brook 2026-11-24/25: goal and pin go; todo stays ("todo is absolutely good").
-test("Phi exposes only its focused capability set",async()=>{const j=JSON.parse(await readFile(new URL("package.json",root)));const e=j.pi.extensions.join("\n");for(const x of ["./plugins/subagents/index.ts","./plugins/background/index.ts","./plugins/todo/index.ts"]) assert.ok(e.includes(x));for(const gone of ["goal","artifacts"]) assert.ok(!e.includes(`./plugins/${gone}/`),gone);assert.equal(j["pi-subagents"],undefined);assert.equal(j.pi.skills,undefined);});
+test("Phi exposes only its focused capability set",async()=>{const j=JSON.parse(await readFile(new URL("package.json",root)));const e=j.pi.extensions.join("\n");for(const x of ["./plugins/subagents/index.ts","./plugins/job/index.ts","./plugins/todo/index.ts"]) assert.ok(e.includes(x));for(const gone of ["goal","artifacts"]) assert.ok(!e.includes(`./plugins/${gone}/`),gone);assert.equal(j["pi-subagents"],undefined);assert.equal(j.pi.skills,undefined);});
 
 test("slash commands stay minimal", async () => {
   const capabilities = await readFile(new URL("plugins/core/capabilities.ts", root), "utf8");

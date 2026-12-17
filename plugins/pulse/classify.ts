@@ -24,7 +24,7 @@ export function waitKind(cmd: string): string {
 /** Category of one tool call. Waits are `wait:<kind>`. */
 export function category(tool: string, cmd: string): { cat: string; kind: string } {
 	if (tool === "edit" || tool === "write" || tool === "read") return { cat: "files", kind: "" };
-	if (["subagent", "chat", "question", "bg_wait", "background"].includes(tool)) return { cat: "agents/user", kind: "" };
+	if (["subagent", "chat", "question", "bg_wait", "background", "job", "session", "check"].includes(tool)) return { cat: "agents/user", kind: "" };
 	if (tool !== "bash") return { cat: "other tools", kind: "" };
 	if (WAIT_RE.test(cmd)) { const kind = waitKind(cmd); return { cat: `wait:${kind}`, kind }; }
 	if (/\bgit commit\b/.test(cmd)) return { cat: "commit hook", kind: "" };
@@ -63,7 +63,7 @@ export function avoidable(rows: Row[]): string[] {
 		if (prev && prev.kind === w.kind && prev.out && prev.out === w.out) return "overshoot";
 		const end = w.at + w.sec * 1000;
 		const busy = rows.some((r, j) => j !== i && r.at < end && r.at + r.sec * 1000 > w.at)
-			|| rows.some((r) => (r.tool === "background" || r.tool === "subagent") && r.at < w.at && w.at - r.at < RUNNING_MS);
+			|| rows.some((r) => (r.tool === "background" || r.tool === "job" || r.tool === "subagent") && r.at < w.at && w.at - r.at < RUNNING_MS);
 		if (busy) return "";
 		const next = rows.slice(i + 1).find((r) => r.at >= end - 1000);
 		return next && !related(w.kind, next) ? "idle" : "";

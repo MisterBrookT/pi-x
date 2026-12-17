@@ -15,7 +15,7 @@ import { join } from "node:path";
 process.env.PI_CODING_AGENT_DIR ??= await mkdtemp(join(tmpdir(), "phi-bg-stale-"));
 import { createEventBus, SessionManager } from "@earendil-works/pi-coding-agent";
 import { validateToolArguments } from "@earendil-works/pi-ai";
-import registerBackground from "../../plugins/background/index.ts";
+import registerBackground from "../../plugins/job/index.ts";
 import { isStale, quiet, quietly } from "../../plugins/core/stale.ts";
 
 const STALE = "This extension ctx is stale after session replacement or reload. Do not use a captured pi or command ctx after ctx.newSession(), ctx.fork(), ctx.switchSession(), or ctx.reload().";
@@ -87,7 +87,7 @@ test("a job that prints between the old instance's shutdown and the new instance
 	assert.deepEqual(crashes.map(String), []);
 	const b = instance(sm);
 	t.after(() => b.handlers.get("session_shutdown")({ reason: "quit" }, b.ctx));
-	assert.match(text(await b.call({ action: "status" })), /Job 1: running/);
+	assert.match(text(await b.call({ action: "output" })), /Job 1: running/);
 	assert.match(b.status() ?? "", /3\/10/, "progress printed during the gap is shown once the new instance starts");
 	const woke = b.wake(); res.end("done\n");
 	assert.match((await woke).content, /Job 1: completed/);
@@ -161,6 +161,6 @@ test("plugin callbacks that outlive a reload are wrapped with the shared helper"
 		["terminal-support/index.ts", /fn: quietly\(report\)/],
 		["resume/index.ts", /setTimeout\(quietly\(\(\) => pi\.sendMessage/],
 		["remote/index.ts", /void quietAsync\(push\)/],
-		["background/index.ts", /quiet\(\(\) => \{\n\t\tpi\.events\.emit\(BACKGROUND_CHANGED/],
+		["job/index.ts", /quiet\(\(\) => \{\n\t\tpi\.events\.emit\(BACKGROUND_CHANGED/],
 	]) assert.match(src(file), pattern, file);
 });

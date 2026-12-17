@@ -1,6 +1,6 @@
-# background
+# job
 
-Background commands.
+The `job` tool (start, output, stop): a shell command that keeps running while the session works; its end wakes the session. Pi's own `bash` stays as it is. Also registers the check clock's `check` tool (`shared/check-clock.ts`): the next check for everything open, in N minutes.
 
 ## How it is built
 

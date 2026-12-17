@@ -66,7 +66,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 // row and the footer: the phone (iPhone 402, iPad 1180) shows the Mac text for each part, and exactly one check time.
 const { liveSession } = await jiti.import("../../plugins/core/live-session.ts");
 const { todoPart, statusPart } = await jiti.import("../../plugins/core/screen-state.ts");
-const { statusText } = await jiti.import("../../plugins/background/index.ts");
+const { statusText } = await jiti.import("../../plugins/job/index.ts");
 const running = rows.slice(0, 2);
 const macStatus = statusText(0, 2, t(5));
 const { renderTodoList } = await jiti.import("../../plugins/todo/todo-list.ts");

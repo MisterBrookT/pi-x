@@ -14,7 +14,7 @@ const SLOP = /·|click to|x to expand|rows hidden|lines hidden/;
 
 
 test("snapshot scan: Phi's own drawn strings (TUI and phone) carry no '·' or 'click to'", () => {
-	const files = ["plugins/remote/web/core/js/09-chat.ts", "plugins/remote/web/core/js/09c-chat-lines.ts", "plugins/core/subagent-line.ts", "plugins/subagents/subagent-widget.ts", "plugins/background/index.ts", "plugins/footer/status-text.ts"];
+	const files = ["plugins/remote/web/core/js/09-chat.ts", "plugins/remote/web/core/js/09c-chat-lines.ts", "plugins/core/subagent-line.ts", "plugins/subagents/subagent-widget.ts", "plugins/job/index.ts", "plugins/footer/status-text.ts"];
 	for (const f of files) {
 		const strings = [...readFileSync(new URL(`../../${f}`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "").matchAll(/(['"`])((?:(?!\1)[^\\\n]|\\.)*)\1/g)].map(m => m[2]);
 		for (const s of strings) assert.doesNotMatch(s, /·|click to|Ctrl\+O to/, `${f}: ${s}`);

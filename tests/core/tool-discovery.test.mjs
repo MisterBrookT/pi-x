@@ -26,7 +26,7 @@ const specialist = pi => pi.registerTool(withSpecialistExposure({
 }));
 // The CLI loads tool_search as a built-in extension; SDK sessions add it themselves.
 const extensions = choices => [createToolSearchExtension(), pi => registerCapabilities(pi, choices), specialist, pi => registerTool(pi, choices)];
-const tools = ["bash", "background", "tool_search", "computer"];
+const tools = ["bash", "job", "tool_search", "computer"];
 
 test("real Pi loads a specialist on the next request and preserves it through /tool and turns", async t => {
   const choices = settings();

@@ -9,7 +9,7 @@ import { join } from "node:path";
 process.env.PI_CODING_AGENT_DIR ??= await mkdtemp(join(tmpdir(), "phi-bg-agent-")); // the subagent settings write stays out of ~/.pi
 import { createEventBus, SessionManager } from "@earendil-works/pi-coding-agent";
 import { validateToolArguments } from "@earendil-works/pi-ai";
-import registerBackground, { statusText, jobProgress, jobLabel } from "../../plugins/background/index.ts";
+import registerJob, { statusText, jobProgress, jobLabel } from "../../plugins/job/index.ts";
 import { BACKGROUND_STATE_QUERY } from "../../plugins/core/background-state.ts";
 
 const quote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
@@ -28,15 +28,15 @@ function clock() {
 }
 
 function harness(t, mode = "tui", timers, now) {
-	let tool;
+	let tool, checkTool;
 	const statuses = new Map();
 	const handlers = new Map();
 	const messages = [];
 	const events = new EventEmitter();
 	const bus = createEventBus();
-	registerBackground({
+	registerJob({
 		events: bus,
-		registerTool(value) { assert.equal(tool, undefined); tool = value; },
+		registerTool(value) { if (value.name === "check") { checkTool = value; return; } assert.equal(tool, undefined); tool = value; },
 		on(name, handler) { handlers.set(name, handler); },
 		sendMessage(message, options) { messages.push({ message, options }); events.emit("wake", message); },
 	}, timers, now);
@@ -47,7 +47,8 @@ function harness(t, mode = "tui", timers, now) {
 	const call = (args, signal) => tool.execute("test", validateToolArguments(tool, { type: "toolCall", id: "test", name: tool.name, arguments: args }), signal, undefined, ctx);
 	handlers.get("session_start")({}, ctx);
 	t.after(() => handlers.get("session_shutdown")());
-	return { tool, call, ctx, messages, handlers, bus, status: () => statuses.get("phi-background"), wake: () => once(events, "wake", { signal: AbortSignal.timeout(10000) }).then(([message]) => message) };
+	const check = (args) => checkTool.execute("c", validateToolArguments(checkTool, { type: "toolCall", id: "c", name: "check", arguments: args }), undefined, undefined, ctx);
+	return { tool, checkTool, check, call, ctx, messages, handlers, bus, status: () => statuses.get("phi-background"), wake: () => once(events, "wake", { signal: AbortSignal.timeout(10000) }).then(([message]) => message) };
 }
 
 // The child blocks on an HTTP response controlled by the test, not a timing guess.
@@ -90,7 +91,7 @@ test("background quiet: no news for 30 min, then 60 min, then the agent picks; n
 	const h = harness(t, "tui", timers, () => now);
 	const g = await gate(t);
 	const requested = g.request();
-	const started = await h.call({ action: "start", command: g.command, reminder: "exponential", intervalSeconds: 60 });
+	const started = await h.call({ action: "start", command: g.command, });
 	await requested;
 	assert.match(text(started), /check at \d\d:\d\d/);
 	assert.deepEqual(timers.delays, [30 * 60_000], "first check after 30 min, not 1 min");
@@ -99,9 +100,10 @@ test("background quiet: no news for 30 min, then 60 min, then the agent picks; n
 	assert.match(h.messages[0].message.content, /Job 1 \(.*\): no news for 30 min/);
 	assert.deepEqual(timers.delays, [60 * 60_000]);
 	now = 90 * 60_000; timers.fire();
-	assert.match(h.messages[1].message.content, /used up: pick the next one \(background check minutes=N/);
+	assert.match(h.messages[1].message.content, /used up: pick the next one \(check minutes=N/);
 	assert.deepEqual(timers.delays, [], "after 30 and 60 the agent picks");
-	await h.call({ action: "check", id: "1", minutes: 120 });
+	// brook 12-17: the next check is set on the check clock's own `check` tool, not a job action.
+	await h.check({ minutes: 120 });
 	assert.deepEqual(timers.delays, [120 * 60_000]);
 	assert.ok(h.messages.every(({ message }) => message.customType === "phi-check"), "only quiet checks woke so far (11-11: the one shared check)");
 	await h.call({ action: "stop", id: "1" });
@@ -110,8 +112,10 @@ test("background quiet: no news for 30 min, then 60 min, then the agent picks; n
 
 test("one small tool returns before completion and wakes once with stdout and stderr", { timeout: 15000 }, async (t) => {
 	const h = harness(t);
-	assert.equal(h.tool.name, "background");
-	assert.match(h.tool.description, /Completion notifies automatically/);
+	assert.equal(h.tool.name, "job");
+	assert.match(h.tool.description, /ends, its result wakes the session/);
+	assert.doesNotMatch(h.tool.description, /one shared check covers every open wait/);
+	assert.match(h.checkTool.description, /Set the next check for everything open \(jobs, subagents, sessions\) in N minutes/);
 	assert.match(h.tool.description, /kept across \/reload, stopped on exit/);
 	assert.match(h.tool.description, /No stdin.*bash-only extension hooks/);
 	assert.doesNotMatch(h.tool.description, /do other work|do not poll|start requires command/);
@@ -130,7 +134,7 @@ test("one small tool returns before completion and wakes once with stdout and st
 	assert.equal(message.details.state, "completed");
 	assert.match(message.content, /stdout\nstderr/);
 	assert.deepEqual(h.messages[0].options, { triggerTurn: true, deliverAs: "followUp" });
-	assert.match(text(await h.call({ action: "status", id: started.details.id })), /completed/);
+	assert.match(text(await h.call({ action: "output", id: started.details.id })), /completed/);
 	assert.equal(h.messages.length, 1);
 });
 
@@ -178,8 +182,8 @@ test("shutdown and branch navigation clean jobs and suppress stale completion", 
 		await h.handlers.get(event)();
 		await disconnected;
 		assert.equal(h.messages.length, 0);
-		if (event === "session_shutdown") await assert.rejects(h.call({ action: "status" }), /closing/);
-		else assert.equal(text(await h.call({ action: "status" })), "No background jobs.");
+		if (event === "session_shutdown") await assert.rejects(h.call({ action: "output" }), /closing/);
+		else assert.equal(text(await h.call({ action: "output" })), "No jobs.");
 	}
 });
 
@@ -189,7 +193,7 @@ test("large output stays bounded and the complete log is readable", { timeout: 1
 	const started = await h.call({ action: "start", command: node("process.stdout.write('line\\n'.repeat(20000))") });
 	const message = await wake;
 	assert.ok(Buffer.byteLength(message.content) < 6000);
-	const status = await h.call({ action: "status", id: started.details.id });
+	const status = await h.call({ action: "output", id: started.details.id });
 	assert.ok(Buffer.byteLength(text(status)) < 53000);
 	assert.ok(status.details.fullOutputPath);
 	t.after(() => rm(status.details.fullOutputPath, { force: true }));
@@ -215,16 +219,16 @@ test("keeps only the latest 32 jobs and bounds long command previews", { timeout
 		await h.call({ action: "start", command: `: # ${"x".repeat(8000)}` });
 		assert.ok((await wake).content.length < 1000);
 	}
-	await assert.rejects(h.call({ action: "status", id: "1" }), /Unknown/);
-	assert.equal((await h.call({ action: "status", id: "33" })).details.state, "completed");
-	const listing = text(await h.call({ action: "status" }));
+	await assert.rejects(h.call({ action: "output", id: "1" }), /Unknown/);
+	assert.equal((await h.call({ action: "output", id: "33" })).details.state, "completed");
+	const listing = text(await h.call({ action: "output" }));
 	assert.equal(listing.match(/Job /g).length, 32);
 	assert.ok(listing.length < 10000);
 });
 
 test("validates inputs, refuses ephemeral modes, and limits concurrent jobs", async (t) => {
 	const h = harness(t);
-	for (const args of [{ action: "start" }, { action: "start", command: " " }, { action: "stop" }, { action: "status", id: "missing" }, { action: "start", command: "x", timeout: -1 }]) {
+	for (const args of [{ action: "start" }, { action: "start", command: " " }, { action: "stop" }, { action: "output", id: "missing" }, { action: "start", command: "x", timeout: -1 }]) {
 		await assert.rejects(async () => h.call(args));
 	}
 	await assert.rejects(h.call({ action: "start", command: "echo no" }, AbortSignal.abort()), /abort/i);
@@ -235,7 +239,7 @@ test("validates inputs, refuses ephemeral modes, and limits concurrent jobs", as
 	h.ctx.mode = "rpc";
 	for (let i = 0; i < 4; i++) await h.call({ action: "start", command: node("setInterval(() => {}, 1000)") });
 	await assert.rejects(h.call({ action: "start", command: "echo no" }), /At most 4/);
-	assert.equal(text(await h.call({ action: "status" })).match(/running/g).length, 4);
+	assert.equal(text(await h.call({ action: "output" })).match(/running/g).length, 4);
 });
 
 test("the footer status counts running jobs and clears when they finish", { timeout: 15000 }, async (t) => {
@@ -243,11 +247,11 @@ test("the footer status counts running jobs and clears when they finish", { time
 	assert.equal(h.status(), undefined);
 	const g = await gate(t);
 	const first = g.request();
-	await h.call({ action: "start", command: g.command, reminder: "off" });
+	await h.call({ action: "start", command: g.command });
 	await first;
 	assert.match(h.status(), /^1 job running, check \d\d:\d\d$/);
 	const second = g.request();
-	await h.call({ action: "start", command: g.command, reminder: "off" });
+	await h.call({ action: "start", command: g.command });
 	const response = await second;
 	assert.match(h.status(), /^2 jobs running, check \d\d:\d\d$/);
 	const wake = h.wake();
@@ -280,7 +284,7 @@ test("completion always wakes the agent with the result", { timeout: 15000 }, as
 	const h = harness(t, "tui");
 	const g = await gate(t);
 	const requested = g.request();
-	const started = await h.call({ action: "start", command: g.command, reminder: "off" });
+	const started = await h.call({ action: "start", command: g.command });
 	assert.match(started.content[0].text, /set that step's job to 1/, "a todo step can wait on the job (todo kept, brook 11-25)");
 	assert.match(h.status(), /^1 job running, check \d\d:\d\d$/);
 	const response = await requested;
@@ -329,7 +333,7 @@ test("/reload keeps a running job: the new instance gets its result and quiet ch
 	const sm = SessionManager.inMemory();
 	const make = () => {
 		let tool; const handlers = new Map(); const messages = []; const events = new EventEmitter(); const statuses = new Map();
-		registerBackground({
+		registerJob({
 			events: createEventBus(),
 			registerTool(v) { tool = v; }, on(n, h) { handlers.set(n, h); },
 			sendMessage(m, o) { messages.push({ message: m, options: o }); events.emit("wake", m); },
@@ -346,7 +350,7 @@ test("/reload keeps a running job: the new instance gets its result and quiet ch
 	await a.handlers.get("session_shutdown")({ reason: "reload" }, a.ctx);
 	const b = make();
 	t.after(() => b.handlers.get("session_shutdown")({ reason: "quit" }, b.ctx));
-	assert.match(text(await b.call({ action: "status" })), /Job 1: running/, "the job is still running after reload");
+	assert.match(text(await b.call({ action: "output" })), /Job 1: running/, "the job is still running after reload");
 	assert.match(b.status() ?? "", /1 job/);
 	const res = await g.request();
 	const woke = b.wake();
@@ -363,7 +367,7 @@ test("quit still stops running jobs", async (t) => {
 	const g = await gate(t);
 	await h.call({ action: "start", command: g.command });
 	await h.handlers.get("session_shutdown")({ reason: "quit" }, h.ctx);
-	assert.match(text(await (async () => { try { return await h.call({ action: "status" }); } catch (e) { return { content: [{ text: e.message }] }; } })()), /closing|No background jobs/);
+	assert.match(text(await (async () => { try { return await h.call({ action: "output" }); } catch (e) { return { content: [{ text: e.message }] }; } })()), /closing|No jobs/);
 });
 
 test("job progress: last N/M in recent output, tqdm or plain; nothing parseable keeps the old text", () => {
@@ -382,7 +386,7 @@ test("job progress: last N/M in recent output, tqdm or plain; nothing parseable 
 
 test("a running job that prints N/M reports it to the status row and the shared state", async t => {
   const h = harness(t);
-  await h.call({ action: "start", command: node("console.log('progress 40/100'); setTimeout(()=>{}, 3000)"), reminder: "off" });
+  await h.call({ action: "start", command: node("console.log('progress 40/100'); setTimeout(()=>{}, 3000)") });
   const deadline = Date.now() + 4000;
   let state;
   while (Date.now() < deadline) { state = { running: 0 }; h.bus.emit(BACKGROUND_STATE_QUERY, state); if (state.progress) break; await new Promise(r => setTimeout(r, 50)); }
@@ -421,7 +425,7 @@ test("one parallel run of 3 + one single run: 4 agents running, same as the work
 	h.bus.emit("subagent:async-started", { id: "8a1e1bec", sessionId, mode: "workflow", agents: ["worker", "worker", "scout"] });
 	h.bus.emit("subagent:async-started", { id: "e5c808f1", sessionId, agent: "worker" });
 	h.bus.emit("phi:subagent-jobs-seen", jobs);
-	const { statusText } = await import("../../plugins/background/index.ts");
+	const { statusText } = await import("../../plugins/job/index.ts");
 	assert.equal(statusText(0, 4), "4 agents running");
 	const state = { running: 0, subagents: 0 }; h.bus.emit("phi:background-state:query", state);
 	assert.equal(state.subagents, 4, "chat busy and the phone read the same count");

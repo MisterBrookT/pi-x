@@ -18,7 +18,7 @@ import { screenRows, statusPart } from "../../plugins/core/screen-state.ts";
 import { subagentLine, subagentStale } from "../../plugins/core/subagent-line.ts";
 import { remoteAppHtml } from "../../plugins/remote/web/build.ts";
 import { call, piSession, say } from "../helpers/pi-session.mjs";
-import registerBackground from "../../plugins/background/index.ts";
+import registerBackground from "../../plugins/job/index.ts";
 import { flat } from "../helpers/session-read.mjs";
 
 const token = "t".repeat(32);
@@ -50,8 +50,8 @@ test("the phone sees the current todo plan from a real Pi session", async (t) =>
 
 test("phone-only background card details never enter the model context", async (t) => {
   const h = await piSession(t, ({ index }) => index === 0
-    ? call("background", { action: "start", command: "printf 'card-output-marker\\n'", reminder: "off" }, "bg")
-    : say("ok"), { tools: ["background"], extensions: [registerBackground] });
+    ? call("job", { action: "start", command: "printf 'card-output-marker\\n'" }, "bg")
+    : say("ok"), { tools: ["job"], extensions: [registerBackground] });
   await h.session.prompt("run it");
   await h.until(() => h.requests.some(r => JSON.stringify(r.messages).includes("Job 1: completed")));
   await h.session.agent.waitForIdle();

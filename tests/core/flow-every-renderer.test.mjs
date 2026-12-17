@@ -37,7 +37,7 @@ const STATES = {
 };
 
 test("the inventory is loaded (a plugin that stops registering its tools shows up here)", () => {
-	for (const name of ["question", "update_plan", "web_search", "fetch_content", "background"])
+	for (const name of ["question", "update_plan", "web_search", "fetch_content", "job", "check"])
 		assert.ok(tools.has(name), name);
 });
 

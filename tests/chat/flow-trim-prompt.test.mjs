@@ -31,12 +31,12 @@ test("chat schema has no ignored fields, and an old call carrying them still val
 	assert.equal(validateToolArguments(chat, { name: "chat", arguments: args }).message, "hi");
 });
 
-test("background schema has no reminder/intervalSeconds, and an old call carrying them still validates", async () => {
-	const { default: reg } = await jiti.import("../../plugins/background/index.ts", {});
-	const bg = collect(reg).background;
+test("job schema has no reminder/intervalSeconds, and an old call carrying them still validates", async () => {
+	const { default: reg } = await jiti.import("../../plugins/job/index.ts", {});
+	const bg = collect(reg).job;
 	for (const f of ["reminder", "intervalSeconds"]) assert.ok(!props(bg).includes(f), f);
 	const args = { action: "start", command: "true", reminder: "off", intervalSeconds: 60 };
-	assert.equal(validateToolArguments(bg, { name: "background", arguments: args }).command, "true");
+	assert.equal(validateToolArguments(bg, { name: "job", arguments: args }).command, "true");
 });
 
 test("no hidden todo alias; update_plan stays", async () => {

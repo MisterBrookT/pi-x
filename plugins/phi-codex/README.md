@@ -10,4 +10,4 @@ Files: `codex-auth.ts`, `index.ts`, `usage.ts`.
 ## Ownership
 
 - **Writes:** each Codex home's auth.json (token refresh), account picks/usage through plugins/account (~/.phi/accounts*.json).
-- **Check:** `npm run doctor` (Pi version line); `node --test tests/phi-codex/index.test.mjs tests/background/flow-codex-align.test.mjs`.
+- **Check:** `npm run doctor` (Pi version line); `node --test tests/phi-codex/index.test.mjs tests/job/flow-codex-align.test.mjs`.

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
-const { adoptRunning } = await jiti.import("../../plugins/background/adopt-running.ts");
+const { adoptRunning } = await jiti.import("../../plugins/job/adopt-running.ts");
 const { createTracker } = await jiti.import("../../plugins/shared/tracker.ts");
 
 test("after /reload, a running helper the tracker never saw start (auto-resumed id) gets a check time (brook 11-10: 'check time has gone')", () => {
@@ -17,7 +17,7 @@ test("after /reload, a running helper the tracker never saw start (auto-resumed 
 });
 
 test("a tracked helper that stopped without 'complete' leaves the count (brook 11-10: '3 agents' for 2)", async () => {
-	const { dropFinished } = await jiti.import("../../plugins/background/adopt-running.ts");
+	const { dropFinished } = await jiti.import("../../plugins/job/adopt-running.ts");
 	const t = createTracker(() => {}, () => {});
 	const subagents = new Map([["old", {}], ["new", {}], ["live", {}]]);
 	t.started("subagent", "old", "w", 0); t.started("subagent", "new", "w", 99_000); t.started("subagent", "live", "w", 0);
@@ -26,7 +26,7 @@ test("a tracked helper that stopped without 'complete' leaves the count (brook 1
 });
 
 test("no helpers left: the last tracked one is dropped (a done run stayed in [ACTIVE BACKGROUND WORK], brook 11-10)", async () => {
-	const { dropFinished } = await jiti.import("../../plugins/background/adopt-running.ts");
+	const { dropFinished } = await jiti.import("../../plugins/job/adopt-running.ts");
 	const t = createTracker(() => {}, () => {});
 	const subagents = new Map([["done", {}]]); t.started("subagent", "done", "w", 0);
 	dropFinished(t, subagents, [], 100_000);

@@ -31,7 +31,7 @@ function world(sessionId) {
 	let now = 1_000_000;
 	const timers = fakeTimers(), sent = [], wakes = [];
 	const tracker = createTracker(w => wakes.push(w));
-	const make = () => { const c = createCheckClock({ timers, now: () => now, send: (_t, n) => sent.push({ at: now, n }) }); c.source("jobs", { open: () => tracker.size(), cover: t => tracker.cover(t) }); c.session(sessionId); return c; }; // sources, then session: the order plugins/background/index.ts uses
+	const make = () => { const c = createCheckClock({ timers, now: () => now, send: (_t, n) => sent.push({ at: now, n }) }); c.source("jobs", { open: () => tracker.size(), cover: t => tracker.cover(t) }); c.session(sessionId); return c; }; // sources, then session: the order plugins/job/index.ts uses
 	const w = { timers, sent, wakes, tracker, clock: make(), get now() { return now; } };
 	/** Advance the clock, firing due timers in order (only the earliest, like a real event loop). */
 	w.advance = ms => {

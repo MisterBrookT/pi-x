@@ -34,7 +34,7 @@
       "count": 2
     }
   },
-  "plugins/background/index.ts": {
+  "plugins/job/index.ts": {
     "complexity": {
       "count": 2
     }

@@ -26,7 +26,7 @@
   },
   "pi": {
     "extensions": [
-      "./plugins/background/index.ts",
+      "./plugins/job/index.ts",
       "./plugins/context/index.ts",
       "./plugins/fast-mode/index.ts",
       "./plugins/footer/index.ts",
@@ -50,7 +50,8 @@
       "./plugins/history/index.ts",
       "./plugins/health/index.ts",
       "./plugins/pulse/index.ts",
-      "./plugins/agents/index.ts"
+      "./plugins/agents/index.ts",
+      "./plugins/session/index.ts"
     ],
     "subagents": {
       "agents": [

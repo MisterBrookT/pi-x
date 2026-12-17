@@ -11,7 +11,7 @@ import { createEventBus, initTheme } from "@earendil-works/pi-coding-agent";
 import { injector, injectionMessage, renderInjection } from "../../plugins/core/inject.ts";
 import { FORYOU_INPUT } from "../../plugins/foryou/message-kind.ts";
 import { createStateReminder } from "../../plugins/todo/state-reminder.ts";
-import registerBackground from "../../plugins/background/index.ts";
+import registerBackground from "../../plugins/job/index.ts";
 import { createJiti } from "jiti";
 const { visibleSubagentSend } = await createJiti(import.meta.url).import("../../plugins/subagents/index.ts");
 import { remoteMessages } from "../../plugins/remote/session/remote-state.ts";

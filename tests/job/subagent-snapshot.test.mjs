@@ -26,7 +26,7 @@ test("the async launch uses the agent's timeout, not the 30-min default", async 
 // brook 11-10 ("agreed", phi-vs-codex-timing.md): facts only, no "Looks stuck" verdict; the 30→60→decide tracker is the one rule.
 test("a quiet check on a helper says what it is doing, as facts with no stuck verdict", async () => {
 	const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
-	const { subagentSnapshot } = await jiti.import("../../plugins/background/subagent-snapshot.ts");
+	const { subagentSnapshot } = await jiti.import("../../plugins/job/subagent-snapshot.ts");
 	const dir = mkdtempSync("/tmp/snap-"), now = 10 * 3_600_000;
 	const put = (id, step) => { mkdirSync(`${dir}/${id}`); writeFileSync(`${dir}/${id}/status.json`, JSON.stringify({ steps: [step] })); };
 	put("busy", { lastActivityAt: now - 60_000, turnCount: 40, recentTools: [{ tool: "bash", args: "npm test" }, { tool: "edit", args: "a.ts" }, { tool: "bash", args: "git commit" }] });

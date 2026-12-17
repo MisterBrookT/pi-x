@@ -13,6 +13,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { injector } from "../core/inject.ts";
 import { talkSend } from "../core/talk.ts";
 import { clock as hhmm, WAIT_CHECKS } from "./tracker.ts";
+import { Type } from "typebox";
 
 export type Source = { open(): number; cover(now: number): string[] };
 /** The session's schedule: checks fired so far, and the next one (undefined: none; the agent picks). */
@@ -20,7 +21,7 @@ export type Schedule = { n: number; next?: number; emptySince?: number };
 /** A /reload drops and re-adds every source within seconds; only a longer empty spell resets the schedule. */
 const RESET_AFTER_MS = 60_000;
 const M = 60_000;
-const USED_UP = `The default checks (${WAIT_CHECKS.join(", ")} min) are used up: pick the next one (background check minutes=N), or nothing (ends and questions still wake you).`;
+const USED_UP = `The default checks (${WAIT_CHECKS.join(", ")} min) are used up: pick the next one (check minutes=N), or nothing (ends and questions still wake you).`;
 type Timers = Pick<typeof globalThis, "setTimeout" | "clearTimeout">;
 /** The status key the clock owns; the status row shows this one time ("check 21:44") instead of each plugin's own. */
 export const CHECK_STATUS = "phi-check-time";
@@ -107,3 +108,17 @@ export function sharedClock(pi: ExtensionAPI, o: { timers?: Timers; now?: () => 
 }
 /** Emitted when the shared next check moves (status rows repaint). */
 export const CHECK_CHANGED = "phi:check-changed";
+
+/** brook 12-17: the one way to say "next check in N min", for every source (jobs, subagents, sessions). Registered once, by the job plugin. */
+export function registerCheckTool(pi: ExtensionAPI, checks: CheckClock, now: () => number = Date.now): void {
+	pi.registerTool({
+		name: "check",
+		label: "Check",
+		description: "Set the next check for everything open (jobs, subagents, sessions) in N minutes.",
+		parameters: Type.Object({ minutes: Type.Number({ minimum: 1, description: "Minutes until the next check." }) }),
+		async execute(_id, params) {
+			if (!checks.pick(params.minutes)) throw new Error("Nothing open to check on.");
+			return { content: [{ type: "text" as const, text: `Next check at ${hhmm(now() + params.minutes * M)}, for everything open.` }], details: {} };
+		},
+	});
+}

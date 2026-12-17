@@ -11,7 +11,7 @@ import { chromium } from "playwright";
 import { createEventBus, initTheme } from "@earendil-works/pi-coding-agent";
 import { injector, injectionMessage, renderInjection } from "../../plugins/core/inject.ts";
 import { createStateReminder } from "../../plugins/todo/state-reminder.ts";
-import registerBackground from "../../plugins/background/index.ts";
+import registerBackground from "../../plugins/job/index.ts";
 import { createJiti } from "jiti";
 const { visibleSubagentSend } = await createJiti(import.meta.url).import("../../plugins/subagents/index.ts");
 import { remoteMessages } from "../../plugins/remote/session/remote-state.ts";
@@ -57,7 +57,7 @@ test("background: quiet checks go through the one check clock; running work adds
 	const ctx = { sessionManager: { getSessionId: () => "s", getBranch: () => [], getEntries: () => [] }, hasUI: false, ui: { setStatus() {}, notify() {} } };
 	handlers.get("session_start")?.({}, ctx);
 	pi.events.emit("subagent:async-started", { id: "r1", sessionId: "s", mode: "single", agents: ["worker"] });
-	assert.match(readFileSync(new URL("../../plugins/background/index.ts", import.meta.url), "utf8"), /sharedClock\(pi/);
+	assert.match(readFileSync(new URL("../../plugins/job/index.ts", import.meta.url), "utf8"), /sharedClock\(pi/);
 	assert.equal(handlers.get("context")({ messages: [{ role: "user", content: "go" }] }), undefined);
 	assert.equal(sent.length, 0);
 });

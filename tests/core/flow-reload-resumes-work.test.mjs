@@ -12,7 +12,7 @@ import { once } from "node:events";
 import { AssistantMessageEventStream, InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { backgroundState } from "../../plugins/core/background-state.ts";
-import registerBackground from "../../plugins/background/index.ts";
+import registerBackground from "../../plugins/job/index.ts";
 import { runReload } from "../../plugins/remote/session/remote-autoreload.ts";
 
 const until = async (what, check, ms = 10000) => { const end = Date.now() + ms; while (!check()) { if (Date.now() > end) throw new Error(`timed out: ${what}`); await new Promise(r => setTimeout(r, 20)); } };
@@ -46,7 +46,7 @@ test("forced reload of a busy session resumes the turn and keeps the job and sub
 				stream.end(); return;
 			}
 			const message = { ...base, content: index === 0
-				? [{ type: "toolCall", id: "start-job", name: "background", arguments: { action: "start", command } }]
+				? [{ type: "toolCall", id: "start-job", name: "job", arguments: { action: "start", command } }]
 				: [{ type: "text", text: `reply ${index}` }], stopReason: index === 0 ? "toolUse" : "stop" };
 			stream.push({ type: "done", reason: message.stopReason, message });
 			stream.end();
@@ -55,7 +55,7 @@ test("forced reload of a busy session resumes the turn and keeps the job and sub
 	};
 	const loader = new DefaultResourceLoader({ cwd: dir, agentDir: dir, settingsManager, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [registerBackground] });
 	await loader.reload();
-	const { session } = await createAgentSession({ cwd: dir, agentDir: dir, model, modelRuntime: runtime, resourceLoader: loader, settingsManager, sessionManager: SessionManager.inMemory(dir), tools: ["background"] });
+	const { session } = await createAgentSession({ cwd: dir, agentDir: dir, model, modelRuntime: runtime, resourceLoader: loader, settingsManager, sessionManager: SessionManager.inMemory(dir), tools: ["job"] });
 	await session.bindExtensions({ mode: "rpc", shutdownHandler: () => {} });
 	t.after(async () => { await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" }); session.dispose(); });
 	const sessionId = session.sessionManager.getSessionId();

@@ -98,14 +98,14 @@ test("the child's tool list equals the parent's, with settings that pin tools an
 });
 
 // brook 12-14 (/pulse: workers spent up to 75% of their time waiting on CI and releases): a worker never waits on CI or
-// a release (PR with auto-merge via `pr`, then finish or other work; a needed wait goes to `background`) and prints only
+// a release (PR with auto-merge via `pr`, then finish or other work; a needed wait goes to `job`) and prints only
 // failures from test runs. The workflow worker (prompts/worker.md) has the same rules.
-test('worker rules: never wait on CI or a release, a needed wait goes to background, print only test failures', t => {
+test('worker rules: never wait on CI or a release, a needed wait goes to job, print only test failures', t => {
   const cwd = home(t);
   const workflow = readFileSync(resolve('prompts/worker.md'), 'utf8');
   for (const text of [role(cwd, 'worker').systemPrompt, workflow]) {
     assert.match(text, /Never wait on CI or a release: open the PR with auto-merge \(`pr`\) and finish, or do other work/);
-    assert.match(text, /goes to `background`/);
+    assert.match(text, /goes to `job`/);
     assert.match(text, /Print only failures from test runs/);
   }
   assert.match(role(cwd, 'scout').systemPrompt, /Never wait on CI or a release; print only failures/);

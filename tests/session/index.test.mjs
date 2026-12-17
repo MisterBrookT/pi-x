@@ -1,0 +1,112 @@
+// @area tools @speed commit
+// brook 12-17: "`session` tool. Actions: start (name, cwd, role: plain | meta | desk, brief) and list. Start runs a real
+// Pi session the way tools did by hand (tmux, PHI_AGENT=<role>, pi --name <name>, the brief as the first prompt); the
+// board name is the given name. Parent: the starter; desk has none; a meta goes under the desk. A duplicate name is
+// refused." And: "sessions started with `session start`, each open until that session reports done (its next message
+// starting with "done:") or stops. Each check lists every open one." Also: "`job` ... next to Pi's native bash (never
+// override or wrap `bash`)"; setting the next check moves to the check clock itself.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+process.env.PI_CODING_AGENT_DIR ??= await mkdtemp(join(tmpdir(), "phi-session-agent-"));
+import { createEventBus, SessionManager } from "@earendil-works/pi-coding-agent";
+import { validateToolArguments } from "@earendil-works/pi-ai";
+import registerJob from "../../plugins/job/index.ts";
+import registerSession from "../../plugins/session/index.ts";
+
+const text = (r) => r.content.map((p) => p.text ?? "").join("\n");
+function fakeTimers() {
+	const pending = new Map(); let n = 0;
+	return {
+		setTimeout(cb, delay) { const id = ++n; pending.set(id, { cb, delay }); return id; },
+		clearTimeout(id) { pending.delete(id); },
+		get delays() { return [...pending.values()].map((x) => x.delay); },
+		fire() { const [id, x] = pending.entries().next().value; pending.delete(id); x.cb(); },
+	};
+}
+
+async function harness({ desk, live = [] } = {}) {
+	const tools = new Map(), handlers = new Map(), messages = [], entries = [], spawns = [];
+	const timers = fakeTimers(); let now = 0;
+	const sm = SessionManager.inMemory();
+	const pi = {
+		events: createEventBus(),
+		registerTool: (t) => tools.set(t.name, t), registerMessageRenderer() {}, registerCommand() {},
+		on: (n, h) => handlers.set(n, [...(handlers.get(n) ?? []), h]),
+		sendMessage: (m, o) => messages.push({ m, o }),
+		appendEntry: (customType, data) => { entries.push({ customType, data }); sm.appendCustomEntry(customType, data); },
+	};
+	const board = [...live];
+	registerJob(pi, timers, () => now);
+	registerSession(pi, { spawn: async (cmd, args) => { spawns.push({ cmd, args }); }, board: () => board, desk: () => desk, now: () => now });
+	const ctx = { cwd: process.cwd(), mode: "tui", hasUI: false, sessionManager: sm, ui: { notify() {}, setStatus() {} } };
+	for (const h of handlers.get("session_start")) await h({}, ctx);
+	const call = (name, args) => { const t = tools.get(name); return t.execute("t", validateToolArguments(t, { type: "toolCall", id: "t", name, arguments: args }), undefined, undefined, ctx); };
+	const emit = (ev, e) => Promise.all((handlers.get(ev) ?? []).map((h) => h(e, ctx)));
+	return { tools, call, emit, spawns, board, timers, messages, entries, sm, me: sm.getSessionId(), setNow: (t) => { now = t; } };
+}
+const env = (args) => Object.fromEntries(args.flatMap((a, i) => args[i - 1] === "-e" ? [a.split(/=(.*)/s).slice(0, 2)] : []));
+
+test("Pi's bash stays Pi's own: job and session register no bash tool; job is start/output/stop", async () => {
+	const h = await harness();
+	assert.ok(!h.tools.has("bash") && !h.tools.has("background"));
+	assert.deepEqual([...h.tools.keys()].sort(), ["check", "job", "session"]);
+	assert.deepEqual(h.tools.get("job").parameters.properties.action.enum, ["start", "output", "stop"]);
+});
+
+for (const [role, parent] of [["plain", "starter"], ["meta", "desk-id"], ["desk", ""]]) {
+	test(`session start (${role}): tmux, --name, the brief, PHI_AGENT and the right parent`, async () => {
+		const h = await harness({ desk: "desk-id" });
+		const r = await h.call("session", { action: "start", name: "news-infra", cwd: "/tmp", role, brief: "do the thing" });
+		assert.match(text(r), /Started news-infra/);
+		const [{ cmd, args }] = h.spawns;
+		assert.equal(cmd, "tmux");
+		assert.deepEqual(args.slice(0, 4), ["new-session", "-d", "-s", "news-infra"]);
+		assert.equal(args.at(-1).includes("--name 'news-infra'"), true);
+		assert.match(args.at(-1), /'do the thing'$/);
+		assert.equal(args[args.indexOf("-c") + 1], "/tmp");
+		const e = env(args);
+		assert.equal(e.PHI_AGENT, role === "plain" ? undefined : role);
+		assert.equal(e.PI_SESSION_ID, parent === "starter" ? h.me : parent);
+		h.board.push({ name: "news-infra" });
+		assert.match(text(await h.call("session", { action: "list" })), /news-infra \(.*\): live/);
+	});
+}
+
+test("a live name is refused", async () => {
+	const h = await harness({ live: [{ name: "taken" }] });
+	await assert.rejects(h.call("session", { action: "start", name: "taken", cwd: "/tmp", brief: "x" }), /already named taken/);
+	assert.equal(h.spawns.length, 0);
+});
+
+test("a started session joins the check clock and leaves it on its done: message; check sets the next check", async () => {
+	const h = await harness();
+	await h.call("session", { action: "start", name: "w1", cwd: "/tmp", brief: "x" });
+	h.board.push({ name: "w1" });
+	assert.deepEqual(h.timers.delays, [30 * 60_000]);
+	h.setNow(30 * 60_000); h.timers.fire();
+	const check = h.messages.at(-1).m.content;
+	assert.match(check, /Session w1 \(plain, \/tmp\)/);
+	assert.match(check, /Check each one as its lead would/);
+	await h.call("check", { minutes: 7 });
+	assert.deepEqual(h.timers.delays, [7 * 60_000]);
+	await h.emit("message_end", { message: { role: "custom", customType: "phi-chat", details: { from: "w1", text: "fyi: halfway" } } });
+	assert.deepEqual(h.timers.delays, [7 * 60_000], "not done yet");
+	await h.emit("message_end", { message: { role: "custom", customType: "phi-chat", details: { from: "w1", text: "done: shipped" } } });
+	h.setNow(40 * 60_000);
+	await h.call("job", { action: "output" });
+	assert.match(text(await h.call("session", { action: "list" })), /w1 .*: done/);
+	await assert.rejects(h.call("check", { minutes: 5 }), /Nothing open/);
+});
+
+test("a started session that leaves the board stops being open", async () => {
+	const h = await harness();
+	await h.call("session", { action: "start", name: "w2", cwd: "/tmp", brief: "x" });
+	h.board.push({ name: "w2" });
+	assert.match(text(await h.call("session", { action: "list" })), /live/);
+	h.board.pop();
+	assert.match(text(await h.call("session", { action: "list" })), /stopped/);
+	await assert.rejects(h.call("check", { minutes: 5 }), /Nothing open/);
+});

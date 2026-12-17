@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { AssistantMessageEventStream, InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
-import registerBackground from "../../plugins/background/index.ts";
+import registerBackground from "../../plugins/job/index.ts";
 
 // Real Pi extension binding, message queue and agent loop; only model responses are scripted.
 for (const finishWhileBusy of [false, true]) {
@@ -40,7 +40,7 @@ for (const finishWhileBusy of [false, true]) {
 				const message = {
 					role: "assistant", api: model.api, provider: model.provider, model: model.id,
 					content: index === 0
-						? [{ type: "toolCall", id: "start-job", name: "background", arguments: { action: "start", command } }]
+						? [{ type: "toolCall", id: "start-job", name: "job", arguments: { action: "start", command } }]
 						: [{ type: "text", text: index === 1 ? "Waiting for completion." : "Continued automatically." }],
 					stopReason: index === 0 ? "toolUse" : "stop", timestamp: Date.now(),
 					usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
@@ -52,7 +52,7 @@ for (const finishWhileBusy of [false, true]) {
 		};
 		const loader = new DefaultResourceLoader({ cwd: dir, agentDir: dir, settingsManager, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [registerBackground] });
 		await loader.reload();
-		const { session, extensionsResult } = await createAgentSession({ cwd: dir, agentDir: dir, model, modelRuntime: runtime, resourceLoader: loader, settingsManager, sessionManager: SessionManager.inMemory(dir), tools: ["background"] });
+		const { session, extensionsResult } = await createAgentSession({ cwd: dir, agentDir: dir, model, modelRuntime: runtime, resourceLoader: loader, settingsManager, sessionManager: SessionManager.inMemory(dir), tools: ["job"] });
 		assert.deepEqual(extensionsResult.errors, []);
 		await session.bindExtensions({ mode: "rpc" });
 		t.after(async () => { releaseBusy(); await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" }); session.dispose(); });

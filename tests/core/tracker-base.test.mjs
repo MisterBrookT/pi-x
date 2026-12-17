@@ -16,7 +16,7 @@ const agentDir = mkdtempSync(join(tmpdir(), "phi-tracker-agent-"));
 process.env.PI_CODING_AGENT_DIR = agentDir;
 const jiti = createJiti(import.meta.url);
 const { quietSubagentAttention, subagentConfigPath } = await jiti.import("../../plugins/subagents/subagent-settings.ts");
-const registerBackground = await jiti.import("../../plugins/background/index.ts", { default: true });
+const registerBackground = await jiti.import("../../plugins/job/index.ts", { default: true });
 
 const M = 60_000;
 
@@ -87,7 +87,7 @@ test("subagent via the background plugin: started -> quiet 30, 60, then pick; as
 	const wakes = h.messages.filter(x => x.o?.triggerTurn);
 	assert.equal(wakes.length, 2);
 	assert.match(wakes[0].m.content, /^Check \(1 open wait\):\n- Subagent r1 \(worker\): no news for 30 min/);  // brook 11-11 (via 4u): "one shared check" for all waits: quiet checks now arrive as one 'phi-check' message from shared/check-clock.ts.
-	assert.match(wakes[1].m.content, /used up: pick the next one \(background check minutes=N/);
+	assert.match(wakes[1].m.content, /used up: pick the next one \(check minutes=N/);
 	assert.deepEqual(h.delays(), []);
 	h.bus.emit("subagent:async-complete", { id: "r1", sessionId: "s1" });
 	assert.equal(h.messages.filter(x => x.o?.triggerTurn).length, 2, "upstream's completion notice is the one end wake");
