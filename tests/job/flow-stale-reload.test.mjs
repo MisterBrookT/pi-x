@@ -1,4 +1,4 @@
-// @area background/subagents @speed pr
+// @area job/subagents @speed pr
 // @passes-on-base brook 2026-12-10 (timer never crashes): one assertion removed (other errors are now logged, not rethrown)
 // brook 11-12 23:17 (via 4u): a Pi session crashed, "pi exiting due to uncaughtException: This extension ctx is stale
 // after session replacement or reload" at showStatus <- update <- bash emitOutputUpdate <- Socket.handleData.

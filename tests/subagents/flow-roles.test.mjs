@@ -1,4 +1,4 @@
-// @area background/subagents @speed pr
+// @area job/subagents @speed pr
 // brook 11-09: "redo the subagent roles after Codex's design. The child keeps the parent's config; a role is a small override."
 // Two roles, worker and scout. Child = the parent's same system prompt + the same tools + a few role lines;
 // effort always equals the parent's; an optional per-task model limited to the parent's family; fresh context by default.

@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 // brook 11-11 (via 4u), design change: "one shared check" for all waits; goal: simpler and more elegant.
 // "One check clock per session. The next check = the earliest time any open wait asked for. One wake-up covers all open
 // waits (chats, subagents, bg jobs; brook 12-17: chat no longer waits) in one message. Events still wake at once (a reply, finish, error or question),

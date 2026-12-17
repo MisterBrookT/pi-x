@@ -1,4 +1,4 @@
-// @area background/subagents @speed pr
+// @area job/subagents @speed pr
 // brook 11-09 "transparency": everything Phi injects into a session's context is also visible to brook in the transcript,
 // on Mac, iPad and iPhone. One code path (plugins/core/inject.ts) sends it, and that path always renders: Pi's "[kind]"
 // box with the summary, expanding to the full text (Mac: ctrl+o; phone: the same text as a message block, tap).

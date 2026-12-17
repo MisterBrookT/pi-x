@@ -1,4 +1,4 @@
-// @area background/subagents @speed pr
+// @area job/subagents @speed pr
 // Integration regression: a same-session reload keeps workflow children running (stock in pi-subagents 0.87).
 // Loads the installed pi-subagents extension through Pi's real extension loader and ExtensionRunner and
 // launches a real workflow whose children run in the real detached background runner. 0.87 runs each child

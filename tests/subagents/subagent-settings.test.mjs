@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 // brook 11-10: "make our whole repo easy to diagnose and fix; each part clear." One owner for pi-subagents' config.json:
 // the one-time cleanup of the caps Phi once wrote (brook 11-09: no subagent ceiling) lives in
 // plugins/subagents/subagent-settings.ts (with the other settings Phi writes there), and the allowlist entry is gone.

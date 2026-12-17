@@ -1,4 +1,4 @@
-// @area background/subagents @speed pr
+// @area job/subagents @speed pr
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";

@@ -1,4 +1,4 @@
-// @area background/subagents @speed pr
+// @area job/subagents @speed pr
 // @passes-on-base repo split 3b (2026-12-10): personal-plugin cases moved to phi-personal; the base cases are unchanged
 // brook 11-10: "yes. go ahead" (Phi cleanup): the async start message drops bg_wait; WeChat is read-only (no send code).
 import assert from "node:assert/strict";

@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 // brook 2026-11-22 (via 4u): closing and reopening a session must show the same subagents. The list is read from the run
 // records on disk (status.json + .active-runs, keyed by the session file), so a fresh process sees the live runs again.
 import test from "node:test";

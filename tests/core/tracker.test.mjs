@@ -1,4 +1,4 @@
-// @area background/subagents @speed pr
+// @area job/subagents @speed pr
 // @passes-on-base dropped the WAIT_CHECKS re-export assertion (knip cleanup)
 // brook 11-10: "they can split from the role ... just in code part, they can organized together, share some mechanism
 // and code"; on checks: "just as we said 30->60->decide, is enough."

@@ -1,4 +1,4 @@
-// @area background/subagents @speed pr
+// @area job/subagents @speed pr
 // @passes-on-base test audit 2026-12-14: removes duplicate cases or shares one browser; same behaviour
 // @passes-on-base repo split 3b (2026-12-10): personal-plugin cases moved to phi-personal; the base cases are unchanged
 // brook 11-10: "they can split from the role ... just in code part, they can organized together, share some mechanism

@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 // A real Pi session reloaded mid-turn gets one resume prompt and continues (brook 11-05: a Phi reload left every
 // busy session idle mid-task). Only the provider's replies are scripted.
 import assert from "node:assert/strict";

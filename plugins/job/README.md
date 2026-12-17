@@ -10,4 +10,4 @@ Files: `adopt-running.ts`, `index.ts`, `subagent-snapshot.ts`.
 ## Ownership
 
 - **Writes:** nothing of its own.
-- **Check:** `npm run doctor` (subagent config line); `node scripts/test-run.mjs --area background/subagents`.
+- **Check:** `npm run doctor` (subagent config line); `node scripts/test-run.mjs --area job/subagents`.

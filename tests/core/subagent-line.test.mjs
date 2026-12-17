@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 // brook 11-17 (replaces 11-10): "Each worker have their checking time. While in mac side.. All check happened in once?"
 // One shared check wakes the parent for every open wait at the earliest time, so a helper row never says "check HH:MM";
 // the one earliest time is in the header only. Rows still carry the tracker's nextCheckAt (data), not in their text.

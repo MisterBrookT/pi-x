@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 // brook 11-10: "#1 also 1-3, align with codex. #2 agreed": questions take 1-3; helpers don't ask mid-task,
 // they finish and report (Codex child-agent model); no contact_supervisor bridge.
 import test from "node:test"; import assert from "node:assert/strict";

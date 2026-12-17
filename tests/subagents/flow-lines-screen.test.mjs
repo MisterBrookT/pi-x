@@ -1,4 +1,4 @@
-// @area background/subagents @speed pr @deploy
+// @area job/subagents @speed pr @deploy
 // brook 11-10: "these shit the style also should add tested? we should alleviate such drift."
 // The helper lines as brook sees them on a real Pi screen: one line per helper, a spinning dot, the task words,
 // and the same after /reload (tonight they turned into one "3 agents running" row).

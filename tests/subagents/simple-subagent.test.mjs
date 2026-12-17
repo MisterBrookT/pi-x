@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateToolArguments } from '@earendil-works/pi-ai';

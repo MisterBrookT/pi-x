@@ -1,4 +1,4 @@
-// @area background/subagents @speed pr
+// @area job/subagents @speed pr
 // brook 11-09: "after a reload, subagents end up paused with operation aborted". Rule: a reload
 // (/rc reload: abort the turn, session_shutdown "reload", session_start "reload") must not kill or
 // pause running subagents; they keep running and report completion to the reloaded session as usual.

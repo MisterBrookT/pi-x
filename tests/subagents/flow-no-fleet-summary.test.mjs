@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 // brook, 2026-12-02: under the input a line "5 active agents · standalone: ↓ 343.4k Σ windows · 448.4k spent · workflow usage
 // on child rows ↓..." sometimes appears. "He wants it gone: the strip above the input already shows '5 helpers'."
 // brook 2026-12-15: pi-subagents is the npm package now (no patch); the wrapper (plugins/subagents/fleet-line.ts) hides it.

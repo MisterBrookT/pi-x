@@ -11,4 +11,4 @@ Files: `active-tool.ts`, `child.ts`, `fleet-line.ts`, `index.ts`, `open-runs.ts`
 ## Ownership
 
 - **Writes:** ~/.pi/agent/extensions/subagent/config.json (Phi's settings for pi-subagents: quiet notices, toolActivation eager; `subagent-settings.ts`). pi-subagents writes its run dirs.
-- **Check:** `npm run doctor` (session tools, subagent config); `node scripts/smoke-session.mjs` (starts two real helpers); `node scripts/test-run.mjs --area background/subagents`.
+- **Check:** `npm run doctor` (session tools, subagent config); `node scripts/smoke-session.mjs` (starts two real helpers); `node scripts/test-run.mjs --area job/subagents`.

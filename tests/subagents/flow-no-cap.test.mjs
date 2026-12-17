@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 // @passes-on-base path update for the packages/subagents -> plugins/subagents/backend move
 import test from "node:test";
 import assert from "node:assert/strict";

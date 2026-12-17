@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 // @passes-on-base invariant check of existing behaviour (950fe1ad, ab24020c, dd4c11b8, cea12723); no behaviour change
 // brook 2026-12-09 (refactor phase 5): invariants of the background job lifecycle and session reload, model-based over
 // the real tracker (shared/tracker.ts), check clock (shared/check-clock.ts) and named timers (core/single-timer.ts):

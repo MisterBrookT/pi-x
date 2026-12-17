@@ -1,4 +1,4 @@
-// @area background/subagents @speed pr
+// @area job/subagents @speed pr
 // brook 11-10: "is that 30mins, you check that, right? instead of seeing it as a failure? just like our chat mechanism".
 // The tracker's 30/60 quiet checks decide; the package's 30-min kill must not fire first. 24 h is only a forgotten-run net.
 import test from "node:test";

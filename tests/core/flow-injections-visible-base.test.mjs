@@ -1,4 +1,4 @@
-// @area background/subagents @speed pr
+// @area job/subagents @speed pr
 // @passes-on-base repo split 3b (2026-12-10): personal-plugin cases moved to phi-personal; the base cases are unchanged
 // brook 11-09 "transparency": everything Phi injects into a session's context is also visible to brook in the transcript,
 // on Mac, iPad and iPhone. One code path (plugins/core/inject.ts) sends it, and that path always renders: Pi's "[kind]"

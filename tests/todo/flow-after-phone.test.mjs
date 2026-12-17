@@ -1,4 +1,4 @@
-// @area background/subagents @speed pr
+// @area job/subagents @speed pr
 // brook 11-10 (via 4u), "yes, that's more simple": the phone todo bar shows unfinished prerequisites inline,
 // "b (after 2)", like the Mac widget; a row without "(after …)" can start now. One case per layout.
 import test from "node:test";

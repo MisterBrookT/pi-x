@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 // brook 2026-05-13: "Subagents get the same tools as the parent session: add tool_search
 // to children the same way as codemode" — helpers could not reach deferred tools.
 // brook 2026-12-15: pi-subagents is the npm package (no patch); Phi's plugin adds tool_search inside the child

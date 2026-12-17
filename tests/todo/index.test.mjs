@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 // @passes-on-base repo split 3b (2026-12-10): personal-plugin cases moved to phi-personal; the base cases are unchanged
 // brook 11-10: "todo we also use update_plan, that's simpler way to understand", plus "we can also add explanation".
 // One call sends the whole plan, like Codex: { plan: [{ step, status: pending|in_progress|completed, after?, job? }], explanation? }.

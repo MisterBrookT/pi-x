@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 // @passes-on-base env isolation only: the tests fail when node --test inherits PI_SUBAGENT_CHILD (a pi subagent shell), not on a clean base
 import test from "node:test";
 import assert from "node:assert/strict";

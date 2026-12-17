@@ -1,4 +1,4 @@
-// @area background/subagents @speed nightly @real (12-02: needs real pi, keychain, ffmpeg or live runtime; fails without them on the DGX runner)
+// @area job/subagents @speed nightly @real (12-02: needs real pi, keychain, ffmpeg or live runtime; fails without them on the DGX runner)
 // 4u for brook, 2026-11-12 ("yes. agreed. do all."): steer continues a done AND a paused (stopped) run by resuming
 // the child's session with the message. bf17437 missed it on real children: the real tool THROWS its
 // "cannot be steered" error (finalizeToolResult) instead of returning isError, so the fallback never ran.

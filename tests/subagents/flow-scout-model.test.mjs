@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 // brook 11-20: "subagents get a cheaper model by default for scouts." knobs.json subagents.model: "sonnet" (default) gives
 // scouts the parent's family Sonnet; "same" keeps the parent's model. Workers keep the parent's model; an explicit task model wins.
 import test from "node:test";

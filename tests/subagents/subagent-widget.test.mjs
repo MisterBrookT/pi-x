@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 // brook 11-09: no blank padding rows; collapsed, every job is one line with no header row. Since pi-subagents 0.87 Phi
 // draws these lines itself (plugins/subagents/subagent-widget.ts, phi arch step 3b); upstream's widget is off.
 import test from "node:test";

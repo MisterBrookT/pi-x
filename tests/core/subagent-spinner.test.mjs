@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 // brook 2026-12-11: "every extra extension like subagents should move to phi-brook": these cases moved from phi's tests/core/subagent-spinner.test.mjs with the plugins they test.
 // @passes-on-base the collapsed-summary test was removed with the line it covered (brook 12-02)
 import assert from "node:assert/strict";

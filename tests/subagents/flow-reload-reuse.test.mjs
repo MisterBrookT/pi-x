@@ -1,4 +1,4 @@
-// @area background/subagents @speed pr
+// @area job/subagents @speed pr
 // pi-subagents 0.87 ships workflow reuse and reload re-attach itself (workflow-reuse.js, auto-resume), so the Phi
 // backport is gone (brook 11-10 "see what patch we have, do they necessary?"). What stays Phi's: a multi-task start
 // launches children as durable background runners; Phi owns the package now (plugins/subagents/backend, brook 11-21).

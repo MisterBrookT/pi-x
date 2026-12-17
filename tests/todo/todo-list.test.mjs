@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 // brook 11-08: the todo widget is "1 text", no "#", no "›"/"○" clutter; one mark: "> " active, "✓ " done, none pending.
 import test from "node:test";
 import assert from "node:assert/strict";

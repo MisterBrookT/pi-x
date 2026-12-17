@@ -1,4 +1,4 @@
-// @area background/subagents @speed commit
+// @area job/subagents @speed commit
 // brook 11-09: "sometimes the reload could stop working session, so reload should recover the job itself."
 // Rule: a forced reload (/rc reload now, reload.afterDeploy "now") of a busy session resumes the interrupted turn,
 // and the running background job and async subagent stay tracked, with the job's completion still notifying.
