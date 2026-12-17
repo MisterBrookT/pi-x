@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@brooktang/kaji-quota": "git+https://github.com/MisterBrookT/kaji.git#c68c58544064cf3639079eac885bce148ada9d83",
-    "@brooktang/pi-x": "git+https://github.com/MisterBrookT/phi.git#8a463f3a5a87ec829d060e79e3e7932eb685e05c",
+    "@brooktang/pi-x": "git+https://github.com/MisterBrookT/phi.git#34abf0a14f89f1b2190837cb0c25c8d352a780ec",
     "@narumitw/pi-lsp": "0.49.6",
     "pi-subagents": "0.87.0"
   },
