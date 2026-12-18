@@ -142,7 +142,10 @@ test("acme-3 (12-19): a login the usage poll could not read for a login reason s
 	notePoll([{ id: "cl", status: "failed", error: "login expired" }], now + 60_000);
 	row = H.accountRows(now + 120_000).find(r => r.id === "cl");
 	assert.equal(row.state, "signedOut"); assert.ok(row.signIn);
-	assert.match(row.problem, /^login expired \d{4}-\d\d-\d\d \d\d:\d\d \(login expired\)$/);
+	// brook 12-19 (phone shot "login expired 2026-12-18 17:25 (login expired)"): the reason is not repeated.
+	assert.match(row.problem, /^login expired \d{4}-\d\d-\d\d \d\d:\d\d$/);
+	notePoll([{ id: "cl", status: "failed", error: "HTTP 401 invalid_grant" }], now + 90_000);
+	assert.match(H.accountRows(now + 120_000).find(r => r.id === "cl").problem, /^login expired .* \(HTTP 401 invalid_grant\)$/);
 	// A network failure is no login failure; a good reading clears it.
 	notePoll([{ id: "cl", status: "failed", error: "fetch failed" }, { id: "cx", status: "failed", error: "fetch failed" }], now + 180_000);
 	assert.equal(H.accountRows(now + 200_000).find(r => r.id === "cx").problem, undefined);

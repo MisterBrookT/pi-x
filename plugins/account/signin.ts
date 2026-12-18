@@ -156,5 +156,7 @@ export function notePoll(results: { id: string; status: string; error?: string }
 /** "login expired <date>" when the poll's last word on this account was a login failure newer than its last reading. */
 export function pollRefused(id: string, observedAt = 0): string | undefined {
 	const f = kvGet<Record<string, { at: number; error: string }>>(POLL, {})[id];
-	return f && f.at > observedAt ? `login expired ${new Date(f.at).toISOString().slice(0, 16).replace("T", " ")} (${f.error})` : undefined;
+	if (!f || f.at <= observedAt) return undefined;
+	// The reason in brackets only when it says more than "login expired" (12-19 phone shot: "login expired ... (login expired)").
+	return `login expired ${new Date(f.at).toISOString().slice(0, 16).replace("T", " ")}${/^login expired$/i.test(f.error.trim()) ? "" : ` (${f.error})`}`;
 }
