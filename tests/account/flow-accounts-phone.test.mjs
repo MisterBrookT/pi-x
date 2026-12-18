@@ -11,7 +11,7 @@ import { createJiti } from "jiti";
 import { seed } from "../helpers/phi-state.mjs";
 const jiti = createJiti(import.meta.url);
 const home = mkdtempSync(join(tmpdir(), "phi-acct-")), helm = join(home, "helm");
-process.env.PHI_HOME = home; process.env.PHI_HELM_SESSIONS = helm;
+process.env.PHI_AGY = ""; process.env.PHI_HOME = home; process.env.PHI_HELM_SESSIONS = helm;
 mkdirSync(helm); writeFileSync(join(home,"auth.json"), "{}");
 const prof = join(home, "claude-mb"); mkdirSync(prof); writeFileSync(join(prof, ".claude.json"), JSON.stringify({ oauthAccount: { accountUuid: "test" } }));
 writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "mbench", label: "mbench", configDir: prof }, { id: "own", label: "brook" }, {id:"apple",label:"apple",provider:"codex",dir:home}, {id:"crew",label:"crew",provider:"codex",dir:home}, {id:"retired",label:"retired",disabled:true}] }));

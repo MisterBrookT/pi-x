@@ -1,10 +1,9 @@
 // /account: one plain table of every managed login (Claude and Codex). Metadata only, never tokens.
-import { inventory, loginEmail, loginState, ready, refreshUsage, usage, wrongLogin, type Account, type Usage } from "./accounts.ts";
+import { inventory, loginCommand, loginEmail, loginState, ready, refreshUsage, usage, wrongLogin, type Account, type Usage } from "./accounts.ts";
 
 export interface TableRow { id: string; email?: string; provider: "claude" | "codex"; state: "ok" | "signedOut" | "disabled" | "wrongLogin"; expected?: string; configDir?: string; dir?: string; usage: Usage; loginEndsAt?: number }
 
 const STATE = { ok: "ok", signedOut: "signed out", disabled: "disabled", wrongLogin: "wrong login" } as const;
-const shellWord = (s: string) => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
 
 /** The rows from the account data: state, last readings, and when each Claude login ends. */
 function tableRows(now = Date.now()): TableRow[] {
@@ -38,9 +37,7 @@ export function accountTable(rows: TableRow[], now = Date.now(), timeZone?: stri
 	const w = table[0].map((_, i) => Math.max(...table.map(r => r[i].length)));
 	const lines = table.map(r => r.map((c, i) => c.padEnd(w[i])).join("  ").trimEnd());
 	const wrong = shown.filter(r => r.state === "wrongLogin").map(r => `${r.id}: signed in as ${r.email ?? "unknown"}, expected ${r.expected}. Not used until signed in as ${r.expected}.`);
-	const signIn = shown.filter(r => r.state === "signedOut" || r.state === "wrongLogin").map(r => r.provider === "claude"
-		? `Sign in ${name(r)}: ${r.configDir ? `CLAUDE_CONFIG_DIR=${shellWord(r.configDir)} ` : ""}claude auth login`
-		: `Sign in ${name(r)}: ${r.dir ? `CODEX_HOME=${shellWord(r.dir)} ` : ""}codex login`);
+	const signIn = shown.filter(r => r.state === "signedOut" || r.state === "wrongLogin").map(r => `Sign in ${name(r)}: ${loginCommand(r)}`);
 	return [...lines, ...(wrong.length ? ["", ...wrong] : []), ...(signIn.length ? ["", ...signIn] : [])].join("\n");
 }
 

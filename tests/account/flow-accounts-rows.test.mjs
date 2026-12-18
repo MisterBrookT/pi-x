@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { seed } from "../helpers/phi-state.mjs";
-const T = mkdtempSync(join(tmpdir(), "rows-")); process.env.PHI_HOME = T; process.env.PHI_HELM_SESSIONS = join(T, "helm");
+const T = mkdtempSync(join(tmpdir(), "rows-")); process.env.PHI_HOME = T; process.env.PHI_AGY = ""; process.env.PHI_HELM_SESSIONS = join(T, "helm");
 const K = await import("../../plugins/account/accounts.ts");
 const hub = await import("../../plugins/account/hub.ts");
 

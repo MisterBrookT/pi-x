@@ -21,6 +21,7 @@ export interface Usage { left?: number; resetsAt?: string; fiveHourLeft?: number
 
 import { kvGet, kvSet } from "../core/phidb.ts";
 import { readConfig, writeAccounts } from "../core/config.ts";
+import { PHI_TMUX } from "../core/launch.ts";
 const read = <T>(k: string, d: T): T => kvGet<T>(k, d);
 const write = (k: string, v: unknown) => kvSet(k, v);
 
@@ -247,10 +248,33 @@ export async function refreshUsage(options: { token?: (a: Account) => Promise<st
 
 
 // ---- Phone/footer rows (moved from account/hub.ts, step 3 of docs/architecture-map.md) ----
+/** Safe shell word: plain when it can be, else single-quoted. */
+export const shellWord = (s: string) => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
+/** The official login command of an account (brook 12-18: one sign-in path; the /account table and the page button share it). */
+export function loginCommand(a: { provider?: string; configDir?: string; dir?: string }): string {
+	if (a.provider === "google") return "agy login";
+	if (a.provider === "codex") return `${a.dir ? `CODEX_HOME=${shellWord(a.dir)} ` : ""}codex login`;
+	return `${a.configDir ? `CLAUDE_CONFIG_DIR=${shellWord(a.configDir)} ` : ""}claude auth login`;
+}
+/** brook 12-18: the login, in a visible tab on the hub's own tmux server, so it survives the page closing. */
+export function signInCommand(a: { id: string; provider?: string; configDir?: string; dir?: string }): string {
+	const inner = `${loginCommand(a)}; echo; echo Signed in? This tab can close.; read`;
+	return ["tmux", "-L", PHI_TMUX, "new-session", "-A", "-s", `signin-${a.id}`, "-c", homedir(), inner].map(shellWord).join(" ");
+}
+/** Google (Antigravity, agy): listed when the agy binary exists (PHI_AGY overrides the path; empty = none). */
+export function agyBinary(): string | undefined {
+	const env = process.env.PHI_AGY;
+	if (env !== undefined) return env && existsSync(env) ? env : undefined;
+	for (const d of [...(process.env.PATH ?? "").split(":").filter(Boolean), "/opt/homebrew/bin"]) if (existsSync(join(d, "agy"))) return join(d, "agy");
+	return undefined;
+}
+/** Signed in = official agy's token file exists and is non-empty. */
+export const agySignedIn = (): boolean => { try { return statSync(join(homedir(), ".gemini", "antigravity-cli", "antigravity-oauth-token")).size > 0; } catch { return false; } };
+
 const helm = () => process.env.PHI_HELM_SESSIONS ?? join(homedir(), ".helm", "sessions");
 const readJsonFile = (p: string): any => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return undefined; } };
 
-export interface AccountRow { id: string; label: string; provider: "claude" | "codex"; left?: number; resetsAt?: string; window?: "5h" | "week"; state: "ok" | "signedOut" | "unknown" | "stale"; resting?: boolean; observedAt?: number; lastResponse?: { status: number; reason: string; at: number }; retryAt?: number; retryEligible?: boolean }
+export interface AccountRow { id: string; label: string; provider: "claude" | "codex" | "google"; signIn?: string; left?: number; resetsAt?: string; window?: "5h" | "week"; state: "ok" | "signedOut" | "unknown" | "stale"; resting?: boolean; observedAt?: number; lastResponse?: { status: number; reason: string; at: number }; retryAt?: number; retryEligible?: boolean }
 
 export function rows(now = Date.now()): AccountRow[] {
 	const u = usage();
@@ -262,9 +286,11 @@ export function rows(now = Date.now()): AccountRow[] {
 		const left = x?.left ?? b.left, isReady = ready(a);
 		const state = !isReady ? "signedOut" : left === undefined ? "unknown" : !x?.checkedAt || isStale(x.checkedAt, now) ? "stale" : "ok";
 		const last = health[a.id];
-		return { id: a.id, label: a.label, provider, ...(left !== undefined ? { left } : {}), ...(x?.resetsAt ?? b.resetsAt ? { resetsAt: x?.resetsAt ?? b.resetsAt } : {}), ...(b.binding ? { window: b.binding } : {}), state,
+		const needs = state === "signedOut" || wrongLogin(a) !== undefined;
+		return { id: a.id, label: a.label, provider, ...(needs ? { signIn: signInCommand(a) } : {}), ...(left !== undefined ? { left } : {}), ...(x?.resetsAt ?? b.resetsAt ? { resetsAt: x?.resetsAt ?? b.resetsAt } : {}), ...(b.binding ? { window: b.binding } : {}), state,
 			...(x?.checkedAt ? { observedAt: x.checkedAt } : {}),
 			...(last ? { lastResponse: { status: last.status, reason: last.reason, at: last.at } } : {}) };
 	});
+	if (agyBinary()) { const ok = agySignedIn(); rows.push({ id: "google-agy", label: "Google (Antigravity)", provider: "google", state: ok ? "ok" : "signedOut", ...(ok ? {} : { signIn: signInCommand({ id: "google-agy", provider: "google" }) }) }); }
 	return rows;
 }

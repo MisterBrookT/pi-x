@@ -8,16 +8,26 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { live } from "./route-decide.ts";
 import { evidence, readEvents } from "./route-log.ts";
-import { removeRegistration, lastAccountUsed, rows, sessionAccounts, type AccountRow } from "./accounts.ts";
+import { inventory, removeRegistration, lastAccountUsed, rows, sessionAccounts, signInCommand, type AccountRow } from "./accounts.ts";
 
 /** The account rows (data) plus what the failure log says: an account with a limit or login failure on record shows
  * when it may be tried again. The log is the only place that knows (plugins/account holds no rest times). */
 export function accountRows(now = Date.now()): AccountRow[] {
-	const failed = live(readEvents(process.env.PHI_HOME ?? join(homedir(), ".phi"), now), evidence(now), now);
+	const events = readEvents(process.env.PHI_HOME ?? join(homedir(), ".phi"), now);
+	const failed = live(events, evidence(now), now), list = inventory();
 	return rows(now).map(r => {
+		// brook 12-18: an account whose last answer was a refused login needs signing in too.
+		const a = list.find(x => x.id === r.id);
+		if (!r.signIn && a && authFailed(r, events)) r = { ...r, signIn: signInCommand(a) };
 		const until = Math.max(0, ...failed.filter(e => e.account === r.id).map(e => e.until));
 		return until ? { ...r, retryAt: until, retryEligible: now >= until && r.state !== "signedOut", resting: now < until } : r;
 	});
+}
+/** Its last outcome was a refused login: a 401/403 answer or an `auth` route event, whichever is newer. */
+function authFailed(r: AccountRow, events: ReturnType<typeof readEvents>): boolean {
+	const ev = events.filter(e => e.account === r.id).sort((x, y) => y.at - x.at)[0], lr = r.lastResponse;
+	if (ev && (!lr || ev.at > lr.at)) return ev.kind === "auth";
+	return !!lr && (lr.status === 401 || lr.status === 403);
 }
 export type { AccountRow };
 
