@@ -41,7 +41,7 @@ async function harness({ desk, live = [] } = {}) {
 	const board = [...live];
 	registerJob(pi, timers, () => now);
 	registerSession(pi, { spawn: async (cmd, args) => { spawns.push({ cmd, args }); }, board: () => board, desk: () => desk, now: () => now });
-	const ctx = { cwd: process.cwd(), mode: "tui", hasUI: false, sessionManager: sm, ui: { notify() {}, setStatus() {} } };
+	const ctx = { cwd: "/tmp", mode: "tui", hasUI: false, sessionManager: sm, ui: { notify() {}, setStatus() {} } };
 	for (const h of handlers.get("session_start")) await h({}, ctx);
 	const call = (name, args) => { const t = tools.get(name); return t.execute("t", validateToolArguments(t, { type: "toolCall", id: "t", name, arguments: args }), undefined, undefined, ctx); };
 	const emit = (ev, e) => Promise.all((handlers.get(ev) ?? []).map((h) => h(e, ctx)));
@@ -109,4 +109,32 @@ test("a started session that leaves the board stops being open", async () => {
 	h.board.pop();
 	assert.match(text(await h.call("session", { action: "list" })), /stopped/);
 	await assert.rejects(h.call("check", { minutes: 5 }), /Nothing open/);
+});
+
+// brook 12-17 (folder rule): "a sub-session's folder sits inside its lead's folder"; `session start` refuses a cwd
+// outside the parent's, with hub (lead tools) and kestrel (lead ml) as the named exceptions, and the error says which
+// folder would fit.
+test("folder rule: a session's cwd sits inside its lead's; hub and kestrel are the only exceptions", async () => {
+	const { folderProblem } = await import("../../plugins/session/index.ts");
+	const home = "/Users/b";
+	const tools = { name: "tools", cwd: "/Users/b/workspace/tools" }, ml = { name: "ml", cwd: "/Users/b/workspace/mlkit" };
+	assert.equal(folderProblem("/Users/b/workspace/tools/phi", tools, "phi", home), undefined);
+	assert.equal(folderProblem("/Users/b/workspace/tools", tools, "x", home), undefined, "the same folder counts");
+	assert.equal(folderProblem("~/workspace/tools/phi", tools, "phi", home), undefined);
+	assert.match(folderProblem("/Users/b/workspace/toolsy", tools, "y", home), /outside tools's folder.*Use \/Users\/b\/workspace\/tools\/y/);
+	assert.equal(folderProblem("/Users/b/workspace/hub", tools, "hub", home), undefined, "hub under tools");
+	assert.equal(folderProblem("/Users/b/workspace/mango/kestrel", ml, "kestrel", home), undefined, "kestrel under ml");
+	assert.ok(folderProblem("/Users/b/workspace/hub", ml, "hub", home), "an exception holds only for its own lead");
+	assert.ok(folderProblem("/Users/b/workspace/mango/other", ml, "other", home));
+	assert.equal(folderProblem("/anywhere", undefined, "desk", home), undefined, "a desk has no lead");
+});
+
+test("session start refuses a cwd outside the starter's folder (a meta's lead is the desk) and starts nothing", async () => {
+	const h = await harness({ desk: "desk-id", live: [{ name: "desk", session: "desk-id", cwd: "/srv/desk" }] });
+	await assert.rejects(h.call("session", { action: "start", name: "far", cwd: "/elsewhere", brief: "x" }), /outside .*folder/);
+	await assert.rejects(h.call("session", { action: "start", name: "m", cwd: "/tmp/m", role: "meta", brief: "x" }), /outside desk's folder \/srv\/desk/);
+	assert.equal(h.spawns.length, 0);
+	await h.call("session", { action: "start", name: "m2", cwd: "/srv/desk/m2", role: "meta", brief: "x" });
+	await h.call("session", { action: "start", name: "d", cwd: "/anywhere", role: "desk", brief: "x" });
+	assert.equal(h.spawns.length, 2);
 });

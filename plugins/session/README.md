@@ -10,4 +10,5 @@ Each started session is open on the check clock (`shared/check-clock.ts`) until 
 ## Ownership
 
 - **Writes:** session entries `phi-session-started`, `phi-session-done`.
+- **Folder rule:** a started session's cwd must sit inside its lead's folder (the starter's; a meta's lead is the desk). Exceptions live in `FOLDER_EXCEPTIONS`: hub under tools, kestrel under ml.
 - **Check:** `node --test tests/session/index.test.mjs`.
