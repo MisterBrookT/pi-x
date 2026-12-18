@@ -17,9 +17,10 @@ plain:
 worker:
   - phi-anthropic/claude-opus-5-5:low
   - phi-codex/gpt-6.3-astra:low
+  - antigravity-acp/gemini-4-neon:low
 scout:
   - phi-anthropic/claude-sonnet-5-5:low
-  - google/gemini-4-hydrogen:low
+  - antigravity-acp/gemini-4-neon:low
 `;
 
 const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh"] as const;
