@@ -23,15 +23,14 @@ const run = (args: string[]) => new Promise<{ ok: boolean; out: string; err: str
 export function tmuxSessions(socket = SOCKET): Sessions {
 	return {
 		async start(l) {
+			// launchPi builds the whole tmux command (socket, -f /dev/null, -s name, -e env); the seam only adds a pane size.
 			const spawner = (_cmd: string, args: string[]) => new Promise<void>((ok, bad) => {
-				// args = ["new-session", "-d", "-c", dir, piCommand]
-				const env = Object.entries(l.env).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
-				// /bin/sh and no user tmux config: the hub's PATH and env reach pi unchanged (a login fish would reset PATH).
-				const child = spawn("tmux", ["-L", socket, "-f", "/dev/null", "new-session", "-d", "-s", l.name, "-x", "200", "-y", "50", ...env, ...args.slice(2)], { stdio: "ignore", env: { ...process.env, SHELL: "/bin/sh" } });
+				const at = args.indexOf("-d") + 1;
+				const child = spawn("tmux", [...args.slice(0, at), "-x", "200", "-y", "50", ...args.slice(at)], { stdio: "ignore", env: { ...process.env, SHELL: "/bin/sh" } });
 				child.once("error", quietly(bad));
 				child.once("exit", quietly(code => code === 0 ? ok() : bad(new Error(`tmux new-session exited ${code}`))));
 			});
-			await launchPi(l.cwd, "1", { hasOtty: false, spawn: spawner, sessionId: l.sessionId, name: l.title, prompt: l.prompt });
+			await launchPi(l.cwd, "1", { hasOtty: false, spawn: spawner, sessionId: l.sessionId, name: l.title, prompt: l.prompt, socket, tmuxName: l.name, env: l.env });
 		},
 		async list() {
 			const r = await run(["-L", socket, "list-sessions", "-F", "#{session_name}"]);

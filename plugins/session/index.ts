@@ -1,8 +1,7 @@
-// brook 12-17: the `session` tool starts a long-lived Pi session the way it was done by hand: tmux on brook's own tmux
-// server, PHI_AGENT=<role>, `pi --name <name>`, the brief as the first prompt. Parent: the starter; a desk has none; a
+// brook 12-17: the `session` tool starts a long-lived Pi session the way it was done by hand: tmux on Phi's own tmux
+// server (tmux -L phi, brook 12-18), PHI_AGENT=<role>, `pi --name <name>`, the brief as the first prompt. Parent: the starter; a desk has none; a
 // meta goes under the desk. Each started session is open on the check clock until it sends this session a chat
 // message starting with "done:" or leaves the board.
-import { spawn as nodeSpawn } from "node:child_process";
 import { homedir } from "node:os";
 import { relative, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -11,7 +10,6 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import { launchPi, type Spawner } from "../core/launch.ts";
 import { sessionEntries } from "../core/session-cache.ts";
-import { quietly } from "../core/stale.ts";
 import { sharedClock } from "../shared/check-clock.ts";
 
 type Role = "plain" | "meta" | "desk";
@@ -31,13 +29,6 @@ const STARTED = "phi-session-started", DONE = "phi-session-done";
 /** A session not on the board this long after its start counts as stopped. */
 const JOIN_GRACE_MS = 3 * 60_000;
 const M = 60_000;
-
-/** tmux on brook's default server; env goes in with -e (it overrides tmux's global env, which can hold a stale PI_SESSION_ID). */
-const tmuxSpawn: Spawner = (cmd, args) => new Promise<void>((ok, bad) => {
-	const child = nodeSpawn(cmd, args, { stdio: "ignore" });
-	child.once("error", quietly(bad));
-	child.once("exit", quietly(code => code === 0 ? ok() : bad(new Error(`tmux new-session exited ${code}`))));
-});
 
 /**
  * The folder rule (brook 12-17): a sub-session's folder sits inside its lead's folder (the same folder counts). A desk has
@@ -145,14 +136,13 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 			const id = randomUUID(), deskId = desk(), env = sessionEnv(role, me, deskId);
 			const bad = folderProblem(cwd, leadOf(role, deskId), name);
 			if (bad) throw new Error(bad);
-			const spawn = deps.spawn ?? tmuxSpawn;
-			const spawner: Spawner = (cmd, args) => spawn(cmd, ["new-session", "-d", "-s", name, ...Object.entries(env).flatMap(([k, v]) => ["-e", `${k}=${v}`]), ...args.slice(2)]);
-			await launchPi(cwd, "1", { hasOtty: false, spawn: spawner, sessionId: id, name, prompt: params.brief });
+			// launchPi's tmux path: Phi's own server (tmux -L phi), env via -e (it overrides tmux's stale global env).
+			await launchPi(cwd, "1", { hasOtty: false, spawn: deps.spawn, sessionId: id, name, prompt: params.brief, tmuxName: name, env });
 			const s: Started = { name, role, cwd, id, at: now() };
 			started.set(name, s);
 			pi.appendEntry(STARTED, s);
 			checks.arm();
-			return text(`Started ${name} (${role}) in tmux: tmux attach -t ${name}. It is open on the check clock until it sends you "done: ..." or stops.`, { name, role, id });
+			return text(`Started ${name} (${role}) in tmux: tmux -L phi attach -t ${name}. It is open on the check clock until it sends you "done: ..." or stops.`, { name, role, id });
 		},
 	});
 }

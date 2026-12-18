@@ -63,7 +63,8 @@ for (const [role, parent] of [["plain", "starter"], ["meta", "desk-id"], ["desk"
 		assert.match(text(r), /Started news-infra/);
 		const [{ cmd, args }] = h.spawns;
 		assert.equal(cmd, "tmux");
-		assert.deepEqual(args.slice(0, 4), ["new-session", "-d", "-s", "news-infra"]);
+		// brook 12-18: one tmux server for every pi Phi starts (tmux -L phi), so quitting a terminal app kills none of them.
+		assert.deepEqual(args.slice(0, 8), ["-L", "phi", "-f", "/dev/null", "new-session", "-d", "-s", "news-infra"]);
 		assert.equal(args.at(-1).includes("--name 'news-infra'"), true);
 		assert.match(args.at(-1), /'do the thing'$/);
 		assert.equal(args[args.indexOf("-c") + 1], "/tmp");
