@@ -8,6 +8,8 @@ import { Type } from "typebox";
 import { quiet } from "../core/stale.ts";
 import { BACKGROUND_CHANGED, BACKGROUND_JOB_END, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState, type JobInfo, type JobState, unreachable } from "../core/background-state.ts";
 import { subagentSnapshot } from "./subagent-snapshot.ts";
+import { watchMemory, type TreeKb } from "./memory.ts";
+import type { JobKnobs } from "./config.ts";
 import { clock, createTracker, type Item, type Wake } from "../shared/tracker.ts";
 import { CHECK_CHANGED, CHECK_STATUS, checkStatus, registerCheckTool, sharedClock } from "../shared/check-clock.ts";
 import { publishSubagentChecks, SUBAGENT_CHECKS_CHANGED } from "../core/subagent-line.ts";
@@ -29,6 +31,8 @@ interface Job {
 	shownAt?: number;
 	controller: AbortController;
 	done: Promise<void>;
+	/** Why the memory guard killed it (memory.ts). */
+	killed?: string;
 	/** Ended while its instance was closing for /reload; the next instance reports it. */
 	unreported?: boolean;
 	/** The live extension instance; swapped on /reload so the running shell survives and still reports. */
@@ -104,7 +108,9 @@ const MAX_HISTORY = 32;
 /** Session-scoped jobs; Pi owns shell execution, output limits and process-tree cleanup. */
 /** The visible copy of the per-request status (brook 11-09); context hooks drop it so the model reads it only per request. */
 const STATUS_ROW = "phi-background-status-shown";
-export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globalThis, "setTimeout" | "clearTimeout"> = globalThis, now: () => number = Date.now) {
+/** The memory guard's seams (tests: a fake reader, caps and a fast tick). */
+export interface MemoryDeps { read?: TreeKb; knobs?: () => JobKnobs; tickMs?: number }
+export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globalThis, "setTimeout" | "clearTimeout"> = globalThis, now: () => number = Date.now, memory: MemoryDeps = {}) {
 	const jobs = new Map<string, Job>();
 	let nextId = 0;
 	let closed = false;
@@ -184,7 +190,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 		const exit = exitCode(job);
 		return { id: job.id, command: job.command.slice(0, 240), label: jobLabel(job.command), state: job.state, started: job.started, ...(job.ended ? { ended: job.ended } : {}), ...(exit !== undefined ? { exit } : {}), ...(last ? { last } : {}), ...(job.fullOutputPath ? { fullOutputPath: job.fullOutputPath } : {}), tail: job.output.slice(-16_000) };
 	};
-	const describe = (job: Job) => `Job ${job.id}: ${job.state}\n${job.command.length > 240 ? `${job.command.slice(0, 240)}…` : job.command}`;
+	const describe = (job: Job) => `Job ${job.id}: ${job.state}${job.killed ? ` (${job.killed})` : ""}\n${job.command.length > 240 ? `${job.command.slice(0, 240)}…` : job.command}`;
 	const result = (text: string, job?: Job) => ({
 		content: [{ type: "text" as const, text }],
 		details: job ? { id: job.id, state: job.state, fullOutputPath: job.fullOutputPath } : {},
@@ -326,7 +332,12 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 			tracker.started("background", job.id, jobLabel(job.command), now());
 			armQuiet();
 			showStatus(ctx);
-			const bash = createBashToolDefinition(ctx.cwd);
+			const guard = watchMemory(job.id, {
+				...memory,
+				warn: (text) => { if (job.state === "running" && !job.host.closed()) job.host.send({ customType: "phi-background", content: text, display: true, details: { id: job.id, memory: true } }, { triggerTurn: true, deliverAs: "followUp" }); },
+				kill: (reason) => { if (job.state !== "running") return; job.killed = reason; job.controller.abort(); },
+			});
+			const bash = createBashToolDefinition(ctx.cwd, { commandPrefix: guard.prefix });
 			const update = (value: { content: Array<{ type: string; text?: string }>; details?: { fullOutputPath?: string } }) => {
 				job.output = value.content.filter((part) => part.type === "text").map((part) => part.text ?? "").join("\n");
 				job.fullOutputPath = value.details?.fullOutputPath;
@@ -345,6 +356,8 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 					job.output = error instanceof Error ? error.message : String(error);
 					if (job.state === "running") job.state = "failed";
 				}
+				guard.stop();
+				if (job.killed) job.state = "failed";
 				job.ended = now();
 				job.host.ended(job);
 				if (job.state === "stopped") return;

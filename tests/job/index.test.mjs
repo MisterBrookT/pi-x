@@ -27,7 +27,7 @@ function clock() {
 	};
 }
 
-function harness(t, mode = "tui", timers, now) {
+function harness(t, mode = "tui", timers, now, memory) {
 	let tool, checkTool;
 	const statuses = new Map();
 	const handlers = new Map();
@@ -39,7 +39,7 @@ function harness(t, mode = "tui", timers, now) {
 		registerTool(value) { if (value.name === "check") { checkTool = value; return; } assert.equal(tool, undefined); tool = value; },
 		on(name, handler) { handlers.set(name, handler); },
 		sendMessage(message, options) { messages.push({ message, options }); events.emit("wake", message); },
-	}, timers, now);
+	}, timers, now, memory);
 	const ctx = {
 		cwd: process.cwd(), mode, hasUI: true, sessionManager: SessionManager.inMemory(), thinkingLevel: "off",
 		ui: { notify() {}, setStatus: (key, value) => { if (value === undefined) statuses.delete(key); else statuses.set(key, value); } },
@@ -446,4 +446,33 @@ test("background state lists jobs for the phone inspector: state, exit code and 
 	assert.ok(job.started > 0 && job.ended >= job.started);
 	assert.match(job.tail, /one\ntwo/);
 	assert.match(job.last, /code 3/);
+});
+
+// brook 12-18: "a memory guard on `job`. Background jobs above a cap (e.g. 4 GB RSS for the process tree, set in config)
+// get a warning to their session, then get killed at a hard cap; the end message says why."
+test("memory guard: a job's process tree above warnGB warns its session once; above killGB it is killed and the end says why", { timeout: 15000 }, async (t) => {
+	const GB = 2 ** 20, reads = [];
+	let kb = 1 * GB;
+	const read = async (pid) => { reads.push(pid); return kb; };
+	const h = harness(t, "tui", undefined, undefined, { read, knobs: () => ({ warnGB: 4, killGB: 8, everySeconds: 1 }), tickMs: 20 });
+	const started = await h.call({ action: "start", command: "sleep 30" });
+	await new Promise(r => setTimeout(r, 120));
+	assert.ok(reads.length > 0 && reads.every(p => Number.isInteger(p) && p > 1), "the guard reads the job shell's own pid");
+	assert.equal(h.messages.length, 0, "under the warn cap: nothing");
+	kb = 5 * GB;
+	const warning = await h.wake();
+	assert.match(warning.content, /Job 1 uses 5\.0 GB of memory, above 4 GB/);
+	await new Promise(r => setTimeout(r, 100));
+	assert.equal(h.messages.length, 1, "warned once");
+	kb = 9 * GB;
+	const end = await h.wake();
+	assert.match(end.content, /Job 1: failed \(killed: its processes used 9\.0 GB of memory, above the 8 GB cap/);
+	assert.equal((await h.call({ action: "output", id: started.details.id })).details.state, "failed");
+});
+
+test("memory guard: the real reader sums a process tree's RSS", async () => {
+	const { psTreeKb } = await import("../../plugins/job/memory.ts");
+	const kb = await psTreeKb(process.pid);
+	assert.ok(kb > 1000, `node itself uses some memory (${kb} KB)`);
+	assert.equal(await psTreeKb(999999), undefined);
 });
