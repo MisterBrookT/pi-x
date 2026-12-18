@@ -38,9 +38,9 @@ export const config: ConfigPart = {
 			}), "the chats and sources 4u reads each round"),
 		}),
 	},
-	// brook 12-13: the 4u feed is the inspector section 'feed'; with 4u installed the default tabs add a Feed tab (after the base's Info, Board, Files).
-	defaults: { foryou: FORYOU_DEFAULTS, inspector: { tabs: [
-		{ name: "Info", icon: "info", sections: ["info", "helpers", "cron", "todo", "foryou"] }, { name: "Board", icon: "users", sections: ["board"] }, { name: "Files", icon: "folder", sections: ["files"] }, { name: "Feed", icon: "list", sections: ["feed"] }] } },
+	// brook 12-18 (inspector split): 4u adds only its own parts: the 4u section to the base's Info tab, and a Feed tab (the
+	// section 'feed') after Info, Board, Files. phi merges them by tab name (core/config.ts addInspectorTabs).
+	defaults: { foryou: FORYOU_DEFAULTS, inspector: { tabs: [{ name: "Info", icon: "info", sections: ["foryou"] }, { name: "Feed", icon: "list", sections: ["feed"] }] } },
 	roles: {
 		"4u-round": { provider: "phi-codex", family: "luna", version: "newest" },
 		"helper-fallback": { provider: "phi-anthropic", family: "haiku", version: "newest" },
