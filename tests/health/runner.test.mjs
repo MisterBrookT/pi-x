@@ -78,6 +78,8 @@ test("runChecks: a check that throws becomes its own failure, the rest still run
 // The phi release script wrote its own 4u items (fetch failing, relay deploy given up); it now only records them.
 test("release: git fetch failing 5 times in a row or a relay deploy given up fails; otherwise ok", () => {
 	assert.match(checkRelease({ fetchFails: 5, deployFailed: "" }).fail, /git fetch failed 5 times in a row/);
+	// mlinfra #606 renamed mk to mls; the alert named the old command (brook 12-18).
+	assert.match(checkRelease({ fetchFails: 5, deployFailed: "" }).fail, /check the proxy: mls net\)/);
 	assert.match(checkRelease({ fetchFails: 0, deployFailed: { sha: "abc", tries: 3 } }).fail, /relay did not deploy for abc after 3 tries/);
 	assert.equal(checkRelease({ fetchFails: 2, deployFailed: { sha: "abc", tries: 1 } }).fail, undefined);
 });

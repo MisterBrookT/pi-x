@@ -53,7 +53,7 @@ export function checkPiBump(n: Nightly | undefined) {
 /** phi release: git fetch failing in a row, or the relay deploy given up for a sha (scripts/release.mjs records both). */
 export function checkRelease(o: { fetchFails: number; deployFailed: unknown }, fetchAlertAt = 5, tries = 3) {
 	const d = o.deployFailed && typeof o.deployFailed === "object" ? o.deployFailed as { sha?: string; tries?: number } : undefined;
-	const parts = [o.fetchFails >= fetchAlertAt ? `git fetch failed ${o.fetchFails} times in a row, nothing new goes live (check the proxy: mk net)` : "",
+	const parts = [o.fetchFails >= fetchAlertAt ? `git fetch failed ${o.fetchFails} times in a row, nothing new goes live (check the proxy: mls net)` : "",
 		d && (d.tries ?? 0) >= tries ? `the relay did not deploy for ${d.sha} after ${d.tries} tries; the phone gets an older build (node scripts/deploy-relay.mjs)` : ""].filter(Boolean);
 	return parts.length ? { fail: `phi release: ${parts.join("; ")}; see ~/.phi/logs/release.log` } : {};
 }
