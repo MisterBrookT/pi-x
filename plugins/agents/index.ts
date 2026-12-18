@@ -1,6 +1,7 @@
 // brook 12-13 (docs/agents.md, build step 1): the `agents` extension. A session started with PHI_AGENT=<role> takes that
 // role from agents.config.ts at session start; `/agent <role>` switches a running session (`/agent` lists, `/agent pi`
-// goes back to plain pi). A role sets the prompt (replace or append), the tool allowlist, the model and the thinking level.
+// goes back to plain pi). A role sets the prompt (replace or append), the tool allowlist, the model and the thinking level
+// (the model from ~/.phi/models.yaml, brook 12-18, plugins/shared/role-models.ts).
 // With no PHI_AGENT and no /agent, nothing changes. Account, sandbox and approvals are never touched (a role only narrows).
 // brook 12-14: `/session <role>` is the same as `/agent <role>` (`/session meta` makes this an area's meta session,
 // `/session pi` plain again); a bare `/session` stays pi's own session info. A prompt's `{{session}}` is the session name.
@@ -10,6 +11,7 @@ import { loadAgents, promptText } from "./config.ts";
 import { hubClient, registerRun, type Hub } from "./run.ts";
 import { claimDesk, DESK, DESK_TICK_MS, deskNow, leaveDesk, linkMetas, linkUnderDesk, META } from "./desk.ts";
 import { singleInterval } from "../core/single-timer.ts";
+import { pickForRole, readRoleModels } from "../shared/role-models.ts";
 
 const ENTRY = "phi-agent";
 
@@ -30,15 +32,39 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 	// Workflows (run.ts): `finish` in a subagent, `/run` and the inactive `run` tool; first, so a role's allowlist sees them.
 	registerRun(pi, run?.hub, run?.on);
 
-	const apply = async (name: string, ctx: ExtensionContext): Promise<string | undefined> => {
+	// brook 12-18: the model comes from ~/.phi/models.yaml (role pi = table plain), set only when a role is newly taken,
+	// never on resume or /reload, so a /model pick stays. A role not in the table falls back to its agents.config model.
+	const keep = (ctx: ExtensionContext) => ctx.model?.id ?? "the session's";
+	const setPick = async (name: string, key: string, role: Role | undefined, ctx: ExtensionContext, quiet: boolean) => {
+		const reg = ctx.modelRegistry as { getAvailable?: () => { provider: string; id: string }[]; getAll: () => { provider: string; id: string }[] };
+		const pick = pickForRole(key, reg.getAvailable?.() ?? reg.getAll());
+		const model = pick && ctx.modelRegistry.find(pick.provider, pick.id);
+		if (!model) return void (quiet || ctx.ui.notify(`agent ${name}: no signed-in model in models.yaml ${key}; keeping ${keep(ctx)}`, "warning"));
+		if (!(await pi.setModel(model))) return ctx.ui.notify(`agent ${name}: no auth for ${pick.provider}/${pick.id}; keeping ${keep(ctx)}`, "warning");
+		const thinking = pick.thinking ?? role?.thinking;
+		if (thinking) pi.setThinkingLevel(thinking);
+	};
+	const setConfigModel = async (name: string, role: Role, ctx: ExtensionContext) => {
+		const model = findModel(ctx, role.model);
+		if (role.model && role.model !== "inherit" && !model) ctx.ui.notify(`agent ${name}: model ${role.model} not found; keeping ${keep(ctx)}`, "warning");
+		if (model && !(await pi.setModel(model))) ctx.ui.notify(`agent ${name}: no auth for ${role.model}; keeping ${keep(ctx)}`, "warning");
+		if (role.thinking) pi.setThinkingLevel(role.thinking);
+	};
+	// brook 12-18: the model comes from ~/.phi/models.yaml (role pi = table plain), set only when a role is newly taken,
+	// never on resume or /reload, so a /model pick stays. A role not in the table falls back to its agents.config model.
+	const takeModel = async (name: string, role: Role | undefined, ctx: ExtensionContext, quiet = false) => {
+		const { table, error } = readRoleModels(), key = name === "pi" ? "plain" : name;
+		if (error) ctx.ui.notify(`agent: ${error}`, "error");
+		if (table[key]) return setPick(name, key, role, ctx, quiet);
+		if (role) await setConfigModel(name, role, ctx);
+	};
+
+	const apply = async (name: string, ctx: ExtensionContext, newRole = true): Promise<string | undefined> => {
 		const roles = await load(), role = roles[name];
 		if (!role) return `no role "${name}" (roles: ${Object.keys(roles).join(", ")})`;
 		const allTools = current?.allTools ?? pi.getActiveTools();
 		pi.setActiveTools(role.tools ? allTools.filter(t => role.tools!.includes(t)).concat(role.tools.filter(t => !allTools.includes(t))) : allTools);
-		const model = findModel(ctx, role.model);
-		if (role.model && role.model !== "inherit" && !model) ctx.ui.notify(`agent ${name}: model ${role.model} not found; keeping ${ctx.model?.id ?? "the session's"}`, "warning");
-		if (model && !(await pi.setModel(model))) ctx.ui.notify(`agent ${name}: no auth for ${role.model}; keeping ${ctx.model?.id ?? "the session's"}`, "warning");
-		if (role.thinking) pi.setThinkingLevel(role.thinking);
+		if (newRole) await takeModel(name, role, ctx);
 		current = { name, role, prompt: promptText(role), allTools };
 		return undefined;
 	};
@@ -62,18 +88,26 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 	};
 	singleInterval("agents-desk", () => { if (last) void stillDesk(last).catch(() => {}); }, deskTickMs);
 
+	const savedRoleOf = (ctx: ExtensionContext) => (ctx.sessionManager.getEntries().filter(e => e.type === "custom" && e.customType === ENTRY).at(-1) as { data?: { role?: string } } | undefined)?.data?.role;
+	// A brand-new plain session (no role, no messages yet) takes the table's plain model; anything else keeps its own.
+	const newPlain = async (ctx: ExtensionContext) => {
+		if (!ctx.sessionManager.getEntries().some(e => e.type === "message")) await takeModel("pi", undefined, ctx, true).catch(() => {});
+	};
+
 	// PHI_AGENT is read once and removed, so a pi started from this session's bash is plain pi unless told otherwise;
 	// the role is kept as a session entry, so /reload and resume keep it.
 	pi.on("session_start", async (_e, ctx) => {
 		const env = process.env.PHI_AGENT?.trim();
 		delete process.env.PHI_AGENT;
-		const saved = ctx.sessionManager.getEntries().filter(e => e.type === "custom" && e.customType === ENTRY).at(-1) as { data?: { role?: string } } | undefined;
+		const savedRole = savedRoleOf(ctx);
 		last = ctx;
-		const name = env || saved?.data?.role;
-		if (!name || name === current?.name) return;
-		const err = await apply(name, ctx).catch((e: unknown) => String(e));
+		const name = env || savedRole;
+		if (!name) return newPlain(ctx);
+		if (name === current?.name) return;
+		const fresh = !!env && env !== savedRole;
+		const err = await apply(name, ctx, fresh).catch((e: unknown) => String(e));
 		if (err) return ctx.ui.notify(`PHI_AGENT: ${err}`, "error");
-		if (env && env !== saved?.data?.role) { pi.appendEntry(ENTRY, { role: name }); placed(name, saved?.data?.role, ctx); }
+		if (fresh) { pi.appendEntry(ENTRY, { role: name }); placed(name, savedRole, ctx); }
 		else await stillDesk(ctx); // resumed or reloaded: a desk taken meanwhile by another session is not taken back
 	});
 

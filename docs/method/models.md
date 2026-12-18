@@ -91,6 +91,12 @@ A limit waits until the time its answer named (`retry-after` or the reset header
 
 Check: `npm run smoke:live`; in phi, npm run doctor and node scripts/test-run.mjs --area models.
 
+## Model by role
+
+brook 12-18, after oh-my-pi's `modelRoles`: one table, `~/.phi/models.yaml` (`plugins/shared/role-models.ts`; written with the defaults when missing). Each top-level key is a role (`desk`, `meta`, `plain`, `worker`, `scout`, or any `agents.config.ts` role) with an ordered list of `provider/model-id[:thinking]`; the first signed-in model wins, so an entry for a provider brook has not signed in to is skipped. A bad file shows an error and the defaults are used.
+
+Precedence: `/model` in a session or a task's explicit `model` > the role's list > the parent's model (subagents) or the role's `agents.config.ts` model (a role not in the table). A session takes the table's model only when a role is newly taken (`PHI_AGENT`, `/agent`, `/session <role>`) or a brand-new plain session starts; resume and `/reload` keep the session's model.
+
 ## Pi's default model
 
 Phi never writes `~/.pi/agent/settings.json` `defaultProvider` / `defaultModel`: Auto's fallback and a model pick synced from another session use `pi.setModel`, which does not persist (`tests/account/flow-never-writes-default.test.mjs`). Pi itself writes them on Ctrl+S in `/model` and when `/login` picks a model. A default provider Pi does not know (an old name from before the rename) is an error at session start that names the fix.

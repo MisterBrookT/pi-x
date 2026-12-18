@@ -5,6 +5,7 @@ import { compactStatus } from "./open-runs.ts";
 import { readConfig } from "../core/config.ts";
 import { subagentKnobs } from "./config.ts";
 import type { Job } from "./subagent-widget.ts";
+import { pickForRole } from "../shared/role-models.ts";
 
 type Tool = Parameters<ExtensionAPI["registerTool"]>[0];
 /** @public used by tests via jiti */
@@ -13,7 +14,7 @@ export const simpleSubagentParameters = Type.Object({
   tasks: Type.Optional(Type.Array(Type.Object({
     agent: Type.Union(subagentRoles.map(role => Type.Literal(role))),
     task: Type.String({ minLength: 1, description: "Task and relevant context." }),
-    model: Type.Optional(Type.String({ minLength: 1, description: "Optional model in the parent's family (same provider and generation, e.g. sonnet-5.5 under opus-5.5). Defaults to the parent's model." })),
+    model: Type.Optional(Type.String({ minLength: 1, description: "Optional model: any signed-in model (claude-sonnet-5-5, gemini-4-neon, provider/id). Default: the role's list in ~/.phi/models.yaml." })),
   }, { additionalProperties: false }), { minItems: 1,
     description: "For start: one task, or independent tasks to run in parallel. Available roles: worker and scout." })),
   worktree: Type.Optional(Type.Boolean({ description: "For start: isolate tasks in git worktrees (requires a clean working tree). Defaults to false." })),
@@ -24,8 +25,8 @@ export const simpleSubagentParameters = Type.Object({
 }, { additionalProperties: false });
 
 /** @public used by tests via jiti */
-export const simpleSubagentDescription = `Delegate tasks to child agents. A child has your system prompt, tools, permissions and model, plus its role lines; it thinks at low effort by default (config).
-Scouts default to the cheaper Sonnet model; set model on a worker for routine jobs.
+export const simpleSubagentDescription = `Delegate tasks to child agents. A child has your system prompt, tools, permissions, plus its role lines.
+Its model is the role's first signed-in model in ~/.phi/models.yaml (else yours); a task's model picks any signed-in model.
 ${subagentRoleGuidance}
 Brief a worker with explicit file ownership (the files it may edit), tell it it is not alone in the codebase, and say what done means, and how to check it cheaply (focused tests while working, the full suite once at the end). Give scouts specific, well-scoped questions; run independent ones in parallel and trust their answers.
 Default: fresh context and shared cwd (uncommitted changes included); context:fork only when history is needed; worktree:true isolates (clean git tree; NOT merged automatically). never overlap writers in a shared cwd.
@@ -35,26 +36,24 @@ Completion notifies this session; delegation does not grant permission. Stop and
 /** The parent session a child copies: its model, effort and the models it could switch to. */
 export type SubagentParent = { model: { provider: string; id: string }; thinking: string; available: { provider: string; id: string }[] };
 
-const generation = (id: string) => (id.match(/(\d+(?:[-.]\d+)*)$/)?.[1] ?? "").replace(/\./g, "-");
 const normalized = (id: string) => id.toLowerCase().replace(/\./g, "-");
 
-/** brook 11-09: a child's model stays in the parent's family (same provider, same generation). brook 12-14: its effort is
- * knobs.subagents.thinking (default low); `same` = the parent's. @public */
+/** brook 12-18: a child's model is the task's `model` (any signed-in model), else the role's list in ~/.phi/models.yaml,
+ * else the parent's. Its effort: the entry's :thinking, else knobs.subagents.thinking (default low; `same` = the parent's). @public */
 export function childModel(requested: string | undefined, parent: SubagentParent, agent?: string): string {
-  const { provider, id } = parent.model;
-  const family = [...new Set([id, ...parent.available.filter(m => m.provider === provider && m.id.split("-")[0] === id.split("-")[0] && generation(m.id) === generation(id)).map(m => m.id)])].sort();
-  let chosen = id;
+  let chosen: { provider: string; id: string; thinking?: string } = parent.model;
   if (requested !== undefined) {
-    const wanted = normalized(requested.startsWith(`${provider}/`) ? requested.slice(provider.length + 1) : requested);
-    const match = family.find(m => normalized(m) === wanted || normalized(m).endsWith(`-${wanted}`));
-    if (!match) throw new Error(`model ${requested} is outside the parent's family; use one of: ${family.join(", ")}`);
+    const slash = requested.indexOf("/"), prov = slash > 0 ? requested.slice(0, slash) : undefined;
+    const wanted = normalized(slash > 0 ? requested.slice(slash + 1) : requested);
+    const pool = [...parent.available, parent.model].filter(m => !prov || m.provider === prov);
+    const hits = [...pool.filter(m => normalized(m.id) === wanted), ...pool.filter(m => normalized(m.id).endsWith(`-${wanted}`))];
+    const match = hits.find(m => m.provider === parent.model.provider) ?? hits[0];
+    if (!match) throw new Error(`model ${requested} is not a signed-in model; e.g. ${[...new Set(parent.available.map(m => `${m.provider}/${m.id}`))].slice(0, 8).join(", ")}`);
     chosen = match;
-  } else if (agent === "scout" && subagentKnobs(readConfig().knobs).model === "sonnet") {
-    // brook 11-20: scouts default to the family's Sonnet; none (e.g. a Codex parent) keeps the parent's model.
-    chosen = family.find(m => /(^|-)sonnet(-|$)/.test(normalized(m))) ?? id;
-  }
-  const thinking = subagentKnobs(readConfig().knobs).thinking ?? "low";
-  return `${provider}/${chosen}:${thinking === "same" ? parent.thinking : thinking}`;
+  } else if (agent) chosen = pickForRole(agent, parent.available) ?? parent.model;
+  const knob = subagentKnobs(readConfig().knobs).thinking ?? "low";
+  const thinking = chosen.thinking ?? (knob === "same" ? parent.thinking : knob);
+  return `${chosen.provider}/${chosen.id}:${thinking}`;
 }
 
 /** Translate a small public contract into the upstream executor's existing API. */

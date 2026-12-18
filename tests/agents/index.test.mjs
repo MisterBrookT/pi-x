@@ -9,7 +9,7 @@ import agentsConfig from "../../agents.config.ts";
 import { promptText } from "../../plugins/agents/config.ts";
 
 const ALL = ["read", "bash", "edit", "write", "web_search", "fetch_content", "chat", "finish"];
-const MODELS = [{ provider: "phi-anthropic", id: "claude-opus-5-5" }, { provider: "phi-anthropic", id: "claude-sonnet-5" }];
+const MODELS = [{ provider: "phi-anthropic", id: "claude-opus-5-5" }, { provider: "phi-anthropic", id: "claude-sonnet-5" }, { provider: "phi-codex", id: "gpt-6.3-astra" }];
 
 function fakePi({ entries = [], roles = agentsConfig, auth = true } = {}) {
 	const handlers = new Map(), commands = new Map(), tools = new Map(), notes = [], appended = [];
@@ -39,8 +39,8 @@ function fakePi({ entries = [], roles = agentsConfig, auth = true } = {}) {
 
 const withEnv = async (v, f) => { const old = process.env.PHI_AGENT; if (v === undefined) delete process.env.PHI_AGENT; else process.env.PHI_AGENT = v; try { return await f(); } finally { if (old === undefined) delete process.env.PHI_AGENT; else process.env.PHI_AGENT = old; } };
 
-test("no PHI_AGENT: nothing changes (plain pi)", async () => {
-	const p = fakePi();
+test("no PHI_AGENT in a session with messages: nothing changes (plain pi)", async () => {
+	const p = fakePi({ entries: [{ type: "message" }] });
 	await withEnv(undefined, () => p.start());
 	assert.deepEqual(p.s.tools, ALL); assert.equal(p.s.model.id, "claude-sonnet-5"); assert.equal(p.s.thinking, "high");
 	assert.deepEqual(p.prompt(), { cwd: "/", appendSystemPrompt: "user append" });
@@ -112,4 +112,48 @@ test("a model without auth or not found: a warning, the session's model stays", 
 	const q = fakePi({ roles: { r: { model: "gpt-9" } } });
 	await withEnv("r", () => q.start());
 	assert.match(q.notes[0].m, /model gpt-9 not found/);
+});
+
+// brook 12-18: "choose the model by role from one config table he edits": ~/.phi/models.yaml (here the temp PHI_HOME),
+// set only when a role is newly taken; /reload and resume keep a /model pick.
+import { writeFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tempKnobsHome } from "../helpers/knobs-file.mjs";
+const table = (t) => { const f = join(tempKnobsHome(), "models.yaml"); if (t === undefined) rmSync(f, { force: true }); else writeFileSync(f, t); };
+
+test("12-18 brook: the models.yaml table drives desk/meta/plain picks; an unavailable first entry falls to the next", async () => {
+	table("meta:\n  - phi-anthropic/claude-nope:high\n  - phi-codex/gpt-6.3-astra:minimal\nplain: [phi-anthropic/claude-opus-5-5:xhigh]\n");
+	const m = fakePi();
+	await withEnv("meta", () => m.start());
+	assert.equal(m.s.model.id, "gpt-6.3-astra"); assert.equal(m.s.thinking, "minimal");
+	const fresh = fakePi();
+	await withEnv(undefined, () => fresh.start());
+	assert.equal(fresh.s.model.id, "claude-opus-5-5", "a brand-new plain session takes table plain"); assert.equal(fresh.s.thinking, "xhigh");
+	table(undefined);
+	const d = fakePi();
+	await withEnv("desk", () => d.start());
+	assert.equal(d.s.model.id, "claude-opus-5-5"); assert.equal(d.s.thinking, "medium");
+	assert.equal(agentsConfig.meta.model, undefined); assert.equal(agentsConfig.desk.thinking, undefined, "the table has them");
+});
+
+test("12-18 brook: a /reload or resume after /model keeps the picked model", async () => {
+	table(undefined);
+	const p = fakePi();
+	await withEnv("meta", () => p.start());
+	assert.equal(p.s.model.id, "claude-opus-5-5");
+	p.s.model = MODELS[2]; p.s.thinking = "high"; // /model
+	const again = fakePi({ entries: [{ type: "message" }, { type: "custom", customType: "phi-agent", data: { role: "meta" } }] });
+	again.s.model = MODELS[2];
+	await withEnv(undefined, () => again.start()); // /reload: a fresh extension instance, the saved role
+	assert.equal(again.s.model.id, "gpt-6.3-astra"); assert.equal(again.s.thinking, "high");
+	assert.match(again.prompt().appendSystemPrompt, /meta session/, "the role itself is still applied");
+});
+
+test("12-18 brook: a bad models.yaml shows an error and uses the defaults", async () => {
+	table("meta: nope\n");
+	const p = fakePi();
+	await withEnv("meta", () => p.start());
+	assert.equal(p.s.model.id, "claude-opus-5-5"); assert.equal(p.s.thinking, "medium");
+	assert.match(p.notes.find(n => n.level === "error").m, /models\.yaml: meta: must be a list/);
+	table(undefined);
 });

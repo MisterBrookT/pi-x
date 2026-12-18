@@ -171,7 +171,7 @@ Two tiers: **meta sessions lead sessions; any session orchestrates its own subag
 - **Workers** (brook 12-14, from `/pulse`: workers spent 20k-token thinking turns at 200k context and up to 75% of their time
   waiting on CI and releases): never wait on CI or a release (open the PR with auto-merge via `pr` and finish, or do
   other work; a needed wait goes to `job`); print only failures from test runs (`agents/worker.md`,
-  `prompts/worker.md`). Worker and scout subagents think `low` by default (`knobs.subagents.thinking`, `same` = the
+  `prompts/worker.md`). Worker and scout subagents take their model and thinking from `~/.phi/models.yaml`; with no `:thinking` they think `low` (`knobs.subagents.thinking`, `same` = the
   parent's); the workflow `worker` role sets `thinking: "low"`.
 - **Messages and names** (brook 12-15, coordination review 2a-2g): every chat message has one shape, set once in the
   chat tool's description (`<kind>: <one line>`, kind = done | ask | blocked | fyi | decision, at most 5 more lines,

@@ -1,44 +1,65 @@
 // @area job/subagents @speed commit
-// brook 11-20: "subagents get a cheaper model by default for scouts." knobs.json subagents.model: "sonnet" (default) gives
-// scouts the parent's family Sonnet; "same" keeps the parent's model. Workers keep the parent's model; an explicit task model wins.
+// brook 12-18: "choose the model by role from one config table he edits" (after oh-my-pi's modelRoles): ~/.phi/models.yaml,
+// role -> ordered list, first signed-in model wins. No more parent's-family limit: a task's model is any signed-in model.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { setKnobs } from "../helpers/knobs-file.mjs";
+import { existsSync, readFileSync, rmSync, writeFileSync, utimesSync } from "node:fs";
+import { join } from "node:path";
+import { setKnobs, tempKnobsHome } from "../helpers/knobs-file.mjs";
 import { subagentRequest } from "../../plugins/subagents/simple-subagent.ts";
-import { configDefaults, parseConfig } from "../../plugins/core/config.ts";
+import { DEFAULT_MODELS_YAML, pickForRole, readRoleModels } from "../../plugins/shared/role-models.ts";
+import { SUBAGENT_DEFAULTS } from "../../plugins/subagents/config.ts";
 
-const opus = { model: { provider: "anthropic", id: "claude-opus-5-5" }, thinking: "high", available: [{ provider: "anthropic", id: "claude-opus-5-5" }, { provider: "anthropic", id: "claude-sonnet-5-5" }, { provider: "anthropic", id: "claude-sonnet-4-5" }] };
-const codex = { model: { provider: "openai", id: "gpt-5.5" }, thinking: "high", available: [{ provider: "openai", id: "gpt-5.5" }, { provider: "anthropic", id: "claude-sonnet-5-5" }] };
+const file = join(tempKnobsHome(), "models.yaml");
+let bump = 1;
+const setTable = text => { if (text === undefined) return rmSync(file, { force: true }); writeFileSync(file, text); utimesSync(file, new Date(), new Date(Date.now() + 1000 * bump++)); };
+const A = id => ({ provider: "phi-anthropic", id }), C = id => ({ provider: "phi-codex", id }), G = id => ({ provider: "google", id });
+const all = [A("claude-opus-5-5"), A("claude-sonnet-5-5"), C("gpt-6.3-astra"), G("gemini-4-neon"), G("gemini-4-hydrogen")];
+const opus = { model: A("claude-opus-5-5"), thinking: "high", available: all };
 const start = (agent, parent, model) => subagentRequest({ action: "start", tasks: [{ agent, task: "x", ...(model ? { model } : {}) }] }, parent).model;
 
-// Rule: the knob defaults to sonnet and accepts only same | sonnet.
-test("11-20 brook: subagents.model knob, default sonnet", () => {
-	assert.equal(configDefaults().knobs.subagents.model, "sonnet");
-	parseConfig({ knobs: { subagents: { model: "same" } } }); assert.throws(() => parseConfig({ knobs: { subagents: { model: "opus" } } }));
+test("12-18 brook: a missing models.yaml is written with the defaults", () => {
+	setTable(undefined);
+	assert.equal(readRoleModels().error, undefined);
+	assert.equal(readFileSync(file, "utf8"), DEFAULT_MODELS_YAML);
 });
-// Rule: under an Opus parent a scout gets the same-generation Sonnet by default.
-test("11-20 brook: scout gets sonnet under an opus parent", () => { setKnobs(undefined); assert.equal(start("scout", opus), "anthropic/claude-sonnet-5-5:low"); });
-// Rule: a worker keeps the parent's model.
-test("11-20 brook: worker keeps parent model", () => { setKnobs(undefined); assert.equal(start("worker", opus), "anthropic/claude-opus-5-5:low"); });
-// Rule: knob "same" keeps the parent's model for scouts.
-test("11-20 brook: knob same keeps parent for scouts", () => { setKnobs({ subagents: { model: "same" } }); assert.equal(start("scout", opus), "anthropic/claude-opus-5-5:low"); setKnobs(undefined); });
-// Rule: an explicit task model always wins.
-test("11-20 brook: explicit model wins", () => {
-	setKnobs(undefined);
-	assert.equal(start("scout", opus, "opus-5-5"), "anthropic/claude-opus-5-5:low");
-	assert.equal(start("worker", opus, "sonnet-5-5"), "anthropic/claude-sonnet-5-5:low");
-});
-// Rule: with no Sonnet in the parent's family (a Codex parent) the scout silently uses the parent's model.
-test("11-20 brook: codex parent falls back to its own model", () => { setKnobs(undefined); assert.equal(start("scout", codex), "openai/gpt-5.5:low"); });
 
-// brook 12-14 (/pulse: workers spent 20k-token thinking turns at 200k context): worker and scout think low by default;
-// knobs.subagents.thinking overrides it (same = the parent's level).
-test("12-14 brook: worker and scout think low by default; the knob sets it, same = the parent's", () => {
-	setKnobs(undefined);
-	assert.equal(start("worker", opus), "anthropic/claude-opus-5-5:low");
-	assert.equal(start("scout", opus), "anthropic/claude-sonnet-5-5:low");
-	setKnobs({ subagents: { thinking: "medium" } }); assert.equal(start("worker", opus), "anthropic/claude-opus-5-5:medium");
-	setKnobs({ subagents: { thinking: "same" } }); assert.equal(start("worker", opus), "anthropic/claude-opus-5-5:high");
-	assert.throws(() => parseConfig({ knobs: { subagents: { thinking: "max" } } }));
-	setKnobs(undefined);
+test("12-18 brook: the table drives desk/meta/plain/worker/scout picks", () => {
+	setTable(undefined);
+	const pick = r => { const m = pickForRole(r, all); return m && `${m.provider}/${m.id}:${m.thinking ?? ""}`; };
+	assert.equal(pick("desk"), "phi-anthropic/claude-opus-5-5:medium");
+	assert.equal(pick("meta"), "phi-anthropic/claude-opus-5-5:medium");
+	assert.equal(pick("plain"), "phi-anthropic/claude-opus-5-5:");
+	assert.equal(start("worker", opus), "phi-anthropic/claude-opus-5-5:low");
+	assert.equal(start("scout", opus), "phi-anthropic/claude-sonnet-5-5:low");
+	assert.equal(pickForRole("nope", all), undefined);
+});
+
+test("12-18 brook: an unavailable first entry falls to the next; none available = the parent's model", () => {
+	setTable("scout:\n  - phi-anthropic/claude-haiku-9:high\n  - google/gemini-4-hydrogen:minimal\nworker:\n  - x/y\n");
+	assert.equal(start("scout", opus), "google/gemini-4-hydrogen:minimal");
+	assert.equal(start("worker", opus), "phi-anthropic/claude-opus-5-5:low", "no entry signed in: the parent's, knob thinking");
+	setKnobs({ subagents: { thinking: "same" } }); assert.equal(start("worker", opus), "phi-anthropic/claude-opus-5-5:high"); setKnobs(undefined);
+	setTable(undefined);
+});
+
+test("12-18 brook: a bad file falls back to the defaults with an error", () => {
+	setTable("scout:\n  - not-a-model\n");
+	const r = readRoleModels();
+	assert.match(r.error, /models\.yaml: scout: "not-a-model" is not provider\/model-id; using the default models/);
+	assert.equal(start("scout", opus), "phi-anthropic/claude-sonnet-5-5:low");
+	setTable("scout: [phi-anthropic/claude-sonnet-5-5:max]\n"); assert.match(readRoleModels().error, /thinking must be one of/);
+	setTable("[: broken"); assert.ok(readRoleModels().error);
+	setTable(undefined);
+});
+
+test("12-18 brook: an explicit task model wins and may be another vendor; unknown lists available ids", () => {
+	setTable(undefined);
+	assert.equal(start("worker", opus, "google/gemini-4-neon"), "google/gemini-4-neon:low");
+	assert.equal(start("scout", opus, "gemini-4.neon"), "google/gemini-4-neon:low");
+	assert.equal(start("scout", opus, "opus-5.5"), "phi-anthropic/claude-opus-5-5:low");
+	const twice = { ...opus, model: C("gpt-6.3-astra"), available: [A("m-1"), C("m-1"), C("gpt-6.3-astra")] };
+	assert.equal(start("worker", twice, "m-1"), "phi-codex/m-1:low", "a bare id under several providers: the parent's provider");
+	assert.throws(() => start("worker", opus, "gpt-9"), /model gpt-9 is not a signed-in model; e\.g\. phi-anthropic\/claude-opus-5-5/);
+	assert.equal(SUBAGENT_DEFAULTS.model, undefined, "the sonnet knob is gone");
 });

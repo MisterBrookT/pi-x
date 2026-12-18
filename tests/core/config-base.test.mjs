@@ -16,7 +16,7 @@ const sh = s => Date.parse(s + "+08:00");
 
 test("brook 11-09 'what these shit mean... simplify': the base knobs are health, ui, reload, subagents (a plugin adds its own)", () => {
 	const knobs = leaves().filter(l => l.path.startsWith("knobs.")).map(l => l.path);
-	for (const k of ["knobs.health.evening.from", "knobs.health.evening.until", "knobs.health.days", "knobs.ui.aboveInput", "knobs.ui.footer", "knobs.reload.afterDeploy", "knobs.subagents.model", "knobs.subagents.closeAfterSeconds"]) assert.ok(knobs.includes(k), k);
+	for (const k of ["knobs.health.evening.from", "knobs.health.evening.until", "knobs.health.days", "knobs.ui.aboveInput", "knobs.ui.footer", "knobs.reload.afterDeploy", "knobs.subagents.closeAfterSeconds"]) assert.ok(knobs.includes(k), k);
 });
 
 test("no file: every knob is its default", () => {

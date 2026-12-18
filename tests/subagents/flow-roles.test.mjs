@@ -1,7 +1,7 @@
 // @area job/subagents @speed pr
 // brook 11-09: "redo the subagent roles after Codex's design. The child keeps the parent's config; a role is a small override."
 // Two roles, worker and scout. Child = the parent's same system prompt + the same tools + a few role lines;
-// effort always equals the parent's; an optional per-task model limited to the parent's family; fresh context by default.
+// effort always equals the parent's; an optional per-task model (brook 12-18: any signed-in model, flow-scout-model.test.mjs); fresh context by default.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
@@ -46,10 +46,11 @@ const role = (cwd, name) => discoverAgents(cwd, 'both', 'phi-anthropic').agents.
 // brook 12-14: the child's effort is knobs.subagents.thinking (default low; flow-scout-model.test.mjs); `same` = the parent's.
 test("with thinking same, the child's effort equals the parent's, at every parent level", () => {
   setKnobs({ subagents: { thinking: 'same' } });
+  writeFileSync(join(process.env.PHI_HOME, 'models.yaml'), 'worker: [phi-anthropic/claude-opus-5-5]\nscout: [phi-anthropic/claude-opus-5-5]\n'); // no :thinking
   for (const level of ['high', 'minimal', 'off']) assert.equal(subagentRequest(start(), parent(level)).model, `phi-anthropic/claude-opus-5-5:${level}`);
   const parallel = subagentRequest({ action: 'start', tasks: [{ agent: 'worker', task: 'a' }, { agent: 'scout', task: 'b' }] }, parent('medium'));
   assert.match(parallel.options.script, /"model":"phi-anthropic\/claude-opus-5-5:medium"/);
-  setKnobs(undefined);
+  setKnobs(undefined); rmSync(join(process.env.PHI_HOME, 'models.yaml'));
 });
 
 test("roles carry no thinking of their own, even with settings that pin it", t => {
@@ -62,13 +63,12 @@ test("roles carry no thinking of their own, even with settings that pin it", t =
   }
 });
 
-test("the model arg is limited to the parent's family: same provider, same generation", () => {
+test("the model arg is any signed-in model; default = the role's models.yaml list", () => {
   assert.equal(subagentRequest(start({ model: 'claude-sonnet-5-5' }), parent('high')).model, 'phi-anthropic/claude-sonnet-5-5:low');
-  assert.equal(subagentRequest(start({ model: 'phi-anthropic/claude-opus-5-5' }), parent('high')).model, 'phi-anthropic/claude-opus-5-5:low');
+  assert.equal(subagentRequest(start({ model: 'openai/gpt-5.5' }), parent('high')).model, 'openai/gpt-5.5:low');
   assert.equal(subagentRequest(start({ model: 'sonnet-5.5' }), parent('low')).model, 'phi-anthropic/claude-sonnet-5-5:low');
-  for (const model of ['claude-sonnet-5', 'openai/gpt-5.5', 'phi-anthropic/claude-sonnet-5-5:low', 'nope'])
-    assert.throws(() => subagentRequest(start({ model }), parent('high')), /parent's family.*claude-opus-5-5, claude-sonnet-5-5/);
-  assert.equal(subagentRequest(start(), parent('high')).model, 'phi-anthropic/claude-opus-5-5:low', 'default = the parent model');
+  assert.throws(() => subagentRequest(start({ model: 'nope' }), parent('high')), /not a signed-in model/);
+  assert.equal(subagentRequest(start(), parent('high')).model, 'phi-anthropic/claude-opus-5-5:low', 'default = the worker list');
 });
 
 test("the child's system prompt is the parent's prompt plus the role text", t => {
