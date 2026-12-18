@@ -4,7 +4,7 @@ The `session` tool: start a long-lived Pi session (`start`: name, cwd, role plai
 
 ## How it is built
 
-`index.ts` is the Pi extension (listed in package.json `pi.extensions`). Start runs `pi --name <name> '<brief>'` through `core/launch.ts` in a tmux session on brook's default tmux server (`tmux attach -t <name>`), with `PHI_AGENT=<role>` (none for plain) and `PI_SESSION_ID` = its parent: the starter, none for a desk, the desk for a meta.
+`index.ts` is the Pi extension (listed in package.json `pi.extensions`). Start runs `pi --name <name> '<brief>'` through `core/launch.ts` in a tmux session on Phi's own tmux server, which the hub owns (`PHI_TMUX` = `phi-hub`; view it with `tmux -L phi-hub attach -t =<name>`), with `PHI_AGENT=<role>` (none for plain) and `PI_SESSION_ID` = its parent: the starter, none for a desk, the desk for a meta.
 Each started session is open on the check clock (`shared/check-clock.ts`) until it sends the starter a chat message starting with `done:` or leaves the board. Started sessions are session entries, so they survive /reload.
 
 ## Ownership

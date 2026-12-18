@@ -1,5 +1,5 @@
 // brook 12-17: the `session` tool starts a long-lived Pi session the way it was done by hand: tmux on Phi's own tmux
-// server (tmux -L phi, brook 12-18), PHI_AGENT=<role>, `pi --name <name>`, the brief as the first prompt. Parent: the starter; a desk has none; a
+// server (PHI_TMUX in core/launch.ts, owned by the hub, brook 12-18), PHI_AGENT=<role>, `pi --name <name>`, the brief as the first prompt. Parent: the starter; a desk has none; a
 // meta goes under the desk. Each started session is open on the check clock until it sends this session a chat
 // message starting with "done:" or leaves the board.
 import { homedir } from "node:os";
@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
-import { launchPi, type Spawner } from "../core/launch.ts";
+import { launchPi, PHI_TMUX, type Spawner } from "../core/launch.ts";
 import { sessionEntries } from "../core/session-cache.ts";
 import { sharedClock } from "../shared/check-clock.ts";
 
@@ -136,13 +136,13 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 			const id = randomUUID(), deskId = desk(), env = sessionEnv(role, me, deskId);
 			const bad = folderProblem(cwd, leadOf(role, deskId), name);
 			if (bad) throw new Error(bad);
-			// launchPi's tmux path: Phi's own server (tmux -L phi), env via -e (it overrides tmux's stale global env).
+			// launchPi's tmux path: Phi's own server (PHI_TMUX; launchPi asks the hub to start it), env via -e (it overrides tmux's stale global env).
 			await launchPi(cwd, "1", { hasOtty: false, spawn: deps.spawn, sessionId: id, name, prompt: params.brief, tmuxName: name, env });
 			const s: Started = { name, role, cwd, id, at: now() };
 			started.set(name, s);
 			pi.appendEntry(STARTED, s);
 			checks.arm();
-			return text(`Started ${name} (${role}) in tmux: tmux -L phi attach -t ${name}. It is open on the check clock until it sends you "done: ..." or stops.`, { name, role, id });
+			return text(`Started ${name} (${role}) in tmux: tmux -L ${PHI_TMUX} attach -t =${name}. It is open on the check clock until it sends you "done: ..." or stops.`, { name, role, id });
 		},
 	});
 }

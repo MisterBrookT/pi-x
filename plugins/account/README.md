@@ -31,6 +31,8 @@ node accounts-cli.ts remove work
 
 A Claude login has a fixed end (~30 days after `claude auth login`; refreshing never extends it). `ready()` reads the stored credential read-only (`loginState`, cached 30 s): `loginEnded`, empty access and refresh tokens, or `refreshTokenExpiresAt` in the past mean signed out, so routing and the auth check skip it.
 
+Sign in (brook 12-19, on phi#87's hub-owned tmux): a row that needs a login (signed out, wrong login, refused) carries `signIn`, a shell line the page runs as a terminal tab. It asks the hub (`POST /api/accounts/signin {"id"}`, loopback, hub token), which creates or reuses tmux session `signin-<id>` on `phi-hub` (cwd home) running the official login (`loginCommand`), and then only attaches (`tmux -L phi-hub attach -t =signin-<id>`). Only the hub creates sessions on its server. The route is on the relay list, so the phone can start a login too.
+
 `add` creates a separate Claude profile and prints its login command. `remove` prunes its routing metadata but keeps its profile and Keychain login; it prints the credential-deletion command for you to run yourself. No command runs Claude or deletes credentials. `list` prints account metadata, not credentials.
 
 Files in `~/.phi` (`PHI_HOME` overrides the directory):

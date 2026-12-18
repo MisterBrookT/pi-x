@@ -3,12 +3,14 @@
 // session last ran on (a record: one route, one account, brook 11-09; no per-session pick). Never any token: only ids, labels and percents.
 import { quiet, quietly } from "../core/stale.ts";
 import type { HubJob, HubPlugin, RelayRule } from "../core/hub-plugin.ts";
+import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { live } from "./route-decide.ts";
 import { evidence, readEvents } from "./route-log.ts";
-import { inventory, removeRegistration, lastAccountUsed, rows, sessionAccounts, signInCommand, type AccountRow } from "./accounts.ts";
+import { inventory, removeRegistration, lastAccountUsed, rows, sessionAccounts, signInCommand, signinAttach, signinScript, signinSession, type AccountRow } from "./accounts.ts";
+import { ensureTmuxServer, PHI_TMUX } from "../core/launch.ts";
 
 /** The account rows (data) plus what the failure log says: an account with a limit or login failure on record shows
  * when it may be tried again. The log is the only place that knows (plugins/account holds no rest times). */
@@ -32,15 +34,36 @@ function authFailed(r: AccountRow, events: ReturnType<typeof readEvents>): boole
 export type { AccountRow };
 
 export const relay: RelayRule = (path, method) =>
-	method === "POST" && path === "/api/accounts/remove" || method === "GET" && path === "/api/accounts";
+	method === "POST" && (path === "/api/accounts/remove" || path === "/api/accounts/signin") || method === "GET" && path === "/api/accounts";
 
-export const accountsHub = (): HubPlugin => _hub => ({
+/** How the hub talks to its tmux server: run tmux (exit code), and keep the server up (phi#87: only the hub starts it). */
+export interface SigninDeps { tmux?: (args: string[]) => Promise<number>; ensure?: (socket: string) => Promise<void> }
+const runTmux = (args: string[]) => new Promise<number>(ok => execFile("tmux", args, { env: { ...process.env, SHELL: "/bin/sh" }, timeout: 10_000 }, quietly(e => { const code: unknown = e?.code; ok(!e ? 0 : typeof code === "number" ? code : 1); })));
+/** The login of one account (or the Google row) in tmux session signin-<id> on the hub's server, cwd home: created once,
+ * reused while it runs, so a second click or a second device views the same login. */
+export async function startSignin(id: string, deps: SigninDeps = {}): Promise<{ attach: string; session: string; created: boolean } | undefined> {
+	const a = id === "google-agy" ? { provider: "google" } : inventory().find(x => x.id === id);
+	if (!a) return undefined;
+	const tmux = deps.tmux ?? runTmux, name = signinSession(id);
+	await (deps.ensure ?? ensureTmuxServer)(PHI_TMUX);
+	const running = await tmux(["-L", PHI_TMUX, "has-session", "-t", `=${name}`]) === 0;
+	if (!running && await tmux(["-L", PHI_TMUX, "-f", "/dev/null", "new-session", "-d", "-s", name, "-c", homedir(), signinScript(a)]) !== 0) throw new Error("tmux new-session failed");
+	return { attach: signinAttach(id), session: name, created: !running };
+}
+
+export const accountsHub = (deps: SigninDeps = {}): HubPlugin => _hub => ({
 	route(method, path, body) {
 		if (method === "POST" && path === "/api/accounts/remove") return (async () => {
 			const input = await body();
 			if (input?.confirm !== "unregister-only") return { status: 400, body: { error: "Confirm local unregistration; provider login and credentials will be kept." } };
 			if (!removeRegistration(String(input?.id ?? ""))) return { status: 404, body: { error: "Unknown account" } };
 			return { status: 200, body: { removed: true, credentialsKept: true } };
+		})();
+		if (method === "POST" && path === "/api/accounts/signin") return (async () => {
+			try {
+				const started = await startSignin(String((await body())?.id ?? ""), deps);
+				return started ? { status: 200, body: started } : { status: 404, body: { error: "Unknown account" } };
+			} catch (e) { return { status: 500, body: { error: `Could not start the sign-in: ${(e as Error)?.message ?? e}` } }; }
 		})();
 		if (method === "GET" && path === "/api/accounts") return { status: 200, body: { accounts: accountRows() } };
 		return undefined;

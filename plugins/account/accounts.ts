@@ -256,10 +256,19 @@ export function loginCommand(a: { provider?: string; configDir?: string; dir?: s
 	if (a.provider === "codex") return `${a.dir ? `CODEX_HOME=${shellWord(a.dir)} ` : ""}codex login`;
 	return `${a.configDir ? `CLAUDE_CONFIG_DIR=${shellWord(a.configDir)} ` : ""}claude auth login`;
 }
-/** brook 12-18: the login, in a visible tab on the hub's own tmux server, so it survives the page closing. */
-export function signInCommand(a: { id: string; provider?: string; configDir?: string; dir?: string }): string {
-	const inner = `${loginCommand(a)}; echo; echo Signed in? This tab can close.; read`;
-	return ["tmux", "-L", PHI_TMUX, "new-session", "-A", "-s", `signin-${a.id}`, "-c", homedir(), inner].map(shellWord).join(" ");
+/** The tmux session a sign-in runs in, on the hub's server (tmux forbids "." and ":" in names). */
+export const signinSession = (id: string) => `signin-${id.replace(/[.:]/g, "_")}`;
+/** What runs in that session: the official login, then a pause so its last words stay readable. */
+export const signinScript = (a: { provider?: string; configDir?: string; dir?: string }) => `${loginCommand(a)}; echo; echo Done. This tab can close.; read`;
+/** How a terminal views a sign-in session: attach only (phi#87: only the hub creates sessions on its server). */
+export const signinAttach = (id: string) => `tmux -L ${PHI_TMUX} attach -t =${signinSession(id)}`;
+const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+/** brook 12-19 (phi#87: the hub owns Phi's tmux): the row's Sign in line, run by the page as a terminal tab command. It asks
+ * the hub to create (or reuse) the login session (POST /api/accounts/signin), then attaches. Under sh: the hub's terminal
+ * runs commands with brook's login shell, fish, which has no ${X:-default}. */
+export function signInCommand(a: { id: string }): string {
+	const ask = `curl -sf -X POST -H "authorization: Bearer $(cat ~/.pi/agent/phi-remote/token)" -H content-type:application/json -d ${shellQuote(JSON.stringify({ id: a.id }))} http://127.0.0.1:\${PHI_REMOTE_PORT:-8787}/api/accounts/signin >/dev/null`;
+	return `sh -c ${shellQuote(`${ask} && exec ${signinAttach(a.id)} || { echo "The hub could not start the sign-in."; read x; }`)}`;
 }
 /** Google (Antigravity, agy): listed when the agy binary exists (PHI_AGY overrides the path; empty = none). */
 export function agyBinary(): string | undefined {
@@ -291,6 +300,6 @@ export function rows(now = Date.now()): AccountRow[] {
 			...(x?.checkedAt ? { observedAt: x.checkedAt } : {}),
 			...(last ? { lastResponse: { status: last.status, reason: last.reason, at: last.at } } : {}) };
 	});
-	if (agyBinary()) { const ok = agySignedIn(); rows.push({ id: "google-agy", label: "Google (Antigravity)", provider: "google", state: ok ? "ok" : "signedOut", ...(ok ? {} : { signIn: signInCommand({ id: "google-agy", provider: "google" }) }) }); }
+	if (agyBinary()) { const ok = agySignedIn(); rows.push({ id: "google-agy", label: "Google (Antigravity)", provider: "google", state: ok ? "ok" : "signedOut", ...(ok ? {} : { signIn: signInCommand({ id: "google-agy" }) }) }); }
 	return rows;
 }

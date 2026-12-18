@@ -34,12 +34,13 @@ K.noteOutcome("denied", 401, "unauthorized");
 appendEvent(T, { model: "gpt-5", account: "ev", kind: "auth", scope: "account", at: Date.now(), until: Date.now() + 60_000 });
 const byId = () => Object.fromEntries(hub.accountRows().map(r => [r.id, r]));
 
-test("signed-out codex and claude rows carry the hub-tmux login command", () => {
+test("signed-out codex and claude rows carry a sign-in line (phi#87: the hub creates the session, the tab attaches)", () => {
 	const r = byId();
-	assert.match(r.cx.signIn, /^tmux -L phi new-session -A -s signin-cx -c /);
-	assert.ok(r.cx.signIn.includes("CODEX_HOME=") && r.cx.signIn.includes(" codex login"), r.cx.signIn);
-	assert.match(r.cx.signIn, /codex login; echo; echo Signed in\? This tab can close\.; read/);
-	assert.match(r.cl.signIn, new RegExp(`CLAUDE_CONFIG_DIR=${claudeOut.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")} claude auth login`));
+	assert.equal(r.cx.signIn, K.signInCommand({ id: "cx" }));
+	assert.match(r.cx.signIn, /exec tmux -L phi-hub attach -t =signin-cx/);
+	assert.match(r.cl.signIn, /=signin-cl/);
+	assert.equal(K.signinScript({ provider: "codex", dir: codexOut }), `CODEX_HOME='${codexOut}' codex login; echo; echo Done. This tab can close.; read`);
+	assert.match(K.signinScript({ configDir: claudeOut }), new RegExp(`CLAUDE_CONFIG_DIR=${claudeOut.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")} claude auth login`));
 	assert.equal(K.loginCommand({ provider: "codex", dir: codexOut }), `CODEX_HOME='${codexOut}' codex login`);
 	assert.equal(K.loginCommand({ provider: "codex" }), "codex login");
 	assert.equal(K.loginCommand({}), "claude auth login");
@@ -47,16 +48,17 @@ test("signed-out codex and claude rows carry the hub-tmux login command", () => 
 
 test("an ended claude login and an auth-failed account get signIn; an ok one has none", () => {
 	const r = byId();
-	assert.match(r.ended.signIn, /signin-ended.*claude auth login/);
-	assert.match(r.denied.signIn, /signin-denied.*codex login/);
-	assert.match(r.ev.signIn, /signin-ev.*codex login/);
+	assert.match(r.ended.signIn, /=signin-ended/);
+	assert.match(r.denied.signIn, /=signin-denied/);
+	assert.match(r.ev.signIn, /=signin-ev/);
 	assert.equal(r.ok.signIn, undefined);
 });
 
 test("google row: signed out without the agy token, ok with it; routing never sees it", () => {
 	let g = byId()["google-agy"];
 	assert.deepEqual({ ...g, signIn: undefined }, { id: "google-agy", label: "Google (Antigravity)", provider: "google", state: "signedOut", signIn: undefined });
-	assert.match(g.signIn, /signin-google-agy.*'agy login; echo/);
+	assert.match(g.signIn, /=signin-google-agy/);
+	assert.match(K.signinScript({ provider: "google" }), /agy login; echo/);
 	assert.ok(!K.inventory().some(a => a.id === "google-agy"));
 	const tokDir = join(homedir(), ".gemini", "antigravity-cli"); mkdirSync(tokDir, { recursive: true });
 	writeFileSync(join(tokDir, "antigravity-oauth-token"), "x");

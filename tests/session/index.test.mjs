@@ -61,10 +61,11 @@ for (const [role, parent] of [["plain", "starter"], ["meta", "desk-id"], ["desk"
 		const h = await harness({ desk: "desk-id" });
 		const r = await h.call("session", { action: "start", name: "news-infra", cwd: "/tmp", role, brief: "do the thing" });
 		assert.match(text(r), /Started news-infra/);
+		assert.match(text(r), /tmux -L phi-hub attach -t =news-infra/, "the attach hint names the hub's socket");
 		const [{ cmd, args }] = h.spawns;
 		assert.equal(cmd, "tmux");
-		// brook 12-18: one tmux server for every pi Phi starts (tmux -L phi), so quitting a terminal app kills none of them.
-		assert.deepEqual(args.slice(0, 8), ["-L", "phi", "-f", "/dev/null", "new-session", "-d", "-s", "news-infra"]);
+		// brook 12-18: one tmux server for every pi Phi starts, owned by the hub (phi#87: socket phi-hub), so quitting a terminal app kills none of them.
+		assert.deepEqual(args.slice(0, 8), ["-L", "phi-hub", "-f", "/dev/null", "new-session", "-d", "-s", "news-infra"]);
 		assert.equal(args.at(-1).includes("--name 'news-infra'"), true);
 		assert.match(args.at(-1), /'do the thing'$/);
 		assert.equal(args[args.indexOf("-c") + 1], "/tmp");

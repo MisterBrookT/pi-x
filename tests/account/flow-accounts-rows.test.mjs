@@ -19,7 +19,9 @@ test("accounts rows: % left, state, never a token; the hub gives the same rows",
 	const r = K.rows(now);
 	assert.deepEqual(r.map(x => [x.id, x.left, x.state]), [["own", 40, "ok"], ["crew", 90, K.ready({ id: "crew", provider: "codex" }) ? "stale" : "signedOut"]]);
 	assert.equal(r[0].resting, undefined, "an old rest time is not shown: failures live in the route log");
-	assert.ok(!JSON.stringify(r).match(/token|secret|sk-/i));
+	// The signIn line names the hub token's file (read at click time), never a token value (brook 12-19, phi#87).
+	assert.ok(!JSON.stringify(r.map(({ signIn: _, ...x }) => x)).match(/token|secret|sk-/i));
+	for (const x of r) if (x.signIn) assert.match(x.signIn.replace("$(cat ~/.pi/agent/phi-remote/token)", ""), /^(?!.*(token|secret|sk-))/i);
 	assert.deepEqual(hub.accountRows(now), r, "no failure on record: the hub adds nothing");
 });
 
