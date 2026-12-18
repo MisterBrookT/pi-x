@@ -33,6 +33,12 @@ A Claude login has a fixed end (~30 days after `claude auth login`; refreshing n
 
 Sign in (brook 12-19, on phi#87's hub-owned tmux): a row that needs a login (signed out, wrong login, refused) carries `signIn`, a shell line the page runs as a terminal tab. It asks the hub (`POST /api/accounts/signin {"id"}`, loopback, hub token), which creates or reuses tmux session `signin-<id>` on `phi-hub` (cwd home) running the official login (`loginCommand`), and then only attaches (`tmux -L phi-hub attach -t =signin-<id>`). Only the hub creates sessions on its server. The route is on the relay list, so the phone can start a login too.
 
+From the phone (brook 12-19, `signin.ts`): the login runs in its device form (Codex `--device-auth`: a URL and a one-time code; agy `--no-browser`: a URL, then a pasted code; Claude's `auth login` prints a URL and takes a pasted code). `GET /api/accounts/signin/<id>` reads the pane (`{running, done, url?, code?, tail, check?}`, tail = last 15 lines, token-like runs redacted); `POST /api/accounts/signin/<id>/input {text}` types one line (at most 4 KB, no newline) and Enter. Both are on the relay list.
+
+After a login (its pane shows the end line, or the session is gone) one real call checks the account: the usage reading for Claude or Codex, `agy login --status` for Google. phi.db kv `account-check` keeps `{signinAt, at, ok, reason}`; the row gets `check`, and until a check passes it keeps `signIn` and says why in `problem`. A login the usage poll could not read for a login reason (phi.db kv `account-poll`, cleared by the next good reading) or a refused answer newer than the last good one shows as signed out, with `problem` (`login expired <date> (...)`, `login refused <date>`) and `signIn`.
+
+Google (Antigravity): one agy binary, `agy` on PATH, else `/opt/homebrew/bin/agy` (Homebrew's cask `antigravity-cli` owns it and its updates; there is no `~/.local/bin/agy`). `agyBinary()` resolves it, and the login and the check run that path. pi-agy-acp (the Pi bridge) looks in `~/.local/bin` and then PATH, so it finds the same one: Pi, the hub (`serviceEnv`) and the phi-hub tmux server all have `/opt/homebrew/bin` on PATH. No row when agy is not installed.
+
 `add` creates a separate Claude profile and prints its login command. `remove` prunes its routing metadata but keeps its profile and Keychain login; it prints the credential-deletion command for you to run yourself. No command runs Claude or deletes credentials. `list` prints account metadata, not credentials.
 
 Files in `~/.phi` (`PHI_HOME` overrides the directory):
@@ -56,5 +62,5 @@ An `accounts.json` that exists but cannot be read means no accounts, never the b
 
 ## Ownership
 
-- **Writes:** ~/.phi/config.json accounts (CLI), phi.db kv accounts-usage, accounts-health.json, session-accounts.json (accounts.ts); ~/.phi/usage-turns.jsonl (usage.ts); ~/.phi/route-events.jsonl and route.json (route-log.ts).
+- **Writes:** ~/.phi/config.json accounts (CLI), phi.db kv accounts-usage, account-check and account-poll (signin.ts), accounts-health.json, session-accounts.json (accounts.ts); ~/.phi/usage-turns.jsonl (usage.ts); ~/.phi/route-events.jsonl and route.json (route-log.ts).
 - **Check:** `node scripts/test-run.mjs --area models`; CLIs `node plugins/account/accounts-cli.ts list`, `node plugins/account/usage-cli.ts`.

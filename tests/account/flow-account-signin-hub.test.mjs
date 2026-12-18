@@ -24,7 +24,7 @@ const { relayAllowed } = await import("../../plugins/remote/transports/cloudflar
 /** A fake tmux: records each call; has-session answers from `live`. */
 function fakeTmux(live = new Set()) {
 	const calls = [], ensured = [];
-	const tmux = async args => { calls.push(args); if (args.includes("has-session")) return live.has(args.at(-1).slice(1)) ? 0 : 1; if (args.includes("new-session")) live.add(args[args.indexOf("-s") + 1]); return 0; };
+	const tmux = async args => { calls.push(args); if (args.includes("has-session")) return { code: live.has(args.at(-1).slice(1)) ? 0 : 1, out: "" }; if (args.includes("new-session")) live.add(args[args.indexOf("-s") + 1]); return { code: 0, out: "" }; };
 	return { calls, ensured, deps: { tmux, ensure: async s => { ensured.push(s); } } };
 }
 
@@ -37,7 +37,7 @@ test("POST /api/accounts/signin creates signin-<id> on phi-hub, detached, in hom
 	const create = f.calls.find(a => a.includes("new-session"));
 	assert.deepEqual(create.slice(0, 9), ["-L", "phi-hub", "-f", "/dev/null", "new-session", "-d", "-s", "signin-cx", "-c"]);
 	assert.equal(create[9], T);
-	assert.equal(create[10], `${K.loginCommand({ provider: "codex", dir: cx })}; echo; echo Done. This tab can close.; read`);
+	assert.equal(create[10], `${K.loginCommand({ provider: "codex", dir: cx })} --device-auth; echo; echo Done. This tab can close.; read`);
 	// A second click reuses the running session (no second new-session).
 	const again = await inst.route("POST", "/api/accounts/signin", async () => ({ id: "cx" }));
 	assert.equal(again.body.created, false);
@@ -50,7 +50,7 @@ test("signin: claude and google rows; unknown id is 404, no tmux call", async ()
 	await inst.route("POST", "/api/accounts/signin", async () => ({ id: "google-agy" }));
 	const made = f.calls.filter(a => a.includes("new-session")).map(a => a.at(-1));
 	assert.match(made[0], /^CLAUDE_CONFIG_DIR=\S+claude-cl claude auth login; echo/);
-	assert.match(made[1], /agy login; echo/);
+	assert.match(made[1], /agy login --no-browser; echo/);
 	const n = f.calls.length;
 	assert.equal((await inst.route("POST", "/api/accounts/signin", async () => ({ id: "nope; rm -rf /" }))).status, 404);
 	assert.equal(f.calls.length, n);

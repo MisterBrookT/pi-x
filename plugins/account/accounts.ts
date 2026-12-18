@@ -13,7 +13,7 @@ import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { claudeUsageWindows, isStale, windows } from "@brooktang/kaji-quota";
 
 export interface Account { id: string; label: string; email?: string; provider?: string; configDir?: string; dir?: string; disabled?: boolean }
@@ -224,12 +224,13 @@ export interface UsageResult { id: string; status: "updated" | "fresh" | "failed
  * second account and a newly added one get real numbers. Accounts checked within minAgeMs are skipped; one
  * failure never stops the others. token(a) is the caller's credential adapter (default: stored token, no renewal).
  */
-export async function refreshUsage(options: { token?: (a: Account) => Promise<string>; fetch?: typeof fetch; signal?: AbortSignal; minAgeMs?: number; url?: string } = {}): Promise<UsageResult[]> {
+export async function refreshUsage(options: { token?: (a: Account) => Promise<string>; fetch?: typeof fetch; signal?: AbortSignal; minAgeMs?: number; url?: string; only?: string[] } = {}): Promise<UsageResult[]> {
 	const minAge = options.minAgeMs ?? 4 * 60_000, get = options.fetch ?? fetch;
 	const url = options.url ?? process.env.PHI_ACCOUNTKIT_USAGE_URL ?? "https://api.anthropic.com/api/oauth/usage";
 	const token = options.token ?? (async (a: Account) => { const t = await storedClaudeToken(a); if (t.expires <= Date.now()) throw new Error("login expired"); return t.value; });
 	const out: UsageResult[] = [];
-	for (const a of accounts("claude").filter(a => routable(a))) {
+	// `only`: the sign-in check reads the accounts named, routable or not (a fresh login may still carry an old mark).
+	for (const a of accounts("claude").filter(a => options.only ? options.only.includes(a.id) : routable(a))) {
 		options.signal?.throwIfAborted();
 		if (Date.now() - (usage()[a.id]?.checkedAt ?? 0) < minAge) { out.push({ id: a.id, status: "fresh" }); continue; }
 		try {
@@ -252,14 +253,18 @@ export async function refreshUsage(options: { token?: (a: Account) => Promise<st
 export const shellWord = (s: string) => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
 /** The official login command of an account (brook 12-18: one sign-in path; the /account table and the page button share it). */
 export function loginCommand(a: { provider?: string; configDir?: string; dir?: string }): string {
-	if (a.provider === "google") return "agy login";
+	if (a.provider === "google") return `${shellWord(agyBinary() ?? AGY_HOMEBREW)} login`;
 	if (a.provider === "codex") return `${a.dir ? `CODEX_HOME=${shellWord(a.dir)} ` : ""}codex login`;
 	return `${a.configDir ? `CLAUDE_CONFIG_DIR=${shellWord(a.configDir)} ` : ""}claude auth login`;
 }
 /** The tmux session a sign-in runs in, on the hub's server (tmux forbids "." and ":" in names). */
 export const signinSession = (id: string) => `signin-${id.replace(/[.:]/g, "_")}`;
-/** What runs in that session: the official login, then a pause so its last words stay readable. */
-export const signinScript = (a: { provider?: string; configDir?: string; dir?: string }) => `${loginCommand(a)}; echo; echo Done. This tab can close.; read`;
+/** The login in a form that also works from the phone (brook 12-19): Codex's device code (a URL and a one-time code), agy's
+ * no-browser (a URL, then a pasted code). Claude's own login already prints a URL and takes a pasted code. */
+export const deviceLoginCommand = (a: { provider?: string; configDir?: string; dir?: string }) =>
+	a.provider === "codex" ? `${loginCommand(a)} --device-auth` : a.provider === "google" ? `${loginCommand(a)} --no-browser` : loginCommand(a);
+/** What runs in that session: the login, then a pause so its last words stay readable. */
+export const signinScript = (a: { provider?: string; configDir?: string; dir?: string }) => `${deviceLoginCommand(a)}; echo; echo Done. This tab can close.; read`;
 /** How a terminal views a sign-in session: attach only (phi#87: only the hub creates sessions on its server). */
 export const signinAttach = (id: string) => `tmux -L ${PHI_TMUX} attach -t =${signinSession(id)}`;
 const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -270,12 +275,16 @@ export function signInCommand(a: { id: string }): string {
 	const ask = `curl -sf -X POST -H "authorization: Bearer $(cat ~/.pi/agent/phi-remote/token)" -H content-type:application/json -d ${shellQuote(JSON.stringify({ id: a.id }))} http://127.0.0.1:\${PHI_REMOTE_PORT:-8787}/api/accounts/signin >/dev/null`;
 	return `sh -c ${shellQuote(`${ask} && exec ${signinAttach(a.id)} || { echo "The hub could not start the sign-in."; read x; }`)}`;
 }
-/** Google (Antigravity, agy): listed when the agy binary exists (PHI_AGY overrides the path; empty = none). */
+/** Where Homebrew puts agy (brook 12-18: `brew install --cask antigravity-cli`; Homebrew owns its updates). */
+const AGY_HOMEBREW = "/opt/homebrew/bin/agy";
+/** brook 12-19 (one path): the agy the login, the check and the README use: `agy` on PATH, else Homebrew's. pi-agy-acp finds
+ * the same one (it tries ~/.local/bin/agy, absent here, then PATH; Pi, the hub and phi-hub's tmux all have /opt/homebrew/bin).
+ * PHI_AGY overrides it (tests; empty = no Google row). Undefined = agy is not installed: no Google row. */
 export function agyBinary(): string | undefined {
 	const env = process.env.PHI_AGY;
 	if (env !== undefined) return env && existsSync(env) ? env : undefined;
-	for (const d of [...(process.env.PATH ?? "").split(":").filter(Boolean), "/opt/homebrew/bin"]) if (existsSync(join(d, "agy"))) return join(d, "agy");
-	return undefined;
+	const onPath = (process.env.PATH ?? "").split(delimiter).filter(Boolean).map(d => join(d, "agy")).find(p => existsSync(p));
+	return onPath ?? (existsSync(AGY_HOMEBREW) ? AGY_HOMEBREW : undefined);
 }
 /** Signed in = official agy's token file exists and is non-empty. */
 export const agySignedIn = (): boolean => { try { return statSync(join(homedir(), ".gemini", "antigravity-cli", "antigravity-oauth-token")).size > 0; } catch { return false; } };
@@ -283,7 +292,7 @@ export const agySignedIn = (): boolean => { try { return statSync(join(homedir()
 const helm = () => process.env.PHI_HELM_SESSIONS ?? join(homedir(), ".helm", "sessions");
 const readJsonFile = (p: string): any => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return undefined; } };
 
-export interface AccountRow { id: string; label: string; provider: "claude" | "codex" | "google"; signIn?: string; left?: number; resetsAt?: string; window?: "5h" | "week"; state: "ok" | "signedOut" | "unknown" | "stale"; resting?: boolean; observedAt?: number; lastResponse?: { status: number; reason: string; at: number }; retryAt?: number; retryEligible?: boolean }
+export interface AccountRow { id: string; label: string; provider: "claude" | "codex" | "google"; signIn?: string; problem?: string; check?: { ok: boolean; at: number; reason?: string }; left?: number; resetsAt?: string; window?: "5h" | "week"; state: "ok" | "signedOut" | "unknown" | "stale"; resting?: boolean; observedAt?: number; lastResponse?: { status: number; reason: string; at: number }; retryAt?: number; retryEligible?: boolean }
 
 export function rows(now = Date.now()): AccountRow[] {
 	const u = usage();
@@ -294,9 +303,11 @@ export function rows(now = Date.now()): AccountRow[] {
 		const b = windows(cache);
 		const left = x?.left ?? b.left, isReady = ready(a);
 		const state = !isReady ? "signedOut" : left === undefined ? "unknown" : !x?.checkedAt || isStale(x.checkedAt, now) ? "stale" : "ok";
-		const last = health[a.id];
-		const needs = state === "signedOut" || wrongLogin(a) !== undefined;
-		return { id: a.id, label: a.label, provider, ...(needs ? { signIn: signInCommand(a) } : {}), ...(left !== undefined ? { left } : {}), ...(x?.resetsAt ?? b.resetsAt ? { resetsAt: x?.resetsAt ?? b.resetsAt } : {}), ...(b.binding ? { window: b.binding } : {}), state,
+		const last = health[a.id], wrong = wrongLogin(a), login = provider === "claude" ? loginState(a, now) : { ended: false };
+		const needs = state === "signedOut" || wrong !== undefined;
+		// brook 12-19: say why a login is out, with its date when the credential has one.
+		const problem = login.ended ? `login ended${login.loginEndsAt ? ` ${new Date(login.loginEndsAt).toISOString().slice(0, 10)}` : ""}` : wrong !== undefined ? `signed in as ${wrong || "an unreadable account"}, expected ${a.email}` : undefined;
+		return { id: a.id, label: a.label, provider, ...(needs ? { signIn: signInCommand(a) } : {}), ...(problem ? { problem } : {}), ...(left !== undefined ? { left } : {}), ...(x?.resetsAt ?? b.resetsAt ? { resetsAt: x?.resetsAt ?? b.resetsAt } : {}), ...(b.binding ? { window: b.binding } : {}), state,
 			...(x?.checkedAt ? { observedAt: x.checkedAt } : {}),
 			...(last ? { lastResponse: { status: last.status, reason: last.reason, at: last.at } } : {}) };
 	});

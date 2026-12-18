@@ -3,14 +3,13 @@
 // session last ran on (a record: one route, one account, brook 11-09; no per-session pick). Never any token: only ids, labels and percents.
 import { quiet, quietly } from "../core/stale.ts";
 import type { HubJob, HubPlugin, RelayRule } from "../core/hub-plugin.ts";
-import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { live } from "./route-decide.ts";
 import { evidence, readEvents } from "./route-log.ts";
-import { inventory, removeRegistration, lastAccountUsed, rows, sessionAccounts, signInCommand, signinAttach, signinScript, signinSession, type AccountRow } from "./accounts.ts";
-import { ensureTmuxServer, PHI_TMUX } from "../core/launch.ts";
+import { inventory, removeRegistration, lastAccountUsed, rows, sessionAccounts, signInCommand, type AccountRow } from "./accounts.ts";
+import { checkFinished, notePoll, pollRefused, signinInput, signinStatus, startSignin, withCheck, type SigninDeps } from "./signin.ts";
 
 /** The account rows (data) plus what the failure log says: an account with a limit or login failure on record shows
  * when it may be tried again. The log is the only place that knows (plugins/account holds no rest times). */
@@ -18,38 +17,28 @@ export function accountRows(now = Date.now()): AccountRow[] {
 	const events = readEvents(process.env.PHI_HOME ?? join(homedir(), ".phi"), now);
 	const failed = live(events, evidence(now), now), list = inventory();
 	return rows(now).map(r => {
-		// brook 12-18: an account whose last answer was a refused login needs signing in too.
-		const a = list.find(x => x.id === r.id);
-		if (!r.signIn && a && authFailed(r, events)) r = { ...r, signIn: signInCommand(a) };
+		// brook 12-18: an account whose last answer was a refused login needs signing in too. brook 12-19 (acme-3 showed
+		// "stale" with no Sign in while its login had expired): so does one the usage poll could not read for a login reason,
+		// and either shows as signed out with the reason and date.
+		const a = list.find(x => x.id === r.id), refused = a && r.state !== "signedOut" ? authFailed(r, events) ?? pollRefused(r.id, r.observedAt) : undefined;
+		if (a && refused) r = { ...r, state: "signedOut", problem: refused, signIn: r.signIn ?? signInCommand(a) };
+		r = withCheck(r, id => signInCommand({ id }));
 		const until = Math.max(0, ...failed.filter(e => e.account === r.id).map(e => e.until));
 		return until ? { ...r, retryAt: until, retryEligible: now >= until && r.state !== "signedOut", resting: now < until } : r;
 	});
 }
-/** Its last outcome was a refused login: a 401/403 answer or an `auth` route event, whichever is newer. */
-function authFailed(r: AccountRow, events: ReturnType<typeof readEvents>): boolean {
+/** Its last outcome was a refused login (a 401/403 answer or an `auth` route event, whichever is newer): "login refused <date>". */
+function authFailed(r: AccountRow, events: ReturnType<typeof readEvents>): string | undefined {
 	const ev = events.filter(e => e.account === r.id).sort((x, y) => y.at - x.at)[0], lr = r.lastResponse;
-	if (ev && (!lr || ev.at > lr.at)) return ev.kind === "auth";
-	return !!lr && (lr.status === 401 || lr.status === 403);
+	const day = (t: number) => new Date(t).toISOString().slice(0, 16).replace("T", " ");
+	if (ev && (!lr || ev.at > lr.at)) return ev.kind === "auth" ? `login refused ${day(ev.at)}` : undefined;
+	return lr && (lr.status === 401 || lr.status === 403) ? `login refused ${day(lr.at)} (HTTP ${lr.status})` : undefined;
 }
 export type { AccountRow };
 
+const SIGNIN = /^\/api\/accounts\/signin\/([\w-]{1,64})$/, INPUT = /^\/api\/accounts\/signin\/([\w-]{1,64})\/input$/;
 export const relay: RelayRule = (path, method) =>
-	method === "POST" && (path === "/api/accounts/remove" || path === "/api/accounts/signin") || method === "GET" && path === "/api/accounts";
-
-/** How the hub talks to its tmux server: run tmux (exit code), and keep the server up (phi#87: only the hub starts it). */
-export interface SigninDeps { tmux?: (args: string[]) => Promise<number>; ensure?: (socket: string) => Promise<void> }
-const runTmux = (args: string[]) => new Promise<number>(ok => execFile("tmux", args, { env: { ...process.env, SHELL: "/bin/sh" }, timeout: 10_000 }, quietly(e => { const code: unknown = e?.code; ok(!e ? 0 : typeof code === "number" ? code : 1); })));
-/** The login of one account (or the Google row) in tmux session signin-<id> on the hub's server, cwd home: created once,
- * reused while it runs, so a second click or a second device views the same login. */
-export async function startSignin(id: string, deps: SigninDeps = {}): Promise<{ attach: string; session: string; created: boolean } | undefined> {
-	const a = id === "google-agy" ? { provider: "google" } : inventory().find(x => x.id === id);
-	if (!a) return undefined;
-	const tmux = deps.tmux ?? runTmux, name = signinSession(id);
-	await (deps.ensure ?? ensureTmuxServer)(PHI_TMUX);
-	const running = await tmux(["-L", PHI_TMUX, "has-session", "-t", `=${name}`]) === 0;
-	if (!running && await tmux(["-L", PHI_TMUX, "-f", "/dev/null", "new-session", "-d", "-s", name, "-c", homedir(), signinScript(a)]) !== 0) throw new Error("tmux new-session failed");
-	return { attach: signinAttach(id), session: name, created: !running };
-}
+	method === "POST" && (path === "/api/accounts/remove" || path === "/api/accounts/signin" || INPUT.test(path)) || method === "GET" && (path === "/api/accounts" || SIGNIN.test(path));
 
 export const accountsHub = (deps: SigninDeps = {}): HubPlugin => _hub => ({
 	route(method, path, body) {
@@ -65,7 +54,12 @@ export const accountsHub = (deps: SigninDeps = {}): HubPlugin => _hub => ({
 				return started ? { status: 200, body: started } : { status: 404, body: { error: "Unknown account" } };
 			} catch (e) { return { status: 500, body: { error: `Could not start the sign-in: ${(e as Error)?.message ?? e}` } }; }
 		})();
-		if (method === "GET" && path === "/api/accounts") return { status: 200, body: { accounts: accountRows() } };
+		if (method === "GET" && SIGNIN.test(path)) return (async () => {
+			const st = await signinStatus(SIGNIN.exec(path)![1]!, deps);
+			return st ? { status: 200, body: st } : { status: 404, body: { error: "Unknown account" } };
+		})();
+		if (method === "POST" && INPUT.test(path)) return (async () => signinInput(INPUT.exec(path)![1]!, (await body())?.text, deps))();
+		if (method === "GET" && path === "/api/accounts") return (async () => { await checkFinished(deps).catch(() => {}); return { status: 200, body: { accounts: accountRows() } }; })();
 		return undefined;
 	},
 	summary(session) { const id = lastAccountUsed(session); return id ? { account: id } : undefined; },
@@ -91,6 +85,7 @@ export function usageFetch(env: NodeJS.ProcessEnv = process.env): typeof fetch {
 export async function readUsage(signal: AbortSignal, get: typeof fetch = usageFetch()): Promise<string> {
 	const [claude, codex, auth] = await Promise.all([import("../phi-anthropic/account-usage.ts"), import("../phi-codex/usage.ts"), import("../phi-codex/codex-auth.ts")]);
 	const [a, b] = await Promise.allSettled([claude.pollAccountUsage(signal, { fetch: get }), codex.pollCodexUsage(signal, { fetch: get, token: (home, signal) => auth.codexToken(home, { signal, fetch: get }) })]);
+	for (const r of [a, b]) if (r.status === "fulfilled") notePoll(r.value ?? []);
 	const bad = [a, b].flatMap(r => r.status === "rejected" ? [String((r.reason as Error)?.message ?? r.reason)] : (r.value ?? []).filter(x => x.status === "failed").map(x => `${x.id}: ${x.error}`));
 	return bad.join("; ");
 }
