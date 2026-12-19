@@ -9,7 +9,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -44,7 +44,7 @@ function world(t) {
 		log: id => readFileSync(join(home, "runs", `${id}.jsonl`), "utf8").trim().split("\n").map(l => JSON.parse(l)),
 		get port() { return port; },
 	};
-	t.after(() => { try { hub?.kill("SIGKILL"); } catch {} try { execFileSync("tmux", ["-L", socket, "kill-server"], { stdio: "ignore" }); } catch {} });
+	t.after(() => { try { hub?.kill("SIGKILL"); } catch {} try { execFileSync("tmux", ["-L", socket, "kill-server"], { stdio: "ignore" }); } catch {} try { rmSync(join(process.env.TMUX_TMPDIR || "/tmp", `tmux-${process.getuid()}`, socket), { force: true }); } catch {} }); // kill-server leaves the socket file (phi 12-19)
 	return w;
 }
 
