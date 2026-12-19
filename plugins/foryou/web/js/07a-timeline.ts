@@ -1,5 +1,19 @@
 // Phone page script, verbatim, in page order (split, brook 11-10).
-export default String.raw`const tlGuess=l=>{const t=(l.id+' '+l.name+' '+(l.project||'')).toLowerCase();return /phd|school|某大|school|course|thesis|advisor|review|iclr|paper/.test(t)?'phd':/launch|release|marketing|kol|growth|product|demo/.test(t)?'launch':/bench|eval|train|data|backtest|model|research|experiment/.test(t)?'research':/account|tool|admin|finance|visa|bill|setup|infra/.test(t)?'admin':'personal'};
+// Shared by both pages (brook 12-19): the timeline, the 4u summary and row text; the new page adds it after term/script/06-details.ts too.
+export default String.raw`/* The 4u timeline (docs/design.md): one open loop = one post. Person avatar + 16px app badge, "name via App, line, ago, due",
+   serif title, two-line context, the latest word as a reply line, the loop's own choices as small text actions, and Ask Pi. */
+let fyLine='all';const TLH=[0,1,2,3,4,5,6,7].map(i=>"var(--palette-hue-"+i+")");
+const tlHue=n=>TLH[[...n].reduce((h,c)=>(h*31+c.codePointAt(0))>>>0,7)%TLH.length],tlIni=n=>/^[\x00-\x7f]/.test(n)?n.slice(0,1).toUpperCase():n.replace(/老师$/,'').slice(-1);
+const tlSrc=i=>{const k=(i.kind||'')+' '+(i.source||'');return/gmail|mail/i.test(k)?'gmail':/wechat/i.test(k)?'wechat':/dingtalk/i.test(k)?'dingtalk':/feishu|lark/i.test(k)?'feishu':'pi'};
+/* Each job (line) keeps one colour from the design palette, hashed from its name: a dot on its tag and chip. */
+const TLC=TLH;
+/* Five fixed categories (4u assigns one per line). One colour each, the same everywhere. */
+const TLK={research:['Research',TLH[3]],launch:['Launch',TLH[0]],phd:['PhD',TLH[2]],personal:['Personal',TLH[4]],admin:['Admin',TLH[1]]};
+/* Both pages (brook 12-19): the summary line and a strip row's text, short source label first. */
+let fyDetail=null,fyDetailWas=false;
+const fySummary=(n,need)=>n?'4u '+n+(need?', '+need+' need you':''):'';
+const fyRowText=r=>(r.from?'<small class="sr-from">'+esc(r.from)+'</small>':'')+esc(r.text);
+const tlGuess=l=>{const t=(l.id+' '+l.name+' '+(l.project||'')).toLowerCase();return /phd|school|某大|school|course|thesis|advisor|review|iclr|paper/.test(t)?'phd':/launch|release|marketing|kol|growth|product|demo/.test(t)?'launch':/bench|eval|train|data|backtest|model|research|experiment/.test(t)?'research':/account|tool|admin|finance|visa|bill|setup|infra/.test(t)?'admin':'personal'};
 const tlLK=L=>L?(TLK[L.kind]?L.kind:tlGuess(L)):'';
 const tlKindOf=i=>tlLK((forYou.lines||[]).find(l=>l.id===i?.line));
 const tlDot=k=>TLK[k]?'<i class="tl-dot" style="background:'+TLK[k][1]+'" aria-hidden="true"></i>':'';

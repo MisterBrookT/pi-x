@@ -19,7 +19,7 @@ hooks.on('filteredLink',()=>{if(typeof fyLogHtml==='function'){openFeedLog();ret
 hooks.on('memorySeen',()=>{forYou.memoryNew=0});
 hooks.on('scAvailable',id=>id==='feed'&&typeof openFeedLog==='function');
 hooks.on('mentions',()=>({prefix:'foryou',label:'4u items',items:[...(forYou.pending||[]),...(forYou.onit||[])]}));
-/* brook 12-13: the composer line's 4u part is one summary, '4u 32, 3 need you'; a tap opens the inspector's 4u section. */hooks.on('stripParts',c=>{const n=(forYou?.pending||[]).length,k=((typeof fyStrip==='function'&&fyStrip())||{}).need||0;return n?[['foryou','4u '+n+(k?', '+k+' need you':'')]]:[]});
+/* brook 12-13: the composer line's 4u part is one summary, '4u 32, 3 need you'; a tap opens the inspector's 4u section. */hooks.on('stripParts',c=>{const t=fySummary((forYou?.pending||[]).length,((typeof fyStrip==='function'&&fyStrip())||{}).need);return t?[['foryou',t]]:[]});
 /* ⌘⇧E: ⌘⇧O is Open quickly in phi's Otty keymap (brook 12-13). */keyAdd('inspector',['feed','Feed','The 4u feed (the inspector Feed tab)','global',['Meta+Shift+KeyE'],1]);
 keyAdd('clip',['foryouKeys','4u strip','Move through the 4u strip with the keys','global',['Meta+Shift+KeyY']]);
 /* (moved from core/js/28-composer.ts) A tap on an unfinished row starts a message about it (the same @foryou mention the composer uses). */

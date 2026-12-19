@@ -41,7 +41,9 @@ test("every strip row has its label, and the phone strip draws it before the tex
 	db.insertItem({ title: "reply to the reimbursement", source: "WeChat: 某大 许晴 报销", sourceKey: "wechat:meijia", created: "2026-12-10T10:00:00Z" }, dir, { kind: "direct-prompt" });
 	db.insertItem({ title: "disk 100%", source: "mlinfra", sourceKey: "intake:mlinfra:bmc-watch:server-g-disk", created: "2026-12-10T11:00:00Z" }, dir, { kind: "direct-prompt" });
 	assert.deepEqual(forYouStrip(dir).rows.map(r => r.from), ["mlinfra watchdog", "WeChat: 某大 许晴 报销"]);
-	const page = (await import("../../plugins/foryou/web/js/06-live-strip.ts")).default;
+	// brook 12-19: the row text is one helper (fyRowText, 07a-timeline.ts) both pages draw with.
+	assert.match((await import("../../plugins/foryou/web/js/06-live-strip.ts")).default, /fyRowText\(r\)/);
+	const page = (await import("../../plugins/foryou/web/js/07a-timeline.ts")).default;
 	assert.match(page, /r\.from\?'<small class="sr-from">'\+esc\(r\.from\)\+'<\/small>':''\)\+esc\(r\.text\)/);
 	db.closeDb(dir);
 });
