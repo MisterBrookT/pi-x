@@ -7,11 +7,14 @@ import { macSections, macSummary, readMac, type MacSample } from "./mac.ts";
 import { reportText } from "./report.ts";
 import { renderUsage, usageRows } from "../core/usage.ts";
 import type { Section } from "./view.ts";
-import { cpus } from "node:os";
+import { execFileSync } from "node:child_process";
+import { readlinkSync } from "node:fs";
+import { cpus, homedir } from "node:os";
+import { basename, join } from "node:path";
 
 const DAY = 86400_000;
 export const VIEWS = ["dev", "agents", "mac", "rhythm"] as const;
-export type Sources = { dev: () => DevCache | undefined; mac: () => MacSample; agents: (args: string, now: number) => string[]; sessions: (now: number) => string[]; cores: number };
+export type Sources = { dev: () => DevCache | undefined; mac: () => MacSample; agents: (args: string, now: number) => string[]; sessions: (now: number) => string[]; cores: number; host?: () => { running?: string; live?: string } };
 const agentsLines = (args: string, now: number) => {
 	const o = parseArgs(args), from = Math.min(columns(o.span, now)[0]!, now - DAY);
 	indexAll(undefined, from); // only files touched in range; the first full index runs as a background job
@@ -20,7 +23,20 @@ const agentsLines = (args: string, now: number) => {
 /** The summary's session lines, from the index as it is (the health runner indexes the last day every ~10 min). */
 const sessions24 = (now: number): string[] => sessionLines(rowsSince(now - DAY), { span: "month", repo: "" }, now);
 export const indexDay = () => indexAll(undefined, Date.now() - DAY);
-export const realSources = (): Sources => ({ dev: readDev, mac: readMac, agents: agentsLines, sessions: sessions24, cores: cpus().length });
+/** The terminal host's release (from its command line in ps) and the live release (~/.phi/live): they differ until the host swaps
+ *  itself out at a moment with no tab open (brook 12-20: it ran an old build for half an hour unseen). */
+export function readHost(): { running?: string; live?: string } {
+	const rel = (s: string) => /releases\/([^/]+)\//.exec(s)?.[1];
+	let ps = ""; try { ps = execFileSync("ps", ["-axo", "command="], { encoding: "utf8", timeout: 3000 }); } catch {}
+	const line = ps.split("\n").find(l => /plugins\/remote\/hub\/term-host\.ts/.test(l)) ?? "";
+	let live: string | undefined; try { live = basename(readlinkSync(join(homedir(), ".phi", "live"))); } catch {}
+	return { running: rel(line), live };
+}
+export const realSources = (): Sources => ({ dev: readDev, mac: readMac, agents: agentsLines, sessions: sessions24, cores: cpus().length, host: readHost });
+/** One line only when the terminal host runs an older build than live. */
+export function hostLine(h: { running?: string; live?: string } | undefined): { red: boolean; text: string } | undefined {
+	return h?.running && h.live && h.running !== h.live ? { red: true, text: `terminal host: on ${h.running}, live is ${h.live} (swaps when no tab is open)` } : undefined;
+}
 
 /** The agents line for the summary: sessions under 60% agent time in the last 24 h. */
 function agentsSummary(lines: string[]): { red: boolean; text: string } {
@@ -42,7 +58,8 @@ export function view(args: string, src: Sources = realSources(), now = Date.now(
 		(() => { try { return devSummary(src.dev(), now); } catch (e) { return { red: true, text: `dev: failed (${(e as Error).message})` }; } })(),
 		(() => { try { return agentsSummary(src.sessions(now)); } catch (e) { return { red: false, text: `agents: failed (${(e as Error).message})` }; } })(),
 		(() => { try { return macSummary(src.mac(), src.cores); } catch (e) { return { red: true, text: `mac: failed (${(e as Error).message})` }; } })(),
-	].sort((a, b) => Number(b.red) - Number(a.red));
+		(() => { try { return hostLine(src.host?.()); } catch { return undefined; } })(),
+	].filter((p): p is { red: boolean; text: string } => !!p).sort((a, b) => Number(b.red) - Number(a.red));
 	return [{ title: "Health", lines: [...parts.map(p => `${p.red ? "✗" : "-"} ${p.text}`), "", usage()] }];
 }
 export const usage = () => `/health dev | /health <repo> (${devRepos().map(r => r.name).join(", ")}) | /health agents [week|day] [repo] | /health mac | /health rhythm [days]`;

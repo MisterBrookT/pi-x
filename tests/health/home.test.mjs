@@ -12,7 +12,7 @@ import test from "node:test";
 
 const { repoStats, devSections, repoSections, refreshDev, readDev, phiNightly, devSummary } = await import("../../plugins/health/dev.ts");
 const { groupProcs, groupLine, macSections, parsePsTree } = await import("../../plugins/health/mac.ts");
-const { view } = await import("../../plugins/health/home.ts");
+const { view, hostLine } = await import("../../plugins/health/home.ts");
 const { healthHub, relay } = await import("../../plugins/health/hub.ts");
 const { renderText, quantile } = await import("../../plugins/health/view.ts");
 
@@ -114,4 +114,15 @@ test("hub route: GET /api/health[/view[/args]] answers the same sections as JSON
 	assert.equal(await h.route("POST", "/api/health/dev", async () => ({})), undefined);
 	assert.ok(relay("/api/health/kestrel", "GET")); assert.ok(!relay("/api/health/dev", "POST")); assert.ok(!relay("/api/healthz", "GET"));
 	assert.equal(devSummary(undefined, NOW).text, "dev: no data yet");
+});
+
+// brook 12-20 (via tools): the terminal host ran an older build than live for half an hour, unseen. Rule: /health's summary has
+// one red line when the host's release differs from live, and none when they match (or no host runs).
+test("summary: one red line when the terminal host runs an older build than live, none otherwise", () => {
+	const [s] = view("", { ...src(), host: () => ({ running: "ff290aed3c7b+personal-a79aff5a", live: "78b8dd41e42a+personal-6c9c9eab" }) }, NOW);
+	assert.ok(s.lines.includes("✗ terminal host: on ff290aed3c7b+personal-a79aff5a, live is 78b8dd41e42a+personal-6c9c9eab (swaps when no tab is open)"));
+	assert.equal(hostLine({ running: "a", live: "a" }), undefined);
+	assert.equal(hostLine({ live: "a" }), undefined);
+	const [same] = view("", { ...src(), host: () => ({ running: "a", live: "a" }) }, NOW);
+	assert.ok(!same.lines.some(l => l.includes("terminal host")));
 });
