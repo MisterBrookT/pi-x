@@ -211,7 +211,7 @@ export function nextDeadline(s: RunState): number | undefined {
 
 // ---------------------------------------------------------------- moving between states
 const toEdge = (from: string, t: Target, via: Edge["via"]): Edge =>
-	typeof t === "string" ? { from, to: t, via } : { from, to: t.go, via, maxRounds: t.maxRounds, only: t.only };
+	typeof t === "string" ? { from, to: t, via } : { from, to: t.go, via, maxRounds: t.maxRounds, outOfRounds: t.outOfRounds, only: t.only };
 
 /** The current state's catch edge (every error, after its retries), or undefined: the run fails. */
 function catchEdge(d: Step): Edge | undefined {
@@ -231,7 +231,8 @@ function end(d: Step, status: EndStatus, reason?: string): void {
 function go(d: Step, e: Edge | undefined, why = "no edge"): void {
 	if (!e) return end(d, "failed", `${d.run.at}: ${why}`);
 	const key = edgeKey(e);
-	if (e.maxRounds !== undefined && (d.run.rounds[key] ?? 0) + 1 >= e.maxRounds) return end(d, "partial", `${key}: ${e.maxRounds} rounds`);
+	if (e.maxRounds !== undefined && (d.run.rounds[key] ?? 0) + 1 >= e.maxRounds)
+		return e.outOfRounds === undefined ? end(d, "partial", `${key}: ${e.maxRounds} rounds`) : enter(d, e.outOfRounds);
 	enter(d, e.to, e.maxRounds !== undefined ? key : undefined, e.only);
 }
 

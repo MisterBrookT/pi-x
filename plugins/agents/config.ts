@@ -30,10 +30,11 @@ type Field = "string" | "number" | "boolean" | "string[]" | "number[]";
 export type ResultSchema = Record<string, Field | `${Field}?`>;
 
 /** Where a state goes: a state name, or one with a round limit (required on back-edges; `maxRounds: 3` = the edge is
- * taken at most twice, so its target runs at most 3 times; one more ends the run `partial`) and a redo list for a fan-out. */
-export type Target = string | { go: string; maxRounds?: number; only?: string };
+ * taken at most twice, so its target runs at most 3 times; one more ends the run `partial`, or goes to `outOfRounds`
+ * (brook 12-20: e.g. an ask, so brook decides) and a redo list for a fan-out. */
+export type Target = string | { go: string; maxRounds?: number; outOfRounds?: string; only?: string };
 /** A branch on the result: `if` names a field (truthy; `!field` = falsy; `a.b` = nested). The last one is `else`. */
-export type Choice = ({ if: string; go: string } | { else: string }) & { maxRounds?: number; only?: string };
+export type Choice = ({ if: string; go: string } | { else: string }) & { maxRounds?: number; outOfRounds?: string; only?: string };
 
 /** Timeouts and error handling; every agent state gets them from its own fields or the workflow's `defaults`. */
 export interface Guard {

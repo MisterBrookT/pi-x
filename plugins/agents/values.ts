@@ -4,7 +4,7 @@ import type { Choice, ResultSchema } from "./config.ts";
 import type { Edge } from "./graph.ts";
 import { choiceEdge } from "./graph.ts";
 
-interface Results { goal: string; results: Record<string, unknown>; last?: string }
+interface Results { goal: string; results: Record<string, unknown>; last?: string; items?: Record<string, unknown[]> }
 
 const isType = (t: string, v: unknown): boolean => {
 	if (t.endsWith("[]")) return Array.isArray(v) && v.every(x => isType(t.slice(0, -2), x));
@@ -44,14 +44,32 @@ export function resolveOver(r: Results, over: string): unknown[] {
 	return Array.isArray(v) ? v : [];
 }
 
-const show = (v: unknown): string => v === undefined ? "" : typeof v === "string" ? v : JSON.stringify(v, null, 2);
+// brook 12-20 (paper-panel): values in a prompt read as plain text, not JSON: a list as `- x` lines, an object as `key: value`
+// lines (a long or nested value under its key), a fan-out's results each under `### <its item>`.
+const scalar = (v: unknown): boolean => v === null || typeof v !== "object";
+function show(v: unknown): string {
+	if (v === undefined) return "";
+	if (v === null) return "(failed)";
+	if (typeof v === "string") return v;
+	if (scalar(v)) return String(v);
+	if (Array.isArray(v)) return v.map(x => scalar(x) ? `- ${show(x)}` : `-\n${show(x)}`).join("\n");
+	return Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== undefined)
+		.map(([k, x]) => scalar(x) && !(typeof x === "string" && x.includes("\n")) ? `${k}: ${show(x)}` : `${k}:\n${show(x)}`).join("\n");
+}
+const title = (item: unknown): string => typeof item === "string" ? item : JSON.stringify(item);
+/** A fan-out's results, each under its item; other values as `show`. */
+function showResult(r: Results, state: string, v: unknown): string {
+	const items = r.items?.[state];
+	if (!Array.isArray(v) || !items || items.length !== v.length) return show(v);
+	return v.map((x, i) => `### ${title(items[i])}\n${show(x)}`).join("\n\n");
+}
 
-/** `{{goal}}`, `{{item}}`, `{{state.field}}`, `{{state}}` (its whole result). */
+/** `{{goal}}`, `{{item}}`, `{{state.field}}`, `{{state}}` (its whole result; a fan-out's per item). */
 export function render(tpl: string, r: Results, item?: unknown): string {
-	return tpl.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, k: string) => {
+	return tpl.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_, k: string) => {
 		if (k === "goal") return r.goal;
 		if (k === "item") return show(item);
-		if (k in r.results) return show(r.results[k]);
+		if (k in r.results) return showResult(r, k, r.results[k]);
 		return show(lookup(r, k));
 	});
 }

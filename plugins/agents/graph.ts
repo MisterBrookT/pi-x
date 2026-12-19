@@ -11,11 +11,13 @@ export function kindOf(s: State): Kind {
 	return "choose";
 }
 
-export interface Edge { from: string; to: string; via: "next" | "choose" | "catch" | "option"; label?: string; maxRounds?: number; only?: string }
+export interface Edge { from: string; to: string; via: "next" | "choose" | "catch" | "option" | "rounds"; label?: string; maxRounds?: number; outOfRounds?: string; only?: string }
 const edge = (from: string, t: Target, via: Edge["via"], label?: string): Edge =>
-	typeof t === "string" ? { from, to: t, via, label } : { from, to: t.go, via, label, maxRounds: t.maxRounds, only: t.only };
+	typeof t === "string" ? { from, to: t, via, label } : { from, to: t.go, via, label, maxRounds: t.maxRounds, outOfRounds: t.outOfRounds, only: t.only };
 export const choiceEdge = (from: string, c: Choice): Edge =>
-	({ from, to: "go" in c ? c.go : c.else, via: "choose", label: "if" in c ? c.if : "else", maxRounds: c.maxRounds, only: c.only });
+	({ from, to: "go" in c ? c.go : c.else, via: "choose", label: "if" in c ? c.if : "else", maxRounds: c.maxRounds, outOfRounds: c.outOfRounds, only: c.only });
+/** brook 12-20: where a spent round limit goes (`outOfRounds`), as its own edge. */
+const roundsEdges = (es: Edge[]): Edge[] => es.flatMap(e => e.outOfRounds === undefined ? [] : [{ from: e.from, to: e.outOfRounds, via: "rounds" as const, label: `${e.to} out of rounds` }]);
 
 /** The guard that applies to an agent or fan-out state: its own fields over the workflow's defaults. */
 export function guardOf(wf: Workflow, name: string): Guard {
@@ -35,11 +37,12 @@ export function edgesOf(wf: Workflow, name: string): Edge[] {
 	const s = wf.states[name]!, k = kindOf(s);
 	if (k === "ask") {
 		const a = s as AskState;
-		return [...Object.entries(a.options).map(([o, t]) => edge(name, t, "option", o)), edge(name, a.catch, "catch")];
+		const out = [...Object.entries(a.options).map(([o, t]) => edge(name, t, "option", o)), edge(name, a.catch, "catch")];
+		return [...out, ...roundsEdges(out)];
 	}
 	const out = flowEdges(name, s);
 	if (k === "agent" || k === "fanout") { const c = guardOf(wf, name).catch; if (c !== undefined) out.push(edge(name, c, "catch")); }
-	return out;
+	return [...out, ...roundsEdges(out)];
 }
 
 export const edgeKey = (e: Pick<Edge, "from" | "to">): string => `${e.from}->${e.to}`;

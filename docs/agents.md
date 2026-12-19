@@ -107,12 +107,19 @@ export default defineWorkflows({
   `agent` (one session), `fanout` (n sessions, n from a result field, at most `maxConcurrency` at once,
   `tolerate` = failures allowed), `choose` (branch on the result, no agent), `ask` (waits for brook, with a timeout),
   `end` (`done`, `failed` or `partial`).
-- **Every back-edge carries `maxRounds`.** Running out goes to `partial`, never loops again.
+- **Every back-edge carries `maxRounds`.** Running out goes to `partial`, or to the edge's `outOfRounds` state (e.g. an
+  ask, so brook decides), never loops again.
 - **Every agent state has `timeout` and `idle`** (from `defaults` when not set) and handles the built-in errors
   `timeout`, `idle`, `crashed`, `failed`, `bad_result` with `retry` then `catch`. Unhandled = a config error.
 - **A fan-out keeps finished results.** A redo round restarts only the tasks the reviewer named (`only: "redo"`).
 - **Prompts for each state** are built from the run goal plus earlier results (`{{goal}}`, `{{research.tasks}}`), plain
-  templates, no code in config.
+  templates, no code in config. Values read as text: a list as `- x` lines, an object as `key: value` lines, and a
+  fan-out's whole result (`{{review}}`) as every item's result under `### <item>`, so each debater sees all peers.
+- **paper-panel** (brook 12-20): `aspects` (chair picks 3-4 lenses) -> `review` (one reviewer per lens) -> `debate`
+  (same lenses, each sees every review) -> `chair` (ok -> done, else `improve`; 3 rounds, then `stuck` asks brook) ->
+  `improve` (the editor edits the paper repo in place and commits on its branch; no worktree, no push) -> `review`.
+  Start it from a session whose cwd is the paper repo: `/run paper-panel <paper path or main file, venue, what to aim
+  for>`.
 - One global cap: at most 2 workflow sessions run at once on this Mac (16 GB); the rest queue.
 
 ## Checks

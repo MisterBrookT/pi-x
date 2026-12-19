@@ -42,6 +42,7 @@ export function generateTla(name: string, wf: Workflow, items = 3): Spec {
 		op("Catch", names.map(n => [n, q(catchOf(n) ?? "none")]), q("none")),
 		eop("To", edges.map(e => [e.id, q(e.to)]), q("_failed")),
 		eop("Max", edges.map(e => [e.id, String(e.maxRounds ?? 0)]), "0"),
+		eop("Out", edges.filter(e => e.outOfRounds !== undefined).map(e => [e.id, q(e.outOfRounds!)]), q("_partial")),
 		eop("Keep", edges.map(e => [e.id, e.only !== undefined && kindOf(wf.states[e.to]!) === "fanout" ? "TRUE" : "FALSE"]), "FALSE"),
 	];
 	const tla = TEMPLATE.replace("$MODULE", module).replace("$NAME", name).replace("$DEFS", defs.join("\n\n")).replace("$ATT", String(retryMax + 1)).replaceAll("$START", q(wf.start));
@@ -84,10 +85,11 @@ Enter(t, keep) ==
   /\ alive' = Fresh
   /\ st' \in SlotsFor(t, keep)
 
-(* Taking an edge; a round limit reached ends the run as partial. Leaving cancels every running slot. *)
+(* Taking an edge; a round limit reached ends the run as partial, or enters its outOfRounds state. Leaving cancels every running slot. *)
 Go(e) ==
   IF e \in Bounded /\ rounds[e] + 1 >= Max(e)
-  THEN /\ phase' = "_partial" /\ st' = None /\ UNCHANGED <<att, alive, rounds>>
+  THEN IF Out(e) = "_partial" THEN /\ phase' = "_partial" /\ st' = None /\ UNCHANGED <<att, alive, rounds>>
+       ELSE /\ UNCHANGED rounds /\ Enter(Out(e), FALSE)
   ELSE /\ rounds' = IF e \in Bounded THEN [rounds EXCEPT ![e] = @ + 1] ELSE rounds
        /\ Enter(To(e), Keep(e))
 
