@@ -17,6 +17,8 @@ interface CodexAuthFile { auth_mode?: string; tokens?: { access_token?: string; 
 function jwtClaims(token: string): Record<string, any> | undefined {
 	try { return JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString("utf8")); } catch { return undefined; }
 }
+/** When an access token ends (epoch ms; 0 when unreadable). */
+export const tokenExpiry = (access: string): number => expiresAt(access);
 export const accountIdOf = (access: string): string | undefined => jwtClaims(access)?.[AUTH_CLAIM]?.chatgpt_account_id;
 const expiresAt = (access: string): number => (jwtClaims(access)?.exp ?? 0) * 1000;
 
@@ -33,18 +35,18 @@ function writeAuth(home: string, value: CodexAuthFile): void {
 const inflight = new Map<string, Promise<string>>();
 
 /** A valid ChatGPT access token for this Codex home, refreshed in place when it is about to expire. */
-export async function codexToken(home: string, options: { signal?: AbortSignal; now?: () => number; fetch?: typeof fetch } = {}): Promise<string> {
-	const now = options.now ?? Date.now;
+export async function codexToken(home: string, options: { signal?: AbortSignal; now?: () => number; fetch?: typeof fetch; /** refresh when less than this is left (default 5 min) */ marginMs?: number } = {}): Promise<string> {
+	const now = options.now ?? Date.now, MARGIN = options.marginMs ?? MARGIN_MS;
 	const current = readAuth(home);
 	const access = current.tokens?.access_token;
 	if (current.auth_mode && current.auth_mode !== "chatgpt") throw new Error(`phi-codex: ${home} is not a ChatGPT login (no paid API keys)`);
-	if (access && expiresAt(access) - now() > MARGIN_MS) return access;
+	if (access && expiresAt(access) - now() > MARGIN) return access;
 	const running = inflight.get(home);
 	if (running) return running;
 	const job = (async () => {
 		const fresh = readAuth(home); // another process (Codex CLI, another Pi) may have refreshed meanwhile
 		const a = fresh.tokens?.access_token;
-		if (a && expiresAt(a) - now() > MARGIN_MS) return a;
+		if (a && expiresAt(a) - now() > MARGIN) return a;
 		const refresh = fresh.tokens?.refresh_token;
 		if (!refresh) throw new Error(`phi-codex: no refresh token in ${home}; sign in again with: CODEX_HOME=${home} codex login --device-auth`);
 		const res = await (options.fetch ?? fetch)(TOKEN_URL, {

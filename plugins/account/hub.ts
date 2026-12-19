@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { live } from "./route-decide.ts";
 import { evidence, readEvents } from "./route-log.ts";
 import { inventory, removeRegistration, lastAccountUsed, rows, sessionAccounts, signInCommand, type AccountRow } from "./accounts.ts";
+import { renewalProblem, startCodexRenew } from "./codex-renew.ts";
 import { checkFinished, notePoll, pollRefused, signinInput, signinStatus, startSignin, withCheck, type SigninDeps } from "./signin.ts";
 
 /** The account rows (data) plus what the failure log says: an account with a limit or login failure on record shows
@@ -22,6 +23,9 @@ export function accountRows(now = Date.now()): AccountRow[] {
 		// and either shows as signed out with the reason and date.
 		const a = list.find(x => x.id === r.id), refused = a && r.state !== "signedOut" ? authFailed(r, events) ?? pollRefused(r.id, r.observedAt) : undefined;
 		if (a && refused) r = { ...r, state: "signedOut", problem: refused, signIn: r.signIn ?? signInCommand(a) };
+		// brook 12-19: a Codex login phi could not renew needs signing in again.
+		const renewal = a?.provider === "codex" ? renewalProblem(r.id) : undefined;
+		if (a && renewal) r = { ...r, problem: r.problem ? `${r.problem}; ${renewal}` : renewal, signIn: r.signIn ?? signInCommand(a) };
 		r = withCheck(r, id => signInCommand({ id }));
 		const until = Math.max(0, ...failed.filter(e => e.account === r.id).map(e => e.until));
 		return until ? { ...r, retryAt: until, retryEligible: now >= until && r.state !== "signedOut", resting: now < until } : r;
@@ -116,4 +120,5 @@ export function startUsagePoll(log: (s: string) => void, o: { everyMs?: number; 
 
 // The public hub API (core/hub-plugin.ts): the hub service finds this file and loads these.
 export const hub = accountsHub();
-export const job: HubJob = log => startUsagePoll(log);
+/** The usage poll and the daily Codex login renewal (codex-renew.ts), one job: the hub API takes one per plugin. */
+export const job: HubJob = log => { const stops = [startUsagePoll(log), startCodexRenew(log)]; return () => { for (const s of stops) s(); }; };
