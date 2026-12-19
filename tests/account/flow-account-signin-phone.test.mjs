@@ -161,3 +161,27 @@ test("a refused login (route event) says so with its date; an ended credential s
 	const row = H.accountRows(at + 120_000).find(r => r.id === "cx");
 	assert.equal(row.state, "signedOut"); assert.equal(row.problem, "login refused 2026-12-18 18:00"); assert.ok(row.signIn);
 });
+
+// brook 12-19 (crew showed "login refused 06:32" as signed out after a sign-in at 14:57 that read 99% fine): "a
+// successful sign-in check, or a good usage read, must clear the old problem and state."
+test("an old refused login is cleared by a later good usage reading", async () => {
+	const { appendEvent } = await import("../../plugins/account/route-log.ts");
+	const at = Date.now() - 3600_000;
+	appendEvent(T, { model: "m", account: "cx", kind: "auth", scope: "account", at, until: at + 60_000 });
+	assert.equal(H.accountRows().find(r => r.id === "cx").state, "signedOut");
+	K.recordUsage("cx", { left: 99 });
+	const row = H.accountRows().find(r => r.id === "cx");
+	assert.notEqual(row.state, "signedOut"); assert.equal(row.problem, undefined); assert.equal(row.signIn, undefined);
+});
+
+// brook 12-19 (signin-apple and signin-crew stayed open): "close the session when the login command exits (success or
+// failure; on failure keep it about a minute so the error can be read)."
+test("the sign-in session ends with its login: at once on success, after a minute on failure", async () => {
+	const { execFileSync } = await import("node:child_process");
+	const run = (login) => { const s = K.signinScript({ provider: "codex", dir: cx }).replace(/^.*?codex login --device-auth/, login); const t0 = Date.now(); const out = execFileSync("sh", ["-c", s.replace(/sleep (\d+)/g, "echo SLEEP$1")], { encoding: "utf8" }); return { out, ms: Date.now() - t0 }; };
+	const ok = run("true");
+	assert.match(ok.out, /Done\. This tab can close\.\nSLEEP2\n$/);
+	const bad = run("false");
+	assert.match(bad.out, /Sign-in failed \(exit 1\)\. Done\. This tab can close\.\nSLEEP60\n$/);
+	assert.doesNotMatch(K.signinScript({ provider: "codex", dir: cx }), /; read$/, "no read keeps the session open");
+});

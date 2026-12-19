@@ -39,7 +39,7 @@ test("signed-out codex and claude rows carry a sign-in line (phi#87: the hub cre
 	assert.equal(r.cx.signIn, K.signInCommand({ id: "cx" }));
 	assert.match(r.cx.signIn, /exec tmux -L phi-hub attach -t =signin-cx/);
 	assert.match(r.cl.signIn, /=signin-cl/);
-	assert.equal(K.signinScript({ provider: "codex", dir: codexOut }), `CODEX_HOME='${codexOut}' codex login --device-auth; echo; echo Done. This tab can close.; read`);
+	assert.match(K.signinScript({ provider: "codex", dir: codexOut }), new RegExp(`^CODEX_HOME='${codexOut.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}' codex login --device-auth; rc=\\$\\?;`));
 	assert.match(K.signinScript({ configDir: claudeOut }), new RegExp(`CLAUDE_CONFIG_DIR=${claudeOut.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")} claude auth login`));
 	assert.equal(K.loginCommand({ provider: "codex", dir: codexOut }), `CODEX_HOME='${codexOut}' codex login`);
 	assert.equal(K.loginCommand({ provider: "codex" }), "codex login");
@@ -58,7 +58,7 @@ test("google row: signed out without the agy token, ok with it; routing never se
 	let g = byId()["google-agy"];
 	assert.deepEqual({ ...g, signIn: undefined }, { id: "google-agy", label: "Google (Antigravity)", provider: "google", state: "signedOut", signIn: undefined });
 	assert.match(g.signIn, /=signin-google-agy/);
-	assert.match(K.signinScript({ provider: "google" }), /agy login --no-browser; echo/);
+	assert.match(K.signinScript({ provider: "google" }), /agy login --no-browser; rc=/);
 	assert.ok(!K.inventory().some(a => a.id === "google-agy"));
 	const tokDir = join(homedir(), ".gemini", "antigravity-cli"); mkdirSync(tokDir, { recursive: true });
 	writeFileSync(join(tokDir, "antigravity-oauth-token"), "x");

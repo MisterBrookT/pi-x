@@ -125,6 +125,8 @@ async function checkAccount(id: string): Promise<Omit<Check, "at">> {
 	return r?.status === "updated" ? { ok: true } : { ok: false, reason: r?.error ?? "no usage reading" };
 }
 
+/** When this account's last sign-in check passed, if it did. */
+export const checkPassedAt = (id: string): number | undefined => { const c = all()[id]; return c?.ok && c.at !== undefined ? c.at : undefined; };
 /** The row after a sign-in: its check, and while no check passed since the login, the reason and the Sign in line. */
 export function withCheck(r: AccountRow, signIn: (id: string) => string): AccountRow {
 	const c = all()[r.id];

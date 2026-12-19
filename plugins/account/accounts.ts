@@ -321,7 +321,10 @@ export const signinSession = (id: string) => `signin-${id.replace(/[.:]/g, "_")}
 export const deviceLoginCommand = (a: { provider?: string; configDir?: string; dir?: string }) =>
 	a.provider === "codex" ? `${loginCommand(a)} --device-auth` : a.provider === "google" ? `${loginCommand(a)} --no-browser` : loginCommand(a);
 /** What runs in that session: the login, then a pause so its last words stay readable. */
-export const signinScript = (a: { provider?: string; configDir?: string; dir?: string }) => `${deviceLoginCommand(a)}; echo; echo Done. This tab can close.; read`;
+/** brook 12-19 (signin-apple and signin-crew stayed open after the login): the session ends with the login. On success it
+ * closes after 2 s; on failure it shows the exit code and stays 60 s so the error can be read. */
+export const signinScript = (a: { provider?: string; configDir?: string; dir?: string }) =>
+	`${deviceLoginCommand(a)}; rc=$?; echo; if [ $rc -eq 0 ]; then echo Done. This tab can close.; sleep 2; else echo "Sign-in failed (exit $rc). Done. This tab can close."; sleep 60; fi`;
 /** How a terminal views a sign-in session: attach only (phi#87: only the hub creates sessions on its server). */
 export const signinAttach = (id: string) => `tmux -L ${PHI_TMUX} attach -t =${signinSession(id)}`;
 const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;

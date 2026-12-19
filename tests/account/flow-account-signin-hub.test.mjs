@@ -37,7 +37,7 @@ test("POST /api/accounts/signin creates signin-<id> on phi-hub, detached, in hom
 	const create = f.calls.find(a => a.includes("new-session"));
 	assert.deepEqual(create.slice(0, 9), ["-L", "phi-hub", "-f", "/dev/null", "new-session", "-d", "-s", "signin-cx", "-c"]);
 	assert.equal(create[9], T);
-	assert.equal(create[10], `${K.loginCommand({ provider: "codex", dir: cx })} --device-auth; echo; echo Done. This tab can close.; read`);
+	assert.equal(create[10], K.signinScript({ provider: "codex", dir: cx })); assert.ok(create[10].startsWith(`${K.loginCommand({ provider: "codex", dir: cx })} --device-auth; rc=$?;`));
 	// A second click reuses the running session (no second new-session).
 	const again = await inst.route("POST", "/api/accounts/signin", async () => ({ id: "cx" }));
 	assert.equal(again.body.created, false);
@@ -49,8 +49,8 @@ test("signin: claude and google rows; unknown id is 404, no tmux call", async ()
 	await inst.route("POST", "/api/accounts/signin", async () => ({ id: "cl" }));
 	await inst.route("POST", "/api/accounts/signin", async () => ({ id: "google-agy" }));
 	const made = f.calls.filter(a => a.includes("new-session")).map(a => a.at(-1));
-	assert.match(made[0], /^CLAUDE_CONFIG_DIR=\S+claude-cl claude auth login; echo/);
-	assert.match(made[1], /agy login --no-browser; echo/);
+	assert.match(made[0], /^CLAUDE_CONFIG_DIR=\S+claude-cl claude auth login; rc=/);
+	assert.match(made[1], /agy login --no-browser; rc=/);
 	const n = f.calls.length;
 	assert.equal((await inst.route("POST", "/api/accounts/signin", async () => ({ id: "nope; rm -rf /" }))).status, 404);
 	assert.equal(f.calls.length, n);
