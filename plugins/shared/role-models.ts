@@ -1,8 +1,9 @@
 // brook 12-18: "choose the model by role from one config table he edits", after oh-my-pi's `modelRoles`: role -> ordered
 // list, the first signed-in model wins. The table is <phi home>/models.yaml; missing = written with the defaults below.
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { isSeq, parse, parseDocument, Scalar } from "yaml";
+import type * as Yaml from "yaml";
 import { phiHome } from "../core/phi-home.ts";
 
 export const DEFAULT_MODELS_YAML = `# Model per role (after oh-my-pi's modelRoles). Each role: an ordered list; the first signed-in model wins.
@@ -41,9 +42,33 @@ function entry(role: string, raw: unknown): RoleModel {
 	return { provider: s.slice(0, slash), id: s.slice(slash + 1), ...(thinking ? { thinking: thinking as RoleModel["thinking"] } : {}) };
 }
 
+// brook 12-19 (Pi startup 6.6 s, target < 1.5 s): `yaml` is 74 files, the largest personal import at load. Startup reads
+// models.yaml with the small reader below; `yaml` is loaded (sync require: its node build is CommonJS) only by the writer
+// and for a file the reader does not take.
+let yamlLib: typeof Yaml | undefined;
+const yaml = (): typeof Yaml => (yamlLib ??= createRequire(import.meta.url)("yaml") as typeof Yaml);
+
+const KEY = /^([A-Za-z_][\w-]*):[ \t]*(?:#.*)?$/, ITEM = /^( *)- +([A-Za-z0-9_][\w.\/:@+-]*?)[ \t]*(?:[ \t]#.*)?$/;
+/** The plain form only: `role:` lines, each with `- provider/id[:thinking]` items, comments and blank lines. Returns what
+ * yaml.parse would, or undefined for anything else (flow lists, quotes, anchors, a role with no items, ...): yaml reads it. */
+export function readSimpleYaml(text: string): Record<string, string[]> | undefined {
+	const out: Record<string, string[]> = {};
+	let list: string[] | undefined, indent: number | undefined;
+	for (const line of text.split(/\r?\n/)) {
+		if (/^ *(#.*)?$/.test(line)) continue;
+		const k = KEY.exec(line), it = ITEM.exec(line);
+		if (k && !BAD_KEY.test(k[1]!) && !Object.hasOwn(out, k[1]!) && list?.length !== 0) { out[k[1]!] = list = []; indent = undefined; continue; }
+		if (!it || !list || !isEntry(it[2]!) || (indent ?? it[1]!.length) !== it[1]!.length) return undefined;
+		indent = it[1]!.length; list.push(it[2]!);
+	}
+	return list?.length ? out : undefined;
+}
+const BAD_KEY = /^(true|false|null|yes|no|on|off|y|n|__proto__)$/i;
+const isEntry = (v: string) => v.includes("/") && !v.endsWith(":");
+
 /** Parse the YAML text; throws naming the problem. */
 function parseRoleModels(text: string): RoleTable {
-	const doc = parse(text) as unknown;
+	const doc = (readSimpleYaml(text) ?? yaml().parse(text)) as unknown;
 	if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new Error("the top level must be role: [models]");
 	const out: RoleTable = {};
 	for (const [role, list] of Object.entries(doc)) {
@@ -120,12 +145,12 @@ export function readApplyStamp(role?: string): ApplyStamp | undefined {
 
 let lastAt = 0;
 /** Change the file with `edit` on its YAML document; throws (file untouched) if the result is not a valid table. */
-function writeRoleModels(role: string, edit: (doc: ReturnType<typeof parseDocument>) => void): RoleTable {
+function writeRoleModels(role: string, edit: (doc: Yaml.Document.Parsed, y: typeof Yaml) => void): RoleTable {
 	const path = modelsFile();
 	const text = existsSync(path) ? readFileSync(path, "utf8") : DEFAULT_MODELS_YAML;
-	const doc = parseDocument(text);
+	const y = yaml(), doc = y.parseDocument(text);
 	if (doc.errors.length) throw new Error(`${path}: ${doc.errors[0]!.message}; fix it by hand first`);
-	edit(doc);
+	edit(doc, y);
 	const out = doc.toString();
 	const table = parseRoleModels(out);
 	writeAtomic(path, out);
@@ -150,12 +175,12 @@ export function setRole(role: string, list: RoleModel[]): RoleTable {
 		if (seen.has(key)) throw new Error(`${key} is already in ${role}; change its effort instead`);
 		seen.add(key);
 	}
-	return writeRoleModels(role, doc => {
+	return writeRoleModels(role, (doc, y) => {
 		const seq = doc.get(role, true);
-		if (!isSeq(seq)) { doc.set(role, doc.createNode(values)); return; }
+		if (!y.isSeq(seq)) { doc.set(role, doc.createNode(values)); return; }
 		values.forEach((v, i) => {
 			const item = seq.items[i];
-			if (item instanceof Scalar) item.value = v;
+			if (item instanceof y.Scalar) item.value = v;
 			else seq.items[i] = doc.createNode(v);
 		});
 		seq.items.length = values.length;

@@ -29,30 +29,50 @@ const write = (k: string, v: unknown) => kvSet(k, v);
 
 /** config.json `accounts` (absent = the default login, config-defaults.json). A bad file throws, naming the problem (brook 12-06). */
 export const inventory = (): Account[] => readConfig().accounts;
+/** brook 12-19 (Pi startup 6.6 s): routing asks ready()/wrongLogin() per account many times per start, and each
+ * .claude.json is ~100 KB (96 reads at one start). A login file is read and parsed once per version: the fields used here
+ * are kept per path, keyed by mtime, size and inode (a stat is cheap); a changed file is read again. */
+interface ClaudeFields { email?: string; oauth: boolean }
+type Json = { oauthAccount?: { emailAddress?: unknown }; tokens?: { id_token?: unknown } } | null;
+type IdClaims = { email?: unknown; "https://api.openai.com/auth"?: { chatgpt_plan_type?: unknown } } | undefined;
+interface CodexFields { email?: string; plan?: string; accountId?: string }
+const fileCache = new Map<string, { key: string; v: unknown }>();
+function cachedFields<T>(path: string, pick: (j: Json) => T): T | undefined {
+	let key: string;
+	try { const st = statSync(path); key = `${st.mtimeMs}:${st.size}:${st.ino}`; } catch { fileCache.delete(path); return undefined; }
+	const hit = fileCache.get(path);
+	if (hit?.key === key) return hit.v as T | undefined;
+	let v: T | undefined;
+	try { v = pick(JSON.parse(readFileSync(path, "utf8")) as Json); } catch { v = undefined; }
+	fileCache.set(path, { key, v });
+	return v;
+}
+const claudeFields = (configDir: string | undefined): ClaudeFields | undefined =>
+	cachedFields(join(configDir ?? homedir(), ".claude.json"), (j): ClaudeFields => {
+		const email = j?.oauthAccount?.emailAddress;
+		return { oauth: !!j?.oauthAccount, ...(typeof email === "string" ? { email } : {}) };
+	});
+const codexFields = (dir: string | undefined): CodexFields | undefined =>
+	cachedFields(join(dir ?? join(homedir(), ".codex"), "auth.json"), (j): CodexFields => {
+		const tokens = j?.tokens, token = tokens?.id_token;
+		let claims: IdClaims;
+		try { claims = typeof token === "string" ? JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as IdClaims : undefined; } catch { claims = undefined; }
+		const t = claims?.["https://api.openai.com/auth"]?.chatgpt_plan_type;
+		let accountId: string | undefined;
+		try { accountId = loginOf(tokens as Parameters<typeof loginOf>[0]).accountId; } catch { accountId = undefined; }
+		return { ...(typeof claims?.email === "string" ? { email: claims.email } : {}), ...(typeof t === "string" ? { plan: codexPlan(t) } : {}), ...(accountId ? { accountId } : {}) };
+	});
 /** The email a login is signed in as, read from the login itself (never stored): Claude's .claude.json oauthAccount,
  * Codex's id token in auth.json. Undefined when it cannot be read. */
 export function loginEmail(a: Account): string | undefined {
-	try {
-		if (a.provider === "codex") {
-			const token = JSON.parse(readFileSync(join(a.dir ?? join(homedir(), ".codex"), "auth.json"), "utf8"))?.tokens?.id_token;
-			const part = typeof token === "string" ? token.split(".")[1] : undefined;
-			const email = part ? JSON.parse(Buffer.from(part, "base64url").toString("utf8"))?.email : undefined;
-			return typeof email === "string" ? email : undefined;
-		}
-		const email = JSON.parse(readFileSync(join(a.configDir ?? homedir(), ".claude.json"), "utf8"))?.oauthAccount?.emailAddress;
-		return typeof email === "string" ? email : undefined;
-	} catch { return undefined; }
+	return a.provider === "codex" ? codexFields(a.dir)?.email : claudeFields(a.configDir)?.email;
 }
 const FIVE_H = 5 * 3600_000, SEVEN_D = 7 * 86400_000;
 /** brook 12-19: the plan of a login in plain words, read from the login itself (Claude's stored credential
  * subscriptionType/rateLimitTier, Codex's id token chatgpt_plan_type; the JWT payload only). Undefined when unreadable. */
 export function planOf(a: Account): string | undefined {
 	try {
-		if (a.provider === "codex") {
-			const token = JSON.parse(readFileSync(join(a.dir ?? join(homedir(), ".codex"), "auth.json"), "utf8"))?.tokens?.id_token;
-			const t = typeof token === "string" ? JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"))?.["https://api.openai.com/auth"]?.chatgpt_plan_type : undefined;
-			return typeof t === "string" ? codexPlan(t) : undefined;
-		}
+		if (a.provider === "codex") return codexFields(a.dir)?.plan;
 		return loginState(a).plan;
 	} catch { return undefined; }
 }
@@ -114,7 +134,7 @@ export const codexHome = (a: { id?: string; provider?: string; dir?: string }): 
 	sharedCodexDir(a) ? join(homedir(), `.codex-${a.id ?? "phi"}`) : a.dir;
 /** The ChatGPT account id a Codex dir holds, undefined when unreadable. */
 function codexLoginId(a: Account): string | undefined {
-	try { return loginOf(JSON.parse(readFileSync(join(a.dir!, "auth.json"), "utf8"))?.tokens).accountId; } catch { return undefined; }
+	return a.dir ? codexFields(a.dir)?.accountId : undefined;
 }
 /** What is wrong with where a Codex account keeps its login: the shared ~/.codex, or the same login as another account. */
 export function codexDirProblem(a: Account, list: Account[] = inventory()): string | undefined {
@@ -185,7 +205,7 @@ export function ready(a: Account): boolean {
 	if (loginState(a).ended) return false;
 	if (!a.configDir) return true;
 	if (existsSync(join(a.configDir, ".credentials.json"))) return true;
-	try { return !!JSON.parse(readFileSync(join(a.configDir, ".claude.json"), "utf8"))?.oauthAccount; } catch { return false; }
+	return !!claudeFields(a.configDir)?.oauth;
 }
 
 export function claudeKeychainService(configDir?: string): string {
