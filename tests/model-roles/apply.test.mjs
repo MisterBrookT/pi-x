@@ -4,7 +4,7 @@
 // role until cleared ('follow role' option in this-session scope)." And: "/model" goes to ours, not Pi's.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import modelRoles, { OPEN_EVENT } from "../../plugins/model-roles/index.ts";
 import { modelCommand, openModelSelector } from "../../plugins/editor/index.ts";
@@ -98,4 +98,21 @@ test("the SmartEditor wraps Pi's onSubmit: /model opens ours, other text reaches
 	ed.onSubmit("/model opus"); ed.onSubmit("/model"); ed.onSubmit("hello");
 	assert.deepEqual(opened, ["opus", ""]); assert.deepEqual(toPi, ["hello"]);
 	ed.handleInput("\x0c"); assert.deepEqual(opened, ["opus", "", ""], "ctrl+l");
+});
+
+// brook 12-19 (tools): saving desk then meta left only {"role":"meta"} in models-apply.json, so a desk session missed its
+// switch. Each role keeps its own save time.
+test("saving two roles back to back switches both; an old one-role file still applies", async () => {
+	fresh();
+	const d = session("desk"), m = session("meta");
+	await d.fire("session_start"); await m.fire("session_start");
+	setRole("desk", gemini); setRole("meta", gemini);
+	await d.tick(); await m.tick();
+	assert.equal(d.s.model.id, "gemini-4-neon", "desk still switches after a later meta save");
+	assert.equal(m.s.model.id, "gemini-4-neon");
+	const w = session("worker"); await w.fire("session_start");
+	writeFileSync(join(process.env.PHI_HOME, "models-apply.json"), JSON.stringify({ role: "worker", at: Date.now() + 1000 }));
+	setRole("scout", gemini); // keeps the older file's worker stamp
+	await w.tick(); assert.equal(w.s.model.id, "claude-opus-5-5", "worker's list is unchanged, but the stamp is read");
+	assert.ok(JSON.parse(readFileSync(join(process.env.PHI_HOME, "models-apply.json"), "utf8")).roles.worker, "older stamp kept per role");
 });

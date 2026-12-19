@@ -1,5 +1,5 @@
 // brook 12-19 (/model roles tab): a save applies in place. The writer (shared/role-models.ts) stamps models-apply.json
-// {role, at}; each session checks it at agent_end and on a 5 s tick and applies once per `at` when the stamp is its role:
+// {roles: {role: at}}; each session checks its own role's time at agent_end and on a 5 s tick and applies once per `at`:
 // pi.setModel(the first signed-in entry) + pi.setThinkingLevel, now when idle, at turn end when busy. A session's own pick
 // (/model, Ctrl+P: a model_select not made by a role apply) wins over its role until `follow role` clears it.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -26,7 +26,7 @@ export class RoleApplier {
 
 	/** Start: the current stamp is already in effect for this session (its role was taken from the file). */
 	start(ctx: ExtensionContext) {
-		this.seen = readApplyStamp()?.at ?? 0;
+		this.seen = readApplyStamp(sessionRole(ctx))?.at ?? 0;
 		const last = customs(ctx, OVERRIDE_ENTRY).at(-1)?.data?.on;
 		this.override = typeof last === "boolean" ? last : false;
 	}
@@ -69,11 +69,11 @@ export class RoleApplier {
 
 	/** Check the stamp (agent_end and the tick). Applies once per `at`, only when idle, only for this session's role. */
 	async check(ctx: ExtensionContext, turnEnded = false): Promise<string | undefined> {
-		const stamp = readApplyStamp();
+		const stamp = readApplyStamp(sessionRole(ctx)); // this role's own save time: another role's later save can't hide it
 		if (!stamp || stamp.at <= this.seen) return undefined;
 		if (!turnEnded && !ctx.isIdle()) return undefined; // busy: the stamp stays unseen until the turn ends
 		this.seen = stamp.at;
-		if (stamp.role !== sessionRole(ctx) || this.overridden(ctx)) return undefined;
+		if (this.overridden(ctx)) return undefined;
 		const r = await this.applyRole(ctx);
 		ctx.ui.notify(`models.yaml saved: ${r}`, r.startsWith(stamp.role) ? "info" : "warning");
 		return r;

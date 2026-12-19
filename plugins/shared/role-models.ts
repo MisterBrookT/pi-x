@@ -87,11 +87,22 @@ export function pickForRole(role: string, available: { provider: string; id: str
 }
 
 // ---- The one writer (brook 12-19, /model roles tab). Keeps the file's comments (yaml Document API), validates the result
-// before writing, writes atomically (tmp + rename) and stamps models-apply.json {role, at} so live sessions of that role
+// before writing, writes atomically (tmp + rename) and stamps models-apply.json {roles: {role: at}} so live sessions of that role
 // switch in place (plugins/model-roles/apply.ts).
 export const formatEntry = (m: RoleModel): string => `${m.provider}/${m.id}${m.thinking ? `:${m.thinking}` : ""}`;
 const applyFile = () => join(phiHome(), "models-apply.json");
 export interface ApplyStamp { role: string; at: number }
+/** brook 12-19: one save time per role, so saving desk then meta leaves both pending (one {role, at} lost the first). */
+type ApplyFile = { roles: Record<string, number> };
+function readApplyFile(): ApplyFile {
+	try {
+		const s = JSON.parse(readFileSync(applyFile(), "utf8")) as { roles?: Record<string, unknown>; role?: unknown; at?: unknown };
+		const roles: Record<string, number> = {};
+		for (const [k, v] of Object.entries(s.roles ?? {})) if (typeof v === "number") roles[k] = v;
+		if (typeof s.role === "string" && typeof s.at === "number") roles[s.role] = Math.max(roles[s.role] ?? 0, s.at); // the older one-role file
+		return { roles };
+	} catch { return { roles: {} }; }
+}
 
 function writeAtomic(path: string, text: string) {
 	mkdirSync(dirname(path), { recursive: true });
@@ -100,12 +111,11 @@ function writeAtomic(path: string, text: string) {
 	renameSync(tmp, path);
 }
 
-/** The last save's stamp, or undefined. */
-export function readApplyStamp(): ApplyStamp | undefined {
-	try {
-		const s = JSON.parse(readFileSync(applyFile(), "utf8")) as Partial<ApplyStamp>;
-		return typeof s.role === "string" && typeof s.at === "number" ? { role: s.role, at: s.at } : undefined;
-	} catch { return undefined; }
+/** The last save's stamp for `role`, or (no role) the newest save of any role; undefined when none. */
+export function readApplyStamp(role?: string): ApplyStamp | undefined {
+	const entries = Object.entries(readApplyFile().roles).filter(([r]) => role === undefined || r === role);
+	const [r, at] = entries.sort((a, b) => b[1] - a[1])[0] ?? [];
+	return r === undefined || at === undefined ? undefined : { role: r, at };
 }
 
 let lastAt = 0;
@@ -122,7 +132,9 @@ function writeRoleModels(role: string, edit: (doc: ReturnType<typeof parseDocume
 	cache = undefined;
 	const at = Math.max(Date.now(), lastAt + 1);
 	lastAt = at;
-	writeAtomic(applyFile(), `${JSON.stringify({ role, at } satisfies ApplyStamp)}\n`);
+	const stamps = readApplyFile();
+	stamps.roles[role] = at;
+	writeAtomic(applyFile(), `${JSON.stringify(stamps)}\n`);
 	return table;
 }
 
