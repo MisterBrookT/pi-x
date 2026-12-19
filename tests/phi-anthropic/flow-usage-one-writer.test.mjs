@@ -67,26 +67,21 @@ test("a reading replaces the account's record and clears what older code left (r
 	assert.deepEqual(u.b, { left: 40, checkedAt: 2 });
 });
 
-// Audit bug 1: "a 0% account with an expired token may never be read again".
-test("the poll renews an expired login to read it, at most once an hour per account; never a switched-off account", async () => {
+// Audit bug 1: "a 0% account with an expired token may never be read again". brook 12-19 (claude-renew.md): the hub's
+// renewal job (account/claude-renew.ts, every 5 min, routable or not) keeps logins current; the poll only reads.
+test("the poll reads stored logins and never renews; an expired one fails as 'login expired'; never a switched-off account", async () => {
 	const dir = id => { const d = join(home, `claude-${id}`); mkdirSync(d, { recursive: true }); return d; };
 	const login = (id, expiresAt) => writeFileSync(join(dir(id), ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: `stored-${id}`, expiresAt } }));
 	writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "fresh", label: "f", configDir: dir("fresh") }, { id: "old", label: "o", configDir: dir("old") }, { id: "off", label: "x", configDir: dir("off"), disabled: true }] }));
 	seed(home, "accounts-usage.json", {});
 	const t0 = Date.now();
 	login("fresh", t0 + 10 * 3600_000); login("old", t0 - 1000); login("off", t0 - 1000);
-	const renewed = [], asked = [];
-	let now = t0;
-	const deps = { now: () => now, minAgeMs: 0, renew: async d => { renewed.push(d); return "renewed-old"; }, fetch: async (_u, init) => { asked.push(init.headers.Authorization); return Response.json({ five_hour: { utilization: 10 }, seven_day: { utilization: 30 } }); } };
-	await pollAccountUsage(new AbortController().signal, deps);
-	assert.deepEqual(asked, ["Bearer stored-fresh", "Bearer renewed-old"]);
-	assert.deepEqual(renewed, [dir("old")]);
-	assert.equal(kit.usage().old.left, 70); assert.equal(kit.usage().off, undefined);
-	const failing = { ...deps, renew: async d => { renewed.push(d); throw new Error("renewal failed"); } };
-	now += 61 * 60_000; await pollAccountUsage(new AbortController().signal, failing);
-	now += 5 * 60_000; const r = await pollAccountUsage(new AbortController().signal, failing);
-	assert.equal(renewed.length, 2, "a failed renewal is not tried again within the hour");
-	assert.deepEqual(r.map(x => [x.id, x.status]), [["fresh", "updated"], ["old", "failed"]]);
+	const asked = [];
+	const r = await pollAccountUsage(new AbortController().signal, { now: () => t0, minAgeMs: 0, fetch: async (_u, init) => { asked.push(init.headers.Authorization); return Response.json({ five_hour: { utilization: 10 }, seven_day: { utilization: 30 } }); } });
+	assert.deepEqual(asked, ["Bearer stored-fresh"]);
+	assert.deepEqual(r.map(x => [x.id, x.status, x.error]), [["fresh", "updated", undefined], ["old", "failed", "login expired"]]);
+	assert.equal(kit.usage().off, undefined);
+	assert.doesNotMatch(readFileSync(join(root, "plugins/phi-anthropic/account-usage.ts"), "utf8"), /readClaudeToken|renewWithClaude/);
 });
 
 // Audit, lower: "bad accounts.json falls back to defaults and drops disabled flags".

@@ -307,6 +307,10 @@ export function leftFromCodexUsage(d: { rate_limit?: { limit_reached?: boolean; 
 
 /** Stored Claude Code OAuth token of a profile, read-only: <configDir>/.credentials.json, else the macOS keychain
  * item Claude Code uses. Never renews (no claude run); the value never leaves the caller. */
+/** The stored Claude login's access-token end (epoch ms), 0 when none; read-only, never the token. */
+export function storedClaudeExpiry(a: Account): number {
+	try { const e = JSON.parse(storedClaudeCredential(a) ?? "")?.claudeAiOauth?.expiresAt; return typeof e === "number" ? e : 0; } catch { return 0; }
+}
 export async function storedClaudeToken(a: Account): Promise<{ value: string; expires: number }> {
 	const raw = storedClaudeCredential(a);
 	const o = raw ? JSON.parse(raw)?.claudeAiOauth : undefined;

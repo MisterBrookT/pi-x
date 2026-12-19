@@ -11,6 +11,7 @@ import { evidence, readEvents } from "./route-log.ts";
 import { readAgyUsage } from "./agy.ts";
 import { agyBinary, agySignedIn, inventory, removeRegistration, lastAccountUsed, rows, sessionAccounts, signInCommand, type Account, type AccountRow } from "./accounts.ts";
 import { renewalProblem, startCodexRenew } from "./codex-renew.ts";
+import { claudeRenewalProblem, startClaudeRenew } from "./claude-renew.ts";
 import { checkFinished, checkPassedAt, notePoll, pollRefused, signinInput, signinStatus, startSignin, withCheck, type SigninDeps } from "./signin.ts";
 
 /** The account rows (data) plus what the failure log says: an account with a limit or login failure on record shows
@@ -36,8 +37,8 @@ function loginTrouble(r: AccountRow, a: Account | undefined, events: ReturnType<
 	const after = Math.max(r.observedAt ?? 0, checkPassedAt(r.id) ?? 0);
 	const refused = r.state !== "signedOut" ? authFailed(r, events, after) ?? pollRefused(r.id, after) : undefined;
 	if (refused) r = { ...r, state: "signedOut", problem: refused, signIn: r.signIn ?? signInCommand(a) };
-	// brook 12-19: a Codex login phi could not renew needs signing in again.
-	const renewal = a.provider === "codex" ? renewalProblem(r.id) : undefined;
+	// brook 12-19: a Codex or Claude login phi could not renew needs signing in again.
+	const renewal = a.provider === "codex" ? renewalProblem(r.id) : claudeRenewalProblem(r.id);
 	return renewal ? { ...r, problem: r.problem ? `${r.problem}; ${renewal}` : renewal, signIn: r.signIn ?? signInCommand(a) } : r;
 }
 /** Its last outcome was a refused login (a 401/403 answer or an `auth` route event, whichever is newer): "login refused <date>". */
@@ -135,5 +136,6 @@ export function startUsagePoll(log: (s: string) => void, o: { everyMs?: number; 
 
 // The public hub API (core/hub-plugin.ts): the hub service finds this file and loads these.
 export const hub = accountsHub();
-/** The usage poll and the daily Codex login renewal (codex-renew.ts), one job: the hub API takes one per plugin. */
-export const job: HubJob = log => { const stops = [startUsagePoll(log), startCodexRenew(log)]; return () => { for (const s of stops) s(); }; };
+/** The usage poll, the daily Codex login renewal (codex-renew.ts) and the 5-min Claude one (claude-renew.ts), one job: the
+ * hub API takes one per plugin. */
+export const job: HubJob = log => { const stops = [startUsagePoll(log), startCodexRenew(log), startClaudeRenew(log)]; return () => { for (const s of stops) s(); }; };
