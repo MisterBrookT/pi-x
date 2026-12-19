@@ -2,11 +2,14 @@
 // or job that owns it through the process tree. Owners: Phi processes from the 1-minute proc-usage rows (usage.ts, pid +
 // session name) and job shells from the job guard's pid files (plugins/job/memory.ts writes <tmp>/phi-jobs/phi-job-*.json).
 // A process belongs to its nearest owning ancestor; one with none is grouped by its command.
+// brook 12-19: a session goes by its chat board name ('phi/worker-2', plugins/chat), not a subagent brief's first words;
+// else its session name, else its folder.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { join } from "node:path";
 import { logRead } from "../core/phidb.ts";
+import { board } from "../chat/chat.ts";
 import { parseSwap } from "./resources.ts";
 import { tmpdir as tmpdirOf } from "node:os";
 import type { Section } from "./view.ts";
@@ -59,10 +62,13 @@ export function macSummary(s: MacSample, cores = 10): { red: boolean; text: stri
 	return { red: s.pressure >= 4 || s.load[0]! > cores * 2, text: `mac: load ${s.load[0]!.toFixed(1)}, memory ${PRESSURE[s.pressure] ?? s.pressure}${g ? `; heaviest ${groupLine(g)}` : ""}` };
 }
 
-/** Phi sessions from the last 3 min of proc-usage rows, plus live job shells from their pid files. */
-function readOwners(now = Date.now(), dir = join(tmpdirOf(), "phi-jobs")): Owner[] {
+/** Phi sessions from the last 3 min of proc-usage rows (named by the board), plus live job shells from their pid files. */
+export function readOwners(now = Date.now(), dir = join(tmpdirOf(), "phi-jobs")): Owner[] {
 	const out: Owner[] = [];
-	for (const r of logRead("proc-usage", now - 3 * 60_000)) { const d = r.data; if (d?.pid) out.push({ pid: d.pid, kind: "session", name: d.name || String(d.cwd ?? "").split("/").at(-1) || `pid ${d.pid}` }); }
+	const live = (() => { try { return board(); } catch { return []; } })();
+	const bySession = new Map(live.filter(p => p.session).map(p => [p.session, p.name])), byPid = new Map(live.map(p => [p.pid, p.name]));
+	const boardName = (d: { pid: number; session?: string }) => (d.session && bySession.get(d.session)) || byPid.get(d.pid);
+	for (const r of logRead("proc-usage", now - 3 * 60_000)) { const d = r.data; if (d?.pid) out.push({ pid: d.pid, kind: "session", name: boardName(d) || d.name || String(d.cwd ?? "").split("/").at(-1) || `pid ${d.pid}` }); }
 	for (const f of existsSync(dir) ? readdirSync(dir).filter(n => /^phi-job-.*\.json$/.test(n)) : []) {
 		try { const j = JSON.parse(readFileSync(join(dir, f), "utf8")); const pid = Number(readFileSync(join(dir, f.replace(/\.json$/, ".pid")), "utf8")); if (pid) out.push({ pid, kind: "job", name: `${j.session ? `${j.session}: ` : ""}${j.label}` }); } catch { /* not started yet or gone */ }
 	}

@@ -22,6 +22,7 @@ import jHooks from "./web/js/02b-foryou-hooks.ts";
 import j09 from "./web/js/07b-foryou-feed.ts";
 import j09b from "./web/js/07c-foryou-log.ts";
 import j09c from "./web/js/07d-people.ts";
+import jAct from "./web/js/07e-foryou-act.ts";
 import j15 from "./web/js/11-job-cards.ts";
 import jMem from "./web/js/17-memory-sheet.ts";
 import j20 from "./web/js/16-foryou-click.ts";
@@ -47,6 +48,8 @@ export const web: WebPieces = {
 		{ feature: "foryou", file: "foryou/web/css/v2/00-foryou-colours.ts", after: "core/css/07-board-tree.ts", text: fyCssColours },
 		{ feature: "foryou", file: "foryou/web/css/v2/13b-timeline.ts", after: "core/css/07-board-tree.ts", text: c16 },
 		{ feature: "foryou", file: "foryou/web/css/v2/19b-foryou-log.ts", after: "core/css/07-board-tree.ts", text: c24b },
+		{ feature: "foryou", file: "foryou/web/css/v2/04-feed-detail.ts", after: "core/css/07-board-tree.ts", text: c06 },
+		{ feature: "foryou", file: "foryou/web/css/v2/13c-foryou-detail.ts", after: "core/css/07-board-tree.ts", text: c17 },
 		{ feature: "foryou", file: "foryou/web/css/50-v2-foryou.ts", after: "core/css/07-board-tree.ts", text: cV2 },
 	],
 	js: [
@@ -57,6 +60,7 @@ export const web: WebPieces = {
 		{ feature: "foryou", file: "foryou/web/js/07b-foryou-feed.ts", after: "features/exp-doodle/js/04a-doodle.ts", text: j09 },
 		{ feature: "foryou", file: "foryou/web/js/07c-foryou-log.ts", after: "features/exp-doodle/js/04a-doodle.ts", text: j09b },
 		{ feature: "foryou", file: "foryou/web/js/07d-people.ts", after: "features/exp-doodle/js/04a-doodle.ts", text: j09c },
+		{ feature: "foryou", file: "foryou/web/js/07e-foryou-act.ts", after: "features/exp-doodle/js/04a-doodle.ts", text: jAct },
 		{ feature: "foryou", file: "foryou/web/js/11-job-cards.ts", after: "features/ask-cards/js/10-ask-cards.ts", text: j15 },
 		{ feature: "foryou", file: "foryou/web/js/16-foryou-click.ts", after: "core/js/15-shell-ui.ts", text: j20 },
 		{ feature: "foryou", file: "foryou/web/js/36-inspector-section.ts", after: "features/workspace/js/36b-inspector.ts", text: jInsp },
@@ -65,6 +69,7 @@ export const web: WebPieces = {
 		{ feature: "foryou", file: "foryou/web/js/v2/04b-foryou-time.ts", after: "term/script/06-details.ts", text: j05 },
 		{ feature: "foryou", file: "foryou/web/js/v2/07a-timeline.ts", after: "term/script/06-details.ts", text: j08 },
 		{ feature: "foryou", file: "foryou/web/js/v2/07c-foryou-log.ts", after: "term/script/06-details.ts", text: j09b },
+		{ feature: "foryou", file: "foryou/web/js/v2/07e-foryou-act.ts", after: "term/script/06-details.ts", text: jAct },
 		{ feature: "foryou", file: "foryou/web/js/50-v2-foryou.ts", after: "term/script/06-details.ts", text: jV2 },
 	],
 };

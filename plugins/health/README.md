@@ -5,7 +5,7 @@
 - `/health dev`: one row per repo in `knobs.dev.repos` (`config.ts`; name and GitHub slug): CI (last 8 runs as dots, median/p90 duration and red count over 7 days, current state), PR open-to-merge median and merged per day (7 days), commits per day on main (7 days), nightly (phi: kv `nightly` plus its start line in ~/.phi/logs/nightly.log; others: a workflow named nightly, else `-`), main (red since the first red push run after the last green). From kv `health-dev`, refreshed by the health runner (`dev.ts refreshDev`, `gh run list`, `gh pr list`, `gh api commits`) every ~10 min; the title shows the cache age. `node plugins/health/dev.ts` refreshes now.
 - `/health <repo>`: the last 15 runs, open PRs with age, the last merged with time to merge, a 14-day commit sparkline, the nightly's failed tests.
 - `/health agents [week|day] [repo]`: where agent time goes (the old `/pulse`, rules below); `/health agents usage`: slash command and phone action counts, 30 days.
-- `/health mac`: load 1/5/15, memory pressure, swap, and processes grouped to the session (proc-usage rows) or job (the job guard's pid files) that owns them through the process tree; unowned ones by command (`mac.ts`).
+- `/health mac`: load 1/5/15, memory pressure, swap, and processes grouped to the session (proc-usage rows) or job (the job guard's pid files) that owns them through the process tree; unowned ones by command (`mac.ts`). A session goes by its chat board name (`phi/worker-2`), else its session name, else its folder.
 - `/health rhythm [days]`: sleep, active hours and rhythm (`report.ts`, the old `/health [days]`).
 
 Evening hours: a display-only wrap-up warning, once per clock hour on brook's first message. Nothing is blocked; no override (brook 11-20).

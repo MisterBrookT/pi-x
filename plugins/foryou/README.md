@@ -9,7 +9,7 @@ Models: rounds use role `4u-round`, the quota fallback `helper-fallback` (`share
 
 ## How it is built
 
-`index.ts` is the Pi extension (the 4u list in every session, `remember`); `route.ts` picks where a prompt from the list goes (no 4u session since 12-14: the area's meta session, else the open session, else it stays); `daemon.ts` is the launchd daemon that runs rounds; `hub.ts` its phone routes; `web.ts` + `web/` its phone page pieces.
+`index.ts` is the Pi extension (the 4u list in every session, `remember`); `route.ts` picks where a prompt from the list goes (no 4u session since 12-14: the area's meta session, else the open session, else it stays); `daemon.ts` is the launchd daemon that runs rounds; `hub.ts` its phone routes; `web.ts` + `web/` its phone page pieces; both pages share the post page, Do it, reply and Close (`web/js/07e-foryou-act.ts`: one message through POST `/api/foryou/batch`), today's page prefilling the composer first, the New page acting from the inspector.
 
 ```mermaid
 flowchart LR
