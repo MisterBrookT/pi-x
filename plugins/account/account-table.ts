@@ -1,8 +1,8 @@
 // /account: one plain table of every managed login (Claude and Codex). Metadata only, never tokens.
 import { agyPlan, agyUsage, readAgyUsage } from "./agy.ts";
-import { ageText, agyBinary, agySignedIn, inventory, planOf, loginCommand, loginEmail, loginState, ready, refreshUsage, usage, wrongLogin, type Account, type Usage } from "./accounts.ts";
+import { ageText, agyBinary, agySignedIn, codexDirProblem, inventory, planOf, loginCommand, loginEmail, loginState, ready, refreshUsage, usage, wrongLogin, type Account, type Usage } from "./accounts.ts";
 
-export interface TableRow { id: string; email?: string; provider: "claude" | "codex" | "google"; state: "ok" | "signedOut" | "disabled" | "wrongLogin"; expected?: string; plan?: string; configDir?: string; dir?: string; usage: Usage; loginEndsAt?: number }
+export interface TableRow { id: string; problem?: string; email?: string; provider: "claude" | "codex" | "google"; state: "ok" | "signedOut" | "disabled" | "wrongLogin"; expected?: string; plan?: string; configDir?: string; dir?: string; usage: Usage; loginEndsAt?: number }
 
 const STATE = { ok: "ok", signedOut: "signed out", disabled: "disabled", wrongLogin: "wrong login" } as const;
 
@@ -15,8 +15,13 @@ function tableRows(now = Date.now()): TableRow[] {
 		const wrong = a.disabled ? undefined : wrongLogin(a);
 		const state = a.disabled ? "disabled" : !ready(a) ? "signedOut" : wrong !== undefined ? "wrongLogin" : "ok";
 		const email = loginEmail(a), p = planOf(a);
-		return { id: a.id, ...(email ? { email } : {}), ...(p ? { plan: p } : {}), ...(wrong !== undefined ? { expected: a.email } : {}), provider, state, ...(a.configDir ? { configDir: a.configDir } : {}), ...(a.dir ? { dir: a.dir } : {}), usage: u[a.id] ?? {}, ...(login.loginEndsAt ? { loginEndsAt: login.loginEndsAt } : {}) };
+		return { id: a.id, ...problemOf(a), ...(email ? { email } : {}), ...(p ? { plan: p } : {}), ...(wrong !== undefined ? { expected: a.email } : {}), provider, state, ...(a.configDir ? { configDir: a.configDir } : {}), ...(a.dir ? { dir: a.dir } : {}), usage: u[a.id] ?? {}, ...(login.loginEndsAt ? { loginEndsAt: login.loginEndsAt } : {}) };
 	}).concat(googleRow());
+}
+/** brook 12-19 (codex guard): a Codex account in the shared ~/.codex, or holding another account's login. */
+function problemOf(a: Account): { problem?: string } {
+	const problem = a.disabled ? undefined : codexDirProblem(a);
+	return problem ? { problem } : {};
 }
 /** brook 12-19: Google (agy) is a row of /account too, with its plan and its Gemini quota. */
 function googleRow(): TableRow[] {
@@ -46,9 +51,10 @@ export function accountTable(rows: TableRow[], now = Date.now(), timeZone?: stri
 	}
 	const w = table[0].map((_, i) => Math.max(...table.map(r => r[i].length)));
 	const lines = table.map(r => r.map((c, i) => c.padEnd(w[i])).join("  ").trimEnd());
+	const where = shown.filter(r => r.problem).map(r => `${r.id}: ${r.problem}`);
 	const wrong = shown.filter(r => r.state === "wrongLogin").map(r => `${r.id}: signed in as ${r.email ?? "unknown"}, expected ${r.expected}. Not used until signed in as ${r.expected}.`);
-	const signIn = shown.filter(r => r.state === "signedOut" || r.state === "wrongLogin").map(r => `Sign in ${name(r)}: ${loginCommand(r)}`);
-	return [...lines, ...(wrong.length ? ["", ...wrong] : []), ...(signIn.length ? ["", ...signIn] : [])].join("\n");
+	const signIn = shown.filter(r => r.state === "signedOut" || r.state === "wrongLogin" || r.problem).map(r => `Sign in ${name(r)}: ${loginCommand(r)}`);
+	return [...lines, ...(where.length || wrong.length ? ["", ...where, ...wrong] : []), ...(signIn.length ? ["", ...signIn] : [])].join("\n");
 }
 
 /** Refresh stale Claude readings (stored tokens only, like `accounts-cli usage`), then render. */

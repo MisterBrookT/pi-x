@@ -21,8 +21,9 @@ export interface Usage { left?: number; resetsAt?: string; fiveHourLeft?: number
 
 import { kvGet, kvSet } from "../core/phidb.ts";
 import { agyPlan, agyUsage } from "./agy.ts";
-import { readConfig, writeAccounts } from "../core/config.ts";
+import { readConfig, writeAccounts, type AccountEntry } from "../core/config.ts";
 import { PHI_TMUX } from "../core/launch.ts";
+import { loginOf } from "../phi-codex/codex-auth.ts";
 const read = <T>(k: string, d: T): T => kvGet<T>(k, d);
 const write = (k: string, v: unknown) => kvSet(k, v);
 
@@ -103,6 +104,43 @@ export function removeRegistration(id: string): boolean {
 }
 /** Which login family a routing call is about. Claude is the default everywhere, so existing callers are unchanged. */
 export type Provider = "claude" | "codex";
+/** brook 12-19 (16:47 the ChatGPT desktop app signed in to ~/.codex as another account; ~/.codex was phi's apple): ~/.codex
+ * is shared with the ChatGPT/Codex apps and the plain `codex` CLI, so no phi Codex account may live there. A Codex account
+ * with no dir means ~/.codex too. */
+export const sharedCodexDir = (a: { provider?: string; dir?: string }): boolean =>
+	a.provider === "codex" && resolve(a.dir ?? join(homedir(), ".codex")) === resolve(homedir(), ".codex");
+/** Where a Codex account signs in: its own dir, ~/.codex-<id> when its dir is the shared one. */
+export const codexHome = (a: { id?: string; provider?: string; dir?: string }): string | undefined =>
+	sharedCodexDir(a) ? join(homedir(), `.codex-${a.id ?? "phi"}`) : a.dir;
+/** The ChatGPT account id a Codex dir holds, undefined when unreadable. */
+function codexLoginId(a: Account): string | undefined {
+	try { return loginOf(JSON.parse(readFileSync(join(a.dir!, "auth.json"), "utf8"))?.tokens).accountId; } catch { return undefined; }
+}
+/** What is wrong with where a Codex account keeps its login: the shared ~/.codex, or the same login as another account. */
+export function codexDirProblem(a: Account, list: Account[] = inventory()): string | undefined {
+	if (a.provider !== "codex") return undefined;
+	if (sharedCodexDir(a)) return `shared with the ChatGPT app; sign in again to ~/.codex-${a.id}`;
+	const mine = codexLoginId(a);
+	if (!mine) return undefined;
+	const same = list.filter(x => x.provider === "codex" && !x.disabled && !sharedCodexDir(x) && codexLoginId(x) === mine).map(x => x.id);
+	return same.length > 1 ? `${same.slice(0, -1).join(", ")} and ${same.at(-1)} hold the same login` : undefined;
+}
+/** brook 12-19: a Codex account in the shared ~/.codex moves to its own ~/.codex-<id> (empty, 0700) before it signs in; its
+ * config entry is rewritten through writeAccounts. Nothing is copied: the new dir starts empty. */
+export function ownCodexDir(a: Account): Account {
+	if (!sharedCodexDir(a)) return a;
+	const dir = codexHome(a)!;
+	mkdirSync(dir, { recursive: true, mode: 0o700 });
+	writeAccounts(inventory().map(x => x.id === a.id ? { ...x, dir } : x) as AccountEntry[]);
+	return { ...a, dir };
+}
+/** brook 12-19: each Codex account carries the email it must be signed in as; the first passed sign-in check records the login's. */
+export function pinCodexEmail(id: string): void {
+	const list = inventory(), a = list.find(x => x.id === id);
+	if (!a || a.provider !== "codex" || a.email || sharedCodexDir(a)) return;
+	const email = loginEmail(a);
+	if (email) writeAccounts(list.map(x => x.id === id ? { ...x, email } : x) as AccountEntry[]);
+}
 /** Logins of one provider. Claude never sees a Codex entry and the reverse. */
 export const accounts = (provider: Provider = "claude"): Account[] =>
 	inventory().filter(a => provider === "claude" ? !a.provider || a.provider === "claude" : a.provider === provider);
@@ -143,7 +181,7 @@ function accountEvent(id: string, event: "usage", fields: Record<string, unknown
  * profile listed as ready cost an hour). A login whose stored credential has ended is signed out (brook 11-27). */
 export function ready(a: Account): boolean {
 	if (a.disabled) return false;
-	if (a.provider === "codex") return !!a.dir && existsSync(join(a.dir, "auth.json"));
+	if (a.provider === "codex") return !!a.dir && !sharedCodexDir(a) && existsSync(join(a.dir, "auth.json"));
 	if (loginState(a).ended) return false;
 	if (!a.configDir) return true;
 	if (existsSync(join(a.configDir, ".credentials.json"))) return true;
@@ -310,22 +348,29 @@ export async function refreshUsage(options: { token?: (a: Account) => Promise<st
 /** Safe shell word: plain when it can be, else single-quoted. */
 export const shellWord = (s: string) => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
 /** The official login command of an account (brook 12-18: one sign-in path; the /account table and the page button share it). */
-export function loginCommand(a: { provider?: string; configDir?: string; dir?: string }): string {
+export function loginCommand(a: { id?: string; provider?: string; configDir?: string; dir?: string }): string {
 	if (a.provider === "google") return `${shellWord(agyBinary() ?? AGY_HOMEBREW)} login`;
-	if (a.provider === "codex") return `${a.dir ? `CODEX_HOME=${shellWord(a.dir)} ` : ""}codex login`;
+	if (a.provider === "codex") { const dir = codexHome(a); return `${dir ? `CODEX_HOME=${shellWord(dir)} ` : ""}codex login`; }
 	return `${a.configDir ? `CLAUDE_CONFIG_DIR=${shellWord(a.configDir)} ` : ""}claude auth login`;
 }
 /** The tmux session a sign-in runs in, on the hub's server (tmux forbids "." and ":" in names). */
 export const signinSession = (id: string) => `signin-${id.replace(/[.:]/g, "_")}`;
 /** The login in a form that also works from the phone (brook 12-19): Codex's device code (a URL and a one-time code), agy's
  * no-browser (a URL, then a pasted code). Claude's own login already prints a URL and takes a pasted code. */
-export const deviceLoginCommand = (a: { provider?: string; configDir?: string; dir?: string }) =>
+export const deviceLoginCommand = (a: { id?: string; provider?: string; configDir?: string; dir?: string }) =>
 	a.provider === "codex" ? `${loginCommand(a)} --device-auth` : a.provider === "google" ? `${loginCommand(a)} --no-browser` : loginCommand(a);
 /** What runs in that session: the login, then a pause so its last words stay readable. */
 /** brook 12-19 (signin-apple and signin-crew stayed open after the login): the session ends with the login. On success it
  * closes after 2 s; on failure it shows the exit code and stays 60 s so the error can be read. */
-export const signinScript = (a: { provider?: string; configDir?: string; dir?: string }) =>
-	`${deviceLoginCommand(a)}; rc=$?; echo; if [ $rc -eq 0 ]; then echo Done. This tab can close.; sleep 2; else echo "Sign-in failed (exit $rc). Done. This tab can close."; sleep 60; fi`;
+export const signinScript = (a: { id?: string; provider?: string; configDir?: string; dir?: string; email?: string }) =>
+	`${deviceLoginCommand(a)}; rc=$?;${pinCheck(a)} echo; if [ $rc -eq 0 ]; then echo Done. This tab can close.; sleep 2; else echo "Sign-in failed (exit $rc). Done. This tab can close."; sleep 60; fi`;
+/** brook 12-19: a Codex login made as another email than the account's pin fails like a failed login (exit 3, 60 s). */
+function pinCheck(a: { id?: string; provider?: string; dir?: string; email?: string }): string {
+	const dir = codexHome(a);
+	if (a.provider !== "codex" || !a.email || !dir) return "";
+	const js = `const [d,w]=process.argv.slice(1);let g;try{const t=JSON.parse(require("fs").readFileSync(d+"/auth.json","utf8")).tokens.id_token;g=JSON.parse(Buffer.from(t.split(".")[1],"base64url")).email}catch{}if(String(g).toLowerCase()!==w.toLowerCase()){console.log("signed in as "+(g||"an unreadable account")+", expected "+w);process.exit(3)}`;
+	return ` if [ $rc -eq 0 ]; then ${shellWord(process.execPath)} -e ${shellQuote(js)} ${shellWord(dir)} ${shellWord(a.email)} || rc=3; fi;`;
+}
 /** How a terminal views a sign-in session: attach only (phi#87: only the hub creates sessions on its server). */
 export const signinAttach = (id: string) => `tmux -L ${PHI_TMUX} attach -t =${signinSession(id)}`;
 const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -377,9 +422,9 @@ export function rows(now = Date.now()): AccountRow[] {
 		const left = x?.left ?? b.left, isReady = ready(a);
 		const state = !isReady ? "signedOut" : left === undefined ? "unknown" : !x?.checkedAt || isStale(x.checkedAt, now) ? "stale" : "ok";
 		const last = health[a.id], wrong = wrongLogin(a), login = provider === "claude" ? loginState(a, now) : { ended: false };
-		const needs = state === "signedOut" || wrong !== undefined;
+		const where = codexDirProblem(a), needs = state === "signedOut" || wrong !== undefined || !!where;
 		// brook 12-19: say why a login is out, with its date when the credential has one.
-		const problem = login.ended ? `login ended${login.loginEndsAt ? ` ${new Date(login.loginEndsAt).toISOString().slice(0, 10)}` : ""}` : wrong !== undefined ? `signed in as ${wrong || "an unreadable account"}, expected ${a.email}` : undefined;
+		const problem = login.ended ? `login ended${login.loginEndsAt ? ` ${new Date(login.loginEndsAt).toISOString().slice(0, 10)}` : ""}` : [wrong !== undefined ? `signed in as ${wrong || "an unreadable account"}, expected ${a.email}` : "", where ?? ""].filter(Boolean).join("; ") || undefined;
 		return { id: a.id, label: a.label, provider, ...extra, ...(needs ? { signIn: signInCommand(a) } : {}), ...(problem ? { problem } : {}), ...(left !== undefined ? { left } : {}), ...(x?.resetsAt ?? b.resetsAt ? { resetsAt: x?.resetsAt ?? b.resetsAt } : {}), ...(b.binding ? { window: b.binding } : {}), state,
 			...(x?.checkedAt ? { observedAt: x.checkedAt } : {}),
 			...(last ? { lastResponse: { status: last.status, reason: last.reason, at: last.at } } : {}) };

@@ -97,7 +97,7 @@ export function usageFetch(env: NodeJS.ProcessEnv = process.env): typeof fetch {
 /** One reading of both families -> what failed, as one line ("" when every account was read). */
 export async function readUsage(signal: AbortSignal, get: typeof fetch = usageFetch()): Promise<string> {
 	const [claude, codex, auth] = await Promise.all([import("../phi-anthropic/account-usage.ts"), import("../phi-codex/usage.ts"), import("../phi-codex/codex-auth.ts")]);
-	const [a, b] = await Promise.allSettled([claude.pollAccountUsage(signal, { fetch: get }), codex.pollCodexUsage(signal, { fetch: get, token: (home, signal) => auth.codexToken(home, { signal, fetch: get }) })]);
+	const [a, b] = await Promise.allSettled([claude.pollAccountUsage(signal, { fetch: get }), codex.pollCodexUsage(signal, { fetch: get, token: (home, signal) => auth.codexToken(home, { signal, fetch: get, expect: codexPin(home) }) })]);
 	for (const r of [a, b]) if (r.status === "fulfilled") notePoll(r.value ?? []);
 	// brook 12-19: Google's Gemini quota (`agy usage`), when agy is installed and signed in.
 	const bin = agyBinary();
@@ -105,6 +105,9 @@ export async function readUsage(signal: AbortSignal, get: typeof fetch = usageFe
 	const bad = [a, b].flatMap(r => r.status === "rejected" ? [String((r.reason as Error)?.message ?? r.reason)] : (r.value ?? []).filter(x => x.status === "failed").map(x => `${x.id}: ${x.error}`));
 	return bad.join("; ");
 }
+
+/** The login a Codex dir must hold: its account's email pin (brook 12-19: the poll renews too, so it refuses another login). */
+const codexPin = (home: string) => { const e = inventory().find(a => a.provider === "codex" && a.dir === home)?.email; return e ? { email: e } : undefined; };
 
 /** Every 5 minutes: fresh enough for the phone rows and routing, light on the providers' usage endpoints. */
 const POLL_MS = 5 * 60_000;

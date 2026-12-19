@@ -7,10 +7,10 @@ import { homedir } from "node:os";
 import { quietly } from "../core/stale.ts";
 import { kvGet, kvSet } from "../core/phidb.ts";
 import { ensureTmuxServer, PHI_TMUX } from "../core/launch.ts";
-import { agyBinary, inventory, leftFromCodexUsage, recordUsage, refreshUsage, signinAttach, signinScript, signinSession, wrongLogin, type Account, type AccountRow } from "./accounts.ts";
+import { agyBinary, inventory, leftFromCodexUsage, ownCodexDir, pinCodexEmail, recordUsage, refreshUsage, signinAttach, signinScript, signinSession, wrongLogin, type Account, type AccountRow } from "./accounts.ts";
 
-export interface Check { at: number; ok: boolean; reason?: string }
-interface Record_ { signinAt?: number; at?: number; ok?: boolean; reason?: string }
+export interface Check { at: number; ok: boolean; reason?: string; state?: "wrongLogin" }
+interface Record_ { signinAt?: number; at?: number; ok?: boolean; reason?: string; state?: "wrongLogin" }
 const KEY = "account-check";
 const all = (): Record<string, Record_> => kvGet<Record<string, Record_>>(KEY, {});
 const put = (id: string, r: Record_) => kvSet(KEY, { ...all(), [id]: { ...all()[id], ...r } });
@@ -31,8 +31,9 @@ const account = (id: string): (Account | { id: string; provider: "google" }) | u
 
 /** Create (or reuse) the login session; a second click or a second device sees the same login. */
 export async function startSignin(id: string, deps: SigninDeps = {}): Promise<{ attach: string; session: string; created: boolean } | undefined> {
-	const a = account(id);
+	let a = account(id);
 	if (!a) return undefined;
+	if (a.provider === "codex") a = ownCodexDir(a as Account);
 	const tmux = T(deps), name = signinSession(id);
 	await (deps.ensure ?? ensureTmuxServer)(PHI_TMUX);
 	const running = (await tmux(["-L", PHI_TMUX, "has-session", "-t", `=${name}`])).code === 0;
@@ -65,7 +66,7 @@ export async function signinStatus(id: string, deps: SigninDeps = {}): Promise<{
 	const pane = r.code === 0 ? parsePane(r.out) : { done: false, tail: [] as string[] };
 	if (r.code !== 0 || pane.done) await checkIfPending(id, deps);
 	const c = all()[id];
-	return { running: r.code === 0, ...pane, ...(c?.at !== undefined ? { check: { at: c.at, ok: !!c.ok, ...(c.reason ? { reason: c.reason } : {}) } } : {}) };
+	return { running: r.code === 0, ...pane, ...(c?.at !== undefined ? { check: { at: c.at, ok: !!c.ok, ...(c.reason ? { reason: c.reason } : {}), ...(c.state ? { state: c.state } : {}) } } : {}) };
 }
 
 /** POST /api/accounts/signin/<id>/input {text}: type one line into the login (a pasted code), then Enter. */
@@ -88,7 +89,8 @@ function checkIfPending(id: string, deps: SigninDeps = {}): Promise<void> {
 		p = (async () => {
 			let r: Omit<Check, "at">;
 			try { r = await (deps.check ?? checkAccount)(id); } catch (e) { r = { ok: false, reason: String((e as Error)?.message ?? e).slice(0, 200) }; }
-			put(id, { at: (deps.now ?? Date.now)(), ok: r.ok, ...(r.ok ? { reason: undefined } : { reason: r.reason }) });
+			if (r.ok) try { pinCodexEmail(id); } catch { /* config unreadable: the pin waits for the next check */ }
+			put(id, { at: (deps.now ?? Date.now)(), ok: r.ok, state: r.state, ...(r.ok ? { reason: undefined } : { reason: r.reason }) });
 		})().finally(() => inflight.delete(id));
 		inflight.set(id, p);
 	}
@@ -110,11 +112,11 @@ async function checkAccount(id: string): Promise<Omit<Check, "at">> {
 	if (!a) return { ok: false, reason: "unknown account" };
 	if (a.provider === "google") return new Promise(ok => execFile(agyBinary() ?? "agy", ["login", "--status"], { timeout: 20_000 }, quietly(e => ok(e ? { ok: false, reason: e.killed ? "agy login --status timed out" : "agy says signed out" } : { ok: true }))));
 	const acc = a as Account, wrong = wrongLogin(acc);
-	if (wrong !== undefined) return { ok: false, reason: `signed in as ${wrong || "an unreadable account"}, expected ${acc.email}` };
+	if (wrong !== undefined) return { ok: false, state: "wrongLogin", reason: `signed in as ${wrong || "an unreadable account"}, expected ${acc.email}` };
 	const { usageFetch } = await import("./hub.ts"), get = usageFetch(), signal = AbortSignal.timeout(60_000);
 	if (acc.provider === "codex") {
 		const { codexToken, accountIdOf } = await import("../phi-codex/codex-auth.ts");
-		const token = await codexToken(acc.dir!, { signal, fetch: get });
+		const token = await codexToken(acc.dir!, { signal, fetch: get, ...(acc.email ? { expect: { email: acc.email } } : {}) });
 		const res = await get("https://chatgpt.com/backend-api/wham/usage", { headers: { authorization: `Bearer ${token}`, "chatgpt-account-id": accountIdOf(token) ?? "", "user-agent": "phi-codex" }, signal });
 		if (!res.ok) return { ok: false, reason: `usage call answered HTTP ${res.status}` };
 		recordUsage(acc.id, leftFromCodexUsage(await res.json() as Parameters<typeof leftFromCodexUsage>[0]));

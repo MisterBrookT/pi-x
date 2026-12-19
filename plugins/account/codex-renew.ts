@@ -1,3 +1,5 @@
+// brook 12-19 (codex guard): renewal only writes an account's own dir and refuses another login there: the shared ~/.codex
+// is skipped, and codexToken gets the account's email pin (else the account id already in the dir).
 // brook 12-19: phi is the only sign-in place and the only renewer of the Codex logins (~/.codex, ~/.codex-crew); a gateway
 // reads a stripped copy, so a login must never go stale. Once a day (and 1 min after the hub starts) the hub renews every
 // enabled Codex login whose access token ends within 2 days, through phi-codex's codexToken (its lock and re-read stay).
@@ -7,7 +9,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { quiet, quietly } from "../core/stale.ts";
 import { kvGet, kvSet } from "../core/phidb.ts";
-import { accounts, loginMtime } from "./accounts.ts";
+import { accounts, loginMtime, sharedCodexDir } from "./accounts.ts";
 
 const RENEW_MARGIN_MS = 2 * 86400_000;
 const KEY = "codex-renew";
@@ -20,16 +22,16 @@ export async function renewCodexLogins(log: (line: string) => void, o: { fetch?:
 	const { readFileSync } = await import("node:fs");
 	const current = (dir: string) => { try { return JSON.parse(readFileSync(join(dir, "auth.json"), "utf8"))?.tokens?.access_token as string | undefined; } catch { return undefined; } };
 	const out: { id: string; status: "renewed" | "fresh" | "failed"; error?: string }[] = [], failed = failures();
-	for (const a of accounts("codex").filter(a => !a.disabled && a.dir && existsSync(join(a.dir, "auth.json")))) {
+	for (const a of accounts("codex").filter(a => !a.disabled && a.dir && !sharedCodexDir(a) && existsSync(join(a.dir, "auth.json")))) {
 		const before = current(a.dir!);
 		try {
-			const after = await codexToken(a.dir!, { marginMs: RENEW_MARGIN_MS, fetch: o.fetch, signal: o.signal, now: o.now });
+			const after = await codexToken(a.dir!, { expect: a.email ? { email: a.email } : undefined, marginMs: RENEW_MARGIN_MS, fetch: o.fetch, signal: o.signal, now: o.now });
 			delete failed[a.id];
 			if (after === before) { out.push({ id: a.id, status: "fresh" }); continue; }
 			log(`codex login ${a.id} renewed, valid until ${new Date(tokenExpiry(after)).toISOString().slice(0, 16)}`);
 			out.push({ id: a.id, status: "renewed" });
 		} catch (e) {
-			const msg = String((e as Error)?.message ?? e), status = /\((\d{3})\)/.exec(msg)?.[1] ?? (/no refresh token/.test(msg) ? "no refresh token" : msg.replace(/^phi-codex: /, "").slice(0, 60));
+			const msg = String((e as Error)?.message ?? e), status = /\((\d{3})\)/.exec(msg)?.[1] ?? (/no refresh token/.test(msg) ? "no refresh token" : msg.replace(/^phi-codex: /, "").replace(/^login in \S+ is /, "login is ").slice(0, 80));
 			failed[a.id] = { at: (o.now ?? Date.now)(), status };
 			log(`codex login ${a.id} renewal failed: ${status}`);
 			out.push({ id: a.id, status: "failed", error: status });

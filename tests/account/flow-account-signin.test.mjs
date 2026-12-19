@@ -42,7 +42,8 @@ test("signed-out codex and claude rows carry a sign-in line (phi#87: the hub cre
 	assert.match(K.signinScript({ provider: "codex", dir: codexOut }), new RegExp(`^CODEX_HOME='${codexOut.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}' codex login --device-auth; rc=\\$\\?;`));
 	assert.match(K.signinScript({ configDir: claudeOut }), new RegExp(`CLAUDE_CONFIG_DIR=${claudeOut.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")} claude auth login`));
 	assert.equal(K.loginCommand({ provider: "codex", dir: codexOut }), `CODEX_HOME='${codexOut}' codex login`);
-	assert.equal(K.loginCommand({ provider: "codex" }), "codex login");
+	// brook 12-19 (codex guard): never the shared ~/.codex; an account with no dir signs in to ~/.codex-<id>.
+	assert.match(K.loginCommand({ id: "x", provider: "codex" }), /^CODEX_HOME=\S+\/\.codex-x codex login$/);
 	assert.equal(K.loginCommand({}), "claude auth login");
 });
 
