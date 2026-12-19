@@ -11,7 +11,7 @@ import { loadAgents, promptText } from "./config.ts";
 import { hubClient, registerRun, type Hub } from "./run.ts";
 import { claimDesk, DESK, DESK_TICK_MS, deskNow, leaveDesk, linkMetas, linkUnderDesk, META } from "./desk.ts";
 import { singleInterval } from "../core/single-timer.ts";
-import { pickForRole, readRoleModels } from "../shared/role-models.ts";
+import { pickForRole, readRoleModels, withRoleApply } from "../shared/role-models.ts";
 
 const ENTRY = "phi-agent";
 
@@ -52,7 +52,9 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 	};
 	// brook 12-18: the model comes from ~/.phi/models.yaml (role pi = table plain), set only when a role is newly taken,
 	// never on resume or /reload, so a /model pick stays. A role not in the table falls back to its agents.config model.
-	const takeModel = async (name: string, role: Role | undefined, ctx: ExtensionContext, quiet = false) => {
+	// brook 12-19: a role's model is not the session's own pick (plugins/model-roles tells the two apart by this).
+	const takeModel = (name: string, role: Role | undefined, ctx: ExtensionContext, quiet = false) => withRoleApply(() => takeModelNow(name, role, ctx, quiet));
+	const takeModelNow = async (name: string, role: Role | undefined, ctx: ExtensionContext, quiet = false) => {
 		const { table, error } = readRoleModels(), key = name === "pi" ? "plain" : name;
 		if (error) ctx.ui.notify(`agent: ${error}`, "error");
 		if (table[key]) return setPick(name, key, role, ctx, quiet);

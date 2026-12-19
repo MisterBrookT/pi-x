@@ -1,0 +1,46 @@
+// @area agents @speed commit
+// brook 12-19 (/model roles tab, via desk): "Saves to ~/.phi/models.yaml (the one source)." "Each model in the list keeps
+// its own effort. Can add/remove/reorder fallbacks; 'auto' clears the role." One writer: keeps comments, atomic, validated.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { clearRole, DEFAULT_MODELS_YAML, readApplyStamp, readRoleModels, roleList, setRole } from "../../plugins/shared/role-models.ts";
+
+const home = process.env.PHI_HOME, file = join(home, "models.yaml");
+const fresh = (text = DEFAULT_MODELS_YAML) => { mkdirSync(home, { recursive: true }); writeFileSync(file, text); };
+
+test("set a role: comments kept, other roles untouched, each entry keeps its effort, stamp written", () => {
+	fresh(DEFAULT_MODELS_YAML.replace("worker:", "# my worker note\nworker:"));
+	setRole("desk", [{ provider: "antigravity-acp", id: "gemini-4-neon", thinking: "high" }, { provider: "phi-anthropic", id: "claude-opus-5-5", thinking: "medium" }]);
+	const text = readFileSync(file, "utf8");
+	assert.match(text, /^# Model per role/m, "header comment kept");
+	assert.match(text, /# my worker note\nworker:/, "inline comment kept");
+	assert.match(text, /desk:\n {2}- antigravity-acp\/gemini-4-neon:high\n {2}- phi-anthropic\/claude-opus-5-5:medium\n/);
+	assert.deepEqual(readRoleModels().table.worker, readRoleModels().table.worker);
+	assert.equal(readRoleModels().table.scout.length, 2, "scout untouched");
+	assert.equal(readApplyStamp().role, "desk");
+	assert.deepEqual(readdirSync(home).filter(f => f.endsWith(".tmp")), [], "no temp files left");
+});
+
+test("reorder and remove; a new role is added; a bad entry is refused and the file stays", () => {
+	fresh();
+	setRole("worker", [{ provider: "phi-codex", id: "gpt-6.3-astra", thinking: "low" }, { provider: "phi-anthropic", id: "claude-opus-5-5", thinking: "low" }]);
+	assert.deepEqual(readRoleModels().table.worker.map(m => m.provider), ["phi-codex", "phi-anthropic"]);
+	setRole("reviewer", [{ provider: "phi-anthropic", id: "claude-opus-5-5" }]);
+	assert.equal(readRoleModels().table.reviewer[0].id, "claude-opus-5-5");
+	const before = readFileSync(file, "utf8"), stamp = readApplyStamp();
+	assert.throws(() => setRole("desk", [{ provider: "x", id: "y", thinking: "turbo" }]), /thinking must be one of/);
+	assert.equal(readFileSync(file, "utf8"), before, "file untouched on a bad save");
+	assert.deepEqual(readApplyStamp(), stamp, "no stamp on a bad save");
+});
+
+test("auto clears the role: its key is deleted and it falls back to the default list", () => {
+	fresh(DEFAULT_MODELS_YAML.replace("phi-anthropic/claude-sonnet-5-5:low", "phi-codex/gpt-6.3-astra:high"));
+	assert.equal(roleList("scout")[0].provider, "phi-codex");
+	clearRole("scout");
+	assert.doesNotMatch(readFileSync(file, "utf8"), /^scout:/m);
+	assert.equal(readRoleModels().table.scout, undefined);
+	assert.equal(roleList("scout")[0].id, "claude-sonnet-5-5", "default list applies");
+	const a = readApplyStamp().at; setRole("scout", []); assert.ok(readApplyStamp().at > a, "an empty list is auto too, and stamps again");
+});

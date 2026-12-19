@@ -52,6 +52,21 @@ export function completionSuggestion(text: string, wordCompletion: Pick<WordComp
 	return suffix && !/\s/.test(suffix) ? suffix : undefined;
 }
 
+/** brook 12-19 (/model roles tab): `/model`, `/model <term>` and Ctrl+L go to plugins/model-roles first (pi.events);
+ * when nothing takes them (that plugin off, or not in the TUI) they stay Pi's. Returns true when taken. */
+export const MODEL_OPEN_EVENT = "phi:model-selector:open";
+export function openModelSelector(pi: Pick<ExtensionAPI, "events">, search?: string): boolean {
+	const req: { search?: string; handled?: boolean } = { search };
+	pi.events.emit(MODEL_OPEN_EVENT, req);
+	return req.handled === true;
+}
+/** The search term when `text` is Pi's /model command, else undefined (null = bare /model). */
+export function modelCommand(text: string): string | null | undefined {
+	const t = text.trim();
+	if (t === "/model") return null;
+	return t.startsWith("/model ") ? t.slice(7).trim() || null : undefined;
+}
+
 export default function smartEditor(pi: ExtensionAPI) {
 	const images = new Map<number, ImageReference>();
 	let nextImageId = 1;
@@ -70,7 +85,20 @@ export default function smartEditor(pi: ExtensionAPI) {
 					let on = (this as any).focused === true;
 					Object.defineProperty(this, "focused", { configurable: true, enumerable: true, get: () => on, set: (v: boolean) => { on = v; setEditorFocused(v); } });
 					this.wordCompletion.onUpdate = () => tui.requestRender();
+					// Pi sets onSubmit after this factory returns: wrap whatever it sets so /model reaches ours first.
+					let submit: ((text: string) => void) | undefined;
+					Object.defineProperty(this, "onSubmit", {
+						configurable: true, enumerable: true, get: () => (submit ? this.submitFirst : undefined),
+						set: (fn: ((text: string) => void) | undefined) => { submit = fn; },
+					});
+					this.submitFirst = (text: string) => {
+						const term = modelCommand(text);
+						if (term !== undefined && openModelSelector(pi, term ?? undefined)) return;
+						submit?.(text);
+					};
 				}
+
+				private submitFirst: (text: string) => void = () => {};
 
 				private inlineSuggestion(): string | undefined {
 					const lines = this.getLines();
@@ -113,6 +141,7 @@ export default function smartEditor(pi: ExtensionAPI) {
 				}
 
 				override handleInput(data: string): void {
+					if (keybindings.matches(data, "app.model.select") && openModelSelector(pi)) return;
 					if (matchesKey(data, "tab")) {
 						const suggestion = this.inlineSuggestion();
 						if (suggestion) {

@@ -34,6 +34,7 @@
       "./plugins/mermaid/index.ts",
       "./plugins/question/index.ts",
       "./plugins/editor/index.ts",
+      "./plugins/model-roles/index.ts",
       "./plugins/terminal-support/index.ts",
       "./plugins/todo/index.ts",
       "./plugins/subagents/index.ts",

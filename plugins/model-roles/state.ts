@@ -1,0 +1,185 @@
+// brook 12-19 (/model roles tab): the roles view's state, pure (no Pi, no file, no terminal), so its logic is tested
+// without a screen. The selector (selector.ts) maps keys to these actions and renders the state.
+// Levels: roles (every role and its list) -> role (one role's ordered list: change, effort, add, remove, reorder, auto)
+// -> models (search all models, signed-in first) -> sign-in (an unsigned provider) | effort (off..xhigh) -> back to role.
+import { THINKING, type RoleModel, type RoleTable } from "../shared/role-models.ts";
+
+export interface ModelInfo { provider: string; id: string; name?: string; signed: boolean }
+export type Action =
+	| "up" | "down" | "enter" | "back" | "save" | "remove" | "moveUp" | "moveDown"
+	| { type: "type"; text: string } | "backspace";
+export type Effect =
+	| { type: "save"; role: string; list: RoleModel[] | null }
+	| { type: "signin"; provider: string }
+	| { type: "exit" }
+	| undefined;
+
+type Level = "roles" | "role" | "models" | "signin" | "effort";
+const ADD = -1, AUTO = -2;
+
+export class RolesState {
+	level: Level = "roles";
+	cursor = 0;
+	role = "";
+	/** The role's list being edited; null = auto (the key is deleted, the default list applies). */
+	draft: RoleModel[] | null = null;
+	dirty = false;
+	query = "";
+	/** The entry the model pick replaces (ADD = a new fallback at the end). */
+	editing = ADD;
+	picked: ModelInfo | undefined;
+	private roleCursor = 0;
+
+	table: RoleTable;
+	roles: string[];
+	models: ModelInfo[];
+	defaults: (role: string) => RoleModel[] | undefined;
+	constructor(table: RoleTable, roles: string[], models: ModelInfo[], defaults: (role: string) => RoleModel[] | undefined = () => undefined) {
+		this.table = table; this.roles = roles; this.models = models; this.defaults = defaults;
+	}
+
+	/** What a role resolves to now (its own key, else the default list). */
+	listOf(role: string): RoleModel[] | undefined { return this.table[role] ?? this.defaults(role); }
+	isAuto(role: string): boolean { return !this.table[role]; }
+	signed(m: { provider: string; id: string }): boolean { return this.models.some(x => x.provider === m.provider && x.id === m.id && x.signed); }
+	/** The first signed-in entry of a list (the active one). */
+	activeIndex(list: RoleModel[] | null | undefined): number { return list?.findIndex(m => this.signed(m)) ?? -1; }
+
+	/** The role level's rows: each entry, then "add a fallback", then "auto". */
+	roleRows(): number[] { return [...(this.draft ?? []).map((_, i) => i), ADD, AUTO]; }
+	/** The models matching the search, signed-in first, then by provider and id. */
+	filtered(): ModelInfo[] {
+		const words = this.query.toLowerCase().split(/\s+/).filter(Boolean);
+		const hay = (m: ModelInfo) => `${m.provider}/${m.id} ${m.name ?? ""}`.toLowerCase();
+		return this.models.filter(m => words.every(w => hay(m).includes(w)))
+			.sort((a, b) => Number(b.signed) - Number(a.signed) || a.provider.localeCompare(b.provider) || a.id.localeCompare(b.id));
+	}
+	rowCount(): number {
+		switch (this.level) {
+			case "roles": return this.roles.length;
+			case "role": return this.roleRows().length;
+			case "models": return this.filtered().length;
+			case "effort": return THINKING.length;
+			case "signin": return 1;
+		}
+	}
+	rowKind(): number { return this.roleRows()[this.cursor] ?? ADD; }
+
+	act(a: Action): Effect {
+		if (typeof a === "object") return this.type(a.text);
+		const n = this.rowCount();
+		switch (a) {
+			case "up": if (n) this.cursor = (this.cursor - 1 + n) % n; return;
+			case "down": if (n) this.cursor = (this.cursor + 1) % n; return;
+			case "backspace": return this.type(null);
+			case "enter": return this.enter();
+			case "back": return this.back();
+			case "save": return this.save();
+			case "remove": return this.remove();
+			case "moveUp": return this.move(-1);
+			case "moveDown": return this.move(1);
+		}
+	}
+
+	private type(text: string | null): Effect {
+		if (this.level !== "models") return;
+		this.query = text === null ? this.query.slice(0, -1) : this.query + text;
+		this.cursor = 0;
+	}
+
+	private open(role: string) {
+		this.role = role;
+		this.draft = this.table[role] ? this.table[role]!.map(m => ({ ...m })) : null;
+		this.dirty = false;
+		this.level = "role";
+		this.cursor = 0;
+	}
+
+	private enter(): Effect {
+		switch (this.level) {
+			case "roles": {
+				const role = this.roles[this.cursor];
+				if (!role) return;
+				this.roleCursor = this.cursor;
+				this.open(role);
+				return;
+			}
+			case "role": {
+				const kind = this.rowKind();
+				if (kind === AUTO) { this.draft = null; this.dirty = true; this.cursor = 0; return; }
+				this.editing = kind;
+				this.query = "";
+				this.level = "models";
+				const current = kind >= 0 ? this.draft![kind] : undefined;
+				const at = current ? this.filtered().findIndex(m => m.provider === current.provider && m.id === current.id) : -1;
+				this.cursor = Math.max(0, at);
+				return;
+			}
+			case "models": {
+				const m = this.filtered()[this.cursor];
+				if (!m) return;
+				this.picked = m;
+				if (!m.signed) { this.level = "signin"; this.cursor = 0; return; }
+				this.toEffort();
+				return;
+			}
+			case "signin": return { type: "signin", provider: this.picked!.provider };
+			case "effort": {
+				const thinking = THINKING[this.cursor]!;
+				const m: RoleModel = { provider: this.picked!.provider, id: this.picked!.id, thinking };
+				const list = this.draft ?? [];
+				if (this.editing >= 0 && this.editing < list.length) list[this.editing] = m;
+				else list.push(m);
+				this.draft = list;
+				this.dirty = true;
+				this.level = "role";
+				this.cursor = this.editing >= 0 ? this.editing : list.length - 1;
+				return;
+			}
+		}
+	}
+
+	private toEffort() {
+		const old = this.editing >= 0 ? this.draft?.[this.editing] : undefined;
+		this.level = "effort";
+		this.cursor = Math.max(0, THINKING.indexOf(old?.thinking ?? "medium"));
+	}
+
+	private back(): Effect {
+		switch (this.level) {
+			case "roles": return { type: "exit" };
+			case "role": this.level = "roles"; this.cursor = this.roleCursor; this.draft = null; this.dirty = false; return;
+			case "models": this.level = "role"; this.cursor = Math.max(0, this.editing); return;
+			case "signin": this.level = "models"; this.cursor = Math.max(0, this.filtered().indexOf(this.picked!)); return;
+			case "effort": this.level = "models"; this.cursor = Math.max(0, this.filtered().indexOf(this.picked!)); return;
+		}
+	}
+
+	private save(): Effect {
+		if (this.level === "roles" || !this.role) return;
+		const list = this.draft && this.draft.length ? this.draft.map(m => ({ ...m })) : null;
+		if (list) this.table = { ...this.table, [this.role]: list };
+		else { const { [this.role]: _gone, ...rest } = this.table; this.table = rest; }
+		this.dirty = false;
+		this.level = "role";
+		return { type: "save", role: this.role, list };
+	}
+
+	private remove(): Effect {
+		const kind = this.rowKind();
+		if (this.level !== "role" || kind < 0 || !this.draft) return;
+		this.draft.splice(kind, 1);
+		this.dirty = true;
+		this.cursor = Math.min(this.cursor, this.roleRows().length - 1);
+	}
+
+	private move(d: number): Effect {
+		const kind = this.rowKind(), list = this.draft;
+		if (this.level !== "role" || kind < 0 || !list) return;
+		const to = kind + d;
+		if (to < 0 || to >= list.length) return;
+		[list[kind], list[to]] = [list[to]!, list[kind]!];
+		this.dirty = true;
+		this.cursor = to;
+	}
+}

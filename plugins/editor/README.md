@@ -1,6 +1,6 @@
 # editor
 
-Smarter input box: completions, @mentions.
+Smarter input box: completions, @mentions. `/model`, `/model <term>` and Ctrl+L go to plugins/model-roles first (Pi's when that plugin is off).
 
 ## How it is built
 

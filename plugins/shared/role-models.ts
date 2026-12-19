@@ -1,8 +1,8 @@
 // brook 12-18: "choose the model by role from one config table he edits", after oh-my-pi's `modelRoles`: role -> ordered
 // list, the first signed-in model wins. The table is <phi home>/models.yaml; missing = written with the defaults below.
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { parse } from "yaml";
+import { isSeq, parse, parseDocument, Scalar } from "yaml";
 import { phiHome } from "../core/phi-home.ts";
 
 export const DEFAULT_MODELS_YAML = `# Model per role (after oh-my-pi's modelRoles). Each role: an ordered list; the first signed-in model wins.
@@ -23,7 +23,7 @@ scout:
   - antigravity-acp/gemini-4-neon:low
 `;
 
-const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh"] as const;
+export const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh"] as const;
 export interface RoleModel { provider: string; id: string; thinking?: typeof THINKING[number] }
 export type RoleTable = Record<string, RoleModel[]>;
 
@@ -74,7 +74,85 @@ export function readRoleModels(): { table: RoleTable; error?: string } {
 /** @public the table (role -> ordered list). */
 export const roleModels = (): RoleTable => readRoleModels().table;
 
+/** The roles every table shows, in this order; other keys in the file follow. */
+export const STANDARD_ROLES = ["desk", "meta", "plain", "worker", "scout"] as const;
+/** The built-in list of a role (what `auto`, a role with no key in the file, falls back to). */
+export const defaultList = (role: string): RoleModel[] | undefined => DEFAULTS[role];
+/** A role's list: its key in the file, else the built-in default list (brook 12-19: `auto` = the default list). */
+export const roleList = (role: string): RoleModel[] | undefined => roleModels()[role] ?? DEFAULTS[role];
+
 /** The role's first entry present in `available`; undefined = no list or none signed in. */
 export function pickForRole(role: string, available: { provider: string; id: string }[]): RoleModel | undefined {
-	return roleModels()[role]?.find(m => available.some(a => a.provider === m.provider && a.id === m.id));
+	return roleList(role)?.find(m => available.some(a => a.provider === m.provider && a.id === m.id));
 }
+
+// ---- The one writer (brook 12-19, /model roles tab). Keeps the file's comments (yaml Document API), validates the result
+// before writing, writes atomically (tmp + rename) and stamps models-apply.json {role, at} so live sessions of that role
+// switch in place (plugins/model-roles/apply.ts).
+export const formatEntry = (m: RoleModel): string => `${m.provider}/${m.id}${m.thinking ? `:${m.thinking}` : ""}`;
+const applyFile = () => join(phiHome(), "models-apply.json");
+export interface ApplyStamp { role: string; at: number }
+
+function writeAtomic(path: string, text: string) {
+	mkdirSync(dirname(path), { recursive: true });
+	const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
+	writeFileSync(tmp, text);
+	renameSync(tmp, path);
+}
+
+/** The last save's stamp, or undefined. */
+export function readApplyStamp(): ApplyStamp | undefined {
+	try {
+		const s = JSON.parse(readFileSync(applyFile(), "utf8")) as Partial<ApplyStamp>;
+		return typeof s.role === "string" && typeof s.at === "number" ? { role: s.role, at: s.at } : undefined;
+	} catch { return undefined; }
+}
+
+let lastAt = 0;
+/** Change the file with `edit` on its YAML document; throws (file untouched) if the result is not a valid table. */
+function writeRoleModels(role: string, edit: (doc: ReturnType<typeof parseDocument>) => void): RoleTable {
+	const path = modelsFile();
+	const text = existsSync(path) ? readFileSync(path, "utf8") : DEFAULT_MODELS_YAML;
+	const doc = parseDocument(text);
+	if (doc.errors.length) throw new Error(`${path}: ${doc.errors[0]!.message}; fix it by hand first`);
+	edit(doc);
+	const out = doc.toString();
+	const table = parseRoleModels(out);
+	writeAtomic(path, out);
+	cache = undefined;
+	const at = Math.max(Date.now(), lastAt + 1);
+	lastAt = at;
+	writeAtomic(applyFile(), `${JSON.stringify({ role, at } satisfies ApplyStamp)}\n`);
+	return table;
+}
+
+/** Set a role's ordered list (an empty list clears it). Items already in the file keep their comments. */
+export function setRole(role: string, list: RoleModel[]): RoleTable {
+	if (!/^[\w-]+$/.test(role)) throw new Error(`"${role}" is not a role name`);
+	if (!list.length) return clearRole(role);
+	const values = list.map(m => formatEntry(entry(role, formatEntry(m))));
+	return writeRoleModels(role, doc => {
+		const seq = doc.get(role, true);
+		if (!isSeq(seq)) { doc.set(role, doc.createNode(values)); return; }
+		values.forEach((v, i) => {
+			const item = seq.items[i];
+			if (item instanceof Scalar) item.value = v;
+			else seq.items[i] = doc.createNode(v);
+		});
+		seq.items.length = values.length;
+	});
+}
+
+/** Delete a role's key: it falls back to the built-in default list (`auto`). */
+export function clearRole(role: string): RoleTable {
+	return writeRoleModels(role, doc => { doc.delete(role); });
+}
+
+// While a role's model is being set (role taken, or a save applied), a model_select is the role's, not the session's own
+// pick; plugins/model-roles reads this to tell a session override from a role apply.
+const applying = () => ((globalThis as { __phiRoleApply?: { n: number } }).__phiRoleApply ??= { n: 0 });
+export async function withRoleApply<T>(fn: () => Promise<T>): Promise<T> {
+	applying().n++;
+	try { return await fn(); } finally { applying().n--; }
+}
+export const isRoleApply = (): boolean => applying().n > 0;
