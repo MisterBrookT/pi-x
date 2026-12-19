@@ -2,7 +2,12 @@
 // without a screen. The selector (selector.ts) maps keys to these actions and renders the state.
 // Levels: roles (every role and its list) -> role (one role's ordered list: change, effort, add, remove, reorder, auto)
 // -> models (search all models, signed-in first) -> sign-in (an unsigned provider) | effort (off..xhigh) -> back to role.
-import { THINKING, type RoleModel, type RoleTable } from "../shared/role-models.ts";
+import { STANDARD_ROLES, THINKING, type RoleModel, type RoleTable } from "../shared/role-models.ts";
+
+/** The roles shown: the standard ones, then any other key in the file. */
+export function rolesOf(table: Record<string, unknown>): string[] {
+	return [...STANDARD_ROLES, ...Object.keys(table).filter(k => !(STANDARD_ROLES as readonly string[]).includes(k))];
+}
 
 export interface ModelInfo { provider: string; id: string; name?: string; signed: boolean }
 export type Action =

@@ -8,10 +8,13 @@
 //   session of that role switches (apply.ts). Ctrl+R in all/scoped = follow role (clear this session's own pick).
 import { getAgentDir, SettingsManager, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { singleInterval } from "../core/single-timer.ts";
-import { clearRole, defaultList, readRoleModels, setRole, STANDARD_ROLES, type RoleModel } from "../shared/role-models.ts";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { clearRole, defaultList, readRoleModels, setRole, type RoleModel } from "../shared/role-models.ts";
 import { RoleApplier } from "./apply.ts";
 import { RolesModelSelector, type Paint } from "./selector.ts";
-import { RolesState, type ModelInfo } from "./state.ts";
+import { rolesOf, RolesState, type ModelInfo } from "./state.ts";
+import { seenFile } from "./hub.ts";
 
 export const OPEN_EVENT = "phi:model-selector:open";
 export interface OpenRequest { search?: string; handled?: boolean }
@@ -34,8 +37,16 @@ export function modelInfos(ctx: ExtensionContext): ModelInfo[] {
 	return reg.getAll().map(m => ({ provider: m.provider, id: m.id, name: m.name, signed: signed.has(`${m.provider}/${m.id}`) }));
 }
 
-export function rolesOf(table: Record<string, unknown>): string[] {
-	return [...STANDARD_ROLES, ...Object.keys(table).filter(k => !(STANDARD_ROLES as readonly string[]).includes(k))];
+
+/** brook 12-19 (page picker): the hub has no Pi registry, so each session writes what it sees (models and signed-in) for
+ * GET /api/model-roles (hub.ts). Written at start and when /model opens; atomic. */
+export function writeSeen(ctx: ExtensionContext) {
+	try {
+		const f = seenFile();
+		mkdirSync(dirname(f), { recursive: true });
+		writeFileSync(`${f}.${process.pid}.tmp`, JSON.stringify({ at: Date.now(), models: modelInfos(ctx) }));
+		renameSync(`${f}.${process.pid}.tmp`, f);
+	} catch { /* the page falls back to Pi's built-in registry */ }
 }
 
 /** Pi's /model <term>: an exact `provider/id` or id sets the model at once; anything else opens the selector searching it. */
@@ -67,6 +78,7 @@ export default function modelRoles(pi: ExtensionAPI, opts: { tickMs?: number; se
 		}
 		const { table, error } = readRoleModels();
 		if (error) ctx.ui.notify(error, "error");
+		writeSeen(ctx);
 		const st = new RolesState(table, rolesOf(table), modelInfos(ctx), defaultList);
 		const s = pi.getSettings() as { defaultProvider?: string; defaultModel?: string };
 		const def = s.defaultProvider && s.defaultModel ? { provider: s.defaultProvider, id: s.defaultModel } : undefined;
@@ -97,7 +109,7 @@ export default function modelRoles(pi: ExtensionAPI, opts: { tickMs?: number; se
 		void open(last, req.search).catch((e: unknown) => last?.ui.notify(`model: ${(e as Error).message}`, "error"));
 	});
 
-	pi.on("session_start", (_e, ctx) => { last = ctx; applier.start(ctx); });
+	pi.on("session_start", (_e, ctx) => { last = ctx; applier.start(ctx); writeSeen(ctx); });
 	pi.on("model_select", (e) => { applier.onModelSelect(e.source); });
 	pi.on("agent_end", async (_e, ctx) => { last = ctx; await applier.check(ctx, true); });
 	singleInterval("model-roles-apply", () => { if (last) void applier.check(last).catch(() => {}); }, opts.tickMs ?? APPLY_TICK_MS);

@@ -12,10 +12,11 @@ import { codeRelayAllowed } from "../../../../plugins/remote/hub/code-server.ts"
 import { inspectorRelayAllowed } from "../../../../plugins/remote/hub/inspector-routes.ts";
 import { groupsRelayAllowed } from "../../../../plugins/remote/hub/groups.ts";
 import { relay as agentsRelayAllowed } from "../../../../plugins/agents/hub.ts";
+import { relay as modelRolesRelayAllowed } from "../../../../plugins/model-roles/hub.ts";
 
 // The plugins register these when Pi loads them (foryou, question, phi-anthropic, remote index.ts); the hub service reads
 // each plugin's hub.ts `relay` (agents).
-for (const [name, rule] of [["foryou", forYouRelayAllowed], ["behavior", behaviorRelayAllowed], ["accounts", accountsRelayAllowed], ["mac-controls", macControlsRelayAllowed], ["inspector", inspectorRelayAllowed], ["groups", groupsRelayAllowed], ["code", codeRelayAllowed], ["agents", agentsRelayAllowed]])
+for (const [name, rule] of [["foryou", forYouRelayAllowed], ["behavior", behaviorRelayAllowed], ["accounts", accountsRelayAllowed], ["mac-controls", macControlsRelayAllowed], ["inspector", inspectorRelayAllowed], ["groups", groupsRelayAllowed], ["code", codeRelayAllowed], ["agents", agentsRelayAllowed], ["model-roles", modelRolesRelayAllowed]])
 	registerHubPlugin(name, () => ({}), rule);
 
 /** Split `src` at top-level commas/`?`/`:` (outside strings and brackets). */
