@@ -95,3 +95,17 @@ export function lintWorkflow(wf: Workflow, agents: Agents): string[] {
 /** Problems in every workflow, prefixed by its name. */
 export const lintWorkflows = (wfs: Record<string, Workflow>, agents: Agents): string[] =>
 	Object.entries(wfs).flatMap(([name, wf]) => lintWorkflow(wf, agents).map(p => `${name}: ${p}`));
+
+// brook 12-19 (desk: "The harness has no tool named session"): a role with a tools allowlist whose prompt tells it to use a
+// tool not on the list. A prompt names a tool in backticks: `session assign`, `chat`, `job`.
+const PROMPT_TOOLS = ["session", "check", "chat", "question", "job", "subagent", "finish", "history_search", "history_read", "web_search", "fetch_content", "edit", "write"] as const;
+/** Tools a role's prompt names (in backticks, first word) that its `tools` list leaves out; [] = consistent. */
+export function lintRoleTools(agents: Agents, text: (name: string) => string | undefined): string[] {
+	const out: string[] = [];
+	for (const [name, role] of Object.entries(agents)) {
+		if (!role.tools) continue;
+		const named = new Set([...(text(name) ?? "").matchAll(/`([a-z_]+)[^`]*`/g)].map(m => m[1]!).filter(t => (PROMPT_TOOLS as readonly string[]).includes(t)));
+		for (const t of named) if (!role.tools.includes(t)) out.push(`role ${name}: its prompt says \`${t}\` but ${t} is not in its tools`);
+	}
+	return out;
+}
