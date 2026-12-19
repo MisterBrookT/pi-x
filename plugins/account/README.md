@@ -64,3 +64,5 @@ An `accounts.json` that exists but cannot be read means no accounts, never the b
 
 - **Writes:** ~/.phi/config.json accounts (CLI), phi.db kv accounts-usage, account-check and account-poll (signin.ts), accounts-health.json, session-accounts.json (accounts.ts); ~/.phi/usage-turns.jsonl (usage.ts); ~/.phi/route-events.jsonl and route.json (route-log.ts).
 - **Check:** `node scripts/test-run.mjs --area models`; CLIs `node plugins/account/accounts-cli.ts list`, `node plugins/account/usage-cli.ts`.
+
+Google (agy, brook 12-19, `agy.ts`): /account and the Accounts row show it with its state, plan (pi-agy-acp's catalog.json `tier.name`, e.g. Google AI Pro) and Gemini quota from `agy usage --output-format json` (5h and weekly remaining with reset times; read by the hub's usage poll and by /account, at most once a minute; an old reading shows "-" with its age).

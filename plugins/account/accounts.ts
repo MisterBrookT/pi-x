@@ -20,6 +20,7 @@ export interface Account { id: string; label: string; email?: string; provider?:
 export interface Usage { left?: number; resetsAt?: string; fiveHourLeft?: number; fiveHourResetsAt?: string; sevenDayLeft?: number; sevenDayResetsAt?: string; checkedAt?: number }
 
 import { kvGet, kvSet } from "../core/phidb.ts";
+import { agyPlan, agyUsage } from "./agy.ts";
 import { readConfig, writeAccounts } from "../core/config.ts";
 import { PHI_TMUX } from "../core/launch.ts";
 const read = <T>(k: string, d: T): T => kvGet<T>(k, d);
@@ -346,6 +347,13 @@ export function agyBinary(): string | undefined {
 	const onPath = (process.env.PATH ?? "").split(delimiter).filter(Boolean).map(d => join(d, "agy")).find(p => existsSync(p));
 	return onPath ?? (existsSync(AGY_HOMEBREW) ? AGY_HOMEBREW : undefined);
 }
+/** brook 12-19: the Google row: signed in or not, its plan and its last Gemini reading (only windows still current). */
+function googleAccountRow(now: number): AccountRow {
+	const ok = agySignedIn(), p = agyPlan(), cur = currentUsage(agyUsage(), now), x = cur.u;
+	return { id: "google-agy", label: "Google (Antigravity)", provider: "google", state: ok ? "ok" : "signedOut", ...(p ? { plan: p } : {}),
+		...(ok && x.left !== undefined ? { left: x.left } : {}), ...(ok && x.resetsAt ? { resetsAt: x.resetsAt } : {}), ...(ok && x.checkedAt ? { observedAt: x.checkedAt } : {}),
+		...(ok && cur.stale && x.left === undefined ? { stale: true, staleAge: cur.stale } : {}), ...(ok ? {} : { signIn: signInCommand({ id: "google-agy" }) }) };
+}
 /** Signed in = official agy's token file exists and is non-empty. */
 export const agySignedIn = (): boolean => { try { return statSync(join(homedir(), ".gemini", "antigravity-cli", "antigravity-oauth-token")).size > 0; } catch { return false; } };
 
@@ -376,6 +384,6 @@ export function rows(now = Date.now()): AccountRow[] {
 			...(x?.checkedAt ? { observedAt: x.checkedAt } : {}),
 			...(last ? { lastResponse: { status: last.status, reason: last.reason, at: last.at } } : {}) };
 	});
-	if (agyBinary()) { const ok = agySignedIn(); rows.push({ id: "google-agy", label: "Google (Antigravity)", provider: "google", state: ok ? "ok" : "signedOut", ...(ok ? {} : { signIn: signInCommand({ id: "google-agy" }) }) }); }
+	if (agyBinary()) rows.push(googleAccountRow(now));
 	return rows;
 }

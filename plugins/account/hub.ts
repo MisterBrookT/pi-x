@@ -8,7 +8,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { live } from "./route-decide.ts";
 import { evidence, readEvents } from "./route-log.ts";
-import { inventory, removeRegistration, lastAccountUsed, rows, sessionAccounts, signInCommand, type Account, type AccountRow } from "./accounts.ts";
+import { readAgyUsage } from "./agy.ts";
+import { agyBinary, agySignedIn, inventory, removeRegistration, lastAccountUsed, rows, sessionAccounts, signInCommand, type Account, type AccountRow } from "./accounts.ts";
 import { renewalProblem, startCodexRenew } from "./codex-renew.ts";
 import { checkFinished, checkPassedAt, notePoll, pollRefused, signinInput, signinStatus, startSignin, withCheck, type SigninDeps } from "./signin.ts";
 
@@ -98,6 +99,9 @@ export async function readUsage(signal: AbortSignal, get: typeof fetch = usageFe
 	const [claude, codex, auth] = await Promise.all([import("../phi-anthropic/account-usage.ts"), import("../phi-codex/usage.ts"), import("../phi-codex/codex-auth.ts")]);
 	const [a, b] = await Promise.allSettled([claude.pollAccountUsage(signal, { fetch: get }), codex.pollCodexUsage(signal, { fetch: get, token: (home, signal) => auth.codexToken(home, { signal, fetch: get }) })]);
 	for (const r of [a, b]) if (r.status === "fulfilled") notePoll(r.value ?? []);
+	// brook 12-19: Google's Gemini quota (`agy usage`), when agy is installed and signed in.
+	const bin = agyBinary();
+	if (bin && agySignedIn()) await readAgyUsage(bin).catch(() => undefined);
 	const bad = [a, b].flatMap(r => r.status === "rejected" ? [String((r.reason as Error)?.message ?? r.reason)] : (r.value ?? []).filter(x => x.status === "failed").map(x => `${x.id}: ${x.error}`));
 	return bad.join("; ");
 }
