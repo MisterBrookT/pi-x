@@ -105,6 +105,8 @@ export function subagentRequest(input: Record<string, unknown>, parent?: Subagen
 /** close: drop the run from the open list (brook 11-12); returns the closed id and whether it still runs, or undefined. */
 export type CloseRun = (id: string) => { id: string; live: boolean } | undefined;
 const doneSteer = (r: any) => r?.isError && Array.isArray(r.content) && r.content.some((c: any) => /is (complete|completed|failed|stopped|paused|partial) and cannot be steered/.test(c?.text ?? ""));
+type Result = { isError?: boolean; content?: { type?: string; text?: string }[] };
+const noInterrupt = (r: Result | undefined) => !!r?.isError && Array.isArray(r.content) && r.content.some(c => /Interrupt is unsupported for .*use stop instead/.test(c?.text ?? ""));
 const text = (t: string, isError = false) => ({ content: [{ type: "text" as const, text: t }], ...(isError ? { isError } : {}), details: { mode: "management", results: [] } });
 
 export function simplifySubagent(tool: Tool, parentThinking?: () => string, parentModel?: (selected: { provider: string; id: string }) => { provider: string; id: string } | undefined, closeRun?: CloseRun, listOpen?: () => Job[]): Tool {
@@ -123,10 +125,19 @@ export function simplifySubagent(tool: Tool, parentThinking?: () => string, pare
       const model = selected && (parentModel?.(selected) ?? selected);
       const parent = model && parentThinking ? { model, thinking: parentThinking(), available: (ctx as any).modelRegistry?.getAvailable?.() ?? [] } : undefined;
       const request = subagentRequest(params, parent);
+      // brook 12-20: stop pauses a run (upstream interrupt); upstream refuses interrupt for a workflow (and external runs)
+      // with "use stop instead", so those get upstream's stop. The real tool throws that refusal (finalizeToolResult).
+      const pause = async (id: unknown) => {
+        let r: Result;
+        try { r = await tool.execute(callId, { action: "interrupt", id }, signal, update, ctx) as Result; }
+        catch (error) { r = text(String((error as Error)?.message ?? error), true); if (!noInterrupt(r)) throw error; }
+        return noInterrupt(r) ? tool.execute(callId, { action: "stop", id }, signal, update, ctx) : r;
+      };
+      if (request.action === "interrupt") return pause(request.id) as never;
       if (request.action === "close") {
         const hit = closeRun?.(request.id as string);
         if (!hit) return text(`No open subagent run ${request.id}.`, true) as never;
-        if (hit.live) await tool.execute(callId, { action: "interrupt", id: hit.id }, signal, update, ctx);
+        if (hit.live) await pause(hit.id);
         return text(`Closed ${hit.id}${hit.live ? " (it was running; stopped)" : ""}.`) as never;
       }
       if (request.action === "status" && request.view === "fleet" && listOpen) return text(compactStatus(listOpen())) as never;

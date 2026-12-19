@@ -92,7 +92,10 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 
 	const savedRoleOf = (ctx: ExtensionContext) => (ctx.sessionManager.getEntries().filter(e => e.type === "custom" && e.customType === ENTRY).at(-1) as { data?: { role?: string } } | undefined)?.data?.role;
 	// A brand-new plain session (no role, no messages yet) takes the table's plain model; anything else keeps its own.
+	// brook 12-20: a subagent child is also a brand-new roleless session, but its model is the one pi-subagents launched it
+	// with (the task's or its role's); taking table plain there ran scouts on Opus and failed them model_verification.
 	const newPlain = async (ctx: ExtensionContext) => {
+		if (process.env.PI_SUBAGENT_CHILD === "1") return; // pi-subagents' SUBAGENT_CHILD_ENV (not exported by the package)
 		if (!ctx.sessionManager.getEntries().some(e => e.type === "message")) await takeModel("pi", undefined, ctx, true).catch(() => {});
 	};
 

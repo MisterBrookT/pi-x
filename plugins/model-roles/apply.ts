@@ -69,6 +69,9 @@ export class RoleApplier {
 
 	/** Check the stamp (agent_end and the tick). Applies once per `at`, only when idle, only for this session's role. */
 	async check(ctx: ExtensionContext, turnEnded = false): Promise<string | undefined> {
+		// brook 12-20: a subagent child (pi-subagents' PI_SUBAGENT_CHILD) runs the model it was launched with; a roles save
+		// would move it to table plain and fail its model verification.
+		if (process.env.PI_SUBAGENT_CHILD === "1") return undefined;
 		const stamp = readApplyStamp(sessionRole(ctx)); // this role's own save time: another role's later save can't hide it
 		if (!stamp || stamp.at <= this.seen) return undefined;
 		if (!turnEnded && !ctx.isIdle()) return undefined; // busy: the stamp stays unseen until the turn ends
