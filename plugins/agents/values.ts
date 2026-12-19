@@ -64,11 +64,14 @@ function showResult(r: Results, state: string, v: unknown): string {
 	return v.map((x, i) => `### ${title(items[i])}\n${show(x)}`).join("\n\n");
 }
 
-/** brook 12-20: a goal's named parts. A part is `Name: value`, where `Name` is one capitalized word at the start of the goal,
+/** brook 12-20: a goal's named parts. A part is `Name: value`, where `Name` is one of GOAL_PARTS at the start of the goal,
  * of a line, or after a sentence end (". "); its value runs to the next part. `Paper: a/main.tex. Build: latexmk -pdf
  * main.tex. Pages: body <= 8` -> { Paper, Build, Pages }. A goal with no parts has none (`{{goal.X}}` is empty). */
+// brook 12-20 (tools): only these names start a goal part, so "Note: ..." inside a Fixed or Aim stays in its part.
+const GOAL_PARTS = ["Paper", "Build", "Pages", "Venue", "Fixed", "Aim"];
+const PART_START = new RegExp(`(?:^|\\n|\\.\\s+)(${GOAL_PARTS.join("|")}):\\s`, "g");
 export function goalParts(goal: string): Record<string, string> {
-	const re = /(?:^|\n|\.\s+)([A-Z][A-Za-z]*):\s/g, hits = [...goal.matchAll(re)], out: Record<string, string> = {};
+	const hits = [...goal.matchAll(PART_START)], out: Record<string, string> = {};
 	hits.forEach((m, i) => {
 		const from = m.index! + m[0].length, to = i + 1 < hits.length ? hits[i + 1]!.index! : goal.length;
 		out[m[1]!] = goal.slice(from, to).trim().replace(/\.$/, "").trim();

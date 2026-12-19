@@ -172,3 +172,11 @@ test("paper-panel: the Fixed list reaches the chair, reviewers, debaters and edi
 	assert.match(seen.improve[0], /Do not touch a Fixed decision/);
 	assert.match(seen.chair[1], /git show abc123/); assert.match(seen.chair[1], /ok is false and the first blocker is to revert/);
 });
+
+// brook 12-20 (tools): any capitalized "Word: " after a sentence started a new part, so "Note: ..." in Fixed prose split it.
+test("only known part names start a goal part; 'Note:' in prose stays in its part", () => {
+	const p = goalParts("Paper: p/main.tex. Fixed: main judge is Hydrogen. Note: keep the mid-tier rows. Aim: Best Paper. Caveat: no new runs.");
+	assert.deepEqual(Object.keys(p).sort(), ["Aim", "Fixed", "Paper"]);
+	assert.equal(p.Fixed, "main judge is Hydrogen. Note: keep the mid-tier rows");
+	assert.equal(p.Aim, "Best Paper. Caveat: no new runs");
+});

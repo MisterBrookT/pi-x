@@ -116,7 +116,8 @@ export default defineWorkflows({
   state: a check is its own step with its own result, branch and round limit, and `choose` already routes on results; a
   state keeps the graph, lint and TLA+ uniform. A model-reported number is never the check.
 - **Goal parts** (brook 12-20): `{{goal.Name}}` reads a named part of the goal: `Name: value`, where `Name` is one
-  capitalized word at the start, at a line start, or after ". "; the value runs to the next part (a trailing `.` dropped).
+  of Paper, Build, Pages, Venue, Fixed, Aim (values.ts GOAL_PARTS), at the start, at a line start, or after ". "; the value
+  runs to the next part (a trailing `.` dropped), so "Note: ..." inside a part stays in it.
   Parts are optional; a missing one renders empty, so a plain goal still works.
 - **Every back-edge carries `maxRounds`.** Running out goes to `partial`, or to the edge's `outOfRounds` state (e.g. an
   ask, so brook decides), never loops again.
