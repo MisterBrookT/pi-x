@@ -15,7 +15,8 @@ export type HubLine =
 	| { hub: "start"; token: string; state: string; role: string; prompt: string; attempt: number }
 	| { hub: "session"; token: string; session: string; tmux: string; cwd: string }
 	| { hub: "ask"; token: string; question: string; options: string[] }
-	| { hub: "rejected"; token: string; why: string };
+	| { hub: "rejected"; token: string; why: string }
+	| { hub: "command"; token: string; argv: string[]; timeout?: number };
 type Line = RunEvent | HubLine;
 
 export interface StoredRun { state: RunState; hub: HubLine[] }

@@ -1,12 +1,13 @@
 // brook 12-14 (docs/agents.md, build step 3): the hub runs subagents. The runner feeds inputs to the pure engine
 // (engine.ts decide), appends the events to the run log (store.ts) and only then carries out the effects:
 //   start_session -> a plain pi in the hub's tmux (tmux.ts, launchPi) with PHI_AGENT, PHI_RUN, the parent's PI_SESSION_ID;
+//   run_command   -> the argv (no shell) in the run's cwd; JSON stdout -> finish, exit != 0 -> failed, bad JSON -> bad_result;
 //   stop_session  -> kill that tmux session;  ask_brook -> a note to the parent session, a push, an `agents` page event.
 // At most `cap` (2) subagents run at once across every run; the rest queue in order. A timer ticks the next deadline
 // (absolute times from the log); a watch every few seconds turns a gone tmux session into `crashed` and a busy session into
 // a heartbeat. On start it replays every open run and reattaches by session id; a token that already has a session is
 // never started again, and a finished state is never touched.
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -21,6 +22,8 @@ import { checkResult } from "./values.ts";
 
 type Effect = Decision["effects"][number];
 type StartLine = Extract<HubLine, { hub: "start" }>;
+type CommandLine = Extract<HubLine, { hub: "command" }>;
+const commandLines = (d: Decision): CommandLine[] => d.effects.flatMap(e => e.type === "run_command" ? [{ hub: "command" as const, token: e.token, argv: e.argv, ...(e.timeout !== undefined ? { timeout: e.timeout } : {}) }] : []);
 interface Run { state: RunState; hub: HubLine[] }
 interface Live { run: string; token: string; tmux: string; session: string; cwd: string }
 
@@ -72,8 +75,10 @@ export function createRunner(o: RunnerOptions) {
 		if (!d.events.length) return d;
 		const starts = startLines(d);
 		const asks = d.effects.flatMap(e => e.type === "ask_brook" ? [{ hub: "ask" as const, token: e.token, question: e.question, options: e.options }] : []);
-		write(id, [...d.events, ...starts, ...asks]); // the log first; effects after, so a crash in between replays safely
-		r.state = d.state!; r.hub.push(...starts, ...asks);
+		const cmds = commandLines(d);
+		write(id, [...d.events, ...starts, ...asks, ...cmds]); // the log first; effects after, so a crash in between replays safely
+		r.state = d.state!; r.hub.push(...starts, ...asks, ...cmds);
+		for (const c of cmds) command(id, r, c);
 		for (const l of starts) queue.push({ run: id, line: l });
 		for (const e of d.effects) if (e.type === "stop_session") stop(id, e.token); else if (e.type === "ask_brook") askBrook(id, e);
 		// A finished session closes a moment later (its finish call returns first); a crashed one is cleaned up now.
@@ -98,6 +103,19 @@ export function createRunner(o: RunnerOptions) {
 		if (parent) o.ctx.note?.(parent, line);
 		o.ctx.notify({ title: `${r.state.name} needs you`, body: e.question.slice(0, 140), session: parent ?? "", tag: `ask-${id}` });
 		o.ctx.publish("agents", summary(r));
+	}
+
+	// ------------------------------------------------------------ run states (brook 12-20)
+	/** Run a `run` state's argv in the run's cwd. No shell: each argument is one already-rendered string. */
+	function command(id: string, r: Run, c: CommandLine): void {
+		const why = (w: string) => { const l: HubLine = { hub: "rejected", token: c.token, why: w.slice(-2000) }; write(id, [l]); r.hub.push(l); };
+		execFile(c.argv[0]!, c.argv.slice(1), { cwd: cwdOf(r), timeout: c.timeout, maxBuffer: 16 << 20, encoding: "utf8" }, quietly((err: Error | null, stdout: string, stderr: string) => {
+			if (closed || !isRunning(r.state, c.token)) return;
+			if (err) { why(`exit ${String((err as { code?: unknown }).code ?? err.message)}: ${stderr || err.message}`); feed(id, { type: "error", token: c.token, error: "failed", now: now() }); return; }
+			let result: unknown;
+			try { result = JSON.parse(stdout); } catch { why(`stdout is not JSON: ${stdout.slice(0, 500)}`); feed(id, { type: "error", token: c.token, error: "bad_result", now: now() }); return; }
+			feed(id, { type: "finish", token: c.token, result, now: now() });
+		}));
 	}
 
 	// ------------------------------------------------------------ sessions
@@ -231,9 +249,10 @@ export function createRunner(o: RunnerOptions) {
 		write(id, [head]);
 		runs.set(id, { state: undefined as unknown as RunState, hub: [head] });
 		const d = decide(undefined, { type: "start", id, name, workflow: wf, goal, now: now() });
-		const starts = startLines(d);
-		write(id, [...d.events, ...starts]);
-		const r = runs.get(id)!; r.state = d.state!; r.hub.push(...starts);
+		const starts = startLines(d), cmds = commandLines(d);
+		write(id, [...d.events, ...starts, ...cmds]);
+		const r = runs.get(id)!; r.state = d.state!; r.hub.push(...starts, ...cmds);
+		for (const c of cmds) command(id, r, c);
 		for (const s of starts) queue.push({ run: id, line: s });
 		pump(); arm();
 		o.ctx.publish("agents", summary(r));
@@ -280,6 +299,8 @@ export function createRunner(o: RunnerOptions) {
 				if (s.state.status !== "running") continue;
 				for (const x of s.state.slots) {
 					if (x.status !== "running" || !x.token) continue;
+					const cmd = s.hub.filter((h): h is CommandLine => h.hub === "command" && h.token === x.token).at(-1);
+					if (cmd) { command(id, s, cmd); continue; } // a check is deterministic: run it again
 					const sess = s.hub.filter(h => h.hub === "session" && h.token === x.token).at(-1) as Extract<HubLine, { hub: "session" }> | undefined;
 					if (sess) { live.set(key(id, x.token), { run: id, token: x.token, tmux: sess.tmux, session: sess.session, cwd: sess.cwd }); upAt.set(key(id, x.token), 0); }
 					else { const l = s.hub.filter((h): h is StartLine => h.hub === "start" && h.token === x.token).at(-1); if (l) queue.push({ run: id, line: l }); }

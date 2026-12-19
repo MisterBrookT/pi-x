@@ -1,7 +1,7 @@
 // brook 12-13 (docs/agents.md, build step 2): the workflow engine core. `decide(state, input)` is pure, no I/O: it returns
 // the events to append to the run log and the effects to run after they are written (t3code). `apply` folds one event
 // into the state, so a run's state is a replay of its log (Temporal). Time comes in on each input (`now`), never read.
-import type { AskState, EndStatus, FanoutState, ResultSchema, State, Target, Workflow } from "./config.ts";
+import type { AskState, EndStatus, FanoutState, ResultSchema, RunState as RunCmdState, State, Target, Workflow } from "./config.ts";
 import type { Edge } from "./graph.ts";
 import { edgeKey, flowEdges, guardOf, kindOf, ms } from "./graph.ts";
 import { checkResult, pickChoice, render, resolveOver } from "./values.ts";
@@ -66,6 +66,7 @@ export type RunEvent =
 type Effect =
 	| { type: "start_session"; run: string; state: string; token: string; role: string; prompt: string; item?: unknown; attempt: number }
 	| { type: "stop_session"; run: string; token: string }
+	| { type: "run_command"; run: string; state: string; token: string; argv: string[]; timeout?: number }
 	| { type: "ask_brook"; run: string; token: string; question: string; options: string[] };
 
 export interface Decision { events: RunEvent[]; effects: Effect[]; state: RunState | undefined }
@@ -76,7 +77,7 @@ const withSlot = (s: RunState, token: string, f: (x: Slot) => Slot): RunState =>
 
 function enteredSlots(s: RunState, e: Extract<RunEvent, { type: "entered" }>): Slot[] {
 	const st = s.workflow.states[e.state]!, k = kindOf(st);
-	if (k === "agent") return [{ status: "queued", attempt: 0 }];
+	if (k === "agent" || k === "run") return [{ status: "queued", attempt: 0 }];
 	if (k !== "fanout") return [];
 	const prev = (s.results[e.state] ?? []) as unknown[], keep = new Set(e.keep ?? []);
 	return (e.items ?? []).map((item, i) => keep.has(i) ? { item, status: "ok", attempt: 0, result: prev[i] } : { item, status: "queued", attempt: 0 });
@@ -270,6 +271,7 @@ function askBrook(d: Step, st: AskState): void {
 
 function startQueued(d: Step): void {
 	const st = d.state, g = guardOf(d.run.workflow, d.run.at);
+	if (kindOf(st) === "run") return startCommand(d, st as RunCmdState);
 	const fan = kindOf(st) === "fanout" ? (st as FanoutState).fanout : undefined;
 	const cap = fan ? (fan.maxConcurrency ?? Infinity) : 1, role = fan ? fan.agent : (st as { agent: string }).agent;
 	const tpl = (st as { prompt?: string }).prompt ?? (fan ? "{{goal}}\n\nYour task: {{item}}" : "{{goal}}");
@@ -281,6 +283,15 @@ function startQueued(d: Step): void {
 		d.emit({ type: "slot_started", slot: i, token, deadline: run === undefined ? undefined : d.now + run, idleAt: idle === undefined ? undefined : d.now + idle, time: d.now });
 		d.effects.push({ type: "start_session", run: d.run.id, state: d.run.at, token, role, prompt: render(tpl, d.run, x.item), item: x.item, attempt: d.run.slots[i]!.attempt });
 	}
+}
+
+/** A run state: one command, its argv rendered element by element (one template -> one argument, no shell). */
+function startCommand(d: Step, st: RunCmdState): void {
+	const x = d.run.slots[0];
+	if (!x || x.status !== "queued") return;
+	const token = `t${d.run.seq + 1}`, timeout = ms(guardOf(d.run.workflow, d.run.at).timeout);
+	d.emit({ type: "slot_started", slot: 0, token, deadline: timeout === undefined ? undefined : d.now + timeout, time: d.now });
+	d.effects.push({ type: "run_command", run: d.run.id, state: d.run.at, token, argv: st.run.map(a => render(a, d.run)), timeout });
 }
 
 /** After a slot changed: start what may start, then finish or fail the state once it can no longer change. */

@@ -64,10 +64,23 @@ function showResult(r: Results, state: string, v: unknown): string {
 	return v.map((x, i) => `### ${title(items[i])}\n${show(x)}`).join("\n\n");
 }
 
-/** `{{goal}}`, `{{item}}`, `{{state.field}}`, `{{state}}` (its whole result; a fan-out's per item). */
+/** brook 12-20: a goal's named parts. A part is `Name: value`, where `Name` is one capitalized word at the start of the goal,
+ * of a line, or after a sentence end (". "); its value runs to the next part. `Paper: a/main.tex. Build: latexmk -pdf
+ * main.tex. Pages: body <= 8` -> { Paper, Build, Pages }. A goal with no parts has none (`{{goal.X}}` is empty). */
+export function goalParts(goal: string): Record<string, string> {
+	const re = /(?:^|\n|\.\s+)([A-Z][A-Za-z]*):\s/g, hits = [...goal.matchAll(re)], out: Record<string, string> = {};
+	hits.forEach((m, i) => {
+		const from = m.index! + m[0].length, to = i + 1 < hits.length ? hits[i + 1]!.index! : goal.length;
+		out[m[1]!] = goal.slice(from, to).trim().replace(/\.$/, "").trim();
+	});
+	return out;
+}
+
+/** `{{goal}}`, `{{goal.Name}}` (a goal part), `{{item}}`, `{{state.field}}`, `{{state}}` (its whole result; a fan-out's per item). */
 export function render(tpl: string, r: Results, item?: unknown): string {
 	return tpl.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_, k: string) => {
 		if (k === "goal") return r.goal;
+		if (k.startsWith("goal.")) return goalParts(r.goal)[k.slice(5)] ?? "";
 		if (k === "item") return show(item);
 		if (k in r.results) return showResult(r, k, r.results[k]);
 		return show(lookup(r, k));

@@ -105,8 +105,19 @@ export default defineWorkflows({
 
 - **State kinds** (a closed set, so the TLA+ translation stays mechanical):
   `agent` (one session), `fanout` (n sessions, n from a result field, at most `maxConcurrency` at once,
-  `tolerate` = failures allowed), `choose` (branch on the result, no agent), `ask` (waits for brook, with a timeout),
+  `tolerate` = failures allowed), `run` (a deterministic check, see below), `choose` (branch on the result, no agent), `ask` (waits for brook, with a timeout),
   `end` (`done`, `failed` or `partial`).
+- **`run` state** (brook 12-20): `run: ["node", "/abs/check.mjs", "--x", "{{goal.X}}"]` is an argv from the workflow file,
+  run without a shell in the run's cwd with the state's `timeout`. Each element is a template rendered to exactly one
+  argument, so goal or result text never becomes shell syntax. Its stdout, parsed as JSON, is its result (`choose` branches
+  on it; `result` schema checks it). Exit != 0 is `failed`, bad JSON is `bad_result`, a timeout is `timeout`: retried, then
+  `catch`, like an agent's errors (the reason goes in the run log as a `rejected` hub line). No `idle`. On a hub restart a
+  running check runs again. In TLA+ it is a one-slot state like `agent`. Why a state kind and not a check field on an agent
+  state: a check is its own step with its own result, branch and round limit, and `choose` already routes on results; a
+  state keeps the graph, lint and TLA+ uniform. A model-reported number is never the check.
+- **Goal parts** (brook 12-20): `{{goal.Name}}` reads a named part of the goal: `Name: value`, where `Name` is one
+  capitalized word at the start, at a line start, or after ". "; the value runs to the next part (a trailing `.` dropped).
+  Parts are optional; a missing one renders empty, so a plain goal still works.
 - **Every back-edge carries `maxRounds`.** Running out goes to `partial`, or to the edge's `outOfRounds` state (e.g. an
   ask, so brook decides), never loops again.
 - **Every agent state has `timeout` and `idle`** (from `defaults` when not set) and handles the built-in errors
@@ -117,9 +128,15 @@ export default defineWorkflows({
   fan-out's whole result (`{{review}}`) as every item's result under `### <item>`, so each debater sees all peers.
 - **paper-panel** (brook 12-20): `aspects` (chair picks 3-4 lenses) -> `review` (one reviewer per lens) -> `debate`
   (same lenses, each sees every review) -> `chair` (ok -> done, else `improve`; 3 rounds, then `stuck` asks brook) ->
-  `improve` (the editor edits the paper repo in place and commits on its branch; no worktree, no push) -> `review`.
-  Start it from a session whose cwd is the paper repo: `/run paper-panel <paper path or main file, venue, what to aim
-  for>`.
+  `improve` (the editor edits the paper repo in place and commits on its branch; no worktree, no push) -> `pages` (a `run`
+  state: `scripts/paper-pages.mjs` builds the paper, reads each page with pdftotext, and finds where the body ends: the
+  first heading naming an end marker; one at a page's top means the body ended on the page before) -> `review` when
+  within the limit, else back to `improve` with the real numbers (3 rounds, then `stuck`). Start it from a session whose
+  cwd is the paper repo:
+  `/run paper-panel Paper: <dir or main.tex>. Build: latexmk -pdf main.tex. Pages: body <= 8, ends before Limitations|References. Venue: <venue>. Fixed: <owner decisions>. Aim: <what to aim for>`
+  Every part is optional. No `Pages:` = the check passes unchecked; no `Build:` = it reads the existing PDF. `Fixed:` is
+  shown to chair, reviewers, debaters and editor as a must-not-change list: a reviewer may not count it as a flaw, the
+  editor must not touch it, and the chair reads the editor's commit (`git show`) and rejects a round that changed one.
 - One global cap: at most 2 workflow sessions run at once on this Mac (16 GB); the rest queue.
 
 ## Checks

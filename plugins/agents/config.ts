@@ -52,11 +52,16 @@ export interface FanoutState extends Guard, Flow {
 	prompt?: string;
 	result?: ResultSchema;
 }
+/** brook 12-20: a deterministic check. `run` is an argv (no shell) from the workflow file; each element is a `{{...}}`
+ * template rendered to exactly one argument, so goal text never becomes shell syntax. It runs in the run's cwd with
+ * `timeout`; its JSON stdout (an object) is its result. A non-zero exit, a timeout or bad JSON is an error (retry, then
+ * `catch`), like an agent's. */
+export interface RunState extends Guard, Flow { run: string[]; result?: ResultSchema }
 export interface ChooseState { choose: Choice[] }
 export interface AskState { ask: string; options: Record<string, Target>; timeout: Duration; catch: Target }
 export interface EndState { end: EndStatus }
 export type EndStatus = "done" | "failed" | "partial";
-export type State = AgentState | FanoutState | ChooseState | AskState | EndState;
+export type State = AgentState | FanoutState | RunState | ChooseState | AskState | EndState;
 
 export interface Workflow {
 	/** One line for pickers (the palette's "Run workflow…", `/run`). */

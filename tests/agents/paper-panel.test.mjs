@@ -84,6 +84,7 @@ test("paper-panel: aspects -> 3 reviews -> 3 debates (each sees all 3 reviews) -
 			const ed = r.startOf(r.live()[0]);
 			assert.equal(ed.role, "paper-editor"); assert.match(ed.prompt, /add baseline/); assert.match(ed.prompt, /- no baseline/);
 			r.step({ type: "finish", token: r.live()[0], result: { summary: "added baseline", changed: ["main.tex"], verified: "latexmk ok" } });
+			assert.equal(r.s.at, "pages"); r.step({ type: "finish", token: r.live()[0], result: { ok: true, checked: false } });
 			assert.match(r.startOf(r.live()[0]).prompt, /added baseline/, "round 2 reviewers see what changed");
 		}
 	}
@@ -98,7 +99,7 @@ test("paper-panel: the chair never satisfied -> after 3 review rounds the run as
 		assert.ok(rounds++ < 5, "bounded");
 		while (r.s.at === "review" || r.s.at === "debate") r.finishAll(() => ({ report: "r", fatal: [], major: ["m"], blocking: ["b"], dropped: [], revised: "" }));
 		r.step({ type: "finish", token: r.live()[0], result: { ok: false, verdict: "no", blockers: ["b"], plan: "p" } });
-		if (r.s.at === "improve") r.step({ type: "finish", token: r.live()[0], result: { summary: "s", changed: [], verified: "v" } });
+		if (r.s.at === "improve") { r.step({ type: "finish", token: r.live()[0], result: { summary: "s", changed: [], verified: "v" } }); r.step({ type: "finish", token: r.live()[0], result: { ok: true } }); }
 	}
 	assert.equal(rounds, 3);
 	const ask = r.effects.at(-1);

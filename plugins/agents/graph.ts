@@ -2,12 +2,13 @@
 // the lint and the TLA+ generator.
 import type { AskState, Choice, Guard, State, Target, Workflow } from "./config.ts";
 
-export type Kind = "agent" | "fanout" | "choose" | "ask" | "end";
+export type Kind = "agent" | "fanout" | "run" | "choose" | "ask" | "end";
 export function kindOf(s: State): Kind {
 	if ("end" in s) return "end";
 	if ("ask" in s) return "ask";
 	if ("fanout" in s) return "fanout";
 	if ("agent" in s) return "agent";
+	if ("run" in s) return "run";
 	return "choose";
 }
 
@@ -19,7 +20,7 @@ export const choiceEdge = (from: string, c: Choice): Edge =>
 /** brook 12-20: where a spent round limit goes (`outOfRounds`), as its own edge. */
 const roundsEdges = (es: Edge[]): Edge[] => es.flatMap(e => e.outOfRounds === undefined ? [] : [{ from: e.from, to: e.outOfRounds, via: "rounds" as const, label: `${e.to} out of rounds` }]);
 
-/** The guard that applies to an agent or fan-out state: its own fields over the workflow's defaults. */
+/** The guard that applies to an agent, fan-out or run state: its own fields over the workflow's defaults. */
 export function guardOf(wf: Workflow, name: string): Guard {
 	const s = wf.states[name] as Guard, d = wf.defaults ?? {};
 	return { timeout: s.timeout ?? d.timeout, idle: s.idle ?? d.idle, retry: s.retry ?? d.retry ?? 0, catch: s.catch ?? d.catch };
@@ -41,7 +42,7 @@ export function edgesOf(wf: Workflow, name: string): Edge[] {
 		return [...out, ...roundsEdges(out)];
 	}
 	const out = flowEdges(name, s);
-	if (k === "agent" || k === "fanout") { const c = guardOf(wf, name).catch; if (c !== undefined) out.push(edge(name, c, "catch")); }
+	if (k === "agent" || k === "fanout" || k === "run") { const c = guardOf(wf, name).catch; if (c !== undefined) out.push(edge(name, c, "catch")); }
 	return [...out, ...roundsEdges(out)];
 }
 

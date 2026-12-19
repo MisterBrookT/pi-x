@@ -1,7 +1,7 @@
 // brook 12-13 (docs/agents.md, Checks): config lint, run as a plain test on every workflow in workflows.config.ts.
 // Every role named exists; every state reaches an end; every loop has a round limit; every agent state has timeouts and
 // handles every error; no unreachable state; names, schemas and durations are well formed.
-import type { Agents, AskState, FanoutState, State, Workflow } from "./config.ts";
+import type { Agents, AskState, FanoutState, RunState as RunCmdState, State, Workflow } from "./config.ts";
 import type { Edge } from "./graph.ts";
 import { edgeKey, edgesOf, flowEdges, guardOf, kindOf, ms } from "./graph.ts";
 
@@ -36,7 +36,7 @@ function reach(from: string[], step: (n: string) => string[]): Set<string> {
 function checkGuard(wf: Workflow, name: string, at: string): string[] {
 	const s = wf.states[name]!, g = guardOf(wf, name), out: string[] = [];
 	if (ms(g.timeout) === undefined) out.push(`${at}: no timeout (set it or defaults.timeout)`);
-	if (ms(g.idle) === undefined) out.push(`${at}: no idle timeout (set it or defaults.idle)`);
+	if (kindOf(s) !== "run" && ms(g.idle) === undefined) out.push(`${at}: no idle timeout (set it or defaults.idle)`);
 	if (g.catch === undefined) out.push(`${at}: errors timeout, idle, crashed, failed, bad_result are not handled (set catch or defaults.catch)`);
 	if (!flowEdges(name, s).length) out.push(`${at}: no next or choose`);
 	return out;
@@ -68,7 +68,8 @@ function checkState(wf: Workflow, name: string, agents: Agents): string[] {
 	const s = wf.states[name]!, k = kindOf(s), at = `state ${name}`, out: string[] = [];
 	const role = roleOf(s);
 	if (role !== undefined && !(role in agents)) out.push(`${at}: role "${role}" is not in agents.config.ts`);
-	if (k === "agent" || k === "fanout") out.push(...checkGuard(wf, name, at));
+	if (k === "agent" || k === "fanout" || k === "run") out.push(...checkGuard(wf, name, at));
+	if (k === "run") { const r = (s as RunCmdState).run; if (!Array.isArray(r) || !r.length || r.some(a => typeof a !== "string" || !a)) out.push(`${at}: run must be a non-empty argv (strings)`); }
 	if (k === "fanout") out.push(...checkFanout(s as FanoutState, at));
 	if (k === "ask" && ms((s as AskState).timeout) === undefined) out.push(`${at}: ask needs a timeout`);
 	out.push(...checkChoose(s, at));

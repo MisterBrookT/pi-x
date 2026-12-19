@@ -1,5 +1,5 @@
 // brook 12-13 (docs/agents.md, Checks; refer/tla/notes.md): one TLA+ spec per workflow, generated from its config: a fixed
-// template plus generated per-state operators. Agents are unfair (they may finish, fail, crash or never act); the engine is
+// template plus generated per-state operators. Agents and run commands are unfair (they may finish, fail, crash or never act); the engine is
 // weakly fair, timers included. Checked: Termination, NoOrphans, EndsStay. The twin spec (timers off) must fail
 // Termination, which shows the timeouts do the work. Results are not modelled: a fan-out's items and a choose's branch are
 // nondeterministic, which over-approximates every run, so a proof here holds for any result.
@@ -21,7 +21,7 @@ export function generateTla(name: string, wf: Workflow, items = 3): Spec {
 	const kinds = names.map(n => [n, kindOf(wf.states[n]!)] as const);
 	const edges = names.flatMap(n => edgesOf(wf, n)).filter(e => e.to in wf.states).map((e, i) => ({ ...e, id: `e${i + 1}` }));
 	const hasFan = kinds.some(([, k]) => k === "fanout");
-	const work = kinds.filter(([, k]) => k === "agent" || k === "fanout").map(([n]) => n);
+	const work = kinds.filter(([, k]) => k === "agent" || k === "fanout" || k === "run").map(([n]) => n);
 	const retryMax = Math.max(0, ...work.map(n => guardOf(wf, n).retry ?? 0));
 	const out = (n: string, via: string[]) => set(edges.filter(e => e.from === n && via.includes(e.via)).map(e => q(e.id)));
 	const catchOf = (n: string) => edges.find(e => e.from === n && e.via === "catch")?.id;
@@ -75,7 +75,7 @@ Busy    == {i \in Slots : st[i] \in {"queued", "running"}}
 
 (* Entering a state: an agent gets one queued slot; a fan-out any number of items (a redo keeps some finished). *)
 SlotsFor(t, keep) ==
-  IF Kind(t) = "agent" THEN {[i \in Slots |-> IF i = 1 THEN "queued" ELSE "none"]}
+  IF Kind(t) \in {"agent", "run"} THEN {[i \in Slots |-> IF i = 1 THEN "queued" ELSE "none"]}
   ELSE IF Kind(t) = "fanout" THEN [Slots -> {"queued", "none"} \cup (IF keep THEN {"ok"} ELSE {})]
   ELSE {None}
 
@@ -108,7 +108,7 @@ Answer    == Kind(phase) = "ask" /\ \E e \in Flow(phase) : Go(e)
 
 (* ---------------- the engine: weakly fair ---------------- *)
 Start(i) ==
-  /\ phase \in States /\ Kind(phase) \in {"agent", "fanout"}
+  /\ phase \in States /\ Kind(phase) \in {"agent", "fanout", "run"}
   /\ st[i] = "queued" /\ Cardinality(Running) < Cap(phase) /\ Cardinality(Failed) <= Tol(phase)
   /\ st' = [st EXCEPT ![i] = "running"]
   /\ att' = [att EXCEPT ![i] = @ + 1]
@@ -116,7 +116,7 @@ Start(i) ==
   /\ UNCHANGED <<phase, rounds>>
 
 Settle ==
-  /\ phase \in States /\ Kind(phase) \in {"agent", "fanout"}
+  /\ phase \in States /\ Kind(phase) \in {"agent", "fanout", "run"}
   /\ IF Cardinality(Failed) > Tol(phase) THEN GoCatch
      ELSE Busy = {} /\ \E e \in Flow(phase) : Go(e)
 
