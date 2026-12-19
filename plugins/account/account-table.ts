@@ -1,7 +1,7 @@
 // /account: one plain table of every managed login (Claude and Codex). Metadata only, never tokens.
-import { inventory, loginCommand, loginEmail, loginState, ready, refreshUsage, usage, wrongLogin, type Account, type Usage } from "./accounts.ts";
+import { ageText, inventory, planOf, loginCommand, loginEmail, loginState, ready, refreshUsage, usage, wrongLogin, type Account, type Usage } from "./accounts.ts";
 
-export interface TableRow { id: string; email?: string; provider: "claude" | "codex"; state: "ok" | "signedOut" | "disabled" | "wrongLogin"; expected?: string; configDir?: string; dir?: string; usage: Usage; loginEndsAt?: number }
+export interface TableRow { id: string; email?: string; provider: "claude" | "codex"; state: "ok" | "signedOut" | "disabled" | "wrongLogin"; expected?: string; plan?: string; configDir?: string; dir?: string; usage: Usage; loginEndsAt?: number }
 
 const STATE = { ok: "ok", signedOut: "signed out", disabled: "disabled", wrongLogin: "wrong login" } as const;
 
@@ -13,8 +13,8 @@ function tableRows(now = Date.now()): TableRow[] {
 		const login = provider === "claude" ? loginState(a, now) : { ended: false };
 		const wrong = a.disabled ? undefined : wrongLogin(a);
 		const state = a.disabled ? "disabled" : !ready(a) ? "signedOut" : wrong !== undefined ? "wrongLogin" : "ok";
-		const email = loginEmail(a);
-		return { id: a.id, ...(email ? { email } : {}), ...(wrong !== undefined ? { expected: a.email } : {}), provider, state, ...(a.configDir ? { configDir: a.configDir } : {}), ...(a.dir ? { dir: a.dir } : {}), usage: u[a.id] ?? {}, ...(login.loginEndsAt ? { loginEndsAt: login.loginEndsAt } : {}) };
+		const email = loginEmail(a), p = planOf(a);
+		return { id: a.id, ...(email ? { email } : {}), ...(p ? { plan: p } : {}), ...(wrong !== undefined ? { expected: a.email } : {}), provider, state, ...(a.configDir ? { configDir: a.configDir } : {}), ...(a.dir ? { dir: a.dir } : {}), usage: u[a.id] ?? {}, ...(login.loginEndsAt ? { loginEndsAt: login.loginEndsAt } : {}) };
 	});
 }
 
@@ -28,11 +28,14 @@ export function accountTable(rows: TableRow[], now = Date.now(), timeZone?: stri
 	const day = (t: number) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone, month: "short", day: "numeric" }).formatToParts(new Date(t)).map(x => [x.type, x.value])); return `${p.month} ${p.day}`; };
 	const pct = (n?: number) => n === undefined ? "-" : `${Math.round(n)}%`;
 	const shown = rows.filter(r => r.state !== "disabled"), name = (r: TableRow) => r.state === "wrongLogin" ? r.id : r.email ?? r.id;
-	const table = [["account", "kind", "state", "5h left", "5h reset", "7d left", "7d reset", "login ends"]];
+	const table = [["account", "kind", "plan", "state", "5h left", "5h reset", "7d left", "7d reset", "login ends"]];
 	for (const r of shown) {
 		const out = r.state !== "ok", u = r.usage;
 		const ends = out || !r.loginEndsAt ? "-" : `${day(r.loginEndsAt)} (${r.loginEndsAt <= now ? "ended" : `${Math.floor((r.loginEndsAt - now) / 86400_000)}d`})`;
-		table.push([name(r), r.provider, STATE[r.state], out ? "-" : pct(u.fiveHourLeft), out ? "-" : when(u.fiveHourResetsAt), out ? "-" : pct(u.sevenDayLeft), out ? "-" : when(u.sevenDayResetsAt), ends]);
+		// brook 12-19: a reading older than its window is not current: "-" with its age, never the old numbers.
+		const age = u.checkedAt !== undefined ? now - u.checkedAt : 0, old = (win: number, v?: number) => v !== undefined && age >= win;
+		const left = (win: number, v?: number) => old(win, v) ? `- (${ageText(age)} old)` : pct(v), reset = (win: number, v: number | undefined, t?: string) => old(win, v) ? "-" : when(t);
+		table.push([name(r), r.provider, r.plan ?? "-", STATE[r.state], out ? "-" : left(5 * 3600_000, u.fiveHourLeft), out ? "-" : reset(5 * 3600_000, u.fiveHourLeft, u.fiveHourResetsAt), out ? "-" : left(7 * 86400_000, u.sevenDayLeft), out ? "-" : reset(7 * 86400_000, u.sevenDayLeft, u.sevenDayResetsAt), ends]);
 	}
 	const w = table[0].map((_, i) => Math.max(...table.map(r => r[i].length)));
 	const lines = table.map(r => r.map((c, i) => c.padEnd(w[i])).join("  ").trimEnd());

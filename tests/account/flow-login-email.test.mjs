@@ -30,8 +30,8 @@ test("an account signed in as another email than config.json says is not usable;
 test("the accounts table says 'signed in as X, expected Y' and how to sign in again", async () => {
 	const rows = k.inventory().map(a => ({ id: a.id, provider: "claude", configDir: a.configDir, usage: {}, email: k.loginEmail(a), ...(k.wrongLogin(a) !== undefined ? { state: "wrongLogin", expected: a.email } : { state: "ok" }) }));
 	const text = accountTable(rows, Date.now(), "UTC");
-	assert.match(text, /^wrong\s+claude\s+wrong login/m);
+	assert.match(text, /^wrong\s+claude\s+-\s+wrong login/m);
 	assert.ok(text.includes("wrong: signed in as me@work.example, expected work2@example.com."), text);
 	assert.ok(text.includes(`Sign in wrong: CLAUDE_CONFIG_DIR=${wrong} claude auth login`), text);
-	assert.match(text, /^work@example\.com\s+claude\s+ok/m);
+	assert.match(text, /^work@example\.com\s+claude\s+-\s+ok/m);
 });

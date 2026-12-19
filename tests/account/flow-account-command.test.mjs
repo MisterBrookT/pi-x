@@ -28,9 +28,9 @@ test("the table lists every account, plain text, with sign-in commands for signe
 		{ id: "old", provider: "claude", state: "disabled", usage: {}, loginEndsAt: now - 6 * day },
 	], now, "UTC");
 	const lines = text.split("\n");
-	assert.match(lines[0], /^account\s+kind\s+state\s+5h left\s+5h reset\s+7d left\s+7d reset\s+login ends$/);
-	assert.match(text, /^work\s+claude\s+ok\s+72%\s+Nov 27 12:30\s+41%\s+Nov 30 08:00\s+Dec 11 \(14d\)$/m);
-	assert.match(text, /^acme-me\s+claude\s+signed out\s+-\s+-\s+-\s+-\s+-$/m);
+	assert.match(lines[0], /^account\s+kind\s+plan\s+state\s+5h left\s+5h reset\s+7d left\s+7d reset\s+login ends$/);
+	assert.match(text, /^work\s+claude\s+-\s+ok\s+72%\s+Nov 27 12:30\s+41%\s+Nov 30 08:00\s+Dec 11 \(14d\)$/m);
+	assert.match(text, /^acme-me\s+claude\s+-\s+signed out\s+-\s+-\s+-\s+-\s+-$/m);
 	assert.ok(!/^(old|cx)\s/m.test(text), "disabled accounts are not listed");
 	assert.ok(text.includes("Sign in acme-me: CLAUDE_CONFIG_DIR=/Users/b/.claude-acme-me claude auth login"), text);
 	assert.ok(!text.includes("Sign in work"));
@@ -48,10 +48,10 @@ test("rows are named by email; disabled accounts are left out", () => {
 		{ id: "out", email: "out@x.io", provider: "claude", state: "signedOut", configDir: "/Users/b/.claude-out", usage: {} },
 	], now, "UTC");
 	const lines = text.split("\n");
-	assert.match(lines[0], /^account\s+kind\s+state/);
-	assert.match(text, /^work2@example\.com\s+claude\s+ok\s+81%/m);
-	assert.match(text, /^x@relay\.example\s+codex\s+ok/m);
-	assert.match(text, /^noemail\s+codex\s+ok/m);
+	assert.match(lines[0], /^account\s+kind\s+plan\s+state/);
+	assert.match(text, /^work2@example\.com\s+claude\s+-\s+ok\s+81%/m);
+	assert.match(text, /^x@relay\.example\s+codex\s+-\s+ok/m);
+	assert.match(text, /^noemail\s+codex\s+-\s+ok/m);
 	assert.ok(!text.includes("gone"), text);
 	assert.ok(!/disabled/.test(text), text);
 	assert.ok(text.includes("Sign in out@x.io: CLAUDE_CONFIG_DIR=/Users/b/.claude-out claude auth login"), text);
@@ -75,7 +75,7 @@ test("the account plugin registers /account; its message never reaches the model
 	assert.ok(commands.account, "/account registered");
 	await commands.account.handler("", {});
 	assert.equal(sent[0].customType, "phi-account");
-	assert.match(sent[0].content, /^account\s+kind\s+state/);
+	assert.match(sent[0].content, /^account\s+kind\s+plan\s+state/);
 	const out = hooks.context.map(f => f({ messages: [{ role: "user" }, sent[0]] })).find(Boolean);
 	assert.deepEqual(out.messages, [{ role: "user" }]);
 });

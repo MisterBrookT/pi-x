@@ -41,6 +41,59 @@ export function loginEmail(a: Account): string | undefined {
 		return typeof email === "string" ? email : undefined;
 	} catch { return undefined; }
 }
+const FIVE_H = 5 * 3600_000, SEVEN_D = 7 * 86400_000;
+/** brook 12-19: the plan of a login in plain words, read from the login itself (Claude's stored credential
+ * subscriptionType/rateLimitTier, Codex's id token chatgpt_plan_type; the JWT payload only). Undefined when unreadable. */
+export function planOf(a: Account): string | undefined {
+	try {
+		if (a.provider === "codex") {
+			const token = JSON.parse(readFileSync(join(a.dir ?? join(homedir(), ".codex"), "auth.json"), "utf8"))?.tokens?.id_token;
+			const t = typeof token === "string" ? JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"))?.["https://api.openai.com/auth"]?.chatgpt_plan_type : undefined;
+			return typeof t === "string" ? codexPlan(t) : undefined;
+		}
+		return loginState(a).plan;
+	} catch { return undefined; }
+}
+/** chatgpt_plan_type in plain words (self_serve_business_prolite -> Business). */
+export function codexPlan(t: string): string {
+	const s = t.toLowerCase();
+	for (const [re, name] of [[/business/, "Business"], [/enterprise/, "Enterprise"], [/edu/, "Edu"], [/team/, "Team"], [/pro/, "Pro"], [/plus/, "Plus"], [/free/, "Free"]] as const) if (re.test(s)) return name;
+	return t;
+}
+/** Claude's tier first (max_5x / max_20x), else its subscription type. */
+export function claudePlan(sub?: string, tier?: string): string | undefined {
+	const m = /max_(\d+)x/i.exec(tier ?? "");
+	if (m) return `Max ${m[1]}x`;
+	if (!sub) return undefined;
+	return ({ pro: "Pro", max: "Max", team: "Team", enterprise: "Enterprise", free: "Free" } as Record<string, string>)[sub.toLowerCase()] ?? sub;
+}
+/** How old a reading is, short: "40m", "6h", "12d". */
+export const ageText = (ms: number) => ms >= 86400_000 ? `${Math.floor(ms / 86400_000)}d` : ms >= 3600_000 ? `${Math.floor(ms / 3600_000)}h` : `${Math.max(0, Math.floor(ms / 60_000))}m`;
+/** brook 12-19 (crew showed a 12-day-old "100%"): a reading counts only within its window (5h, 7d). The windows
+ * still current, `left`/`resetsAt` from those only; `stale` with the age when none is. A reading with no window
+ * named counts as a 5h one. */
+export function currentUsage(u: Usage | undefined, now = Date.now()): { u: Usage; stale?: string } {
+	if (!u?.checkedAt) return { u: u ?? {} };
+	const age = now - u.checkedAt, fresh5 = age < FIVE_H;
+	if (u.fiveHourLeft === undefined && u.sevenDayLeft === undefined) return fresh5 ? { u } : { u: { checkedAt: u.checkedAt }, stale: ageText(age) };
+	const out: Usage = { checkedAt: u.checkedAt, ...windowIf(fresh5, u.fiveHourLeft, u.fiveHourResetsAt, "fiveHour"), ...windowIf(age < SEVEN_D, u.sevenDayLeft, u.sevenDayResetsAt, "sevenDay") };
+	return withLeft(u, out, fresh5, ageText(age));
+}
+/** The tighter current window as `left`/`resetsAt`; stale when the 5h window is past or no window is current. */
+function withLeft(u: Usage, out: Usage, fresh5: boolean, age: string): { u: Usage; stale?: string } {
+	const best = tighter(out), has5 = u.fiveHourLeft !== undefined;
+	if (!best) return { u: out, stale: age };
+	out.left = u.left === 0 && (fresh5 || !has5) ? 0 : best[0];
+	if (best[1]) out.resetsAt = best[1];
+	return has5 && !fresh5 ? { u: out, stale: age } : { u: out };
+}
+function tighter(u: Usage): [number, string | undefined] | undefined {
+	const ws = ([[u.fiveHourLeft, u.fiveHourResetsAt], [u.sevenDayLeft, u.sevenDayResetsAt]] as [number | undefined, string | undefined][]).filter(x => x[0] !== undefined) as [number, string | undefined][];
+	return ws.length ? ws.reduce((x, y) => y[0] < x[0] ? y : x) : undefined;
+}
+function windowIf(keep: boolean, left: number | undefined, reset: string | undefined, k: "fiveHour" | "sevenDay"): Usage {
+	return keep && left !== undefined ? { [`${k}Left`]: left, ...(reset ? { [`${k}ResetsAt`]: reset } : {}) } as Usage : {};
+}
 /** Unregister locally only: leaves provider login, Keychain, auth files and profile folders untouched. */
 export function removeRegistration(id: string): boolean {
 	const list = inventory(); if (!list.some(a => a.id === id)) return false;
@@ -115,7 +168,7 @@ function storedClaudeCredential(a: Account): string | undefined {
 	try { return execFileSync("security", ["find-generic-password", "-s", claudeKeychainService(a.configDir), "-w"], { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"] }); }
 	catch { return undefined; } // no item (or keychain hiccup): fall back to the profile files
 }
-export interface LoginState { ended: boolean; loginEndsAt?: number }
+export interface LoginState { ended: boolean; loginEndsAt?: number; plan?: string }
 const loginCache = new Map<string, { at: number; state: LoginState }>();
 /** Whether a Claude login has ended, and when it will (refreshTokenExpiresAt). Cached 30 s: routing asks per request. */
 export function loginState(a: Account, now = Date.now()): LoginState {
@@ -128,10 +181,14 @@ export function loginState(a: Account, now = Date.now()): LoginState {
 	if (raw !== undefined) {
 		let o: any; try { o = raw.trim() ? JSON.parse(raw)?.claudeAiOauth ?? null : null; } catch { o = null; }
 		// null: no OAuth login in it (blank, unparsable, other keys): no verdict here, the profile files decide.
-		if (o !== null) state = { ended: loginEnded(o, now), ...(typeof o?.refreshTokenExpiresAt === "number" && o.refreshTokenExpiresAt > 0 ? { loginEndsAt: o.refreshTokenExpiresAt } : {}) };
+		if (o !== null) state = credentialState(o, now);
 	}
 	loginCache.set(key, { at: now, state });
 	return state;
+}
+function credentialState(o: { subscriptionType?: string; rateLimitTier?: string; refreshTokenExpiresAt?: number; loginEnded?: boolean; accessToken?: string; refreshToken?: string } | undefined, now: number): LoginState {
+	const p = o ? claudePlan(o.subscriptionType, o.rateLimitTier) : undefined, end = o?.refreshTokenExpiresAt;
+	return { ended: loginEnded(o, now), ...(typeof end === "number" && end > 0 ? { loginEndsAt: end } : {}), ...(p ? { plan: p } : {}) };
 }
 /** Forget cached login states (after a refresh wrote a new credential). */
 export const forgetLoginStates = () => loginCache.clear();
@@ -292,22 +349,27 @@ export const agySignedIn = (): boolean => { try { return statSync(join(homedir()
 const helm = () => process.env.PHI_HELM_SESSIONS ?? join(homedir(), ".helm", "sessions");
 const readJsonFile = (p: string): any => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return undefined; } };
 
-export interface AccountRow { id: string; label: string; provider: "claude" | "codex" | "google"; signIn?: string; problem?: string; check?: { ok: boolean; at: number; reason?: string }; left?: number; resetsAt?: string; window?: "5h" | "week"; state: "ok" | "signedOut" | "unknown" | "stale"; resting?: boolean; observedAt?: number; lastResponse?: { status: number; reason: string; at: number }; retryAt?: number; retryEligible?: boolean }
+export interface AccountRow { id: string; label: string; provider: "claude" | "codex" | "google"; signIn?: string; problem?: string; check?: { ok: boolean; at: number; reason?: string }; left?: number; resetsAt?: string; window?: "5h" | "week"; state: "ok" | "signedOut" | "unknown" | "stale"; plan?: string; stale?: boolean; staleAge?: string; resting?: boolean; observedAt?: number; lastResponse?: { status: number; reason: string; at: number }; retryAt?: number; retryEligible?: boolean }
 
+/** The reading a row may show (only windows still current), and its plan and stale marks. */
+function rowReading(a: Account, u: Usage | undefined, now: number): { x: Usage; allOld: boolean; extra: Pick<AccountRow, "plan" | "stale" | "staleAge"> } {
+	const cur = currentUsage(u, now), allOld = !!cur.stale && cur.u.left === undefined, p = planOf(a);
+	return { x: cur.u, allOld, extra: { ...(p ? { plan: p } : {}), ...(allOld ? { stale: true, staleAge: cur.stale } : {}) } };
+}
 export function rows(now = Date.now()): AccountRow[] {
 	const u = usage();
 	const health = outcomes();
 	const rows: AccountRow[] = inventory().filter(a => !a.disabled).map(a => {
 		const provider = a.provider === "codex" ? "codex" : "claude";
-		const x = u[a.id], cache = provider === "claude" ? readJsonFile(join(helm(), a.configDir ? `claude-limits-${a.id}-cache.json` : "claude-limits-cache.json")) : undefined;
-		const b = windows(cache);
+		const { x, allOld, extra } = rowReading(a, u[a.id], now), cache = provider === "claude" ? readJsonFile(join(helm(), a.configDir ? `claude-limits-${a.id}-cache.json` : "claude-limits-cache.json")) : undefined;
+		const b = allOld ? {} as ReturnType<typeof windows> : windows(cache);
 		const left = x?.left ?? b.left, isReady = ready(a);
 		const state = !isReady ? "signedOut" : left === undefined ? "unknown" : !x?.checkedAt || isStale(x.checkedAt, now) ? "stale" : "ok";
 		const last = health[a.id], wrong = wrongLogin(a), login = provider === "claude" ? loginState(a, now) : { ended: false };
 		const needs = state === "signedOut" || wrong !== undefined;
 		// brook 12-19: say why a login is out, with its date when the credential has one.
 		const problem = login.ended ? `login ended${login.loginEndsAt ? ` ${new Date(login.loginEndsAt).toISOString().slice(0, 10)}` : ""}` : wrong !== undefined ? `signed in as ${wrong || "an unreadable account"}, expected ${a.email}` : undefined;
-		return { id: a.id, label: a.label, provider, ...(needs ? { signIn: signInCommand(a) } : {}), ...(problem ? { problem } : {}), ...(left !== undefined ? { left } : {}), ...(x?.resetsAt ?? b.resetsAt ? { resetsAt: x?.resetsAt ?? b.resetsAt } : {}), ...(b.binding ? { window: b.binding } : {}), state,
+		return { id: a.id, label: a.label, provider, ...extra, ...(needs ? { signIn: signInCommand(a) } : {}), ...(problem ? { problem } : {}), ...(left !== undefined ? { left } : {}), ...(x?.resetsAt ?? b.resetsAt ? { resetsAt: x?.resetsAt ?? b.resetsAt } : {}), ...(b.binding ? { window: b.binding } : {}), state,
 			...(x?.checkedAt ? { observedAt: x.checkedAt } : {}),
 			...(last ? { lastResponse: { status: last.status, reason: last.reason, at: last.at } } : {}) };
 	});
