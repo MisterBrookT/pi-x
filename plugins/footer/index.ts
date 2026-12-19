@@ -33,6 +33,36 @@ async function loadOptions(): Promise<FooterOptions> {
   return Object.fromEntries((Object.keys(defaultFooterOptions) as (keyof FooterOptions)[]).map(k => [k, stripOn(k)])) as unknown as FooterOptions;
 }
 
+/** The footer's pieces, kept apart so the one row can drop them in a fixed order. */
+export type FooterLayout = { cwd: string; branch: string; context?: string; stats: string[]; notices?: string; model: string; right: string };
+
+/** brook 12-20: the footer is ONE line. Left: cwd (branch), stats, context, notices; right: model thinking.
+ * When it does not fit, pieces go in this order, first to last: the provider, the notices (they also show above the input),
+ * the other stats, the branch, then the cwd shortens from the left with … and goes, then the context; the model goes last
+ * (cut with … at the end). Never wider than `width` (visible width). @public */
+export function footerLine(l: FooterLayout, width: number): string {
+  const w = visibleWidth;
+  const compose = (s: { right: string; notices: boolean; stats: boolean; branch: boolean; cwd: string; context: boolean }) => {
+    const left = [[s.cwd, s.branch ? l.branch : ""].filter(Boolean).join(" "), [...(s.stats ? l.stats : []), ...(s.context && l.context ? [l.context] : [])].join(" "), s.notices ? l.notices ?? "" : ""].filter(Boolean).join("  ");
+    if (!s.right) return left;
+    if (!left) return " ".repeat(Math.max(0, width - w(s.right))) + s.right;
+    return left + " ".repeat(Math.max(2, width - w(left) - w(s.right))) + s.right;
+  };
+  let s = { right: l.right, notices: true, stats: true, branch: true, cwd: l.cwd, context: true };
+  const steps: ((x: typeof s) => typeof s)[] = [
+    x => ({ ...x, right: l.model }), x => ({ ...x, notices: false }), x => ({ ...x, stats: false }), x => ({ ...x, branch: false }),
+    x => { // the cwd keeps its end: "…/tools/phi"
+      if (!x.cwd) return x;
+      let tail = x.cwd;
+      while (tail.length > 3 && w(compose({ ...x, cwd: "…" + tail })) > width) tail = tail.slice(1);
+      return { ...x, cwd: "…" + tail };
+    },
+    x => ({ ...x, cwd: "" }), x => ({ ...x, context: false }),
+  ];
+  for (const step of [(x: typeof s) => x, ...steps]) { s = step(s); const line = compose(s); if (w(line) <= width) return line; }
+  return truncateToWidth(l.model, Math.max(0, width));
+}
+
 type FooterData = { getExtensionStatuses(): ReadonlyMap<string, string>; getGitBranch(): string | null | undefined; onBranchChange(f: () => void): () => void };
 type UsageSum = { n: number; last: unknown; leaf: string | null | undefined; input: number; output: number; cacheRead: number; cacheWrite: number; cost: number; hitRead: number; hitPrompt: number };
 const emptySum = (): UsageSum => ({ n: 0, last: undefined, leaf: undefined, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, hitRead: 0, hitPrompt: 0 });
@@ -51,6 +81,7 @@ export default function (pi: ExtensionAPI) {
   // in the one store (core/screen-state.ts, footer part); render() only lays it out (brook 11-10, core step 4d).
   let cur: { ctx: ExtensionContext; footerData: FooterData } | undefined;
   let usageSum: UsageSum = emptySum();
+  let layout: FooterLayout | undefined;
   let builtLeaf: string | null | undefined = null, built = false, builtRoute: unknown;
   const refreshFooter = () => {
     if (!cur) return;
@@ -75,6 +106,7 @@ export default function (pi: ExtensionAPI) {
     if (leaf !== usageSum.leaf) usageSum = { n: entries.length, last: entries[entries.length - 1], leaf, input, output, cacheRead, cacheWrite, cost, hitRead, hitPrompt };
     const sessionHit = hitPrompt > 0 ? hitRead / hitPrompt * 100 : undefined;
     const parts: string[] = [];
+    let contextPart: string | undefined;
     if (options.input && input) parts.push(`↑${formatTokens(input)}`);
     if (options.output && output) parts.push(`↓${formatTokens(output)}`);
     if (options.cacheRead && cacheRead) parts.push(`R${formatTokens(cacheRead)}`);
@@ -82,20 +114,22 @@ export default function (pi: ExtensionAPI) {
     if (options.cacheHit && sessionHit !== undefined) parts.push(cacheHitPart(sessionHit));
     if (options.cost && cost) parts.push(`$${cost.toFixed(3)}`);
     const context = sessionContextUsage(ctx);
-    if (options.context && context) parts.push(`${context.percent === null ? "?" : context.percent.toFixed(1).padStart(4) + "%"}/${formatTokens(context.contextWindow)}`);
+    if (options.context && context) parts.push(contextPart = `${context.percent === null ? "?" : context.percent.toFixed(1).padStart(4) + "%"}/${formatTokens(context.contextWindow)}`);
     const model = ctx.model;
     const auto = !!model && `${model.provider}/${model.id}` === AUTO_KEY;
     builtRoute = auto ? effectiveAutoModel(pi, ctx) : undefined;
-    let right = modelLabel(model, auto ? builtRoute : model, auto || (options.thinking && model?.reasoning) ? (ctx.thinkingLevel ?? "off") : undefined);
-    if (!auto && options.thinking && model?.reasoning && (ctx.thinkingLevel ?? "off") === "off") right += " off";
-    if (options.provider && model && !auto) right = `(${model.provider}) ${right}`;
+    let model0 = modelLabel(model, auto ? builtRoute : model, auto || (options.thinking && model?.reasoning) ? (ctx.thinkingLevel ?? "off") : undefined);
+    if (!auto && options.thinking && model?.reasoning && (ctx.thinkingLevel ?? "off") === "off") model0 += " off";
     // "fast" only when the model that answers sends the fast request (Auto: its routed model).
-    if (fastModeActiveFor(auto ? builtRoute : model)) right += " fast";
-    if (!stripOn("model")) right = "";
+    if (fastModeActiveFor(auto ? builtRoute : model)) model0 += " fast";
+    if (!stripOn("model")) model0 = "";
+    const right = model0 && options.provider && model && !auto ? `(${model.provider}) ${model0}` : model0;
     const rawStatuses = footerData.getExtensionStatuses();
     // brook dislikes "·": every status the footer shows uses two spaces instead.
     const get = (k: string) => rawStatuses.get(k)?.replace(/\s*·\s*/g, "  ");
     const branch = footerData.getGitBranch();
+    const folder = stripOn("folder");
+    layout = { cwd: folder ? shortCwd(ctx.cwd) : "", branch: folder && branch ? `(${branch})` : "", context: contextPart, stats: parts.filter(p => p !== contextPart), notices: footerNotices(rawStatuses), model: model0, right };
     // The one footer model (brook 11-11): every screen renders these slots; the Mac, iPad and iPhone decide nothing.
     setScreenPart("footer", {
       path: stripOn("folder") ? `${shortCwd(ctx.cwd)}${branch ? ` (${branch})` : ""}` : "",
@@ -131,16 +165,10 @@ export default function (pi: ExtensionAPI) {
         // After /reload the old ctx throws until Pi swaps the footer (found by tests/subagent-lines-screen, brook 11-10): draw nothing for that frame.
         try { if (!built || ctx.sessionManager.getLeafId() !== builtLeaf || (builtRoute !== undefined && effectiveAutoModel(pi, ctx) !== builtRoute)) refreshFooter(); } catch { return []; }
         const f = screenFooter();
-        if (!f) return [];
-        const right = f.right;
-        const metrics = [f.metrics, f.notices].filter(Boolean).join("  ");
-        const room = width - visibleWidth(metrics) - visibleWidth(right);
-        const rest = room >= 2 ? metrics + " ".repeat(room) + right : truncateToWidth(`${metrics}  ${right}`, Math.max(0, width));
-        // Narrow panes: a label alone can be wider than the screen (crash 2026-10-15 at width 22).
-        const stats = truncateToWidth(theme.fg("dim", rest), width);
-        const location = truncateToWidth(f.path, width);
+        if (!f || !layout) return [];
+        const line = footerLine(layout, width);
         // A session piece turned off in /strip leaves no blank line (brook 2026-11-22).
-        return [...(location.trim() ? [truncateToWidth(theme.fg("dim", location), width)] : []), ...(rest.trim() ? [stats] : [])];
+        return line.trim() ? [truncateToWidth(theme.fg("dim", line), width)] : [];
       },
     };
   }); };

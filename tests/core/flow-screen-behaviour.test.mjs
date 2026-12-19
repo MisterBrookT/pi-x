@@ -54,12 +54,13 @@ export async function macHarness(t) {
 }
 
 // brook 11-17: "no need for 'remote on' ... If mac side have it, also remove it" — phi-remote is set but never drawn.
-test("footer line from fake statuses: path alone on the first line, metrics, talk and model label on the second; fits the width", async (t) => {
+test("footer line from fake statuses: brook 12-20: one line, path then metrics, talk and model label; fits the width", async (t) => {
 	const h = await macHarness(t);
 	h.set("phi-remote", "remote on");
 	await h.reply();
-	const [top, stats] = h.footer(160);
-	assert.match(top, /^\/tmp \(main\)\s*$/);
+	const lines = h.footer(160), top = lines[0], stats = lines[0];
+	assert.equal(lines.length, 1);
+	assert.match(top, /^\/tmp \(main\)  /);
 	assert.doesNotMatch(top + stats, /remote on|Memory/);
 	// Which metrics show follows ~/.pi/agent/phi-footer.json; CH and context are on by default.
 	assert.match(stats, /CH 75\.0%/);
@@ -90,7 +91,7 @@ test("parity: the Mac status row, Working row and model label are what the phone
 	const { stripText } = await createJiti(import.meta.url).import("../../plugins/core/strip-line.ts");
 	assert.equal(stripText({ status: idle.screen.find((r) => r.kind === "status")?.status.text }), rowText, "phone strip == Mac strip");
 	assert.equal(idle.screen.find((r) => r.kind === "working")?.working.text, "", "brook 12-03: idle, no spinner text; the job is in the strip");
-	const right = h.footer()[1].match(/(\(p\) )?opus-x high$/)[0];
+	const right = h.footer()[0].match(/(\(p\) )?opus-x high$/)[0];
 	assert.equal(idle.footer.right, right, "phone model label == Mac model label");
 	await h.emit("agent_start");
 	h.row();
@@ -144,7 +145,7 @@ test("footer part is in the store before any paint; a new model reaches it on mo
 	h.ctx.model = { ...h.ctx.model, id: "sonnet-y" };
 	await h.emit("model_select", { model: h.ctx.model });
 	assert.match(currentLiveSession(h.pi, false).footer.right, /sonnet-y high$/);
-	assert.match(h.footer()[1], /sonnet-y high$/);
+	assert.match(h.footer()[0], /sonnet-y high$/);
 });
 
 // brook 11-10 (core step 4e): liveLine reads rows only; no footer.status / peerWait fallback.

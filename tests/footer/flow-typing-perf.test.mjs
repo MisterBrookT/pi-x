@@ -80,9 +80,9 @@ test("typing in a 30K-entry session stays under 16 ms per key (brook 11-09)", as
 	assert.ok(p95 < 80, `p95 ${p95.toFixed(2)} ms per key`);
 	assert.ok(median < 4, `median ${median.toFixed(2)} ms per key`);
 	// A new entry still reaches the footer: CH is the session average (brook 11-09), so a 0% reply lowers it.
-	const before = footer.render(120)[1].match(/CH +([\d.]+)%/)[1];
+	const before = footer.render(120)[0].match(/CH +([\d.]+)%/)[1];
 	sm.appendMessage({ role: "assistant", content: [{ type: "text", text: "x" }], provider: "p", model: "m", api: "x", usage: { ...usage, input: 9e8, cacheRead: 0 }, stopReason: "stop", timestamp: 1 });
-	assert.ok(Number(footer.render(120)[1].match(/CH +([\d.]+)%/)[1]) < Number(before), "a 0% reply lowers the average");
+	assert.ok(Number(footer.render(120)[0].match(/CH +([\d.]+)%/)[1]) < Number(before), "a 0% reply lowers the average");
 });
 
 // brook 11-09: "how to ensure this consistency so later footer changes don't destroy it". Typing speed is a standing rule
