@@ -395,3 +395,9 @@ After each step, decide brook's next move yourself (a short, specific button, no
   (brook gets it back once to check and close; never leave a finished loop "on it")`;
 }
 
+/** brook 12-19: the hub lists sessions in creation order (phi#119, a fixed sidebar), so 4u takes the 12 most recently
+ * active (updatedAt, newest first), not the 12 oldest. @public (tests) */
+export function recentSessions(list: Record<string, unknown>[]): WorkSession[] {
+	const at = (s: Record<string, unknown>) => Number(s?.updatedAt) || 0;
+	return [...list].sort((a, b) => at(b) - at(a)).slice(0, 12).map(s => ({ id: String(s.id), name: String(s.name ?? ""), cwd: String(s.cwd ?? ""), busy: !!s.busy, todo: s.todo ? String(s.todo).slice(0, 160) : undefined, preview: s.preview ? String(s.preview).slice(0, 160) : undefined }));
+}

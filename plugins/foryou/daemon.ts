@@ -12,7 +12,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
-import { pageBack, newSince, firstSeen, foryouConfig, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source, type WorkSession } from "./proactive.ts";
+import { pageBack, newSince, firstSeen, foryouConfig, recentSessions, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source, type WorkSession } from "./proactive.ts";
 import { memoryDir, memoryForPrompt } from "./proactive-memory.ts";
 import { ensureUnlocked } from "./unlock.ts";
 import { readRules } from "./filtered.ts";
@@ -79,8 +79,7 @@ async function workSessions(): Promise<WorkSession[]> {
 	try {
 		const token = readFileSync(remoteTokenPath, "utf8").trim();
 		const res = await fetch(`http://127.0.0.1:${remoteDefaultPort}/api/sessions`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(2000) });
-		const list = res.ok ? await res.json() as any[] : [];
-		return list.slice(0, 12).map(s => ({ id: String(s.id), name: String(s.name ?? ""), cwd: String(s.cwd ?? ""), busy: !!s.busy, todo: s.todo ? String(s.todo).slice(0, 160) : undefined, preview: s.preview ? String(s.preview).slice(0, 160) : undefined }));
+		return recentSessions(res.ok ? await res.json() as Record<string, unknown>[] : []);
 	} catch { return []; }
 }
 

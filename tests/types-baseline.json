@@ -1,5 +1,5 @@
 {
   "//": "tsc strict errors and explicit any in this repo (base scripts/checks.mjs types); only shrink.",
   "errors": 44,
-  "anys": 424
+  "anys": 423
 }
