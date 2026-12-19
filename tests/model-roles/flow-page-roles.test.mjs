@@ -1,6 +1,8 @@
 // @area agents @speed pr
 // brook 12-19 (/model roles tab, via desk): "Page model picker (Ctrl+L, Mac and phone): same three tabs, same file."
 // At iPhone 402 and monitor 1920: open the picker, go to Roles, change worker's list, save, and models.yaml changes.
+// brook 12-19 (via tools, page-1920.png showed worker with gemini-4-neon:low and :medium): "one row per model in a role;
+// effort is set on that row." A model already in the role is marked `in list`; picking it edits that row, no second row.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -11,7 +13,7 @@ import { DEFAULT_MODELS_YAML, readApplyStamp } from "../../plugins/shared/role-m
 import { newPage, useBrowser } from "../helpers/browser.mjs";
 
 const home = process.env.PHI_HOME, file = join(home, "models.yaml"), browser = useBrowser();
-const SEEN = [{ provider: "phi-anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5", signed: true }, { provider: "phi-codex", id: "gpt-6.3-astra", name: "GPT 6.3 Astra", signed: true }, { provider: "antigravity-acp", id: "gemini-4-neon", name: "Gemini 4 Neon", signed: false }];
+const SEEN = [{ provider: "phi-anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5", signed: true }, { provider: "phi-codex", id: "gpt-6.3-astra", name: "GPT 6.3 Astra", signed: true }, { provider: "antigravity-acp", id: "gemini-4-neon", name: "Gemini 4 Neon", signed: false }, { provider: "phi-anthropic", id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", signed: true }];
 const token = "m".repeat(32);
 
 for (const [layout, viewport, touch] of [["iPhone", { width: 402, height: 874 }, true], ["monitor", { width: 1920, height: 1080 }, false]]) {
@@ -35,19 +37,30 @@ for (const [layout, viewport, touch] of [["iPhone", { width: 402, height: 874 },
 		assert.equal(await page.locator("#modelList").isVisible(), false, "roles replaces the model list");
 		await worker.click();
 		await page.locator('[data-mr-change="0"]').click();
-		await page.locator("#mrQ").fill("astra");
-		await page.locator('[data-mr-model="phi-codex/gpt-6.3-astra"]').click();
+		assert.match(await page.locator('[data-mr-model="phi-codex/gpt-6.3-astra"]').textContent(), /in list/, "astra is already row 2");
+		assert.doesNotMatch(await page.locator('[data-mr-model="phi-anthropic/claude-opus-5-5"]').textContent(), /in list/, "the row being changed is not marked");
+		await page.locator("#mrQ").fill("sonnet");
+		await page.locator('[data-mr-model="phi-anthropic/claude-sonnet-5-5"]').click();
 		await page.locator('[data-mr-effort="0"]').selectOption("high");
 		await page.locator('[data-mr-move="2:-1"]').click();
 		await page.locator('[data-mr-remove="2"]').click();
+		// worker is now sonnet:high, gemini:low. Adding gemini again edits its row instead of adding a second one.
 		await page.locator('[data-mr-change="-1"]').click();
 		await page.locator("#mrQ").fill("gemini");
-		await page.locator('[data-mr-model="antigravity-acp/gemini-4-neon"]').click();
-		await page.locator("[data-mr-signin]").waitFor();
-		await page.locator("[data-mr-use]").click();
+		const gem = page.locator('[data-mr-model="antigravity-acp/gemini-4-neon"]');
+		assert.match(await gem.textContent(), /in list/);
+		await gem.click();
+		await page.locator('[data-mr-effort="1"]').waitFor();
+		assert.equal(await page.locator("[data-mr-effort]").count(), 2, "no second gemini row");
+		assert.equal(await page.evaluate(() => document.activeElement?.dataset.mrEffort), "1", "gemini's effort is focused");
+		await page.locator('[data-mr-effort="1"]').selectOption("medium");
+		// A model not in the role is added as a new row.
+		await page.locator('[data-mr-change="-1"]').click();
+		await page.locator("#mrQ").fill("astra");
+		await page.locator('[data-mr-model="phi-codex/gpt-6.3-astra"]').click();
 		await page.locator("[data-mr-save]").click();
 		await page.locator(".mr-note", { hasText: "Saved" }).waitFor();
-		assert.match(readFileSync(file, "utf8"), /worker:\n {2}- phi-codex\/gpt-6.3-astra:high\n {2}- antigravity-acp\/gemini-4-neon:low\n {2}- antigravity-acp\/gemini-4-neon:medium\n/);
+		assert.match(readFileSync(file, "utf8"), /worker:\n {2}- phi-anthropic\/claude-sonnet-5-5:high\n {2}- antigravity-acp\/gemini-4-neon:medium\n {2}- phi-codex\/gpt-6.3-astra:medium\n/);
 		assert.equal(readApplyStamp().role, "worker");
 		const box = await page.locator("[data-mr-save]").boundingBox(), sel = await page.locator('[data-mr-effort="0"]').boundingBox();
 		assert.ok(box.x >= 0 && box.x + box.width <= viewport.width && sel.x + sel.width <= viewport.width, "fits the width");

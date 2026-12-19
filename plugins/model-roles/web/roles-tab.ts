@@ -3,13 +3,15 @@
 // it: `Models | Roles` at the top of #modelSheet (Tab toggles with a keyboard). Roles: each role with its ordered list
 // `provider/id:effort` (first signed-in = active, unsigned dimmed). A role opens its list: change (searchable, signed-in
 // first), effort per entry, up/down, remove, + add fallback, auto (clears the key: the default list applies), Save.
+// brook 12-19: one row per model in a role. In the model list a model already in the role (not the row being changed) is
+// marked `in list`; picking it goes back to that row with its effort focused, no second row.
 // Data: GET/POST /api/model-roles (plugins/model-roles/hub.ts, the TUI's writer). An unsigned pick offers Accounts sign-in.
 export default String.raw`(()=>{const sh=$('modelSheet');if(!sh)return;
 const mr={tab:'models',view:'roles',data:null,role:'',draft:null,dirty:false,edit:-1,q:'',picked:null,note:''};
 const bar=document.createElement('div');bar.className='mr-tabs';bar.setAttribute('role','tablist');
 bar.innerHTML='<button type="button" role="tab" data-mr-tab="models">Models</button><button type="button" role="tab" data-mr-tab="roles">Roles</button>';
 const pane=document.createElement('div');pane.id='mrPane';pane.hidden=true;sh.prepend(pane);sh.prepend(bar);
-const mrKey=m=>m.provider+'/'+m.id,mrOn=m=>!!mr.data?.models.find(x=>x.provider===m.provider&&x.id===m.id&&x.signedIn);
+const mrKey=m=>m.provider+'/'+m.id,mrIn=m=>(mr.draft||[]).findIndex((x,i)=>i!==mr.edit&&x.provider===m.provider&&x.id===m.id),mrOn=m=>!!mr.data?.models.find(x=>x.provider===m.provider&&x.id===m.id&&x.signedIn);
 const mrLine=(m,active)=>'<span class="mr-ent'+(mrOn(m)?'':' mr-off')+(active?' mr-act':'')+'">'+esc(mrKey(m))+(m.thinking?':'+esc(m.thinking):'')+(mrOn(m)?'':' <i>not signed in</i>')+'</span>';
 function mrTab(t){mr.tab=t;for(const b of bar.querySelectorAll('[data-mr-tab]'))b.setAttribute('aria-selected',String(b.dataset.mrTab===t));
   for(const el of sh.children)if(el!==bar&&el!==pane)el.hidden=t==='roles';pane.hidden=t!=='roles';if(t==='roles'){if(!mr.data)void mrLoad();else mrPaint()}}
@@ -25,7 +27,7 @@ function mrPaint(quiet){const d=mr.data;let h='';
     h+='<button type="button" data-mr-change="-1"><b>+ add fallback</b></button><button type="button" data-mr-auto><b>auto</b><small>Clear this role: it uses the default list</small></button><div class="mr-save"><button type="button" class="mr-savebtn" data-mr-save'+(mr.dirty?'':' disabled')+'>Save</button></div>'}
   else if(mr.view==='models'){const w=mr.q.toLowerCase().split(/\s+/).filter(Boolean),all=d.models.filter(m=>w.every(x=>(mrKey(m)+' '+(m.name||'')).toLowerCase().includes(x))).sort((a,b)=>b.signedIn-a.signedIn||mrKey(a).localeCompare(mrKey(b)));
     h='<button type="button" class="mr-back" data-mr-go="role">‹ '+esc(mr.role)+'</button><label class="mr-search"><input type="search" id="mrQ" placeholder="Search models" autocomplete="off" value="'+esc(mr.q)+'"></label><div id="mrModels">'
-      +all.slice(0,80).map(m=>'<button type="button" class="mr-model'+(m.signedIn?'':' mr-off')+'" data-mr-model="'+esc(mrKey(m))+'"><b>'+esc(mrKey(m))+'</b><small>'+esc(m.name||'')+(m.signedIn?'':', not signed in')+'</small></button>').join('')+(all.length>80?'<p>'+(all.length-80)+' more: type to narrow</p>':all.length?'':'<p>No model matches</p>')+'</div>'}
+      +all.slice(0,80).map(m=>'<button type="button" class="mr-model'+(m.signedIn?'':' mr-off')+'" data-mr-model="'+esc(mrKey(m))+'"><b>'+esc(mrKey(m))+'</b><small>'+esc(m.name||'')+(m.signedIn?'':', not signed in')+(mrIn(m)>=0?', in list':'')+'</small></button>').join('')+(all.length>80?'<p>'+(all.length-80)+' more: type to narrow</p>':all.length?'':'<p>No model matches</p>')+'</div>'}
   else if(mr.view==='signin'){const p=mr.picked.provider;h='<button type="button" class="mr-back" data-mr-go="models">‹ models</button><p>'+esc(p)+' is not signed in.</p><button type="button" data-mr-signin><b>Sign in through Accounts</b><small>Opens Settings › Accounts</small></button><button type="button" data-mr-use><b>Use it anyway</b><small>Skipped until '+esc(p)+' is signed in</small></button>'}
   pane.innerHTML=h+(mr.note?'<p class="mr-note" role="status">'+esc(mr.note)+'</p>':'');
   const q=pane.querySelector('#mrQ');if(q&&!quiet){q.focus({preventScroll:true});q.setSelectionRange(q.value.length,q.value.length)}}
@@ -39,7 +41,7 @@ sh.addEventListener('click',e=>{const t=e.target.closest('[data-mr-tab]');if(t){
   if(s.mrMove){const [i,d]=s.mrMove.split(':').map(Number),l=mr.draft;[l[i],l[i+d]]=[l[i+d],l[i]];mr.dirty=true;mrPaint();return}
   if(s.mrRemove!==undefined){mr.draft.splice(Number(s.mrRemove),1);if(!mr.draft.length)mr.draft=null;mr.dirty=true;mrPaint();return}
   if(s.mrAuto!==undefined){mr.draft=null;mr.dirty=true;mrPaint();return}if(s.mrSave!==undefined)return void mrSave();
-  if(s.mrModel){const m=mr.data.models.find(x=>mrKey(x)===s.mrModel);if(!m)return;mr.picked=m;if(m.signedIn)mrPut(m);else{mr.view='signin';mrPaint()}return}
+  if(s.mrModel){const m=mr.data.models.find(x=>mrKey(x)===s.mrModel);if(!m)return;mr.picked=m;const at=mrIn(m);if(at>=0){mr.view='role';mrPaint(true);pane.querySelector('[data-mr-effort="'+at+'"]')?.focus();return}if(m.signedIn)mrPut(m);else{mr.view='signin';mrPaint()}return}
   if(s.mrUse!==undefined)return mrPut(mr.picked);
   if(s.mrSignin!==undefined){showModel(false);if(typeof showSettings==='function'){showSettings();if(typeof setPage==='function')setPage('accounts')}}},true);
 sh.addEventListener('change',e=>{const s=e.target.closest('[data-mr-effort]');if(!s)return;const m=mr.draft[Number(s.dataset.mrEffort)];if(s.value)m.thinking=s.value;else delete m.thinking;mr.dirty=true;mrPaint()});

@@ -36,6 +36,11 @@ test("POST: writes models.yaml and stamps apply; null clears to auto; bad input 
 	for (const bad of [{ role: "worker", list: [{ provider: "x", id: "y", thinking: "turbo" }] }, { role: "../x", list: null }, { role: "worker", list: "a/b" }, { role: "worker", list: [{ provider: "x" }] }])
 		assert.equal((await route("POST", bad)).status, 400, JSON.stringify(bad));
 	assert.equal(readFileSync(file, "utf8"), before);
+	// brook 12-19 (via tools): "one row per model in a role; effort is set on that row."
+	const dup = await route("POST", { role: "worker", list: [{ provider: "phi-codex", id: "gpt-6.3-astra", thinking: "low" }, { provider: "phi-codex", id: "gpt-6.3-astra", thinking: "high" }] });
+	assert.equal(dup.status, 400);
+	assert.match(dup.body.error, /phi-codex\/gpt-6.3-astra is already in worker; change its effort instead/);
+	assert.equal(readFileSync(file, "utf8"), before);
 	const auto = await route("POST", { role: "worker", list: null });
 	assert.doesNotMatch(readFileSync(file, "utf8"), /^worker:/m);
 	assert.ok(auto.body.auto.includes("worker"));

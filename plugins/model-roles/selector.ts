@@ -140,12 +140,12 @@ export class RolesModelSelector extends ModelSelectorComponent {
 			out.push(`  ${p.fg("muted", "search:")} ${st.query}${p.fg("accent", "▏")}`);
 			const all = st.filtered(), start = Math.max(0, Math.min(st.cursor - 5, all.length - 10));
 			all.slice(start, start + 10).forEach((m, k) => {
-				const i = start + k, text = `${m.id} ${p.fg("muted", `[${m.provider}]`)}`;
-				out.push(`${arrow(i)}${m.signed ? (i === st.cursor ? p.fg("accent", m.id) + ` ${p.fg("muted", `[${m.provider}]`)}` : text) : p.fg("dim", `${m.id} [${m.provider}] not signed in`)}`);
+				const i = start + k, text = `${m.id} ${p.fg("muted", `[${m.provider}]`)}`, mark = st.inList(m) >= 0 ? p.fg("muted", " in list") : "";
+				out.push(`${arrow(i)}${m.signed ? (i === st.cursor ? p.fg("accent", m.id) + ` ${p.fg("muted", `[${m.provider}]`)}` : text) : p.fg("dim", `${m.id} [${m.provider}] not signed in`)}${mark}`);
 			});
 			if (!all.length) out.push(p.fg("muted", "  No matching models"));
 			else if (all.length > 10) out.push(p.fg("muted", `  (${st.cursor + 1}/${all.length})`));
-			hint("type to search, enter pick, esc back");
+			hint("type to search, enter pick (in list: set that row's effort), esc back");
 		} else if (st.level === "effort") {
 			out.push(`  ${st.picked!.provider}/${st.picked!.id}: effort`);
 			THINKING.forEach((t, i) => out.push(`${arrow(i)}${i === st.cursor ? p.fg("accent", t) : t}`));

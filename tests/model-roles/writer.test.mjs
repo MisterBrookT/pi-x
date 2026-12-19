@@ -44,3 +44,14 @@ test("auto clears the role: its key is deleted and it falls back to the default 
 	assert.equal(roleList("scout")[0].id, "claude-sonnet-5-5", "default list applies");
 	const a = readApplyStamp().at; setRole("scout", []); assert.ok(readApplyStamp().at > a, "an empty list is auto too, and stamps again");
 });
+
+// brook 12-19 (via tools, page-1920.png showed worker with gemini-4-neon:low and :medium): "one row per model in a role;
+// effort is set on that row."
+test("the same model twice in a role is refused, naming it; the file stays", () => {
+	fresh();
+	const before = readFileSync(file, "utf8"), stamp = readApplyStamp();
+	assert.throws(() => setRole("worker", [{ provider: "antigravity-acp", id: "gemini-4-neon", thinking: "low" }, { provider: "phi-codex", id: "gpt-6.3-astra" }, { provider: "antigravity-acp", id: "gemini-4-neon", thinking: "medium" }]),
+		/antigravity-acp\/gemini-4-neon is already in worker; change its effort instead/);
+	assert.equal(readFileSync(file, "utf8"), before, "file untouched");
+	assert.deepEqual(readApplyStamp(), stamp, "no stamp");
+});

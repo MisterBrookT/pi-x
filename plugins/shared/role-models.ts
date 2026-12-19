@@ -126,11 +126,18 @@ function writeRoleModels(role: string, edit: (doc: ReturnType<typeof parseDocume
 	return table;
 }
 
-/** Set a role's ordered list (an empty list clears it). Items already in the file keep their comments. */
+/** Set a role's ordered list (an empty list clears it); a model twice is refused. Items already in the file keep their comments. */
 export function setRole(role: string, list: RoleModel[]): RoleTable {
 	if (!/^[\w-]+$/.test(role)) throw new Error(`"${role}" is not a role name`);
 	if (!list.length) return clearRole(role);
 	const values = list.map(m => formatEntry(entry(role, formatEntry(m))));
+	// brook 12-19: one row per model in a role; effort is set on that row.
+	const seen = new Set<string>();
+	for (const m of list) {
+		const key = `${m.provider}/${m.id}`;
+		if (seen.has(key)) throw new Error(`${key} is already in ${role}; change its effort instead`);
+		seen.add(key);
+	}
 	return writeRoleModels(role, doc => {
 		const seq = doc.get(role, true);
 		if (!isSeq(seq)) { doc.set(role, doc.createNode(values)); return; }

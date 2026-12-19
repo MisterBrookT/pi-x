@@ -102,3 +102,35 @@ test("keystrokes: with scoped models Tab cycles all -> scoped -> roles -> all; C
 	s.c.handleInput("\t"); s.c.handleInput("\x13");
 	assert.deepEqual(s.events, ["default gpt-6.3-astra"]);
 });
+
+// brook 12-19 (via tools, page-1920.png showed worker with gemini-4-neon:low and :medium): "one row per model in a role;
+// effort is set on that row."
+test("state: a model already in the role is marked in list; picking it edits that row's effort, no second row", () => {
+	const s = state();
+	s.cursor = 3; s.act("enter"); // worker: gemini:low, astra:low
+	s.cursor = 2; s.act("enter"); // + add a fallback
+	assert.equal(s.inList(MODELS[1]), 1, "astra is row 2");
+	assert.equal(s.inList(MODELS[0]), -1, "opus is not in worker");
+	s.act({ type: "type", text: "astra" }); s.act("enter");
+	assert.equal(s.level, "effort"); assert.equal(s.target, 1); assert.equal(s.cursor, 2, "starts at the row's own effort (low)");
+	s.cursor = 4; s.act("enter");
+	assert.deepEqual(s.draft.map(m => `${m.id}:${m.thinking}`), ["gemini-4-neon:low", "gpt-6.3-astra:high"]);
+	assert.equal(s.level, "role"); assert.equal(s.cursor, 1);
+	// change row 1 (gemini) to astra: goes to astra's row; the row being changed is not "in list" itself.
+	s.cursor = 0; s.act("enter");
+	assert.equal(s.inList(MODELS[2]), -1, "the row being changed is not marked");
+	s.act({ type: "type", text: "astra" }); s.act("enter");
+	assert.equal(s.target, 1); s.act("enter");
+	assert.equal(s.draft.length, 2, "still one row per model");
+});
+
+test("render: the model list marks a model already in the role `in list`", () => {
+	const s = selector();
+	s.c.handleInput("\t");
+	for (let i = 0; i < 3; i++) s.c.handleInput("\x1b[B");
+	s.c.handleInput("\r"); // worker
+	s.c.handleInput("\x1b[B"); s.c.handleInput("\x1b[B"); s.c.handleInput("\r"); // + add a fallback
+	assert.equal(s.st.level, "models");
+	assert.match(s.screen(), /gpt-6.3-astra \[phi-codex\] in list/);
+	assert.doesNotMatch(s.screen(), /claude-opus-5-5 \[phi-anthropic\] in list/);
+});

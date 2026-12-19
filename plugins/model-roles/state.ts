@@ -2,6 +2,7 @@
 // without a screen. The selector (selector.ts) maps keys to these actions and renders the state.
 // Levels: roles (every role and its list) -> role (one role's ordered list: change, effort, add, remove, reorder, auto)
 // -> models (search all models, signed-in first) -> sign-in (an unsigned provider) | effort (off..xhigh) -> back to role.
+// brook 12-19: one row per model in a role. A model already in the role is `in list`; picking it edits that row's effort.
 import { STANDARD_ROLES, THINKING, type RoleModel, type RoleTable } from "../shared/role-models.ts";
 
 /** The roles shown: the standard ones, then any other key in the file. */
@@ -32,6 +33,8 @@ export class RolesState {
 	query = "";
 	/** The entry the model pick replaces (ADD = a new fallback at the end). */
 	editing = ADD;
+	/** The row the effort pick writes: `editing`, or the existing row of an in-list model. */
+	target = ADD;
 	picked: ModelInfo | undefined;
 	private roleCursor = 0;
 
@@ -69,6 +72,10 @@ export class RolesState {
 		}
 	}
 	rowKind(): number { return this.roleRows()[this.cursor] ?? ADD; }
+	/** The row already holding this model, other than the one being changed; -1 = not in the list. */
+	inList(m: { provider: string; id: string }): number {
+		return (this.draft ?? []).findIndex((x, i) => i !== this.editing && x.provider === m.provider && x.id === m.id);
+	}
 
 	act(a: Action): Effect {
 		if (typeof a === "object") return this.type(a.text);
@@ -124,6 +131,9 @@ export class RolesState {
 				const m = this.filtered()[this.cursor];
 				if (!m) return;
 				this.picked = m;
+				const at = this.inList(m);
+				this.target = at >= 0 ? at : this.editing;
+				if (at >= 0) { this.toEffort(); return; }
 				if (!m.signed) { this.level = "signin"; this.cursor = 0; return; }
 				this.toEffort();
 				return;
@@ -133,19 +143,19 @@ export class RolesState {
 				const thinking = THINKING[this.cursor]!;
 				const m: RoleModel = { provider: this.picked!.provider, id: this.picked!.id, thinking };
 				const list = this.draft ?? [];
-				if (this.editing >= 0 && this.editing < list.length) list[this.editing] = m;
+				if (this.target >= 0 && this.target < list.length) list[this.target] = m;
 				else list.push(m);
 				this.draft = list;
 				this.dirty = true;
 				this.level = "role";
-				this.cursor = this.editing >= 0 ? this.editing : list.length - 1;
+				this.cursor = this.target >= 0 ? this.target : list.length - 1;
 				return;
 			}
 		}
 	}
 
 	private toEffort() {
-		const old = this.editing >= 0 ? this.draft?.[this.editing] : undefined;
+		const old = this.target >= 0 ? this.draft?.[this.target] : undefined;
 		this.level = "effort";
 		this.cursor = Math.max(0, THINKING.indexOf(old?.thinking ?? "medium"));
 	}
