@@ -5,7 +5,9 @@ import { Text } from "@earendil-works/pi-tui";
 import { singleInterval, stopSingle } from "../core/single-timer.ts";
 import { startUsage } from "./usage.ts";
 import { healthRun } from "./runner.ts";
-import { reportText } from "./report.ts";
+import { usage, view } from "./home.ts";
+import { renderText } from "./view.ts";
+import { watchSlashCommands } from "../core/usage.ts";
 import { statusOnce } from "../core/status-once.ts";
 import { dropDisplayOnly, ONLY_YOU } from "../core/display-only.ts";
 import { isBrookText, isEvening, hourKey, warnText, dbWarned, loadConfig, logHealth, type WarnStore, type HealthConfig } from "./rules.ts";
@@ -28,6 +30,7 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
   const tick = () => { statusSet.set(ui?.ui, MSG, healthStatus(now(), config()) || undefined); };
   pi.on("session_start", (_e, ctx) => {
     ui = ctx;
+    watchSlashCommands(pi, ctx); // the slash usage counts /health agents usage shows (from /pulse)
     statusSet.forget();
     // brook 11-20: CPU/memory monitor, one row a minute in phi.db (health/usage.ts).
     if (!opts.now) try { startUsage(() => ({ session: ctx.sessionManager?.getSessionId?.(), name: ctx.sessionManager?.getSessionName?.(), cwd: ctx.cwd }), (fn, ms) => singleInterval("proc-usage", fn, ms)); } catch {}
@@ -36,12 +39,11 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     if (!opts.now && !process.env.PI_SUBAGENT_CHILD) singleInterval("health-run", () => { void healthRun().catch(() => {}); }, TICK_MS);
     tick(); clearInterval(timer); timer = setInterval(quietly(tick), TICK_MS); timer.unref?.();
   });
-  // brook 11-23: /health [days], a read-only report of sleep, active hours and rhythm (health/report.ts).
-  pi.registerCommand?.("health", { description: "Sleep, active hours and rhythm from your messages (read-only)", handler: async (args: string, ctx: any) => {
-    const n = Math.min(90, Math.max(1, parseInt(String(args).trim(), 10) || 14));
-    let text: string; try { text = reportText(n); } catch (e: any) { text = `health report failed: ${e?.message ?? e}`; }
+  // brook 12-19: /health is one home with subviews (home.ts), replacing /pulse: summary, dev, <repo>, agents, mac, rhythm.
+  // Display only (MSG is in core/display-only.ts), read from caches so it opens at once.
+  pi.registerCommand?.("health", { description: `Health home: summary; ${usage()}`, handler: async (args: string) => {
+    const text = renderText(view(args));
     pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
-    void ctx;
   } });
   pi.on("session_shutdown", () => { stopSingle("proc-usage"); stopSingle("health-run"); clearInterval(timer); timer = undefined; });
   pi.on("input", (event, _ctx) => {
@@ -62,6 +64,6 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     for (const k of ["messagesToSummarize", "turnPrefixMessages"]) if (Array.isArray(p[k])) p[k] = dropDisplayOnly(p[k])?.messages ?? p[k];
   });
   // brook 11-10: on the Mac, an "only you" tag and a muted colour set it apart from text the agent sees.
-  registerMessageRenderer(pi, MSG, (m: any, _o: any, theme: any) => new Text(`${theme.bg("selectedBg", theme.fg("muted", ` ${ONLY_YOU} `))} ${theme.fg("dim", String(m.content ?? ""))}`, 0, 0));
+  registerMessageRenderer(pi, MSG, (m: any, _o: any, theme: any) => new Text(`${theme.bg("selectedBg", theme.fg("muted", ` ${ONLY_YOU} `))}\n${theme.fg("dim", String(m.content ?? ""))}`, 0, 0));
   return { tick };
 }

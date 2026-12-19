@@ -168,7 +168,7 @@ Two tiers: **meta sessions lead sessions; any session orchestrates its own subag
   report), answers brook's overall questions in one line per area, and passes work to the right meta; it does no repo
   work and starts no workers (no edit, write or subagent tools). Metas report up only when something needs brook or
   crosses areas. The board, the chat board and the sidebar show each meta's group under the desk.
-- **Workers** (brook 12-14, from `/pulse`: workers spent 20k-token thinking turns at 200k context and up to 75% of their time
+- **Workers** (brook 12-14, from `/pulse`, now `/health agents`: workers spent 20k-token thinking turns at 200k context and up to 75% of their time
   waiting on CI and releases): never wait on CI or a release (open the PR with auto-merge via `pr` and finish, or do
   other work; a needed wait goes to `job`); print only failures from test runs (`agents/worker.md`,
   `prompts/worker.md`). Worker and scout subagents take their model and thinking from `~/.phi/models.yaml`; with no `:thinking` they think `low` (`knobs.subagents.thinking`, `same` = the

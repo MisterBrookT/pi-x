@@ -6,7 +6,7 @@ everything else is here:
 - Pi extras: subagents (worker, scout in `agents/`), `job` (shell jobs), `session` (start long-lived sessions), todo (`update_plan`), question, footer, editor,
   context, mermaid, web search and fetch, fast mode, resume, state, terminal support.
 - Personal: 4u (foryou), accounts, the Claude and Codex providers (phi-anthropic, phi-codex), chat, computer use,
-  image-gen, btw, history, health, pulse.
+  image-gen, btw, history, health (`/health`: summary, dev, <repo>, agents, mac).
 
 `plugins/shared/` holds the few modules 2+ of these plugins share that the base no longer uses (models, ask-question,
 route-outcome, ...); `../core/` is the base's core, linked in.

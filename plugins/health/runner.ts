@@ -104,6 +104,9 @@ export async function healthRun(o: { now?: Date; everyMs?: number; force?: boole
 	if (!o.force && now.getTime() - last < (o.everyMs ?? 9 * 60_000)) return undefined;
 	kvSet("health-run-at", now.getTime());
 	const results = await runChecks();
+	// brook 12-19: /health dev's cache (dev.ts), refreshed here in the background; a failure leaves the last data.
+	void import("./dev.ts").then(d => d.refreshDev()).catch(() => {});
+	try { (await import("./home.ts")).indexDay(); } catch { /* the summary's agents line reads an older index */ }
 	return { results, ...await applyResults(results) };
 }
 

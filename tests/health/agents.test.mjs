@@ -16,9 +16,9 @@ const root = mkdtempSync(join(tmpdir(), "time-"));
 process.env.PHI_HISTORY_DB = join(root, "history.db");
 const sessions = join(root, "sessions");
 mkdirSync(join(sessions, "repo"), { recursive: true });
-const store = await jiti.import("../../plugins/pulse/store.ts");
-const { category, waitKind, avoidable } = await jiti.import("../../plugins/pulse/classify.ts");
-const { render, parseArgs, sessionLines } = await jiti.import("../../plugins/pulse/report.ts");
+const store = await jiti.import("../../plugins/health/time-store.ts");
+const { category, waitKind, avoidable } = await jiti.import("../../plugins/health/time-classify.ts");
+const { render, parseArgs, sessionLines } = await jiti.import("../../plugins/health/time-report.ts");
 
 const T0 = new Date(2026, 11, 7, 10, 0, 0).getTime();
 const at = (s) => new Date(T0 + s * 1000).toISOString();
@@ -121,10 +121,20 @@ test("per session: agent/wait/run %, ok at agent >= 60%, else the top 3 wait sou
 	assert.deepEqual(render(rows, parseArgs(""), T0 + 3 * 3600_000).slice(-4), lines);
 });
 
-test("/pulse is the one command (no /time); /pulse usage is the slash usage list", async () => {
-	const commands = new Map();
-	const { default: pulse } = await jiti.import("../../plugins/pulse/index.ts");
-	pulse({ registerCommand: (n, c) => commands.set(n, c), on: () => {}, registerMessageRenderer: () => {} });
-	assert.deepEqual([...commands.keys()], ["pulse"]);
-	assert.match(commands.get("pulse").description, /\/pulse usage/);
+// brook 2026-12-19: "/health becomes one home with subviews, replacing /pulse ... delete plugins/pulse and the /pulse
+// command ... /pulse is gone, and /health agents shows what pulse showed."
+test("/pulse is gone; /health agents shows the pulse view; /health agents usage the slash usage list", async () => {
+	const { existsSync, readFileSync } = await import("node:fs");
+	assert.equal(existsSync(new URL("../../plugins/pulse", import.meta.url)), false);
+	assert.doesNotMatch(readFileSync(new URL("../../package.json", import.meta.url), "utf8"), /pulse/);
+	const commands = new Map(), sent = [];
+	const { default: health } = await jiti.import("../../plugins/health/index.ts");
+	health({ registerCommand: (n, c) => commands.set(n, c), on: () => {}, sendMessage: m => sent.push(m), registerMessageRenderer: () => {} }, { now: () => new Date(T0), config: () => ({ evening: ["18:00", "07:00"] }), log: () => {}, warned: { last: () => "", mark() {} } });
+	assert.deepEqual([...commands.keys()], ["health"]);
+	const { view } = await jiti.import("../../plugins/health/home.ts");
+	const src = { dev: () => undefined, mac: () => { throw new Error("no mac"); }, agents: (a, now) => render(store.rowsSince(T0 - 1), parseArgs(a), now), sessions: () => [], cores: 8 };
+	const [agents] = view("agents", src, T0 + 3 * 3600_000);
+	assert.deepEqual(agents.lines, render(store.rowsSince(T0 - 1), parseArgs(""), T0 + 3 * 3600_000), "the same text /pulse printed");
+	await commands.get("health").handler("agents usage");
+	assert.equal(sent.at(-1).customType, "phi-health"); assert.equal(sent.at(-1).display, true);
 });

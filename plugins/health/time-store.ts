@@ -1,5 +1,5 @@
 /**
- * /pulse index: one row per tool call (and per model gap) of ~/.pi/agent/sessions, in ~/.phi/history.db.
+ * /health agents index (was /pulse): one row per tool call (and per model gap) of ~/.pi/agent/sessions, in ~/.phi/history.db.
  * Duration = toolResult time - toolCall time (paired by id); model = toolResult -> next assistant message, under 600 s.
  * Incremental per file by byte offset, like history/store.ts; calls still waiting for their result are kept in
  * time_pending so a result in a later read still pairs.
@@ -8,7 +8,7 @@ import { closeSync, mkdirSync, openSync, readdirSync, readSync, statSync } from 
 import { DatabaseSync } from "node:sqlite";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { category, RULES, type Row } from "./classify.ts";
+import { category, RULES, type Row } from "./time-classify.ts";
 
 const MODEL_MAX_S = 600, CALL_MAX_S = 3600;
 const sessionsDir = () => process.env.PHI_SESSIONS_DIR ?? join(homedir(), ".pi", "agent", "sessions");
@@ -130,11 +130,11 @@ export function rowsSince(from: number, repo = ""): DbRow[] {
 	const d = open();
 	// Files indexed before names were kept: read the name once (only files with rows in range).
 	for (const { path } of d.prepare("SELECT DISTINCT f.path FROM time_files f JOIN time_calls c ON c.file = f.path WHERE f.name IS NULL AND c.at >= ?").all(from) as { path: string }[]) d.prepare("UPDATE time_files SET name=? WHERE path=?").run(nameOf(path), path);
-	const q = "SELECT c.file, c.session, c.cwd, COALESCE(f.name, '') AS name, c.at, c.tool, c.cat, c.kind, c.cmd, c.sec, c.out FROM time_calls c LEFT JOIN time_files f ON f.path = c.file WHERE c.at >= ?" + (repo ? " AND c.cwd LIKE ?" : "") + " ORDER BY c.file, c.at";
+	const q = "SELECT c.file, c.session, c.cwd, COALESCE(f.name, '') AS name, c.at, c.tool, c.cat, c.kind, c.cmd, c.sec, c.out FROM time_calls c LEFT JOIN time_files f ON f.path = c.file WHERE c.at >= ?" + (repo ? " AND c.cwd LIKE ?" : "") + " ORDER BY c.at"; // the at index; callers group by file (the file index made this a full scan, ~60 s)
 	return (repo ? d.prepare(q).all(from, `%${repo}%`) : d.prepare(q).all(from)) as any;
 }
 
-// `node plugins/pulse/store.ts [days]` indexes the real sessions once (background job; never in a test).
+// `node plugins/health/time-store.ts [days]` indexes the real sessions once (background job; never in a test).
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\/plugins\//, "/plugins/"))) {
 	const days = Number(process.argv[2] ?? 0), t0 = Date.now();
 	const n = indexAll(sessionsDir(), days ? Date.now() - days * 86400_000 : 0);

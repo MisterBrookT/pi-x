@@ -8,7 +8,10 @@ import { Type } from "typebox";
 import { quiet } from "../core/stale.ts";
 import { BACKGROUND_CHANGED, BACKGROUND_JOB_END, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState, type JobInfo, type JobState, unreachable } from "../core/background-state.ts";
 import { subagentSnapshot } from "./subagent-snapshot.ts";
-import { watchMemory, type TreeKb } from "./memory.ts";
+import { watchMemory, type TreeRead } from "./memory.ts";
+import { holdersText, isHeavy, takeSlot, type Slot } from "./slots.ts";
+import { readConfig } from "../core/config.ts";
+import { JOB_DEFAULTS } from "./config.ts";
 import type { JobKnobs } from "./config.ts";
 import { clock, createTracker, type Item, type Wake } from "../shared/tracker.ts";
 import { CHECK_CHANGED, CHECK_STATUS, checkStatus, registerCheckTool, sharedClock } from "../shared/check-clock.ts";
@@ -109,7 +112,9 @@ const MAX_HISTORY = 32;
 /** The visible copy of the per-request status (brook 11-09); context hooks drop it so the model reads it only per request. */
 const STATUS_ROW = "phi-background-status-shown";
 /** The memory guard's seams (tests: a fake reader, caps and a fast tick). */
-export interface MemoryDeps { read?: TreeKb; knobs?: () => JobKnobs; tickMs?: number }
+export interface MemoryDeps { read?: TreeRead; knobs?: () => JobKnobs; tickMs?: number; slotDir?: string; slotTickMs?: number }
+/** Pi's bash has no default timeout; a heavy bash call with none waits for a slot at most this long. */
+const BASH_SLOT_WAIT_S = 600;
 export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globalThis, "setTimeout" | "clearTimeout"> = globalThis, now: () => number = Date.now, memory: MemoryDeps = {}) {
 	const jobs = new Map<string, Job>();
 	let nextId = 0;
@@ -127,6 +132,26 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 	const wake = (_w: Wake) => {};  // ends and questions arrive as the role's own message
 	// Helper lines show their next quiet check (brook 11-10); the subagents plugin redraws on jobs-changed.
 	const publishChecks = () => { publishSubagentChecks(tracker.list(), checks.next()); quiet(() => pi.events.emit(SUBAGENT_CHECKS_CHANGED, {})); };
+	const jobKnobs = (): JobKnobs => { const k = memory.knobs?.(); if (k) return { ...JOB_DEFAULTS, ...k }; try { return { ...JOB_DEFAULTS, ...(readConfig().knobs as unknown as { jobs?: Partial<JobKnobs> }).jobs }; } catch { return JOB_DEFAULTS; } };
+	const sessionName = (ctx: any) => { try { return ctx?.sessionManager?.getSessionName?.() || String(ctx?.cwd ?? "").split("/").at(-1) || ""; } catch { return ""; } };
+	// brook 12-19: plain bash takes a heavy slot too (slots.ts): a heavy command waits up to its own timeout, holds the slot
+	// for its run and frees it on its result (error and abort included). Light commands return at once (one regex).
+	// Pi's tool_call hook cannot add output, so the wait is told on the result: tool_result prepends the line.
+	const bashSlots = new Map<string, { slot: Slot; note: string }>();
+	pi.on("tool_call", async (event: any, ctx: any) => {
+		if (event.toolName !== "bash" || !isHeavy(String(event.input?.command ?? ""))) return undefined;
+		const timeout = Number(event.input?.timeout) > 0 ? Number(event.input.timeout) : BASH_SLOT_WAIT_S;
+		const got = await takeSlot({ cmd: String(event.input.command), session: sessionName(ctx), n: jobKnobs().heavySlots, timeoutMs: timeout * 1000, signal: ctx?.signal, dir: memory.slotDir, tickMs: memory.slotTickMs });
+		if ("timedOut" in got) return { block: true, reason: `no heavy slot within ${timeout} s: ${holdersText(got.holders)}; knobs.jobs.heavySlots` };
+		bashSlots.set(event.toolCallId, { slot: got, note: got.holders.length ? `waited ${Math.round(got.waitedMs / 1000)} s for a heavy slot: held by ${got.holders.map(h => `${h.session || `pid ${h.pid}`} (${h.cmd.slice(0, 30)})`).join(", ")}` : "" });
+		return undefined;
+	});
+	pi.on("tool_result", (event: any) => {
+		const held = bashSlots.get(event.toolCallId);
+		if (!held) return undefined;
+		bashSlots.delete(event.toolCallId); held.slot.release();
+		return held.note ? { content: [{ type: "text", text: held.note }, ...(event.content ?? [])] } : undefined;
+	});
 	const tracker = createTracker(wake, () => { armQuiet(); publishChecks(); if (statusCtx) showStatus(statusCtx); });
 
 	const progressText = () => [...jobs.values()].filter((job) => job.state === "running" && job.progress).map((job) => `${jobLabel(job.command)} ${job.progress}`)[0];
@@ -333,7 +358,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 			armQuiet();
 			showStatus(ctx);
 			const guard = watchMemory(job.id, {
-				...memory,
+				...memory, label: jobLabel(job.command), session: sessionName(ctx),
 				warn: (text) => { if (job.state === "running" && !job.host.closed()) job.host.send({ customType: "phi-background", content: text, display: true, details: { id: job.id, memory: true } }, { triggerTurn: true, deliverAs: "followUp" }); },
 				kill: (reason) => { if (job.state !== "running") return; job.killed = reason; job.controller.abort(); },
 			});
@@ -348,7 +373,15 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 				else if (now() - (job.shownAt ?? 0) >= 3000) { job.shownAt = now(); if (!job.host.closed()) job.host.changed(); }
 			};
 			job.done = (async () => {
+				let slot: Slot | undefined;
 				try {
+					// brook 12-19: a heavy job waits for a Mac-wide slot (slots.ts), says so in its output and to its session, then starts.
+					if (isHeavy(job.command)) {
+						const got = await takeSlot({ cmd: job.command, session: sessionName(ctx), n: jobKnobs().heavySlots, signal: job.controller.signal, dir: memory.slotDir, tickMs: memory.slotTickMs,
+							onWait: (text) => { job.output = `${text}\n`; if (!job.host.closed()) { job.host.changed(); job.host.send({ customType: "phi-background", content: `Job ${job.id} is ${text}; it starts by itself.`, display: true, details: { id: job.id, slot: true } }, { triggerTurn: false }); } } });
+						if ("timedOut" in got) throw new Error(`stopped while ${job.output.trim() || "waiting for a heavy slot"}`);
+						slot = got;
+					}
 					const outcome = await bash.execute(callId, { command: job.command, timeout: params.timeout }, job.controller.signal, update, ctx);
 					update(outcome);
 					if (job.state === "running") job.state = outcome.isError ? "failed" : "completed";
@@ -356,6 +389,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 					job.output = error instanceof Error ? error.message : String(error);
 					if (job.state === "running") job.state = "failed";
 				}
+				slot?.release();
 				guard.stop();
 				if (job.killed) job.state = "failed";
 				job.ended = now();

@@ -453,8 +453,8 @@ test("background state lists jobs for the phone inspector: state, exit code and 
 test("memory guard: a job's process tree above warnGB warns its session once; above killGB it is killed and the end says why", { timeout: 15000 }, async (t) => {
 	const GB = 2 ** 20, reads = [];
 	let kb = 1 * GB;
-	const read = async (pid) => { reads.push(pid); return kb; };
-	const h = harness(t, "tui", undefined, undefined, { read, knobs: () => ({ warnGB: 4, killGB: 8, everySeconds: 1 }), tickMs: 20 });
+	const read = async (pid) => { reads.push(pid); return { kb, procs: 1 }; };
+	const h = harness(t, "tui", undefined, undefined, { read, knobs: () => ({ warnGB: 4, killGB: 8, everySeconds: 1, maxProcs: 64, heavySlots: 2 }), tickMs: 20 });
 	const started = await h.call({ action: "start", command: "sleep 30" });
 	await new Promise(r => setTimeout(r, 120));
 	assert.ok(reads.length > 0 && reads.every(p => Number.isInteger(p) && p > 1), "the guard reads the job shell's own pid");
@@ -471,8 +471,8 @@ test("memory guard: a job's process tree above warnGB warns its session once; ab
 });
 
 test("memory guard: the real reader sums a process tree's RSS", async () => {
-	const { psTreeKb } = await import("../../plugins/job/memory.ts");
-	const kb = await psTreeKb(process.pid);
+	const { psTree } = await import("../../plugins/job/memory.ts");
+	const { kb } = await psTree(process.pid);
 	assert.ok(kb > 1000, `node itself uses some memory (${kb} KB)`);
-	assert.equal(await psTreeKb(999999), undefined);
+	assert.equal(await psTree(999999), undefined);
 });

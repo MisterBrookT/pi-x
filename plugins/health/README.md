@@ -1,16 +1,41 @@
 # health
 
+`/health` (brook 12-19: one home with subviews, replacing `/pulse`). Display only ("only you", never sent to the model); the same views on the page (+ menu > Health, `web/view.ts`, from GET `/api/health[/<view>[/<args>]]` served by `hub.ts`, relayed for the phone).
+- `/health`: one line each for dev, agents and mac, red first, with the subcommands.
+- `/health dev`: one row per repo in `knobs.dev.repos` (`config.ts`; name and GitHub slug): CI (last 8 runs as dots, median/p90 duration and red count over 7 days, current state), PR open-to-merge median and merged per day (7 days), commits per day on main (7 days), nightly (phi: kv `nightly` plus its start line in ~/.phi/logs/nightly.log; others: a workflow named nightly, else `-`), main (red since the first red push run after the last green). From kv `health-dev`, refreshed by the health runner (`dev.ts refreshDev`, `gh run list`, `gh pr list`, `gh api commits`) every ~10 min; the title shows the cache age. `node plugins/health/dev.ts` refreshes now.
+- `/health <repo>`: the last 15 runs, open PRs with age, the last merged with time to merge, a 14-day commit sparkline, the nightly's failed tests.
+- `/health agents [week|day] [repo]`: where agent time goes (the old `/pulse`, rules below); `/health agents usage`: slash command and phone action counts, 30 days.
+- `/health mac`: load 1/5/15, memory pressure, swap, and processes grouped to the session (proc-usage rows) or job (the job guard's pid files) that owns them through the process tree; unowned ones by command (`mac.ts`).
+- `/health rhythm [days]`: sleep, active hours and rhythm (`report.ts`, the old `/health [days]`).
+
 Evening hours: a display-only wrap-up warning, once per clock hour on brook's first message. Nothing is blocked; no override (brook 11-20).
 CPU/memory monitor: `usage.ts` writes one `proc-usage` row a minute per Phi process (7-day keep); `npm run usage` prints it.
 Health runner: `runner.ts` sends alerts to the owning session, not to 4u. Every ~10 min it runs the checks `accounts` (dead ChatGPT logins), `sources` (4u reads, incl. the Feishu chat list), `4u-model` (3 same errors in a row), `nightly`, `pi-bump` (from kv `nightly`) `release` (git fetch, relay deploy), `memory` (hub 12-14: opens on pressure critical, pressure warn held ~15 min, one process growing over 3 GB RSS in ~10 min (named: pid, command, GB, growth; top 10 by RSS from `ps` each run), or swap growing over 4 GB in ~30 min; swap used alone is not a trigger; closes after 3 good samples) and `disk` (data volume under 15 GB free, with the biggest Phi dirs and the swap file size; closes above 17 GB). Thresholds are named constants in `resources.ts`. Owned checks send a chat alert on failure and a fixed note on recovery. Run once by hand: `node plugins/health/runner.ts`.
+
+## Agents (was /pulse)
+`/health agents [week|day] [repo]`: where agent time goes (brook 12-08 as `/time`, renamed 12-14), so we know which workflow step to speed up. Read-only, display only ("only you", never sent to the model), same on the Mac and the phone. `/health agents usage`: slash command and phone action counts, 30 days.
+
+- **One line per session** (brook 12-14), last 24 h by default (`week` = 7 days, `day` = today): name (pi's session name, else folder + id), wall (first call to last call end), agent % (model + files: read, edit, write), wait % (every `wait:*` + PR/CI cmds), run % (bash, local tests, commit hook, DGX ssh), verdict. The % are of the session's tracked time. Verdict: `ok` when agent >= 60% (brook's rule: more than 60% in the agent's own thinking and writing is healthy; most time on CI or waiting is bad), else the top 3 wait sources (`hours kind: command`). Sessions under 5 min are left out.
+
+- Default: the last 4 weeks, hours per category per week, the % of the latest week, one stacked bar per week, and the top 5 avoidable wait sources (command pattern, count, hours). `week` = the last 7 days, `day` = today; any other word filters by repo (substring of the session cwd).
+- Categories: model (toolResult -> next assistant message, under 600 s), files (read/edit/write), bash, local tests, commit hook, DGX ssh, PR/CI cmds, agents/user (subagent, chat, question, job, session, check; `background` in old logs), other tools, and waits (bash with `sleep N`, `--watch`, `gh run watch`), split into needed waits per kind (ci, deploy, dgx, tests, other) and one `avoidable` line.
+- Wait kind = what the same command polls: `gh`/`pr` = ci, `/version`/release/deploy/live = deploy, `ssh`/`mk status` = dgx, a test command = tests, else other.
+- Avoidable (exact rule, `classify.ts` `avoidable`): a wait is avoidable when
+  1. overshoot: the previous tool call of the session was a wait of the same kind and both outputs are the same (last 200 chars, digits and spaces dropped), or
+  2. idle: no other call of the session overlaps it, no `job` (`background` in old logs)/`subagent` call started in the 30 min before it, and the next call does not use the result (ci: gh/pr/git pull|fetch|log|merge; deploy: /version/release/deploy/live/curl/launchctl; dgx: ssh/mk/rsync/scp; tests: test/check commands or a file edit; `other` waits always count as used). No next call (the turn ended) = needed.
+
+## How it is built
+
+The first full index of real data runs by hand in the background: `node plugins/health/time-store.ts [days]`.
 
 ## How it is built
 
 `index.ts` is the Pi extension (listed in package.json `pi.extensions`); the other files are its logic.
 Evening mark: `healthStatus` puts one moon (☾) in the footer during the evening; `web.ts` gives it the tooltip "evening" on the phone page.
-Files: `index.ts`, `runner.ts`, `resources.ts`, `report.ts`, `rules.ts`, `usage.ts`, `web.ts`.
+Files: `index.ts`, `home.ts` (the views), `view.ts` (sections, text), `dev.ts`, `mac.ts`, `time-classify.ts`, `time-store.ts`, `time-report.ts` (agents), `hub.ts`, `config.ts`, `runner.ts`, `resources.ts`, `report.ts`, `rules.ts`, `usage.ts`, `web.ts`.
 
 ## Ownership
 
-- **Writes:** ~/.phi/phi.db (kv `health-warned-hour`, `health-run-at`, `health-memory` (warn streak, good streak, last ~30 min of swap and top-process RSS), `health-disk-alert`, log kinds `health`, `proc-usage`)..
+- **Writes:** ~/.phi/phi.db (kv `health-warned-hour`, `health-run-at`, `health-memory` (warn streak, good streak, last ~30 min of swap and top-process RSS), `health-disk-alert`, `health-dev` (the dev cache), log kinds `health`, `proc-usage`).
+~/.phi/history.db tables `time_files`, `time_calls`, `time_pending`, `time_meta` (the agents index).
 - **Check:** `node scripts/test-run.mjs --area health`.

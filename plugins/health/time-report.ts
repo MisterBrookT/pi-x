@@ -1,14 +1,14 @@
 /**
- * /pulse view: hours per category per column (weeks, days or one day), % of the latest column, one stacked bar per
+ * /health agents view (was /pulse): hours per category per column (weeks, days or one day), % of the latest column, one stacked bar per
  * column, and the top 5 avoidable wait sources. Plain monospace, at most ~46 chars wide so it fits a phone.
  */
-import { avoidable, pattern, type Row } from "./classify.ts";
+import { avoidable, pattern, type Row } from "./time-classify.ts";
 
 const DAY = 86400_000;
 export type Span = "month" | "week" | "day";
 export type Opts = { span: Span; repo: string };
 
-/** `/pulse [week|day] [repo]` -> options. */
+/** `/health agents [week|day] [repo]` -> options. */
 export function parseArgs(args: string): Opts {
 	let span: Span = "month", repo = "";
 	for (const w of String(args ?? "").trim().split(/\s+/).filter(Boolean)) { if (w === "week" || w === "day") span = w; else repo = w; }
