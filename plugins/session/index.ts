@@ -2,6 +2,9 @@
 // server (PHI_TMUX in core/launch.ts, owned by the hub, brook 12-18), PHI_AGENT=<role>, `pi --name <name>`, the brief as the first prompt. Parent: the starter; a desk has none; a
 // meta goes under the desk. Each started session is open on the check clock until it sends this session a chat
 // message starting with "done:" or leaves the board.
+// brook 12-19: `assign` hands a task to a session already on the board (sent with chat's send) and tracks it the same
+// way; `drop` stops tracking. While any is open the status row says "Waiting on <names>" (SESSION_STATUS) and the clock
+// paints its check time, so the Mac and phone strip show them with no job or subagent running. Chat stays pure messaging.
 import { homedir } from "node:os";
 import { relative, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -10,10 +13,16 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import { launchPi, PHI_TMUX, type Spawner } from "../core/launch.ts";
 import { sessionEntries } from "../core/session-cache.ts";
-import { sharedClock } from "../shared/check-clock.ts";
+import { CHECK_CHANGED, sharedClock } from "../shared/check-clock.ts";
+import { clock } from "../shared/tracker.ts";
+import { quiet } from "../core/stale.ts";
+import { singleInterval, stopSingle } from "../core/single-timer.ts";
 
 type Role = "plain" | "meta" | "desk";
-export interface Started { name: string; role: Role; cwd: string; id: string; at: number; done?: boolean; gone?: boolean; seen?: boolean }
+/** One record for started and assigned work (session entries, so it survives /reload). task: the brief's or task's first line. */
+export interface Tracked { kind: "started" | "assigned"; name: string; task: string; at: number; role?: Role; cwd?: string; id?: string; done?: boolean; gone?: boolean; seen?: boolean }
+type Send = (from: string, to: string, text: string) => unknown;
+type StatusUi = { setStatus(key: string, text?: string): void };
 type BoardRow = { name: string; session?: string; cwd?: string };
 export interface SessionDeps {
 	/** Runs the built command (tmux new-session ...). */
@@ -22,10 +31,15 @@ export interface SessionDeps {
 	board?: () => BoardRow[];
 	/** The desk session id, if any (the agents plugin's desk). */
 	desk?: () => string | undefined;
+	/** Chat's send (the chat plugin's chat.ts send): the same inbox delivery as `chat send`. */
+	send?: Send;
 	now?: () => number;
 }
 
 const STARTED = "phi-session-started", DONE = "phi-session-done";
+/** The status key for the wait words ("Waiting on tools and research"); footer/status-text.ts puts it on the row. */
+export const SESSION_STATUS = "phi-sessions";
+const TICK = "session-board", TICK_MS = 60_000;
 /** A session not on the board this long after its start counts as stopped. */
 const JOIN_GRACE_MS = 3 * 60_000;
 const M = 60_000;
@@ -55,53 +69,81 @@ export function sessionEnv(role: Role, starter: string | undefined, desk: string
 	return { ...(role === "plain" ? {} : { PHI_AGENT: role }), PI_SESSION_ID: parent };
 }
 
+/** The status row's wait words (brook 12-19). core/strip-line.ts splits the row on commas, so names never take one. */
+export function waitText(names: string[]): string | undefined {
+	if (!names.length) return undefined;
+	return `Waiting on ${names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names[0]} + ${names.length - 1}`}`;
+}
+const summary = (t: string) => { const line = t.trim().split("\n")[0].trim(); return line.length > 60 ? `${line.slice(0, 59)}…` : line; };
+
 export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {}) {
 	const now = deps.now ?? Date.now;
-	let chat: { board: () => BoardRow[] } | undefined, agents: { deskNow: () => string | undefined } | undefined;
+	let chat: { board: () => BoardRow[]; send: Send } | undefined, agents: { deskNow: () => string | undefined } | undefined;
 	const board = () => deps.board?.() ?? chat?.board() ?? [];
 	const desk = () => deps.desk ? deps.desk() : agents?.deskNow();
-	const started = new Map<string, Started>();
-	let me: string | undefined, myCwd: string | undefined;
+	const tracked = new Map<string, Tracked>();
+	let me: string | undefined, myCwd: string | undefined, ui: StatusUi | undefined;
 	const checks = sharedClock(pi);
 
+	/** Closes what left the board: an assigned session at once, a started one after it joined (or JOIN_GRACE_MS). */
 	const refresh = () => {
 		const live = new Set(board().map(p => p.name));
-		for (const s of started.values()) {
+		for (const s of tracked.values()) {
 			if (s.done || s.gone) continue;
 			if (live.has(s.name)) s.seen = true;
-			else if (s.seen || now() - s.at > JOIN_GRACE_MS) s.gone = true;
+			else if (s.kind === "assigned" || s.seen || now() - s.at > JOIN_GRACE_MS) s.gone = true;
 		}
 	};
-	const open = () => [...started.values()].filter(s => !s.done && !s.gone);
+	const open = () => [...tracked.values()].filter(s => !s.done && !s.gone);
+	/** One step after any change: close what left, repaint the wait words, move the clock (it paints the check time). */
+	const sync = () => {
+		refresh();
+		const names = open().map(s => s.name);
+		quiet(() => ui?.setStatus(SESSION_STATUS, waitText(names)));
+		// While something is open, the board is looked at now and then, so a session that quit leaves the row.
+		if (names.length) singleInterval(TICK, sync, TICK_MS); else stopSingle(TICK);
+		checks.arm();
+	};
 	checks.source("sessions", {
 		open: () => { refresh(); return open().length; },
-		cover: (t) => { refresh(); return open().map(s => `Session ${s.name} (${s.role}, ${s.cwd}): started ${Math.round((t - s.at) / M)} min ago, no done: yet.`); },
+		cover: (t) => { refresh(); return open().map(s => s.kind === "assigned"
+			? `Session ${s.name} (assigned ${clock(s.at)}: ${s.task}): no done: yet, ${Math.round((t - s.at) / M)} min.`
+			: `Session ${s.name} (${s.role}, ${s.cwd}): started ${clock(s.at)}, no done: yet, ${Math.round((t - s.at) / M)} min.`); },
 	});
+	pi.events?.on?.(CHECK_CHANGED, () => quiet(() => ui?.setStatus(SESSION_STATUS, waitText(open().map(s => s.name)))));
+	const close = (name: string, how: "done" | "dropped") => {
+		const s = tracked.get(name);
+		if (!s) return;
+		if (how === "done") s.done = true; else s.gone = true;
+		pi.appendEntry(DONE, { name, ...(how === "dropped" ? { dropped: true } : {}) });
+		sync();
+	};
+	const track = (s: Tracked) => { tracked.set(s.name, s); pi.appendEntry(STARTED, s); sync(); };
 
 	pi.on("session_start", async (_e, ctx) => {
 		me = ctx.sessionManager.getSessionId(); myCwd = ctx.cwd;
-		started.clear();
-		for (const e of sessionEntries(ctx) as { type: string; customType?: string; data?: Partial<Started> }[]) {
+		if (ctx.hasUI) { ui = ctx.ui; checks.show(ctx.ui); }
+		tracked.clear();
+		for (const e of sessionEntries(ctx) as { type: string; customType?: string; data?: Partial<Tracked> & { dropped?: boolean } }[]) {
 			const name = e.type === "custom" ? e.data?.name : undefined;
 			if (!name) continue;
-			if (e.customType === STARTED) started.set(name, { ...(e.data as Started) });
-			const s = started.get(name);
-			if (e.customType === DONE && s) s.done = true;
+			if (e.customType === STARTED) tracked.set(name, { ...(e.data as Tracked), kind: (e.data as Tracked).kind ?? "started" });
+			const s = tracked.get(name);
+			if (e.customType === DONE && s) { if (e.data?.dropped) s.gone = true; else s.done = true; }
 		}
 		// Lazy imports: a plugin imports only itself and core/ statically.
-		if (!deps.board) chat = await import("../chat/chat.ts").catch(() => undefined);
+		if (!deps.board || !deps.send) chat = await import("../chat/chat.ts").catch(() => undefined);
 		if (!deps.desk) agents = await import("../agents/desk.ts").catch(() => undefined);
-		checks.arm();
+		sync();
 	});
-	// A chat message from a started session that starts with "done:" closes it on the clock.
+	pi.on("session_shutdown", () => { stopSingle(TICK); });
+	// A chat message from a tracked session that starts with "done:" closes it on the clock.
 	pi.on("message_end", (e) => {
 		const m = e.message as { role?: string; customType?: string; details?: { from?: string; text?: string } };
 		if (m?.role !== "custom" || m.customType !== "phi-chat") return;
-		const s = m.details?.from ? started.get(m.details.from) : undefined;
-		if (!s || s.done || !/^\s*done:/i.test(m.details?.text ?? "")) return;
-		s.done = true;
-		pi.appendEntry(DONE, { name: s.name });
-		checks.arm();
+		const s = m.details?.from ? tracked.get(m.details.from) : undefined;
+		if (!s || s.done || s.gone || !/^\s*done:/i.test(m.details?.text ?? "")) return;
+		close(s.name, "done");
 	});
 
 	/** The lead a new session goes under: none for a desk, the desk for a meta, else this session. */
@@ -111,38 +153,64 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		return role === "meta" ? by(deskId) : { name: by(me)?.name ?? "this session", cwd: myCwd };
 	};
 	const text = (t: string, details: object = {}) => ({ content: [{ type: "text" as const, text: t }], details });
+	/** This session's board name: the reply address a delegated session sends its "done:" to. */
+	const myName = () => board().find(p => p.session && p.session === me)?.name ?? (pi as { getSessionName?: () => string | undefined }).getSessionName?.();
+	type P = { name?: string; cwd?: string; role?: unknown; brief?: string };
+	const list = () => {
+		sync();
+		const rows = [...tracked.values()].map(s => `${s.name} (${s.kind === "assigned" ? `assigned ${clock(s.at)}: ${s.task}` : `${s.role}, ${s.cwd}`}): ${s.done ? "done" : s.gone ? "stopped" : "live"}`);
+		return text(rows.join("\n") || "No sessions tracked from here.");
+	};
+	const drop = (raw?: string) => {
+		const name = raw?.trim(), s = name ? tracked.get(name) : undefined;
+		if (!s || s.done || s.gone) throw new Error(`${name ?? "(no name)"} is not tracked (session list shows what is).`);
+		close(s.name, "dropped");
+		return text(`Dropped ${s.name}: no longer on the check clock.`);
+	};
+	const assign = (raw?: string, rawTask?: string) => {
+		const name = raw?.trim(), task = rawTask?.trim();
+		if (!name || !task) throw new Error("assign needs name and task.");
+		if (!board().some(p => p.name === name)) throw new Error(`${name} is not running; use chat send with wake:true or start it.`);
+		const from = myName();
+		if (!from) throw new Error("This session is not on the chat board, so no done: could reach it.");
+		const send = deps.send ?? chat?.send;
+		if (!send) throw new Error("chat is not loaded; assign needs it to send the task.");
+		send(from, name, task);
+		track({ kind: "assigned", name, task: summary(task), at: now() });
+		return text(`Assigned to ${name} (sent as a chat message). It is open on the check clock until it sends you "done: ..." or leaves the board.`, { name });
+	};
+	const start = async (params: P) => {
+		const name = params.name?.trim(), cwd = params.cwd?.trim(), role: Role = (params.role as Role | undefined) ?? "plain";
+		if (!name || !cwd || !params.brief?.trim()) throw new Error("start needs name, cwd and brief.");
+		if (!/^[a-z0-9._-]+$/.test(name)) throw new Error("name: lowercase letters, digits, . _ - only.");
+		if (board().some(p => p.name === name)) throw new Error(`A live session is already named ${name}; assign it work with session assign.`);
+		const id = randomUUID(), deskId = desk(), env = sessionEnv(role, me, deskId);
+		const bad = folderProblem(cwd, leadOf(role, deskId), name);
+		if (bad) throw new Error(bad);
+		// launchPi's tmux path: Phi's own server (PHI_TMUX; launchPi asks the hub to start it), env via -e (it overrides tmux's stale global env).
+		await launchPi(cwd, "1", { hasOtty: false, spawn: deps.spawn, sessionId: id, name, prompt: params.brief, tmuxName: name, env });
+		track({ kind: "started", name, role, cwd, id, task: summary(params.brief), at: now() });
+		return text(`Started ${name} (${role}) in tmux: tmux -L ${PHI_TMUX} attach -t =${name}. It is open on the check clock until it sends you "done: ..." or stops.`, { name, role, id });
+	};
 	pi.registerTool({
 		name: "session",
 		label: "Session",
-		description: "Start a long-lived Pi session in tmux, or list the ones this session started. start: name (its board name), cwd, role (plain | meta | desk), brief (its first prompt). Its parent is this session; a desk has none; a meta goes under the desk. A live name is refused, and so is a cwd outside its lead's folder (the starter's; a meta's is the desk's). Each started session is open on the check clock until it sends you a chat message starting with \"done:\" or stops.",
-		promptSnippet: "Start a long-lived Pi session (tmux, a role, a brief)",
+		description: "Tracked work on long-lived Pi sessions, on the shared check clock (30, 60, then you pick; `check` sets it). " +
+			"start: a new session in tmux (name = its board name, cwd, role plain | meta | desk, brief = its first prompt); its parent is this session, a desk has none, a meta goes under the desk; a live name or a cwd outside its lead's folder is refused. " +
+			"assign: hand a task to a session already on the board (name, task); the task goes as a chat message. " +
+			"Each is open until it sends you a chat message starting with \"done:\" or leaves the board; drop (name) stops tracking without a done. list: what is tracked. " +
+			"Delegate tracked work here; use chat for replies, fyi and coordination.",
+		promptSnippet: "Start a session or assign it work; tracked on the check clock until it says done:",
 		parameters: Type.Object({
-			action: StringEnum(["start", "list"] as const),
-			name: Type.Optional(Type.String({ minLength: 1, maxLength: 40, description: "start: the board name." })),
+			action: StringEnum(["start", "assign", "list", "drop"] as const),
+			name: Type.Optional(Type.String({ minLength: 1, maxLength: 40, description: "start: the new board name. assign, drop: a session's board name." })),
 			cwd: Type.Optional(Type.String({ description: "start: its working directory." })),
 			role: Type.Optional(StringEnum(["plain", "meta", "desk"] as const)),
 			brief: Type.Optional(Type.String({ description: "start: the first prompt." })),
+			task: Type.Optional(Type.String({ description: "assign: the task, sent as a chat message (the message shape applies)." })),
 		}),
 		async execute(_id, params) {
-			if (params.action === "list") {
-				refresh();
-				const rows = [...started.values()].map(s => `${s.name} (${s.role}, ${s.cwd}): ${s.done ? "done" : s.gone ? "stopped" : "live"}`);
-				return text(rows.join("\n") || "No sessions started from here.");
-			}
-			const name = params.name?.trim(), cwd = params.cwd?.trim(), role: Role = (params.role as Role | undefined) ?? "plain";
-			if (!name || !cwd || !params.brief?.trim()) throw new Error("start needs name, cwd and brief.");
-			if (!/^[a-z0-9._-]+$/.test(name)) throw new Error("name: lowercase letters, digits, . _ - only.");
-			if (board().some(p => p.name === name)) throw new Error(`A live session is already named ${name}.`);
-			const id = randomUUID(), deskId = desk(), env = sessionEnv(role, me, deskId);
-			const bad = folderProblem(cwd, leadOf(role, deskId), name);
-			if (bad) throw new Error(bad);
-			// launchPi's tmux path: Phi's own server (PHI_TMUX; launchPi asks the hub to start it), env via -e (it overrides tmux's stale global env).
-			await launchPi(cwd, "1", { hasOtty: false, spawn: deps.spawn, sessionId: id, name, prompt: params.brief, tmuxName: name, env });
-			const s: Started = { name, role, cwd, id, at: now() };
-			started.set(name, s);
-			pi.appendEntry(STARTED, s);
-			checks.arm();
-			return text(`Started ${name} (${role}) in tmux: tmux -L ${PHI_TMUX} attach -t =${name}. It is open on the check clock until it sends you "done: ..." or stops.`, { name, role, id });
+			return params.action === "list" ? list() : params.action === "drop" ? drop(params.name) : params.action === "assign" ? assign(params.name, params.task) : start(params);
 		},
 	});
 }

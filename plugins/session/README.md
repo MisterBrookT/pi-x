@@ -1,14 +1,24 @@
 # session
 
-The `session` tool: start a long-lived Pi session (`start`: name, cwd, role plain | meta | desk, brief) or list the ones this session started (`list`).
+The `session` tool: tracked work on long-lived Pi sessions.
+
+- `start`: name, cwd, role plain | meta | desk, brief. A new session in tmux.
+- `assign`: name, task. Hand a task to a session already on the board; the task goes as a chat message (chat's own send). A session not on the board is an error: use `chat send` with `wake:true`, or `start` it.
+- `list`: what this session tracks.
+- `drop`: name. Stop tracking without a done.
+
+Delegate tracked work here; use `chat` for replies, fyi and coordination. Chat itself tracks nothing.
 
 ## How it is built
 
 `index.ts` is the Pi extension (listed in package.json `pi.extensions`). Start runs `pi --name <name> '<brief>'` through `core/launch.ts` in a tmux session on Phi's own tmux server, which the hub owns (`PHI_TMUX` = `phi-hub`; view it with `tmux -L phi-hub attach -t =<name>`), with `PHI_AGENT=<role>` (none for plain) and `PI_SESSION_ID` = its parent: the starter, none for a desk, the desk for a meta.
-Each started session is open on the check clock (`shared/check-clock.ts`) until it sends the starter a chat message starting with `done:` or leaves the board. Started sessions are session entries, so they survive /reload.
+
+Started and assigned work is one record (`kind`: started | assigned). Each is open on the check clock (`shared/check-clock.ts`, 30 then 60 min, then the agent picks with `check`) until that session sends this one a chat message starting with `done:`, or leaves the board (an assigned one at once, a started one after it joined or 3 min). Records are session entries, so they survive /reload.
+
+While any is open, the status `phi-sessions` says `Waiting on tools` / `Waiting on tools and research` / `Waiting on tools + 2` (no commas: `core/strip-line.ts` splits on them), and the clock paints `check HH:MM` (`phi-check-time`, written only by the clock). `footer/status-text.ts` puts both on the row, so the Mac and phone strip show them with no job or subagent running.
 
 ## Ownership
 
-- **Writes:** session entries `phi-session-started`, `phi-session-done`.
+- **Writes:** session entries `phi-session-started` (started and assigned), `phi-session-done` (done, or `dropped: true`); status `phi-sessions`.
 - **Folder rule:** a started session's cwd must sit inside its lead's folder (the starter's; a meta's lead is the desk). Exceptions live in `FOLDER_EXCEPTIONS`: hub under tools, kestrel under ml.
-- **Check:** `node --test tests/session/index.test.mjs`.
+- **Check:** `node --test tests/session/*.test.mjs`.

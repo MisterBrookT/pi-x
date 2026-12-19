@@ -23,8 +23,10 @@ const RESET_AFTER_MS = 60_000;
 const M = 60_000;
 const USED_UP = `The default checks (${WAIT_CHECKS.join(", ")} min) are used up: pick the next one (check minutes=N), or nothing (ends and questions still wake you).`;
 type Timers = Pick<typeof globalThis, "setTimeout" | "clearTimeout">;
+type StatusUi = { setStatus(key: string, text?: string): void };
 /** The status key the clock owns; the status row shows this one time ("check 21:44") instead of each plugin's own. */
 export const CHECK_STATUS = "phi-check-time";
+/** @public (tests) */
 export const checkStatus = (next?: number) => next === undefined ? undefined : `check ${hhmm(next)}`;
 
 /** brook 11-18: "remind main agent to check them by themselves ... to see if they are on right direction". */
@@ -41,6 +43,9 @@ export function createCheckClock(o: { send: (text: string, n: number) => void; t
 	const sources = new Map<string, Source>();
 	let s: Schedule = o.schedule ?? { n: 0 };
 	let timer: ReturnType<typeof setTimeout> | undefined, held = false, closed = false, last: number | undefined = -1;
+	// brook 12-19: the clock is the one writer of CHECK_STATUS (jobs and sessions both open waits; neither paints the time).
+	let ui: StatusUi | undefined;
+	const paint = (n?: number) => quiet(() => ui?.setStatus(CHECK_STATUS, checkStatus(n)));
 	const open = () => { let n = 0; for (const x of sources.values()) n += x.open(); return n; };
 	/** Nothing open: the schedule resets. The first open wait starts it (30 min). */
 	const next = () => {
@@ -54,7 +59,7 @@ export function createCheckClock(o: { send: (text: string, n: number) => void; t
 	const arm = () => {
 		timers.clearTimeout(timer); timer = undefined;
 		const n = closed ? undefined : next();
-		if (n !== last) { last = n; o.changed?.(n); }
+		if (n !== last) { last = n; paint(n); o.changed?.(n); }
 		if (n === undefined || held) return;
 		timer = timers.setTimeout(quietly(() => { timer = undefined; fire(); }), Math.max(0, n - now()));
 		(timer as { unref?: () => void } | undefined)?.unref?.();  // a pending check never keeps the process alive
@@ -76,6 +81,8 @@ export function createCheckClock(o: { send: (text: string, n: number) => void; t
 		/** Call after any wait changes: the timer moves to the new earliest check. */
 		arm,
 		next: () => closed ? undefined : next(),
+		/** Where the next check time shows (a session's ctx.ui; each plugin passes it at session_start, the latest wins). */
+		show(u: StatusUi) { ui = u; paint(closed ? undefined : next()); },
 		/** Use this session's schedule (kept across /reload by session id; a new session starts fresh). */
 		session(id: string) { const all = ((globalThis as unknown as Record<symbol, Map<string, Schedule> | undefined>)[SCHEDULES] ??= new Map()); let x = all.get(id); if (!x || !open()) all.set(id, x = { n: 0 }); if (x !== s) { s = x; arm(); } },  // nothing open at start: a fresh schedule
 		/** The agent picked the next check, for all open waits. False when nothing is open. */

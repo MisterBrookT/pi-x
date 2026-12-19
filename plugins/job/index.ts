@@ -14,7 +14,7 @@ import { readConfig } from "../core/config.ts";
 import { JOB_DEFAULTS } from "./config.ts";
 import type { JobKnobs } from "./config.ts";
 import { clock, createTracker, type Item, type Wake } from "../shared/tracker.ts";
-import { CHECK_CHANGED, CHECK_STATUS, checkStatus, registerCheckTool, sharedClock } from "../shared/check-clock.ts";
+import { CHECK_CHANGED, registerCheckTool, sharedClock } from "../shared/check-clock.ts";
 import { publishSubagentChecks, SUBAGENT_CHECKS_CHANGED } from "../core/subagent-line.ts";
 
 /** pi-intercom detach request: pi-subagents emits it when a child asks its supervisor (the question itself wakes via upstream). */
@@ -164,7 +164,6 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 		if (!ctx.hasUI) return;
 		statusCtx = ctx;
 		ctx.ui.setStatus("phi-background", statusText(runningCount(), agentCount(), checks.next(), progressText()));
-		ctx.ui.setStatus(CHECK_STATUS, checkStatus(checks.next()));
 	}); };
 
 	// brook 11-14 ("check every 30 seconds ... seems a bit like hard code"): every worker start, end or adoption after a
@@ -287,6 +286,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 			}
 		}
 		statusCtx = ctx.hasUI ? ctx : statusCtx;
+		if (ctx.hasUI) checks.show(ctx.ui);  // the clock paints the check time (CHECK_STATUS)
 		armQuiet(); if (sessionId) checks.session(sessionId);  // the schedule carries over a /reload (brook 11-18)
 		showStatus(ctx);
 		if (sessionId && takeTurnResume(sessionId)) {
