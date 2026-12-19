@@ -15,7 +15,7 @@ tempKnobsHome();
 const { markBrookMessage } = await import("../../plugins/core/ask-timeout.ts");
 markBrookMessage(Date.now());
 import registerRemote from "../../plugins/remote/index.ts";
-import { startRemoteHub, readRemoteToken } from "../../plugins/remote/hub/remote-hub.ts";
+import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts"; import { readRemoteToken } from "../../plugins/core/hub-paths.ts";
 import { askQuestion } from "../../plugins/shared/ask-question.ts";
 import { openQuestions } from "../../plugins/core/question-events.ts";
 import { piSession, say } from "../helpers/pi-session.mjs";

@@ -10,7 +10,7 @@ import test from "node:test";
 import { Script } from "node:vm";
 import registerRemote, { shouldShowRemotePairing } from "../../plugins/remote/index.ts";
 import { cloudflare } from "../../plugins/remote/transports/cloudflare/index.ts";
-import { fitRemoteSnapshot, readRemoteToken, startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
+import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts"; import { readRemoteToken } from "../../plugins/core/hub-paths.ts"; import { fitRemoteSnapshot } from "../../plugins/remote/session/fit-snapshot.ts";
 import { privateServeUrl, serveUrl } from "../../plugins/remote/transports/tailscale/cli.ts";
 import { openPairingQR } from "../../plugins/remote/transports/pair.ts";
 import { branchMessages, remoteMessages, remoteMedia } from "../../plugins/remote/session/remote-state.ts";
