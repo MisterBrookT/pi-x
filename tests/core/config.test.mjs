@@ -18,8 +18,8 @@ const { behavior, behaviorHub } = await import("../../plugins/question/behavior.
 test("an edit applies live to each reader: evening hours", () => {
 	setKnobs({ health: { evening: { from: "21:30", until: "07:00" } } });
 	assert.deepEqual(loadConfig().evening, ["21:30", "07:00"]);
-	// brook 11-09: wait checks hardcoded at 30, 60 min, then the agent picks.
-	assert.deepEqual([...WAIT_CHECKS], [30, 60], "after the listed checks the agent picks");
+	// brook 12-19: wait checks 15, 30, then 60 min, the last repeating.
+	assert.deepEqual([...WAIT_CHECKS], [15, 30, 60], "the last value repeats");
 });
 
 test("brook 12-06: Settings > Behavior shows the knob; a tap is refused, config.json is hand-edited only", async () => {

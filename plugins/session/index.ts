@@ -195,7 +195,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 	pi.registerTool({
 		name: "session",
 		label: "Session",
-		description: "Tracked work on long-lived Pi sessions, on the shared check clock (30, 60, then you pick; `check` sets it). " +
+		description: "Tracked work on long-lived Pi sessions, on the shared check clock (15, 30, then every 60; `check` sets the next). " +
 			"start: a new session in tmux (name = its board name, cwd, role plain | meta | desk, brief = its first prompt); its parent is this session, a desk has none, a meta goes under the desk; a live name or a cwd outside its lead's folder is refused. " +
 			"assign: hand a task to a session already on the board (name, task); the task goes as a chat message. " +
 			"Each is open until it sends you a chat message starting with \"done:\" or leaves the board; drop (name) stops tracking without a done. list: what is tracked. " +

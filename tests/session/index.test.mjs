@@ -87,8 +87,8 @@ test("a started session joins the check clock and leaves it on its done: message
 	const h = await harness();
 	await h.call("session", { action: "start", name: "w1", cwd: "/tmp", brief: "x" });
 	h.board.push({ name: "w1" });
-	assert.deepEqual(h.timers.delays, [30 * 60_000]);
-	h.setNow(30 * 60_000); h.timers.fire();
+	assert.deepEqual(h.timers.delays, [15 * 60_000]);
+	h.setNow(15 * 60_000); h.timers.fire();
 	const check = h.messages.at(-1).m.content;
 	assert.match(check, /Session w1 \(plain, \/tmp\)/);
 	assert.match(check, /Check each one as its lead would/);

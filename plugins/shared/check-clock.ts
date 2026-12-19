@@ -3,8 +3,9 @@
  *
  * brook 11-18: "treat all background jobs, other sessions, and subagents both as jobs, and jobs should checked
  * together with like 30m, 60m, auto". Each kind of wait (subagents, background jobs) is a source that only
- * says how many are open and lists them. The clock owns the ONE schedule for the session: 30 min after the first wait
- * opens, then 60 min, then the agent picks (or none). A wait added later joins the next check; it has no timer of its
+ * says how many are open and lists them. The clock owns the ONE schedule for the session (brook 12-19): 15 min after
+ * the first wait opens, then 30, then every 60 while anything stays open; `check minutes=N` moves the next one, and
+ * after it the checks continue every 60. A wait added later joins the next check; it has no timer of its
  * own. When the last wait ends, the schedule resets. Each check lists every open wait in one message.
  * Events (a reply, an end, an error, a question) do not go through here: each role still wakes at once.
  */
@@ -16,12 +17,14 @@ import { clock as hhmm, WAIT_CHECKS } from "./tracker.ts";
 import { Type } from "typebox";
 
 export type Source = { open(): number; cover(now: number): string[] };
-/** The session's schedule: checks fired so far, and the next one (undefined: none; the agent picks). */
+/** The session's schedule: checks fired so far, and the next one (undefined: nothing open). */
 export type Schedule = { n: number; next?: number; emptySince?: number };
 /** A /reload drops and re-adds every source within seconds; only a longer empty spell resets the schedule. */
 const RESET_AFTER_MS = 60_000;
 const M = 60_000;
-const USED_UP = `The default checks (${WAIT_CHECKS.join(", ")} min) are used up: pick the next one (check minutes=N), or nothing (ends and questions still wake you).`;
+/** Minutes after check number n (0-based); the last value repeats. */
+const gap = (n: number) => WAIT_CHECKS[Math.min(n, WAIT_CHECKS.length - 1)];
+const MOVE = "`check minutes=N` moves it.";
 type Timers = Pick<typeof globalThis, "setTimeout" | "clearTimeout">;
 type StatusUi = { setStatus(key: string, text?: string): void };
 /** The status key the clock owns; the status row shows this one time ("check 21:44") instead of each plugin's own. */
@@ -47,13 +50,13 @@ export function createCheckClock(o: { send: (text: string, n: number) => void; t
 	let ui: StatusUi | undefined;
 	const paint = (n?: number) => quiet(() => ui?.setStatus(CHECK_STATUS, checkStatus(n)));
 	const open = () => { let n = 0; for (const x of sources.values()) n += x.open(); return n; };
-	/** Nothing open: the schedule resets. The first open wait starts it (30 min). */
+	/** Nothing open: the schedule resets. The first open wait starts it (15 min). */
 	const next = () => {
 		const t = now();
 		if (!open()) { s.emptySince ??= t; return undefined; }
 		if (s.emptySince !== undefined && t - s.emptySince >= RESET_AFTER_MS) { s.n = 0; s.next = undefined; }
 		s.emptySince = undefined;
-		if (s.n === 0 && s.next === undefined) s.next = t + WAIT_CHECKS[0] * M;
+		if (s.n === 0 && s.next === undefined) s.next = t + gap(0) * M;
 		return s.next;
 	};
 	const arm = () => {
@@ -69,9 +72,9 @@ export function createCheckClock(o: { send: (text: string, n: number) => void; t
 		const t = now(), due = next();
 		if (due === undefined || due > t) return arm();
 		const lines = [...sources.values()].flatMap(x => x.cover(t));
-		s.n++; s.next = s.n < WAIT_CHECKS.length ? t + WAIT_CHECKS[s.n] * M : undefined;
+		s.n++; s.next = t + gap(s.n) * M;
 		const after = s.next;
-		if (lines.length) o.send(`Check (${lines.length} open wait${lines.length === 1 ? "" : "s"}):\n${lines.map(l => `- ${l}`).join("\n")}\n${CHECK_YOURSELF}\n${after === undefined ? USED_UP : `Next check ${hhmm(after)}.`}`, lines.length);
+		if (lines.length) o.send(`Check (${lines.length} open wait${lines.length === 1 ? "" : "s"}):\n${lines.map(l => `- ${l}`).join("\n")}\n${CHECK_YOURSELF}\nNext check ${hhmm(after)}.\n${MOVE}`, lines.length);
 		arm();
 	};
 	return {
@@ -85,8 +88,8 @@ export function createCheckClock(o: { send: (text: string, n: number) => void; t
 		show(u: StatusUi) { ui = u; paint(closed ? undefined : next()); },
 		/** Use this session's schedule (kept across /reload by session id; a new session starts fresh). */
 		session(id: string) { const all = ((globalThis as unknown as Record<symbol, Map<string, Schedule> | undefined>)[SCHEDULES] ??= new Map()); let x = all.get(id); if (!x || !open()) all.set(id, x = { n: 0 }); if (x !== s) { s = x; arm(); } },  // nothing open at start: a fresh schedule
-		/** The agent picked the next check, for all open waits. False when nothing is open. */
-		pick(minutes: number) { if (!open()) return false; s.n = Math.max(s.n, WAIT_CHECKS.length); s.next = now() + minutes * M; arm(); return true; },
+		/** The agent picked the next check, for all open waits; after it, checks repeat every last value (60). False when nothing is open. */
+		pick(minutes: number) { if (!open()) return false; s.n = WAIT_CHECKS.length; s.next = now() + minutes * M; arm(); return true; },
 		/** While the session works, due checks wait (a reply during the turn may close them); release fires what is due. */
 		hold(on: boolean) { held = on; if (on) { timers.clearTimeout(timer); timer = undefined; } else fire(); },
 		close() { closed = true; timers.clearTimeout(timer); timer = undefined; sources.clear(); last = -1; },
@@ -121,7 +124,7 @@ export function registerCheckTool(pi: ExtensionAPI, checks: CheckClock, now: () 
 	pi.registerTool({
 		name: "check",
 		label: "Check",
-		description: "Set the next check for everything open (jobs, subagents, sessions) in N minutes.",
+		description: "Set the next check for everything open (jobs, subagents, sessions) in N minutes; later checks then come every 60. Default: 15 min after work opens, then 30, then every 60.",
 		parameters: Type.Object({ minutes: Type.Number({ minimum: 1, description: "Minutes until the next check." }) }),
 		async execute(_id, params) {
 			if (!checks.pick(params.minutes)) throw new Error("Nothing open to check on.");

@@ -123,7 +123,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 	let sessionId: string | undefined;
 	let statusCtx: Parameters<typeof showStatus>[0] | undefined;
 	// brook 11-10: one tracker wakes the agent: an end or a question once (each role's own message).
-	// brook 11-11: quiet checks (30, 60, then the agent picks) run on the session's one check clock (shared/check-clock.ts),
+	// brook 11-11: quiet checks (brook 12-19: 15, 30, then every 60; `check` moves the next) run on the session's one check clock (shared/check-clock.ts),
 	// shared with subagents: one timer at the earliest check, one wake-up covering every open wait.
 	const checks = sharedClock(pi, { timers, now });
 	const source = { open: () => closed ? 0 : tracker.list().length, cover: (t: number) => closed ? [] : tracker.cover(t, { extra: x => x.role === "subagent" ? subagentSnapshot(x.id, t) : "" }) };
@@ -311,7 +311,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 	pi.registerTool({
 		name: "job",
 		label: "Job",
-		description: "Run a shell command as a job that keeps running while you work (TUI/RPC only). start runs it; output shows one job's output (omit id to list jobs); stop ends it. When a job ends, its result wakes the session. With no news, a check comes 30 min after work opens, then 60, then you pick (the check tool). Up to 4 jobs; kept across /reload, stopped on exit, new session, or branch switch. Output: last 2000 lines/50KB, with a full log when truncated. No stdin or interactive commands. Bash permissions apply, but bash-only extension hooks do not.",
+		description: "Run a shell command as a job that keeps running while you work (TUI/RPC only). start runs it; output shows one job's output (omit id to list jobs); stop ends it. When a job ends, its result wakes the session. With no news, a check comes 15 min after work opens, then 30, then every 60; the check tool moves the next one. Up to 4 jobs; kept across /reload, stopped on exit, new session, or branch switch. Output: last 2000 lines/50KB, with a full log when truncated. No stdin or interactive commands. Bash permissions apply, but bash-only extension hooks do not.",
 		promptSnippet: "Run long commands as jobs; the end wakes you",
 		parameters: Type.Object({
 			action: StringEnum(["start", "output", "stop"] as const),

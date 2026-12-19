@@ -56,14 +56,14 @@ async function harness({ sm = SessionManager.inMemory(), board = [], sent = [] }
 	return { call, emit, chat, board, sent, timers, messages, statuses, sm, row: () => statusRowText(statuses), setNow: (t) => { now = t; } };
 }
 
-test("assign to a live session sends the task through chat and arms the 30 min check", async () => {
+test("assign to a live session sends the task through chat and arms the 15 min check", async () => {
 	const h = await harness({ board: [{ name: "tools" }] });
 	const r = await h.call("session", { action: "assign", name: "tools", task: "ship the session unit" });
 	assert.match(text(r), /tools/);
 	assert.deepEqual(h.sent.map((s) => [s.from, s.to, s.text]), [["desk", "tools", "ship the session unit"]]);
-	assert.deepEqual(h.timers.delays, [30 * 60_000]);
-	h.setNow(30 * 60_000); h.timers.fire();
-	assert.match(h.messages.at(-1).m.content, /Session tools \(assigned \d\d:\d\d: ship the session unit\): no done: yet, 30 min\./);
+	assert.deepEqual(h.timers.delays, [15 * 60_000]);
+	h.setNow(15 * 60_000); h.timers.fire();
+	assert.match(h.messages.at(-1).m.content, /Session tools \(assigned \d\d:\d\d: ship the session unit\): no done: yet, 15 min\./);
 	assert.match(text(await h.call("session", { action: "list" })), /tools \(assigned.*\): live/);
 });
 

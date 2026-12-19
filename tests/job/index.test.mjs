@@ -85,7 +85,8 @@ test("running jobs and subagents add nothing to each request and show no status 
 });
 
 // brook 11-10: "just as we said 30->60->decide, is enough." The old 1/2/4/8-minute health checks are gone.
-test("background quiet: no news for 30 min, then 60 min, then the agent picks; nothing else wakes", { timeout: 15000 }, async (t) => {
+// brook 12-19: "15 -> 30 -> 60 -> 60 -> ..., repeating every 60 min while any wait stays open".
+test("background quiet: no news for 15 min, then 30, then every 60; nothing else wakes", { timeout: 15000 }, async (t) => {
 	const timers = clock();
 	let now = 0;
 	const h = harness(t, "tui", timers, () => now);
@@ -94,14 +95,17 @@ test("background quiet: no news for 30 min, then 60 min, then the agent picks; n
 	const started = await h.call({ action: "start", command: g.command, });
 	await requested;
 	assert.match(text(started), /check at \d\d:\d\d/);
-	assert.deepEqual(timers.delays, [30 * 60_000], "first check after 30 min, not 1 min");
-	now = 30 * 60_000; timers.fire();
+	assert.deepEqual(timers.delays, [15 * 60_000], "first check after 15 min");
+	now = 15 * 60_000; timers.fire();
 	assert.equal(h.messages.length, 1);
-	assert.match(h.messages[0].message.content, /Job 1 \(.*\): no news for 30 min/);
+	assert.match(h.messages[0].message.content, /Job 1 \(.*\): no news for 15 min/);
+	assert.deepEqual(timers.delays, [30 * 60_000]);
+	now = 45 * 60_000; timers.fire();
 	assert.deepEqual(timers.delays, [60 * 60_000]);
-	now = 90 * 60_000; timers.fire();
-	assert.match(h.messages[1].message.content, /used up: pick the next one \(check minutes=N/);
-	assert.deepEqual(timers.delays, [], "after 30 and 60 the agent picks");
+	now = 105 * 60_000; timers.fire();
+	assert.match(h.messages[2].message.content, /Next check \d\d:\d\d\.\n`check minutes=N` moves it\./);
+	assert.doesNotMatch(h.messages[2].message.content, /used up/);
+	assert.deepEqual(timers.delays, [60 * 60_000], "then every 60 while open");
 	// brook 12-17: the next check is set on the check clock's own `check` tool, not a job action.
 	await h.check({ minutes: 120 });
 	assert.deepEqual(timers.delays, [120 * 60_000]);
@@ -307,7 +311,7 @@ test("state query reports the earliest next quiet check, and changes are announc
 	const state = { running: 0 };
 	h.bus.emit(BACKGROUND_STATE_QUERY, state);
 	assert.equal(state.running, 1);
-	assert.ok(state.nextLook >= before + 1_800_000 && state.nextLook <= Date.now() + 1_800_000, "next check is 30 min out");
+	assert.ok(state.nextLook >= before + 900_000 && state.nextLook <= Date.now() + 900_000, "next check is 15 min out");
 	assert.ok(changed > 0, "starting a job announces a change so the phone refreshes");
 	await h.call({ action: "stop", id: "1" });
 	const after = { running: 0 };
