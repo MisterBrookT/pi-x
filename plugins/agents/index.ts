@@ -80,7 +80,7 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 		const id = myId(ctx), warn = (e: unknown) => ctx.ui.notify(`agent ${name}: board not updated (${(e as Error)?.message ?? e})`, "warning");
 		if (!id) return;
 		if (was === DESK && name !== DESK) leaveDesk(id);
-		if (name === DESK) { const old = claimDesk(id); void linkMetas(hub, id, old).catch(warn); }
+		if (name === DESK) { claimDesk(id); void linkMetas(hub, id).catch(warn); }
 		if (name === META) void linkUnderDesk(hub, id).catch(warn);
 	};
 	// Still the desk: place what is not placed yet. Another session took the desk: brook 12-21, a desk is demoted only by a
@@ -95,8 +95,8 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 		if (live === undefined) return;
 		if (!live) {
 			if (now && Date.now() - (deskClaimedAt() ?? 0) < grace) return;
-			const old = claimDesk(me);
-			void linkMetas(hub, me, old).catch(() => {});
+			claimDesk(me);
+			void linkMetas(hub, me).catch(() => {});
 			return ctx.ui.notify(`agent: the desk was ${now ? `claimed by ${now}, which is gone` : "empty"}; this session is the desk again`, "info");
 		}
 		await apply("pi", ctx);

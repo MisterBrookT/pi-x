@@ -2,8 +2,7 @@
 // brook 12-16: "a desk role: one session above all meta sessions, for brook's overall status talks. /session desk makes the
 // current session the desk. Exactly one desk; setting a second moves it (the old one goes back to plain pi). Meta sessions
 // show under the desk on the board and hub /api/groups; their parent is the desk."
-// Rule: /session desk sets the role and puts every live meta with no parent (or the old desk as parent) under it, through
-// the hub's parent links; a meta brook put elsewhere stays. A second desk takes the metas and the first goes back to pi
+// Rule (brook 12-21): /session desk sets the role and puts every live meta under it, through the hub's parent links. A second desk takes the metas and the first goes back to pi
 // at its next input. A session that becomes meta while a desk exists goes under the desk. The board's groups show it.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -57,15 +56,15 @@ test("/session desk puts the metas under it; a second desk takes them and the fi
 	assert.ok(!a.s.tools.includes("edit") && !a.s.tools.includes("subagent"), `the desk does no repo work and starts no workers: ${a.s.tools}`);
 	await until(async () => (await parentOf("tools")) === "deskA" && (await parentOf("ml")) === "deskA" && (await parentOf("learn")) === "deskA", "the metas go under the desk");
 	assert.equal(await parentOf("kestrel"), "ml", "a meta's own sessions stay under it");
-	assert.equal(await parentOf("travel"), "learn", "a meta brook put elsewhere stays there");
+	await until(async () => (await parentOf("travel")) === "deskA", "brook 12-21: metas always sit under the desk, a drag included");
 	const g = (await board()).groups.find(x => x.id === "deskA");
-	assert.deepEqual(g.members.sort(), ["learn", "ml", "tools"], "the board's groups show the metas under the desk");
+	assert.deepEqual(g.members.sort(), ["learn", "ml", "tools", "travel"], "the board's groups show the metas under the desk");
 
 	const b = session("deskB", api);
 	await b.start();
 	await b.input("/session desk");
 	await until(async () => (await parentOf("tools")) === "deskB" && (await parentOf("ml")) === "deskB" && (await parentOf("learn")) === "deskB", "a second desk takes the metas");
-	assert.equal(await parentOf("travel"), "learn");
+	assert.equal(await parentOf("travel"), "deskB");
 	assert.deepEqual(await a.input("hello"), { action: "continue" });
 	assert.equal(a.role(), "pi", "the first desk goes back to plain pi");
 	assert.ok(a.s.tools.includes("edit"), "with every tool again");
@@ -147,4 +146,33 @@ test("12-21: a live claimant still demotes the desk, and the old desk gets a cha
 	assert.equal(deskNow(), "newDesk");
 	assert.equal(told.length, 1); assert.equal(told[0][0], "realDesk"); assert.match(told[0][1], /newDesk is the desk now/);
 	assert.equal(d.notes.at(-1).level, "warning");
+});
+
+// brook 12-20/12-21 (~/.phi/workers/stability-3.md item 2): "when the desk takes or retakes the desk, it relinks every meta
+// whose parent is not the desk (not only those under the remembered old desk). A parent that is not a live session never
+// forms a group." And "a session started in a meta's area (cwd under the meta's folder) with no parent should sit under
+// that meta." Rules: metas always sit under the desk; a dead parent is repaired (area meta, else none); a parentless plain
+// session goes under the meta whose cwd holds its cwd most closely.
+test("12-21: a retaking desk relinks metas under any non-desk parent, repairs dead parents, and files area sessions under their meta", async t => {
+	process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-desk-groups-"));
+	const hub = await startRemoteHub({ token, port: 0, transports: [], plugins: [groupsHub({ phiHome: process.env.PHI_HOME, runsDir: join(process.env.PHI_HOME, "runs"), tickMs: 50 })] });
+	t.after(() => hub.close());
+	const base = `http://127.0.0.1:${hub.port}`, headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+	const put = (id, x = {}) => fetch(`${base}/agent/${id}`, { method: "PUT", headers, body: JSON.stringify({ name: id, cwd: "/w", busy: false, messages: [], ...x }) });
+	const link = (session, parent) => fetch(`${base}/api/groups/parent`, { method: "POST", headers, body: JSON.stringify({ session, parent }) });
+	const parentOf = async id => (await (await fetch(`${base}/api/groups`, { headers })).json()).sessions.find(s => s.id === id)?.parent;
+	await put("realDesk"); await put("other");
+	await put("tools", { role: "meta", cwd: "/w/tools" }); await put("ml", { role: "meta", cwd: "/w/ml" });
+	await put("finbench", { cwd: "/w/ml/finbench" }); // no parent, in ml's area
+	await put("stray", { cwd: "/elsewhere" });
+	await put("orphan", { cwd: "/w/tools/x", parent: "ghost" }); // its parent is not a live session
+	await link("tools", "other"); // under some non-desk session
+	await link("ml", "deadClaimant"); // under the dead claimant that took the desk
+	const d = session("realDesk", hubClient({ port: hub.port, token }), 40, { claimGraceMs: 0, tell: () => {} });
+	await d.start(); await d.input("/session desk");
+	claimDesk("deadClaimant");
+	await until(async () => deskNow() === "realDesk" && (await parentOf("tools")) === "realDesk" && (await parentOf("ml")) === "realDesk", "metas under any non-desk parent move to the desk");
+	await until(async () => (await parentOf("finbench")) === "ml", "a parentless session in ml's area goes under ml");
+	await until(async () => (await parentOf("orphan")) === "tools", "a dead parent is repaired to the area's meta");
+	assert.equal(await parentOf("stray"), undefined, "outside every area: stays without a parent");
 });

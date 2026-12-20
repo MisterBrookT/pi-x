@@ -2,8 +2,8 @@
 // phi.db kv `desk` {session, was}: `session` is the desk now ("" = none), `was` the one before, so the metas it led move.
 // Exactly one desk: `/session desk` claims it; the session that held it notices (its next prompt, or the tick) and goes
 // back to plain pi. The board's parent links (base plugins/remote/hub/groups.ts, POST /api/groups/parent) put the meta
-// sessions under the desk: when a session becomes the desk, every live meta with no parent or the old desk as parent;
-// when a session becomes meta, itself if it has no parent. A parent brook set by drag elsewhere is kept.
+// sessions under the desk (linkMetas: every meta, always; dangling parents repaired; parentless sessions in a meta's area
+// go under that meta); when a session becomes meta, itself if it has no parent.
 import { kvGet, kvSet } from "../core/phidb.ts";
 import type { Hub } from "./run.ts";
 
@@ -32,7 +32,7 @@ export const deskClaimedAt = (): number | undefined => read().at;
 /** brook 12-21: a claimant gets this long to show up live on the hub before the old desk takes the desk back. */
 export const CLAIM_GRACE_MS = 60_000;
 
-interface BoardSession { id: string; role?: string; parent?: string }
+interface BoardSession { id: string; role?: string; parent?: string; cwd?: string; kind?: string }
 const sessions = async (hub: Hub): Promise<BoardSession[]> => {
 	const r = await hub("/api/groups");
 	if (r.status !== 200) throw new Error(`hub /api/groups answered ${r.status}`);
@@ -46,21 +46,41 @@ const setParent = async (hub: Hub, session: string, parent: string) => {
 /** Is `id` a live Pi session? The board's own source: the hub's live sessions (/api/groups). Throws when the hub is down. */
 export const isLive = async (hub: Hub, id: string): Promise<boolean> => (await sessions(hub)).some(s => s.id === id);
 
+/** Is `dir` the folder `area` or inside it? */
+const inside = (dir: string, area: string) => !!area && (dir === area || dir.startsWith(area.endsWith("/") ? area : `${area}/`));
+/** The meta whose area (its cwd) holds `cwd` most closely; none when two metas share that closest area. */
+function areaMeta(metas: BoardSession[], cwd: string): string | undefined {
+	const hits = metas.filter(m => m.cwd && inside(cwd, m.cwd)), best = Math.max(...hits.map(m => m.cwd!.length));
+	const top = hits.filter(m => m.cwd!.length === best);
+	return top.length === 1 ? top[0]!.id : undefined;
+}
+
+/** Where a plain session belongs when its parent is missing or dead: its area's meta, else none; undefined = leave it. */
+function placeOf(s: BoardSession, metas: BoardSession[], live: Set<string>): string | undefined {
+	if (s.role === META || s.role === DESK || s.kind === "subagent" || (s.parent && live.has(s.parent))) return undefined;
+	const to = (s.cwd && areaMeta(metas, s.cwd)) || "";
+	return to === (s.parent ?? "") ? undefined : to;
+}
+
 /**
- * The desk has no parent (one started from another session's bash names that session), then every live meta with no
- * parent, or the old desk as parent, goes under it. The desk's own parent goes first: a desk under a meta made linking
- * that meta a loop, which the hub refuses. One failed link does not stop the rest; all failures are thrown together.
- * The desk runs it again on its tick, so a desk not yet on the hub, or a meta that came later, is placed within a tick.
- * Returns how many metas moved.
+ * brook 12-20/12-21 board rules, run by the desk when it takes the desk and on every tick:
+ * - the desk has no parent (one started from another session's bash names that session); it goes first, since a desk
+ *   under a meta made linking that meta a loop, which the hub refuses;
+ * - every live meta sits under the desk, whatever its parent was (an old desk, a dead claimant, a drag);
+ * - a session whose parent is not a live session gets it repaired: under the meta of its area, else no parent;
+ * - a plain session with no parent whose cwd is inside a meta's area (the meta's cwd) goes under that meta.
+ * One failed link does not stop the rest; all failures are thrown together. Returns how many links it set.
  */
-export async function linkMetas(hub: Hub, desk: string, old?: string): Promise<number> {
-	const all = await sessions(hub), me = all.find(s => s.id === desk);
+export async function linkMetas(hub: Hub, desk: string): Promise<number> {
+	const all = await sessions(hub), me = all.find(s => s.id === desk), live = new Set(all.map(s => s.id));
 	if (!me || me.parent) await setParent(hub, desk, "");
-	const metas = all.filter(s => s.role === META && s.id !== desk && (!s.parent || s.parent === old));
+	const metas = all.filter(s => s.role === META && s.id !== desk);
+	const moves: [string, string][] = metas.filter(m => m.parent !== desk).map(m => [m.id, desk]);
+	for (const s of all) { const to = s.id === desk ? undefined : placeOf(s, metas, live); if (to !== undefined) moves.push([s.id, to]); }
 	const failed: string[] = [];
-	for (const m of metas) await setParent(hub, m.id, desk).catch((e: Error) => failed.push(`${m.id}: ${e.message}`));
-	if (failed.length) throw new Error(`metas not linked: ${failed.join("; ")}`);
-	return metas.length;
+	for (const [id, to] of moves) await setParent(hub, id, to).catch((e: Error) => failed.push(`${id}: ${e.message}`));
+	if (failed.length) throw new Error(`links not set: ${failed.join("; ")}`);
+	return moves.length;
 }
 /** A session that just became meta goes under the desk, unless it has a parent already. */
 export async function linkUnderDesk(hub: Hub, me: string): Promise<boolean> {
