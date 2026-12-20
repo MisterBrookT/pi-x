@@ -41,7 +41,7 @@ import { fastModeActiveFor, recordFastModeFallback } from "../core/fast-mode.ts"
 import { classifyClaude, isFastModeUnsupported } from "../shared/route-outcome.ts";
 import { accountOrder, reportAnswer } from "../account/route-log.ts";
 import { type Account, accounts } from "../account/accounts.ts";
-import { readClaudeToken } from "./claude-auth.ts";
+import { readClaudeToken } from "./claude-auth.ts"; import { withCause } from "./error-cause.ts";
 import {
 	claudeCodeSystemInstruction,
 	applyClaudeToolPrefix,
@@ -887,7 +887,7 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 				stream.end();
 			} catch (error) {
 				output.stopReason = options?.signal?.aborted ? "aborted" : "error";
-				output.errorMessage = error instanceof Error ? error.message : String(error);
+				output.errorMessage = error instanceof Error ? withCause(error) : String(error);
 				stream.push({ type: "error", reason: output.stopReason, error: output });
 				stream.end();
 			}
