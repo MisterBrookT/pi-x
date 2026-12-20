@@ -18,17 +18,22 @@ test.after(() => { if (available) spawnSync("tmux", ["-L", socket, "kill-server"
 // Only the fake Pi can register a new PID. Never use the workstation's server, agent directory or Pi executable.
 writeFileSync(join(root, "pi"), `#!/usr/bin/env node
 const fs = require('node:fs');
-const session = process.argv[process.argv.indexOf('--session')+1], name = session.slice(3);
-const data = {session, name, pid:process.pid, cwd:process.cwd(), status:'idle', envRole:process.env.PHI_AGENT, envParent:process.env.PI_SESSION_ID};
+const session = process.argv[process.argv.indexOf('--session')+1];
+const header = session.endsWith('.jsonl') ? JSON.parse(fs.readFileSync(session, 'utf8').split('\\n')[0]) : { id: session };
+const name = header.id.slice(3);
+const data = {session:header.id, name, pid:process.pid, cwd:process.cwd(), status:'idle', envRole:process.env.PHI_AGENT, envParent:process.env.PI_SESSION_ID};
 fs.writeFileSync(process.env.PHI_CHAT_DIR+'/'+name+'/me.json',JSON.stringify(data));
 setInterval(()=>{},60000);
 `, { mode: 0o755 });
 const cwd = join(root, "work"); mkdirSync(cwd);
+const realCwd = join(root, "real-work"); mkdirSync(realCwd);
+const symlinkCwd = join(root, "link-work"); execFileSync("ln", ["-s", realCwd, symlinkCwd]);
 const caller = "caller";
 const pane = () => tmux("display-message", "-p", "-t", "unrelated:0", "#{session_id} #{window_id} #{pane_id}");
 const timeoutMs = 5000;
 
-test("restart verifies a new Pi, not just a successful tmux command", { skip: !available }, async () => {
+test("restart resumes by saved file path when header cwd is a symlink", { skip: !available }, async () => {
+	// The fake Pi reads the file path, avoiding Pi's fork prompt when the header cwd is a symlink.
 	const name = "target", id = `id-${name}`, dir = join(process.env.PHI_CHAT_DIR, name);
 	mkdirSync(dir);
 	const file = join(dir, "me.json"), peer = () => JSON.parse(readFileSync(file, "utf8"));
@@ -46,8 +51,9 @@ test("restart verifies a new Pi, not just a successful tmux command", { skip: !a
 	mkdirSync(sessions, { recursive: true });
 	process.env.PI_CODING_AGENT_SESSION_DIR = join(sessions, "..");
 	const role = value => ({ type: "custom", customType: "phi-agent", data: { role: value } });
-	writeFileSync(join(sessions, `date_${id}.jsonl`), [{ type: "session", id, cwd }, role("desk"), role("meta")].map(e => JSON.stringify(e)).join("\n"));
-	const opts = { socket, hub, timeoutMs };
+	const sessionPath = join(sessions, `date_${id}.jsonl`);
+	writeFileSync(sessionPath, [{ type: "session", id, cwd }, role("desk"), role("meta")].map(e => JSON.stringify(e)).join("\n"));
+	const opts = { socket, hub, timeoutMs, saved: async () => ({ ...identity, file: sessionPath, cwd }) };
 	tmux("new-session", "-d", "-s", "unrelated", "-c", cwd, "-e", "PHI_AGENT=desk", "node", join(root, "pi"), "--session", id);
 	const original = pane();
 	for (let i = 0; i < 100; i++) { try { if (peer().pid) break; } catch { await delay(50); } }
@@ -72,11 +78,13 @@ test("restart verifies a new Pi, not just a successful tmux command", { skip: !a
 	const dead = "asleep", deadDir = join(process.env.PHI_CHAT_DIR, dead);
 	mkdirSync(deadDir);
 	const deadFile = join(deadDir, "me.json");
-	writeFileSync(deadFile, JSON.stringify({ name: dead, cwd, session: `id-${dead}`, pid: 0, status: "gone" }));
+	const deadSessionPath = join(sessions, `date_id-${dead}.jsonl`);
+	writeFileSync(deadSessionPath, JSON.stringify({ type: "session", id: `id-${dead}`, cwd: symlinkCwd }));
+	writeFileSync(deadFile, JSON.stringify({ name: dead, cwd: symlinkCwd, session: `id-${dead}`, pid: 0, status: "gone" }));
 	const resumed = async path => {
 		const m = JSON.parse(readFileSync(deadFile, "utf8"));
-		const item = { ...row, name: dead, id: m.session, pid: m.pid };
+		const item = { ...row, name: dead, id: m.session, cwd: symlinkCwd, pid: m.pid };
 		return { status: 200, body: path === "/api/groups" ? { sessions: m.pid ? [item] : [] } : { meta: item } };
 	};
-	assert.match(await restart(dead, caller, false, { ...opts, hub: resumed, saved: async () => identity }), /Resumed asleep/);
+	assert.match(await restart(dead, caller, false, { ...opts, hub: resumed, saved: async () => ({ ...identity, file: deadSessionPath, cwd: symlinkCwd }) }), /Resumed asleep/);
 });

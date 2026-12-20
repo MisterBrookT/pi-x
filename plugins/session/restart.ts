@@ -10,34 +10,37 @@ import { read } from "../../state/index.ts";
 import { livePiPid } from "../chat/live-session-id.ts"
 
 const run = promisify(execFile);
-const WAIT = 30_000, POLL = 250, STOP = 10_000;
+const WAIT = 30_000, POLL = 250, STOP = 30_000;
 const effects = "History and saved todos survive. Jobs stop; in-process workers stop, detached runs may continue. The open worker list and check timer reset; tracked sessions re-arm checks.";
 type Hub = (path: string) => Promise<{ status: number; body: unknown }>;
 type Identity = { role?: string; parent?: string };
+type Saved = Identity & { file: string; cwd: string };
 type Row = Identity & { id: string; name: string; cwd: string; busy: boolean; stale?: boolean };
 type Meta = Row & { pid: number; jobs?: number; jobList?: { id: string; state: string; label?: string }[]; subagents?: { runId?: string; agent?: string; running?: boolean; state?: string }[] };
 type Options = { socket?: string; hub?: Hub; timeoutMs?: number; saved?: (id: string) => Promise<Identity> };
 
 // Read only role entries, not a whole long conversation into memory. Check that --session can resume before stopping Pi.
-async function savedIdentity(id: string): Promise<Identity> {
+async function savedIdentity(id: string): Promise<Saved> {
 	const { sessionFileById } = await import("../remote/mac/remote-mac.ts");
 	const agentDir = process.env.PI_CODING_AGENT_DIR;
 	const file = await sessionFileById(id, process.env.PI_CODING_AGENT_SESSION_DIR ?? (agentDir ? join(agentDir, "sessions") : undefined));
 	if (!file) throw new Error(`No saved session file for ${id}.`);
 	const handle = await open(file);
-	let role: string | undefined, header = false;
+	let role: string | undefined, headerCwd: string | undefined, header = false;
 	try {
 		for await (const line of handle.readLines()) {
 			if (!header) {
-				if (JSON.parse(line).id !== id) throw new Error(`Wrong session header: ${file}`);
+				const first = JSON.parse(line) as { id?: string; cwd?: string };
+				if (first.id !== id) throw new Error(`Wrong session header: ${file}`);
+				headerCwd = typeof first.cwd === "string" ? first.cwd : undefined;
 				header = true;
 			} else if (line.includes('"phi-agent"')) role = sessionRole([JSON.parse(line)], role);
 		}
 	} finally { await handle.close(); }
-	if (!header) throw new Error(`Empty session file: ${file}`);
+	if (!header || !headerCwd) throw new Error(`Session ${id} has no saved cwd in ${file}.`);
 	const parents = kvGet<Record<string, string>>("session-parents", {});
 	const parent = parents[id] ?? read("session", id).findLast(e => e.event === "started")?.parent;
-	return { role, parent: typeof parent === "string" && parent || undefined };
+	return { role, parent: typeof parent === "string" && parent || undefined, file, cwd: headerCwd };
 }
 
 const alive = (pid: number) => {
@@ -84,7 +87,7 @@ function guard(first: Peer, current: Peer, old: number, { row, meta }: Snapshot,
 	return risks;
 }
 
-async function replace(tmux: Tmux, pane: string, first: Peer, parent: string) {
+async function replace(tmux: Tmux, pane: string, first: Peer, parent: string, sessionFile?: string) {
 	const { name, session: id, cwd, pid: old } = first;
 	// Let Pi finish shutdown before the replacement claims its chat name. Never kill a replacement with respawn -k.
 	const prior = await tmux("show-options", "-p", "-v", "-t", pane, "remain-on-exit");
@@ -94,12 +97,17 @@ async function replace(tmux: Tmux, pane: string, first: Peer, parent: string) {
 		if ((await inspect()) !== `${old} 0`) throw new Error(`Pane ${pane} changed; not stopping it.`);
 		process.kill(old, "SIGTERM");
 		const end = Date.now() + STOP;
-		while (!(await inspect()).endsWith(" 1")) {
-			if (Date.now() >= end) throw new Error(`${name} did not stop within ${STOP} ms.`);
+		while (alive(old)) {
+			if (Date.now() >= end) {
+				const extra = Date.now() + STOP;
+				while (alive(old) && Date.now() < extra) await delay(POLL);
+				if (alive(old)) throw new Error(`${name} did not stop within ${STOP * 2} ms; it was left running.`);
+			}
 			await delay(POLL);
 		}
-		const command = launchCommand(cwd, "1", false, { session: id }).args.at(-1)!;
-		await tmux("respawn-pane", "-t", pane, "-c", cwd, "-e", "PHI_AGENT=", "-e", `PI_SESSION_ID=${parent}`, `exec ${command}`);
+		const command = launchCommand(cwd, "1", false, { session: sessionFile ?? id }).args.at(-1)!;
+		try { await tmux("respawn-pane", "-t", pane, "-c", cwd, "-e", "PHI_AGENT=", "-e", `PI_SESSION_ID=${parent}`, `exec ${command}`); }
+		catch { throw new Error(`${name} stopped, but its tmux pane disappeared; use session start with ${sessionFile ?? id}.`); }
 	} finally {
 		await tmux("set-option", "-p", "-t", pane, ...(prior ? ["remain-on-exit", prior] : ["-u", "remain-on-exit"]));
 	}
@@ -149,6 +157,9 @@ export async function restart(raw: string | undefined, caller: string | undefine
 	validate(first, name, caller);
 	await access(cwd);
 	const saved = await (options.saved ?? savedIdentity)(id);
+	const sessionFile = "file" in saved && typeof saved.file === "string" ? saved.file : undefined;
+	const launchCwd = "cwd" in saved && typeof saved.cwd === "string" ? saved.cwd : cwd;
+	await access(launchCwd);
 	const hub = options.hub ?? (await import("../agents/run.ts")).hubClient();
 	const snapshot = async () => {
 		const groups = await hub("/api/groups");
@@ -162,6 +173,7 @@ export async function restart(raw: string | undefined, caller: string | undefine
 	const socket = options.socket ?? PHI_TMUX;
 	const tmux = async (...args: string[]) => (await run("tmux", ["-N", "-L", socket, ...args], { timeout: STOP })).stdout.trim();
 	const old = first.status !== "gone" && alive(first.pid) ? first.pid : 0;
+	if (!sessionFile && old) throw new Error(`No saved session file for ${id}; restart it manually with session start --session-id ${id}.`);
 	const duplicate = await livePiPid(id, socket);
 	if (duplicate && duplicate !== old) throw new Error(`session ${id} already has a live Pi (pid ${duplicate}); refusing a duplicate.`);
 	if (board().some(p => p.session === id && p.pid !== old)) throw new Error(`Duplicate live session ${id}; not restarting.`);
@@ -172,8 +184,8 @@ export async function restart(raw: string | undefined, caller: string | undefine
 	const env = { PHI_AGENT: "", PI_SESSION_ID: parent ?? "" };
 	const workers = board().filter(p => p.parent === id).map(p => p.name);
 	const risks = guard(first, await peer(), old, state, workers, force);
-	if (pane) await replace(tmux, pane, first, env.PI_SESSION_ID);
-	else await launchPi(cwd, "1", { socket, hasOtty: false, session: id, env, ...(options.socket ? { spawn: async (_cmd: string, args: string[]) => { await tmux(...args.slice(2)); } } : {}) });
+	if (pane) await replace(tmux, pane, { ...first, cwd: launchCwd }, env.PI_SESSION_ID, sessionFile);
+	else await launchPi(launchCwd, "1", { socket, hasOtty: false, session: sessionFile ?? id, env, ...(options.socket ? { spawn: async (_cmd: string, args: string[]) => { await tmux(...args.slice(2)); } } : {}) });
 	const pid = await confirm(snapshot, peer, first, { role: saved.role, parent }, state.row?.name, options.timeoutMs ?? WAIT);
 	return report(name, id, saved.role, parent, old, pid, risks);
 }
