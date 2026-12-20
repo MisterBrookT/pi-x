@@ -3,8 +3,10 @@
 // runner pieces are reused as-is, pointed at this repo: runFiles (a process per file, hermetic preload, hang kill, one
 // rerun alone), test-select (the files a diff can affect) and quarantine (tests/quarantine.json).
 //   node scripts/test.mjs [--tier commit|pr|nightly] [--browser] [files...]   default: commit + pr, no browser
-//   npm test (no args)        brook 2026-12-21 (dev-loop): the files this branch can affect, vs the merge base with
-//                             origin/main (uncommitted and untracked included), no browser; the whole tier on a foundation change
+//   npm test (no args)        brook 2026-12-21 (<= 10 s): the tests that import or name a file this branch changed (vs the
+//                             merge base with origin/main, uncommitted included), minus those that start a browser, hub, Pi
+//                             or tmux or ran > 2 s (the base's scripts/test-fast.mjs); prints what it left to CI
+//   --slow                    npm run test:slow: those left-out files, under the machine-wide heavy lock (scripts/heavy-lock.mjs)
 //   --all                     the whole tier, unfiltered: CI and the nightly; refused on the Mac outside the nightly job
 //   --affected --base <sha>   CI: only the files the diff since <sha> can affect (the whole tier on a foundation change)
 //   --list-browser            print how many selected files need a browser (CI installs Playwright only then)
@@ -17,7 +19,9 @@ import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runFiles, failsOnBase, shardOf, fullRunAllowed, FULL_RUN_REFUSED } from "./test-run.mjs";
+import { runFiles, failsOnBase, shardOf, fullRunAllowed, FULL_RUN_REFUSED, TIMINGS } from "./test-run.mjs";
+import { leftLine, localPick } from "./test-fast.mjs";
+import { heavyLock } from "./heavy-lock.mjs";
 import { affected, importers } from "./test-select.mjs";
 import { selectInput } from "./pin-diff.mjs";
 import { addQuarantine, nightTally, quarantinedFiles } from "./quarantine.mjs";
@@ -25,11 +29,12 @@ import { addQuarantine, nightTally, quarantinedFiles } from "./quarantine.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2), files = args.filter(a => a.endsWith(".mjs"));
 const val = k => args.includes(k) ? args[args.indexOf(k) + 1] : undefined;
-const tier = val("--tier") ?? "pr", browser = args.includes("--browser"), flakyOut = val("--flaky-out");
+const tier = val("--tier") ?? "pr", slow = args.includes("--slow"), browser = args.includes("--browser") || slow, flakyOut = val("--flaky-out");
 const ci = !!process.env.CI, order = ["commit", "pr", "nightly"];
 const git = a => execFileSync("git", a, { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
 // Local default: the branch's affected files. --all, a file list, --base or the nightly tier say otherwise.
 const local = !ci && !files.length && !args.includes("--all") && !val("--base") && tier !== "nightly";
+const fastOnly = local && !args.includes("--affected");
 if (!ci && !files.length && !local && !val("--base") && !args.includes("--list-browser") && !fullRunAllowed()) { console.error(FULL_RUN_REFUSED); process.exit(2); }
 const base = val("--base") ?? (local ? git(["merge-base", "origin/main", "HEAD"])[0] : undefined);
 const head = f => readFileSync(join(root, f), "utf8").split("\n").slice(0, 5).join("\n");
@@ -37,7 +42,7 @@ const tagged = f => /@speed\s+(\w+)/.exec(head(f))?.[1] ?? "commit";
 const usesBrowser = f => /from "playwright"|import\("playwright"\)|helpers\/(ui-net|browser)\.mjs|chromium\./.test(readFileSync(join(root, f), "utf8"));
 const all = readdirSync(join(root, "tests"), { recursive: true }).map(String).filter(f => /\.test\.mjs$/.test(f) && !/^(helpers|fixtures)\//.test(f)).map(f => join("tests", f)).sort();
 const q = quarantinedFiles(root);
-let pick = files.length ? files : all.filter(f => order.indexOf(tagged(f)) <= order.indexOf(tier) && (browser || !usesBrowser(f)) && !(process.platform !== "darwin" && /@mac\b/.test(head(f).split("\n")[0])));
+let pick = files.length ? files : all.filter(f => order.indexOf(tagged(f)) <= order.indexOf(tier) && (fastOnly || browser || !usesBrowser(f)) && !(process.platform !== "darwin" && /@mac\b/.test(head(f).split("\n")[0])));
 // Local tier runs leave quarantined files out; the gate and the nightly keep them.
 if (!files.length && !ci && tier !== "nightly") pick = pick.filter(f => !q.includes(f));
 const changed = base ? [...new Set([...git(["diff", "--name-only", base]), ...(local ? git(["ls-files", "--others", "--exclude-standard"]) : [])])] : [];
@@ -45,10 +50,18 @@ if ((args.includes("--affected") || local) && base) {
 	// brook 2026-12-16: a pin-only bump selects by the phi files that moved (scripts/pin-diff.mjs), not the whole tier.
 	const s = selectInput(root, base, changed, pick);
 	if (s.bump) console.log(`[test] pin bump ${s.bump.from.slice(0, 8)}..${s.bump.to.slice(0, 8)}: selecting by the phi files that moved`);
-	const a = affected(s.changed, pick, { root, smoke: [], rev: s.files && importers(root, s.files) });
+	const a = affected(s.changed, pick, { root, smoke: [], rev: s.files && importers(root, s.files), ...(fastOnly ? { near: false, direct: true } : {}) });
 	console.log(`[test] affected: ${a.files.length + s.extra.filter(f => !a.files.includes(f)).length} of ${pick.length} files${a.all ? " (whole tier: a foundation changed)" : ""}`);
 	pick = pick.filter(f => a.files.includes(f) || s.extra.includes(f));
+	// brook 2026-12-21 (via tools): "npm test on the Mac takes <= 10 s ... anything that starts a browser, a hub, a Pi or tmux
+	// is CI-only; keep one explicit command for the slow affected ones."
+	if (fastOnly) {
+		const p = localPick(pick, { root, log: TIMINGS });
+		pick = slow ? [...p.left.keys()] : p.fast;
+		if (!slow && p.left.size) console.log(`[test] ${leftLine(p.left)}`);
+	}
 }
+if (!ci && pick.length && !args.includes("--list-browser") && (slow || browser || pick.some(usesBrowser))) await heavyLock(`${root} test:slow`);
 if (val("--shard")) pick = shardOf(pick, val("--shard"));
 // PHI_PACKAGES = this repo: the base plus these plugins are installed, nothing from the Mac's Pi settings.
 process.env.PHI_PACKAGES ??= root;

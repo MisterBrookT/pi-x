@@ -63,3 +63,14 @@ test("CI: main warms the caches the PR shards restore", () => {
 	for (const k of ["nm-${{ runner.os }}-node24-${{ steps.lock.outputs.key }}", "playwright-${{ runner.os }}-${{ steps.lock.outputs.key }}"]) { assert.ok(w.includes(k), k); assert.ok(t.includes(k), k); }
 	assert.doesNotMatch(w, /scripts\/test\.mjs/, "no tests in the cache job");
 });
+
+// brook 2026-12-21 (via tools): "npm test on the Mac takes <= 10 s for a normal change ... anything that starts a browser,
+// a hub, a Pi or tmux is CI-only; keep one explicit command for the slow affected ones." Rule: plain `npm test` = direct
+// importers/namers, then the base's test-fast pick; `npm run test:slow` = the rest under the heavy lock; CI unchanged.
+test("local: npm test is the fast pick of direct importers; test:slow runs the rest under the heavy lock", () => {
+	const s = read("scripts/test.mjs");
+	assert.match(s, /\.\.\.\(fastOnly \? \{ near: false, direct: true \} : \{\}\)/);
+	assert.match(s, /pick = slow \? \[\.\.\.p\.left\.keys\(\)\] : p\.fast/);
+	assert.match(s, /slow \|\| browser \|\| pick\.some\(usesBrowser\).*await heavyLock\(/);
+	assert.equal(JSON.parse(read("package.json")).scripts["test:slow"], "node scripts/test.mjs --slow");
+});

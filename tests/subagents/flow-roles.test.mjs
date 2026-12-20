@@ -107,7 +107,8 @@ test('worker rules: never wait on CI or a release, a needed wait goes to job, pr
     assert.match(text, /Never wait on CI or a release: open the PR with auto-merge \(`pr`\) and finish, or do other work/);
     // brook 2026-12-21 (dev-loop): the wait is one background job of scripts/wait.mjs; tests: focused, then npm test once.
     assert.match(text, /one background job, `node ~\/\.phi\/live\/scripts\/wait\.mjs pr <n>/);
-    assert.match(text, /once before the PR run `npm test`/);
+    assert.match(text, /run `npm test` while working and before the PR/);
+    assert.match(text, /`npm run test:slow`/);
     assert.match(text, /Print only failures from test runs/);
   }
   assert.match(role(cwd, 'scout').systemPrompt, /Never wait on CI or a release; print only failures/);

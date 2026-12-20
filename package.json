@@ -11,6 +11,7 @@
     "postinstall": "node scripts/link-base.mjs",
     "link-base": "node scripts/link-base.mjs",
     "test": "node scripts/test.mjs",
+    "test:slow": "node scripts/test.mjs --slow",
     "smoke:anthropic": "node scripts/smoke-phi-anthropic.mjs",
     "smoke:live": "node scripts/smoke-live.mjs",
     "people:install": "mkdir -p ~/.local/bin && ln -sf ~/.phi/live/personal/plugins/foryou/people-cli.ts ~/.local/bin/people",
@@ -20,7 +21,7 @@
   },
   "dependencies": {
     "@brooktang/kaji-quota": "git+https://github.com/MisterBrookT/kaji.git#c68c58544064cf3639079eac885bce148ada9d83",
-    "@brooktang/pi-x": "git+https://github.com/MisterBrookT/phi.git#abdfcdf6cedd0081744b85aa2996c143c70ce059",
+    "@brooktang/pi-x": "git+https://github.com/MisterBrookT/phi.git#197a8649f774996f121c239d75884abe6162f334",
     "@narumitw/pi-lsp": "0.49.6",
     "pi-subagents": "0.87.0",
     "yaml": "2.8.3"
