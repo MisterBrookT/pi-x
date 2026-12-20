@@ -96,6 +96,7 @@ jobs:
       contents: write
       pull-requests: write
       actions: write
+      statuses: write
     steps:
       - run: '[ "${{ needs.shard.result }}" = "success" ]'
       - if: always() && github.event_name == 'pull_request'
@@ -114,5 +115,11 @@ jobs:
           [ -s $RUNNER_TEMP/flaky.jsonl ] || exit 0
           npm ci --no-audit --no-fund
           node scripts/quarantine.mjs --pr ${{ github.event.pull_request.number }} --workflow test.yml $RUNNER_TEMP/flaky.jsonl
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # brook 12-20 (phi quarantine-prs): a PR opened by the job token shows no dispatched check (phi's 9 quarantine PRs sat
+      # BLOCKED), so a dispatched run also posts its result as a `test` commit status, which the ruleset reads.
+      - if: always() && github.event_name == 'workflow_dispatch'
+        run: gh api "repos/${{ github.repository }}/statuses/${{ github.sha }}" -f context=test -f state="${{ needs.shard.result == 'success' && 'success' || 'failure' }}" -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         env:
           GH_TOKEN: ${{ github.token }}
