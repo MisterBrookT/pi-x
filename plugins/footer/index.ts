@@ -11,6 +11,9 @@ import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { fastModeActiveFor } from "../core/fast-mode.js";
 import { AUTO_KEY, effectiveAutoModel, modelLabel } from "../core/model-auto.ts";
 import { shortModel } from "./short-name.ts";
+import { AUTO_ROLE, roleList } from "../shared/role-models.ts";
+
+const autoEntryThinking = (key: string) => roleList(AUTO_ROLE)?.find(m => `${m.provider}/${m.id}` === key)?.thinking;
 
 import { cacheHitPart, defaultFooterOptions, formatTokens, type FooterOptions } from "./footer.js";
 import { stripOn, stripWidth, onStripChange } from "../shared/strip-registry.ts";
@@ -121,7 +124,9 @@ export default function (pi: ExtensionAPI) {
     const auto = !!model && `${model.provider}/${model.id}` === AUTO_KEY;
     const route = auto ? effectiveAutoModel(pi, ctx) : undefined;
     builtRoute = route;
-    let model0 = modelLabel(model, auto ? shortModel(route) : model, auto || (options.thinking && model?.reasoning) ? (ctx.thinkingLevel ?? "off") : undefined);
+    // brook 12-21: Auto shows the level its routed entry sends (models.yaml auto `neon:high`), else the session's.
+    const level = (auto && route ? autoEntryThinking(`${route.provider}/${route.id}`) : undefined) ?? ctx.thinkingLevel ?? "off";
+    let model0 = modelLabel(model, auto ? shortModel(route) : model, auto || (options.thinking && model?.reasoning) ? level : undefined);
     if (!auto && options.thinking && model?.reasoning && (ctx.thinkingLevel ?? "off") === "off") model0 += " off";
     // "fast" only when the model that answers sends the fast request (Auto: its routed model).
     if (fastModeActiveFor(auto ? route : model)) model0 += " fast";

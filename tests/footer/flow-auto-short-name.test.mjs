@@ -35,6 +35,14 @@ test("footer: Auto on Fable reads 'Auto: Fable 5.2', on Neon 'Auto: Neon'", asyn
 	assert.match(await autoFooter(t, { provider: "antigravity-acp", id: "gemini-4-neon", name: "Gemini Neon" }), /Auto: Neon, medium/);
 });
 
+// brook 12-21 (tools): "footer 'Auto: Neon' at high then 'Auto: Fable 5.2' at medium": the routed entry's own level.
+test("footer: Auto shows the routed entry's models.yaml level, else the session's", async t => {
+	const { writeFileSync } = await import("node:fs");
+	writeFileSync(join(home, ".phi", "models.yaml"), "auto:\n  - antigravity-acp/gemini-4-neon:high\n  - phi-anthropic/claude-fable-5-2\n");
+	assert.match(await autoFooter(t, { provider: "antigravity-acp", id: "gemini-4-neon", name: "Gemini Neon" }), /Auto: Neon, high/);
+	assert.match(await autoFooter(t, { provider: "phi-anthropic", id: "claude-fable-5-2", name: "Claude Fable 5.2 (phi)" }), /Auto: Fable 5\.2, medium/);
+});
+
 test("short names: vendor word and '(phi)' dropped; GPT models read name then version", () => {
 	assert.equal(shortName("Claude Fable 5.2 (phi)"), "Fable 5.2");
 	assert.equal(shortName("Claude Opus 5.5 (phi)"), "Opus 5.5");

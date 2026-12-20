@@ -115,7 +115,9 @@ export default function modelRoles(pi: ExtensionAPI, opts: { tickMs?: number; se
 	// (account/chain.ts): the failed assistant is dropped and the turn continues on the role's next usable entry. The limit
 	// itself is in the shared log (the provider's account layer, or chain.ts for agy), so this costs one failed request.
 	let failed: { id: string; output: boolean } | undefined, hops = 0;
-	pi.on("before_agent_start", () => { failed = undefined; hops = 0; });
+	// brook 12-21 (tools live check): a limit already on record (another session hit it, or it was learned while idle) moves
+	// the session before its next request, so it costs no failed request here; the same pick, at the turn start.
+	pi.on("before_agent_start", async (_e, ctx) => { failed = undefined; hops = 0; await applier.repick(ctx, false).catch(() => undefined); });
 	pi.on("turn_end", (e) => {
 		const m = e.message as { role?: string; stopReason?: string; content?: unknown };
 		if (m?.role !== "assistant") return;

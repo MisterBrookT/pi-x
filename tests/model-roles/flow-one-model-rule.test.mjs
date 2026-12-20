@@ -130,6 +130,17 @@ test("a role session on a model that hits its limit re-picks at the turn boundar
 	assert.equal(r.s.thinking, "high", "and back to Neon's own effort");
 });
 
+// brook 12-21 (tools live check): a desk session on Neon with a Neon limit already on record (another session hit it) kept
+// sending to Neon; it must move before the request, costing no failed request of its own.
+test("a limit already on record moves a role session at the turn start, before any request", async () => {
+	logClear("route-event", home); agyQuota(40);
+	const r = roleSession("desk");
+	await r.fire("session_start", { reason: "startup" });
+	record(home, NEON, "google-agy", { kind: "limit", scope: "account", reset: Date.now() + 3600_000 });
+	await r.fire("before_agent_start");
+	assert.equal(key(r.s.model), FABLE); assert.equal(r.s.thinking, "medium");
+});
+
 test("a session's own /model pick wins: no re-pick on a limit", async () => {
 	logClear("route-event", home); agyQuota(40);
 	const r = roleSession("desk");
