@@ -1,11 +1,12 @@
 import { registerMessageRenderer } from "../core/shown-renderers.ts";
 import { homedir } from "node:os";
-import { join, matchesGlob } from "node:path";
+import { join } from "node:path";
 import { Text } from "@earendil-works/pi-tui";
-import { getAgentDir, SettingsManager, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { AUTO_KEY } from "../core/model-auto.ts";
 import { defaultCatalog, modelFor } from "../shared/models.ts";
-import { familyOf, type Model } from "./route-decide.ts";
+import { decide, familyOf, type Model } from "./route-decide.ts";
+import { AUTO_ROLE, migrateAutoList, roleList, setModelUsable } from "../shared/role-models.ts";
 import { current, evidence, readEvents, reportAnswer, seats } from "./route-log.ts";
 import { AGY_ACCOUNT, agyOutcome, agyUsage } from "./agy.ts";
 import { currentUsage } from "./accounts.ts";
@@ -16,29 +17,23 @@ export { capContext };
 
 const home = () => process.env.PHI_HOME ?? join(homedir(), ".phi");
 
-/** The roles Auto falls back to when the scope names no model it can route (shared/models.ts, config.json `models`). */
+/** The roles Auto falls back to when its list names no model it can route (shared/models.ts, config.json `models`). */
 const FALLBACK_ROLES = ["main", "fallback"];
-const FALLBACK_NOTICE = "Auto: no routable model in your scoped models (settings.json enabledModels); using the provider defaults.";
+const FALLBACK_NOTICE = "Auto: no routable model in models.yaml auto; using the provider defaults.";
 type Ref = { provider: string; id: string };
-/** One enabledModels pattern against the catalog, as Pi matches it: "provider/id" or a bare id, globs allowed, ":thinking" ignored. */
-const matches = (pattern: string, m: Ref) => {
-	const p = pattern.replace(/:(off|minimal|low|medium|high|xhigh)$/, ""), key = p.includes("/") ? `${m.provider}/${m.id}` : m.id;
-	return /[*?[]/.test(p) ? matchesGlob(key, p) : key === p;
-};
-/** Rule 2: scoped models grouped by provider, providers in order of first appearance, each group in list order. */
+/** Rule 2: models grouped by provider, providers in order of first appearance, each group in list order. */
 const byProvider = (models: Model[]): Model[] => [...new Set(models.map(m => m.family))].flatMap(f => models.filter(m => m.family === f));
 
 /**
- * Auto's model order: brook's Pi scope (settings.json enabledModels, read through Pi's SettingsManager on every call, so
- * an edit applies on the next decision), minus Auto itself and models no account layer sends, grouped by provider. An
- * empty or Auto-only scope falls back to the provider defaults and says so in `notice`; `skipped` names scoped models
- * Auto cannot route (no account layer sends their provider).
+ * Auto's model order (brook 12-20 "one model rule everywhere"): the `auto` list in models.yaml, read on every call (an edit
+ * applies on the next decision), minus models not in the catalog or no account layer sends, grouped by provider. An empty
+ * list falls back to the provider defaults and says so in `notice`; `skipped` names entries Auto cannot route.
  */
 export function config(catalog: Ref[] = defaultCatalog()): { chain: string[]; models: Model[]; notice?: string; skipped: string[] } {
-	const patterns = SettingsManager.create(process.cwd(), getAgentDir()).getEnabledModels() ?? [];
-	const keys = [...new Set(patterns.flatMap(p => catalog.filter(m => matches(p, m)).map(m => `${m.provider}/${m.id}`)))];
-	const skipped = keys.filter(k => k !== AUTO_KEY && !familyOf(k));
-	let models = keys.filter(k => k !== AUTO_KEY).flatMap(k => { const family = familyOf(k); return family ? [{ model: k, family }] : []; });
+	const keys = [...new Set((roleList(AUTO_ROLE) ?? []).map(m => `${m.provider}/${m.id}`))].filter(k => k !== AUTO_KEY);
+	const known = (k: string) => catalog.some(m => `${m.provider}/${m.id}` === k);
+	const skipped = keys.filter(k => !familyOf(k) || !known(k));
+	let models = keys.filter(k => !skipped.includes(k)).map(k => ({ model: k, family: familyOf(k)! }));
 	let notice: string | undefined;
 	if (!models.length) {
 		notice = FALLBACK_NOTICE;
@@ -47,6 +42,16 @@ export function config(catalog: Ref[] = defaultCatalog()): { chain: string[]; mo
 	models = byProvider(models);
 	return { chain: models.map(m => m.model), models, skipped, ...(notice ? { notice } : {}) };
 }
+
+/** The one rule for a role entry (shared/role-models.ts pickForRole): usable when decide() finds it an account now. A model
+ * no account layer sends is always usable (Pi's own error says otherwise). */
+function modelUsable(m: Ref, now = Date.now()): boolean {
+	const k = `${m.provider}/${m.id}`, family = familyOf(k);
+	if (!family) return true;
+	return !!decide([{ model: k, family }], evidence(now), readEvents(home(), now), now, [], "", routingSpec());
+}
+/** The `auto` entry's :thinking for a routed model; undefined = none set (the session's level applies). */
+const autoThinking = (model: string) => roleList(AUTO_ROLE)?.find(m => `${m.provider}/${m.id}` === model)?.thinking;
 export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhaust|exceed)|resource.?exhausted|usage limit|no Claude account ready|account.{0,30}left\s*[=:]\s*0\b|insufficient.{0,10}(balance|credit)/i.test(text);
 /** @public used by tests via jiti */
 export const key = (m: any) => `${m?.provider}/${m?.id}`;
@@ -58,7 +63,14 @@ function reportAgy(modelKey: string, errorMessage: string | undefined, session: 
 	if (o) reportAnswer(modelKey, "google", session, AGY_ACCOUNT, o);
 }
 
+/** brook 12-20: a role session on agy reports its quota answer too, so the role's re-pick sees the limit. */
+function reportPicked(ctx: { model?: Ref; sessionManager?: { getSessionId?: () => string } }, m: { role?: string; stopReason?: string; errorMessage?: string }): void {
+	if (!ctx.model || key(ctx.model) === AUTO_KEY || m.role !== "assistant" || m.stopReason !== "error") return;
+	reportAgy(`${ctx.model.provider}/${ctx.model.id}`, m.errorMessage, ctx.sessionManager?.getSessionId?.() ?? "");
+}
+
 export default function modelChain(pi: ExtensionAPI) {
+	setModelUsable(m => modelUsable(m));
 	registerMessageRenderer(pi, "phi-model-chain", (m: any, _options: any, theme: any) => new Text(theme.fg("dim", String(m.content)), 0, 0));
 	// Nothing about the route is kept here: every request asks decide() again from the shared files (route-decide.ts, route-log.ts).
 	// A session keeps only its request in flight.
@@ -75,7 +87,7 @@ export default function modelChain(pi: ExtensionAPI) {
 	let said: string | undefined, toldSkipped = false;
 	const tellSkipped = (ctx: { modelRegistry?: { getAll?: () => Ref[] }; ui?: Ui }) => {
 		const s = toldSkipped ? [] : config(ctx.modelRegistry?.getAll?.()).skipped;
-		if (s.length) { toldSkipped = true; ctx.ui?.notify?.(`Auto skips scoped models it cannot route: ${s.join(", ")}`, "info"); }
+		if (s.length) { toldSkipped = true; ctx.ui?.notify?.(`Auto skips models.yaml auto entries it cannot route: ${s.join(", ")}`, "info"); }
 	};
 	type Ui = { notify?: (text: string, kind: "info") => void } | undefined;
 	const autoModels = (ui?: Ui) => { const c = config(registry.getAll?.()); if (c.notice !== said) { said = c.notice; if (c.notice) ui?.notify?.(c.notice, "info"); } return c.models; };
@@ -89,7 +101,8 @@ export default function modelChain(pi: ExtensionAPI) {
 			const d = now(), [provider, id] = d.model.split("/");
 			active = { at: Date.now(), modelKey: d.model };
 			effective = capContext(ctx.modelRegistry.find(provider!, id!));
-			return { model: effective, thinkingLevel: request.thinkingLevel, state: { effective: key(effective) } };
+			// brook 12-21: each `auto` entry's own :thinking (neon:high -> fable:medium ...), else the session's level.
+			return { model: effective, thinkingLevel: autoThinking(d.model) ?? request.thinkingLevel, state: { effective: key(effective) } };
 		},
 	});
 	// brook 11-12 "dont lock, i can select other model": nothing here changes the session's model. Pi keeps it on resume and
@@ -105,6 +118,8 @@ export default function modelChain(pi: ExtensionAPI) {
 	// footer and the compaction check (both read ctx.model) always see CONTEXT_LIMIT.
 	for (const ev of ["turn_start", "turn_end", "message_end", "agent_end"] as const) pi.on(ev as any, (_e: any, ctx: any) => { scopeFresh(); fresh(ctx?.model, ctx?.modelRegistry); });
 	pi.on("session_start", (_e, ctx) => {
+		// brook 12-20: Auto's list moves from settings.json enabledModels to models.yaml `auto`, once.
+		if (process.env.PI_SUBAGENT_CHILD !== "1" && migrateAutoList()) ctx.ui?.notify?.("Auto's list moved to models.yaml auto (edit it in /model roles)", "info");
 		// Providers hand out fresh model objects per lookup; wrap the catalog so footer, compaction and dispatch all see the cap (CONTEXT_LIMIT).
 		const wrapped = installContextCap(ctx.modelRegistry);
 		// The session's own model object may still carry an older cap (it was lowered in place): take the catalog's value.
@@ -122,6 +137,7 @@ export default function modelChain(pi: ExtensionAPI) {
 	// so a limit on the first account is remembered even when the second one answered, whatever the final error text says.
 	pi.on("turn_end", (e, ctx) => {
 		const m = e.message as any;
+		reportPicked(ctx, m);
 		if (key(ctx.model) !== AUTO_KEY || m.role !== "assistant") return;
 		const was = active;
 		active = undefined;

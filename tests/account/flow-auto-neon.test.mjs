@@ -15,7 +15,7 @@ process.env.HOME = mkdtempSync(join(tmpdir(), "phi-auto-neon-home-"));
 const bin = join(home, "agy"); writeFileSync(bin, "#!/bin/sh\n[ \"$1\" = login ] && exit 0\nexit 0\n"); chmodSync(bin, 0o700); process.env.PHI_AGY = bin;
 const agent = process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "phi-auto-neon-agent-"));
 const NEON = "antigravity-acp/gemini-4-neon", FABLE = "phi-anthropic/claude-fable-5-2", OPUS = "phi-anthropic/claude-opus-5-5", ASTRA = "phi-codex/gpt-6.3-astra";
-writeFileSync(join(agent, "settings.json"), JSON.stringify({ enabledModels: [NEON, FABLE, OPUS, ASTRA] }));
+(await import("../helpers/auto-list.mjs")).setAutoList([NEON, FABLE, OPUS, ASTRA]);
 writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }, { id: "cx", label: "cx", provider: "codex", dir: home }] }));
 writeFileSync(join(home, "auth.json"), "{}");
 const { seed } = await import("../helpers/phi-state.mjs");

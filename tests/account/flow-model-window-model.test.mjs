@@ -15,6 +15,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { check, fc } from "../helpers/props.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-window-model-"));
+// brook 12-20 (one model rule): models.yaml models are scoped too; this test drives scope by enabledModels alone, so its
+// models.yaml names none of the catalog (and has `auto`, so no migration from enabledModels runs).
+writeFileSync(join(process.env.PHI_HOME, "models.yaml"), "auto:\n  - other/none\n");
 const agent = process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "phi-window-agent-"));
 const { default: register } = await import("../../plugins/account/chain.ts");
 const { contextLimit } = await import("../../plugins/account/context-cap.ts");

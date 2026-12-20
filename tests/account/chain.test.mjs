@@ -19,9 +19,10 @@ import { accountOrder, reportAnswer } from '../../plugins/account/route-log.ts';
 import { logRead as __lr, logClear as __lc } from "../../plugins/core/phidb.ts";
 import { phiState, seed } from "../helpers/phi-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
-// Auto's order is the Pi scope (settings.json enabledModels); [] restores the file's scope-everything start.
+// Auto's order is models.yaml auto (brook 12-20 one model rule); [] restores the built-in default list.
 const DEFAULT_CHAIN = ['phi-anthropic/claude-opus-5-5','phi-codex/gpt-6.2-sol'];
-const order = list => writeFileSync(join(process.env.PI_CODING_AGENT_DIR,'settings.json'),JSON.stringify({enabledModels:list.length?list:['*']}));
+const { setAutoList } = await import('../helpers/auto-list.mjs');
+const order = list => setAutoList(list.length?list:undefined);
 // The fake stream stands in for the provider's account layer: the first account in order answers with a limit or login failure.
 const fam=model=>model.provider.includes('codex')?'codex':'claude';
 const firstOf=(model,options)=>accountOrder(`${model.provider}/${model.id}`,fam(model),options?.sessionId)[0];

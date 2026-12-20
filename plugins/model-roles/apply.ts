@@ -4,7 +4,7 @@
 // (/model, Ctrl+P: a model_select not made by a role apply) wins over its role until `follow role` clears it.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { sessionEntries } from "../core/session-cache.ts";
-import { isRoleApply, pickForRole, readApplyStamp, withRoleApply } from "../shared/role-models.ts";
+import { isRoleApply, launchModelPinned, pickForRole, readApplyStamp, roleList, withRoleApply } from "../shared/role-models.ts";
 
 const OVERRIDE_ENTRY = "phi-model-override";
 const AGENT_ENTRY = "phi-agent";
@@ -18,6 +18,8 @@ function sessionRole(ctx: ExtensionContext): string {
 	return typeof role === "string" && role && role !== "pi" ? role : "plain";
 }
 
+const indexIn = (list: { provider: string; id: string }[], m: { provider: string; id: string }) => list.findIndex(x => x.provider === m.provider && x.id === m.id);
+
 export class RoleApplier {
 	private seen = 0;
 	private override: boolean | undefined;
@@ -25,10 +27,12 @@ export class RoleApplier {
 	constructor(pi: ExtensionAPI) { this.pi = pi; }
 
 	/** Start: the current stamp is already in effect for this session (its role was taken from the file). */
-	start(ctx: ExtensionContext) {
+	start(ctx: ExtensionContext, reason?: string) {
 		this.seen = readApplyStamp(sessionRole(ctx))?.at ?? 0;
 		const last = customs(ctx, OVERRIDE_ENTRY).at(-1)?.data?.on;
 		this.override = typeof last === "boolean" ? last : false;
+		// brook 12-21: `pi --model X` at launch is a pin, like /model (agents/index.ts does not take the role model then).
+		if (reason === "startup" && launchModelPinned() && !sessionEntries(ctx).some(e => e.type === "message")) this.setOverride(true);
 	}
 
 	overridden(ctx?: ExtensionContext): boolean {
@@ -65,6 +69,20 @@ export class RoleApplier {
 	async follow(ctx: ExtensionContext): Promise<string> {
 		this.setOverride(false);
 		return this.applyRole(ctx);
+	}
+
+	/** brook 12-20 "one model rule everywhere": the role's pick now (pickForRole: first signed-in entry not out of quota).
+	 * Only for a session following its role: no pin, not a subagent child, and its model is an entry of the role's list.
+	 * `earlierOnly`: move only to an entry before the current one (the return after a reset). Returns the new entry, if moved. */
+	async repick(ctx: ExtensionContext, earlierOnly: boolean): Promise<string | undefined> {
+		if (process.env.PI_SUBAGENT_CHILD === "1" || this.overridden(ctx) || !ctx.model) return undefined;
+		const list = roleList(sessionRole(ctx)) ?? [], at = indexIn(list, ctx.model);
+		if (at < 0 || (earlierOnly && at === 0)) return undefined;
+		const reg = ctx.modelRegistry as { getAvailable?: () => { provider: string; id: string }[]; getAll: () => { provider: string; id: string }[] };
+		const pick = pickForRole(sessionRole(ctx), reg.getAvailable?.() ?? reg.getAll());
+		if (!pick || (earlierOnly ? indexIn(list, pick) >= at : indexIn(list, pick) === at)) return undefined;
+		const r = await this.applyRole(ctx);
+		return r.startsWith("no ") ? undefined : r;
 	}
 
 	/** Check the stamp (agent_end and the tick). Applies once per `at`, only when idle, only for this session's role. */

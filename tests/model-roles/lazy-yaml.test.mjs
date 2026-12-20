@@ -23,7 +23,7 @@ test("reading models.yaml does not load yaml", () => {
 	const r = spawnSync(process.execPath, ["--input-type=module", "-e", js], { env: process.env, encoding: "utf8" });
 	assert.equal(r.status, 0, r.stderr);
 	const out = JSON.parse(r.stdout.trim().split("\n").at(-1));
-	assert.deepEqual(out.roles, ["desk", "meta", "plain", "worker", "scout"]);
+	assert.deepEqual(out.roles, ["auto", "desk", "meta", "plain", "worker", "scout"]);
 	assert.equal(out.error, null);
 	assert.deepEqual(out.loaded, [], "no yaml module loaded");
 });

@@ -13,7 +13,7 @@ process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "route-global-"));
 // The default order: Opus then Sol.
 process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "route-global-agent-"));
 const DEFAULT_MODELS = [{ model: "phi-anthropic/claude-opus-5-5", family: "claude" }, { model: "phi-codex/gpt-6.2-sol", family: "codex" }];
-writeFileSync(join(process.env.PI_CODING_AGENT_DIR, "settings.json"), JSON.stringify({ enabledModels: DEFAULT_MODELS.map(m => m.model) }));
+(await import("../helpers/auto-list.mjs")).setAutoList(DEFAULT_MODELS.map(m => m.model));
 const { default: register, evidence } = await import("../../plugins/account/chain.ts");
 const [OPUS, SOL] = DEFAULT_MODELS.map(s => s.model);
 

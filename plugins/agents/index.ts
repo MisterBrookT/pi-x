@@ -11,7 +11,7 @@ import { loadAgents, promptText } from "./config.ts";
 import { hubClient, registerRun, type Hub } from "./run.ts";
 import { claimDesk, DESK, DESK_TICK_MS, deskNow, leaveDesk, linkMetas, linkUnderDesk, META } from "./desk.ts";
 import { singleInterval } from "../core/single-timer.ts";
-import { pickForRole, readRoleModels, withRoleApply } from "../shared/role-models.ts";
+import { launchModelPinned, pickForRole, readRoleModels, withRoleApply } from "../shared/role-models.ts";
 
 const ENTRY = "phi-agent";
 
@@ -96,12 +96,15 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 	// with (the task's or its role's); taking table plain there ran scouts on Opus and failed them model_verification.
 	const newPlain = async (ctx: ExtensionContext) => {
 		if (process.env.PI_SUBAGENT_CHILD === "1") return; // pi-subagents' SUBAGENT_CHILD_ENV (not exported by the package)
+		if (pinned) return; // brook 12-21: `pi --model X` at launch pins X, like /model
 		if (!ctx.sessionManager.getEntries().some(e => e.type === "message")) await takeModel("pi", undefined, ctx, true).catch(() => {});
 	};
 
 	// PHI_AGENT is read once and removed, so a pi started from this session's bash is plain pi unless told otherwise;
 	// the role is kept as a session entry, so /reload and resume keep it.
-	pi.on("session_start", async (_e, ctx) => {
+	let pinned = false;
+	pi.on("session_start", async (e, ctx) => {
+		pinned = (e as { reason?: string })?.reason === "startup" && launchModelPinned();
 		const env = process.env.PHI_AGENT?.trim();
 		delete process.env.PHI_AGENT;
 		const savedRole = savedRoleOf(ctx);
@@ -110,7 +113,7 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 		if (!name) return newPlain(ctx);
 		if (name === current?.name) return;
 		const fresh = !!env && env !== savedRole;
-		const err = await apply(name, ctx, fresh).catch((e: unknown) => String(e));
+		const err = await apply(name, ctx, fresh && !pinned).catch((e: unknown) => String(e));
 		if (err) return ctx.ui.notify(`PHI_AGENT: ${err}`, "error");
 		if (fresh) { pi.appendEntry(ENTRY, { role: name }); placed(name, savedRole, ctx); }
 		else await stillDesk(ctx); // resumed or reloaded: a desk taken meanwhile by another session is not taken back

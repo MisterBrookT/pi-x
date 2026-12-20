@@ -4,9 +4,10 @@
 // failure it tries the same model's other accounts, then the next scoped model of the same provider, then the next
 // provider in list order; a model picked by hand never moves; an empty or Auto-only scope falls back to the provider
 // defaults with a notice. Properties over random scopes and failure sequences against chain.ts config() + decide().
+// brook 12-20 "one model rule everywhere": the list is now models.yaml `auto` (no globs); the rules are the same.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { check, fc } from "../helpers/props.mjs";
@@ -24,14 +25,12 @@ const familyOf = k => k.startsWith("phi-codex/") ? "codex" : "claude";
 const ACCTS = [{ id: "a1", family: "claude", usable: true }, { id: "a2", family: "claude", usable: true }, { id: "x1", family: "codex", usable: true }];
 const NOW = 1e12, HOUR = 3600_000;
 
-let clock = 1e9;
-const setScope = list => { const f = join(agent, "settings.json"); writeFileSync(f, JSON.stringify(list === undefined ? {} : { enabledModels: list })); clock += 10; utimesSync(f, clock, clock); };
-/** The scope as Pi resolves it here: exact keys, and "phi-codex/*" for every codex model; first match wins, no repeats. */
-const expand = list => [...new Set(list.flatMap(p => p === "phi-codex/*" ? CODEX : [p]))];
+const { setAutoList: setScope } = await import("../helpers/auto-list.mjs");
+const expand = list => [...new Set(list)];
 /** Rule 2's order: scoped models grouped by provider, providers in order of first appearance. */
 const grouped = keys => { const fams = [...new Set(keys.map(familyOf))]; return fams.flatMap(f => keys.filter(k => familyOf(k) === f)); };
 
-const scopeArb = fc.shuffledSubarray([...CLAUDE, ...CODEX, AUTO, "phi-codex/*"], { minLength: 1 }).filter(s => expand(s).some(k => k !== AUTO));
+const scopeArb = fc.shuffledSubarray([...CLAUDE, ...CODEX, AUTO], { minLength: 1 }).filter(s => expand(s).some(k => k !== AUTO));
 const stepArb = fc.record({ scope: fc.constantFrom("model", "account") });
 
 test("Auto uses only scoped models, same provider before the next, and walks them as failures pile up", () => {
@@ -62,11 +61,11 @@ test("a model picked by hand never changes, whatever the scope", () => {
 });
 
 test("an empty or Auto-only scope falls back to the provider defaults, with a notice", () => {
-	for (const scope of [undefined, [], [AUTO]]) {
+	for (const scope of [[], [AUTO]]) {
 		setScope(scope);
 		const c = config(CATALOG);
 		assert.ok(c.models.length > 0, "the defaults are used");
-		assert.match(c.notice ?? "", /scope/i, `${JSON.stringify(scope)}: says it fell back`);
+		assert.match(c.notice ?? "", /auto/i, `${JSON.stringify(scope)}: says it fell back`);
 	}
 	setScope([CODEX[0]]);
 	assert.equal(config(CATALOG).notice, undefined, "no notice when the scope names a model");
