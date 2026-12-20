@@ -13,8 +13,8 @@ const route = async id => id === "s1" ? { name: "dev-loop", lead: "phi" } : {};
 
 test("an owned alert goes to the owner and its lead; an unowned one to the area meta", async () => {
 	assert.deepEqual(await recipients({ repo: "MisterBrookT/phi", owner: "s1", kind: "red", text: "x" }, route), ["dev-loop", "phi"]);
-	assert.deepEqual(await recipients({ repo: "MisterBrookT/phi-personal", owner: "gone", kind: "red", text: "x" }, route), ["phi"]);
-	assert.deepEqual(await recipients({ repo: "MisterBrookT/phi", kind: "red", text: "x" }, route), ["phi"]);
+	assert.deepEqual(await recipients({ repo: "MisterBrookT/phi-personal", owner: "gone", kind: "red", text: "x" }, route), ["tools"]);
+	assert.deepEqual(await recipients({ repo: "MisterBrookT/phi", kind: "red", text: "x" }, route), ["tools"]);
 });
 
 test("a build alert is one line; a failed delivery throws so the scan does not mark it sent", async () => {

@@ -3,7 +3,7 @@
 // always reaches the same session. A session that is not running gets the alert in its chat inbox and is started, so
 // nothing waits on someone opening it. The owning session handles it.
 // CLI: scripts/alert.mjs. State: phi.db kv `alert-sent` (key -> last text sent) and `alert-started` (session -> ms).
-import { kvGet, kvSet } from "../core/phidb.ts";
+import { kvGet, kvSet, open } from "../core/phidb.ts";
 import { launchPi } from "../core/launch.ts";
 import { chatRoot, dirOf, find, isLive, send } from "./chat.ts";
 import { readFileSync } from "node:fs";
@@ -19,7 +19,7 @@ export interface AlertDeps { root?: string; launch?: (cwd: string, session?: str
 
 /** A session is started at most once per this long, so a burst of alerts opens one session, not many. */
 export const START_COOLDOWN_MS = 10 * 60_000;
-const SENT = "alert-sent", STARTED = "alert-started", SENT_AT = "alert-sent-at", SENT_RUN = "alert-sent-run";
+const SENT = "alert-sent", SENT_META = "alert-sender", STARTED = "alert-started", SENT_AT = "alert-sent-at", SENT_RUN = "alert-sent-run";
 export const REMIND_MS = 4 * 3_600_000; // an unchanged alert is sent again at most this often
 const peerOf = (name: string, root: string): Peer | undefined => { try { return JSON.parse(readFileSync(join(dirOf(root, name), "me.json"), "utf8")); } catch { return undefined; } };
 
@@ -30,24 +30,47 @@ const peerOf = (name: string, root: string): Peer | undefined => { try { return 
 export async function deliverAlert(r: AlertReq, deps: AlertDeps = {}): Promise<AlertReply> {
 	const root = deps.root ?? chatRoot(), now = deps.now ?? Date.now();
 	const { to, from, key, text } = checked(r, root);
-	const sent = kvGet<Record<string, string>>(SENT, {}), id = `${to}\n${key}`;
-	if (r.fixed) {
-		if (!(id in sent)) return { status: "not_open", to };
-		delete sent[id]; kvSet(SENT, sent);
-		send(from, to, `Alert fixed (${key}): ${text || "cleared"}.`, root);
-		return { status: "fixed", to };
-	}
-	// Same alert: quiet, except one reminder every REMIND_MS (hub 12-14: "alert once, then quiet until it changes, or
-	// remind once every few hours"). A changed text (critical, a new process, cleared) is sent at once. An alert about a
-	// source run (a nightly) is never reminded: the same text from the same run was already said; a new run may say it again.
-	const at = kvGet<Record<string, number>>(SENT_AT, {}), runs = kvGet<Record<string, string>>(SENT_RUN, {});
+	const id = `${to}\n${key}`;
+	if (r.fixed) return fixedNote(id, to, from, key, text, root);
+	if (!claimOnce(`alert-claim:${id}\n${r.text}\n${r.run ?? Math.floor(now / REMIND_MS)}`, now)) return { status: "unchanged", to };
 	const run = str(r.run);
-	if (sent[id] === text && (run ? runs[id] === run : now - (at[id] ?? now) < REMIND_MS)) return { status: "unchanged", to };
+	if (alreadySaid(id, text, run, now)) return { status: "unchanged", to };
 	send(from, to, `Alert (${key}), yours to handle: ${text}\nFix it or check it.`, root);
-	sent[id] = text; kvSet(SENT, sent); kvSet(SENT_AT, { ...at, [id]: now });
-	if (run) kvSet(SENT_RUN, { ...runs, [id]: run });
+	recordSent(id, text, run, now);
 	const started = isLive(to, root) ? false : await startAsleep(to, root, now, deps.launch);
 	return { status: "sent", to, ...(started ? { started } : {}) };
+}
+
+/** One "fixed" note, only for a key that was sent. */
+function fixedNote(id: string, to: string, from: string, key: string, text: string, root: string): AlertReply {
+	const sent = kvGet<Record<string, string>>(SENT, {});
+	if (!(id in sent)) return { status: "not_open", to };
+	delete sent[id]; kvSet(SENT, sent);
+	send(from, to, `Alert fixed (${key}): ${text || "cleared"}.`, root);
+	return { status: "fixed", to };
+}
+
+// Same alert: quiet, except one reminder every REMIND_MS (hub 12-14: "alert once, then quiet until it changes, or
+// remind once every few hours"). A changed text (critical, a new process, cleared) is sent at once. An alert about a
+// source run (a nightly) is never reminded: the same text from the same run was already said; a new run may say it again.
+function alreadySaid(id: string, text: string, run: string, now: number): boolean {
+	if (kvGet<Record<string, string>>(SENT, {})[id] !== text) return false;
+	if (run) return kvGet<Record<string, string>>(SENT_RUN, {})[id] === run;
+	return now - (kvGet<Record<string, number>>(SENT_AT, {})[id] ?? now) < REMIND_MS;
+}
+
+/** What was sent, when, by which process and session, and for which run. */
+function recordSent(id: string, text: string, run: string, now: number) {
+	kvSet(SENT, { ...kvGet<Record<string, string>>(SENT, {}), [id]: text });
+	kvSet(SENT_META, { ...kvGet<Record<string, unknown>>(SENT_META, {}), [id]: { pid: process.pid, session: process.env.PI_SESSION_ID ?? "", at: now } });
+	kvSet(SENT_AT, { ...kvGet<Record<string, number>>(SENT_AT, {}), [id]: now });
+	if (run) kvSet(SENT_RUN, { ...kvGet<Record<string, string>>(SENT_RUN, {}), [id]: run });
+}
+
+/** dev-loop 12-21 ("one send"): several processes run the same health check; the first to insert the key sends, the rest
+ * see it taken. One atomic INSERT OR IGNORE on phi.db kv; the key carries the text and the run (or reminder window). */
+function claimOnce(key: string, now: number): boolean {
+	return open().prepare("INSERT OR IGNORE INTO kv(key,value,updated) VALUES(?,?,?)").run(key, "1", now).changes === 1;
 }
 
 const str = (v: unknown) => typeof v === "string" ? v.trim() : "";

@@ -17,7 +17,7 @@ export type Route = (session: string) => Promise<{ name?: string; lead?: string 
 /** The repos scanned: phi and phi-personal, slugs from knobs.dev.repos. */
 const BUILD_REPOS = ["phi", "phi-personal"];
 /** A PR with no known owner goes to the meta of the phi area (both repos live there); board name "phi". */
-const FALLBACK_META = "phi";
+const FALLBACK_META = "tools";
 export const STATE = "build-scan", REFUSAL = "release-refusal";
 const AT = "build-scan-at", SEEN = "build-refusal-seen";
 /** Scans at most this often across processes; a new refusal skips the wait. */
@@ -57,7 +57,7 @@ export async function recipients(a: BuildAlert, route: Route): Promise<string[]>
 export function makeNotify(deliver: Deliver, route: Route): (a: BuildAlert) => Promise<void> {
 	return async a => {
 		const key = `build:${a.repo}${a.number ? `#${a.number}` : ""}:${a.kind}`;
-		const text = a.text.replace(/\s+/g, " ").trim(), failed: unknown[] = [];
+		const text = `${a.text}${a.owner ? "" : " (no owner recorded)"}`.replace(/\s+/g, " ").trim(), failed: unknown[] = [];
 		for (const to of await recipients(a, route)) {
 			try { await deliver({ to, from: HEALTH, key, text, ...(a.run ? { run: a.run } : {}) }); } catch (e) { failed.push(e); }
 		}
