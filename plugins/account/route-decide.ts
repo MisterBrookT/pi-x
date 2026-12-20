@@ -11,7 +11,8 @@ export interface Model { model: string; family: Family }
 /** The account family that sends a "provider/id" model; undefined when no account layer serves its provider. */
 export function familyOf(model: string): Family | undefined {
 	const provider = model.split("/")[0] ?? "";
-	return provider.includes("codex") ? "codex" : provider.includes("anthropic") ? "claude" : undefined;
+	// brook 12-21: Google's Gemini through agy (antigravity-acp): one account, google-agy (agy.ts).
+	return provider.includes("codex") ? "codex" : provider.includes("anthropic") ? "claude" : provider.includes("antigravity") ? "google" : undefined;
 }
 /** A session is live while its last request is this recent; only live sessions count on an account. */
 export const LIVE_MS = 30 * 60_000;

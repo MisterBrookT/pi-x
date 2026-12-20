@@ -17,11 +17,11 @@ const USAGE = JSON.stringify({ status: "SUCCESS", command: { name: "usage", data
 	{ name: "Claude and GPT models", buckets: [{ id: "3p-5h", window: "5h", remaining_fraction: 1 }] }] } } });
 const bin = join(T, "bin"); mkdirSync(bin);
 writeFileSync(join(T, "usage.json"), USAGE);
-writeFileSync(join(bin, "agy"), `#!/bin/sh\necho "$@" >> '${join(T, "agy-calls")}'\n[ "$1" = usage ] && cat '${join(T, "usage.json")}'\n`); chmodSync(join(bin, "agy"), 0o700);
+writeFileSync(join(bin, "agy"), `#!/bin/sh\necho "$@" >> '${join(T, "agy-calls")}'\n[ "$1" = usage ] && exec cat '${join(T, "usage.json")}'\n[ "$1" = login ] && [ -f '${join(T, "signed-out")}' ] && exit 1\nexit 0\n`); chmodSync(join(bin, "agy"), 0o700);
 writeFileSync(join(bin, "security"), "#!/bin/sh\nexit 44\n"); chmodSync(join(bin, "security"), 0o700);
 process.env.PATH = `${bin}:${process.env.PATH}`; process.env.PHI_AGY = join(bin, "agy");
-mkdirSync(join(T, ".gemini", "antigravity-cli"), { recursive: true });
-writeFileSync(join(T, ".gemini", "antigravity-cli", "antigravity-oauth-token"), "x");
+// brook 12-21 (tools): agy keeps no ~/.gemini/antigravity-cli/antigravity-oauth-token here, yet `agy login --status` says
+// signed in. That command is the one source of truth; no token file is made.
 const cache = join(T, ".pi", "agent", "cache", "antigravity-acp"); mkdirSync(cache, { recursive: true });
 writeFileSync(join(cache, "catalog.json"), JSON.stringify({ tier: { id: "g1-pro-tier", name: "Google AI Pro" } }));
 writeFileSync(join(T, "config.json"), JSON.stringify({ accounts: [] }));
@@ -54,8 +54,7 @@ test("an old agy reading shows '-' with its age, never as current", () => {
 });
 
 test("signed out: the row says so and carries Sign in; no agy usage call", async () => {
-	const { rmSync } = await import("node:fs");
-	rmSync(join(T, ".gemini", "antigravity-cli", "antigravity-oauth-token"));
+	writeFileSync(join(T, "signed-out"), ""); (await import("../../plugins/core/phidb.ts")).kvDel("agy-login");
 	const row = H.accountRows().find(r => r.id === "google-agy");
 	assert.equal(row.state, "signedOut"); assert.ok(row.signIn);
 	assert.match((await accountReport()).split("\n").find(l => l.startsWith("google-agy")), /signed out/);

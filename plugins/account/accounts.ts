@@ -10,7 +10,8 @@ import { emit as emitState, mirror } from "../../state/index.ts";
  */
 
 import crypto from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { quietly } from "../core/stale.ts";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
@@ -165,7 +166,7 @@ export function pinCodexEmail(id: string): void {
 export const accounts = (provider: Provider = "claude"): Account[] =>
 	inventory().filter(a => provider === "claude" ? !a.provider || a.provider === "claude" : a.provider === provider);
 /** kv session-accounts key: Claude keeps the bare session id (existing data), others are prefixed. */
-const sessionKey = (p: Provider, session: string) => p === "claude" ? session : `${p}:${session}`;
+const sessionKey = (p: Provider | "google", session: string) => p === "claude" ? session : `${p}:${session}`;
 
 /** brook 12-06: a login signed in as another email than config.json says (re-logged into the wrong profile) is not
  * usable. undefined = fine (no email configured, or it matches); else the email it is signed in as ("" = unreadable). */
@@ -263,7 +264,7 @@ export function routable(a: Account, now = Date.now()): boolean {
  * A legacy `pin` field is ignored and dropped on the next write. phi.db kv "session-accounts" */
 export interface SessionAccount { active?: string; at?: number }
 export const sessionAccounts = (): Record<string, SessionAccount> => read("session-accounts", {});
-export function recordAccountUsed(session: string, id: string, provider: Provider = "claude"): void {
+export function recordAccountUsed(session: string, id: string, provider: Provider | "google" = "claude"): void {
 	const k = sessionKey(provider, session), all = sessionAccounts() as Record<string, SessionAccount & { pin?: string }>;
 	const { pin: _legacy, ...prev } = all[k] ?? {};
 	const cur = { ...prev, active: id, at: Date.now() };
@@ -423,8 +424,36 @@ function googleAccountRow(now: number): AccountRow {
 		...(ok && x.left !== undefined ? { left: x.left } : {}), ...(ok && x.resetsAt ? { resetsAt: x.resetsAt } : {}), ...(ok && x.checkedAt ? { observedAt: x.checkedAt } : {}),
 		...(ok && cur.stale && x.left === undefined ? { stale: true, staleAge: cur.stale } : {}), ...(ok ? {} : { signIn: signInCommand({ id: "google-agy" }) }) };
 }
-/** Signed in = official agy's token file exists and is non-empty. */
-export const agySignedIn = (): boolean => { try { return statSync(join(homedir(), ".gemini", "antigravity-cli", "antigravity-oauth-token")).size > 0; } catch { return false; } };
+/**
+ * brook 12-21 (one source of truth): signed in = `agy login --status` exits 0 (agy keeps its login where it likes; the old
+ * token file check said "signed out" on a signed-in Mac). The answer is shared in phi.db kv `agy-login`, so the account row,
+ * the usage poll and routing read the same one. Under a minute old: used as is. Older: used as is while one background call
+ * renews it. None yet: one call now (3 s timeout).
+ */
+const AGY_LOGIN = "agy-login", AGY_LOGIN_FRESH_MS = 60_000;
+type AgyLogin = { ok: boolean; checkedAt: number };
+let agyAsking = false;
+/** @public for tests and the sign-in check: store what `agy login --status` said. */
+export const noteAgyLogin = (ok: boolean) => kvSet(AGY_LOGIN, { ok, checkedAt: Date.now() } satisfies AgyLogin);
+export function agySignedIn(now = Date.now()): boolean {
+	const bin = agyBinary();
+	if (!bin) return false;
+	const last = kvGet<AgyLogin | undefined>(AGY_LOGIN, undefined);
+	if (!last) {
+		let ok = true;
+		try { execFileSync(bin, ["login", "--status"], { timeout: 3000, stdio: "ignore" }); } catch (e) { ok = false; if ((e as { signal?: unknown }).signal) return false; } // a timeout is not stored
+		noteAgyLogin(ok);
+		return ok;
+	}
+	if (now - last.checkedAt >= AGY_LOGIN_FRESH_MS && !agyAsking) {
+		agyAsking = true;
+		execFile(bin, ["login", "--status"], { timeout: 20_000 }, quietly((e: (Error & { code?: unknown; killed?: boolean }) | null) => {
+			agyAsking = false;
+			if (!e?.killed) noteAgyLogin(!e); // a timeout says nothing about the login
+		}));
+	}
+	return last.ok;
+}
 
 const helm = () => process.env.PHI_HELM_SESSIONS ?? join(homedir(), ".helm", "sessions");
 const readJsonFile = (p: string): any => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return undefined; } };

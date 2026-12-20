@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { quietly } from "../core/stale.ts";
 import { kvGet, kvSet } from "../core/phidb.ts";
 import { ensureTmuxServer, PHI_TMUX } from "../core/launch.ts";
-import { agyBinary, inventory, leftFromCodexUsage, ownCodexDir, pinCodexEmail, recordUsage, refreshUsage, signinAttach, signinScript, signinSession, wrongLogin, type Account, type AccountRow } from "./accounts.ts";
+import { agyBinary, inventory, noteAgyLogin, leftFromCodexUsage, ownCodexDir, pinCodexEmail, recordUsage, refreshUsage, signinAttach, signinScript, signinSession, wrongLogin, type Account, type AccountRow } from "./accounts.ts";
 
 export interface Check { at: number; ok: boolean; reason?: string; state?: "wrongLogin" }
 interface Record_ { signinAt?: number; at?: number; ok?: boolean; reason?: string; state?: "wrongLogin" }
@@ -110,7 +110,7 @@ export async function checkFinished(deps: SigninDeps = {}): Promise<void> {
 async function checkAccount(id: string): Promise<Omit<Check, "at">> {
 	const a = account(id);
 	if (!a) return { ok: false, reason: "unknown account" };
-	if (a.provider === "google") return new Promise(ok => execFile(agyBinary() ?? "agy", ["login", "--status"], { timeout: 20_000 }, quietly(e => ok(e ? { ok: false, reason: e.killed ? "agy login --status timed out" : "agy says signed out" } : { ok: true }))));
+	if (a.provider === "google") return new Promise(ok => execFile(agyBinary() ?? "agy", ["login", "--status"], { timeout: 20_000 }, quietly(e => { if (!e?.killed) noteAgyLogin(!e); ok(e ? { ok: false, reason: e.killed ? "agy login --status timed out" : "agy says signed out" } : { ok: true }); })));
 	const acc = a as Account, wrong = wrongLogin(acc);
 	if (wrong !== undefined) return { ok: false, state: "wrongLogin", reason: `signed in as ${wrong || "an unreadable account"}, expected ${acc.email}` };
 	const { usageFetch } = await import("./hub.ts"), get = usageFetch(), signal = AbortSignal.timeout(60_000);

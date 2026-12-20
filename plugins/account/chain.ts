@@ -6,7 +6,9 @@ import { getAgentDir, SettingsManager, type ExtensionAPI } from "@earendil-works
 import { AUTO_KEY } from "../core/model-auto.ts";
 import { defaultCatalog, modelFor } from "../shared/models.ts";
 import { familyOf, type Model } from "./route-decide.ts";
-import { current, evidence, readEvents, seats } from "./route-log.ts";
+import { current, evidence, readEvents, reportAnswer, seats } from "./route-log.ts";
+import { AGY_ACCOUNT, agyOutcome, agyUsage } from "./agy.ts";
+import { currentUsage } from "./accounts.ts";
 import { routingSpec } from "./routing-spec.ts";
 export { evidence };
 import { contextLimit, capContext, installContextCap, loadScope, overLimit, refresh, scopeFresh } from "./context-cap.ts";
@@ -45,9 +47,16 @@ export function config(catalog: Ref[] = defaultCatalog()): { chain: string[]; mo
 	models = byProvider(models);
 	return { chain: models.map(m => m.model), models, skipped, ...(notice ? { notice } : {}) };
 }
-export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhaust|exceed)|usage limit|no Claude account ready|account.{0,30}left\s*[=:]\s*0\b|insufficient.{0,10}(balance|credit)/i.test(text);
+export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhaust|exceed)|resource.?exhausted|usage limit|no Claude account ready|account.{0,30}left\s*[=:]\s*0\b|insufficient.{0,10}(balance|credit)/i.test(text);
 /** @public used by tests via jiti */
 export const key = (m: any) => `${m?.provider}/${m?.id}`;
+
+/** brook 12-21: agy (antigravity-acp) has no account layer: Auto reports its quota answer for it. */
+function reportAgy(modelKey: string, errorMessage: string | undefined, session: string): void {
+	if (familyOf(modelKey) !== "google") return;
+	const o = agyOutcome(errorMessage ?? "", currentUsage(agyUsage()).u);
+	if (o) reportAnswer(modelKey, "google", session, AGY_ACCOUNT, o);
+}
 
 export default function modelChain(pi: ExtensionAPI) {
 	registerMessageRenderer(pi, "phi-model-chain", (m: any, _options: any, theme: any) => new Text(theme.fg("dim", String(m.content)), 0, 0));
@@ -116,6 +125,9 @@ export default function modelChain(pi: ExtensionAPI) {
 		if (key(ctx.model) !== AUTO_KEY || m.role !== "assistant") return;
 		const was = active;
 		active = undefined;
+		// brook 12-21: agy (antigravity-acp) has no account layer of its own: its quota answer is reported here, the same
+		// way phi-anthropic and phi-codex report theirs, so the limit holds until agy's reset and costs one request.
+		if (m.stopReason === "error" && was) reportAgy(was.modelKey, m.errorMessage, session);
 		const n = was ? readEvents(home()).filter(ev => ev.at >= was.at && ev.model === was.modelKey).length : 0;
 		const output = Array.isArray(m.content) && m.content.some((c: any) => (c.type === "text" && c.text) || c.type === "toolCall");
 		if (m.stopReason === "error" && was && (n || limited(m.errorMessage ?? ""))) failed = { id: e.messageEntryId, modelKey: was.modelKey, learned: n, output };

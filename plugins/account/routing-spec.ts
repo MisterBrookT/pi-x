@@ -7,7 +7,7 @@ import { ROUTING_DEFAULTS, ROUTING_NODE } from "./config.ts";
 
 export type RoutingSpec = typeof ROUTING_DEFAULTS;
 /** A provider family with an account layer. */
-export type Family = "claude" | "codex";
+export type Family = "claude" | "codex" | "google";
 export { ROUTING_DEFAULTS };
 
 /** The section checked against the schema. Throws naming the first bad key. */

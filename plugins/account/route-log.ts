@@ -5,7 +5,8 @@
 import { join } from "node:path";
 import { kvGet, kvSet, logAdd, logRead } from "../core/phidb.ts";
 import { homedir } from "node:os";
-import { accounts, noteOutcome, recordAccountUsed, routable, sessionAccounts, usage } from "./accounts.ts";
+import { accounts, agyBinary, agySignedIn, currentUsage, noteOutcome, recordAccountUsed, routable, sessionAccounts, usage } from "./accounts.ts";
+import { AGY_ACCOUNT, agyUsage } from "./agy.ts";
 import type { Outcome } from "../shared/route-outcome.ts";
 import { decide, live, type Acct, type Ask, type Decision, type Ev, type Family, type Model, type Seat } from "./route-decide.ts";
 import { recheck } from "./usage-recheck.ts";
@@ -80,11 +81,17 @@ const phiHome = () => process.env.PHI_HOME ?? join(homedir(), ".phi");
  */
 export function evidence(now = Date.now()): Acct[] {
 	const u = usage();
-	return [...accounts("claude"), ...accounts("codex")].map(a => {
+	const out: Acct[] = [...accounts("claude"), ...accounts("codex")].map(a => {
 		const use = u[a.id];
 		return { id: a.id, family: a.provider === "codex" ? "codex" : "claude", usable: routable(a, now),
 			left: use?.left, readAt: use?.checkedAt, resetAt: Date.parse(use?.resetsAt ?? "") || undefined };
 	});
+	// brook 12-21: Google (agy) is one account, its Gemini quota read by `agy usage` (agy.ts), only windows still current.
+	if (agyBinary()) {
+		const raw = agyUsage(), use = currentUsage(raw, now).u;
+		out.push({ id: AGY_ACCOUNT, family: "google", usable: agySignedIn(), left: use.left, readAt: raw?.checkedAt, resetAt: Date.parse(use.resetsAt ?? "") || undefined });
+	}
+	return out;
 }
 /** kv "session-accounts" as data for decide(): the account each session's last request ran on, and when. */
 export function seats(): Seat[] {

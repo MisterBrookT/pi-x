@@ -12,7 +12,7 @@ process.env.HOME = T; process.env.PHI_HOME = T; process.env.PHI_HELM_SESSIONS = 
 const bin = join(T, "bin"); mkdirSync(bin);
 // No keychain on this machine for the test: every lookup is "not found".
 writeFileSync(join(bin, "security"), "#!/bin/sh\nexit 44\n"); chmodSync(join(bin, "security"), 0o700);
-writeFileSync(join(bin, "agy"), "#!/bin/sh\n"); chmodSync(join(bin, "agy"), 0o700);
+writeFileSync(join(bin, "agy"), `#!/bin/sh\n[ "$1" = login ] && [ -f '${join(T, "agy-in")}' ]\n`); chmodSync(join(bin, "agy"), 0o700);
 process.env.PATH = `${bin}:${process.env.PATH}`; process.env.PHI_AGY = join(bin, "agy");
 const K = await import("../../plugins/account/accounts.ts");
 const hub = await import("../../plugins/account/hub.ts");
@@ -55,14 +55,13 @@ test("an ended claude login and an auth-failed account get signIn; an ok one has
 	assert.equal(r.ok.signIn, undefined);
 });
 
-test("google row: signed out without the agy token, ok with it; routing never sees it", () => {
+test("google row: signed out while `agy login --status` says so, ok once it says signed in; routing never sees it", () => {
 	let g = byId()["google-agy"];
 	assert.deepEqual({ ...g, signIn: undefined }, { id: "google-agy", label: "Google (Antigravity)", provider: "google", state: "signedOut", signIn: undefined });
 	assert.match(g.signIn, /=signin-google-agy/);
 	assert.match(K.signinScript({ provider: "google" }), /agy login --no-browser; rc=/);
 	assert.ok(!K.inventory().some(a => a.id === "google-agy"));
-	const tokDir = join(homedir(), ".gemini", "antigravity-cli"); mkdirSync(tokDir, { recursive: true });
-	writeFileSync(join(tokDir, "antigravity-oauth-token"), "x");
+	writeFileSync(join(T, "agy-in"), ""); K.noteAgyLogin(true); // what the sign-in check stores after `agy login --status` passes
 	g = byId()["google-agy"];
 	assert.equal(g.state, "ok"); assert.equal(g.signIn, undefined); assert.equal(g.left, undefined);
 });
