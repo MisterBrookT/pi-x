@@ -1,0 +1,44 @@
+// @area ui-mac @speed commit
+// brook 12-21 (via tools): the footer reads "Auto: Fable 5.2" / "Auto: Neon" for the model Auto routes to, not the
+// registry's "Claude Fable 5.2 (phi)". Short names in the footer only; no registry renames (/model keeps the full names).
+import assert from "node:assert/strict";
+import test from "node:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const home = mkdtempSync(join(tmpdir(), "foot-auto-"));
+Object.assign(process.env, { HOME: home, PHI_HOME: join(home, ".phi") });
+const { createJiti } = await import("jiti");
+const jiti = createJiti(import.meta.url);
+const footer = await jiti.import("../../plugins/footer/index.ts", { default: true });
+const { shortName } = await jiti.import("../../plugins/footer/short-name.ts");
+const strip = s => s.replace(/\x1b\[[0-9;]*m/g, "");
+
+async function autoFooter(t, routed) {
+	const handlers = new Map(), bus = new Map();
+	const pi = { events: { on: (n, f) => bus.set(n, f), emit: (n, d) => bus.get(n)?.(d) }, on: (n, f) => handlers.set(n, [...(handlers.get(n) ?? []), f]), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, appendEntry() {}, sendMessage() {} };
+	footer(pi);
+	// chain.ts answers this query with the model Auto routes to.
+	pi.events.on("phi:auto-model:query", q => { q.model = routed; });
+	let fac;
+	const entries = [];
+	const ctx = { hasUI: true, cwd: home, thinkingLevel: "medium", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getLeafId: () => null, getEntries: () => entries, getBranch: () => entries }, ui: { setFooter: f => { fac = f; }, setWidget() {}, setStatus() {}, setWorkingMessage() {} }, model: { provider: "phi-auto", id: "auto", name: "Auto", reasoning: true, contextWindow: 400000 }, getContextUsage: () => ({ tokens: 0, contextWindow: 400000, percent: 0 }) };
+	for (const h of handlers.get("session_start") ?? []) await h({}, ctx);
+	const f = fac({ requestRender() {} }, { fg: (_c, s) => s }, { getExtensionStatuses: () => new Map(), onBranchChange: () => () => {}, getGitBranch: () => undefined });
+	t.after(() => f.dispose());
+	return strip(f.render(200).join("\n"));
+}
+
+test("footer: Auto on Fable reads 'Auto: Fable 5.2', on Neon 'Auto: Neon'", async t => {
+	assert.match(await autoFooter(t, { provider: "phi-anthropic", id: "claude-fable-5-2", name: "Claude Fable 5.2 (phi)" }), /Auto: Fable 5\.2, medium/);
+	assert.match(await autoFooter(t, { provider: "antigravity-acp", id: "gemini-4-neon", name: "Gemini Neon" }), /Auto: Neon, medium/);
+});
+
+test("short names: vendor word and '(phi)' dropped; GPT models read name then version", () => {
+	assert.equal(shortName("Claude Fable 5.2 (phi)"), "Fable 5.2");
+	assert.equal(shortName("Claude Opus 5.5 (phi)"), "Opus 5.5");
+	assert.equal(shortName("Gemini Neon"), "Neon");
+	assert.equal(shortName("GPT-6.3 Astra (phi)"), "Astra 6.3");
+	assert.equal(shortName("gpt-6.3-astra"), "gpt-6.3-astra", "an id with no display name stays as is");
+});

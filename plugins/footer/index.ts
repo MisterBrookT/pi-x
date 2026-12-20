@@ -10,6 +10,8 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { fastModeActiveFor } from "../core/fast-mode.js";
 import { AUTO_KEY, effectiveAutoModel, modelLabel } from "../core/model-auto.ts";
+import { shortModel } from "./short-name.ts";
+
 import { cacheHitPart, defaultFooterOptions, formatTokens, type FooterOptions } from "./footer.js";
 import { stripOn, stripWidth, onStripChange } from "../shared/strip-registry.ts";
 import { capWidth } from "../shared/strip-render.ts";
@@ -117,11 +119,12 @@ export default function (pi: ExtensionAPI) {
     if (options.context && context) parts.push(contextPart = `${context.percent === null ? "?" : context.percent.toFixed(1).padStart(4) + "%"}/${formatTokens(context.contextWindow)}`);
     const model = ctx.model;
     const auto = !!model && `${model.provider}/${model.id}` === AUTO_KEY;
-    builtRoute = auto ? effectiveAutoModel(pi, ctx) : undefined;
-    let model0 = modelLabel(model, auto ? builtRoute : model, auto || (options.thinking && model?.reasoning) ? (ctx.thinkingLevel ?? "off") : undefined);
+    const route = auto ? effectiveAutoModel(pi, ctx) : undefined;
+    builtRoute = route;
+    let model0 = modelLabel(model, auto ? shortModel(route) : model, auto || (options.thinking && model?.reasoning) ? (ctx.thinkingLevel ?? "off") : undefined);
     if (!auto && options.thinking && model?.reasoning && (ctx.thinkingLevel ?? "off") === "off") model0 += " off";
     // "fast" only when the model that answers sends the fast request (Auto: its routed model).
-    if (fastModeActiveFor(auto ? builtRoute : model)) model0 += " fast";
+    if (fastModeActiveFor(auto ? route : model)) model0 += " fast";
     if (!stripOn("model")) model0 = "";
     const right = model0 && options.provider && model && !auto ? `(${model.provider}) ${model0}` : model0;
     const rawStatuses = footerData.getExtensionStatuses();
