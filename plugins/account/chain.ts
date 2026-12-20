@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Text } from "@earendil-works/pi-tui";
 import type { AgentBeforeSettleEvent, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { AUTO_KEY } from "../core/model-auto.ts";
+import { singleInterval } from "../core/single-timer.ts";
 import { defaultCatalog, modelFor } from "../shared/models.ts";
 import { decide, familyOf, type Model } from "./route-decide.ts";
 import { migrateAutoList, roleList, setModelUsable } from "../shared/role-models.ts";
@@ -77,7 +78,7 @@ function canRetry(e: AgentBeforeSettleEvent, id: string, signal?: AbortSignal): 
 	return !signal?.aborted && e.outcome === "error" && (!e.context || e.context.contextEntries.some(x => x.sourceEntry.id === id && x.messages.length));
 }
 
-export default function modelChain(pi: ExtensionAPI) {
+export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { followMs?: number } = {}) {
 	setModelUsable(m => modelUsable(m));
 	registerMessageRenderer(pi, "phi-model-chain", (m: any, _options: any, theme: any) => new Text(theme.fg("dim", String(m.content)), 0, 0));
 	// Nothing about the route is kept here: every request asks decide() again from the shared files (route-decide.ts, route-log.ts).
@@ -105,7 +106,16 @@ export default function modelChain(pi: ExtensionAPI) {
 	type Ui = { notify?: (text: string, kind: "info") => void } | undefined;
 	const autoModels = (ui?: Ui) => { const c = config(registry.getAll?.(), role); if (c.notice !== said) { said = c.notice; if (c.notice) ui?.notify?.(c.notice, "info"); } return c.models; };
 	let ui: Ui;
-	const now = () => current({ home: home(), models: autoModels(ui), spec: routingSpec(), ask: { parent: process.env.PI_SUBAGENT_PARENT_SESSION }, accounts: evidence(), seats: seats(), session: session ?? "", find: (p, id) => registry.find(p, id) });
+	const now = (recheck = true) => current({ home: home(), models: autoModels(ui), spec: routingSpec(), ask: { parent: process.env.PI_SUBAGENT_PARENT_SESSION }, accounts: evidence(), seats: seats(), session: session ?? "", recheck, find: (p, id) => registry.find(p, id) });
+	/** brook 12-21 (#151): idle footers read `Auto: Sol 6.2` while the route was on Fable. Auto's model is re-decided while
+	 * idle too; a change is said on the bus, so the footer repaints and the hub's next heartbeat carries it. No request is sent. */
+	const follow = (recheck = true) => {
+		const [provider, id] = now(recheck).model.split("/");
+		if (effective && key(effective) === `${provider}/${id}`) return;
+		effective = capContext(registry.find(provider!, id!));
+		pi.events?.emit("phi:auto-model:changed", { model: effective });
+	};
+	let idleCtx: { model?: Ref; isIdle?: () => boolean } | undefined;
 
 	pi.events?.on("phi:auto-model:query", (q: any) => { q.model = effective; });
 	pi.registerVirtualModel?.({ provider: "phi-auto", id: "auto", name: "Auto", contextWindow: contextLimit(), thinkingLevels: ["off", "low", "medium", "high"],
@@ -145,6 +155,9 @@ export default function modelChain(pi: ExtensionAPI) {
 		role = sessionRole(ctx);
 		tellSkipped(ctx);
 		try { registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; const [provider, id] = now().model.split("/"); effective = capContext(ctx.modelRegistry.find(provider!, id!)); } catch { /* no route now: plain "Auto" */ }
+		idleCtx = ctx;
+		// Idle only: a turn already routes each request. No usage recheck from here (no network on a timer).
+		singleInterval("auto-route-follow", () => { const c = idleCtx; if (c && registry && key(c.model) === AUTO_KEY && c.isIdle?.() !== false) try { follow(false); } catch { /* no route now: keep the label */ } }, followMs);
 	});
 	// brook 12-21: an agy request with no tools while the session has some never runs (agy-tools.ts). The refusal is a
 	// one-minute model limit for Neon, so Auto's failover below moves to the next model; a picked agy model shows the error.

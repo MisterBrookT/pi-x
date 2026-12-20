@@ -152,6 +152,8 @@ export default function (pi: ExtensionAPI) {
   const refreshSoon = () => { refreshFooter(); cur && setImmediate(() => { refreshFooter(); requestPaint(); }); };
   let requestPaint = () => {};
   for (const e of ["model_select", "thinking_level_select", "session_compact", "session_tree", "turn_end", "agent_end"] as const) pi.on(e as any, () => { refreshFooter(); requestPaint(); });
+  // #151: Auto's route moved while idle (account/chain.ts): repaint, no turn needed.
+  pi.events?.on?.("phi:auto-model:changed", () => { try { refreshFooter(); } catch {} requestPaint(); });
   // message_end runs before Pi appends the message to the session: refresh again right after.
   pi.on("message_end", () => refreshSoon());
 

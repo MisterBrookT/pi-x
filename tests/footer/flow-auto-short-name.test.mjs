@@ -50,3 +50,22 @@ test("short names: vendor word and '(phi)' dropped; GPT models read name then ve
 	assert.equal(shortName("GPT-6.3 Astra (phi)"), "Astra 6.3");
 	assert.equal(shortName("gpt-6.3-astra"), "gpt-6.3-astra", "an id with no display name stays as is");
 });
+
+// #151: idle, Auto's route moves (account/chain.ts says phi:auto-model:changed): the footer asks for a repaint and names the new model.
+test("footer: a route change while idle repaints with the new model, no turn", async t => {
+	const handlers = new Map(), bus = new Map();
+	const pi = { events: { on: (n, f) => bus.set(n, f), emit: (n, d) => bus.get(n)?.(d) }, on: (n, f) => handlers.set(n, [...(handlers.get(n) ?? []), f]), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, appendEntry() {}, sendMessage() {} };
+	footer(pi);
+	let routed = { provider: "phi-anthropic", id: "claude-fable-5-2", name: "Claude Fable 5.2 (phi)" }, paints = 0, fac;
+	pi.events.on("phi:auto-model:query", q => { q.model = routed; });
+	const ctx = { hasUI: true, cwd: home, thinkingLevel: "medium", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getLeafId: () => null, getEntries: () => [], getBranch: () => [] }, ui: { setFooter: f => { fac = f; }, setWidget() {}, setStatus() {}, setWorkingMessage() {} }, model: { provider: "phi-auto", id: "auto", name: "Auto", reasoning: true, contextWindow: 200000 } };
+	for (const h of handlers.get("session_start") ?? []) await h({}, ctx);
+	const f = fac({ requestRender() { paints++; } }, { fg: (_c, s) => s }, { getExtensionStatuses: () => new Map(), onBranchChange: () => () => {}, getGitBranch: () => undefined });
+	t.after(() => f.dispose());
+	assert.match(strip(f.render(200).join("\n")), /Auto: Fable 5\.2/);
+	routed = { provider: "phi-codex", id: "gpt-6.2-sol", name: "GPT-6.2 Sol (phi)" };
+	const was = paints;
+	pi.events.emit("phi:auto-model:changed", { model: routed });
+	assert.ok(paints > was, "a repaint is asked for");
+	assert.match(strip(f.render(200).join("\n")), /Auto: Sol 6\.2/);
+});
