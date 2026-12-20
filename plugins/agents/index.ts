@@ -11,6 +11,7 @@ import { loadAgents, promptText } from "./config.ts";
 import { hubClient, registerRun, type Hub } from "./run.ts";
 import { CLAIM_GRACE_MS, claimDesk, DESK, DESK_TICK_MS, deskClaimedAt, deskNow, isLive, leaveDesk, linkMetas, linkUnderDesk, META } from "./desk.ts";
 import { nameOfSession, send } from "../chat/chat.ts";
+import { homeRefusal } from "../core/phi-home.ts";
 import { singleInterval } from "../core/single-timer.ts";
 import { launchModelPinned, pickForRole, readRoleModels, withRoleApply } from "../shared/role-models.ts";
 
@@ -64,7 +65,11 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 		if (role) await setConfigModel(name, role, ctx);
 	};
 
-	const apply = async (name: string, ctx: ExtensionContext, newRole = true): Promise<string | undefined> => {
+	const apply = async (name: string, ctx: ExtensionContext, newRole = true, envRole?: string): Promise<string | undefined> => {
+		if (name === DESK || name === META) {
+			const refusal = homeRefusal(envRole);
+			if (refusal) return refusal;
+		}
 		const roles = await load(), role = roles[name];
 		if (!role) return `no role "${name}" (roles: ${Object.keys(roles).join(", ")})`;
 		const allTools = current?.allTools ?? pi.getActiveTools();
@@ -130,7 +135,7 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 		if (!name) return newPlain(ctx);
 		if (name === current?.name) return;
 		const fresh = !!env && env !== savedRole;
-		const err = await apply(name, ctx, fresh && !pinned).catch((e: unknown) => String(e));
+		const err = await apply(name, ctx, fresh && !pinned, env).catch((e: unknown) => String(e));
 		if (err) return ctx.ui.notify(`PHI_AGENT: ${err}`, "error");
 		if (fresh) { pi.appendEntry(ENTRY, { role: name }); placed(name, savedRole, ctx); }
 		else await stillDesk(ctx); // resumed or reloaded: a desk taken meanwhile by another session is not taken back
