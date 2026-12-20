@@ -17,7 +17,8 @@ import { CHECK_CHANGED, sharedClock } from "../shared/check-clock.ts";
 import { clock } from "../shared/tracker.ts";
 import { quiet } from "../core/stale.ts";
 import { singleInterval, stopSingle } from "../core/single-timer.ts";
-import { requireNoLivePi } from "../chat/live-session-id.ts"
+import { requireNoLivePi } from "../chat/live-session-id.ts";
+import repoHold, { keyForCwd, liveHolderFor } from "./repo-hold.ts"
 
 type Role = "plain" | "meta" | "desk";
 /** One record for started and assigned work (session entries, so it survives /reload). task: the brief's or task's first line. */
@@ -78,6 +79,7 @@ export function waitText(names: string[]): string | undefined {
 const summary = (t: string) => { const line = t.trim().split("\n")[0].trim(); return line.length > 60 ? `${line.slice(0, 59)}…` : line; };
 
 export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {}) {
+	repoHold(pi);
 	const now = deps.now ?? Date.now;
 	let chat: { board: () => BoardRow[]; send: Send } | undefined, agents: { deskNow: () => string | undefined } | undefined;
 	const board = () => deps.board?.() ?? chat?.board() ?? [];
@@ -189,6 +191,9 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		await requireNoLivePi(id);
 		const bad = folderProblem(cwd, leadOf(role, deskId), name);
 		if (bad) throw new Error(bad);
+		const repoKey = await keyForCwd(cwd);
+		const holder = await liveHolderFor(repoKey, { sessionId: me, pid: process.pid });
+		if (holder) throw new Error(`repo ${repoKey} is held by ${holder.name} (${holder.sessionId}); give it the task or a worker`);
 		// launchPi's tmux path: Phi's own server (PHI_TMUX; launchPi asks the hub to start it), env via -e (it overrides tmux's stale global env).
 		await launchPi(cwd, "1", { hasOtty: false, spawn: deps.spawn, sessionId: id, name, prompt: params.brief, tmuxName: name, env });
 		track({ kind: "started", name, role, cwd, id, task: summary(params.brief), at: now() });
