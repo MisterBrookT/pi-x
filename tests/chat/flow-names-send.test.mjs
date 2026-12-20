@@ -24,7 +24,7 @@ async function session(root, t, { cwd, sid, name }) {
   const ctx = { cwd, hasUI: false, sessionManager: { getSessionId: () => sid }, ui: {} };
   registerChat(pi);
   const start = () => { for (const f of h.session_start) f({}, ctx); };
-  const stop = () => { for (const f of h.session_shutdown) f({}, ctx); };
+  const stop = (reason) => { for (const f of h.session_shutdown) f({ reason }, ctx); };
   t.after(() => { stop(); delete process.env.PHI_CHAT_DIR; });
   const call = async (p) => (await tools.chat.execute("1", p)).content[0].text;
   return { s, pi, start, stop, call };
@@ -39,6 +39,12 @@ test("the board name is the session name: /name shows at once and survives a res
   assert.equal(a.s.name, "mango", "a session without a name gets the board name as its name");
   a.pi.setSessionName("haha");
   assert.deepEqual(names(root), ["haha"], "/name haha is on the board right away");
+  a.stop();
+  a.start();
+  a.stop("reload");
+  assert.deepEqual(names(root), ["haha"], "a reload keeps the live board entry");
+  a.start();
+  assert.deepEqual(names(root), ["haha"], "rejoining after reload keeps the same board entry");
   a.stop();
   a.start();
   assert.deepEqual(names(root), ["haha"], "a restart keeps it");

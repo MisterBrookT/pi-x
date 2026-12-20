@@ -265,7 +265,9 @@ export function join_(me: Peer, onNote: (n: Note) => void, root = chatRoot()) {
       try { for (const f of readdirSync(oldInbox)) renameSync(join(oldInbox, f), join(dirOf(root, name), "inbox", f)); } catch {}
       return next;
     },
+    // A reload keeps this process alive; stop old listeners without marking the session gone.
+    pause() { w?.close(); stopSingle(pollName, poll); },
     // Leave the board but keep the inbox: mail sent while we are gone waits for the name.
-    close() { w?.close(); stopSingle(pollName, poll); writeAtomic(join(dir, "me.json"), { ...me, pid: 0, status: "gone", at: Date.now() }); },
+    close() { this.pause(); writeAtomic(join(dir, "me.json"), { ...me, pid: 0, status: "gone", at: Date.now() }); },
   };
 }

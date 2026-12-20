@@ -92,6 +92,7 @@ export default function (pi: ExtensionAPI) {
     },
   });
   pi.on("session_start", (_e, ctx) => {
+    // /reload emits session_shutdown before this event. Rejoining is required: the old room wrote gone.
     room?.close(); room = undefined; me = undefined;
     talkUi = ctx.ui;
     { const sid = ctx.sessionManager?.getSessionId?.(); if (sid) loadTalk(sid, pi.sendMessage.bind(pi) as never); }
@@ -156,7 +157,12 @@ export default function (pi: ExtensionAPI) {
   pi.events?.on?.("subagent:async-complete", (d: unknown) => { const r = d as { id?: unknown } | undefined; if (typeof r?.id === "string" && subs.delete(r.id)) publish(); });
   pi.on("agent_start", (_e, ctx) => { working = true; room?.update({ status: "busy" }); title(ctx); });
   pi.on("agent_end", (_e, ctx) => { working = false; publish(); title(ctx); });
-  pi.on("session_shutdown", () => { clearInterval(timer); timer = undefined; room?.close(); room = undefined; });
+  pi.on("session_shutdown", (event: { reason?: string }) => {
+    clearInterval(timer); timer = undefined;
+    // A reload keeps this process alive. Do not publish `gone` between the old and new plugin copies.
+    if (event.reason === "reload") room?.pause?.(); else room?.close();
+    room = undefined;
+  });
 
   registerMessageRenderer(pi, MSG, (message: any, { expanded }: any, theme: any) => {
     const n = message.details as Note;
