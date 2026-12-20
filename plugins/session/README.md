@@ -4,6 +4,7 @@ The `session` tool: tracked work on long-lived Pi sessions.
 
 - `start`: name, cwd, role plain | meta | desk, brief. A new session in tmux.
 - `assign`: name, task. Hand a task to a session already on the board; the task goes as a chat message (chat's own send). A session not on the board is an error: use `chat send` with `wake:true`, or `start` it.
+- `restart`: exact board name. Resumes saved history, role and todos in the same pane, or launches a stopped session. Waits up to 30 seconds for hub and chat confirmation. Never targets itself. `force:true` overrides busy, job and worker checks. Jobs and in-process workers stop; detached workers may continue. The worker list and check timer reset; tracked sessions re-arm checks.
 - `list`: what this session tracks.
 - `drop`: name. Stop tracking without a done.
 

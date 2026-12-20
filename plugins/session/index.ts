@@ -197,19 +197,22 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		label: "Session",
 		description: "Tracked work on long-lived Pi sessions, on the shared check clock (15, 30, then every 60; `check` sets the next). " +
 			"start: a new session in tmux (name = its board name, cwd, role plain | meta | desk, brief = its first prompt); its parent is this session, a desk has none, a meta goes under the desk; a live name or a cwd outside its lead's folder is refused. " +
+			"restart: resume by exact board name in place. Refuses self, active turns, jobs or workers (force overrides activity only). " +
 			"assign: hand a task to a session already on the board (name, task); the task goes as a chat message. " +
 			"Each is open until it sends you a chat message starting with \"done:\" or leaves the board; drop (name) stops tracking without a done. list: what is tracked. " +
 			"Delegate tracked work here; use chat for replies, fyi and coordination.",
 		promptSnippet: "Start a session or assign it work; tracked on the check clock until it says done:",
 		parameters: Type.Object({
-			action: StringEnum(["start", "assign", "list", "drop"] as const),
-			name: Type.Optional(Type.String({ minLength: 1, maxLength: 40, description: "start: the new board name. assign, drop: a session's board name." })),
+			action: StringEnum(["start", "assign", "list", "drop", "restart"] as const),
+			name: Type.Optional(Type.String({ minLength: 1, maxLength: 40, description: "start: the new board name. assign, drop, restart: a session's board name." })),
+			force: Type.Optional(Type.Boolean({ description: "restart: interrupt a turn and risk losing running jobs and workers." })),
 			cwd: Type.Optional(Type.String({ description: "start: its working directory." })),
 			role: Type.Optional(StringEnum(["plain", "meta", "desk"] as const)),
 			brief: Type.Optional(Type.String({ description: "start: the first prompt." })),
 			task: Type.Optional(Type.String({ description: "assign: the task, sent as a chat message (the message shape applies)." })),
 		}),
 		async execute(_id, params) {
+			if (params.action === "restart") return text(await (await import("./restart.ts")).restart(params.name, me, params.force));
 			return params.action === "list" ? list() : params.action === "drop" ? drop(params.name) : params.action === "assign" ? assign(params.name, params.task) : start(params);
 		},
 	});
