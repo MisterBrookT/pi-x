@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { access, readFile, open } from "node:fs/promises";
+import { access, readFile, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { launchCommand, launchPi, PHI_TMUX } from "../core/launch.ts";
@@ -19,12 +19,39 @@ type Row = Identity & { id: string; name: string; cwd: string; busy: boolean; st
 type Meta = Row & { pid: number; jobs?: number; jobList?: { id: string; state: string; label?: string }[]; subagents?: { runId?: string; agent?: string; running?: boolean; state?: string }[] };
 type Options = { socket?: string; hub?: Hub; timeoutMs?: number; saved?: (id: string) => Promise<Identity> };
 
+// A name match wins; else read only the first line of each file and match the header id (names can carry another id).
+export async function findSessionFile(id: string, sessionsDir?: string): Promise<string | undefined> {
+	const { sessionFileById, remoteSessionsDir } = await import("../remote/mac/remote-mac.ts");
+	const dir = sessionsDir ?? remoteSessionsDir;
+	const named = await sessionFileById(id, dir);
+	if (named) return named;
+	let subs: string[] = [];
+	try { subs = await readdir(dir); } catch { return undefined; }
+	for (const sub of subs) {
+		if (sub.startsWith(".")) continue;
+		let names: string[] = [];
+		try { names = await readdir(join(dir, sub)); } catch { continue; }
+		for (const n of names) {
+			if (!n.endsWith(".jsonl")) continue;
+			const f = join(dir, sub, n);
+			const h = await open(f).catch(() => undefined);
+			if (!h) continue;
+			try {
+				for await (const line of h.readLines()) {
+					try { const first = JSON.parse(line) as { type?: string; id?: string }; if (first.type === "session" && first.id === id) return f; } catch {}
+					break;
+				}
+			} finally { await h.close(); }
+		}
+	}
+	return undefined;
+}
+
 // Read only role entries, not a whole long conversation into memory. Check that --session can resume before stopping Pi.
 async function savedIdentity(id: string): Promise<Saved> {
-	const { sessionFileById } = await import("../remote/mac/remote-mac.ts");
 	const agentDir = process.env.PI_CODING_AGENT_DIR;
-	const file = await sessionFileById(id, process.env.PI_CODING_AGENT_SESSION_DIR ?? (agentDir ? join(agentDir, "sessions") : undefined));
-	if (!file) throw new Error(`No saved session file for ${id}.`);
+	const file = await findSessionFile(id, process.env.PI_CODING_AGENT_SESSION_DIR ?? (agentDir ? join(agentDir, "sessions") : undefined));
+	if (!file) throw new Error(`No saved session file for ${id}: no file name or header id matches.`);
 	const handle = await open(file);
 	let role: string | undefined, headerCwd: string | undefined, header = false;
 	try {
