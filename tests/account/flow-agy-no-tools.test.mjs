@@ -6,10 +6,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 delete process.env.PI_SUBAGENT_CHILD; delete process.env.PI_SUBAGENT_PARENT_SESSION;
-const realHome = homedir();
 const home = process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-agy-tools-"));
 process.env.HOME = mkdtempSync(join(tmpdir(), "phi-agy-tools-home-"));
 const bin = join(home, "agy"); writeFileSync(bin, "#!/bin/sh\nexit 0\n"); chmodSync(bin, 0o700); process.env.PHI_AGY = bin;
@@ -74,9 +74,12 @@ test("a picked agy model with no tools shows the error; a non-agy request is unt
 	assert.equal(logRead("agy-request", 0, home).length, 1);
 });
 
-// The installed pi-agy-acp (brook's Mac only): its real streamPi turns the refusal into the turn's errorMessage.
-const pkg = join(realHome, ".pi/agent/npm/node_modules/pi-agy-acp/src/pi-stream.ts");
-test("pi-agy-acp's streamPi reports the refusal as the turn's error", { skip: !existsSync(pkg) && "pi-agy-acp not installed" }, async () => {
+// The real pi-agy-acp, pinned in devDependencies at the version settings.json loads (npm:pi-agy-acp@0.2.10): its streamPi
+// turns the refusal into the turn's error. The guard relies on streamPi reading the hook's payload inside its try
+// (pi-stream.ts:63); a package bump that changes that path fails this test in CI. Bump both pins together.
+const pkg = fileURLToPath(new URL("../../node_modules/pi-agy-acp/src/pi-stream.ts", import.meta.url));
+test("pi-agy-acp's streamPi reports the refusal as the turn's error", async () => {
+	assert.ok(existsSync(pkg), "pi-agy-acp is a devDependency; npm ci installs it");
 	const { createJiti } = await import("jiti"); const { streamPi } = await createJiti(import.meta.url).import(pkg);
 	const { refusal } = await import("../../plugins/account/agy-tools.ts");
 	let ran = false;
