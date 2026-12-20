@@ -36,7 +36,7 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     if (!opts.now) try { startUsage(() => ({ session: ctx.sessionManager?.getSessionId?.(), name: ctx.sessionManager?.getSessionName?.(), cwd: ctx.cwd }), (fn, ms) => singleInterval("proc-usage", fn, ms)); } catch {}
     // brook 12-05 (B v2): the health runner (health/runner.ts), the one writer of system alerts on 4u; every Phi process
     // ticks it, kv health-run-at keeps it to one run per ~10 min. Subagent children never run it.
-    if (!opts.now && !process.env.PI_SUBAGENT_CHILD) singleInterval("health-run", () => { void healthRun().catch(() => {}); }, TICK_MS);
+    if (!opts.now && !process.env.PI_SUBAGENT_CHILD) singleInterval("health-run", () => { void healthRun().catch(() => {}); void import("./builds.ts").then(b => b.buildsRun()).catch(() => {}); }, TICK_MS);
     tick(); clearInterval(timer); timer = setInterval(quietly(tick), TICK_MS); timer.unref?.();
   });
   // brook 12-19: /health is one home with subviews (home.ts), replacing /pulse: summary, dev, <repo>, agents, mac, rhythm.

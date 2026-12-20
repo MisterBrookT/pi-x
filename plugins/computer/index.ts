@@ -14,9 +14,9 @@ import { brookOnline, BROOK_ONLINE_MIN } from "../core/ask-timeout.ts";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { AgentToolResult, AgentToolUpdateCallback, ExtensionAPI, ExtensionContext, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
-import { Type } from "typebox";
+import { Type, type Static } from "typebox";
 import { callTitle, resultLines, scriptSummary } from "./computer-render.ts";
 import { CHROME_CANDIDATES, installWrapper } from "./chrome-wrapper.ts";
 import { createCuaRuntime } from "./computer-script.ts";
@@ -224,7 +224,8 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 		parameters: Params,
 		executionMode: "sequential",
 
-		async execute(toolCallId, params, signal, _onUpdate, ctx) {
+		async execute(toolCallId: string, rawParams: unknown, signal: AbortSignal | undefined, _onUpdate: AgentToolUpdateCallback<unknown> | undefined, ctx: ExtensionToolContext): Promise<AgentToolResult<unknown>> {
+			const params = rawParams as Static<typeof Params>;
 			const backend = await backendOnce();
 			if (!backend) {
 				return {
@@ -234,6 +235,7 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 							text: `The computer-use backend (${BACKEND}) failed to load; run npm install in the Phi folder.`,
 						},
 					],
+					details: { value: null, actions: 0, events: [], error: `The computer-use backend (${BACKEND}) failed to load` },
 					isError: true,
 				};
 			}
@@ -242,6 +244,7 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 			if (!report.ready) {
 				return {
 					content: [{ type: "text", text: renderReport(report, helperPath()) }],
+					details: { value: null, actions: 0, events: [], error: renderReport(report, helperPath()) },
 					isError: true,
 				};
 			}
@@ -280,7 +283,7 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 
 		renderCall(args, theme) {
 			// Pi draws the call before it checks the arguments: a model may send any JSON (12-10 renderer table test: script: []).
-			const script = typeof args?.script === "string" ? args.script : "";
+			const script = typeof (args as { script?: unknown })?.script === "string" ? (args as { script: string }).script : "";
 			const lines = [
 				theme.fg("toolTitle", theme.bold("computer")) + callTitle(script).slice("computer".length),
 				...scriptSummary(script).map((line) => theme.fg("muted", `  ${line}`)),
@@ -290,7 +293,7 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 
 		renderResult(result, _options, theme, context) {
 			const text = result.content?.[0]?.type === "text" ? result.content[0].text : "";
-			const { title, body } = resultLines(text, result.details, context.isError);
+			const { title, body } = resultLines(text, result.details as { actions?: number; events?: import("./computer-api.ts").ScriptEvent[]; error?: string }, context.isError);
 			const lines = [
 				theme.fg(context.isError ? "error" : "muted", title),
 				...body.map((line) => theme.fg(context.isError ? "error" : "text", `  ${line}`)),

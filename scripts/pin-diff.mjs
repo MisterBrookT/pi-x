@@ -52,6 +52,8 @@ export function phiChanged({ url, from, to }) {
 	const dir = mkdtempSync(join(tmpdir(), "phi-pin-"));
 	try {
 		git(["clone", "-q", "--bare", "--filter=blob:none", url, dir], tmpdir());
+		// A pin can point at an older commit no longer reachable from the advertised refs; fetch both endpoints explicitly.
+		git(["fetch", "-q", "origin", from, to], dir);
 		return git(["diff", "--name-only", from, to], dir).split("\n").filter(Boolean);
 	} finally { rmSync(dir, { recursive: true, force: true }); }
 }
