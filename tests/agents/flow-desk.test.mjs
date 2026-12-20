@@ -18,7 +18,8 @@ import agentsConfig from "../../agents.config.ts";
 
 const token = "d".repeat(40), tools = ["read", "bash", "edit", "write", "chat", "question", "subagent"];
 
-function session(id, hub, deskTickMs) {
+process.env.PHI_CHAT_DIR = mkdtempSync(join(tmpdir(), "phi-desk-chat-")); // never the real chat board
+function session(id, hub, deskTickMs, more = {}) {
 	const handlers = new Map(), commands = new Map(), entries = [], notes = [], s = { tools: [...tools] };
 	const pi = {
 		on: (n, h) => handlers.set(n, h), registerCommand: (n, c) => commands.set(n, c), registerTool: () => {},
@@ -26,7 +27,7 @@ function session(id, hub, deskTickMs) {
 		setModel: async () => true, setThinkingLevel: () => {}, getSessionName: () => id,
 		appendEntry: (customType, data) => entries.push({ type: "custom", customType, data }),
 	};
-	registerAgents(pi, async () => agentsConfig, { hub, on: () => false, ...(deskTickMs ? { deskTickMs } : {}) });
+	registerAgents(pi, async () => agentsConfig, { hub, on: () => false, ...(deskTickMs ? { deskTickMs } : {}), ...more });
 	const ctx = { model: undefined, modelRegistry: { getAll: () => [], find: () => undefined }, sessionManager: { getEntries: () => entries, getSessionId: () => id }, ui: { notify: (m, level) => notes.push({ m, level }) } };
 	const role = () => entries.filter(e => e.customType === "phi-agent").at(-1)?.data.role ?? "pi";
 	return { s, notes, role, start: () => handlers.get("session_start")({}, ctx), input: text => handlers.get("input")({ text }, ctx) };
@@ -68,7 +69,7 @@ test("/session desk puts the metas under it; a second desk takes them and the fi
 	assert.deepEqual(await a.input("hello"), { action: "continue" });
 	assert.equal(a.role(), "pi", "the first desk goes back to plain pi");
 	assert.ok(a.s.tools.includes("edit"), "with every tool again");
-	assert.match(a.notes.at(-1).m, /another session is the desk/);
+	assert.match(a.notes.at(-1).m, /session deskB is the desk now/);
 	assert.equal(b.role(), "desk");
 
 	await put("news");
@@ -105,4 +106,45 @@ test("a desk started from a meta's bash (PHI_AGENT=desk, its snapshot naming tha
 		assert.ok(Date.now() < end, `desk parent ${parent("desk")}; metas ${metas.map(m => `${m}->${parent(m)}`).join(", ")}`);
 	}
 	assert.deepEqual((await board()).groups.find(g => g.id === "desk").members.sort(), [...metas].sort());
+});
+
+// brook 12-21: "a desk is demoted only by a live session that is still there. If the claimant is gone (no live Pi with that
+// id), the previous desk keeps or gets the desk back at its next tick instead of staying plain. And a demotion is loud:
+// a 4u item or a chat line to the old desk, not only a ui.notify nobody reads." (16:12 a throwaway PHI_AGENT=desk check
+// session claimed the shared kv, exited, and the real desk went plain.)
+import { claimDesk, deskNow } from "../../plugins/agents/desk.ts";
+async function takeoverHub(t) {
+	process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-desk-take-"));
+	const hub = await startRemoteHub({ token, port: 0, transports: [], plugins: [groupsHub({ phiHome: process.env.PHI_HOME, runsDir: join(process.env.PHI_HOME, "runs"), tickMs: 50 })] });
+	t.after(() => hub.close());
+	const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+	const put = id => fetch(`http://127.0.0.1:${hub.port}/agent/${id}`, { method: "PUT", headers, body: JSON.stringify({ name: id, cwd: "/w", busy: false, messages: [] }) });
+	return { api: hubClient({ port: hub.port, token }), put };
+}
+const until = async (f, what) => { for (const end = Date.now() + 5000; Date.now() < end; await new Promise(r => setTimeout(r, 30))) if (await f()) return; assert.fail(what); };
+
+test("12-21: a claimant that is not live does not demote the desk; the desk takes it back at its next tick, quietly", async t => {
+	const { api, put } = await takeoverHub(t);
+	await put("realDesk");
+	const told = [], d = session("realDesk", api, 40, { claimGraceMs: 0, tell: (to, m) => told.push([to, m]) });
+	await d.start(); await d.input("/session desk");
+	assert.equal(deskNow(), "realDesk");
+	claimDesk("throwaway"); // a test session took the desk and exited: never on the hub
+	await until(() => deskNow() === "realDesk", "the desk retakes the kv");
+	assert.equal(d.role(), "desk", "still the desk");
+	assert.deepEqual(await d.input("hi"), { action: "continue" });
+	assert.equal(d.role(), "desk");
+	assert.deepEqual(told, []);
+});
+
+test("12-21: a live claimant still demotes the desk, and the old desk gets a chat line, not only a notify", async t => {
+	const { api, put } = await takeoverHub(t);
+	await put("realDesk"); await put("newDesk");
+	const told = [], d = session("realDesk", api, 40, { claimGraceMs: 0, tell: (to, m) => told.push([to, m]) });
+	await d.start(); await d.input("/session desk");
+	claimDesk("newDesk");
+	await until(() => d.role() === "pi", "a live claimant demotes the desk");
+	assert.equal(deskNow(), "newDesk");
+	assert.equal(told.length, 1); assert.equal(told[0][0], "realDesk"); assert.match(told[0][1], /newDesk is the desk now/);
+	assert.equal(d.notes.at(-1).level, "warning");
 });

@@ -12,20 +12,25 @@ const KEY = "desk";
 /** How often a desk checks it still is one (ms). */
 export const DESK_TICK_MS = 15_000;
 
-interface DeskState { session?: string; was?: string }
+interface DeskState { session?: string; was?: string; at?: number }
 const read = (): DeskState => { try { return kvGet<DeskState>(KEY, {}) ?? {}; } catch { return {}; } };
 /** The desk session's id, or undefined. */
 export const deskNow = (): string | undefined => read().session || undefined;
 /** Make `id` the desk; returns the session that led the metas before (the old desk), if any. */
 export function claimDesk(id: string): string | undefined {
 	const s = read(), old = s.session || s.was;
-	kvSet(KEY, { session: id, was: old && old !== id ? old : undefined });
+	kvSet(KEY, { session: id, was: old && old !== id ? old : undefined, at: Date.now() });
 	return old && old !== id ? old : undefined;
 }
 /** `id` stops being the desk (it took another role); the metas keep their link until a new desk takes them. */
 export function leaveDesk(id: string): void {
 	if (read().session === id) kvSet(KEY, { session: "", was: id });
 }
+
+/** When the desk was last claimed (ms), or undefined. */
+export const deskClaimedAt = (): number | undefined => read().at;
+/** brook 12-21: a claimant gets this long to show up live on the hub before the old desk takes the desk back. */
+export const CLAIM_GRACE_MS = 60_000;
 
 interface BoardSession { id: string; role?: string; parent?: string }
 const sessions = async (hub: Hub): Promise<BoardSession[]> => {
@@ -37,6 +42,9 @@ const setParent = async (hub: Hub, session: string, parent: string) => {
 	const r = await hub("/api/groups/parent", { session, parent });
 	if (r.status !== 200) throw new Error(`hub /api/groups/parent answered ${r.status}${r.body?.error ? `: ${r.body.error}` : ""}`);
 };
+
+/** Is `id` a live Pi session? The board's own source: the hub's live sessions (/api/groups). Throws when the hub is down. */
+export const isLive = async (hub: Hub, id: string): Promise<boolean> => (await sessions(hub)).some(s => s.id === id);
 
 /**
  * The desk has no parent (one started from another session's bash names that session), then every live meta with no

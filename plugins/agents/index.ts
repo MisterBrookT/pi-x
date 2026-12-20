@@ -9,7 +9,8 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import type { Agents, Role } from "./config.ts";
 import { loadAgents, promptText } from "./config.ts";
 import { hubClient, registerRun, type Hub } from "./run.ts";
-import { claimDesk, DESK, DESK_TICK_MS, deskNow, leaveDesk, linkMetas, linkUnderDesk, META } from "./desk.ts";
+import { CLAIM_GRACE_MS, claimDesk, DESK, DESK_TICK_MS, deskClaimedAt, deskNow, isLive, leaveDesk, linkMetas, linkUnderDesk, META } from "./desk.ts";
+import { nameOfSession, send } from "../chat/chat.ts";
 import { singleInterval } from "../core/single-timer.ts";
 import { launchModelPinned, pickForRole, readRoleModels, withRoleApply } from "../shared/role-models.ts";
 
@@ -25,8 +26,10 @@ function findModel(ctx: ExtensionContext, id: string | undefined) {
 	return all.find(m => m.id === id && m.provider === ctx.model?.provider) ?? all.find(m => m.id === id);
 }
 
-export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = () => loadAgents(), run?: { hub?: Hub; on?: () => boolean; deskTickMs?: number }) {
-	const deskTickMs = run?.deskTickMs ?? DESK_TICK_MS;
+export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = () => loadAgents(), run?: { hub?: Hub; on?: () => boolean; deskTickMs?: number; claimGraceMs?: number; tell?: (to: string, text: string) => void }) {
+	const deskTickMs = run?.deskTickMs ?? DESK_TICK_MS, grace = run?.claimGraceMs ?? CLAIM_GRACE_MS;
+	// A demotion is loud (brook 12-21): a chat line into the old desk's own inbox, which wakes it and shows in its transcript.
+	const tell = run?.tell ?? ((id: string, text: string) => { const me = nameOfSession(id); if (me) send("desk", me, text); });
 	let current: Applied | undefined, last: ExtensionContext | undefined;
 	const hub = run?.hub ?? hubClient();
 	// Workflows (run.ts): `finish` in a subagent, `/run` and the inactive `run` tool; first, so a role's allowlist sees them.
@@ -80,13 +83,27 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 		if (name === DESK) { const old = claimDesk(id); void linkMetas(hub, id, old).catch(warn); }
 		if (name === META) void linkUnderDesk(hub, id).catch(warn);
 	};
-	// Another session took the desk: this one goes back to plain pi. Still the desk: place what is not placed yet.
+	// Still the desk: place what is not placed yet. Another session took the desk: brook 12-21, a desk is demoted only by a
+	// live claimant. A claimant not on the hub after the grace (a throwaway test session that exited) gets the desk taken
+	// back; a live one demotes this session to plain pi, loudly. Hub down or a fresh claim: wait for the next tick.
 	const stillDesk = async (ctx: ExtensionContext) => {
-		if (current?.name !== DESK || !myId(ctx)) return;
-		if (deskNow() === myId(ctx)) return void linkMetas(hub, myId(ctx)).catch(() => {}); // the next tick tries again
+		const me = myId(ctx);
+		if (current?.name !== DESK || !me) return;
+		const now = deskNow();
+		if (now === me) return void linkMetas(hub, me).catch(() => {}); // the next tick tries again
+		const live = now ? await isLive(hub, now).catch(() => undefined) : false;
+		if (live === undefined) return;
+		if (!live) {
+			if (now && Date.now() - (deskClaimedAt() ?? 0) < grace) return;
+			const old = claimDesk(me);
+			void linkMetas(hub, me, old).catch(() => {});
+			return ctx.ui.notify(`agent: the desk was ${now ? `claimed by ${now}, which is gone` : "empty"}; this session is the desk again`, "info");
+		}
 		await apply("pi", ctx);
 		pi.appendEntry(ENTRY, { role: "pi" });
-		ctx.ui.notify("agent: another session is the desk now; this one is plain pi", "info");
+		const msg = `agent: session ${now} is the desk now; this one (${me}) is plain pi. /agent desk takes it back.`;
+		ctx.ui.notify(msg, "warning");
+		try { tell(me, msg); } catch {}
 	};
 	singleInterval("agents-desk", () => { if (last) void stillDesk(last).catch(() => {}); }, deskTickMs);
 
