@@ -1,5 +1,6 @@
 import { kvGet, kvSet } from "../core/phidb.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { isRoleApply } from "../shared/role-models.ts";
 import { registerCapabilityAction } from "../core/capability-actions.ts";
 import { addAnthropicFastBeta, applyFastMode, clearFastModeFallbacks, consumeFastModeFallbackFeedback, fastModeFellBack, fastModeActiveFor, fastModeTarget, isFastModeEnabled, setFastModeEnabled } from "../core/fast-mode.ts";
 
@@ -43,10 +44,19 @@ export default function (pi: ExtensionAPI) {
     if (target) return applyFastMode(event.payload, target);
   });
 
+  // brook 12-20: the warning showed on every model switch (Auto routing and role re-picks fire model_select often). It is
+  // said once per session per model, remembered as a session entry so /reload does not repeat it, and never for a switch
+  // the user did not make (a role apply, a session restore). Requests already stop asking: fastModeActiveFor is false for a
+  // model in the shared fallback list, so this is only the notice.
+  const WARNED = "fast-mode-warned";
   pi.on("model_select", (event, ctx) => {
-    if (isFastModeEnabled() && fastModeTarget(event.model) === "anthropic" && !fastModeActiveFor(event.model)) {
-      ctx.ui.notify(fastModeFellBack(event.model) ? `Anthropic rejected fast mode for ${event.model.id}; using normal speed` : `${event.model.id} does not support Anthropic fast mode; using normal speed`, "warning");
-    }
+    if (!isFastModeEnabled() || fastModeTarget(event.model) !== "anthropic" || fastModeActiveFor(event.model)) return;
+    if (isRoleApply() || (event as { source?: string }).source === "restore") return;
+    const key = `${event.model.provider}/${event.model.id}`;
+    const said = (ctx.sessionManager?.getEntries?.() ?? []).some(e => e.type === "custom" && e.customType === WARNED && (e.data as { key?: string } | undefined)?.key === key);
+    if (said) return;
+    try { pi.appendEntry(WARNED, { key }); } catch { /* still say it */ }
+    ctx.ui.notify(fastModeFellBack(event.model) ? `Anthropic rejected fast mode for ${event.model.id}; using normal speed` : `${event.model.id} does not support Anthropic fast mode; using normal speed`, "warning");
   });
 
   // Fast mode is a /tool row (core/tool-panel.ts "fast"): /tool fast on|off|status.
