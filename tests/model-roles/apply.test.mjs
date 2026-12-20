@@ -8,10 +8,10 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import modelRoles, { OPEN_EVENT } from "../../plugins/model-roles/index.ts";
 import { modelCommand, openModelSelector } from "../../plugins/editor/index.ts";
-import { DEFAULT_MODELS_YAML, setRole } from "../../plugins/shared/role-models.ts";
+import { DEFAULT_MODELS_YAML, fallbackForPinned, setModelUsable, setRole } from "../../plugins/shared/role-models.ts";
 import { stopSingle } from "../../plugins/core/single-timer.ts";
 
-const MODELS = [{ provider: "phi-anthropic", id: "claude-opus-5-5" }, { provider: "phi-codex", id: "gpt-6.3-astra" }, { provider: "antigravity-acp", id: "gemini-4-neon" }];
+const MODELS = [{ provider: "phi-anthropic", id: "claude-opus-5-5" }, { provider: "phi-codex", id: "gpt-6.3-astra" }, { provider: "phi-codex", id: "gpt-6.2-sol" }, { provider: "antigravity-acp", id: "gemini-4-neon" }];
 
 function session(role, { idle = true } = {}) {
 	const handlers = new Map(), bus = new Map(), notes = [], entries = role ? [{ type: "custom", customType: "phi-agent", data: { role } }] : [];
@@ -32,14 +32,36 @@ function session(role, { idle = true } = {}) {
 		sessionManager: { getEntries: () => entries, getLeafId: () => entries.length },
 		ui: { notify: (m, l) => notes.push({ m, l }) },
 	};
+	let setCount = 0;
+	const originalSetModel = pi.setModel;
+	pi.setModel = async (m) => { setCount++; return originalSetModel(m); };
 	const api = modelRoles(pi, { tickMs: 3_600_000 });
 	stopSingle("model-roles-apply");
 	const fire = (n, e = {}) => handlers.get(n)?.(e, ctx);
-	return { s, ctx, pi, api, notes, entries, fire, tick: () => api.applier.check(ctx), pick: (m) => pi.setModel(m) };
+	return { s, ctx, pi, api, notes, entries, fire, tick: () => api.applier.check(ctx), pick: (m) => pi.setModel(m), setCount: () => setCount };
 }
 
 const fresh = () => { mkdirSync(process.env.PHI_HOME, { recursive: true }); writeFileSync(join(process.env.PHI_HOME, "models.yaml"), DEFAULT_MODELS_YAML); };
 const gemini = [{ provider: "antigravity-acp", id: "gemini-4-neon", thinking: "high" }, { provider: "phi-anthropic", id: "claude-opus-5-5", thinking: "medium" }];
+
+test("a pinned model falls back only while unavailable, then returns", async () => {
+	fresh();
+	setRole("plain", [{ provider: "phi-anthropic", id: "claude-opus-5-5" }, { provider: "phi-codex", id: "gpt-6.2-sol" }]);
+	setModelUsable(m => m.provider !== "phi-anthropic");
+	assert.equal(fallbackForPinned("plain", MODELS[0], MODELS)?.id, "gpt-6.2-sol");
+	setModelUsable(() => true);
+	assert.equal(fallbackForPinned("plain", MODELS[0], MODELS), undefined);
+	const p = session("plain"); await p.fire("session_start"); const before = p.s.model, calls = p.setCount();
+	await p.fire("before_agent_start");
+	assert.equal(p.s.model, before, "a working pinned model is not changed");
+	assert.equal(p.setCount(), calls, "a working pinned model does not call setModel");
+	setModelUsable(m => m.provider !== "phi-anthropic");
+	const pinned = session("plain"); await pinned.fire("session_start"); await pinned.pick(MODELS[0]);
+	const first = await pinned.api.applier.repick(pinned.ctx, false, true);
+	const second = await pinned.api.applier.repick(pinned.ctx, false, true);
+	assert.match(first, /^Role fallback:/); assert.equal(second, undefined, "one notice per outage");
+	setModelUsable(undefined);
+});
 
 test("a save switches an idle worker now, once per stamp; other roles are ignored", async () => {
 	fresh();

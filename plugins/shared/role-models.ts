@@ -127,6 +127,13 @@ export function pickForRole(role: string, available: { provider: string; id: str
 	return signed.find(usable) ?? signed[0];
 }
 
+/** Pure routing decision for a hand pin after its provider has no usable account. */
+export function fallbackForPinned(role: string, preferred: { provider: string; id: string }, available: { provider: string; id: string }[]): RoleModel | undefined {
+	if (usable(preferred)) return undefined;
+	const list = roleList(role) ?? [], at = list.findIndex(m => m.provider === preferred.provider && m.id === preferred.id);
+	return list.slice(at + 1).find(m => available.some(a => a.provider === m.provider && a.id === m.id) && usable(m));
+}
+
 // ---- The one writer (brook 12-19, /model roles tab). Keeps the file's comments (yaml Document API), validates the result
 // before writing, writes atomically (tmp + rename) and stamps models-apply.json {roles: {role: at}} so live sessions of that role
 // switch in place (plugins/model-roles/apply.ts).

@@ -110,7 +110,7 @@ export default function modelRoles(pi: ExtensionAPI, opts: { tickMs?: number; se
 	});
 
 	pi.on("session_start", (e, ctx) => { last = ctx; applier.start(ctx, (e as { reason?: string })?.reason); writeSeen(ctx); });
-	pi.on("model_select", (e) => { applier.onModelSelect(e.source); });
+	pi.on("model_select", (e) => { applier.onModelSelect(e.source, e.model); });
 	// brook 12-20 "one model rule everywhere": a role session re-picks on a limit error at the same boundary Auto uses
 	// (account/chain.ts): the failed assistant is dropped and the turn continues on the role's next usable entry. The limit
 	// itself is in the shared log (the provider's account layer, or chain.ts for agy), so this costs one failed request.
@@ -130,7 +130,7 @@ export default function modelRoles(pi: ExtensionAPI, opts: { tickMs?: number; se
 		if (e.outcome !== "error" || !was || was.output || hops >= 5 || ctx.signal?.aborted) return;
 		// Escape during Pi's retry sleep leaves an error already omitted by Pi. Never restart it.
 		if (e.context && !e.context.contextEntries.some(x => x.sourceEntry.id === was.id && x.messages.length)) return;
-		const r = await applier.repick(ctx, false).catch(() => undefined);
+		const r = await applier.repick(ctx, false, true).catch(() => undefined);
 		if (!r || ctx.signal?.aborted) return;
 		hops++;
 		return { entries: [{ type: "context_edit" as const, targetId: was.id, replacement: null },
