@@ -198,6 +198,7 @@ export function find(to: string, root = chatRoot(), self?: string): string | { e
 }
 
 /** Is this name a running session (mail is delivered now) or asleep (mail waits)? */
+export const peerByName = (name: string, root = chatRoot()): Peer | undefined => entries(root).find(p => p.name === name);
 export const isLive = (name: string, root = chatRoot()) => entries(root).some((p) => p.name === name && p.live);
 
 /** @public used by tests via jiti */

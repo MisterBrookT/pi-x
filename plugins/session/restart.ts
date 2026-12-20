@@ -7,6 +7,7 @@ import { launchCommand, launchPi, PHI_TMUX } from "../core/launch.ts";
 import { sessionRole } from "../core/session-parent.ts";
 import { kvGet } from "../core/phidb.ts";
 import { read } from "../../state/index.ts";
+import { livePiPid } from "../chat/live-session-id.ts"
 
 const run = promisify(execFile);
 const WAIT = 30_000, POLL = 250, STOP = 10_000;
@@ -139,6 +140,7 @@ function exactName(raw?: string) {
 	return name;
 }
 
+// eslint-disable-next-line complexity
 export async function restart(raw: string | undefined, caller: string | undefined, force = false, options: Options = {}): Promise<string> {
 	const name = exactName(raw);
 	const { chatRoot, board } = await import("../chat/chat.ts");
@@ -160,6 +162,8 @@ export async function restart(raw: string | undefined, caller: string | undefine
 	const socket = options.socket ?? PHI_TMUX;
 	const tmux = async (...args: string[]) => (await run("tmux", ["-N", "-L", socket, ...args], { timeout: STOP })).stdout.trim();
 	const old = first.status !== "gone" && alive(first.pid) ? first.pid : 0;
+	const duplicate = await livePiPid(id, socket);
+	if (duplicate && duplicate !== old) throw new Error(`session ${id} already has a live Pi (pid ${duplicate}); refusing a duplicate.`);
 	if (board().some(p => p.session === id && p.pid !== old)) throw new Error(`Duplicate live session ${id}; not restarting.`);
 	const pane = await findPane(tmux, old, socket, name);
 	const state = await snapshot();

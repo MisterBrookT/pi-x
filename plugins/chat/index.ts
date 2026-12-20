@@ -18,9 +18,10 @@ import { Type } from "typebox";
 import { readFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
-import { activeBoard, board, boardName, groupedBoard, chatRoot, claimName, fixedName, isLive, nameBase, nameFree, nameOfSession, nameProblem, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
+import { activeBoard, board, boardName, groupedBoard, chatRoot, claimName, fixedName, isLive, peerByName, nameBase, nameFree, nameOfSession, nameProblem, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
 import { startAsleep, type AlertDeps } from "./alert.ts";
 import { BACKGROUND_CHANGED, backgroundState } from "../core/background-state.ts";
+import { livePiPid } from "./live-session-id.ts";
 
 /** Every chat message to a live session arrives like a user steer (brook 11-09: "only steer is needed, that is much
  *  more simple"): busy, at its next step mid-job; idle, it starts a turn. */
@@ -224,7 +225,7 @@ export default function (pi: ExtensionAPI) {
     async execute(_id, p, _signal, _update, _ctx: ExtensionContext) {
       let woke: Promise<boolean> | undefined;
       const groups = p.action === "board" || p.action === "set" ? await hubGroups() : [];
-      const text = ((): string => {
+      const text = await (async (): Promise<string> => {
         if (!me || !room) return "chat is not ready";
         const a = p.action === "set" ? "board" : p.action;
         if (a === "board") {
@@ -240,7 +241,9 @@ export default function (pi: ExtensionAPI) {
         if (!p.to || !p.message) return "send needs to and message";
         const to = find(p.to, undefined, me.name);
         if (typeof to !== "string") return to.error;
-        const live = isLive(to);
+        const live = isLive(to), peer = peerByName(to);
+        const livePid = peer?.session ? await livePiPid(peer.session) : undefined;
+        if (!live && livePid && p.wake) throw new Error(`"${to}" is not on the board, but session ${peer?.session} already has a live Pi (pid ${livePid}); refusing a duplicate.`);
         // brook 12-11: a send to a session that is not running fails loudly; queue or wake are explicit choices.
         if (!live && !p.queue && !p.wake) throw new Error(`"${to}" is not running; nobody will read this until it is restarted. Resend with queue:true to leave it in its inbox, or wake:true to start it.`);
         const n = send(me.name, to, p.message);

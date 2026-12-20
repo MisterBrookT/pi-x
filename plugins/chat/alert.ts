@@ -8,6 +8,7 @@ import { launchPi } from "../core/launch.ts";
 import { chatRoot, dirOf, find, isLive, send } from "./chat.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { requireNoLivePi } from "./live-session-id.ts";
 
 /** `run`: the source result the alert is about (a nightly run): the same text from the same run is sent once, never reminded. */
 export interface AlertReq { to: string; from: string; key: string; text: string; fixed?: boolean; run?: string }
@@ -63,6 +64,7 @@ function checked(r: AlertReq, root: string) {
 export async function startAsleep(name: string, root: string, now: number, launch?: AlertDeps["launch"]): Promise<boolean> {
 	const p = peerOf(name, root), at = kvGet<Record<string, number>>(STARTED, {});
 	if (!p?.cwd || now - (at[name] ?? 0) < START_COOLDOWN_MS) return false;
+	try { await requireNoLivePi(p.session); } catch (e) { throw new Error(`${e instanceof Error ? e.message : String(e)} Refusing to wake duplicate.`); }
 	at[name] = now; kvSet(STARTED, at);
 	await (launch ?? ((cwd, session) => launchPi(cwd, "1", { session, focus: false }).then(() => undefined)))(p.cwd, p.session);
 	return true;

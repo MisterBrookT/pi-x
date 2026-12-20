@@ -17,6 +17,7 @@ import { CHECK_CHANGED, sharedClock } from "../shared/check-clock.ts";
 import { clock } from "../shared/tracker.ts";
 import { quiet } from "../core/stale.ts";
 import { singleInterval, stopSingle } from "../core/single-timer.ts";
+import { requireNoLivePi } from "../chat/live-session-id.ts"
 
 type Role = "plain" | "meta" | "desk";
 /** One record for started and assigned work (session entries, so it survives /reload). task: the brief's or task's first line. */
@@ -185,6 +186,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		if (!/^[a-z0-9._-]+$/.test(name)) throw new Error("name: lowercase letters, digits, . _ - only.");
 		if (board().some(p => p.name === name)) throw new Error(`A live session is already named ${name}; assign it work with session assign.`);
 		const id = randomUUID(), deskId = desk(), env = sessionEnv(role, me, deskId);
+		await requireNoLivePi(id);
 		const bad = folderProblem(cwd, leadOf(role, deskId), name);
 		if (bad) throw new Error(bad);
 		// launchPi's tmux path: Phi's own server (PHI_TMUX; launchPi asks the hub to start it), env via -e (it overrides tmux's stale global env).
