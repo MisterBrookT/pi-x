@@ -15,12 +15,12 @@ const footer = await jiti.import("../../plugins/footer/index.ts", { default: tru
 const { shortName } = await jiti.import("../../plugins/footer/short-name.ts");
 const strip = s => s.replace(/\x1b\[[0-9;]*m/g, "");
 
-async function autoFooter(t, routed) {
+async function autoFooter(t, routed, thinking) {
 	const handlers = new Map(), bus = new Map();
 	const pi = { events: { on: (n, f) => bus.set(n, f), emit: (n, d) => bus.get(n)?.(d) }, on: (n, f) => handlers.set(n, [...(handlers.get(n) ?? []), f]), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, appendEntry() {}, sendMessage() {} };
 	footer(pi);
 	// chain.ts answers this query with the model Auto routes to.
-	pi.events.on("phi:auto-model:query", q => { q.model = routed; });
+	pi.events.on("phi:auto-model:query", q => { q.model = routed; if (thinking) q.thinking = thinking; });
 	let fac;
 	const entries = [];
 	const ctx = { hasUI: true, cwd: home, thinkingLevel: "medium", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getLeafId: () => null, getEntries: () => entries, getBranch: () => entries }, ui: { setFooter: f => { fac = f; }, setWidget() {}, setStatus() {}, setWorkingMessage() {} }, model: { provider: "phi-auto", id: "auto", name: "Auto", reasoning: true, contextWindow: 400000 }, getContextUsage: () => ({ tokens: 0, contextWindow: 400000, percent: 0 }) };
@@ -36,10 +36,9 @@ test("footer: Auto on Fable reads 'Auto: Fable 5.2', on Neon 'Auto: Neon'", asyn
 });
 
 // brook 12-21 (tools): "footer 'Auto: Neon' at high then 'Auto: Fable 5.2' at medium": the routed entry's own level.
-test("footer: Auto shows the routed entry's models.yaml level, else the session's", async t => {
-	const { writeFileSync } = await import("node:fs");
-	writeFileSync(join(home, ".phi", "models.yaml"), "auto:\n  - antigravity-acp/gemini-4-neon:high\n  - phi-anthropic/claude-fable-5-2\n");
-	assert.match(await autoFooter(t, { provider: "antigravity-acp", id: "gemini-4-neon", name: "Gemini Neon" }), /Auto: Neon, high/);
+// #150: chain.ts answers it from the session's role list (no auto key), on the same query.
+test("footer: Auto shows the routed entry's role level, else the session's", async t => {
+	assert.match(await autoFooter(t, { provider: "antigravity-acp", id: "gemini-4-neon", name: "Gemini Neon" }, "high"), /Auto: Neon, high/);
 	assert.match(await autoFooter(t, { provider: "phi-anthropic", id: "claude-fable-5-2", name: "Claude Fable 5.2 (phi)" }), /Auto: Fable 5\.2, medium/);
 });
 

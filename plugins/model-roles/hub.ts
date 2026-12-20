@@ -27,7 +27,7 @@ export async function seenModels(): Promise<PageModel[]> {
 	return rt.getModels().map(m => ({ provider: m.provider, id: m.id, name: m.name, signedIn: signed.has(`${m.provider}/${m.id}`) }));
 }
 
-/** The GET body: each role's list (its key, else the default list) with signed-in per entry. */
+/** The GET body: each role's list (its key, else the default list) with signed-in per entry. `auto` is metadata naming roles that use defaults. */
 export async function modelRolesBody() {
 	const { table, error } = readRoleModels(), models = await seenModels();
 	const on = (m: RoleModel) => models.some(x => x.provider === m.provider && x.id === m.id && x.signedIn);

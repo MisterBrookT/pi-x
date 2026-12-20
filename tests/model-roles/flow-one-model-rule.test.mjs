@@ -1,7 +1,7 @@
 // @area models @speed commit
 // brook 2026-12-20: "one model rule everywhere: every role is an ordered list; a session uses the first model that is signed
-// in and not out of quota, and returns after reset." Auto is one list in models.yaml (`auto`), migrated once from
-// settings.json enabledModels; a session's own /model pick still wins.
+// in and not out of quota, and returns after reset." #150: one table; Auto routes over the session's role list, there is
+// no `auto` key, and settings.json enabledModels is only Pi's Ctrl+P view written from the table. A /model pick still wins.
 // brook 2026-12-21 (tools): "an explicit `pi --model phi-auto/auto` at start is a pin: today role plain (Opus) is applied
 // over it, so the session lands on Opus."
 // brook 2026-12-21 (tools): "per-entry effort for Auto: route() applies each auto entry's :thinking (neon:high ->
@@ -42,20 +42,19 @@ const handlers = {};
 let vm;
 chain({ on: (n, f) => { handlers[n] = f; }, registerVirtualModel: v => { vm = v; }, events: { on() {}, emit() {} }, sendMessage() {} });
 
-test("Auto is one list in models.yaml: migrated once from settings.json enabledModels; a save writes Pi's scope back", async () => {
+test("one table: no `auto` key, nothing migrated; routing reads the role list; a save writes Pi's scope as a view", async () => {
 	await handlers.session_start({ reason: "startup" }, { modelRegistry: { getAll: () => CATALOG, find: () => undefined }, ui: {}, sessionManager: { getSessionId: () => "s0" } });
-	assert.deepEqual(roleList("auto").map(key), [NEON, FABLE, OPUS, ASTRA], "auto = enabledModels minus Auto itself");
-	assert.deepEqual(roleList("auto").map(m => m.thinking), ["high", "medium", undefined, undefined], "the migration keeps :thinking");
-	assert.match(readFileSync(YAML, "utf8"), /^auto:/m);
-	// Routing reads the session's role list (no role = plain), not `auto` and not settings.json.
+	assert.doesNotMatch(readFileSync(YAML, "utf8"), /^auto:/m, "settings.json enabledModels is not migrated into an auto key");
+	assert.equal(roleList("auto"), undefined, "no built-in auto list");
 	assert.deepEqual(config(CATALOG).chain, [OPUS], "a session with no role routes over plain");
 	assert.deepEqual(config(CATALOG, "desk").chain, [NEON, FABLE]);
 	writeFileSync(SETTINGS, JSON.stringify({ theme: "x", enabledModels: [ASTRA] }));
 	assert.deepEqual(config(CATALOG).chain, [OPUS], "settings.json enabledModels is not read for routing");
-	setRole("auto", [ref(FABLE), { ...ref(NEON), thinking: "high" }]);
-	assert.deepEqual(config(CATALOG).chain, [OPUS], "the auto list is not a routing source");
+	setRole("plain", [ref(OPUS), { ...ref(ASTRA), thinking: "low" }]);
 	const s = JSON.parse(readFileSync(SETTINGS, "utf8"));
-	assert.deepEqual(s.enabledModels, ["phi-auto/auto", FABLE, `${NEON}:high`], "Pi's scope (Ctrl+P) is written from models.yaml auto");
+	assert.equal(s.enabledModels[0], "phi-auto/auto");
+	assert.deepEqual(new Set(s.enabledModels.slice(1).map(e => e.replace(/:\w+$/, ""))).size, s.enabledModels.length - 1, "each model once");
+	for (const k of [NEON, FABLE, OPUS, ASTRA]) assert.ok(s.enabledModels.some(e => e.startsWith(k)), `${k} from the table is in Pi's view`);
 	assert.equal(s.theme, "x", "other settings stay");
 });
 

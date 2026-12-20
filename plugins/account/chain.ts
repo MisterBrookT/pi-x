@@ -7,7 +7,7 @@ import { AUTO_KEY } from "../core/model-auto.ts";
 import { singleInterval } from "../core/single-timer.ts";
 import { defaultCatalog, modelFor } from "../shared/models.ts";
 import { decide, familyOf, type Model } from "./route-decide.ts";
-import { migrateAutoList, roleList, setModelUsable } from "../shared/role-models.ts";
+import { roleList, setModelUsable } from "../shared/role-models.ts";
 import { sessionRole as entryRole, startAgentEnv } from "../core/session-parent.ts";
 import { current, evidence, readEvents, record, reportAnswer, seats } from "./route-log.ts";
 import { AGY_PROVIDER, agyRequest } from "./agy-tools.ts";
@@ -29,7 +29,7 @@ type Ref = { provider: string; id: string };
 const byProvider = (models: Model[]): Model[] => [...new Set(models.map(m => m.family))].flatMap(f => models.filter(m => m.family === f));
 
 /**
- * Auto's model order (brook 12-20 "one model rule everywhere"): the `auto` list in models.yaml, read on every call (an edit
+ * Auto's model order (brook 12-20 "one model rule everywhere"; #150 one table): the session's role list in models.yaml, read on every call (an edit
  * applies on the next decision), minus models not in the catalog or no account layer sends, grouped by provider. An empty
  * list falls back to the provider defaults and says so in `notice`; `skipped` names entries Auto cannot route.
  */
@@ -54,7 +54,7 @@ function modelUsable(m: Ref, now = Date.now()): boolean {
 	if (!family) return true;
 	return !!decide([{ model: k, family }], evidence(now), readEvents(home(), now), now, [], "", routingSpec());
 }
-/** The `auto` entry's :thinking for a routed model; undefined = none set (the session's level applies). */
+/** The role entry's :thinking for a routed model; undefined = none set (the session's level applies). */
 const autoThinking = (model: string, role: string) => roleList(role)?.find(m => `${m.provider}/${m.id}` === model)?.thinking;
 export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhaust|exceed)|resource.?exhausted|usage limit|no Claude account ready|account.{0,30}left\s*[=:]\s*0\b|insufficient.{0,10}(balance|credit)/i.test(text);
 /** @public used by tests via jiti */
@@ -117,14 +117,15 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	};
 	let idleCtx: { model?: Ref; isIdle?: () => boolean } | undefined;
 
-	pi.events?.on("phi:auto-model:query", (q: any) => { q.model = effective; });
+	// The footer reads the routed entry's level here too: only this file knows the session's role.
+	pi.events?.on("phi:auto-model:query", (q: any) => { q.model = effective; if (effective) q.thinking = autoThinking(key(effective), role); });
 	pi.registerVirtualModel?.({ provider: "phi-auto", id: "auto", name: "Auto", contextWindow: contextLimit(), thinkingLevels: ["off", "low", "medium", "high"],
 		route(request, ctx) {
 			registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; role = sessionRole(ctx);
 			const d = now(), [provider, id] = d.model.split("/");
 			active = { at: Date.now(), modelKey: d.model };
 			effective = capContext(ctx.modelRegistry.find(provider!, id!));
-			// brook 12-21: each `auto` entry's own :thinking (neon:high -> fable:medium ...), else the session's level.
+			// brook 12-21: each role entry's own :thinking (neon:high -> fable:medium ...), else the session's level.
 			return { model: effective, thinkingLevel: autoThinking(d.model, role) ?? request.thinkingLevel, state: { effective: key(effective) } };
 		},
 	});
@@ -141,8 +142,6 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	// footer and the compaction check (both read ctx.model) always see CONTEXT_LIMIT.
 	for (const ev of ["turn_start", "turn_end", "message_end", "agent_end"] as const) pi.on(ev as any, (_e: any, ctx: any) => { scopeFresh(); fresh(ctx?.model, ctx?.modelRegistry); });
 	pi.on("session_start", (_e, ctx) => {
-		// brook 12-20: Auto's list moves from settings.json enabledModels to models.yaml `auto`, once.
-		if (process.env.PI_SUBAGENT_CHILD !== "1" && migrateAutoList()) ctx.ui?.notify?.("Auto's list moved to models.yaml auto (edit it in /model roles)", "info");
 		// Providers hand out fresh model objects per lookup; wrap the catalog so footer, compaction and dispatch all see the cap (CONTEXT_LIMIT).
 		const wrapped = installContextCap(ctx.modelRegistry);
 		// The session's own model object may still carry an older cap (it was lowered in place): take the catalog's value.

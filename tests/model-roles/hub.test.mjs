@@ -18,7 +18,7 @@ test("GET: every role with its list and signed-in per entry, all models, the def
 	setup();
 	const r = await route("GET");
 	assert.equal(r.status, 200);
-	assert.deepEqual(Object.keys(r.body.roles).slice(0, 6), ["auto", "desk", "meta", "plain", "worker", "scout"]);
+	assert.deepEqual(Object.keys(r.body.roles).slice(0, 5), ["desk", "meta", "plain", "worker", "scout"]);
 	assert.deepEqual(r.body.roles.worker.map(m => [m.provider, m.thinking, m.signedIn]), [["phi-anthropic", "low", true], ["phi-codex", "low", true], ["antigravity-acp", "low", false]]);
 	assert.deepEqual(r.body.models[0], { provider: "phi-anthropic", id: "claude-opus-5-5", name: "Opus", signedIn: true });
 	assert.equal(r.body.defaults.desk[0].id, "claude-opus-5-5");
