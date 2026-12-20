@@ -5,6 +5,7 @@ import { Text } from "@earendil-works/pi-tui";
 import { singleInterval, stopSingle } from "../core/single-timer.ts";
 import { startUsage } from "./usage.ts";
 import { healthRun } from "./runner.ts";
+import { recordPrOwner } from "./builds.ts";
 import { usage, view } from "./home.ts";
 import { renderText } from "./view.ts";
 import { watchSlashCommands } from "../core/usage.ts";
@@ -45,6 +46,8 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     const text = renderText(view(args));
     pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
   } });
+  // Issue #155: a PR opened by any session or worker gets an owner record, so its red build reaches the opener and the lead.
+  pi.on("tool_result", (event, ctx) => { try { recordPrOwner(event as Parameters<typeof recordPrOwner>[0], ctx.sessionManager?.getSessionId?.(), process.env.PI_SUBAGENT_PARENT_SESSION); } catch {} return undefined; });
   pi.on("session_shutdown", () => { stopSingle("proc-usage"); stopSingle("health-run"); clearInterval(timer); timer = undefined; });
   pi.on("input", (event, _ctx) => {
     const d = now(), c = config();

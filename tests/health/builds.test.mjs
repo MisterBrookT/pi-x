@@ -41,3 +41,45 @@ test("the scan gets repos, previous state and refusal; its state is stored; a ne
 	assert.deepEqual(calls[1].refusal, { sha: "abc", why: "tests red", at: 5 });
 	assert.equal(await buildsRun({ now: 1_000_030, scan, deliver, route, repos: [] }), false, "same refusal: no rescan");
 });
+
+// brook 2026-12-21 (issue #155): "Draft and closed PRs raise nothing; one alert per red state, to the owner, then the
+// lead; a PR opened by a worker has an owner record." phi#183/#184 were opened with a plain `gh pr create` (a worker and
+// its lead), never through hub/bin/pr, so no pr-owner row existed and the alert said "(no owner recorded)".
+const { scanBuilds } = await import("../../scripts/build-alert.mjs");
+const red = (number, extra = {}) => ({ number, headRefOid: `sha${number}`, isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED", statusCheckRollup: [{ name: "page 1/3", conclusion: "FAILURE", description: "FAIL x" }], ...extra });
+const fakeGh = prs => async args => args[0] === "pr" && args.includes("--state") && args[args.indexOf("--state") + 1] === "open" ? prs.filter(p => p.state !== "CLOSED") : [];
+
+test("#155: a draft PR and a closed PR raise nothing (already true on main: isDraft skipped, only open PRs listed)", async () => {
+	const said = [];
+	const gh = fakeGh([red(1, { isDraft: true }), red(2, { state: "CLOSED" })]);
+	let prev = await scanBuilds({ repos: ["o/r"], previous: {}, notify: async a => { said.push(a); }, now: 0, gh, owner: () => "s1" });
+	await scanBuilds({ repos: ["o/r"], previous: prev, notify: async a => { said.push(a); }, now: 60 * 60_000, gh, owner: () => "s1" });
+	assert.deepEqual(said, []);
+});
+
+test("#155: one alert per red state, to the owner then the lead (already true on main)", async () => {
+	const sent = [], gh = fakeGh([red(3)]);
+	const notify = makeNotifyFor(sent);
+	let prev = {};
+	for (const now of [0, 16 * 60_000, 30 * 60_000, 90 * 60_000]) prev = await scanBuilds({ repos: ["o/r"], previous: prev, notify, now, gh, owner: () => "s1" });
+	assert.deepEqual(sent.map(s => s.to), ["dev-loop", "phi"]);
+});
+const makeNotifyFor = sent => async a => (await import("../../plugins/health/builds.ts")).makeNotify(async r => { sent.push(r); }, route)(a);
+
+test("#155: a PR opened with a plain `gh pr create` records its opener; a worker's PR records its lead", async () => {
+	const { recordPrOwner } = await import("../../plugins/health/builds.ts");
+	const out = "remote: ...\nhttps://github.com/MisterBrookT/phi/pull/184\n";
+	recordPrOwner({ toolName: "bash", input: { command: "git push && gh pr create --title x --body y" }, content: [{ type: "text", text: out }], isError: false }, "lead-1");
+	assert.equal(kvGet("pr-owner:misterbrookt/phi#184", null), "lead-1");
+	recordPrOwner({ toolName: "bash", input: { command: "gh pr create -R MisterBrookT/phi-personal" }, content: [{ type: "text", text: "https://github.com/MisterBrookT/phi-personal/pull/9" }], isError: false }, "worker-1", "lead-1");
+	assert.equal(kvGet("pr-owner:misterbrookt/phi-personal#9", null), "lead-1", "a worker ends soon; its lead owns the PR");
+	kvSet("pr-owner:o/r#6", "worker-2"); // hub/bin/pr recorded the worker itself
+	recordPrOwner({ toolName: "bash", input: { command: "~/workspace/hub/bin/pr --title t" }, content: [{ type: "text", text: "https://github.com/o/r/pull/6" }], isError: false }, "worker-2", "lead-2");
+	assert.equal(kvGet("pr-owner:o/r#6", null), "lead-2", "the pr wrapper's worker id becomes its lead");
+	recordPrOwner({ toolName: "bash", input: { command: "gh pr view 5" }, content: [{ type: "text", text: "https://github.com/o/r/pull/5" }], isError: false }, "x");
+	recordPrOwner({ toolName: "bash", input: { command: "echo /pr && gh pr view 7" }, content: [{ type: "text", text: "https://github.com/o/r/pull/6" }], isError: false }, "x");
+	assert.equal(kvGet("pr-owner:o/r#5", undefined), undefined, "only a command that opens a PR records it");
+	assert.equal(kvGet("pr-owner:o/r#7", undefined), undefined, "arbitrary /pr text does not record it");
+	recordPrOwner({ toolName: "bash", input: { command: "gh pr create" }, content: [{ type: "text", text: "https://github.com/MisterBrookT/phi/pull/184" }], isError: false }, "other");
+	assert.equal(kvGet("pr-owner:misterbrookt/phi#184", null), "lead-1", "the first opener stays");
+});
