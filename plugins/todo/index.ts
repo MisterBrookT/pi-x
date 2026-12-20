@@ -78,10 +78,15 @@ export default function (pi: ExtensionAPI) {
     renderWidget(ctx);
   };
   const apply = (next: Step[], explanation: string | undefined, ctx: ExtensionContext) => {
-    plan = validate(next);
+    const checked = validate(next);
+    // #154: rewrites that drop done steps made the strip read 0/9 while work had moved on. Say so in the result.
+    const doneCount = (p: Step[]) => p.filter(s => s.status === "completed").length;
+    const lost = plan.length && doneCount(plan) < plan.length && checked.length ? doneCount(plan) - doneCount(checked) : 0;
+    plan = checked;
     hasHistory = true;
     renderWidget(ctx);
-    const text = [explanation?.trim(), plan.length ? formatPlan(plan) : "Plan cleared"].filter(Boolean).join("\n");
+    const warn = lost > 0 ? `Note: ${lost} completed steps were dropped; keep them as completed so the count stays true (ignore if this is a new task).` : "";
+    const text = [explanation?.trim(), plan.length ? formatPlan(plan) : "Plan cleared", warn].filter(Boolean).join("\n");
     return { content: [{ type: "text" as const, text }], details: { plan: structuredClone(plan), ...(explanation?.trim() ? { explanation: explanation.trim() } : {}) } as PlanDetails };
   };
   pi.on("session_start", (_e, ctx) => { enabled = true; restore(ctx); onStripChange("todo", () => renderWidget(ctx)); });
@@ -102,7 +107,7 @@ export default function (pi: ExtensionAPI) {
     description: "Update the task plan. Send the whole plan each call, with an optional one-line explanation.",
     promptSnippet: "Track the plan for multi-step work",
     promptGuidelines: [
-      "Send the whole plan each call. Mark a step completed and the next one in_progress in the same call. Update it when the approach changes, with a one-line explanation.",
+      "Send the whole plan each call. Mark a step completed and the next one in_progress in the same call. Update it when the approach changes, with a one-line explanation. Keep completed steps in the plan until the work is done.",
     ],
     parameters: Params,
     async execute(_id, p, _signal, _update, ctx) { return apply(p.plan as Step[], p.explanation, ctx); },

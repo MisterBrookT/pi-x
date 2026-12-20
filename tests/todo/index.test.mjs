@@ -60,7 +60,7 @@ test("validation: bad after numbers and empty steps are rejected, plan unchanged
 
 test("prompt lines: whole plan each call, explanation, 4u cards", () => {
   const lines = [harness().tool.promptSnippet, ...harness().tool.promptGuidelines].join("\n");
-  assert.match(lines, /Send the whole plan each call\. Mark a step completed and the next one in_progress in the same call\. Update it when the approach changes, with a one-line explanation\./);
+  assert.match(lines, /Send the whole plan each call\. Mark a step completed and the next one in_progress in the same call\. Update it when the approach changes, with a one-line explanation\. Keep completed steps in the plan until the work is done\./);
   // brook 11-15: moved to 4u.md (hub), not a general rule.
   assert.doesNotMatch(lines, /wait on brook/);
   assert.doesNotMatch(lines, /dependsOn|todo/);
