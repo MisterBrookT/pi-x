@@ -103,7 +103,7 @@ export function registerRun(pi: ExtensionAPI, hub: Hub = hubClient(), on = workf
 
 	const parentOf = (ctx: ExtensionContext) => ctx.sessionManager.getSessionId();
 	pi.registerCommand("run", {
-		description: "Run a workflow in the hub (opt-in, agents.workflows): /run <workflow> <goal>; /run lists; /run status|cancel <id>; /run answer <id> <option>",
+		description: "Run a workflow in the hub (opt-in, agents.workflows): /run <workflow> <goal>; /run lists; /run status|cancel <id>; /run answer <id> <option> (orphaned questions go to the run directory's current session/lead)",
 		handler: async (args: string, ctx: ExtensionContext) => {
 			const a = parseRun(args);
 			const r = await runAction(hub, { ...a, parent: parentOf(ctx), cwd: ctx.cwd, by: "command" }, on);
@@ -114,7 +114,7 @@ export function registerRun(pi: ExtensionAPI, hub: Hub = hubClient(), on = workf
 	pi.registerTool({
 		name: "run",
 		label: "Run workflow",
-		description: "Start a workflow run in the hub (workflows.config.ts) with this session as its parent, or check one. Opt-in: needs agents.workflows on. You get a note when the run ends or needs brook.",
+		description: "Start a workflow run in the hub (workflows.config.ts) with this session as its parent, or check one. Opt-in: needs agents.workflows on. Orphaned questions go to the run directory's current session or lead, who can answer or cancel.",
 		parameters: Type.Object({
 			action: Type.Union([Type.Literal("list"), Type.Literal("start"), Type.Literal("status"), Type.Literal("answer"), Type.Literal("cancel")]),
 			workflow: Type.Optional(Type.String()), goal: Type.Optional(Type.String()), id: Type.Optional(Type.String()), option: Type.Optional(Type.String()),

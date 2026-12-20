@@ -54,6 +54,12 @@ const fail = (status: number, error: string) => ({ status, body: { error } });
 const stamp = (t: number) => new Date(t).toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
 const FINISH = (schema?: ResultSchema) => `\n\n---\nWhen you are done, call the \`finish\` tool once with \`result\`${schema ? ` shaped ${JSON.stringify(schema)}` : ""}. If you cannot do it, call \`finish\` with \`failed\` and why.`;
 
+export function orphanRecipient(sessions: { id: string; cwd: string; role?: string }[], cwd: string): string | undefined {
+	const inside = (child: string, parent: string) => child === parent || child.startsWith(parent.endsWith("/") ? parent : `${parent}/`);
+	const inDir = sessions.filter(s => inside(cwd, s.cwd));
+	return inDir.sort((a, b) => b.cwd.length - a.cwd.length)[0]?.id ?? sessions.find(s => s.role === "desk")?.id;
+}
+
 export function createRunner(o: RunnerOptions) {
 	const dir = o.dir ?? runsDir(), cap = o.cap ?? 2, now = o.now ?? Date.now;
 	const runs = new Map<string, Run>();
@@ -98,10 +104,10 @@ export function createRunner(o: RunnerOptions) {
 	}
 
 	function askBrook(id: string, e: Extract<Effect, { type: "ask_brook" }>): void {
-		const r = runs.get(id)!, parent = parentOf(r);
-		const line = `[workflow] run ${id} asks: ${e.question} Options: ${e.options.join(", ")}. Answer with \`/run answer ${id} <option>\`.`;
-		if (parent) o.ctx.note?.(parent, line);
-		o.ctx.notify({ title: `${r.state.name} needs you`, body: e.question.slice(0, 140), session: parent ?? "", tag: `ask-${id}` });
+		const r = runs.get(id)!, parent = parentOf(r), recipient = parent || orphanRecipient(o.ctx.liveSessions(), cwdOf(r));
+		const line = `[workflow] run ${id} asks: ${e.question} Options: ${e.options.join(", ")}. Answer with \`/run answer ${id} <option>\` (or cancel it).`;
+		if (recipient) { o.ctx.note?.(recipient, line); o.ctx.queue(recipient, line); }
+		o.ctx.notify({ title: `${r.state.name} needs you`, body: e.question.slice(0, 140), session: recipient ?? "", tag: `ask-${id}` });
 		o.ctx.publish("agents", summary(r));
 	}
 
