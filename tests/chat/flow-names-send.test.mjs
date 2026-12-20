@@ -43,6 +43,12 @@ test("the board name is the session name: /name shows at once and survives a res
   a.start();
   a.stop("reload");
   assert.deepEqual(names(root), ["haha"], "a reload keeps the live board entry");
+  // brook 12-21 (root-causes): a release flip restarts the process (remote-autoreload ctx.shutdown() then execve); with
+  // PHI_RESTARTING=1 set before it, the board keeps the entry instead of showing the session gone for ~40 s.
+  a.start();
+  process.env.PHI_RESTARTING = "1";
+  try { a.stop("quit"); } finally { delete process.env.PHI_RESTARTING; }
+  assert.deepEqual(names(root), ["haha"], "a process restart keeps the live board entry");
   a.start();
   assert.deepEqual(names(root), ["haha"], "rejoining after reload keeps the same board entry");
   a.stop();

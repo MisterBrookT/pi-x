@@ -160,8 +160,8 @@ export default function (pi: ExtensionAPI) {
   pi.on("agent_end", (_e, ctx) => { working = false; publish(); title(ctx); });
   pi.on("session_shutdown", (event: { reason?: string }) => {
     clearInterval(timer); timer = undefined;
-    // A reload keeps this process alive. Do not publish `gone` between the old and new plugin copies.
-    if (event.reason === "reload") room?.pause?.(); else room?.close();
+    // Reloads and release flips keep the session alive. The autoreloader sets PHI_RESTARTING before execve.
+    if (event.reason === "reload" || process.env.PHI_RESTARTING === "1") room?.pause?.(); else room?.close();
     room = undefined;
   });
 
