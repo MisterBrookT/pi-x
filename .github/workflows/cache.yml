@@ -1,0 +1,44 @@
+name: cache
+# brook 2026-12-21 (dev-loop): GitHub shares a cache only from the default branch; test.yml runs on PRs only, so each PR
+# shard missed node_modules (npm ci ~35 s) and chromium (playwright install ~20 s): 34 + 30 copies on PR refs, none
+# shared. This saves both on main under test.yml's keys (scripts/pin-diff.mjs --lock-key); PRs restore them. No tests.
+on:
+  push:
+    branches: [main]
+    paths: [package-lock.json, .github/workflows/cache.yml]
+  workflow_dispatch:
+jobs:
+  warm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: lock
+        run: echo "key=$(node scripts/pin-diff.mjs --lock-key)" >> "$GITHUB_OUTPUT"
+      - id: nm
+        uses: actions/cache/restore@v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-node24-${{ steps.lock.outputs.key }}
+      - if: steps.nm.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+      - if: steps.nm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: node_modules
+          key: ${{ steps.nm.outputs.cache-primary-key }}
+      - id: pw
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.lock.outputs.key }}
+      - if: steps.pw.outputs.cache-hit != 'true'
+        run: npx playwright install chromium
+      - if: steps.pw.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.pw.outputs.cache-primary-key }}

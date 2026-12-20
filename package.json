@@ -15,12 +15,12 @@
     "smoke:live": "node scripts/smoke-live.mjs",
     "people:install": "mkdir -p ~/.local/bin && ln -sf ~/.phi/live/personal/plugins/foryou/people-cli.ts ~/.local/bin/people",
     "daemon:install": "p=~/Library/LaunchAgents/dev.brook.phi-proactive.plist; sed \"s#__HOME__#$HOME#g\" scripts/dev.brook.phi-proactive.plist > $p && (launchctl bootout gui/$(id -u) $p 2>/dev/null; launchctl bootstrap gui/$(id -u) $p)",
-    "check": "node node_modules/@brooktang/pi-x/scripts/checks.mjs",
+    "check": "node node_modules/@brooktang/pi-x/scripts/checks.mjs --changed",
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
     "@brooktang/kaji-quota": "git+https://github.com/MisterBrookT/kaji.git#c68c58544064cf3639079eac885bce148ada9d83",
-    "@brooktang/pi-x": "git+https://github.com/MisterBrookT/phi.git#a81826b5cdda5815fbe0f0b89485a363cb22cbac",
+    "@brooktang/pi-x": "git+https://github.com/MisterBrookT/phi.git#abdfcdf6cedd0081744b85aa2996c143c70ce059",
     "@narumitw/pi-lsp": "0.49.6",
     "pi-subagents": "0.87.0",
     "yaml": "2.8.3"

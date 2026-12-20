@@ -28,7 +28,7 @@ export const simpleSubagentParameters = Type.Object({
 export const simpleSubagentDescription = `Delegate tasks to child agents. A child has your system prompt, tools, permissions, plus its role lines.
 Its model is the role's first signed-in model in ~/.phi/models.yaml (else yours); a task's model picks any signed-in model.
 ${subagentRoleGuidance}
-Brief a worker with explicit file ownership (the files it may edit), tell it it is not alone in the codebase, and say what done means, and how to check it cheaply (focused tests while working, the full suite once at the end). Give scouts specific, well-scoped questions; run independent ones in parallel and trust their answers.
+Brief a worker with explicit file ownership (the files it may edit), tell it it is not alone in the codebase, and say what done means, and how to check it cheaply (focused tests while working, npm test once at the end: only the files the change can affect; never an unfiltered suite on this Mac). Give scouts specific, well-scoped questions; run independent ones in parallel and trust their answers.
 Default: fresh context and shared cwd (uncommitted changes included); context:fork only when history is needed; worktree:true isolates (clean git tree; NOT merged automatically). never overlap writers in a shared cwd.
 While it runs, the shared checks ask you to look at its direction, approach (efficiency) and progress.
 Completion notifies this session; delegation does not grant permission. Stop and steer do not undo work already done. A run that finished OK leaves the open list once you have received its result; a failed, paused or stopped run stays until close. steer still continues a run that left.`;
