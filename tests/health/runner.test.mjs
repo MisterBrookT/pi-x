@@ -84,6 +84,13 @@ test("release: git fetch failing 5 times in a row or a relay deploy given up fai
 	assert.equal(checkRelease({ fetchFails: 2, deployFailed: { sha: "abc", tries: 1 } }).fail, undefined);
 });
 
+// brook 2026-12-21 (dev-loop): 51 broken upgrade checks went unseen (release.mjs's 4u add was refused). Rule: the base
+// records it in kv release-upgrade-broken and this check alerts phi until a check passes.
+test("release: a broken upgrade check fails the release check, naming why", () => {
+	assert.match(checkRelease({ fetchFails: 0, deployFailed: "", upgradeBroken: { sha: "abc+p", why: "pi offered the model no job tool" } }).fail, /upgrade check is broken \(pi offered the model no job tool\); abc\+p went live without it/);
+	assert.equal(checkRelease({ fetchFails: 0, deployFailed: "", upgradeBroken: "" }).fail, undefined);
+});
+
 test("a red night on a reverted pi is the pi-bump check's failure only", () => {
 	const n = { ok: false, text: "ratchet red", bump: { from: "1.6.0", to: "1.8.0", kept: false } };
 	assert.equal(checkNightly(n).fail, undefined);

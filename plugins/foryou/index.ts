@@ -119,7 +119,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		const active = new Set(pi.getActiveTools());
 		// foryou is in every session (brook 11-27).
 		active.add(TOOL);
-		active.delete("memory"); active.delete("job");
+		active.delete("memory");
 		pi.setActiveTools([...active]);
 	};
 	// The strip is the only 4u UI (brook 11-10): a flat list above the input; Enter puts a row's text in the input, × removes it.

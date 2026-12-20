@@ -25,3 +25,15 @@ const ctx = id => ({ sessionManager: { getSessionId: () => id } });
 
 
 
+
+// brook 2026-12-21 (dev-loop): every release's upgrade check timed out on "the job tool call": foryou removed `job` from
+// the active tools before each turn (a leftover from line sessions), so no session could start a job. Rule: foryou adds
+// its own tool and leaves the job tool alone.
+test("foryou keeps the job tool active", async () => {
+	const pi = fakePi();
+	pi.registerTool({ name: "job" });
+	register(pi);
+	for (const h of pi.handlers.before_agent_start ?? []) await h({}, ctx("S1"));
+	assert.ok(pi.active.includes("foryou"), "foryou is added");
+	assert.ok(pi.active.includes("job"), "job stays");
+});

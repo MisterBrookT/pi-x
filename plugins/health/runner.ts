@@ -51,10 +51,14 @@ export function checkPiBump(n: Nightly | undefined) {
 }
 
 /** phi release: git fetch failing in a row, or the relay deploy given up for a sha (scripts/release.mjs records both). */
-export function checkRelease(o: { fetchFails: number; deployFailed: unknown }, fetchAlertAt = 5, tries = 3) {
+// brook 2026-12-21 (dev-loop): a broken upgrade check (kv release-upgrade-broken, set by the base's release.mjs, cleared
+// when one passes) went unseen 51 times: its 4u add was refused. It is part of this check now.
+export function checkRelease(o: { fetchFails: number; deployFailed: unknown; upgradeBroken?: unknown }, fetchAlertAt = 5, tries = 3) {
 	const d = o.deployFailed && typeof o.deployFailed === "object" ? o.deployFailed as { sha?: string; tries?: number } : undefined;
+	const u = o.upgradeBroken && typeof o.upgradeBroken === "object" ? o.upgradeBroken as { sha?: string; why?: string } : undefined;
 	const parts = [o.fetchFails >= fetchAlertAt ? `git fetch failed ${o.fetchFails} times in a row, nothing new goes live (check the proxy: mls net)` : "",
-		d && (d.tries ?? 0) >= tries ? `the relay did not deploy for ${d.sha} after ${d.tries} tries; the phone gets an older build (node scripts/deploy-relay.mjs)` : ""].filter(Boolean);
+		d && (d.tries ?? 0) >= tries ? `the relay did not deploy for ${d.sha} after ${d.tries} tries; the phone gets an older build (node scripts/deploy-relay.mjs)` : "",
+		u ? `the upgrade check is broken (${u.why ?? "no reason"}); ${u.sha} went live without it` : ""].filter(Boolean);
 	return parts.length ? { fail: `phi release: ${parts.join("; ")}; see ~/.phi/logs/release.log` } : {};
 }
 
@@ -69,7 +73,7 @@ export const CHECKS: Check[] = [
 	{ id: "pi-bump", run: () => checkPiBump(kvGet<Nightly | undefined>("nightly", undefined)) },
 	{ id: "memory", run: () => checkMemory({ read: readMemory }) },
 	{ id: "disk", run: () => checkDisk({ freeBytes: readFreeBytes, hints: phiDirHints, swapBytes: readSwapBytes }) },
-	{ id: "release", run: () => checkRelease({ fetchFails: Number(kvGet("release-fetch-fails", "0")) || 0, deployFailed: kvGet("relay-deploy-failed", "") }) },
+	{ id: "release", run: () => checkRelease({ fetchFails: Number(kvGet("release-fetch-fails", "0")) || 0, deployFailed: kvGet("relay-deploy-failed", ""), upgradeBroken: kvGet("release-upgrade-broken", "") }) },
 ];
 
 export async function runChecks(checks: Check[] = CHECKS): Promise<Result[]> {
