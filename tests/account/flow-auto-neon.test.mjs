@@ -21,6 +21,7 @@ writeFileSync(join(home, "auth.json"), "{}");
 const { seed } = await import("../helpers/phi-state.mjs");
 const { logClear } = await import("../../plugins/core/phidb.ts");
 const { default: register, config } = await import("../../plugins/account/chain.ts");
+const { setRole } = await import("../../plugins/shared/role-models.ts");
 const { agyOutcome } = await import("../../plugins/account/agy.ts");
 const { decide } = await import("../../plugins/account/route-decide.ts");
 const { evidence, readEvents } = await import("../../plugins/account/route-log.ts");
@@ -30,16 +31,43 @@ const CATALOG = [NEON, FABLE, OPUS, ASTRA, "phi-auto/auto"].map(k => { const [pr
 const REAL = "Antigravity quota exceeded (resets at 2026-12-19T19:15:04Z, retry in 1h55m48.430075061s)";
 const agyQuota = (left, resetsAt) => seed(home, "agy-usage", { checkedAt: Date.now(), left, fiveHourLeft: left, fiveHourResetsAt: resetsAt, resetsAt });
 
-function harness() {
-	const h = {}, bus = new Map();
+function harness(entries = []) {
+	const h = {}, bus = new Map(), set = [];
 	let vm;
-	register({ on: (n, f) => { h[n] = f; }, registerVirtualModel: v => { vm = v; }, events: { on: (n, f) => bus.set(n, f), emit: (n, d) => bus.get(n)?.(d) }, sendMessage() {}, setModel: async () => true });
-	const ctx = { model: { provider: "phi-auto", id: "auto" }, sessionManager: { getSessionId: () => "s1" }, modelRegistry: { getAll: () => CATALOG, find: (p, id) => CATALOG.find(m => m.provider === p && m.id === id) } };
+	register({ on: (n, f) => { h[n] = f; }, registerVirtualModel: v => { vm = v; }, events: { on: (n, f) => bus.set(n, f), emit: (n, d) => bus.get(n)?.(d) }, sendMessage() {}, setModel: async m => { set.push(m); return true; } });
+	const ctx = { model: { provider: "phi-auto", id: "auto" }, sessionManager: { getSessionId: () => "s1", getEntries: () => entries }, modelRegistry: { getAll: () => CATALOG, find: (p, id) => CATALOG.find(m => m.provider === p && m.id === id) } };
 	const routed = () => { const m = vm.route({}, ctx).model; return `${m.provider}/${m.id}`; };
 	const label = () => { const q = {}; bus.get("phi:auto-model:query")(q); return `Auto: ${q.model.name}`; };
 	const fail = async (errorMessage, entry) => { h.turn_end({ message: { role: "assistant", stopReason: "error", errorMessage }, messageEntryId: entry }, ctx); return h.agent_before_settle({ outcome: "error" }, ctx); };
-	return { h, ctx, routed, label, fail };
+	return { h, ctx, routed, label, fail, set };
 }
+
+// Auto routes over the session's own role list. A session with no phi-agent entry (a repo session started by hand) or
+// with role "pi" is plain; desk and meta use theirs. The lists differ here so each route names its list.
+test("Auto routes over the session's role list: no role or pi is plain, desk and meta use theirs", () => {
+	const list = keys => keys.map(k => { const [provider, id] = k.split("/"); return { provider, id }; });
+	setRole("desk", list([FABLE, OPUS])); setRole("meta", list([OPUS, ASTRA]));
+	const agent = role => [{ type: "custom", customType: "phi-agent", data: { role } }];
+	assert.equal(harness().routed(), NEON, "no phi-agent entry: the plain list");
+	assert.equal(harness(agent("pi")).routed(), NEON, "role pi: the plain list");
+	assert.equal(harness(agent("desk")).routed(), FABLE);
+	assert.equal(harness(agent("meta")).routed(), OPUS);
+	assert.deepEqual(config(CATALOG, "meta").chain, [OPUS, ASTRA]);
+	assert.deepEqual(config(CATALOG).chain, [NEON, FABLE, OPUS, ASTRA], "the default role is plain");
+});
+
+// A subagent child runs the model it was launched with: nothing here sets a model or retries on another one.
+test("a subagent child on its launch model is never moved by Auto's failover", async () => {
+	process.env.PI_SUBAGENT_CHILD = "1";
+	try {
+		const t = harness([{ type: "custom", customType: "phi-agent", data: { role: "worker" } }]);
+		t.ctx.model = CATALOG.find(m => `${m.provider}/${m.id}` === ASTRA);
+		await t.h.session_start({ reason: "startup" }, t.ctx);
+		await t.h.before_agent_start({}, t.ctx);
+		assert.equal(await t.fail("429 rate limit", "c1"), undefined, "no retry on another model");
+		assert.deepEqual(t.set, [], "no model is set");
+	} finally { delete process.env.PI_SUBAGENT_CHILD; }
+});
 
 test("Neon is in Auto's chain, first, in the scope's order", () => {
 	assert.deepEqual(config(CATALOG).chain, [NEON, FABLE, OPUS, ASTRA]);

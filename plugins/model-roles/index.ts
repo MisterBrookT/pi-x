@@ -134,7 +134,7 @@ export default function modelRoles(pi: ExtensionAPI, opts: { tickMs?: number; se
 		if (!r || ctx.signal?.aborted) return;
 		hops++;
 		return { entries: [{ type: "context_edit" as const, targetId: was.id, replacement: null },
-			{ type: "custom_message" as const, customType: "phi-model-chain", content: `Role switched to ${r}`, display: true }], continue: true };
+			{ type: "custom_message" as const, customType: "phi-model-chain", content: r.startsWith("Role fallback:") ? r : `Role switched to ${r}`, display: true }], continue: true };
 	});
 	// After a reset the session returns to the earlier entry, at a turn boundary (agent_end) or idle (the tick).
 	pi.on("agent_end", async (_e, ctx) => { last = ctx; await applier.check(ctx, true); await applier.repick(ctx, true).catch(() => {}); });

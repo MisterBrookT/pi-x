@@ -6,7 +6,8 @@ import type { AgentBeforeSettleEvent, ExtensionAPI } from "@earendil-works/pi-co
 import { AUTO_KEY } from "../core/model-auto.ts";
 import { defaultCatalog, modelFor } from "../shared/models.ts";
 import { decide, familyOf, type Model } from "./route-decide.ts";
-import { AUTO_ROLE, migrateAutoList, roleList, setModelUsable } from "../shared/role-models.ts";
+import { migrateAutoList, roleList, setModelUsable } from "../shared/role-models.ts";
+import { sessionRole as entryRole, startAgentEnv } from "../core/session-parent.ts";
 import { current, evidence, readEvents, record, reportAnswer, seats } from "./route-log.ts";
 import { AGY_PROVIDER, agyRequest } from "./agy-tools.ts";
 import { AGY_ACCOUNT, agyOutcome, agyUsage } from "./agy.ts";
@@ -20,7 +21,8 @@ const home = () => process.env.PHI_HOME ?? join(homedir(), ".phi");
 
 /** The roles Auto falls back to when its list names no model it can route (shared/models.ts, config.json `models`). */
 const FALLBACK_ROLES = ["main", "fallback"];
-const FALLBACK_NOTICE = "Auto: no routable model in models.yaml auto; using the provider defaults.";
+/** A session with no role (or role "pi") is a plain session. */
+const PLAIN_ROLE = "plain";
 type Ref = { provider: string; id: string };
 /** Rule 2: models grouped by provider, providers in order of first appearance, each group in list order. */
 const byProvider = (models: Model[]): Model[] => [...new Set(models.map(m => m.family))].flatMap(f => models.filter(m => m.family === f));
@@ -30,14 +32,14 @@ const byProvider = (models: Model[]): Model[] => [...new Set(models.map(m => m.f
  * applies on the next decision), minus models not in the catalog or no account layer sends, grouped by provider. An empty
  * list falls back to the provider defaults and says so in `notice`; `skipped` names entries Auto cannot route.
  */
-export function config(catalog: Ref[] = defaultCatalog()): { chain: string[]; models: Model[]; notice?: string; skipped: string[] } {
-	const keys = [...new Set((roleList(AUTO_ROLE) ?? []).map(m => `${m.provider}/${m.id}`))].filter(k => k !== AUTO_KEY);
+export function config(catalog: Ref[] = defaultCatalog(), role = PLAIN_ROLE): { chain: string[]; models: Model[]; notice?: string; skipped: string[] } {
+	const keys = [...new Set((roleList(role) ?? []).map(m => `${m.provider}/${m.id}`))].filter(k => k !== AUTO_KEY);
 	const known = (k: string) => catalog.some(m => `${m.provider}/${m.id}` === k);
 	const skipped = keys.filter(k => !familyOf(k) || !known(k));
 	let models = keys.filter(k => !skipped.includes(k)).map(k => ({ model: k, family: familyOf(k)! }));
 	let notice: string | undefined;
 	if (!models.length) {
-		notice = FALLBACK_NOTICE;
+		notice = `Auto: no routable model in models.yaml ${role}; using the provider defaults.`;
 		models = FALLBACK_ROLES.map(r => modelFor(r)).flatMap(k => { const family = familyOf(k); return family ? [{ model: k, family }] : []; });
 	}
 	models = byProvider(models);
@@ -52,7 +54,7 @@ function modelUsable(m: Ref, now = Date.now()): boolean {
 	return !!decide([{ model: k, family }], evidence(now), readEvents(home(), now), now, [], "", routingSpec());
 }
 /** The `auto` entry's :thinking for a routed model; undefined = none set (the session's level applies). */
-const autoThinking = (model: string) => roleList(AUTO_ROLE)?.find(m => `${m.provider}/${m.id}` === model)?.thinking;
+const autoThinking = (model: string, role: string) => roleList(role)?.find(m => `${m.provider}/${m.id}` === model)?.thinking;
 export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhaust|exceed)|resource.?exhausted|usage limit|no Claude account ready|account.{0,30}left\s*[=:]\s*0\b|insufficient.{0,10}(balance|credit)/i.test(text);
 /** @public used by tests via jiti */
 export const key = (m: any) => `${m?.provider}/${m?.id}`;
@@ -88,27 +90,32 @@ export default function modelChain(pi: ExtensionAPI) {
 	// The last failed request of this turn: its transcript entry, and whether it taught the route anything.
 	let failed: { id: string; modelKey: string; learned: number; output: boolean } | undefined;
 	const drop = () => { active = undefined; };
-	let session = "";
+	let session = "", role = PLAIN_ROLE;
+	// The role this process started with, read before the agents extension removes PHI_AGENT.
+	const startRole = startAgentEnv().role;
+	type RoleCtx = { sessionManager?: { getEntries?: () => readonly object[] } };
+	/** The session's role list Auto routes over: its phi-agent entry, else its start role; none or "pi" is plain. */
+	const sessionRole = (ctx: RoleCtx) => { const r = entryRole((ctx.sessionManager?.getEntries?.() ?? []) as Parameters<typeof entryRole>[0], startRole); return r && r !== "pi" ? r : PLAIN_ROLE; };
 	// Rule 5: an empty or Auto-only scope is said once per change, not on every request.
 	let said: string | undefined, toldSkipped = false;
 	const tellSkipped = (ctx: { modelRegistry?: { getAll?: () => Ref[] }; ui?: Ui }) => {
-		const s = toldSkipped ? [] : config(ctx.modelRegistry?.getAll?.()).skipped;
-		if (s.length) { toldSkipped = true; ctx.ui?.notify?.(`Auto skips models.yaml auto entries it cannot route: ${s.join(", ")}`, "info"); }
+		const s = toldSkipped ? [] : config(ctx.modelRegistry?.getAll?.(), role).skipped;
+		if (s.length) { toldSkipped = true; ctx.ui?.notify?.(`Auto skips models.yaml ${role} entries it cannot route: ${s.join(", ")}`, "info"); }
 	};
 	type Ui = { notify?: (text: string, kind: "info") => void } | undefined;
-	const autoModels = (ui?: Ui) => { const c = config(registry.getAll?.()); if (c.notice !== said) { said = c.notice; if (c.notice) ui?.notify?.(c.notice, "info"); } return c.models; };
+	const autoModels = (ui?: Ui) => { const c = config(registry.getAll?.(), role); if (c.notice !== said) { said = c.notice; if (c.notice) ui?.notify?.(c.notice, "info"); } return c.models; };
 	let ui: Ui;
 	const now = () => current({ home: home(), models: autoModels(ui), spec: routingSpec(), ask: { parent: process.env.PI_SUBAGENT_PARENT_SESSION }, accounts: evidence(), seats: seats(), session: session ?? "", find: (p, id) => registry.find(p, id) });
 
 	pi.events?.on("phi:auto-model:query", (q: any) => { q.model = effective; });
 	pi.registerVirtualModel?.({ provider: "phi-auto", id: "auto", name: "Auto", contextWindow: contextLimit(), thinkingLevels: ["off", "low", "medium", "high"],
 		route(request, ctx) {
-			registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? "";
+			registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; role = sessionRole(ctx);
 			const d = now(), [provider, id] = d.model.split("/");
 			active = { at: Date.now(), modelKey: d.model };
 			effective = capContext(ctx.modelRegistry.find(provider!, id!));
 			// brook 12-21: each `auto` entry's own :thinking (neon:high -> fable:medium ...), else the session's level.
-			return { model: effective, thinkingLevel: autoThinking(d.model) ?? request.thinkingLevel, state: { effective: key(effective) } };
+			return { model: effective, thinkingLevel: autoThinking(d.model, role) ?? request.thinkingLevel, state: { effective: key(effective) } };
 		},
 	});
 	// brook 11-12 "dont lock, i can select other model": nothing here changes the session's model. Pi keeps it on resume and
@@ -135,6 +142,7 @@ export default function modelChain(pi: ExtensionAPI) {
 		// brook 11-13 "current footer only show auto instead of auto(fable5-2)": after a start or reload no request has been
 		// routed yet, so the footer had no model to name until the next answer. Ask decide once here.
 		// A scoped model Auto cannot route is said once per session, never dropped silently.
+		role = sessionRole(ctx);
 		tellSkipped(ctx);
 		try { registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; const [provider, id] = now().model.split("/"); effective = capContext(ctx.modelRegistry.find(provider!, id!)); } catch { /* no route now: plain "Auto" */ }
 	});
