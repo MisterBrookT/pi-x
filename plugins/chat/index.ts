@@ -16,6 +16,7 @@ import { Box, Markdown, Text } from "@earendil-works/pi-tui";
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { readFileSync } from "node:fs";
+import { execFile } from "node:child_process";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { activeBoard, board, boardName, groupedBoard, chatRoot, claimName, fixedName, isLive, nameBase, nameFree, nameOfSession, nameProblem, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
 import { startAsleep, type AlertDeps } from "./alert.ts";
@@ -39,6 +40,18 @@ const replyLine = (from: string) => `(reply: chat send to="${from}")`;
 
 /** Test seam: how wake:true starts a session (default: alert.ts launches Pi). */
 export const wakeDeps: { launch?: AlertDeps["launch"] } = {};
+/** Test seam: how the tmux command that passes pane titles out runs. */
+export const titleDeps: { tmux: (args: string[]) => void } = {
+  tmux: args => { execFile("tmux", args, { timeout: 5_000 }, quietly(() => {})); },
+};
+// brook 12-20: Otty labels a sidebar row by the terminal's OSC 0/2 title. A Pi in tmux sets its pane title, but tmux only
+// passes it to the attached terminal with set-titles on, so `tmux -L phi-hub attach` rows showed the command. tmux runs
+// this against our own session ($TMUX names the socket), so every Phi tmux server gets it with no server config.
+function passTitleOut() {
+  const pane = process.env.TMUX_PANE;
+  if (!process.env.TMUX || !pane) return;
+  titleDeps.tmux(["set-option", "-t", pane, "set-titles", "on", ";", "set-option", "-t", pane, "set-titles-string", "#{pane_title}"]);
+}
 
 export default function (pi: ExtensionAPI) {
   let me: Peer | undefined;
@@ -97,7 +110,8 @@ export default function (pi: ExtensionAPI) {
     const fam = new RegExp(`^${slug(base).replace(/[.]/g, "\\.")}(-\\d+)?$`);
     me = { name, cwd: ctx.cwd, pid: process.pid, session: sid, at: Date.now(), status: "idle", doing: "", ...(process.env.PI_SUBAGENT_PARENT_SESSION ? { parent: process.env.PI_SUBAGENT_PARENT_SESSION } : {}), ...(fam.test(name) ? {} : { chosen: true }) };
     room = join_(me, receive);
-    title(ctx);
+    title(ctx); passTitleOut();
+    setTimeout(quietly(() => title(ctx)), 0);  // Pi writes "π - name - cwd" after extensions start
     clearInterval(timer); timer = singleInterval("chat-board", () => publish(), TICK_MS);
   });
   // The terminal tab/pane title is the board name ("mango-2"), so Otty tabs match the board.
@@ -141,7 +155,7 @@ export default function (pi: ExtensionAPI) {
   pi.events?.on?.("subagent:async-started", (d: unknown) => { const r = d as { id?: unknown; sessionId?: unknown } | undefined; if (typeof r?.id === "string" && r.sessionId === me?.session) { subs.add(r.id); publish(); } });
   pi.events?.on?.("subagent:async-complete", (d: unknown) => { const r = d as { id?: unknown } | undefined; if (typeof r?.id === "string" && subs.delete(r.id)) publish(); });
   pi.on("agent_start", (_e, ctx) => { working = true; room?.update({ status: "busy" }); title(ctx); });
-  pi.on("agent_end", () => { working = false; publish(); });
+  pi.on("agent_end", (_e, ctx) => { working = false; publish(); title(ctx); });
   pi.on("session_shutdown", () => { clearInterval(timer); timer = undefined; room?.close(); room = undefined; });
 
   registerMessageRenderer(pi, MSG, (message: any, { expanded }: any, theme: any) => {

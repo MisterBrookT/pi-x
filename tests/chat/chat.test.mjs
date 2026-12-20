@@ -73,6 +73,7 @@ test("title: the terminal tab shows the board name, '<name>' with no prefix, and
   for (const f of handlers.session_start) f({}, ctx);
   t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
   assert.equal(titles.at(-1), "mango");
+  await new Promise((r) => setTimeout(r, 5));  // the deferred start re-apply (after Pi's own title)
   titles.length = 0;
   for (const f of handlers.session_info_changed) f({}, ctx);
   await new Promise((r) => setTimeout(r, 5));
