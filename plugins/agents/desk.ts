@@ -39,10 +39,10 @@ const sessions = async (hub: Hub): Promise<BoardSession[]> => {
 	if (r.status !== 200) throw new Error(`hub /api/groups answered ${r.status}`);
 	return (r.body as unknown as { sessions?: BoardSession[] }).sessions ?? [];
 };
-const setParent = async (hub: Hub, session: string, parent: string) => {
+const setParent = async (hub: Hub, session: string, parent: string, caller: string) => {
 	const refusal = homeRefusal();
 	if (refusal) throw new Error(refusal);
-	const r = await hub("/api/groups/parent", { session, parent });
+	const r = await hub("/api/groups/parent", { session, parent, caller });
 	if (r.status !== 200) throw new Error(`hub /api/groups/parent answered ${r.status}${r.body?.error ? `: ${r.body.error}` : ""}`);
 };
 
@@ -76,12 +76,12 @@ function placeOf(s: BoardSession, metas: BoardSession[], live: Set<string>): str
  */
 export async function linkMetas(hub: Hub, desk: string): Promise<number> {
 	const all = await sessions(hub), me = all.find(s => s.id === desk), live = new Set(all.map(s => s.id));
-	if (!me || me.parent) await setParent(hub, desk, "");
+	if (!me || me.parent) await setParent(hub, desk, "", `desk:${desk}`);
 	const metas = all.filter(s => s.role === META && s.id !== desk);
 	const moves: [string, string][] = metas.filter(m => m.parent !== desk).map(m => [m.id, desk]);
 	for (const s of all) { const to = s.id === desk ? undefined : placeOf(s, metas, live); if (to !== undefined) moves.push([s.id, to]); }
 	const failed: string[] = [];
-	for (const [id, to] of moves) await setParent(hub, id, to).catch((e: Error) => failed.push(`${id}: ${e.message}`));
+	for (const [id, to] of moves) await setParent(hub, id, to, `desk:${desk}`).catch((e: Error) => failed.push(`${id}: ${e.message}`));
 	if (failed.length) throw new Error(`links not set: ${failed.join("; ")}`);
 	return moves.length;
 }
@@ -91,6 +91,6 @@ export async function linkUnderDesk(hub: Hub, me: string): Promise<boolean> {
 	if (!desk || desk === me) return false;
 	const mine = (await sessions(hub)).find(s => s.id === me);
 	if (mine?.parent) return false;
-	await setParent(hub, me, desk);
+	await setParent(hub, me, desk, `desk:${desk}`);
 	return true;
 }
