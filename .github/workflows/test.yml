@@ -41,11 +41,12 @@ jobs:
           path: node_modules
           key: ${{ steps.nm.outputs.cache-primary-key }}
       # A cache hit skips npm ci and its postinstall: link the base here. The key skips the pin, so the cached pi-x may be
-      # the old pin's: npm install then fetches only the new one.
+      # an old pin's while the cached lock text already names the new sha (npm then says "up to date"; brook 12-21, #169).
+      # Drop the cached pi-x and the hidden lockfile so npm always fetches the pinned one.
       - if: steps.nm.outputs.cache-hit == 'true'
         run: |
-          sha=$(node -p 'require("./package.json").dependencies["@brooktang/pi-x"].split("#")[1]')
-          grep -q "#$sha\"" node_modules/.package-lock.json || npm install --no-save --no-audit --no-fund
+          rm -rf node_modules/@brooktang/pi-x node_modules/.package-lock.json
+          npm install --no-save --no-audit --no-fund
           node scripts/link-base.mjs
       # brook 2026-12-10: the base's eslint, file-size, knip and types checks, from the pinned base (one source).
       - if: matrix.shard == '1/3'
