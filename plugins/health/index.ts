@@ -6,6 +6,8 @@ import { singleInterval, stopSingle } from "../core/single-timer.ts";
 import { startUsage } from "./usage.ts";
 import { healthRun } from "./runner.ts";
 import { recordPrOwner } from "./builds.ts";
+import { scanOutages } from "./outages.ts";
+import { logRead } from "../core/phidb.ts";
 import { usage, view } from "./home.ts";
 import { renderText } from "./view.ts";
 import { watchSlashCommands } from "../core/usage.ts";
@@ -23,6 +25,18 @@ export function healthStatus(d: Date, c: HealthConfig): string {
   return "";
 }
 
+async function outageTick() {
+  const rows = logRead("session", Date.now() - 24 * 60 * 60_000).reduce((m, r) => {
+    const d = r.data ?? {}, fields = d.fields ?? d, id = fields.id ?? d.id ?? d.session;
+    if (id) m.set(id, { ...(m.get(id) ?? {}), id, ...fields });
+    return m;
+  }, new Map<string, Record<string, unknown>>());
+  await scanOutages({ sessions: [...rows.values()] as import("./outages.ts").SessionHealth[], notify: async a => {
+    const { makeNotify } = await import("./builds.ts");
+    await makeNotify((await import("../chat/alert.ts")).deliverAlert, async () => ({ name: "tools", lead: undefined }))(a);
+  } });
+}
+
 export default function health(pi: ExtensionAPI, opts: { now?: () => Date; config?: () => HealthConfig; log?: (e: Record<string, unknown>) => void; warned?: WarnStore } = {}) {
   const now = opts.now ?? (() => new Date()), config = opts.config ?? (() => loadConfig()), log = opts.log ?? logHealth, warned = opts.warned ?? dbWarned();
   const statusSet = statusOnce();
@@ -37,7 +51,7 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     if (!opts.now) try { startUsage(() => ({ session: ctx.sessionManager?.getSessionId?.(), name: ctx.sessionManager?.getSessionName?.(), cwd: ctx.cwd }), (fn, ms) => singleInterval("proc-usage", fn, ms)); } catch {}
     // brook 12-05 (B v2): the health runner (health/runner.ts), the one writer of system alerts on 4u; every Phi process
     // ticks it, kv health-run-at keeps it to one run per ~10 min. Subagent children never run it.
-    if (!opts.now && !process.env.PI_SUBAGENT_CHILD) singleInterval("health-run", () => { void healthRun().catch(() => {}); void import("./builds.ts").then(b => b.buildsRun()).catch(() => {}); }, TICK_MS);
+    if (!opts.now && !process.env.PI_SUBAGENT_CHILD) singleInterval("health-run", () => { void healthRun().catch(() => {}); void import("./builds.ts").then(b => b.buildsRun()).catch(() => {}); void outageTick().catch(() => {}); }, TICK_MS);
     tick(); clearInterval(timer); timer = setInterval(quietly(tick), TICK_MS); timer.unref?.();
   });
   // brook 12-19: /health is one home with subviews (home.ts), replacing /pulse: summary, dev, <repo>, agents, mac, rhythm.
