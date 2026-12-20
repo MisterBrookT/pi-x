@@ -87,7 +87,7 @@ function guard(first: Peer, current: Peer, old: number, { row, meta }: Snapshot,
 	return risks;
 }
 
-async function replace(tmux: Tmux, pane: string, first: Peer, parent: string, sessionFile?: string) {
+async function replace(tmux: Tmux, pane: string, first: Peer, parent: string, sessionFile?: string): Promise<boolean> {
 	const { name, session: id, cwd, pid: old } = first;
 	// Let Pi finish shutdown before the replacement claims its chat name. Never kill a replacement with respawn -k.
 	const prior = await tmux("show-options", "-p", "-v", "-t", pane, "remain-on-exit");
@@ -107,10 +107,11 @@ async function replace(tmux: Tmux, pane: string, first: Peer, parent: string, se
 		}
 		const command = launchCommand(cwd, "1", false, { session: sessionFile ?? id }).args.at(-1)!;
 		try { await tmux("respawn-pane", "-t", pane, "-c", cwd, "-e", "PHI_AGENT=", "-e", `PI_SESSION_ID=${parent}`, `exec ${command}`); }
-		catch { throw new Error(`${name} stopped, but its tmux pane disappeared; use session start with ${sessionFile ?? id}.`); }
+		catch { return false; }
 	} finally {
-		await tmux("set-option", "-p", "-t", pane, ...(prior ? ["remain-on-exit", prior] : ["-u", "remain-on-exit"]));
+		try { await tmux("set-option", "-p", "-t", pane, ...(prior ? ["remain-on-exit", prior] : ["-u", "remain-on-exit"])); } catch {}
 	}
+	return true;
 }
 
 function matches(next: Row | undefined, expected: Identity, first: Peer, title?: string) {
@@ -178,14 +179,15 @@ export async function restart(raw: string | undefined, caller: string | undefine
 	if (duplicate && duplicate !== old) throw new Error(`session ${id} already has a live Pi (pid ${duplicate}); refusing a duplicate.`);
 	if (board().some(p => p.session === id && p.pid !== old)) throw new Error(`Duplicate live session ${id}; not restarting.`);
 	const pane = await findPane(tmux, old, socket, name);
+	const tmuxName = pane ? await tmux("display-message", "-p", "-t", pane, "#{session_name}") : name;
 	const state = await snapshot();
 	verify(first, old, saved, state);
 	const parent = state.row ? state.row.parent : saved.parent;
 	const env = { PHI_AGENT: "", PI_SESSION_ID: parent ?? "" };
 	const workers = board().filter(p => p.parent === id).map(p => p.name);
 	const risks = guard(first, await peer(), old, state, workers, force);
-	if (pane) await replace(tmux, pane, { ...first, cwd: launchCwd }, env.PI_SESSION_ID, sessionFile);
-	else await launchPi(launchCwd, "1", { socket, hasOtty: false, session: sessionFile ?? id, env, ...(options.socket ? { spawn: async (_cmd: string, args: string[]) => { await tmux(...args.slice(2)); } } : {}) });
+	const kept = pane && await replace(tmux, pane, { ...first, cwd: launchCwd }, env.PI_SESSION_ID, sessionFile);
+	if (!kept) await launchPi(launchCwd, "1", { socket, hasOtty: false, session: sessionFile ?? id, name, tmuxName, env, ...(options.socket ? { spawn: async (_cmd: string, args: string[]) => { await tmux(...args.slice(2)); } } : {}) });
 	const pid = await confirm(snapshot, peer, first, { role: saved.role, parent }, state.row?.name, options.timeoutMs ?? WAIT);
 	return report(name, id, saved.role, parent, old, pid, risks);
 }

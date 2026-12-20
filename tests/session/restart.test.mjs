@@ -88,3 +88,20 @@ test("restart resumes by saved file path when header cwd is a symlink", { skip: 
 	};
 	assert.match(await restart(dead, caller, false, { ...opts, hub: resumed, saved: async () => ({ ...identity, file: deadSessionPath, cwd: symlinkCwd }) }), /Resumed asleep/);
 });
+
+test("restart launches a replacement when the old pane disappears after exit", { skip: !available }, async () => {
+	const name = "vanished", id = "id-vanished", dir = join(process.env.PHI_CHAT_DIR, name), file = join(dir, "me.json");
+	mkdirSync(dir);
+	const sessionPath = join(process.env.PI_CODING_AGENT_DIR, "sessions", "vanished.jsonl");
+	mkdirSync(join(process.env.PI_CODING_AGENT_DIR, "sessions"), { recursive: true });
+	writeFileSync(sessionPath, JSON.stringify({ type: "session", id, cwd }));
+	writeFileSync(file, JSON.stringify({ name, cwd, session: id, pid: 0, status: "gone" }));
+	const peer = () => JSON.parse(readFileSync(file, "utf8"));
+	const hub = async path => {
+		const p = peer().pid, item = { id, name, cwd, role: "meta", parent: "lead", busy: false, pid: p, jobList: [], subagents: [] };
+		return { status: 200, body: path === "/api/groups" ? { sessions: p ? [item] : [] } : { meta: item } };
+	};
+	const out = await restart(name, caller, false, { socket, hub, timeoutMs, saved: async () => ({ role: "meta", parent: "lead", file: sessionPath, cwd }) });
+	assert.match(out, /Resumed vanished/);
+	assert.equal(peer().session, id);
+});
