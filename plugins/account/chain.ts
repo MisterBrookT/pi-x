@@ -7,7 +7,8 @@ import { AUTO_KEY } from "../core/model-auto.ts";
 import { defaultCatalog, modelFor } from "../shared/models.ts";
 import { decide, familyOf, type Model } from "./route-decide.ts";
 import { AUTO_ROLE, migrateAutoList, roleList, setModelUsable } from "../shared/role-models.ts";
-import { current, evidence, readEvents, reportAnswer, seats } from "./route-log.ts";
+import { current, evidence, readEvents, record, reportAnswer, seats } from "./route-log.ts";
+import { AGY_PROVIDER, agyRequest } from "./agy-tools.ts";
 import { AGY_ACCOUNT, agyOutcome, agyUsage } from "./agy.ts";
 import { currentUsage } from "./accounts.ts";
 import { routingSpec } from "./routing-spec.ts";
@@ -131,6 +132,17 @@ export default function modelChain(pi: ExtensionAPI) {
 		// A scoped model Auto cannot route is said once per session, never dropped silently.
 		tellSkipped(ctx);
 		try { registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; const [provider, id] = now().model.split("/"); effective = capContext(ctx.modelRegistry.find(provider!, id!)); } catch { /* no route now: plain "Auto" */ }
+	});
+	// brook 12-21: an agy request with no tools while the session has some never runs (agy-tools.ts). The refusal is a
+	// one-minute model limit for Neon, so Auto's failover below moves to the next model; a picked agy model shows the error.
+	const agySeen = new Set<string>();
+	const agyModel = (ctx: { model?: Ref }) => ctx.model?.provider === AGY_PROVIDER ? key(ctx.model) : key(ctx.model) === AUTO_KEY ? active?.modelKey : undefined;
+	pi.on("before_provider_request", (e, ctx) => {
+		const m = agyModel(ctx);
+		if (!m?.startsWith(`${AGY_PROVIDER}/`)) return;
+		const sid = ctx.sessionManager?.getSessionId?.() ?? "", first = !agySeen.has(sid); agySeen.add(sid);
+		return agyRequest(e.payload, { session: sid, active: pi.getActiveTools?.()?.length ?? 0, first,
+			onRefuse: () => record(home(), m, AGY_ACCOUNT, { kind: "limit", scope: "model", reset: Date.now() + 60_000 }) });
 	});
 	pi.on("before_agent_start", () => { hops = 0; quiet = 0; failed = undefined; drop(); });
 	// What a request's accounts answered went to the shared log the moment the provider reported it (route-log.ts reportAnswer),
