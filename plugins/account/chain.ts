@@ -2,7 +2,7 @@ import { registerMessageRenderer } from "../core/shown-renderers.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Text } from "@earendil-works/pi-tui";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { AgentBeforeSettleEvent, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { AUTO_KEY } from "../core/model-auto.ts";
 import { defaultCatalog, modelFor } from "../shared/models.ts";
 import { decide, familyOf, type Model } from "./route-decide.ts";
@@ -68,6 +68,11 @@ function reportAgy(modelKey: string, errorMessage: string | undefined, session: 
 function reportPicked(ctx: { model?: Ref; sessionManager?: { getSessionId?: () => string } }, m: { role?: string; stopReason?: string; errorMessage?: string }): void {
 	if (!ctx.model || key(ctx.model) === AUTO_KEY || m.role !== "assistant" || m.stopReason !== "error") return;
 	reportAgy(`${ctx.model.provider}/${ctx.model.id}`, m.errorMessage, ctx.sessionManager?.getSessionId?.() ?? "");
+}
+
+// Pi omits the failed entry before retry sleep. Escape ends that sleep with outcome "error".
+function canRetry(e: AgentBeforeSettleEvent, id: string, signal?: AbortSignal): boolean {
+	return !signal?.aborted && e.outcome === "error" && (!e.context || e.context.contextEntries.some(x => x.sourceEntry.id === id && x.messages.length));
 }
 
 export default function modelChain(pi: ExtensionAPI) {
@@ -163,9 +168,9 @@ export default function modelChain(pi: ExtensionAPI) {
 	});
 	// An error turn cannot continue inside the low-level loop: retry at final settlement, on whatever decide() says now.
 	pi.on("agent_before_settle", (e, ctx) => {
-		if (key(ctx.model) !== AUTO_KEY || e.outcome !== "error" || !failed || !registry) return;
 		const was = failed;
 		failed = undefined;
+		if (key(ctx.model) !== AUTO_KEY || !was || !registry || !canRetry(e, was.id, ctx.signal)) return;
 		// Only an error before any output moves on, and one turn can never move more often than the rule has accounts.
 		if (was.output || hops >= autoModels().length * evidence().length) return;
 		const notice = (content: string) => ({ type: "custom_message" as const, customType: "phi-model-chain", content, display: true });

@@ -115,12 +115,12 @@ test("a stop names no model: the printout has no provider, and the message lists
 	assert.doesNotMatch(locked, /^x: /m, "a locked stop lists only its provider's accounts");
 });
 
-test("how long a failure waits: the reset time when known, 30 min when not, never under 1 min or over 6 h", () => {
+test("how long a failure waits: the reset time when known, 30 min when not, including short and weekly resets", () => {
 	assert.equal(untilFor(NOW, NOW + 90 * MIN), NOW + 90 * MIN);
 	assert.equal(untilFor(NOW), NOW + WAIT.unknownMs);
 	assert.equal(untilFor(NOW, NOW - 5), NOW + WAIT.unknownMs, "a reset time in the past is not known");
-	assert.equal(untilFor(NOW, NOW + 1), NOW + WAIT.minMs);
-	assert.equal(untilFor(NOW, NOW + 99 * 3600_000), NOW + WAIT.maxMs);
+	assert.equal(untilFor(NOW, NOW + 1), NOW + 1);
+	assert.equal(untilFor(NOW, NOW + 99 * 3600_000), NOW + 99 * 3600_000);
 });
 
 test("3 processes append at once: every line is whole and none is lost", async () => {

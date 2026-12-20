@@ -651,9 +651,9 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 				// accountOrder), the same for Auto and a picked model. This file only sends and reports the answer.
 				const modelKey = `${model.provider}/${model.id}`;
 				const known = new Map(accounts("claude").map(a => [a.id, a]));
-				const order = accountOrder(modelKey, "claude", options?.sessionId).flatMap(id => known.get(id) ?? []);
-				if (!order.length) throw new Error("phi-anthropic: no Claude account ready (see /account)");
-				const tried = new Set<string>();
+				const order = [...new Set(accountOrder(modelKey, "claude", options?.sessionId))].flatMap(id => known.get(id) ?? []);
+				const unavailable = "phi-anthropic: no Claude account ready (see /account)";
+				if (!order.length) throw new Error(unavailable);
 				// The account that gave the answer. The fast-mode retry goes back to it: a retry is not a new attempt,
 				// and spending a second account on it emptied a one-account stage ("this stage's accounts are used up").
 				let answered: Account | undefined;
@@ -667,8 +667,7 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 					if (answered) { const res = await send(answered); if (!options?.signal?.aborted) told(answered, res, res.ok ? "" : await res.clone().text().catch(() => "")); return res; }
 					let last: Response | undefined, unread: unknown;
 					for (const account of order) {
-						if (tried.has(account.id)) continue;
-						tried.add(account.id);
+						options?.signal?.throwIfAborted();
 						if (last) await last.body?.cancel().catch(() => undefined);
 						let res: Response;
 						try { res = await send(account); }
@@ -685,10 +684,9 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 						if (outcome.kind !== "limit" && outcome.kind !== "auth") return res;
 					}
 					if (last) return last;
-					throw unread ?? new Error("phi-anthropic: no Claude account ready (every account was tried)");
+					throw unread ?? new Error(unavailable);
 				};
-				let response: Response;
-				response = await sendAll();
+				let response = await sendAll();
 				await options?.onResponse?.({ status: response.status, headers: Object.fromEntries(response.headers.entries()) }, model);
 
 				const initialError = !response.ok ? await response.clone().text().catch(() => "") : "";
@@ -714,6 +712,8 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 
 				if (!response.ok || !response.body) {
 					const errText = await response.text().catch(() => "");
+					// Pi retries raw 429s before role/Auto settlement. The account layer already logged the reset.
+					if (classifyClaude(response.status, errText, response.headers, { oauth }).kind === "limit") throw new Error(unavailable);
 					throw new Error(`Anthropic API error ${response.status}: ${errText}`);
 				}
 

@@ -137,13 +137,13 @@ test("a picked model: a limit on the first account moves to the next, is logged,
   assert.equal(Object.values(usage()).some(u => u.coolUntil), false, "the provider rests no account itself");
 });
 
-test("a picked model with every account limited still asks the best one, so the provider's own answer is shown", async () => {
+test("a picked model with every account limited stops without another request", async () => {
   inventory([namedAccount, ownAccount]);
   let requests = 0;
   const limit = async () => { requests++; return new Response('{"type":"error","error":{"type":"rate_limit_error","message":"limit"}}', { status: 429 }); };
   assert.equal((await run(limit)).type, "error");
   assert.equal(requests, 2, "one try per account");
   const again = await run(limit);
-  assert.equal(requests, 3, "then one account per request, never none");
-  assert.match(again.error.errorMessage, /429/);
+  assert.equal(requests, 2);
+  assert.match(again.error.errorMessage, /no Claude account ready/);
 });

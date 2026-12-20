@@ -59,6 +59,10 @@ test('one failed entry makes exactly one hop; user and tool results are not edit
   return [`${routed.provider}/${routed.id}`, await handlers.agent_before_settle({outcome:'error'},ctx)];
  };
  await handlers.before_agent_start({},ctx);
+ vm.route({},ctx);
+ handlers.turn_end({message:{role:'assistant',stopReason:'error',errorMessage:'429'},messageEntryId:'cancelled'},ctx);
+ const context={contextEntries:[{sourceEntry:{id:'cancelled'},messages:[]}]};
+ assert.equal(await handlers.agent_before_settle({outcome:'error',context},ctx),undefined,'Escape: Pi already omitted the error before retry sleep');
  let [from,r]=await quota('own','failed','429 secret-token');
  assert.equal(from,DEFAULT_CHAIN[0]);
  assert.deepEqual(r.entries[0],{type:'context_edit',targetId:'failed',replacement:null});

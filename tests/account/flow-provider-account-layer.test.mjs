@@ -46,6 +46,55 @@ test('Claude + fast mode: a fast-only 429 retries at normal speed on the same ac
 	} finally { setFastModeEnabled(false); clearFastModeFallbacks(); }
 });
 
+test('three empty Claude accounts stay out until a fresh reading after the real reset', async t => {
+	const { isRetryableAssistantError } = await import('@earendil-works/pi-ai/compat');
+	const { recordUsage } = await import('../../plugins/account/accounts.ts');
+	const ids = ['one', 'two', 'three'];
+	fresh(ids.map(id => ({ id, label: id })));
+	const day = 24 * 3600_000, reset = Math.ceil((Date.now() + day) / 1000) * 1000;
+	t.mock.timers.enable({ apis: ['Date'], now: reset - day });
+	let calls = 0;
+	const deny = async () => {
+		calls++;
+		return new Response('rate_limit_error', { status: 429, headers: { 'anthropic-ratelimit-unified-reset': String(reset / 1000) } });
+	};
+	const last = await runClaude(deny);
+	assert.equal(calls, ids.length);
+	assert.equal(isRetryableAssistantError(last.error), false);
+	assert.match(last.error.errorMessage, /no Claude account ready/);
+	for (const id of ids) recordUsage(id, { left: 0 });
+	await runClaude(deny);
+	t.mock.timers.tick(day - 1);
+	recordUsage(ids[0], { left: 100 });
+	await runClaude(deny);
+	t.mock.timers.tick(1);
+	await runClaude(deny);
+	assert.equal(calls, ids.length);
+	recordUsage(ids[0], { left: 100 });
+	assert.equal((await runClaude(async () => sse())).type, 'done');
+});
+
+test('Codex always prefers crew, falls back to apple and leaves it on recovery', async () => {
+	const { recordUsage } = await import('../../plugins/account/accounts.ts');
+	const { accountOrder } = await import('../../plugins/account/route-log.ts');
+	const ids = ['apple', 'other', 'crew'];
+	writeFileSync(join(process.env.PHI_HOME, 'auth.json'), '{}');
+	fresh(ids.map(id => ({ id, label: id, provider: 'codex', dir: process.env.PHI_HOME })));
+	const calls = [];
+	const stream = createPhiCodexStream({ accounts: () => ids.map(acct), token: async h => h,
+		inner: async function* (_m, _c, o) { calls.push(o.apiKey); yield { type: 'done', message: { role: 'assistant' } }; } });
+	const run = async id => { for await (const _ of stream({ provider: 'phi-codex', id }, {}, { sessionId: 's' })) { /* drain */ } };
+	const astra = 'gpt-6.3-astra';
+	assert.deepEqual(accountOrder('phi-codex/' + astra, 'codex'), ['crew', 'other', 'apple']);
+	recordUsage('other', { left: 0 });
+	recordUsage('crew', { left: 0 });
+	await run(astra);
+	recordUsage('crew', { left: 1 });
+	await run(astra);
+	await run('another-model');
+	assert.deepEqual(calls, ['/fake/apple', '/fake/crew', '/fake/crew']);
+});
+
 const error = { role: 'assistant', content: [], errorMessage: 'usage_limit_reached', stopReason: 'error' };
 const acct = id => ({ id, dir: '/fake/' + id });
 test('Codex: follows the account layer order and reports each answer; never rotates after visible output', async () => {

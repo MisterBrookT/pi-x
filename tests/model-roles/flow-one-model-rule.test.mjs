@@ -108,6 +108,33 @@ function roleSession(role, { model, entries = [] } = {}) {
 	return { s, ctx, pi, api, fire, entries };
 }
 
+test("Auto and a role skip empty Claude for Astra and return on fresh quota", async t => {
+	logClear("route-event", home);
+	const before = roleList("auto"), desk = roleList("desk");
+	t.after(() => { setRole("auto", before); setRole("desk", desk); seed(home, "accounts-usage.json", {}); });
+	for (const role of ["auto", "desk"]) setRole(role, [ref(FABLE), ref(ASTRA)]);
+	const r = roleSession("desk", { model: ref(FABLE) });
+	await r.fire("session_start", { reason: "startup" });
+	for (const [left, expected] of [[0, ASTRA], [21, FABLE]]) {
+		seed(home, "accounts-usage.json", { own: { left, checkedAt: Date.now() } });
+		await r.fire("before_agent_start");
+		assert.equal(key(r.s.model), expected);
+		assert.equal(key(vm.route({}, r.ctx).model), expected);
+	}
+});
+
+test("Escape during Pi retry sleep leaves an omitted error: the role must not edit or continue again", async () => {
+	logClear("route-event", home); agyQuota(40);
+	const r = roleSession("desk");
+	await r.fire("session_start", { reason: "startup" });
+	await r.fire("before_agent_start");
+	record(home, NEON, "google-agy", { kind: "limit", scope: "account", reset: Date.now() + 3600_000 });
+	await r.fire("turn_end", { message: { role: "assistant", stopReason: "error" }, messageEntryId: "failed" });
+	const context = { contextEntries: [{ sourceEntry: { id: "failed" }, messages: [] }] };
+	assert.equal(await r.fire("agent_before_settle", { outcome: "error", context }), undefined);
+	assert.equal(key(r.s.model), NEON);
+});
+
 test("a role session on a model that hits its limit re-picks at the turn boundary, drops the failed request, continues; returns after reset", async () => {
 	logClear("route-event", home); agyQuota(40);
 	const r = roleSession("desk");

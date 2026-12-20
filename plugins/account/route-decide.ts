@@ -59,7 +59,15 @@ const seatOf = (seats: Seat[], session: string, f: Family) => seats.filter(s => 
 function account(m: Model, accounts: Acct[], failed: Ev[], now: number, seats: Seat[], session: string, ask: Ask, spec: RoutingSpec): Decision | undefined {
 	const r = spec.account, child = !!ask.parent, mine = seatOf(seats, session, m.family);
 	const ids = pool(m, accounts, failed, seats, session, now, child ? r.spread_new_subagent : r.spread_new_session);
-	const keep = (id: string) => ({ model: m.model, family: m.family, account: id, accounts: [id, ...ids.filter(x => x !== id)] });
+	const keep = (id: string) => {
+		const order = [id, ...ids.filter(x => x !== id)];
+		// A fallback seat is temporary. Rank eligible Codex accounts above stickiness and spread, never above availability.
+		if (m.family === "codex") {
+			const rank = (name: string) => name === "crew" ? -1 : name === "apple" ? 1 : 0;
+			order.sort((a, b) => rank(a) - rank(b));
+		}
+		return { model: m.model, family: m.family, account: order[0]!, accounts: order };
+	};
 	if (mine && r.keep_while_working && ids.includes(mine)) return keep(mine);
 	// Its account is out: without next_on_limit the session does not move to another account of this provider.
 	if (mine && r.keep_while_working && !r.next_on_limit) return undefined;

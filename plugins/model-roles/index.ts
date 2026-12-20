@@ -127,9 +127,11 @@ export default function modelRoles(pi: ExtensionAPI, opts: { tickMs?: number; se
 	pi.on("agent_before_settle", async (e, ctx) => {
 		const was = failed;
 		failed = undefined;
-		if (e.outcome !== "error" || !was || was.output || hops >= 5) return;
+		if (e.outcome !== "error" || !was || was.output || hops >= 5 || ctx.signal?.aborted) return;
+		// Escape during Pi's retry sleep leaves an error already omitted by Pi. Never restart it.
+		if (e.context && !e.context.contextEntries.some(x => x.sourceEntry.id === was.id && x.messages.length)) return;
 		const r = await applier.repick(ctx, false).catch(() => undefined);
-		if (!r) return;
+		if (!r || ctx.signal?.aborted) return;
 		hops++;
 		return { entries: [{ type: "context_edit" as const, targetId: was.id, replacement: null },
 			{ type: "custom_message" as const, customType: "phi-model-chain", content: `Role switched to ${r}`, display: true }], continue: true };

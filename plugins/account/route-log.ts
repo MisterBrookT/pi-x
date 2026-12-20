@@ -14,8 +14,8 @@ import { ROUTING_DEFAULTS, routingSpec, type RoutingSpec } from "./routing-spec.
 
 /** Bump when the meaning of an event line changes. */
 export const ROUTER_V = 1;
-// A failed account waits until the time the provider's answer named (retry-after, reset header), within these bounds.
-export const WAIT = { unknownMs: 30 * 60_000, minMs: 60_000, maxMs: 6 * 3600_000 };
+// A failed account waits until the time the provider's answer named (retry-after, reset header).
+export const WAIT = { unknownMs: 30 * 60_000 };
 const KEEP_MS = 7 * 24 * 3600_000;
 const EXHAUSTED = "Auto stopped: no provider has a usable account.";
 const clock = (t?: number) => t ? new Date(t).toLocaleString("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "unknown";
@@ -31,8 +31,8 @@ function stopMessage(accts: Acct[], events: Ev[], now: number, families: Family[
 	return [head, ...lines, "/model to switch."].join("\n");
 }
 
-/** When a failure may be over: the reset time if known, within WAIT. */
-export const untilFor = (now: number, reset?: number) => Math.min(Math.max(Number.isFinite(reset) && reset! > now ? reset! : now + WAIT.unknownMs, now + WAIT.minMs), now + WAIT.maxMs);
+/** When a failure may be over: the provider reset when known, otherwise a short default. */
+export const untilFor = (now: number, reset?: number) => reset !== undefined && Number.isFinite(reset) && reset > now ? reset : now + WAIT.unknownMs;
 
 /** One row per failure in phi.db (SQLite WAL: many processes append safely). */
 export function appendEvent(home: string, e: Omit<Ev, "v">): void {
@@ -104,15 +104,14 @@ export function seats(): Seat[] {
 
 /**
  * The account layer, the same for Auto and a picked model (brook 12-09: "two layers"; Auto only picks the model). The
- * accounts this request may try, in order: decide() with the model locked, so the session keeps its account. When every
- * account has a failure on record, the best one is still tried, so the provider's own answer is what the user sees.
+ * accounts this request may try, in order: decide() with the model locked, never bypassing usage or live failures.
  */
 export function accountOrder(model: string, family: Family, sessionId?: string, now = Date.now()): string[] {
 	const all = evidence(now), m = { model, family }, seat = sessionId ?? "", s = seats(), spec = routingSpec();
 	// Locked to this model's provider: moving to another provider is Auto's job, one layer up.
 	const one = { ...spec, provider: { ...spec.provider, switch_when_locked_out: false } }, ask: Ask = { locked: m, parent: process.env.PI_SUBAGENT_PARENT_SESSION };
 	const d = decide([], all, readEvents(phiHome(), now), now, s, seat, one, ask);
-	return d?.accounts ?? decide([], all.map(a => ({ ...a, left: a.left === 0 ? undefined : a.left })), [], now, s, seat, one, ask)?.accounts.slice(0, 1) ?? [];
+	return d?.accounts ?? [];
 }
 /**
  * What an account the provider really tried answered. A limit or login failure goes to the failure log at once (so Auto,
