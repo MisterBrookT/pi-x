@@ -3,9 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "description": "Pi extensions for background work, agents, providers and interactive tools. Optional Phi integration.",
-  "keywords": ["pi-package"],
+  "keywords": [
+    "pi-package"
+  ],
   "phi": {
-    "base": "git+https://github.com/MisterBrookT/phi.git#5ce2cbdbcbf6b95c1c83f2246a060771cb7c1d34"
+    "base": "git+https://github.com/MisterBrookT/phi.git#455c9324e979704be1c63dd29d1789ddf15316b2"
   },
   "type": "module",
   "engines": {
@@ -71,10 +73,18 @@
     "typebox": "*"
   },
   "peerDependenciesMeta": {
-    "@earendil-works/pi-ai": { "optional": true },
-    "@earendil-works/pi-coding-agent": { "optional": true },
-    "@earendil-works/pi-tui": { "optional": true },
-    "typebox": { "optional": true }
+    "@earendil-works/pi-ai": {
+      "optional": true
+    },
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@earendil-works/pi-tui": {
+      "optional": true
+    },
+    "typebox": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@earendil-works/pi-ai": "1.10.0",
