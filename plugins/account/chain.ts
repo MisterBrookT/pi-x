@@ -124,7 +124,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 			registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; role = sessionRole(ctx);
 			const d = now(), [provider, id] = d.model.split("/");
 			active = { at: Date.now(), modelKey: d.model };
-			effective = capContext(ctx.modelRegistry.find(provider!, id!));
+			const found = ctx.modelRegistry.find(provider!, id!); effective = found && capContext(found);
 			// brook 12-21: each role entry's own :thinking (neon:high -> fable:medium ...), else the session's level.
 			return { model: effective, thinkingLevel: autoThinking(d.model, role) ?? request.thinkingLevel, state: { effective: key(effective) } };
 		},
@@ -153,7 +153,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 		// A scoped model Auto cannot route is said once per session, never dropped silently.
 		role = sessionRole(ctx);
 		tellSkipped(ctx);
-		try { registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; const [provider, id] = now().model.split("/"); effective = capContext(ctx.modelRegistry.find(provider!, id!)); } catch { /* no route now: plain "Auto" */ }
+		try { registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; const [provider, id] = now().model.split("/"); const found = ctx.modelRegistry.find(provider!, id!); effective = found && capContext(found); } catch { /* no route now: plain "Auto" */ }
 		idleCtx = ctx;
 		// Idle only: a turn already routes each request. No usage recheck from here (no network on a timer).
 		singleInterval("auto-route-follow", () => { const c = idleCtx; if (c && registry && key(c.model) === AUTO_KEY && c.isIdle?.() !== false) try { follow(false); } catch { /* no route now: keep the label */ } }, followMs);

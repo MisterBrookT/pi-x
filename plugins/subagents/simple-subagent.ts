@@ -57,7 +57,9 @@ export function childModel(requested: string | undefined, parent: SubagentParent
 }
 
 /** Translate a small public contract into the upstream executor's existing API. */
-export function subagentRequest(input: Record<string, unknown>, parent?: SubagentParent): Record<string, unknown> {
+export function subagentRequest(params: unknown, parent?: SubagentParent): Record<string, unknown> {
+  if (!params || typeof params !== "object") throw new Error("subagent arguments must be an object");
+  const input: Record<string, unknown> = { ...params };
   const allowed = new Set(["action", "tasks", "worktree", "context", "id", "message", "index"]);
   for (const key of Object.keys(input)) if (!allowed.has(key)) throw new Error(`Unsupported subagent field: ${key}`);
   const { action, tasks, worktree, context, id, message, index } = input;

@@ -8,9 +8,10 @@ import { registerMessageRenderer } from "../core/shown-renderers.ts";
 import { quietly } from "../core/stale.ts";
 import { nativeCallText } from "../core/tool-summary.ts";
 import { singleInterval } from "../core/single-timer.ts";
-import { onTalkChange, setTalk, talkSend, talkText, TALK_STATUS , loadTalk, TALK_QUEUE_MSG, TALK_QUEUE_STATUS, talkQueueText, talkQueueList, talkQueueRead } from "../core/talk.ts";
+import { onTalkChange, setTalk, talkText, TALK_STATUS , loadTalk, TALK_QUEUE_MSG, TALK_QUEUE_STATUS, talkQueueText, talkQueueList, talkQueueRead } from "../core/talk.ts";
 import { renderInjection } from "../core/inject.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
+import { talkVia } from "../shared/talk-send.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Box, Markdown, Text } from "@earendil-works/pi-tui";
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
@@ -62,7 +63,7 @@ export default function (pi: ExtensionAPI) {
   let timer: ReturnType<typeof setInterval> | undefined;
   let working = false;
   const receive = (n: Note) => {
-    talkSend(pi.sendMessage.bind(pi), { customType: MSG, display: true, details: n, content: format(n) }, DELIVERY);
+    talkVia(pi)({ customType: MSG, display: true, details: n, content: format(n) }, DELIVERY);
   };
 
   // /talk (brook 11-08): hold job reports and session replies while brook talks here; /talk again lets them in.

@@ -36,7 +36,7 @@ export default function (pi: ExtensionAPI) {
 			open = true;
 			const ac = new AbortController();
 			// The fork, taken now. Everything below works on these copies; the session is only read.
-			const fork = forkMessages(convertToLlm(ctx.sessionManager.buildSessionContext().messages as any), live);
+			const fork = forkMessages(convertToLlm(ctx.sessionManager.buildSessionProjection().messages), live);
 			// A short prompt of its own: the job's full prompt was refused by the OAuth provider for this side call (400, 11-03).
 			// The job's knowledge comes through the forked conversation, not the prompt.
 			const systemPrompt = `You are a coding assistant. Working directory: ${ctx.cwd}.` + BTW_NOTE;

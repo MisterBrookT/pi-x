@@ -1,5 +1,6 @@
 import { withSpecialistExposure } from "../core/tool-discovery.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { filesFor, indexAll, indexFile, readEntry, search } from "./store.ts";
 
@@ -9,7 +10,7 @@ export default function registerHistory(pi: ExtensionAPI) {
 	const refresh = (ctx: ExtensionContext) => { const f = current(ctx); if (f) try { indexFile(f); } catch { /* index is best effort */ } };
 	pi.on("agent_end", (_e, ctx) => refresh(ctx));
 
-	pi.registerTool(withSpecialistExposure({
+	pi.registerTool(withSpecialistExposure(defineTool({
 		name: "history_search",
 		label: "History search",
 		description: "Search past conversation in Pi sessions, including what compaction dropped: user text, assistant text and compaction summaries (no tool output). Returns short snippets with time, session and id; read a whole message with history_read.",
@@ -31,9 +32,9 @@ export default function registerHistory(pi: ExtensionAPI) {
 			const text = hits.length ? hits.map(h => `${h.at.slice(0, 16).replace("T", " ")}, ${h.session}, ${h.role}, id ${h.id}\n${h.snippet}`).join("\n\n") : `No match for "${p.query}"${p.session ? "" : " in this session (try session=\"all\")"}.`;
 			return { content: [{ type: "text", text }], details: { hits: hits.map(({ snippet: _, ...h }) => h) } };
 		},
-	}));
+	})));
 
-	pi.registerTool(withSpecialistExposure({
+	pi.registerTool(withSpecialistExposure(defineTool({
 		name: "history_read",
 		label: "History read",
 		description: "Read one past message by the id from history_search (up to 4000 characters; offset pages through longer ones).",
@@ -45,5 +46,5 @@ export default function registerHistory(pi: ExtensionAPI) {
 			const r = readEntry(p.id, p.offset ?? 0);
 			return { content: [{ type: "text", text: r ? `${r.at.slice(0, 16).replace("T", " ")}, ${r.session}, ${r.role}\n${r.text}` : `No message ${p.id}.` }], details: r ? { id: r.id, total: r.total } : {} };
 		},
-	}));
+	})));
 }

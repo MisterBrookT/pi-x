@@ -4,13 +4,14 @@ import { homedir } from "node:os";
 import { extname, join } from "node:path";
 import { Type } from "typebox";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { defineTool } from "@earendil-works/pi-coding-agent";
 import { generateImages, type Runner } from "./generate.ts";
 
 const MIME: Record<string, string> = { ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg" };
 const imageOutDir = () => process.env.PHI_IMAGE_DIR ?? join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "artifacts", "images");
 
 export default function (pi: ExtensionAPI, run?: Runner) {
-  pi.registerTool(withSpecialistExposure({
+  pi.registerTool(withSpecialistExposure(defineTool({
     name: "generate_image",
     label: "Generate image",
     description: "Generate or edit images on brook's ChatGPT/Codex subscription (official Codex CLI; the backend picks the model). Returns saved file paths and the images. Takes up to 3 minutes.",
@@ -32,5 +33,5 @@ export default function (pi: ExtensionAPI, run?: Runner) {
         details: { images },
       };
     },
-  }));
+  })));
 }

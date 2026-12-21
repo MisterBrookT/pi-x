@@ -29,7 +29,7 @@ export const advanceSpinnerFrames = (line: string, steps: number): string => {
   return [...line].map(character => SUBAGENT_SPINNER_FRAMES.includes(character) ? frame : character).join("");
 };
 
-export const hasSpinnerFrame = (lines: string[]): boolean =>
+export const hasSpinnerFrame = (lines: readonly string[]): boolean =>
   lines.some(line => [...line].some(character => SUBAGENT_SPINNER_FRAMES.includes(character)));
 
 type WidgetFactory = (tui: TUI, theme: ExtensionContext["ui"]["theme"]) => Component & { dispose?(): void };
@@ -100,9 +100,10 @@ const animatedUis = new WeakMap<object, ExtensionContext["ui"]>();
  * Wrappers are cached per underlying object because upstream compares context and
  * ui identity to decide when to re-register widgets.
  */
-export function withAnimatedSubagentWidgets(ctx: ExtensionContext): ExtensionContext {
+export function withAnimatedSubagentWidgets<C extends ExtensionContext>(ctx: C): C {
   if (!ctx || typeof ctx !== "object" || ctx.mode !== "tui") return ctx;
-  const cachedContext = animatedContexts.get(ctx);
+  // The map only holds a Proxy of its own key, so the cached value has the key's type.
+  const cachedContext = animatedContexts.get(ctx) as C | undefined;
   if (cachedContext) return cachedContext;
   const animated = new Proxy(ctx, {
     get(target, property, receiver) {

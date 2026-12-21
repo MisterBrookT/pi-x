@@ -58,7 +58,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	// brook 11-10: one tool, flat items. add / update / remove / list. 11-11: remember asks brook now as a normal question (Save / Don't save / his own words: not written, sent back).
 	const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 	const listText = () => listItems(deps.dir).map(i => `- ${i.id}  ${i.text}  (${i.source})`).join("\n") || "(empty)";
-	const rememberFact = async (p: { target?: string; person?: string; aliases?: string[]; add?: string[]; remove?: string[] }, ctx: any, id = "remember") => {
+	const rememberFact = async (p: { target?: unknown; person?: string; aliases?: string[]; add?: string[]; remove?: string[] }, ctx: any, id = "remember") => {
 		// brook 12-01: people are written directly to the people table, no Save / Don't save.
 		if (String(p.target ?? "").toLowerCase() === "person" || (!p.target && p.person)) return say(rememberPerson(p, deps.dir));
 		const t = memoryTarget(p as any), dir = memoryDirOf(deps.dir), add = p.add ?? [], rm = p.remove ?? [];

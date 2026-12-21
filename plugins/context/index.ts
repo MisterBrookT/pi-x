@@ -28,10 +28,10 @@ const schemaChars = (pi: ExtensionAPI): { chars: number; count: number } => {
  * The full branch would overstate a compacted session, sometimes by an order of
  * magnitude, because the summarized history is no longer sent.
  */
-const contextEntries = (ctx: ExtensionContext): unknown[] => {
+const contextEntries = (ctx: ExtensionContext) => {
 	const manager = ctx.sessionManager;
 	const build = manager.buildContextEntries?.bind(manager);
-	return (build ? build() : manager.getBranch()) as unknown[];
+	return build ? build() : manager.getBranch();
 };
 
 export const report = (pi: ExtensionAPI, ctx: ExtensionContext) => {

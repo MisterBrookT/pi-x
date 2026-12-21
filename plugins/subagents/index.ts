@@ -61,9 +61,9 @@ function boundedSubagentTool(pi: ExtensionAPI, tool: RegisteredTool) {
   const execute = tool.execute.bind(tool);
   pi.registerTool({
     ...tool,
-    execute(toolCallId: string, params: Record<string, unknown>, signal: AbortSignal, onUpdate: unknown, rawCtx: unknown) {
+    execute(toolCallId: string, params: Record<string, unknown>, signal: AbortSignal, onUpdate: Parameters<typeof execute>[3], rawCtx: unknown) {
       toolCtx = rawCtx;
-      const ctx = withFleetLine(withAnimatedSubagentWidgets(rawCtx as Parameters<typeof withAnimatedSubagentWidgets>[0]));
+      const ctx = withFleetLine(withAnimatedSubagentWidgets(rawCtx as Parameters<typeof execute>[4]));
       return execute(toolCallId, params, signal, onUpdate, ctx);
     },
   });

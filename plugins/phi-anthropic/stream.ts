@@ -458,11 +458,14 @@ export interface PhiAnthropicStreamConfig {
 	debug?: boolean;
 }
 
+/** Pi calls one handler as both stream (full API options) and streamSimple: tool_choice is copied through as given. */
+type PhiStreamOptions = Omit<SimpleStreamOptions, "toolChoice"> & { toolChoice?: unknown };
+
 export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) {
 	return function streamPhiAnthropic(
 		model: Model<any>,
 		context: Context,
-		options?: SimpleStreamOptions,
+		options?: PhiStreamOptions,
 	): AssistantMessageEventStream {
 		const stream = createAssistantMessageEventStream();
 		// Pi 0.86 stores instructions and tool deltas in system messages. This
@@ -583,7 +586,7 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 
 				if (thinkingRequested) {
 					const level = options!.reasoning as string;
-					if (model.compat?.forceAdaptiveThinking) {
+					if (model.compat && "forceAdaptiveThinking" in model.compat && model.compat.forceAdaptiveThinking) {
 						body.thinking = {
 							type: "adaptive",
 							...(prefixBound(model.id)

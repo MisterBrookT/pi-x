@@ -1,6 +1,6 @@
 import { createBashToolDefinition, type ExtensionAPI, truncateTail } from "@earendil-works/pi-coding-agent";
 import { StringEnum } from "@earendil-works/pi-ai";
-import { talkSend } from "../core/talk.ts";
+import { talkVia } from "../shared/talk-send.ts";
 import { adoptRunning, dropFinished } from "./adopt-running.ts";
 import { SUBAGENT_JOBS_SEEN, runningAgents } from "../core/subagent-line.ts";
 import { takeTurnResume, TURN_RESUME_TEXT } from "../core/turn-resume.ts";
@@ -300,7 +300,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 
 	const makeHost = (ctx: { hasUI: boolean; ui: { notify: (m: string, t?: any) => void; setStatus: (key: string, text?: string) => void } }): Host => ({
 		closed: () => closed,
-		send: (message, options) => talkSend(pi.sendMessage.bind(pi), message, options),
+		send: (message, options) => talkVia(pi)(message, options),
 		changed: () => showStatus(ctx),
 		ended: (job) => { tracker.ended("background", job.id); armQuiet(); showStatus(ctx); quiet(() => pi.events.emit(BACKGROUND_JOB_END, { id: job.id, state: job.state })); },
 		notify: (text) => { quiet(() => { if (!closed && ctx.hasUI) ctx.ui.notify(text, "error"); }); },

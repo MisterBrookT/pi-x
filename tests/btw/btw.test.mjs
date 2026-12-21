@@ -71,7 +71,7 @@ test("/btw on the real command shape: forks the full session, streams, scrolls o
   let session = [user("tune the bins"), asst([{ type: "text", text: "Working on bins." }])];
   const calls = [], wrote = [];
   const ctx = (onShow) => ({ hasUI: true, cwd: process.cwd(), model: { id: "m" }, getSystemPrompt: () => "SYS", isIdle: () => false,
-    sessionManager: { buildSessionContext: () => ({ messages: session }), getSessionId: () => "s1", getSessionName: () => "s1" },
+    sessionManager: { buildSessionProjection: () => ({ messages: session }), getSessionId: () => "s1", getSessionName: () => "s1" },
     modelRegistry: { streamSimple: (_m, c) => { calls.push(structuredClone(c.messages)); calls.at(-1).sys = c.systemPrompt; calls.at(-1).tools = c.tools.map(t => t.name); return streamOf(asst([{ type: "text", text: "Answer " + "long ".repeat(400) }])); } },
     ui: { custom: async (factory, opts) => { assert.equal(opts.overlay, true);
       let closed = false; const tui = { requestRender() {}, terminal: { rows: 24, write: (s) => wrote.push(s) } }, theme = { fg: (_c, s) => s, bg: (_c, s) => s };

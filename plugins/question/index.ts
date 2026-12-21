@@ -244,7 +244,7 @@ async function askMany(pi: ExtensionAPI, id: string, qs: Asked[], ctx: any) {
 	});
 	quiet();
 	off(); untrack();
-	try { if (!offline) pi.events.emit(QUESTION_CLOSE, { id, answer: result?.map((a, i) => qs.length > 1 ? `${qs[i].header}: ${a}` : a).join("; ") }); } catch { /* stale bus after a /reload */ }
+	try { if (!offline) pi.events.emit(QUESTION_CLOSE, { id, answer: result?.map((a: string, i: number) => qs.length > 1 ? `${qs[i].header}: ${a}` : a).join("; ") }); } catch { /* stale bus after a /reload */ }
 	if (!result) return { content: [{ type: "text" as const, text: "User cancelled the questions" }], details: { many: null, headers } };
 	const many = qs.map((q, i) => ({ header: q.header, answer: result[i] }));
 	const lines = many.map((m, i) => `${m.header}: ${m.answer}${qs[i].options.some(o => o.label === m.answer) ? "" : " (wrote)"}`).join("\n");

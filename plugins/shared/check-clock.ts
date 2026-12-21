@@ -12,7 +12,7 @@
 import { quiet, quietly } from "../core/stale.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { injector } from "../core/inject.ts";
-import { talkSend } from "../core/talk.ts";
+import { talkVia } from "./talk-send.ts";
 import { clock as hhmm, WAIT_CHECKS } from "./tracker.ts";
 import { Type } from "typebox";
 
@@ -109,7 +109,7 @@ export function sharedClock(pi: ExtensionAPI, o: { timers?: Timers; now?: () => 
 	const key = (pi.events ?? pi) as object;
 	let c = all.get(key);
 	if (!c) {
-		const inject = injector(pi, "phi-check", (m, opt) => talkSend(pi.sendMessage.bind(pi), m, opt));
+		const inject = injector(pi, "phi-check", (m, opt) => talkVia(pi)(m, opt));
 		c = createCheckClock({ ...o, send: (text, n) => inject({ kind: "check", summary: `${n} open wait${n === 1 ? "" : "s"}`, text }, { triggerTurn: true, deliverAs: "followUp" }),
 			changed: () => quiet(() => pi.events?.emit?.(CHECK_CHANGED, {})) });
 		all.set(key, c);

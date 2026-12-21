@@ -11,12 +11,6 @@ export function createStateReminder(pi: ExtensionAPI, customType: string, kind: 
 			for (const entry of ctx.sessionManager.buildContextEntries()) {
 				if (entry.type === "custom_message" && entry.customType === customType && typeof entry.content === "string") {
 					lastContent = entry.content;
-				} else if (entry.type === "compaction") {
-					for (const message of entry.retainedTail ?? []) {
-						if (message.role === "custom" && message.customType === customType && typeof message.content === "string") {
-							lastContent = message.content;
-						}
-					}
 				}
 			}
 		},

@@ -2,7 +2,7 @@
  * The one question picker (brook 11-11: memory asks "should just as a normal question"): the question tool and the
  * remember asks through askQuestion. Lives in core because plugins never import plugins.
  */
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Editor, type EditorTheme, Key, matchesKey, Text, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { brookOnline, offlineNote } from "../core/ask-timeout.ts";
 import { QUESTION_OPEN, QUESTION_CLOSE, QUESTION_ANSWER, trackQuestion } from "../core/question-events.ts";
@@ -75,7 +75,7 @@ export function renderQuestion(state: { question: string; context?: string; opti
  * remember reuses it, so every ask offers the options plus a typed "Something else".
  * brook 11-11: online (a message in the last 30 min) waits for his click, no timeout; offline takes offlinePick
  * (0-based, default the first option) at once and says so. null always waits. */
-export async function askQuestion(events: ExtensionAPI["events"], _toolCallId: string, params: { question: string; context?: string; options: OptionWithDesc[] }, ctx: any, offlinePick: number | null = 0, now = Date.now()): Promise<{ result: { answer: string; wasCustom: boolean; index?: number } | null | undefined; offline: boolean }> {
+export async function askQuestion(events: ExtensionAPI["events"], _toolCallId: string, params: { question: string; context?: string; options: OptionWithDesc[] }, ctx: ExtensionContext, offlinePick: number | null = 0, now = Date.now()): Promise<{ result: { answer: string; wasCustom: boolean; index?: number } | null | undefined; offline: boolean }> {
 	const pi = { events };
 	const auto = offlinePick === null ? undefined : params.options[offlinePick];
 	if (auto && !brookOnline(now)) {

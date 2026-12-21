@@ -17,7 +17,7 @@ import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { claudeUsageWindows, isStale, windows } from "@brooktang/kaji-quota";
 
-export interface Account { id: string; label: string; email?: string; provider?: string; configDir?: string; dir?: string; disabled?: boolean }
+export interface Account { id: string; label: string; email?: string; provider?: AccountEntry["provider"]; configDir?: string; dir?: string; disabled?: boolean }
 export interface Usage { left?: number; resetsAt?: string; fiveHourLeft?: number; fiveHourResetsAt?: string; sevenDayLeft?: number; sevenDayResetsAt?: string; checkedAt?: number }
 
 import { kvGet, kvSet } from "../core/phidb.ts";
