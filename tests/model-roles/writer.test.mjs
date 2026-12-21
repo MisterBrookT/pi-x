@@ -3,12 +3,40 @@
 // its own effort. Can add/remove/reorder fallbacks; 'auto' clears the role." One writer: keeps comments, atomic, validated.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clearRole, DEFAULT_MODELS_YAML, readApplyStamp, readRoleModels, roleList, setRole } from "../../plugins/shared/role-models.ts";
 
 const home = process.env.PHI_HOME, file = join(home, "models.yaml");
 const fresh = (text = DEFAULT_MODELS_YAML) => { mkdirSync(home, { recursive: true }); writeFileSync(file, text); };
+
+test("saving roles updates the linked file without replacing the link or widening permissions", t => {
+	fresh();
+	const dir = join(home, "config"), target = join(dir, "roles.yaml");
+	mkdirSync(dir, { recursive: true });
+	renameSync(file, target);
+	const mode = 0o600;
+	chmodSync(target, mode);
+	symlinkSync("config/roles.yaml", file);
+	t.after(() => { unlinkSync(file); renameSync(target, file); });
+	setRole("reviewer", [{ provider: "local", id: "candidate" }]);
+	assert.equal(readlinkSync(file), "config/roles.yaml");
+	assert.match(readFileSync(target, "utf8"), /local\/candidate/);
+	assert.equal(statSync(target).mode & 0o777, mode);
+	assert.deepEqual(readdirSync(dir).filter(name => name.endsWith(".tmp")), []);
+});
+
+test("a broken role link reports the path and neither creates a target nor publishes a change", t => {
+	fresh(); unlinkSync(file);
+	const target = join(home, "missing.yaml"), stamp = readApplyStamp();
+	symlinkSync(target, file);
+	t.after(() => unlinkSync(file));
+	assert.match(readRoleModels().error, /models\.yaml/);
+	assert.throws(() => clearRole("worker"), /models\.yaml/);
+	assert.equal(readlinkSync(file), target);
+	assert.equal(existsSync(target), false);
+	assert.deepEqual(readApplyStamp(), stamp);
+});
 
 test("set a role: comments kept, other roles untouched, each entry keeps its effort, stamp written", () => {
 	fresh(DEFAULT_MODELS_YAML.replace("worker:", "# my worker note\nworker:"));

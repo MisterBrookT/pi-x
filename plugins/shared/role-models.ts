@@ -1,6 +1,6 @@
 // brook 12-18: "choose the model by role from one config table he edits", after oh-my-pi's `modelRoles`: role -> ordered
 // list, the first signed-in model wins. The table is <phi home>/models.yaml; missing = written with the defaults below.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -33,6 +33,16 @@ export interface RoleModel { provider: string; id: string; thinking?: typeof THI
 export type RoleTable = Record<string, RoleModel[]>;
 
 const modelsFile = () => join(phiHome(), "models.yaml");
+
+/** Edit the target of an existing link, not the link itself. Never seed a missing link target. */
+function modelTarget(path: string): string {
+	if (!lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) return path;
+	try {
+		const target = realpathSync(path);
+		if (!statSync(target).isFile()) throw new Error("not a regular file");
+		return target;
+	} catch (e) { throw new Error(`${path}: cannot use linked model file: ${(e as Error).message}`); }
+}
 
 /** One entry `provider/id[:thinking]`; throws naming the problem. */
 function entry(role: string, raw: unknown): RoleModel {
@@ -89,7 +99,7 @@ let cache: { path: string; mtime: number; table: RoleTable; error?: string } | u
 export function readRoleModels(): { table: RoleTable; error?: string } {
 	const path = modelsFile();
 	try {
-		if (!existsSync(path)) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, DEFAULT_MODELS_YAML); }
+		if (!existsSync(path)) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(modelTarget(path), DEFAULT_MODELS_YAML, { flag: "wx" }); }
 		const mtime = statSync(path).mtimeMs;
 		if (cache?.path === path && cache.mtime === mtime) return cache;
 		let table = DEFAULTS, error: string | undefined;
@@ -153,8 +163,10 @@ function readApplyFile(): ApplyFile {
 function writeAtomic(path: string, text: string) {
 	mkdirSync(dirname(path), { recursive: true });
 	const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
-	writeFileSync(tmp, text);
-	renameSync(tmp, path);
+	const mode = statSync(path, { throwIfNoEntry: false })?.mode;
+	writeFileSync(tmp, text, { mode, flag: "wx" });
+	try { renameSync(tmp, path); }
+	catch (error) { unlinkSync(tmp); throw error; }
 }
 
 /** The last save's stamp for `role`, or (no role) the newest save of any role; undefined when none. */
@@ -167,7 +179,7 @@ export function readApplyStamp(role?: string): ApplyStamp | undefined {
 let lastAt = 0;
 /** Change the file with `edit` on its YAML document; throws (file untouched) if the result is not a valid table. */
 function writeRoleModels(role: string, edit: (doc: Yaml.Document.Parsed, y: typeof Yaml) => void): RoleTable {
-	const path = modelsFile();
+	const path = modelTarget(modelsFile());
 	const text = existsSync(path) ? readFileSync(path, "utf8") : DEFAULT_MODELS_YAML;
 	const y = yaml(), doc = y.parseDocument(text);
 	if (doc.errors.length) throw new Error(`${path}: ${doc.errors[0]!.message}; fix it by hand first`);
