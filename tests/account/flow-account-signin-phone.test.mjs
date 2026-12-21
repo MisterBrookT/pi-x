@@ -8,12 +8,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 const T = mkdtempSync(join(tmpdir(), "signin-phone-"));
-// The pinned phi-x package may omit the terminal-host crate; this flow only needs the hub module to load.
-const phiRoot = join(fileURLToPath(new URL("../..", import.meta.url)), ".base");
-mkdirSync(join(phiRoot, "apps/phi-term-host/src"), { recursive: true });
 process.env.HOME = T; process.env.PHI_HOME = T; process.env.PHI_HELM_SESSIONS = join(T, "helm");
 const bin = join(T, "bin"); mkdirSync(bin);
 writeFileSync(join(bin, "security"), "#!/bin/sh\nexit 44\n"); chmodSync(join(bin, "security"), 0o700);
