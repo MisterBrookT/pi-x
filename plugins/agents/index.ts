@@ -8,6 +8,8 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Agents, Role } from "./config.ts";
 import { loadAgents, promptText } from "./config.ts";
+
+const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 import { hubClient, registerRun, type Hub } from "./run.ts";
 import { CLAIM_GRACE_MS, claimDesk, DESK, DESK_TICK_MS, deskClaimedAt, deskNow, isLive, leaveDesk, linkMetas, linkUnderDesk, META } from "./desk.ts";
 import { nameOfSession, send } from "../chat/chat.ts";
@@ -70,7 +72,10 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 			const refusal = homeRefusal(envRole);
 			if (refusal) return refusal;
 		}
-		const roles = await load(), role = roles[name];
+		// A broken external agents.config.ts is shown, not hidden; plain pi needs no config, so it is always the way out.
+		let roles: Agents;
+		try { roles = await load(); } catch (e) { if (name !== "pi") return message(e); ctx.ui.notify(`agent: ${message(e)}`, "error"); roles = { pi: {} }; }
+		const role = roles[name];
 		if (!role) return `no role "${name}" (roles: ${Object.keys(roles).join(", ")})`;
 		const allTools = current?.allTools ?? pi.getActiveTools();
 		pi.setActiveTools(role.tools ? allTools.filter(t => role.tools!.includes(t)).concat(role.tools.filter(t => !allTools.includes(t))) : allTools);
@@ -135,7 +140,7 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 		if (!name) return newPlain(ctx);
 		if (name === current?.name) return;
 		const fresh = !!env && env !== savedRole;
-		const err = await apply(name, ctx, fresh && !pinned, env).catch((e: unknown) => String(e));
+		const err = await apply(name, ctx, fresh && !pinned, env).catch(message);
 		if (err) return ctx.ui.notify(`PHI_AGENT: ${err}`, "error");
 		if (fresh) { pi.appendEntry(ENTRY, { role: name }); placed(name, savedRole, ctx); }
 		else await stillDesk(ctx); // resumed or reloaded: a desk taken meanwhile by another session is not taken back
@@ -152,19 +157,19 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 	const take = async (args: string, ctx: ExtensionContext) => {
 		const name = args.trim();
 		if (!name) {
-			const roles = Object.keys(await load());
-			ctx.ui.notify(`agent: ${current?.name ?? "pi"}. Roles: ${roles.join(", ")}`, "info");
+			try { ctx.ui.notify(`agent: ${current?.name ?? "pi"}. Roles: ${Object.keys(await load()).join(", ")}`, "info"); }
+			catch (e) { ctx.ui.notify(`agent: ${message(e)}`, "error"); }
 			return;
 		}
-		const was = current?.name, err = await apply(name, ctx).catch((e: unknown) => String(e));
+		const was = current?.name, err = await apply(name, ctx).catch(message);
 		if (err) return ctx.ui.notify(`agent: ${err}`, "error");
 		pi.appendEntry(ENTRY, { role: name });
 		placed(name, was, ctx);
 		ctx.ui.notify(`agent: now ${name}`, "info");
 	};
 	pi.registerCommand("agent", {
-		description: "Take an agent role from agents.config.ts (/agent <role>; /agent lists them; /agent pi = plain pi; /session <role> is the same)",
-		getArgumentCompletions: async (prefix: string) => Object.keys(await load()).filter(n => n.startsWith(prefix)).map(n => ({ value: n, label: n })),
+		description: "Take an agent role from agents.config.ts (packaged, plus ~/.pi/agent/agents.config.ts; /agent <role>; /agent lists them; /agent pi = plain pi; /session <role> is the same)",
+		getArgumentCompletions: async (prefix: string) => Object.keys(await load().catch(() => ({}))).filter(n => n.startsWith(prefix)).map(n => ({ value: n, label: n })),
 		handler: take,
 	});
 	// `/session` is pi's own command (exact text only), so `/session <role>` comes here as input, not as a command.

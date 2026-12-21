@@ -32,13 +32,11 @@ test("each rule catches its mistake", () => {
 	assert.match(problems(wf => { wf.start = "nope"; }), /start "nope" is not a state/);
 });
 
-// brook 12-19 (desk on Neon: "The harness has no tool named session"): desk.md says `session assign`, but desk's tools
-// left session and check out, so setActiveTools filtered them away. Every role's prompt and allowlist must agree.
+// Only roles with an explicit allowlist can filter out tools named by their prompts.
 import { lintRoleTools } from "../../plugins/agents/lint.ts";
 import { promptText } from "../../plugins/agents/config.ts";
 
-test("each role's prompt only names tools its allowlist keeps; desk has session and check", () => {
+test("each role's prompt only names tools its allowlist keeps", () => {
 	assert.deepEqual(lintRoleTools(agents, name => promptText(agents[name])), []);
-	for (const t of ["session", "check", "chat"]) assert.ok(agents.desk.tools.includes(t), `desk lacks ${t}`);
 	assert.match(lintRoleTools({ desk: { tools: ["chat"] } }, () => "hand work with `session assign`; replies in `chat`").join("\n"), /role desk: its prompt says `session`/);
 });

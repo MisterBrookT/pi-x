@@ -1,7 +1,9 @@
 // brook 12-13 (docs/agents.md, build step 1): the types of agents.config.ts and workflows.config.ts, the define helpers,
 // and the loaders.
-import { readFileSync } from "node:fs";
-import { dirname, isAbsolute, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { bool, obj, type ConfigPart } from "../core/config-nodes.ts";
 
@@ -75,15 +77,93 @@ export type Workflows = Record<string, Workflow>;
 export const defineAgents = <T extends Agents>(agents: T): T => agents;
 export const defineWorkflows = <T extends Workflows>(workflows: T): T => workflows;
 
-/** The repo's own config files (the package root). */
+/** The packaged config files (the package root): the defaults, kept until they move to the external dir for good. */
 export const CONFIG_DIR = resolve(dirname(new URL(import.meta.url).pathname), "../..");
+/** Pi's agent dir: where the external `agents.config.ts` and `workflows.config.ts` live (`PI_CODING_AGENT_DIR`, else `~/.pi/agent`). */
+export const agentDir = (): string => process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent");
 
-async function load<T>(file: string): Promise<T> {
-	const mod = await import(pathToFileURL(file).href) as { default: T };
-	return mod.default;
+/** An external config file that is there and wrong; the message names the file. */
+export class ConfigError extends Error { override name = "ConfigError"; }
+
+/** Read a config file's default export. The file is imported under a URL carrying a hash of its text, so an edit shows on
+ * the next call without a restart (the module cache is per URL). Anything wrong throws an Error naming the file. */
+async function load<T>(file: string, text?: string): Promise<T> {
+	const key = text === undefined ? "" : `?v=${createHash("sha1").update(text).digest("hex").slice(0, 12)}`;
+	let mod: { default?: unknown };
+	try { mod = await import(pathToFileURL(file).href + key) as { default?: unknown }; }
+	catch (e) { throw new ConfigError(`${file}: ${(e as Error)?.message ?? e}`); }
+	if (!mod.default || typeof mod.default !== "object" || Array.isArray(mod.default)) throw new ConfigError(`${file}: it must export default an object`);
+	return mod.default as T;
 }
-export const loadAgents = (file = resolve(CONFIG_DIR, "agents.config.ts")): Promise<Agents> => load<Agents>(file);
-export const loadWorkflows = (file = resolve(CONFIG_DIR, "workflows.config.ts")): Promise<Workflows> => load<Workflows>(file);
+
+/** An optional external config: undefined when the file is not there, a thrown Error when it is there and wrong. */
+async function external<T>(file: string, check: (value: Record<string, unknown>, dir: string) => string | undefined): Promise<T | undefined> {
+	let text: string;
+	try { text = readFileSync(file, "utf8"); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return undefined; throw new ConfigError(`${file}: ${(e as Error).message}`); }
+	const value = await load<Record<string, unknown>>(file, text), problem = check(value, dirname(file));
+	if (problem) throw new ConfigError(`${file}: ${problem}`);
+	return value as T;
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const FILE_PROMPT = /^\.{0,2}\/|\.(md|txt)$/;
+const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+const strings = (v: unknown) => Array.isArray(v) && v.every(x => typeof x === "string");
+/** Field name -> [is it right, what it must be]. */
+const ROLE_TYPES: Record<string, [(v: unknown) => boolean, string]> = {
+	prompt: [v => typeof v === "string", "a string"],
+	model: [v => typeof v === "string", "a string"],
+	tools: [strings, "an array of strings"],
+	skills: [strings, "an array of strings"],
+	promptMode: [v => v === "replace" || v === "append", "replace or append"],
+	thinking: [v => THINKING.includes(v as string), `one of ${THINKING.join(", ")}`],
+	maxTurns: [v => typeof v === "number" && v > 0, "a positive number"],
+	worktree: [v => typeof v === "boolean", "true or false"],
+};
+
+/** The first problem in one external role, or undefined. A file prompt is made absolute (against the config) and must exist. */
+function checkRole(name: string, r: unknown, dir: string): string | undefined {
+	const at = `role "${name}"`;
+	if (!isObj(r)) return `${at} must be an object`;
+	for (const [k, v] of Object.entries(r)) {
+		const t = ROLE_TYPES[k];
+		if (!t) return `${at}: unknown field "${k}" (fields: ${Object.keys(ROLE_TYPES).join(", ")})`;
+		if (v !== undefined && !t[0](v)) return `${at}: ${k} must be ${t[1]}`;
+	}
+	if (typeof r.prompt !== "string" || !FILE_PROMPT.test(r.prompt)) return undefined;
+	const file = isAbsolute(r.prompt) ? r.prompt : resolve(dir, r.prompt);
+	if (!existsSync(file)) return `${at}: prompt file ${file} not found`;
+	r.prompt = file;
+	return undefined;
+}
+const checkAgents = (value: Record<string, unknown>, dir: string): string | undefined =>
+	Object.entries(value).map(([name, r]) => checkRole(name, r, dir)).find(Boolean);
+
+/** The first problem in an external workflows config, or undefined. Structure is checked here; `lintWorkflow` judges the flow at run start. */
+function checkWorkflows(value: Record<string, unknown>): string | undefined {
+	for (const [name, w] of Object.entries(value)) {
+		const at = `workflow "${name}"`;
+		if (!isObj(w)) return `${at} must be an object`;
+		if (typeof w.start !== "string") return `${at}: start must be a string`;
+		if (w.description !== undefined && typeof w.description !== "string") return `${at}: description must be a string`;
+		if (!isObj(w.states)) return `${at}: states must be an object`;
+		for (const [s, st] of Object.entries(w.states)) if (!isObj(st)) return `${at}: state "${s}" must be an object`;
+		if (w.defaults !== undefined && !isObj(w.defaults)) return `${at}: defaults must be an object`;
+	}
+	return undefined;
+}
+
+/** The roles: the packaged ones, then `<agent dir>/agents.config.ts` over them by name (optional; a bad file throws, naming it). */
+export async function loadAgents(file = join(agentDir(), "agents.config.ts"), packaged = resolve(CONFIG_DIR, "agents.config.ts")): Promise<Agents> {
+	const ext = await external<Agents>(file, checkAgents);
+	return { ...await load<Agents>(packaged), ...ext };
+}
+/** The workflows: the packaged ones, then `<agent dir>/workflows.config.ts` over them by name (optional; a bad file throws, naming it). */
+export async function loadWorkflows(file = join(agentDir(), "workflows.config.ts"), packaged = resolve(CONFIG_DIR, "workflows.config.ts")): Promise<Workflows> {
+	const ext = await external<Workflows>(file, checkWorkflows);
+	return { ...await load<Workflows>(packaged), ...ext };
+}
 
 /** A role's prompt text: a `.md`/`.txt` path or `./x` is read relative to the config dir, anything else is inline. */
 export function promptText(role: Role, dir = CONFIG_DIR): string | undefined {

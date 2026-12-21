@@ -15,7 +15,7 @@ import registerAgents from "../../plugins/agents/index.ts";
 import { hubClient } from "../../plugins/agents/run.ts";
 import agentsConfig from "../../agents.config.ts";
 
-const token = "d".repeat(40), tools = ["read", "bash", "edit", "write", "chat", "question", "subagent"];
+const token = "d".repeat(40), tools = ["read", "bash", "edit", "write", "chat", "question", "subagent", "session", "check", "vcc_recall"];
 
 process.env.PHI_CHAT_DIR = mkdtempSync(join(tmpdir(), "phi-desk-chat-")); // never the real chat board
 function session(id, hub, deskTickMs, more = {}) {
@@ -53,7 +53,7 @@ test("/session desk puts the metas under it; a second desk takes them and the fi
 	await a.start();
 	await a.input("/session desk");
 	assert.equal(a.role(), "desk");
-	assert.ok(!a.s.tools.includes("edit") && !a.s.tools.includes("subagent"), `the desk does no repo work and starts no workers: ${a.s.tools}`);
+	assert.deepEqual(a.s.tools, tools, "desk inherits the session's active tools");
 	await until(async () => (await parentOf("tools")) === "deskA" && (await parentOf("ml")) === "deskA" && (await parentOf("learn")) === "deskA", "the metas go under the desk");
 	assert.equal(await parentOf("kestrel"), "ml", "a meta's own sessions stay under it");
 	await until(async () => (await parentOf("travel")) === "deskA", "brook 12-21: metas always sit under the desk, a drag included");
@@ -67,7 +67,7 @@ test("/session desk puts the metas under it; a second desk takes them and the fi
 	assert.equal(await parentOf("travel"), "deskB");
 	assert.deepEqual(await a.input("hello"), { action: "continue" });
 	assert.equal(a.role(), "pi", "the first desk goes back to plain pi");
-	assert.ok(a.s.tools.includes("edit"), "with every tool again");
+	assert.deepEqual(a.s.tools, tools, "handing off desk preserves the session's tools");
 	assert.match(a.notes.at(-1).m, /session deskB is the desk now/);
 	assert.equal(b.role(), "desk");
 

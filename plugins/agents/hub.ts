@@ -10,7 +10,7 @@
 //   POST /api/agents/runs/<id>/answer          { option, token? }
 //   POST /api/agents/runs/<id>/cancel          { reason? }
 import type { HubContext, HubPlugin, HubRouteResult, RelayRule } from "../core/hub-plugin.ts";
-import { loadAgents, loadWorkflows, type Agents, type Workflows } from "./config.ts";
+import { ConfigError, loadAgents, loadWorkflows, type Agents, type Workflows } from "./config.ts";
 import { createRunner, type Runner, type RunnerOptions } from "./runner.ts";
 import { workflowsOn } from "./settings.ts";
 import { tmuxSessions, type Sessions } from "./tmux.ts";
@@ -42,7 +42,9 @@ export const agentsHub = (o: AgentsHubOptions = {}): HubPlugin => (ctx: HubConte
 
 	async function workflows(): Promise<HubRouteResult> {
 		const on = enabled();
-		const wfs = on ? await load().then(l => l.workflows, () => ({} as Workflows)) : {};
+		// A config that does not load is an error the page and /run can show, never an empty list.
+		let wfs: Workflows = {};
+		if (on) try { wfs = (await load()).workflows; } catch (e) { return { status: 500, body: { on, workflows: [], error: (e as Error).message } }; }
 		return { status: 200, body: { on, workflows: Object.entries(wfs).map(([name, w]) => ({ name, description: w.description ?? "" })) } };
 	}
 	async function act(r: Runner, id: string, verb: string, body: () => Promise<unknown>): Promise<HubRouteResult> {
@@ -69,7 +71,9 @@ export const agentsHub = (o: AgentsHubOptions = {}): HubPlugin => (ctx: HubConte
 			if (!path.startsWith("/api/agents/")) return undefined;
 			if (method === "GET" && path === "/api/agents/workflows") return workflows();
 			const r = get();
-			return r ? runs(r, method, path, body) : OFF;
+			if (!r) return OFF;
+			try { return await runs(r, method, path, body); }
+			catch (e) { if (e instanceof ConfigError) return { status: 400, body: { error: e.message } }; throw e; }
 		},
 		close() { runner?.close(); runner = undefined; o.onRunner?.(undefined); },
 	};
