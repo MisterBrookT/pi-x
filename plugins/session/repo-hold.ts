@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { PHI_TMUX } from "../core/launch.ts";
-const SESSION_ARG = /(?:^|\\s)--session(?:-id)?\\s+(['"]?)([^\\s'"\\\\]+)\\1/;
+export const SESSION_ARG = /(?:^|\s)--session(?:-id)?\s+(['"]?)([^\s'"\\]+)\1/;
 const exec = promisify(execFile);
 export async function keyForCwd(cwd: string): Promise<string> {
  let dir: string; try { dir = await realpath(cwd); } catch { dir = resolve(cwd); }
@@ -14,12 +14,17 @@ export async function keyForCwd(cwd: string): Promise<string> {
 export function holderOf(rows: Array<{pid:number;cwd:string;sessionId:string;name:string}>, key:string, self:{pid?:number;sessionId?:string}) {
  return rows.find(r => r.cwd === key && r.pid !== self.pid && r.sessionId !== self.sessionId);
 }
+export function parsePane(line: string): { pid: number; cwd: string; sessionId: string; name: string } | undefined {
+ const m = /^(\d+) (.*?) (.*)$/.exec(line); const a = m && SESSION_ARG.exec(m[3]);
+ if (!m || !a) return undefined;
+ const token = a[2]; return { pid: Number(m[1]), cwd: m[2], sessionId: token, name: token };
+}
 export function shouldCheckStartup(e:{reason?:string;fresh?:boolean;restarting?:boolean}) { return e.reason === "startup" && e.fresh === true && !e.restarting; }
 export async function liveHolderFor(key: string, self: { pid?: number; sessionId?: string }) { const rows = await livePis(); for (const row of rows) row.cwd = await keyForCwd(row.cwd); return holderOf(rows, key, self); }
 async function livePis() {
  let output = "";
  try { output = (await exec("tmux", ["-N", "-L", PHI_TMUX, "list-panes", "-a", "-F", "#{pane_pid} #{pane_current_path} #{pane_start_command}"])).stdout; } catch { return []; }
- return output.split("\n").flatMap(line => { const m = /^(\d+) (.*?) (.*)$/.exec(line); const a = m && SESSION_ARG.exec(m[3]); if (!m || !a) return []; const token=a[2]; return [{pid:Number(m[1]),cwd:m[2],sessionId:token,name:token}]; });
+ return output.split("\n").flatMap(line => { const row = parsePane(line); return row ? [row] : []; });
 }
 export default function repoHold(pi: ExtensionAPI) {
  pi.on("session_start", async (event, ctx) => {

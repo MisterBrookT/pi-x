@@ -6,6 +6,7 @@
 // way; `drop` stops tracking. While any is open the status row says "Waiting on <names>" (SESSION_STATUS) and the clock
 // paints its check time, so the Mac and phone strip show them with no job or subagent running. Chat stays pure messaging.
 import { homedir } from "node:os";
+import { readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -17,7 +18,8 @@ import { CHECK_CHANGED, sharedClock } from "../shared/check-clock.ts";
 import { clock } from "../shared/tracker.ts";
 import { quiet } from "../core/stale.ts";
 import { singleInterval, stopSingle } from "../core/single-timer.ts";
-import { requireNoLivePi } from "../chat/live-session-id.ts";
+import { livePiPid, requireNoLivePi } from "../chat/live-session-id.ts";
+import { remoteDefaultPort, remoteHost, remoteTokenPath } from "../core/hub-paths.ts";
 import repoHold, { keyForCwd, liveHolderFor } from "./repo-hold.ts"
 
 type Role = "plain" | "meta" | "desk";
@@ -25,7 +27,7 @@ type Role = "plain" | "meta" | "desk";
 export interface Tracked { kind: "started" | "assigned"; name: string; task: string; at: number; role?: Role; cwd?: string; id?: string; done?: boolean; gone?: boolean; seen?: boolean }
 type Send = (from: string, to: string, text: string) => unknown;
 type StatusUi = { setStatus(key: string, text?: string): void };
-type BoardRow = { name: string; session?: string; cwd?: string };
+type BoardRow = { name: string; session?: string; cwd?: string; pid?: number; busy?: boolean };
 export interface SessionDeps {
 	/** Runs the built command (tmux new-session ...). */
 	spawn?: Spawner;
@@ -164,6 +166,22 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		const rows = [...tracked.values()].map(s => `${s.name} (${s.kind === "assigned" ? `assigned ${clock(s.at)}: ${s.task}` : `${s.role}, ${s.cwd}`}): ${s.done ? "done" : s.gone ? "stopped" : "live"}`);
 		return text(rows.join("\n") || "No sessions tracked from here.");
 	};
+	// eslint-disable-next-line complexity -- the end flow validates, closes, then confirms three independent states.
+	const end = async (raw?: string) => {
+		const name = raw?.trim(), target = name ? board().find(p => p.name === name) : undefined;
+		if (!target?.session) throw new Error(`${name ?? "(no name)"} is not a live session on the board.`);
+		if (target.session === me) throw new Error("Cannot end your own session; ask another session.");
+		const port = Number(process.env.PHI_REMOTE_PORT) || remoteDefaultPort;
+		const token = readFileSync(process.env.PHI_REMOTE_TOKEN_PATH ?? remoteTokenPath, "utf8").trim();
+		const get = (path: string) => fetch(`http://${remoteHost}:${port}${path}`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(3000) }).then(r => r.json());
+		const status = await get(`/api/sessions/${encodeURIComponent(target.session)}`) as { meta?: { busy?: boolean; jobs?: number; subagents?: { running?: boolean }[]; question?: unknown } };
+		if (status?.meta?.busy || status?.meta?.jobs || status?.meta?.subagents?.some(w => w.running) || status?.meta?.question) throw new Error(`${name} is busy, has jobs/workers, or has a question waiting; refusing without force.`);
+		const before = target.session;
+		const res = await fetch(`http://${remoteHost}:${port}/api/sessions/${encodeURIComponent(before)}/action`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ action: "close" }), signal: AbortSignal.timeout(5000) });
+		if (!res.ok) throw new Error(`session end failed for ${name}: hub returned ${res.status}`);
+		for (let i = 0; i < 20; i++) { if (!(await livePiPid(before))) { if (!board().some(p => p.session === before)) { close(name!, "done"); return text(`Ended ${name}; the saved session remains available for resume.`); } } await new Promise(r => setTimeout(r, 250)); }
+		throw new Error(`session end not confirmed for ${name}: the Pi or board row remains.`);
+	};
 	const drop = (raw?: string) => {
 		const name = raw?.trim(), s = name ? tracked.get(name) : undefined;
 		if (!s || s.done || s.gone) throw new Error(`${name ?? "(no name)"} is not tracked (session list shows what is).`);
@@ -210,7 +228,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 			"Delegate tracked work here; use chat for replies, fyi and coordination.",
 		promptSnippet: "Start a session or assign it work; tracked on the check clock until it says done:",
 		parameters: Type.Object({
-			action: StringEnum(["start", "assign", "list", "drop", "restart"] as const),
+			action: StringEnum(["start", "assign", "list", "drop", "end", "restart"] as const),
 			name: Type.Optional(Type.String({ minLength: 1, maxLength: 40, description: "start: the new board name. assign, drop, restart: a session's board name." })),
 			force: Type.Optional(Type.Boolean({ description: "restart: interrupt a turn and risk losing running jobs and workers." })),
 			cwd: Type.Optional(Type.String({ description: "start: its working directory." })),
@@ -220,7 +238,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		}),
 		async execute(_id, params) {
 			if (params.action === "restart") return text(await (await import("./restart.ts")).restart(params.name, me, params.force));
-			return params.action === "list" ? list() : params.action === "drop" ? drop(params.name) : params.action === "assign" ? assign(params.name, params.task) : start(params);
+			return params.action === "list" ? list() : params.action === "drop" ? drop(params.name) : params.action === "end" ? end(params.name) : params.action === "assign" ? assign(params.name, params.task) : start(params);
 		},
 	});
 }

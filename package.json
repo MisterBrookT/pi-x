@@ -53,8 +53,7 @@
       "./plugins/history/index.ts",
       "./plugins/health/index.ts",
       "./plugins/agents/index.ts",
-      "./plugins/session/index.ts",
-      "./plugins/session/repo-hold.ts"
+      "./plugins/session/index.ts"
     ],
     "subagents": {
       "agents": [

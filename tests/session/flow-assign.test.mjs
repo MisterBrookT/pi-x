@@ -10,7 +10,7 @@
 // "tools + 2", never "tools, research".
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.PI_CODING_AGENT_DIR ??= mkdtempSync(join(tmpdir(), "phi-session-agent-"));
@@ -55,6 +55,37 @@ async function harness({ sm = SessionManager.inMemory(), board = [], sent = [] }
 	const chat = (from, t) => emit("message_end", { message: { role: "custom", customType: "phi-chat", details: { from, text: t } } });
 	return { call, emit, chat, board, sent, timers, messages, statuses, sm, row: () => statusRowText(statuses), setNow: (t) => { now = t; } };
 }
+
+test("session end refuses self and closes an idle target through the hub", async () => {
+	const oldFetch = globalThis.fetch, oldTokenPath = process.env.PHI_REMOTE_TOKEN_PATH, tokenDir = mkdtempSync(join(tmpdir(), "phi-session-token-")), tokenFile = join(tokenDir, "token"), calls = [], board = [];
+	writeFileSync(tokenFile, "test-token");
+	globalThis.fetch = async (url, init = {}) => {
+		calls.push([String(url), init]);
+		if (String(url).endsWith("/action")) board.splice(0, 1);
+		return { ok: true, status: 202, json: async () => ({ meta: { busy: false, jobs: 0, subagents: [] } }) };
+	};
+	try {
+		const h = await harness({ board });
+		board.push({ name: "tools", session: "target" });
+		process.env.PHI_REMOTE_TOKEN_PATH = tokenFile;
+		const r = await h.call("session", { action: "end", name: "tools" });
+		assert.match(text(r), /Ended tools/);
+		assert.equal(calls.length, 2);
+		assert.match(calls[1][0], /\/api\/sessions\/target\/action$/);
+	} finally { globalThis.fetch = oldFetch; if (oldTokenPath === undefined) delete process.env.PHI_REMOTE_TOKEN_PATH; else process.env.PHI_REMOTE_TOKEN_PATH = oldTokenPath; }
+});
+
+test("session end refuses a busy target before calling close", async () => {
+	const oldFetch = globalThis.fetch, oldTokenPath = process.env.PHI_REMOTE_TOKEN_PATH, tokenDir = mkdtempSync(join(tmpdir(), "phi-session-token-")), tokenFile = join(tokenDir, "token");
+	writeFileSync(tokenFile, "test-token"); process.env.PHI_REMOTE_TOKEN_PATH = tokenFile;
+	let calls = 0;
+	globalThis.fetch = async (url) => { calls++; return { ok: true, status: 200, json: async () => ({ meta: { busy: true, jobs: 0, subagents: [] } }) }; };
+	try {
+		const h = await harness({ board: [{ name: "tools", session: "target" }] });
+		await assert.rejects(h.call("session", { action: "end", name: "tools" }), /busy/);
+		assert.equal(calls, 1);
+	} finally { globalThis.fetch = oldFetch; if (oldTokenPath === undefined) delete process.env.PHI_REMOTE_TOKEN_PATH; else process.env.PHI_REMOTE_TOKEN_PATH = oldTokenPath; }
+});
 
 test("assign to a live session sends the task through chat and arms the 15 min check", async () => {
 	const h = await harness({ board: [{ name: "tools" }] });
