@@ -49,14 +49,15 @@ export function pinBump(root, base) {
 }
 
 /** The phi paths changed from..to (a blobless clone of `url`; trees only). */
-export function phiChanged({ url, from, to }) {
+export function phiChanged({ url, from, to }, run = git) {
 	const dir = mkdtempSync(join(tmpdir(), "phi-pin-"));
 	try {
-		git(["clone", "-q", "--bare", "--filter=blob:none", url, dir], tmpdir());
+		run(["clone", "-q", "--bare", "--filter=blob:none", url, dir], tmpdir());
 		// A pin can point at an older commit no longer reachable from the advertised refs; fetch both endpoints explicitly.
-		git(["fetch", "-q", "origin", from, to], dir);
-		return git(["diff", "--name-only", from, to], dir).split("\n").filter(Boolean);
-	} finally { rmSync(dir, { recursive: true, force: true }); }
+		// This clone lives for one diff. Detached maintenance can still be writing when cleanup removes it.
+		run(["fetch", "-q", "--no-auto-maintenance", "origin", from, to], dir);
+		return run(["diff", "--name-only", from, to], dir).split("\n").filter(Boolean);
+	} finally { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); }
 }
 
 const linkedHere = (root, p) => { const s = p.split("/"); for (let i = 1; i <= s.length; i++) { try { if (lstatSync(join(root, ...s.slice(0, i))).isSymbolicLink()) return true; } catch { return false; } } return false; };

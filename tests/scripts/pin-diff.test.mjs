@@ -10,7 +10,7 @@ import { mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { lockKey, pinBump, selectInput, stripPin } from "../../scripts/pin-diff.mjs";
+import { lockKey, phiChanged, pinBump, selectInput, stripPin } from "../../scripts/pin-diff.mjs";
 import { affected, importers } from "../../scripts/test-select.mjs";
 
 const URL_ = "https://github.com/MisterBrookT/phi.git", A = "a".repeat(40), B = "b".repeat(40);
@@ -45,6 +45,13 @@ const select = (root, phi) => {
 	const a = affected(s.changed, TESTS, { root, smoke: [], rev: s.files && importers(root, s.files) });
 	return { ...s, all: a.all, files: TESTS.filter(t => a.files.includes(t) || s.extra.includes(t)) };
 };
+
+test("a disposable pin comparison disables Git background maintenance before cleanup", () => {
+	const calls = [];
+	const run = args => { calls.push(args); return args[0] === "diff" ? "plugins/acc/a.ts\n" : ""; };
+	assert.deepEqual(phiChanged({ url: URL_, from: A, to: B }, run), ["plugins/acc/a.ts"]);
+	assert.ok(calls.find(args => args[0] === "fetch").includes("--no-auto-maintenance"));
+});
 
 test("changing only the metadata pin selects by Phi paths without touching the lock", () => {
 	const root = fixture({});

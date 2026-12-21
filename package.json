@@ -5,7 +5,7 @@
   "description": "Pi extensions for background work, agents, providers and interactive tools. Optional Phi integration.",
   "keywords": ["pi-package"],
   "phi": {
-    "base": "git+https://github.com/MisterBrookT/phi.git#c4e52856d8bb3918137fea4fc8c87d48f00e3842"
+    "base": "git+https://github.com/MisterBrookT/phi.git#5ce2cbdbcbf6b95c1c83f2246a060771cb7c1d34"
   },
   "type": "module",
   "engines": {
