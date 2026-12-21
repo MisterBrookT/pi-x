@@ -26,11 +26,12 @@ interface PiPrivate { scope: string; scopeText?: Text; scopeHintText?: Text; sco
 /** The roles view's action for a key (Pi's keybindings for move, confirm, cancel and save). */
 function rolesAction(data: string, level: RolesState["level"]): Action | undefined {
 	const kb = getKeybindings();
+	// Alt+arrow is not a Pi keybinding action; handle it before named matches so terminal escape sequences cannot be consumed as navigation.
+	if (matchesKey(data, "alt+up")) return "moveUp";
+	if (matchesKey(data, "alt+down")) return "moveDown";
 	const named: [string, Action][] = [["tui.select.up", "up"], ["tui.select.down", "down"], ["tui.select.confirm", "enter"], ["tui.select.cancel", "back"], ["app.models.save", "save"]];
 	const hit = named.find(([k]) => kb.matches(data, k as never));
 	if (hit) return hit[1];
-	if (matchesKey(data, "alt+up")) return "moveUp";
-	if (matchesKey(data, "alt+down")) return "moveDown";
 	if (level === "role" && (matchesKey(data, "delete") || matchesKey(data, "backspace"))) return "remove";
 	if (level !== "models") return undefined;
 	if (matchesKey(data, "backspace")) return "backspace";

@@ -18,6 +18,7 @@ meta:
   - phi-anthropic/claude-opus-5-5:medium
 plain:
   - phi-anthropic/claude-opus-5-5
+  - phi-codex/gpt-6.2-sol
 worker:
   - phi-anthropic/claude-opus-5-5:low
   - phi-codex/gpt-6.3-astra:low
