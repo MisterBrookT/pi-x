@@ -5,6 +5,7 @@
 // One shared check wakes the parent at the earliest time, so the check time is in the header only; the helper rows on
 // the Mac and on the phone (iPhone 402, iPad 1180, monitor 1920) show the same text, no "check", and the same leading
 // glyph; a running row spins with the Mac TUI braille frames at the Mac cadence.
+import { openInspector } from "../helpers/inspector.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -46,7 +47,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await fetch(`${base}/agent/s1`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "work", named: true, cwd: "/tmp", busy: true, messages: [{ id: "m", role: "user", text: "go" }], subagents: rows, screen: screenRows({ subagents: rows }) }) });
 		const page = await browser.newPage({ viewport, hasTouch: true });
 		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "s1"; });
-		await page.goto(`${base}/#token=${token}`);
+		await page.goto(`${base}/#token=${token}`); await openInspector(page);
 		await page.waitForSelector("#helpers .sa-row");
 		const texts = (await page.locator("#helpers .sa-row").allTextContents()).map(s => s.replace(/\s+/g, " ").trim());
 		const strip = s => s.slice(1).replace(/\s+/g, " ").replace(/\b(\d+m)?\d+s\b/, "T").trim(); // the clock ticks between the two renders
@@ -81,7 +82,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await fetch(`${base}/agent/s1`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "work", named: true, cwd: "/tmp", busy: false, messages: [{ id: "m", role: "user", text: "go" }], ...live }) });
 		const page = await browser.newPage({ viewport, hasTouch: true });
 		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "s1"; });
-		await page.goto(`${base}/#token=${token}`);
+		await page.goto(`${base}/#token=${token}`); await openInspector(page);
 		await page.waitForSelector("#helpers .sa-row");
 		await page.waitForTimeout(300);
 		const vis = async sel => page.$$eval(sel, els => els.filter(e => e.offsetParent !== null).map(e => e.textContent.replace(/\s+/g, " ").trim()));

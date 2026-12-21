@@ -161,7 +161,7 @@ test("chat delivery is a steer: busy receiver gets it before its turn ends; idle
 // then left that mail undelivered. Each room keeps its own poll (still one per inbox across /reload).
 test("regression: every room in a process keeps its own backup drain poll", () => {
   const root = mkdtempSync(join(tmpdir(), "chat-poll-"));
-  const timers = () => [...(globalThis.__phiTimers ?? new Map()).keys()].filter((k) => k.startsWith("chat-drain") && k.includes(root));
+  const timers = () => [...(globalThis.__phiReloadResources ?? new Map()).keys()].filter((k) => k.startsWith("chat-drain") && k.includes(root));
   const a = chat.join_(peer("a1"), () => {}, root), b = chat.join_(peer("b1"), () => {}, root);
   assert.equal(timers().length, 2, "two rooms, two polls");
   const again = chat.join_(peer("a1"), () => {}, root);

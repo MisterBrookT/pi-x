@@ -175,6 +175,9 @@ const SESSION_READ_ALLOWED = {
 	"core/tool-overrides.ts": "readOverrides has no callers in plugins/; not on a render path",
 	"phi-anthropic/index.ts": "moveRetiredProvider: one branch read on session start / model select, not a render path",
 	"remote/mac/reopen.ts": "reopens a saved session at hub start, reads only the first line of its file",
+	"account/chain.ts": "the session's role, read on session_start and once per routed request, not on a render or key path",
+	"fast-mode/index.ts": "the warned-once check on model_select",
+	"session/repo-hold.ts": "whether the session is fresh, once on session_start",
 };
 test("plugins read the session only through core/session-cache.ts or a listed non-render call site (brook 11-09)", async () => {
 	const { readFileSync, readdirSync } = await import("node:fs");

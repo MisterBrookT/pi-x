@@ -4,6 +4,7 @@
 // brook 11-10: "one flat list; each row is text plus x. Tap/Enter puts the text in the input. x removes the row.
 // No buttons, statuses, line groups or avatars. Mac and phone render the same screen-state model."
 // The Mac strip lines and the phone rows (390 and 1180 wide) come from one forYouStrip() part, row for row.
+import { openInspector } from "../helpers/inspector.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -29,7 +30,7 @@ for (const width of [390, 1180]) {
 		await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", cwd: "/tmp", busy: false, messages: [{ id: "1-1", role: "assistant", text: "flat strip" }], screen: [{ kind: "foryou", foryou: part }] }) });
 		const page = await (await browser.newContext({ viewport: { width, height: 844 }, hasTouch: true })).newPage();
 		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyChat = "1"; });
-		await page.goto(`${base}/#token=${token}`); await page.getByText("flat strip").waitFor();
+		await page.goto(`${base}/#token=${token}`); await page.getByText("flat strip").waitFor(); await openInspector(page);
 		await page.locator("#liveStrip .fy-row").first().waitFor();
 		const got = await page.evaluate(() => [...document.querySelectorAll("#liveStrip .fy-row")].map(e => ({ text: e.querySelector(".sr-t").textContent.slice((e.querySelector(".sr-from")?.textContent ?? "").length), buttons: [...e.querySelectorAll("button")].map(b => b.getAttribute("aria-label")), imgs: e.querySelectorAll("img,.fy-av").length })));
 		assert.deepEqual(got.map(g => g.text), part.rows.map(r => r.text), "same rows, same order as the Mac");

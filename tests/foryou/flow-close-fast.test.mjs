@@ -4,6 +4,7 @@
 // Through the relay (phone <-> relay <-> Mac hub), tapping × on a 4u strip row removes the row at once (within 100 ms),
 // before the Mac answers. Later snapshots that still carry the row do not bring it back while the close is pending or
 // after it is confirmed. If the Mac refuses (500), the row comes back with a short note.
+import { openInspector } from "../helpers/inspector.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -55,7 +56,7 @@ async function openStrip(t, r, width) {
 	const browser = await chromium.launch(); t.after(() => browser.close());
 	const page = await (await browser.newContext({ viewport: { width, height: 844 }, hasTouch: true })).newPage();
 	await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyChat = "1"; localStorage.phiLiveFold = "0"; });
-	await page.goto(`${r.origin}/#key=${r.secret}`);
+	await page.goto(`${r.origin}/#key=${r.secret}`); await openInspector(page);
 	await page.waitForSelector(`#liveStrip [data-strip-card="${r.items[0].id}"]`, { timeout: 20000 });
 	return page;
 }

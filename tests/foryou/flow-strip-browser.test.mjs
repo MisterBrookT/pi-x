@@ -12,6 +12,7 @@
 // steps, new events) re-opens it by itself. Rule: the popup opens/closes ONLY on a user tap." Cause: every Mac snapshot
 // carries the strip's folded flag as last drawn on the Mac; a snapshot sent before the Mac saw the tap overwrote it.
 // brook 12-09: "Inside the inspector, show every 4u item, with no cap and no '+N more' row; it's the full view."
+import { openInspector } from "../helpers/inspector.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { useBrowser } from "../helpers/browser.mjs";
@@ -42,8 +43,10 @@ for (const [layout, viewport] of [["iPad", { width: 1180, height: 820 }], ["iPad
     await fetch(`http://127.0.0.1:${hub.port}/agent/phi-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages, footer: { waits: "news-running: Kestrel docs" } }) });
     const page = await browser.newPage({ viewport, hasTouch: true });
     await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyView = "chat"; });
-    await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`);
+    await page.goto(`http://127.0.0.1:${hub.port}/#token=${token}`); await openInspector(page);
     await page.locator("#liveStrip [data-strip-card]").waitFor({ timeout: 12000 });
+    // Below 1000 px the inspector is an overlay over the chat: brook closes it to type (the card was seen in it above).
+    await page.evaluate(() => { if (inspOverlay()) ws.toggleInspector(false); });
     await page.getByText("LASTLINE").waitFor(); await page.waitForTimeout(400);
     await page.click("#input");
     // iPad: a finger on the chat a moment ago (the touch may end without touchend).
@@ -77,7 +80,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
     await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: false, messages }) });
     const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
     await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyView = "chat"; });
-    await page.goto(`${base}/#token=${token}`);
+    await page.goto(`${base}/#token=${token}`); await openInspector(page);
     page.setDefaultTimeout(8000);
     await page.locator("#liveStrip .lv").waitFor();
     await page.evaluate(() => { const c = document.getElementById("chat"); c.scrollTop = 0; setFollow(false); });
@@ -108,7 +111,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		const posts = []; page.on("request", r => { if (r.method() === "POST" && r.url().includes("/api/foryou/")) posts.push(r.url()); });
 		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyView = "chat"; });
-		await page.goto(`${base}/#token=${token}`);
+		await page.goto(`${base}/#token=${token}`); await openInspector(page);
 		const strip = page.locator("#liveStrip"), rows = strip.locator(".lv"), head = strip.locator("[data-lv-fold]");
 		await rows.nth(7).waitFor(); /* brook 12-09: every row, no cap */
 		// brook 2026-12-13: a wide fine-pointer screen has no fold in the inspector (flow-inspector-one-header-4u); the fold is a phone thing.
@@ -128,7 +131,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await page.screenshot({ path: `.shots/live-fold-shut-${layout}.png` });
 
 		// Remembered across a reload; a new arrival bumps the count but does not unfold.
-		await page.reload();
+		await page.reload(); await openInspector(page);
 		await head.waitFor();
 		assert.equal(await head.getAttribute("aria-expanded"), "false");
 		addLive(d, { source: "WeChat: New", sourceKey: "wechat:new", why: "New asks now" });
@@ -162,7 +165,7 @@ test("phone 4u strip: closed stays closed and open stays open across agent snaps
 	const page = await browser.newPage({ viewport: { width: 402, height: 874 }, hasTouch: true });
 	const errors = []; page.on("pageerror", e => errors.push(e.message));
 	await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyView = "chat"; });
-	await page.goto(`${base}/#token=${token}`);
+	await page.goto(`${base}/#token=${token}`); await openInspector(page);
 	const strip = page.locator("#liveStrip"), rows = strip.locator(".lv"), head = strip.locator("[data-lv-fold]");
 	await rows.first().waitFor();
 	assert.equal(await rows.count(), 8, "no cap in the inspector");

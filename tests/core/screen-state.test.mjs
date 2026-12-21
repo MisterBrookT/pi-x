@@ -5,6 +5,7 @@
 // One screen model; every state combination rendered for the Mac (the real Mac renderers) and on the page at
 // iPhone 390, iPad 1180 and monitor 1920: same rows, same order (status, todo, 4u, subagents, input), same text. brook 11-09: the spinner row sits under the chat, above todo.
 import test from "node:test";
+import { openInspector } from "../helpers/inspector.mjs";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -56,7 +57,7 @@ for (const [layout, viewport] of [["iPhone", { width: 390, height: 844 }], ["iPa
 		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyView = "chat"; });
 		const put = s => fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: h, body: JSON.stringify({ name: "4u", named: true, cwd: d, busy: s.busy, messages: [{ id: "m", role: "assistant", text: "Morning" }], screen: screenRows(partsOf(s)), footer: { right: "model", status: statusFor(s.wait, s.jobs, s.talk) } }) });
 		await put(grid[0]);
-		await page.goto(`${base}/#token=${token}`);
+		await page.goto(`${base}/#token=${token}`); await openInspector(page);
 		await page.getByText("Morning").waitFor();
 		let shot = 0;
 		for (const s of grid) {

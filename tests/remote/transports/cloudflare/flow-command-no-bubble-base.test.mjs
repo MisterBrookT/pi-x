@@ -7,27 +7,35 @@
 // The full journey (real session + hub + deployed page, iPad and iPhone) is scripts/verify-e2e-talk.mjs (deploy gate).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { relayAllowed } from "../../../../plugins/remote/transports/cloudflare/relay-agent.ts";
 import { statusPart } from "../../../../plugins/core/screen-state.ts";
+import { setTalk } from "../../../../plugins/core/talk.ts";
+import { footerNotices, statusRowText } from "../../../../plugins/footer/status-text.ts";
+import { createJiti } from "jiti";
 import { remoteAppHtml } from "../../../../plugins/remote/web/build.ts";
 import { piSession, say } from "../../../helpers/pi-session.mjs";
 
 process.env.PHI_HOME ??= mkdtempSync(join(tmpdir(), "phi-cmd-")); // talk state stays out of ~/.phi
 process.env.PHI_CHAT_OFF = "1";
+// footer/index.ts imports with .js endings, so it loads through jiti like the other footer tests.
+const { footerLine } = await createJiti(import.meta.url).import("../../../../plugins/footer/index.ts");
 
 test("decisions: brook 11-09 'talk mode' sits in the bottom footer line, never the status row above the input", () => {
 	assert.equal(statusPart("talk mode", true), undefined, "working: no talk row above the input");
-	// The row's text (footer statusRowText) no longer takes the phi-talk status; the footer's stats line does.
-	const footer = readFileSync(new URL("../../../../plugins/footer/index.ts", import.meta.url), "utf8");
-	const rowFn = footer.slice(footer.indexOf("export function statusRowText"), footer.indexOf("const waitsText"));
-	assert.ok(!rowFn.includes("phi-talk"), "status row text has no talk");
-	// 11-10 (core step 4d): the footer part's talk = the footer slot; Mac and phone both read it (screen-behaviour.test.mjs).
-	// brook 11-11: the footer's notices slot = talk, health, then "4u N held" (footer-slots-mac.test.mjs).
-	assert.match(footer, /notices: footerNotices\(rawStatuses\)/, "the store's footer.notices carries the footer slot");
-	assert.match(footer, /\[f\.metrics, f\.notices\]/, "the bottom stats line shows it beside the stats");
+	// brook 12-20: the footer became one line and its wording moved to footer/status-text.ts, so this asks the functions
+	// instead of matching the footer's source: with talk on, the footer's notices say it and the row above the input does not.
+	const statuses = new Map([["phi-background", "1 job running"]]);
+	setTalk(true);
+	try {
+		assert.equal(footerNotices(statuses), "talk mode", "the footer's notices carry talk");
+		assert.ok(!/talk/.test(statusRowText(statuses) ?? ""), `the row above the input has no talk: ${statusRowText(statuses)}`);
+		const line = footerLine({ cwd: "~/w", branch: "(main)", stats: ["↑1k"], notices: footerNotices(statuses), model: "sol", right: "sol low" }, 80);
+		assert.match(line, /↑1k {2}talk mode +sol low$/, "the one footer line shows it beside the stats");
+	} finally { setTalk(false); }
+	assert.equal(footerNotices(statuses), undefined, "talk off: no notice");
 	assert.equal(statusPart("1 background job running").kind, "jobs", "the row still carries jobs");
 });
 

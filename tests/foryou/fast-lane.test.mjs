@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { feishuAskChats, wechatAskChats, toUnix, underBudget, fromKnown } from "../../plugins/foryou/fast-lane.ts";
 import { addLive } from "../helpers/fy-live.mjs";
+import { openInspector } from "../helpers/inspector.mjs";
 import { readLive } from "../../plugins/foryou/live-strip.ts";
 import { forYouStrip } from "../../plugins/foryou/for-you-list.ts";
 import { forYouHub, forYouRelayAllowed } from "../../plugins/foryou/hub.ts";
@@ -167,7 +168,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-main"; localStorage.phiFyView = "chat"; });
-		await page.goto(`${base}/#token=${token}`);
+		await page.goto(`${base}/#token=${token}`); await openInspector(page);
 		const rows = page.locator("#liveStrip .lv");
 		await rows.nth(2).waitFor();
 		assert.equal(await rows.count(), 3, "every ask has its row");
@@ -198,7 +199,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-main"; localStorage.phiFyView = "chat"; });
-		await page.goto(`${base}/#token=${token}`);
+		await page.goto(`${base}/#token=${token}`); await openInspector(page);
 		const rows = page.locator("#liveStrip .lv"); await rows.nth(2).waitFor();
 		const longPress = async loc => { const b = await loc.locator("p").boundingBox(); await page.mouse.move(b.x + 20, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(600); await page.mouse.up(); };
 		await longPress(rows.nth(0));
@@ -246,7 +247,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-main"; localStorage.phiFyView = "chat"; });
-		await page.goto(`${base}/#token=${token}`);
+		await page.goto(`${base}/#token=${token}`); await openInspector(page);
 		await page.locator("#liveStrip .lv").nth(2).waitFor();
 		await page.locator("#input").focus();
 		const cur = () => page.locator("#liveStrip .lv-cur p").textContent(), bar = () => page.locator(".lv-bar span").first().textContent();

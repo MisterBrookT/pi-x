@@ -4,6 +4,7 @@
 // brook 11-11: the 4u memory row is gone (Memory asks now: Save / Don't save), so the strip has asks and cards only.
 // A refused tap ("This card was already answered") never leaves a line under the strip.
 import test from "node:test";
+import { openInspector } from "../../helpers/inspector.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { startRemoteHub } from "../../../plugins/remote/hub/remote-hub.ts";
@@ -22,7 +23,7 @@ for (const [layout, viewport] of [["iPhone", { width: 390, height: 844 }], ["iPa
 		await fetch(`${base}/agent/phi-foryou`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "4u", cwd: "/tmp", busy: false, messages: [{ id: "1-1", role: "assistant", text: "hello strip" }], screen: [{ kind: "foryou", foryou: { count: rows.length, folded: false, rows } }] }) });
 		const page = await (await browser.newContext({ viewport, hasTouch: viewport.width < 1900 })).newPage();
 		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyChat = "1"; });
-		await page.goto(`${base}/#token=${token}`); await page.getByText("hello strip").waitFor();
+		await page.goto(`${base}/#token=${token}`); await page.getByText("hello strip").waitFor(); await openInspector(page);
 		await page.evaluate(r => { forYou.live = r.filter(x => x.kind === "ask").map(x => ({ id: x.id, who: x.who, verb: x.verb })); renderLive(); }, rows);
 		const got = await page.evaluate(() => [...document.querySelectorAll("#liveStrip .fy-row")].map(e => { const b = [...e.querySelectorAll("button")], x = b.at(-1)?.getBoundingClientRect(); return { cls: e.className.replace(/\b(lv-on|lv-cur)\b/g, "").trim(), h: Math.round(e.getBoundingClientRect().height), buttons: b.map(y => y.textContent.trim() || y.getAttribute("aria-label")), xr: x && Math.round(x.right), bold: e.querySelectorAll("b").length }; }));
 		assert.equal(got.length, rows.length, "a row per item");

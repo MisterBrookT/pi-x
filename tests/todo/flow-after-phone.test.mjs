@@ -1,6 +1,7 @@
 // @area job/subagents @speed pr
 // brook 11-10 (via 4u), "yes, that's more simple": the phone todo bar shows unfinished prerequisites inline,
 // "b (after 2)", like the Mac widget; a row without "(after …)" can start now. One case per layout.
+import { openInspector } from "../helpers/inspector.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -23,7 +24,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		await fetch(`${base}/agent/s1`, { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ name: "s1", named: true, cwd: d, busy: false, messages: [{ id: "m", role: "assistant", text: "Morning" }], screen: screenRows({ todo: todoPart(items) }) }) });
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: todo lives in the inspector now */ localStorage.phiRemoteSession = "s1"; });
-		await page.goto(`${base}/#token=${token}`);
+		await page.goto(`${base}/#token=${token}`); await openInspector(page);
 		await page.getByText("Morning").waitFor();
 		await page.locator("#todoBar summary").click();
 		const rows = await page.locator("#todoList li").evaluateAll(els => els.map(e => [...e.children].map(c => c.textContent).join(" ")));

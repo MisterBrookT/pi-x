@@ -84,20 +84,21 @@ async function* events(list) { for (const e of list) yield e; }
 const run = async (deps, options = { sessionId: "S" }) => { const out = []; for await (const e of createPhiCodexStream(deps)(model, { messages: [] }, options)) out.push(e); return out; };
 
 test("stream: a usage limit before any output moves to the next account in the same turn; the winner sticks", async () => {
-  reset(); kit.recordUsage("apple", { left: 90 }); kit.recordUsage("crew", { left: 50 });
+  // brook 12-20 (#133): Codex tries crew before apple whenever both are usable, whatever their usage says.
+  reset(); kit.recordUsage("crew", { left: 90 }); kit.recordUsage("apple", { left: 50 });
   const seen = [];
   const out = await run({ token: async h => h, inner: (_m, _c, o) => {
-    seen.push([o.apiKey === apple ? "apple" : "crew", o.maxRetries]);
-    return o.apiKey === apple
+    seen.push([o.apiKey === crew ? "crew" : "apple", o.maxRetries]);
+    return o.apiKey === crew
       ? events([{ type: "error", reason: "error", error: msg({ stopReason: "error", errorMessage: "You have hit your ChatGPT usage limit (prolite plan). Try again in ~3600 min." }) }])
       : events([{ type: "start", partial: msg({}) }, { type: "done", reason: "stop", message: msg({ stopReason: "stop" }) }]);
   } });
-  assert.deepEqual(seen, [["apple", 0], ["crew", undefined]], "Pi's retry sleep is skipped while another account remains");
+  assert.deepEqual(seen, [["crew", 0], ["apple", undefined]], "Pi's retry sleep is skipped while another account remains");
   assert.deepEqual(out.map(e => e.type), ["start", "done"]);
   assert.equal(out[1].message.provider, PROVIDER_ID, "events carry this provider");
-  assert.equal(kit.usage().apple.coolUntil, undefined, "the provider rests no account itself");
-  assert.deepEqual(routeEvents(H).map(e => [e.account, e.kind, e.scope]), [["apple", "limit", "model"]], "it reports the limit");
-  assert.equal(phiState(H, "session-accounts.json")["codex:S"].active, "crew");
+  assert.equal(kit.usage().crew.coolUntil, undefined, "the provider rests no account itself");
+  assert.deepEqual(routeEvents(H).map(e => [e.account, e.kind, e.scope]), [["crew", "limit", "model"]], "it reports the limit");
+  assert.equal(phiState(H, "session-accounts.json")["codex:S"].active, "apple");
 });
 
 test("stream: other errors, or errors after output, are passed through without rotating", async () => {
@@ -144,17 +145,17 @@ test("registers phi-codex with Pi's Codex models under its own provider id", asy
 // output: mark the account dead (not routable until its login file changes), rotate to the next account; a dead account
 // raises one 4u item with its re-login command, cleared when the account works again."
 test("stream: a 401 / invalidated token on account 1 moves to account 2, marks 1 dead until its login changes, one alert", async () => {
-  reset(); kit.recordUsage("apple", { left: 90 }); kit.recordUsage("crew", { left: 50 });
-  const out = await run({ token: async h => h, inner: (_m, _c, o) => o.apiKey === apple
+  reset(); kit.recordUsage("crew", { left: 90 }); kit.recordUsage("apple", { left: 50 });
+  const out = await run({ token: async h => h, inner: (_m, _c, o) => o.apiKey === crew
     ? events([{ type: "error", reason: "error", error: msg({ stopReason: "error", errorMessage: "Encountered invalidated oauth token for user, failing request" }) }])
     : events([{ type: "start", partial: msg({}) }, { type: "done", reason: "stop", message: msg({ stopReason: "stop" }) }]) });
   assert.deepEqual(out.map(e => e.type), ["start", "done"]);
-  assert.deepEqual(routeEvents(H).map(e => [e.account, e.kind]), [["apple", "auth"]]);
-  const a = kit.accounts("codex").find(x => x.id === "apple");
+  assert.deepEqual(routeEvents(H).map(e => [e.account, e.kind]), [["crew", "auth"]]);
+  const a = kit.accounts("codex").find(x => x.id === "crew");
   assert.equal(kit.routable(a), false, "dead until re-login");
-  assert.deepEqual(Object.entries(kit.outcomes()).filter(([, v]) => v.reason === "dead").map(([id]) => id), ["apple"], "only the refused account is recorded dead (the health runner alerts on it)");
-  writeFileSync(join(apple, "auth.json"), readFileSync(join(apple, "auth.json"), "utf8"));
-  const { utimesSync } = await import("node:fs"); utimesSync(join(apple, "auth.json"), new Date(), new Date(Date.now() + 5000));
+  assert.deepEqual(Object.entries(kit.outcomes()).filter(([, v]) => v.reason === "dead").map(([id]) => id), ["crew"], "only the refused account is recorded dead (the health runner alerts on it)");
+  writeFileSync(join(crew, "auth.json"), readFileSync(join(crew, "auth.json"), "utf8"));
+  const { utimesSync } = await import("node:fs"); utimesSync(join(crew, "auth.json"), new Date(), new Date(Date.now() + 5000));
   assert.equal(kit.routable(a), true, "a new login file makes it routable again");
 });
 

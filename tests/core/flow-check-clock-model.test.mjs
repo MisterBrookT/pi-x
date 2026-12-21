@@ -96,10 +96,9 @@ test("J1 J2 L1: tracker and check schedule under starts, ends, questions, time, 
 });
 
 test("L2: one running timer per name after any number of reloads", () => {
-	const g = globalThis.__phiTimers;
 	check(fc.property(fc.array(fc.constantFrom("a", "b", "c"), { maxLength: 20 }), names => {
 		for (const n of names) singleInterval(`model-${n}`, () => {}, 60_000);
-		const live = [...(globalThis.__phiTimers ?? g).keys()].filter(k => k.startsWith("model-"));
+		const live = [...(globalThis.__phiReloadResources ?? new Map()).keys()].filter(k => k.startsWith("model-"));
 		assert.deepEqual(live.sort(), [...new Set(names)].map(n => `model-${n}`).sort());
 		for (const n of new Set(names)) stopSingle(`model-${n}`);
 	}));

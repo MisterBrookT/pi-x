@@ -17,7 +17,7 @@ test("footer formats token counts", () => {
 test("the Mac footer shares its exact metrics and model text for the phone (store footer part)", async () => {
   const { setScreenPart, phoneFooter } = await import("../../plugins/core/screen-state.ts");
   setScreenPart("footer", { path: "~", links: [], metrics: "CH 75.0%", right: "opus high" });
-  try { assert.deepEqual(phoneFooter(), { metrics: "CH 75.0%", right: "opus high" }); } finally { setScreenPart("footer", undefined); }
+  try { assert.deepEqual(phoneFooter(), { path: "~", metrics: "CH 75.0%", right: "opus high" }); } finally { setScreenPart("footer", undefined); }
 });
 
 // brook 11-14 "the filter in iPhone or iPad is not consistent with what is shown in Mac": his phone kept a plan line

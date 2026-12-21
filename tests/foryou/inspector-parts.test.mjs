@@ -16,5 +16,5 @@ test("4u declares only its own inspector parts", () => {
 
 test("with 4u: Info gains foryou, Feed comes after Info, Board, Files; nothing repeats", () => {
 	assert.deepEqual(configDefaults().inspector.tabs.map(t => [t.name, t.sections]),
-		[["Info", ["info", "helpers", "cron", "todo", "foryou"]], ["Board", ["board"]], ["Files", ["files"]], ["Feed", ["feed"]]]);
+		[["Info", ["info", "helpers", "cron", "todo", "outputs", "foryou"]], ["Board", ["board"]], ["Files", ["files"]], ["Feed", ["feed"]]]);
 });

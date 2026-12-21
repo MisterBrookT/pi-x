@@ -1,6 +1,7 @@
 // @area models @speed commit
 // brook 2026-12-11: "every extra extension like subagents should move to phi-brook": these cases moved from phi's tests/core/model-auto.test.mjs with the plugins they test.
-// brook 11-04: the footer said only "(auto low)". It shows the real model behind Auto: "Auto: GPT-6.1 Sol, low",
+// brook 11-04: the footer said only "(auto low)". It shows the real model behind Auto, by its short name since 12-21
+// (footer/short-name.ts): "Auto: Sol 6.1, low",
 // from one function (core/model-auto.ts modelLabel) on the Mac footer, the phone and the iPad.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -22,8 +23,8 @@ test("Mac footer: Auto shows 'Auto: <route>, <thinking>' from the chain's route 
 	await handlers.get("session_start")?.({}, ctx);
 	const c = make({ requestRender() {} }, { fg: (_c, s) => s }, { getExtensionStatuses: () => new Map(), onBranchChange: () => () => {}, getGitBranch: () => null });
 	const text = () => c.render(140).join("\n");
-	assert.match(text(), /Auto: GPT-6\.1 Sol, low/);
+	assert.match(text(), /Auto: Sol 6\.1, low/);
 	assert.doesNotMatch(text(), /\(auto|phi-auto/);
 	route = { provider: "phi-anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5" };
-	assert.match(text(), /Auto: Claude Opus 5\.5, low/, "a failover shows at once");
+	assert.match(text(), /Auto: Opus 5\.5, low/, "a failover shows at once");
 });

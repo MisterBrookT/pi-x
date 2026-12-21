@@ -38,7 +38,7 @@ test("/session desk puts the metas under it; a second desk takes them and the fi
 	const hub = await startRemoteHub({ token, port: 0, transports: [], plugins: [groupsHub({ phiHome, runsDir: join(phiHome, "runs"), tickMs: 50 })] });
 	t.after(() => hub.close());
 	const base = `http://127.0.0.1:${hub.port}`, headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
-	const put = (id, x = {}) => fetch(`${base}/agent/${id}`, { method: "PUT", headers, body: JSON.stringify({ name: id, cwd: "/w", busy: false, messages: [], ...x }) });
+	const put = (id, x = {}) => fetch(`${base}/agent/${id}`, { method: "PUT", headers, body: JSON.stringify({ name: id, cwd: "/w", busy: false, messages: [], ...x, ...(x.role ? { role: x.role } : {}) }) });
 	const board = async () => (await fetch(`${base}/api/groups`, { headers })).json();
 	const parentOf = async id => (await board()).sessions.find(s => s.id === id)?.parent;
 	const until = async (f, what) => { for (const end = Date.now() + 5000; Date.now() < end; await new Promise(r => setTimeout(r, 50))) if (await f()) return; assert.fail(what); };
@@ -46,7 +46,7 @@ test("/session desk puts the metas under it; a second desk takes them and the fi
 	await put("kestrel", { parent: "ml" });
 	await put("travel", { role: "meta" });
 	await fetch(`${base}/api/groups/parent`, { method: "POST", headers, body: JSON.stringify({ session: "travel", parent: "learn" }) }); // brook's drag
-	await put("deskA"); await put("deskB");
+	await put("deskA", { role: "desk" }); await put("deskB", { role: "desk" });
 	const api = hubClient({ port: hub.port, token });
 
 	const a = session("deskA", api);
@@ -88,7 +88,7 @@ test("a desk started from a meta's bash (PHI_AGENT=desk, its snapshot naming tha
 	const hub = await startRemoteHub({ token, port: 0, transports: [], plugins: [groupsHub({ phiHome, runsDir: join(phiHome, "runs"), tickMs: 50 })] });
 	t.after(() => hub.close());
 	const base = `http://127.0.0.1:${hub.port}`, headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
-	const put = (id, x = {}) => fetch(`${base}/agent/${id}`, { method: "PUT", headers, body: JSON.stringify({ name: id, cwd: "/w", busy: false, messages: [], ...x }) });
+	const put = (id, x = {}) => fetch(`${base}/agent/${id}`, { method: "PUT", headers, body: JSON.stringify({ name: id, cwd: "/w", busy: false, messages: [], ...x, ...(x.role ? { role: x.role } : {}) }) });
 	const board = async () => (await fetch(`${base}/api/groups`, { headers })).json();
 	const metas = ["tools", "ml", "learn", "life"];
 	for (const id of metas) await put(id, { role: "meta" });
@@ -158,7 +158,7 @@ test("12-21: a retaking desk relinks metas under any non-desk parent, repairs de
 	const hub = await startRemoteHub({ token, port: 0, transports: [], plugins: [groupsHub({ phiHome: process.env.PHI_HOME, runsDir: join(process.env.PHI_HOME, "runs"), tickMs: 50 })] });
 	t.after(() => hub.close());
 	const base = `http://127.0.0.1:${hub.port}`, headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
-	const put = (id, x = {}) => fetch(`${base}/agent/${id}`, { method: "PUT", headers, body: JSON.stringify({ name: id, cwd: "/w", busy: false, messages: [], ...x }) });
+	const put = (id, x = {}) => fetch(`${base}/agent/${id}`, { method: "PUT", headers, body: JSON.stringify({ name: id, cwd: "/w", busy: false, messages: [], ...x, ...(x.role ? { role: x.role } : {}) }) });
 	const link = (session, parent) => fetch(`${base}/api/groups/parent`, { method: "POST", headers, body: JSON.stringify({ session, parent }) });
 	const parentOf = async id => (await (await fetch(`${base}/api/groups`, { headers })).json()).sessions.find(s => s.id === id)?.parent;
 	await put("realDesk"); await put("other");

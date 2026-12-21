@@ -6,6 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { VIEWPORTS, launch, openPage, settle, startFakeHub } from "../../helpers/ui-net.mjs";
+import { openInspector } from "../../helpers/inspector.mjs";
 
 const { remoteAppHtml } = await import("../../../plugins/remote/web/build.ts");
 const posts = (hub, re) => hub.calls.filter(c => c.method === "POST" && re.test(c.path));
@@ -18,6 +19,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
 
 		await t.test("× on a strip row removes it at once and dismisses on the Mac", async () => {
 			const { page, errors, ctx } = await openPage(browser, hub, vp, { session: "phi-foryou", storage: { phiFyView: "chat", phiLiveFold: "0", phiWs: JSON.stringify({ insp: true }) /* brook 11-26: the 4u strip lives in the inspector */ } });
+			await openInspector(page);
 			const n0 = await page.locator("#liveStrip [data-row]").count();
 			assert.equal(n0, 3);
 			await page.click('#liveStrip [data-strip-card="i2"] [data-x]'); await settle(page, 300);
@@ -28,6 +30,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
 
 		await t.test("the strip folds and unfolds", async () => {
 			const { page, errors, ctx } = await openPage(browser, hub, vp, { session: "phi-foryou", storage: { phiFyView: "chat", phiLiveFold: "0", phiWs: JSON.stringify({ insp: true }) /* brook 11-26: the 4u strip lives in the inspector */ } });
+			await openInspector(page);
 			const fold = '#liveStrip [data-lv-fold]';
 			// brook 2026-12-13: on a wide screen with a fine pointer the inspector's 4u section has no fold (flow-inspector-one-header-4u).
 			if (!VIEWPORTS[vp].mobile) { assert.equal(await page.locator(fold).count(), 0, "no fold on the Mac"); assert.deepEqual(errors, []); await ctx.close(); return; }

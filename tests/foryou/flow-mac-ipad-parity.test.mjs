@@ -5,6 +5,7 @@
 // mac... the page structure, this detail, should aligned. add tests".
 // One state, rendered by the Mac code (forYouLines, the pi-subagents widget) and by the phone page at each layout:
 // same 4u count, rows and text, open by default, same subagent lines, same order around the input.
+import { openInspector } from "../helpers/inspector.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
@@ -67,7 +68,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const page = await browser.newPage({ viewport, hasTouch: layout !== "monitor" });
 		const errors = []; page.on("pageerror", e => errors.push(e.message));
 		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyView = "chat"; localStorage.phiLiveFold = "1"; });
-		await page.goto(`${base}/#token=${token}`);
+		await page.goto(`${base}/#token=${token}`); await openInspector(page);
 		const rows = page.locator("#liveStrip .fy-row");
 		await rows.nth(2).waitFor({ timeout: 12000 });
 		const head = page.locator("#liveStrip [data-lv-fold]");
