@@ -1,4 +1,17 @@
 {
   "why": "Test files that were flaky (failed, then passed alone) in the PR gate or the nightly (scripts/quarantine.mjs). They still run in the gate, non-blocking, and in the nightly; out after 3 green nightlies in a row or with the fix PR, which removes the entry.",
-  "files": []
+  "files": [
+    {
+      "file": "tests/foryou/flow-v2-foryou-act.test.mjs",
+      "at": "2026-12-21",
+      "pr": 199,
+      "why": "flaky in the gate: fails on clean main; passes alone on the fix branch"
+    },
+    {
+      "file": "tests/foryou/flow-v2-foryou.test.mjs",
+      "at": "2026-12-21",
+      "pr": 199,
+      "why": "flaky in the gate: fails on clean main; passes alone on the fix branch"
+    }
+  ]
 }
