@@ -1,6 +1,6 @@
 /**
  * One tracker for background jobs and subagents (brook 11-10: "they can split from the role ... just in
- * code part, they can organized together, share some mechanism and code"; checks: "just as we said 30->60->decide"; brook 12-19: now 15, 30, then every 60).
+ * code part, they can organized together, share some mechanism and code"; checks: "just as we said 30->60->decide").
  *
  * Each role reports three events: started, ended (done/failed), asked (a question or real news).
  * The agent wakes only for:
@@ -10,8 +10,8 @@
  * Nothing else wakes it. `list()`/`line()` are the one list of what is running (prompt line, footer, phone).
  */
 export type Role = "background" | "subagent";
-/** Quiet checks (brook 12-19): 15, 30, then 60 min; the last value repeats while anything stays open. */
-export const WAIT_CHECKS = [15, 30, 60] as const;
+/** Minutes before each of the two automatic checks. */
+export const WAIT_CHECKS = [30, 30] as const;
 const M = 60_000;
 export const clock = (t: number) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 

@@ -53,6 +53,7 @@ function exitCode(job: Pick<Job, "state" | "output">): number | undefined {
 }
 
 interface Host {
+	progress(): void;
 	closed(): boolean;
 	send: ExtensionAPI["sendMessage"];
 	changed(): void;
@@ -123,7 +124,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 	let sessionId: string | undefined;
 	let statusCtx: Parameters<typeof showStatus>[0] | undefined;
 	// brook 11-10: one tracker wakes the agent: an end or a question once (each role's own message).
-	// brook 11-11: quiet checks (brook 12-19: 15, 30, then every 60; `check` moves the next) run on the session's one check clock (shared/check-clock.ts),
+	// brook 11-11: quiet checks (at +30 and +60 min; `check` moves the next) run on the session's one check clock (shared/check-clock.ts),
 	// shared with subagents: one timer at the earliest check, one wake-up covering every open wait.
 	const checks = sharedClock(pi, { timers, now });
 	const source = { open: () => closed ? 0 : tracker.list().length, cover: (t: number) => closed ? [] : tracker.cover(t, { extra: x => x.role === "subagent" ? subagentSnapshot(x.id, t) : "" }) };
@@ -179,7 +180,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 		const agents = Array.isArray(run.agents) ? run.agents.filter((a): a is string => typeof a === "string")
 			: typeof run.agent === "string" ? [run.agent] : [];
 		subagents.set(run.id, { mode: typeof run.mode === "string" ? run.mode : "single", agents });
-		tracker.started("subagent", run.id, agents.join(", ") || "subagent", now()); armQuiet(); changed();
+		tracker.started("subagent", run.id, agents.join(", ") || "subagent", now()); armQuiet(); checks.progress(); changed();
 	});
 	// The helper lines publish the running runs each tick; adopt ones never seen starting (auto-resumed after /reload).
 	pi.events.on(SUBAGENT_JOBS_SEEN, (jobs: unknown) => { if (Array.isArray(jobs)) { const wasAgents = seenAgents; seenAgents = runningAgents(jobs); const before = subagents.size; adoptRunning(tracker, subagents, jobs); dropFinished(tracker, subagents, jobs); armQuiet(); if (statusCtx) showStatus(statusCtx); else if (subagents.size !== before || seenAgents !== wasAgents) changed(); } });
@@ -302,6 +303,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 		closed: () => closed,
 		send: (message, options) => talkVia(pi)(message, options),
 		changed: () => showStatus(ctx),
+		progress: () => { checks.progress(); showStatus(ctx); },
 		ended: (job) => { tracker.ended("background", job.id); armQuiet(); showStatus(ctx); quiet(() => pi.events.emit(BACKGROUND_JOB_END, { id: job.id, state: job.state })); },
 		notify: (text) => { quiet(() => { if (!closed && ctx.hasUI) ctx.ui.notify(text, "error"); }); },
 	});
@@ -311,7 +313,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 	pi.registerTool({
 		name: "job",
 		label: "Job",
-		description: "Run a shell command as a job that keeps running while you work (TUI/RPC only). start runs it; output shows one job's output (omit id to list jobs); stop ends it. When a job ends, its result wakes the session. With no news, a check comes 15 min after work opens, then 30, then every 60; the check tool moves the next one. Up to 4 jobs; kept across /reload, stopped on exit, new session, or branch switch. Output: last 2000 lines/50KB, with a full log when truncated. No stdin or interactive commands. Bash permissions apply, but bash-only extension hooks do not.",
+		description: "Run a shell command as a job that keeps running while you work (TUI/RPC only). start runs it; output shows one job's output (omit id to list jobs); stop ends it. When a job ends, its result wakes the session. With no news, checks come 30 and 60 min after work opens or progresses, then the lead decides; the check tool moves the next one. Up to 4 jobs; kept across /reload, stopped on exit, new session, or branch switch. Output: last 2000 lines/50KB, with a full log when truncated. No stdin or interactive commands. Bash permissions apply, but bash-only extension hooks do not.",
 		promptSnippet: "Run long commands as jobs; the end wakes you",
 		parameters: Type.Object({
 			action: StringEnum(["start", "output", "stop"] as const),
@@ -355,7 +357,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 			};
 			jobs.set(job.id, job);
 			tracker.started("background", job.id, jobLabel(job.command), now());
-			armQuiet();
+			armQuiet(); checks.progress();
 			showStatus(ctx);
 			const guard = watchMemory(job.id, {
 				...memory, label: jobLabel(job.command), session: sessionName(ctx),
@@ -368,7 +370,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 				job.fullOutputPath = value.details?.fullOutputPath;
 				const progress = jobProgress(job.output);
 				// Through the job's host, not this closure's instance: after /reload the host is the new instance (brook 11-12).
-				if (progress && progress !== job.progress) { job.progress = progress; job.shownAt = now(); if (!job.host.closed()) job.host.changed(); }
+				if (progress && progress !== job.progress) { job.progress = progress; job.shownAt = now(); if (!job.host.closed()) job.host.progress(); }
 				// brook 11-25 workspace: the phone's job tab follows the log; output alone announces itself at most every 3 s.
 				else if (now() - (job.shownAt ?? 0) >= 3000) { job.shownAt = now(); if (!job.host.closed()) job.host.changed(); }
 			};

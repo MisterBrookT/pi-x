@@ -80,8 +80,8 @@ test("J1 J2 L1: tracker and check schedule under starts, ends, questions, time, 
 			// J2: what fired in this step
 			for (const f of w.sent.slice(before)) {
 				assert.ok(f.n > 0, "J2 a check lists something");
-				// brook 12-19: 15, 30, then every 60 (the last value repeats) while anything stays open.
-				const due = Array.from({ length: checks + 1 }, (_, i) => WAIT_CHECKS[Math.min(i, WAIT_CHECKS.length - 1)]).reduce((a, b) => a + b, 0);
+				assert.ok(checks < WAIT_CHECKS.length, "at most two automatic checks");
+				const due = WAIT_CHECKS.slice(0, checks + 1).reduce((a, b) => a + b, 0);
 				assert.ok(f.at >= firstOpen + due * M - 1, `J2 check ${checks + 1} not early`);
 				checks++;
 			}

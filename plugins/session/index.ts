@@ -123,7 +123,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		pi.appendEntry(DONE, { name, ...(how === "dropped" ? { dropped: true } : {}) });
 		sync();
 	};
-	const track = (s: Tracked) => { tracked.set(s.name, s); pi.appendEntry(STARTED, s); sync(); };
+	const track = (s: Tracked) => { tracked.set(s.name, s); pi.appendEntry(STARTED, s); sync(); if (open().length) checks.progress(); };
 
 	pi.on("session_start", async (_e, ctx) => {
 		me = ctx.sessionManager.getSessionId(); myCwd = ctx.cwd;
@@ -147,8 +147,10 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		const m = e.message as { role?: string; customType?: string; details?: { from?: string; text?: string } };
 		if (m?.role !== "custom" || m.customType !== "phi-chat") return;
 		const s = m.details?.from ? tracked.get(m.details.from) : undefined;
-		if (!s || s.done || s.gone || !/^\s*done:/i.test(m.details?.text ?? "")) return;
-		close(s.name, "done");
+		if (!s || s.done || s.gone) return;
+		const text = m.details?.text ?? "";
+		if (/^\s*done:/i.test(text)) close(s.name, "done");
+		else if (/^\s*progress:\s*\S/i.test(text)) checks.progress();
 	});
 
 	/** The lead a new session goes under: none for a desk, the desk for a meta, else this session. */
@@ -220,7 +222,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 	pi.registerTool({
 		name: "session",
 		label: "Session",
-		description: "Tracked work on long-lived Pi sessions, on the shared check clock (15, 30, then every 60; `check` sets the next). " +
+		description: "Tracked work on long-lived Pi sessions, on the shared check clock (30 and 60 min; `check` sets the next). " +
 			"start: a new session in tmux (name = its board name, cwd, role plain | meta | desk, brief = its first prompt); its parent is this session, a desk has none, a meta goes under the desk; a live name or a cwd outside its lead's folder is refused. " +
 			"restart: resume by exact board name in place. Refuses self, active turns, jobs or workers (force overrides activity only). " +
 			"assign: hand a task to a session already on the board (name, task); the task goes as a chat message. " +

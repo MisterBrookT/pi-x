@@ -1,6 +1,6 @@
 # job
 
-The `job` tool (start, output, stop): a shell command that keeps running while the session works; its end wakes the session. Pi's own `bash` stays as it is. Also registers the check clock's `check` tool (`shared/check-clock.ts`): the next check for everything open, in N minutes. Default schedule: 15 min after work opens, then 30, then every 60 until all waits close; after a `check`, every 60.
+The `job` tool (start, output, stop): a shell command that keeps running while the session works; its end wakes the session. Pi's own `bash` stays as it is. Also registers the check clock's `check` tool (`shared/check-clock.ts`): the next check for everything open, in N minutes. Automatic checks run 30 and 60 minutes after work opens or concrete progress arrives, then the lead decides.
 
 Memory guard (`memory.ts`): a job whose process tree (shell plus descendants, RSS) passes `knobs.jobs.warnGB` (4) warns its session once; past `knobs.jobs.killGB` (8) it is killed and its end message says why. Read every `knobs.jobs.everySeconds` (10). Process cap (brook 12-19): above 80% of `knobs.jobs.maxProcs` (64) processes in the tree it warns once; above the cap it is killed ('killed: 71 processes over the 64 cap').
 

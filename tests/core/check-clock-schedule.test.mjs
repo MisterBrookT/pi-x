@@ -1,7 +1,4 @@
 // @area job/subagents @speed commit
-// brook 12-19 (via desk/tools): "the shared check clock default changes from 30 -> 60 -> stop (the agent picks) to
-// 15 -> 30 -> 60 -> 60 -> ..., repeating every 60 min while any wait (job, subagent, session) stays open, until all
-// close or the agent overrides with `check minutes=N`."
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createJiti } from "jiti";
@@ -21,28 +18,32 @@ function world() {
 	return { make, run, sent, box, at: () => sent.map(s => s.at / M), set now(v) { now = v; }, get now() { return now; } };
 }
 
-test("default: checks at +15, +45, +105, +165 min, and each says the next time and how to move it", () => {
+test("default: checks at +30 and +60, then leaves the choice to the lead", () => {
 	const w = world(); const c = w.make();
 	w.run(170 * M);
-	assert.deepEqual(w.at(), [15, 45, 105, 165]);
-	for (const s of w.sent) { assert.match(s.text, /Next check \d\d:\d\d\.\n`check minutes=N` moves it\.$/); assert.doesNotMatch(s.text, /used up/); }
+	assert.deepEqual(w.at(), [30, 60]);
+	assert.match(w.sent[0].text, /Next check/);
+	assert.match(w.sent[1].text, /The lead decides/);
+	assert.equal(c.next(), undefined);
 	c.close();
 });
 
-test("a manual pick of N fires at +N, then every 60", () => {
+test("manual picks move the next wake and can rearm an exhausted schedule", () => {
 	const w = world(); const c = w.make();
 	w.run(5 * M); assert.ok(c.pick(7));
 	w.run(200 * M);
-	assert.deepEqual(w.at(), [12, 72, 132, 192]);
+	assert.deepEqual(w.at(), [12, 42]);
+	assert.ok(c.pick(7)); w.run(300 * M);
+	assert.deepEqual(w.at(), [12, 42, 207]);
 	c.close();
 });
 
-test("closed over 60 s and reopened: starts again at 15", () => {
+test("closed over 60 s and reopened: starts again at 30", () => {
 	const w = world(); const c = w.make();
-	w.run(50 * M); assert.deepEqual(w.at(), [15, 45]);
+	w.run(50 * M); assert.deepEqual(w.at(), [30]);
 	w.box.open = 0; c.arm(); w.run(52 * M);
-	w.box.open = 1; c.arm(); w.run(70 * M);
-	assert.deepEqual(w.at(), [15, 45, 67]);
+	w.box.open = 1; c.arm(); w.run(120 * M);
+	assert.deepEqual(w.at(), [30, 82, 112]);
 	c.close();
 });
 
@@ -50,6 +51,13 @@ test("/reload (a new clock on the same session schedule) keeps the sequence", ()
 	const w = world(); const a = w.make();
 	w.run(50 * M); a.close();
 	const b = w.make(); w.run(170 * M);
-	assert.deepEqual(w.at(), [15, 45, 105, 165]);
+	assert.deepEqual(w.at(), [30, 60]);
 	b.close();
+});
+
+test("concrete progress restarts the two checks", () => {
+ const w = world(), c = w.make();
+ w.run(40 * M); c.progress(); w.run(160 * M);
+ assert.deepEqual(w.at(), [30, 70, 100]);
+ c.close();
 });

@@ -87,15 +87,33 @@ test("session end refuses a busy target before calling close", async () => {
 	} finally { globalThis.fetch = oldFetch; if (oldTokenPath === undefined) delete process.env.PHI_REMOTE_TOKEN_PATH; else process.env.PHI_REMOTE_TOKEN_PATH = oldTokenPath; }
 });
 
-test("assign to a live session sends the task through chat and arms the 15 min check", async () => {
+test("assign to a live session sends the task through chat and arms the 30 min check", async () => {
 	const h = await harness({ board: [{ name: "tools" }] });
 	const r = await h.call("session", { action: "assign", name: "tools", task: "ship the session unit" });
 	assert.match(text(r), /tools/);
 	assert.deepEqual(h.sent.map((s) => [s.from, s.to, s.text]), [["desk", "tools", "ship the session unit"]]);
-	assert.deepEqual(h.timers.delays, [15 * 60_000]);
-	h.setNow(15 * 60_000); h.timers.fire();
-	assert.match(h.messages.at(-1).m.content, /Session tools \(assigned \d\d:\d\d: ship the session unit\): no done: yet, 15 min\./);
+	assert.deepEqual(h.timers.delays, [30 * 60_000]);
+	h.setNow(30 * 60_000); h.timers.fire();
+	assert.match(h.messages.at(-1).m.content, /Session tools \(assigned \d\d:\d\d: ship the session unit\): no done: yet, 30 min\./);
 	assert.match(text(await h.call("session", { action: "list" })), /tools \(assigned.*\): live/);
+});
+
+test("only a tracked session's nonempty progress report resets its check", async () => {
+	const h = await harness({ board: [{ name: "tools" }] });
+	await h.call("session", { action: "assign", name: "tools", task: "ship" });
+	const minute = 60_000;
+	h.setNow(30 * minute); h.timers.fire();
+	h.setNow(40 * minute);
+	await h.chat("tools", "progress:   ");
+	await h.chat("stranger", "progress: irrelevant");
+	assert.deepEqual(h.timers.delays, [30 * minute], "neither message re-arms the current timer");
+	await h.chat("tools", "progress: tests pass; checking integration");
+	assert.deepEqual(h.timers.delays, [30 * minute]);
+	h.setNow(70 * minute); h.timers.fire();
+	assert.match(h.messages.at(-1).m.content, /Next check/);
+	h.setNow(100 * minute); h.timers.fire();
+	assert.match(h.messages.at(-1).m.content, /The lead decides/);
+	assert.deepEqual(h.timers.delays, []);
 });
 
 test("the status row says 'Waiting on tools' and 'check HH:MM' with zero jobs and subagents; stripParts gives a waits and a check part", async () => {

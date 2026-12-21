@@ -3,10 +3,8 @@
  *
  * brook 11-18: "treat all background jobs, other sessions, and subagents both as jobs, and jobs should checked
  * together with like 30m, 60m, auto". Each kind of wait (subagents, background jobs) is a source that only
- * says how many are open and lists them. The clock owns the ONE schedule for the session (brook 12-19): 15 min after
- * the first wait opens, then 30, then every 60 while anything stays open; `check minutes=N` moves the next one, and
- * after it the checks continue every 60. A wait added later joins the next check; it has no timer of its
- * own. When the last wait ends, the schedule resets. Each check lists every open wait in one message.
+ * says how many are open and lists them. One timer checks at +30 and +60 minutes, then leaves the next move to the lead.
+ * Assignment or concrete progress restarts the cadence. An explicit check moves the next wake only.
  * Events (a reply, an end, an error, a question) do not go through here: each role still wakes at once.
  */
 import { quiet, quietly } from "../core/stale.ts";
@@ -23,7 +21,7 @@ export type Schedule = { n: number; next?: number; emptySince?: number };
 const RESET_AFTER_MS = 60_000;
 const M = 60_000;
 /** Minutes after check number n (0-based); the last value repeats. */
-const gap = (n: number) => WAIT_CHECKS[Math.min(n, WAIT_CHECKS.length - 1)];
+const gap = WAIT_CHECKS[0] * M;
 const MOVE = "`check minutes=N` moves it.";
 type Timers = Pick<typeof globalThis, "setTimeout" | "clearTimeout">;
 type StatusUi = { setStatus(key: string, text?: string): void };
@@ -50,13 +48,13 @@ export function createCheckClock(o: { send: (text: string, n: number) => void; t
 	let ui: StatusUi | undefined;
 	const paint = (n?: number) => quiet(() => ui?.setStatus(CHECK_STATUS, checkStatus(n)));
 	const open = () => { let n = 0; for (const x of sources.values()) n += x.open(); return n; };
-	/** Nothing open: the schedule resets. The first open wait starts it (15 min). */
+	/** Nothing open: the schedule resets. The first open wait starts it (30 min). */
 	const next = () => {
 		const t = now();
 		if (!open()) { s.emptySince ??= t; return undefined; }
 		if (s.emptySince !== undefined && t - s.emptySince >= RESET_AFTER_MS) { s.n = 0; s.next = undefined; }
 		s.emptySince = undefined;
-		if (s.n === 0 && s.next === undefined) s.next = t + gap(0) * M;
+		if (s.n === 0 && s.next === undefined) s.next = t + gap;
 		return s.next;
 	};
 	const arm = () => {
@@ -72,9 +70,9 @@ export function createCheckClock(o: { send: (text: string, n: number) => void; t
 		const t = now(), due = next();
 		if (due === undefined || due > t) return arm();
 		const lines = [...sources.values()].flatMap(x => x.cover(t));
-		s.n++; s.next = t + gap(s.n) * M;
+		s.n++; s.next = s.n < WAIT_CHECKS.length ? due + gap : undefined;
 		const after = s.next;
-		if (lines.length) o.send(`Check (${lines.length} open wait${lines.length === 1 ? "" : "s"}):\n${lines.map(l => `- ${l}`).join("\n")}\n${CHECK_YOURSELF}\nNext check ${hhmm(after)}.\n${MOVE}`, lines.length);
+		if (lines.length) o.send(`Check (${lines.length} open wait${lines.length === 1 ? "" : "s"}):\n${lines.map(l => `- ${l}`).join("\n")}\n${CHECK_YOURSELF}\n${after === undefined ? "No more automatic checks. The lead decides whether to follow up; nothing is stopped or blocked." : `Next check ${hhmm(after)}.`}\n${MOVE}`, lines.length);
 		arm();
 	};
 	return {
@@ -88,8 +86,9 @@ export function createCheckClock(o: { send: (text: string, n: number) => void; t
 		show(u: StatusUi) { ui = u; paint(closed ? undefined : next()); },
 		/** Use this session's schedule (kept across /reload by session id; a new session starts fresh). */
 		session(id: string) { const all = ((globalThis as unknown as Record<symbol, Map<string, Schedule> | undefined>)[SCHEDULES] ??= new Map()); let x = all.get(id); if (!x || !open()) all.set(id, x = { n: 0 }); if (x !== s) { s = x; arm(); } },  // nothing open at start: a fresh schedule
-		/** The agent picked the next check, for all open waits; after it, checks repeat every last value (60). False when nothing is open. */
-		pick(minutes: number) { if (!open()) return false; s.n = WAIT_CHECKS.length; s.next = now() + minutes * M; arm(); return true; },
+		/** The agent picked the next check, for all open waits; it can also rearm a spent schedule for one wake. False when nothing is open. */
+		progress() { s.n = 0; s.next = now() + gap; s.emptySince = undefined; arm(); },
+		pick(minutes: number) { if (!open()) return false; s.next = now() + minutes * M; arm(); return true; },
 		/** While the session works, due checks wait (a reply during the turn may close them); release fires what is due. */
 		hold(on: boolean) { held = on; if (on) { timers.clearTimeout(timer); timer = undefined; } else fire(); },
 		close() { closed = true; timers.clearTimeout(timer); timer = undefined; sources.clear(); last = -1; },
@@ -124,7 +123,7 @@ export function registerCheckTool(pi: ExtensionAPI, checks: CheckClock, now: () 
 	pi.registerTool({
 		name: "check",
 		label: "Check",
-		description: "Set the next check for everything open (jobs, subagents, sessions) in N minutes; later checks then come every 60. Default: 15 min after work opens, then 30, then every 60.",
+		description: "Set the next check for everything open (jobs, subagents, sessions) in N minutes; an explicit check moves the next wake. Automatic checks are 30 and 60 minutes after work opens or progress is reported.",
 		parameters: Type.Object({ minutes: Type.Number({ minimum: 1, description: "Minutes until the next check." }) }),
 		async execute(_id, params) {
 			if (!checks.pick(params.minutes)) throw new Error("Nothing open to check on.");

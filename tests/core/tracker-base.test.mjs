@@ -75,20 +75,20 @@ function bgHarness(t) {
 		fire: (at) => { now = at; const [id, x] = [...pending.entries()][0]; pending.delete(id); x.cb(); } };
 }
 
-test("subagent via the background plugin: started -> quiet 15, 30, then every 60 (brook 12-19); asked restarts the clock with no wake; ended clears", (t) => {
+test("subagent via the background plugin: started -> quiet at 30 and 60, then the lead decides; a question does not double-wake; ended clears", (t) => {
 	const h = bgHarness(t);
 	h.bus.emit("subagent:async-started", { id: "r1", sessionId: "s1", agent: "worker" });
-	assert.deepEqual(h.delays(), [15 * M]);
+	assert.deepEqual(h.delays(), [30 * M]);
 	h.bus.emit("pi-intercom:detach-request", { runId: "r1", requestId: "q1" });
 	h.bus.emit("pi-intercom:detach-request", { runId: "r1", requestId: "q1" });
 	assert.equal(h.messages.filter(x => x.o?.triggerTurn).length, 0, "the question already woke via upstream: no second alert");
-	h.fire(15 * M);
-	h.fire(45 * M);
+	h.fire(30 * M);
+	h.fire(60 * M);
 	const wakes = h.messages.filter(x => x.o?.triggerTurn);
 	assert.equal(wakes.length, 2);
-	assert.match(wakes[0].m.content, /^Check \(1 open wait\):\n- Subagent r1 \(worker\): no news for 15 min/);  // brook 11-11 (via 4u): "one shared check" for all waits: quiet checks now arrive as one 'phi-check' message from shared/check-clock.ts.
+	assert.match(wakes[0].m.content, /^Check \(1 open wait\):\n- Subagent r1 \(worker\): no news for 30 min/);  // brook 11-11 (via 4u): "one shared check" for all waits: quiet checks now arrive as one 'phi-check' message from shared/check-clock.ts.
 	assert.match(wakes[1].m.content, /`check minutes=N` moves it\./);
-	assert.deepEqual(h.delays(), [60 * M]);
+	assert.deepEqual(h.delays(), []);
 	h.bus.emit("subagent:async-complete", { id: "r1", sessionId: "s1" });
 	assert.equal(h.messages.filter(x => x.o?.triggerTurn).length, 2, "upstream's completion notice is the one end wake");
 });
