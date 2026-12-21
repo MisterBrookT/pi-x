@@ -64,6 +64,35 @@ test("the default login's sign-in command needs no config dir; columns line up",
 	assert.equal(h.indexOf("kind"), r1.indexOf("claude")); assert.equal(r1.indexOf("claude"), r2.indexOf("claude"));
 });
 
+// The command shows cached data immediately, then replaces it with a refreshed display-only result.
+test("the account command returns cached table before the slow refresh and sends its update later", async () => {
+	const { mkdtempSync } = await import("node:fs"), { tmpdir } = await import("node:os"), { join } = await import("node:path");
+	process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "account-cmd-background-"));
+	const { default: account } = await import("../../plugins/account/index.ts");
+	const commands = {}, sent = [];
+	let release;
+	const refresh = () => new Promise(resolve => { release = () => resolve("updated account table"); });
+	account({ on() {}, events: { on() {} }, registerMessageRenderer() {}, registerVirtualModel() {}, registerCommand: (n, c) => commands[n] = c, sendMessage: m => sent.push(m) }, { refresh });
+	try {
+		const returned = commands.account.handler("", {});
+		assert.ok(returned && typeof returned.then === "function", "the command handler returns after scheduling refresh");
+		await returned;
+		assert.equal(sent.length, 1, "the cached table is sent before refresh completes");
+		assert.match(sent[0].content, /^account\s+kind\s+plan\s+state/);
+		assert.match(sent[0].content, /Checking accounts…/);
+		assert.equal(sent.length, 1);
+		await Promise.resolve();
+		release();
+		await new Promise(resolve => setImmediate(resolve));
+		assert.equal(sent.length, 2, "the refreshed display is sent later");
+		assert.equal(sent[1].content, "updated account table");
+		assert.equal(sent[1].display, true);
+		assert.equal(sent[1].customType, "phi-account");
+	} finally {
+		release?.();
+	}
+});
+
 // brook 11-27: /account runs on the Mac and from the phone (phone slash commands run Mac commands); its table is
 // shown to brook, never sent to the model.
 test("the account plugin registers /account; its message never reaches the model", async () => {
@@ -71,7 +100,7 @@ test("the account plugin registers /account; its message never reaches the model
 	process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "account-cmd-"));
 	const { default: account } = await import("../../plugins/account/index.ts");
 	const commands = {}, sent = [], hooks = {};
-	account({ on: (n, f) => (hooks[n] ??= []).push(f), events: { on() {} }, registerMessageRenderer() {}, registerVirtualModel() {}, registerCommand: (n, c) => commands[n] = c, sendMessage: m => sent.push(m) });
+	account({ on: (n, f) => (hooks[n] ??= []).push(f), events: { on() {} }, registerMessageRenderer() {}, registerVirtualModel() {}, registerCommand: (n, c) => commands[n] = c, sendMessage: m => sent.push(m) }, { refresh: async () => "updated account table" });
 	assert.ok(commands.account, "/account registered");
 	await commands.account.handler("", {});
 	assert.equal(sent[0].customType, "phi-account");

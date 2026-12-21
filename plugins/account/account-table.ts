@@ -7,7 +7,7 @@ export interface TableRow { id: string; problem?: string; email?: string; provid
 const STATE = { ok: "ok", signedOut: "signed out", disabled: "disabled", wrongLogin: "wrong login" } as const;
 
 /** The rows from the account data: state, last readings, and when each Claude login ends. */
-function tableRows(now = Date.now()): TableRow[] {
+export function tableRows(now = Date.now()): TableRow[] {
 	const u = usage();
 	return inventory().map((a: Account): TableRow => {
 		const provider = a.provider === "codex" ? "codex" : "claude";
