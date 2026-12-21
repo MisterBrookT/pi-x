@@ -24,7 +24,7 @@ const dir = mkdtempSync(join(tmpdir(), "phi-sidebar-")), runsDir = join(dir, "ru
 process.env.STATE_EVENTS = join(dir, "events");
 mkdirSync(runsDir);
 const { emit } = await import("../../state/index.ts");
-const { startRemoteHub } = await import("../../plugins/remote/hub/remote-hub.ts");
+const { startTerminalHub } = await import("../helpers/terminal-page.mjs");
 const { groupsHub } = await import("../../plugins/remote/hub/groups.ts");
 const todos = [{ text: "a", status: "done" }, { text: "b", status: "active" }, { text: "c", status: "pending" }];
 const SESSIONS = [["S-orch", "tools", "/w/tools", { role: "meta" }], ["S-phi", "phi", "/w/tools/phi", { parent: "S-orch", todos }], ["S-life", "life", "/w/brook", { role: "meta" }],
@@ -44,7 +44,7 @@ const token = "s".repeat(32), browser = useBrowser(), headers = { authorization:
 let hub, base, beat;
 const putAll = () => Promise.all(SESSIONS.map(([id, name, cwd, x]) => fetch(`${base}/agent/${id}`, { method: "PUT", headers, body: JSON.stringify({ name, named: true, cwd, busy: id === "S-w" || id === "S-orch", messages: [], ...x }) })));
 test.before(async () => {
-	hub = await startRemoteHub({ token, port: 0, transports: [], termSocket: join(dir, "term.sock"), plugins: [groupsHub({ runsDir, tickMs: 100 })] });
+	hub = await startTerminalHub({ token, port: 0, transports: [], termSocket: join(dir, "term.sock"), plugins: [groupsHub({ runsDir, tickMs: 100 })] });
 	base = `http://127.0.0.1:${hub.port}`;
 	await putAll(); beat = setInterval(putAll, 3000);
 });

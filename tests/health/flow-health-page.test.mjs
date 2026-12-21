@@ -13,7 +13,7 @@ import { newPage, useBrowser } from "../helpers/browser.mjs";
 const dir = mkdtempSync(join(tmpdir(), "phi-health-page-"));
 process.env.PHI_HOME = dir;
 process.env.STATE_EVENTS = join(dir, "events");
-const { startRemoteHub } = await import("../../plugins/remote/hub/remote-hub.ts");
+const { startTerminalHub } = await import("../helpers/terminal-page.mjs");
 const { healthHub } = await import("../../plugins/health/hub.ts");
 
 const NOW = Date.parse("2026-12-19T12:00:00Z"), H = 3600_000, iso = t => new Date(t).toISOString();
@@ -24,7 +24,7 @@ const src = () => ({ dev: () => ({ at: NOW - 4 * 60_000, repos }), mac: () => ({
 
 const token = "h".repeat(32), browser = useBrowser();
 let hub, base;
-test.before(async () => { hub = await startRemoteHub({ token, port: 0, transports: [], termSocket: join(dir, "term.sock"), plugins: [healthHub(src, () => NOW)] }); base = `http://127.0.0.1:${hub.port}`; });
+test.before(async () => { hub = await startTerminalHub({ token, port: 0, transports: [], termSocket: join(dir, "term.sock"), plugins: [healthHub(src, () => NOW)] }); base = `http://127.0.0.1:${hub.port}`; });
 test.after(async () => { await fetch(`${base}/api/term/quit`, { method: "POST", headers: { authorization: `Bearer ${token}` } }).catch(() => {}); await hub.close(); });
 
 for (const [label, viewport] of [["iPhone 402", { width: 402, height: 874 }], ["monitor 1920", { width: 1920, height: 1080 }]]) {

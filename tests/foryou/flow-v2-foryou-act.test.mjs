@@ -18,7 +18,7 @@ const dir = mkdtempSync(join(tmpdir(), "phi-v2-4u-act-"));
 process.env.PHI_HOME = dir;
 process.env.STATE_EVENTS = join(dir, "events");
 const db = await import("../../plugins/foryou/db.ts");
-const { startRemoteHub } = await import("../../plugins/remote/hub/remote-hub.ts");
+const { startTerminalHub } = await import("../helpers/terminal-page.mjs");
 const { forYouHub } = await import("../../plugins/foryou/hub.ts");
 const { groupsHub } = await import("../../plugins/remote/hub/groups.ts");
 
@@ -27,7 +27,7 @@ mkdirSync(shots, { recursive: true });
 const H = { authorization: `Bearer ${token}` };
 let hub, base;
 test.before(async () => {
-	hub = await startRemoteHub({ token, port: 0, transports: [], termSocket: join(dir, "term.sock"), plugins: [forYouHub({ dir: join(dir, "fy"), start: async () => {}, parents: () => ({}) }), groupsHub({ runsDir: join(dir, "runs"), tickMs: 100 })] });
+	hub = await startTerminalHub({ token, port: 0, transports: [], termSocket: join(dir, "term.sock"), plugins: [forYouHub({ dir: join(dir, "fy"), start: async () => {}, parents: () => ({}) }), groupsHub({ runsDir: join(dir, "runs"), tickMs: 100 })] });
 	base = `http://127.0.0.1:${hub.port}`;
 	// The fake session: a meta session named after the items' source, so 4u routes their prompts to it (route.ts).
 	await fetch(`${base}/agent/s-meta`, { method: "PUT", headers: H, body: JSON.stringify({ name: "gmail", cwd: "/w", role: "meta", busy: false, messages: [] }) });

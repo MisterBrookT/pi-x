@@ -15,12 +15,12 @@ import { newPage, useBrowser } from "../helpers/browser.mjs";
 const dir = mkdtempSync(join(tmpdir(), "phi-board-"));
 process.env.PHI_HOME = dir;
 process.env.STATE_EVENTS = join(dir, "events");
-const { startRemoteHub } = await import("../../plugins/remote/hub/remote-hub.ts");
+const { startTerminalHub } = await import("../helpers/terminal-page.mjs");
 const { boardHub } = await import("../../plugins/board/hub.ts");
 
 const token = "b".repeat(32), browser = useBrowser();
 let hub, base;
-test.before(async () => { hub = await startRemoteHub({ token, port: 0, transports: [], termSocket: join(dir, "term.sock"), plugins: [boardHub()] }); base = `http://127.0.0.1:${hub.port}`; });
+test.before(async () => { hub = await startTerminalHub({ token, port: 0, transports: [], termSocket: join(dir, "term.sock"), plugins: [boardHub()] }); base = `http://127.0.0.1:${hub.port}`; });
 test.after(async () => { await fetch(`${base}/api/term/quit`, { method: "POST", headers: { authorization: `Bearer ${token}` } }).catch(() => {}); await hub.close(); });
 
 async function open(t, viewport, q = "") {

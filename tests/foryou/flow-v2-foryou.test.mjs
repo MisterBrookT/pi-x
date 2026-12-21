@@ -16,7 +16,7 @@ const dir = mkdtempSync(join(tmpdir(), "phi-v2-4u-"));
 process.env.PHI_HOME = dir;
 process.env.STATE_EVENTS = join(dir, "events");
 const db = await import("../../plugins/foryou/db.ts");
-const { startRemoteHub } = await import("../../plugins/remote/hub/remote-hub.ts");
+const { startTerminalHub } = await import("../helpers/terminal-page.mjs");
 const { forYouHub } = await import("../../plugins/foryou/hub.ts");
 const { groupsHub } = await import("../../plugins/remote/hub/groups.ts");
 
@@ -31,7 +31,7 @@ const token = "f".repeat(32), browser = useBrowser(), shots = join(userInfo().ho
 mkdirSync(shots, { recursive: true });
 let hub, base;
 test.before(async () => {
-	hub = await startRemoteHub({ token, port: 0, transports: [], termSocket: join(dir, "term.sock"), plugins: [forYouHub({ dir: fy, start: async () => {} }), groupsHub({ runsDir: join(dir, "runs"), tickMs: 100 })] });
+	hub = await startTerminalHub({ token, port: 0, transports: [], termSocket: join(dir, "term.sock"), plugins: [forYouHub({ dir: fy, start: async () => {} }), groupsHub({ runsDir: join(dir, "runs"), tickMs: 100 })] });
 	base = `http://127.0.0.1:${hub.port}`;
 });
 test.after(async () => { await fetch(`${base}/api/term/quit`, { method: "POST", headers: { authorization: `Bearer ${token}` } }).catch(() => {}); await hub.close(); });
