@@ -4,6 +4,7 @@
 // flips it". Items: 1 knobs are nested typed keys with fixed value sets (no dotted string keys); 2 models are
 // {provider, family, version: "newest" | <id>}; 9 an unreadable config.json refuses to start naming the problem (no silent
 // "no accounts"); 10 the defaults spread through the code come from the one defaults file.
+import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync, utimesSync } from "node:fs";
@@ -15,6 +16,8 @@ const H = process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-schema-"));
 const root = new URL("../../", import.meta.url).pathname;
 const C = await import("../../plugins/core/config.ts");
 const S = await import("../../plugins/core/config-schema.ts");
+const { hostEvents } = await import("../helpers/host-events.mjs");
+const pi = { events: hostEvents() };
 let bump = 1;
 const put = obj => { const p = join(H, "config.json"); writeFileSync(p, typeof obj === "string" ? obj : JSON.stringify(obj)); utimesSync(p, new Date(), new Date(Date.now() + 1000 * bump++)); };
 
@@ -41,15 +44,15 @@ const FLIPS = {
 	"knobs.reload.afterDeploy": ["off", async () => C.readConfig().knobs.reload.afterDeploy],
 	"knobs.subagents.thinking": ["same", async () => (await import("../../plugins/subagents/simple-subagent.ts")).childModel(undefined, { model: { provider: "a", id: "claude-opus-5-5" }, thinking: "high", available: [] }, "worker"), "a/claude-opus-5-5:high"],
 	"knobs.subagents.closeAfterSeconds": [5, async () => (await import("../../plugins/question/behavior.ts")).behavior("subagentCloseSeconds")],
-	...Object.fromEntries(S.ROLES.map(r => [`models.${r}`, [{ provider: "x-prov", family: "zeta", version: "zeta-9" }, async () => (await import("../../plugins/shared/models.ts")).modelFor(r, []), "x-prov/zeta-9"]])),
+	...Object.fromEntries(S.ROLES.map(r => [`models.${r}`, [{ provider: "x-prov", family: "zeta", version: "zeta-9" }, async () => (await import("../../plugins/shared/models.ts")).modelFor(r, [], undefined, pi), "x-prov/zeta-9"]])),
 	"accounts": [[{ id: "z", label: "Z" }], async () => (await import("../../plugins/account/accounts.ts")).inventory().map(a => a.id), ["z"]],
 	...Object.fromEntries(["switch_when_locked_out"].map(k => [`routing.provider.${k}`, [true, async () => (await import("../../plugins/account/routing-spec.ts")).routingSpec().provider[k]]])),
 	...Object.fromEntries(["keep_while_working", "spread_new_session", "spread_new_subagent", "next_on_limit"].map(k => [`routing.account.${k}`, [false, async () => (await import("../../plugins/account/routing-spec.ts")).routingSpec().account[k]]])),
 	"routing.account.skip_below_percent": [20, async () => (await import("../../plugins/account/routing-spec.ts")).routingSpec().account.skip_below_percent],
-	"foryou.me": ["小 brook", async () => (await import("../../plugins/foryou/proactive.ts")).foryouConfig().me],
-	"foryou.intervalSec": [120, async () => (await import("../../plugins/foryou/proactive.ts")).foryouConfig().intervalSec],
-	"foryou.wechatWorkGroups": [["Lab"], async () => (await import("../../plugins/foryou/proactive.ts")).foryouConfig().wechatWorkGroups],
-	"foryou.sources": [[{ kind: "gmail", id: "inbox", name: "Gmail" }], async () => (await import("../../plugins/foryou/proactive-store.ts")).forYouView().watching, 1],
+	"foryou.me": ["小 brook", async () => (await import("../../plugins/foryou/settings.ts")).foryouConfig().me],
+	"foryou.intervalSec": [120, async () => (await import("../../plugins/foryou/settings.ts")).foryouConfig().intervalSec],
+	"foryou.wechatWorkGroups": [["Lab"], async () => (await import("../../plugins/foryou/settings.ts")).foryouConfig().wechatWorkGroups],
+	"foryou.sources": [[{ kind: "gmail", id: "inbox", name: "Gmail" }], async () => (await import("../../plugins/foryou/settings.ts")).watchingCount(), 1],
 	"remote.transports": [["tailscale"], async () => (await import("../../plugins/remote/transports/index.ts")).remoteConfig().transports],
 	"remote.cloudflare.origin": ["https://rc.example", async () => (await import("../../plugins/remote/transports/cloudflare/index.ts")).cloudflareOrigin()],
 	"remote.tailscale.socket": ["/tmp/ts.sock", async () => (await import("../../plugins/remote/transports/tailscale/cli.ts")).tailscaleSocket(C.readConfig().remote.tailscale)],
@@ -73,7 +76,7 @@ test("item 9: at start an unreadable or bad config.json is refused with the prob
 
 test("item 10: defaults spread in code come from the defaults file", async () => {
 	const d = C.configDefaults();
-	assert.deepEqual((await import("../../plugins/shared/models.ts")).MODEL_DEFAULTS, d.models);
+	assert.deepEqual((await import("../../plugins/shared/models.ts")).modelDefaults(pi), d.models);
 	assert.deepEqual((await import("../../plugins/account/routing-spec.ts")).ROUTING_DEFAULTS, d.routing);
 	assert.deepEqual((await import("../../plugins/remote/transports/index.ts")).DEFAULT_TRANSPORTS, d.remote.transports);
 	assert.deepEqual((await import("../../plugins/remote/web/themes/theme-hub.ts")).autoThemes(), d.remote.theme);
@@ -85,8 +88,10 @@ test("item 4: the only code writes of config.json are writeAccounts (accounts-cl
 	const src = f => readFileSync(root + f, "utf8");
 	assert.deepEqual(Object.keys(C).filter(k => /write|patch|set/i.test(k)), ["writeAccounts", "writeInspectorTabs"]);
 	const callers = ["plugins/account/accounts.ts", "plugins/account/accounts-cli.ts"];
-	for (const f of callers) assert.match(src(f), /writeAccounts\(/, f);
-	const others = execSync("git grep -l -E 'writeAccounts|writeInspectorTabs|configPath\\(' -- 'plugins/*.ts' 'scripts/*.mjs'", { cwd: root, encoding: "utf8" }).trim().split("\n")
-		.filter(f => !["plugins/core/config.ts", "plugins/remote/hub/inspector-routes.ts", ...callers, "scripts/migrate-config.mjs"].includes(f));
+	for (const f of callers) assert.match(src(f), /writeAccountList\(/, f);
+	const storage = ["plugins/account/store.ts", "plugins/account/native-store.ts", "plugins/account/phi-host.ts"];
+	assert.match(src("plugins/account/phi-host.ts"), /writeAccounts\(list/);
+	const others = execSync("git grep -l -E 'writeAccounts|writeAccountList|writeInspectorTabs|configPath\\(' -- 'plugins/*.ts' 'scripts/*.mjs'", { cwd: root, encoding: "utf8" }).trim().split("\n")
+		.filter(f => !["plugins/core/config.ts", "plugins/remote/hub/inspector-routes.ts", ...callers, ...storage, "scripts/migrate-config.mjs"].includes(f));
 	assert.deepEqual(others, [], "nothing else reaches the file");
 });

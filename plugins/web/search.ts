@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { modelIdFor } from "../shared/models.ts";
 
 interface Hit { title: string; url: string; snippet: string }
@@ -180,7 +181,7 @@ export const duckDuckGoProvider: Provider = {
 type Model = { provider?: string; id?: string } | undefined;
 
 /** The chain for this session model: its own provider's search first, then Exa, then DuckDuckGo. */
-export function providersFor(model: Model, deps: { claudeToken?: () => Promise<string>; codexToken?: () => string | undefined } = {}): Provider[] {
+export function providersFor(model: Model, deps: { pi?: Pick<ExtensionAPI, "events">; claudeToken?: () => Promise<string>; codexToken?: () => string | undefined } = {}): Provider[] {
   const tag = `${model?.provider ?? ""} ${model?.id ?? ""}`;
   const first: Provider[] = [];
   if (/anthropic|claude/i.test(tag)) {
@@ -190,7 +191,10 @@ export function providersFor(model: Model, deps: { claudeToken?: () => Promise<s
   } else if (/openai|codex|gpt/i.test(tag)) {
     // The `search` role comes from an installed plugin (phi-codex); without one, the codex path is skipped (repo split, 12-10).
     let id: string | undefined = /gpt/i.test(model?.id ?? "") && !/pro|ultra|astra/i.test(model!.id!) ? model!.id! : undefined;
-    try { id ??= modelIdFor("search"); } catch {}
+    if (!id && deps.pi) {
+      try { id = modelIdFor("search", undefined, deps.pi); }
+      catch (error) { if (!(error instanceof Error && error.message.startsWith("no model role search"))) throw error; }
+    }
     if (id) first.push(codexProvider(id, deps.codexToken ?? (() => codexHomeToken())));
   }
   return [...first, exaProvider, duckDuckGoProvider];

@@ -13,6 +13,7 @@ import { agentsHub } from "../../plugins/agents/hub.ts";
 import { workflowsOn } from "../../plugins/agents/settings.ts";
 import { OFF } from "../../plugins/agents/run.ts";
 import registerAgents from "../../plugins/agents/index.ts";
+import { host } from "../../plugins/agents/host.ts";
 import agents from "./fixtures/roles.mjs";
 import { piSession, say, call } from "../helpers/pi-session.mjs";
 
@@ -44,7 +45,7 @@ test("off: /run and the run tool say workflows are off and reach no hub; a plain
 	const hub = async () => { calls++; return { status: 200, body: {} }; };
 	const notes = [];
 	const h = await piSession(t, ({ index }) => index === 0 ? call("run", { action: "start", workflow: "build", goal: "x" }) : say("ok"), {
-		tools: null, extensions: [pi => { pi.on("session_start", (_e, ctx) => { const n = ctx.ui.notify; ctx.ui.notify = (m, l) => { notes.push(m); return n?.call(ctx.ui, m, l); }; }); }, pi => registerAgents(pi, async () => agents, { hub })],
+		tools: null, extensions: [pi => { pi.on("session_start", (_e, ctx) => { const n = ctx.ui.notify; ctx.ui.notify = (m, l) => { notes.push(m); return n?.call(ctx.ui, m, l); }; }); }, pi => registerAgents(pi, async () => agents, { host: host(pi), hub })],
 	});
 	const active = h.session.getActiveToolNames();
 	assert.ok(!active.includes("run"), "`run` is registered inactive");
@@ -68,7 +69,7 @@ test("the subagent tool (pi-subagents) is the same with the agents extension loa
 		return { active: h.session.getActiveToolNames().sort(), subagent: s && { description: s.description, parameters: JSON.stringify(s.parameters) } };
 	};
 	const without = await tool([]);
-	const withAgents = await tool([pi => registerAgents(pi, async () => agents, { hub: async () => { throw new Error("no hub"); } })]);
+	const withAgents = await tool([pi => registerAgents(pi, async () => agents, { host: host(pi), hub: async () => { throw new Error("no hub"); } })]);
 	assert.ok(without.subagent, "pi-subagents registers `subagent`");
 	assert.deepEqual(withAgents, without);
 });

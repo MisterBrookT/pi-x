@@ -1,4 +1,3 @@
-import { emit as emitState, mirror } from "../../state/index.ts";
 /**
  * account: the accounts as data. It never picks one.
  *
@@ -11,7 +10,7 @@ import { emit as emitState, mirror } from "../../state/index.ts";
 
 import crypto from "node:crypto";
 import { execFile, execFileSync } from "node:child_process";
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/host-services.ts";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
@@ -20,16 +19,15 @@ import { claudeUsageWindows, isStale, windows } from "@brooktang/kaji-quota";
 export interface Account { id: string; label: string; email?: string; provider?: AccountEntry["provider"]; configDir?: string; dir?: string; disabled?: boolean }
 export interface Usage { left?: number; resetsAt?: string; fiveHourLeft?: number; fiveHourResetsAt?: string; sevenDayLeft?: number; sevenDayResetsAt?: string; checkedAt?: number }
 
-import { kvGet, kvSet } from "../core/phidb.ts";
+import { accountHost, kvGet, kvSet, kvUpdate, readAccounts, writeAccountList, type AccountEntry } from "./store.ts";
 import { agyPlan, agyUsage } from "./agy.ts";
-import { readConfig, writeAccounts, type AccountEntry } from "../core/config.ts";
-import { PHI_TMUX } from "../core/launch.ts";
+export type { AccountEntry };
 import { loginOf } from "../phi-codex/codex-auth.ts";
 const read = <T>(k: string, d: T): T => kvGet<T>(k, d);
-const write = (k: string, v: unknown) => kvSet(k, v);
+const update = <T>(k: string, fn: (all: T) => T): T => kvUpdate<T>(k, {} as T, fn);
 
 /** config.json `accounts` (absent = the default login, config-defaults.json). A bad file throws, naming the problem (brook 12-06). */
-export const inventory = (): Account[] => readConfig().accounts;
+export const inventory = (): Account[] => readAccounts();
 /** brook 12-19 (Pi startup 6.6 s): routing asks ready()/wrongLogin() per account many times per start, and each
  * .claude.json is ~100 KB (96 reads at one start). A login file is read and parsed once per version: the fields used here
  * are kept per path, keyed by mtime, size and inode (a stat is cheap); a changed file is read again. */
@@ -120,7 +118,7 @@ function windowIf(keep: boolean, left: number | undefined, reset: string | undef
 /** Unregister locally only: leaves provider login, Keychain, auth files and profile folders untouched. */
 export function removeRegistration(id: string): boolean {
 	const list = inventory(); if (!list.some(a => a.id === id)) return false;
-	writeAccounts(list.filter(a => a.id !== id));
+	writeAccountList(list.filter(a => a.id !== id));
 	return true;
 }
 /** Which login family a routing call is about. Claude is the default everywhere, so existing callers are unchanged. */
@@ -152,7 +150,7 @@ export function ownCodexDir(a: Account): Account {
 	if (!sharedCodexDir(a)) return a;
 	const dir = codexHome(a)!;
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
-	writeAccounts(inventory().map(x => x.id === a.id ? { ...x, dir } : x) as AccountEntry[]);
+	writeAccountList(inventory().map(x => x.id === a.id ? { ...x, dir } : x) as AccountEntry[]);
 	return { ...a, dir };
 }
 /** brook 12-19: each Codex account carries the email it must be signed in as; the first passed sign-in check records the login's. */
@@ -160,7 +158,7 @@ export function pinCodexEmail(id: string): void {
 	const list = inventory(), a = list.find(x => x.id === id);
 	if (!a || a.provider !== "codex" || a.email || sharedCodexDir(a)) return;
 	const email = loginEmail(a);
-	if (email) writeAccounts(list.map(x => x.id === id ? { ...x, email } : x) as AccountEntry[]);
+	if (email) writeAccountList(list.map(x => x.id === id ? { ...x, email } : x) as AccountEntry[]);
 }
 /** Logins of one provider. Claude never sees a Codex entry and the reverse. */
 export const accounts = (provider: Provider = "claude"): Account[] =>
@@ -179,22 +177,23 @@ export function wrongLogin(a: Account): string | undefined {
 export const usage = (): Record<string, Usage> => read("accounts-usage", {});
 /** A usage reading. One process writes these: the always-running hub service (plugins/remote/hub/usage-poll.ts). */
 export function recordUsage(id: string, u: Usage): void {
-	const at = Date.now(), all = usage() as Record<string, Usage & { coolUntil?: number }>;
-	for (const k of Object.keys(all)) if (k.startsWith("_active")) delete all[k]; // pointers of older code
-	const { coolUntil: _old, ...prev } = all[id] ?? {};
-	all[id] = { ...prev, ...u, checkedAt: at }; write("accounts-usage", all);
+	const at = Date.now();
+	update<Record<string, Usage & { coolUntil?: number }>>("accounts-usage", all => {
+		for (const k of Object.keys(all)) if (k.startsWith("_active")) delete all[k]; // pointers of older code
+		const { coolUntil: _old, ...prev } = all[id] ?? {};
+		all[id] = { ...prev, ...u, checkedAt: at };
+		return all;
+	});
 	accountEvent(id, "usage", { left: u.left ?? null, resetsAt: u.resetsAt ?? null, checkedAt: at });
 }
 /** Drop the reading of an account that was removed. */
 export function forgetUsage(id: string): void {
-	const all = usage() as Record<string, unknown>;
-	delete all[id]; for (const k of Object.keys(all)) if (k.startsWith("_active")) delete all[k];
-	write("accounts-usage", all);
+	update<Record<string, unknown>>("accounts-usage", all => { delete all[id]; for (const k of Object.keys(all)) if (k.startsWith("_active")) delete all[k]; return all; });
 }
 /** Mirror into the one event log (state/, kind=account). Never under a test without its own STATE_EVENTS root. */
 function accountEvent(id: string, event: "usage", fields: Record<string, unknown>) {
 	if (process.env.NODE_TEST_CONTEXT && !process.env.STATE_EVENTS) return;
-	try { emitState("account", id.replace(/[\/\\]/g, "_") || "unknown", event, { source: "accountkit", fields }); } catch { /* the usage file is the record */ }
+	try { accountHost().state?.emit("account", id.replace(/[\/\\]/g, "_") || "unknown", event, { source: "accountkit", fields }); } catch { /* the usage file is the record */ }
 }
 
 /** A profile is ready once its Claude Code login exists (own always is). Claude Code writes .claude.json on first
@@ -265,14 +264,14 @@ export function routable(a: Account, now = Date.now()): boolean {
 export interface SessionAccount { active?: string; at?: number }
 export const sessionAccounts = (): Record<string, SessionAccount> => read("session-accounts", {});
 export function recordAccountUsed(session: string, id: string, provider: Provider | "google" = "claude"): void {
-	const k = sessionKey(provider, session), all = sessionAccounts() as Record<string, SessionAccount & { pin?: string }>;
-	const { pin: _legacy, ...prev } = all[k] ?? {};
-	const cur = { ...prev, active: id, at: Date.now() };
-	all[k] = cur;
-	// Keep the file small: newest 300 sessions.
-	const keep = Object.entries(all).sort((x, y) => (y[1].at ?? 0) - (x[1].at ?? 0)).slice(0, 300);
-	write("session-accounts", Object.fromEntries(keep));
-	mirror("session", session, "account", { provider, active: id }, "accountkit");
+	const k = sessionKey(provider, session);
+	update<Record<string, SessionAccount & { pin?: string }>>("session-accounts", all => {
+		const { pin: _legacy, ...prev } = all[k] ?? {};
+		all[k] = { ...prev, active: id, at: Date.now() };
+		// Keep the file small: newest 300 sessions.
+		return Object.fromEntries(Object.entries(all).sort((x, y) => (y[1].at ?? 0) - (x[1].at ?? 0)).slice(0, 300));
+	});
+	accountHost().state?.mirror("session", session, "account", { provider, active: id }, "accountkit");
 }
 /** The account a session's last request actually ran on, if that account is still usable. */
 export function lastAccountUsed(session: string, provider: Provider = "claude", now = Date.now()): string | undefined {
@@ -287,26 +286,26 @@ export function loginMtime(a: Account): number {
 }
 /** brook 12-05: a refused login marks the account dead: not routable until its login file changes (a new login). */
 export function markDead(a: Account): void {
-	const all = outcomes();
-	all[a.id] = { status: 401, reason: "dead", at: Date.now(), loginMtime: loginMtime(a) };
-	write("accounts-health", all);
+	const mtime = loginMtime(a);
+	update<Record<string, AccountOutcome>>("accounts-health", all => { all[a.id] = { status: 401, reason: "dead", at: Date.now(), loginMtime: mtime }; return all; });
 }
 /** Clears the dead mark after the account answered; true when it was dead (its alert can close). */
 export function markAlive(id: string): boolean {
-	const all = outcomes();
-	if (all[id]?.reason !== "dead") return false;
-	all[id] = { status: 200, reason: "ok", at: Date.now() };
-	write("accounts-health", all);
-	return true;
+	let was = false;
+	update<Record<string, AccountOutcome>>("accounts-health", all => {
+		was = all[id]?.reason === "dead";
+		if (was) all[id] = { status: 200, reason: "ok", at: Date.now() };
+		return all;
+	});
+	return was;
 }
 /** Last response per account, metadata only. No response bodies or credential material. */
 export const outcomes = (): Record<string, AccountOutcome> => read("accounts-health", {});
 /** Note the last answer an account gave. Data only: routable() reads the organization denial from it. */
 export function noteOutcome(id: string, status: number, reason: AccountOutcome["reason"], requestId?: string | null): void {
-	const all = outcomes();
-	all[id] = { status, reason, at: Date.now(), ...(requestId && /^[A-Za-z0-9_-]{1,200}$/.test(requestId) ? { requestId } : {}) };
-	write("accounts-health", all);
-	mirror("account", id, "outcome", { status, reason, requestId: all[id]!.requestId ?? null }, "accountkit");
+	const entry: AccountOutcome = { status, reason, at: Date.now(), ...(requestId && /^[A-Za-z0-9_-]{1,200}$/.test(requestId) ? { requestId } : {}) };
+	update<Record<string, AccountOutcome>>("accounts-health", all => { all[id] = entry; return all; });
+	accountHost().state?.mirror("account", id, "outcome", { status, reason, requestId: entry.requestId ?? null }, "accountkit");
 }
 /** Kaji's windows (@brooktang/kaji-quota) as a usage reading: % left of each window and of the tighter one. */
 function asUsage(w: ReturnType<typeof windows>): Usage {
@@ -396,15 +395,14 @@ function pinCheck(a: { id?: string; provider?: string; dir?: string; email?: str
 	const js = `const [d,w]=process.argv.slice(1);let g;try{const t=JSON.parse(require("fs").readFileSync(d+"/auth.json","utf8")).tokens.id_token;g=JSON.parse(Buffer.from(t.split(".")[1],"base64url")).email}catch{}if(String(g).toLowerCase()!==w.toLowerCase()){console.log("signed in as "+(g||"an unreadable account")+", expected "+w);process.exit(3)}`;
 	return ` if [ $rc -eq 0 ]; then ${shellWord(process.execPath)} -e ${shellQuote(js)} ${shellWord(dir)} ${shellWord(a.email)} || rc=3; fi;`;
 }
-/** How a terminal views a sign-in session: attach only (phi#87: only the hub creates sessions on its server). */
-export const signinAttach = (id: string) => `tmux -L ${PHI_TMUX} attach -t =${signinSession(id)}`;
 const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
-/** brook 12-19 (phi#87: the hub owns Phi's tmux): the row's Sign in line, run by the page as a terminal tab command. It asks
- * the hub to create (or reuse) the login session (POST /api/accounts/signin), then attaches. Under sh: the hub's terminal
- * runs commands with brook's login shell, fish, which has no ${X:-default}. */
+/** The row's Sign in line. Under Phi: the host's (ask the hub to create the login in its tmux, then attach; brook 12-19, phi#87).
+ * Plain Pi: the official login command itself, to run in a terminal. */
 export function signInCommand(a: { id: string }): string {
-	const ask = `curl -sf -X POST -H "authorization: Bearer $(cat ~/.pi/agent/phi-remote/token)" -H content-type:application/json -d ${shellQuote(JSON.stringify({ id: a.id }))} http://127.0.0.1:\${PHI_REMOTE_PORT:-8787}/api/accounts/signin >/dev/null`;
-	return `sh -c ${shellQuote(`${ask} && exec ${signinAttach(a.id)} || { echo "The hub could not start the sign-in."; read x; }`)}`;
+	const host = accountHost().signIn;
+	if (host) return host(a.id);
+	const entry = a.id === "google-agy" ? { id: a.id, provider: "google" } : inventory().find(x => x.id === a.id);
+	return loginCommand(entry ?? a);
 }
 /** Where Homebrew puts agy (brook 12-18: `brew install --cask antigravity-cli`; Homebrew owns its updates). */
 const AGY_HOMEBREW = "/opt/homebrew/bin/agy";

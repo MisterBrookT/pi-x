@@ -41,6 +41,21 @@ function world({ pin = OLD, main = MAIN, packages = [PKG] } = {}) {
 	return w;
 }
 
+test("the Phi integration pin moves without installing or locking the app", () => {
+	const w = world(), file = join(w.pd, "package.json");
+	const text = JSON.stringify({ phi: { base: `${PHI}#${OLD}` }, dependencies: { yaml: "2.8.3" } });
+	writeFileSync(file, text);
+	assert.deepEqual(phiDep(text), { url: PHI.slice("git+".length), sha: OLD });
+	const before = readFileSync(join(w.pd, "package-lock.json"), "utf8");
+	const result = bumpIn(w.pd, "personal", MAIN, {
+		to: (s, sha) => s.replace(OLD, sha), install: () => assert.fail("metadata is not a dependency"),
+		autoMerge: ({ files }) => { assert.deepEqual(files, ["package.json"]); return "ok"; },
+	});
+	assert.equal(result, "ok");
+	assert.equal(phiDep(readFileSync(file, "utf8")).sha, MAIN);
+	assert.equal(readFileSync(join(w.pd, "package-lock.json"), "utf8"), before);
+});
+
 test("#195: phi main moved: one bump PR through autoMergePr, full 40-char sha in package.json and package-lock.json", async () => {
 	const w = world();
 	const [r] = await pinBumpTick(w.io);

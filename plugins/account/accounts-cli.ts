@@ -4,8 +4,8 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import crypto from "node:crypto";
-import { kvGet, kvSet } from "../core/phidb.ts";
-import { configProblem, writeAccounts, type AccountEntry } from "../core/config.ts";
+import { bindAccountHost, configProblem, kvGet, kvSet, writeAccountList, type AccountEntry } from "./store.ts";
+import { phiStore } from "./phi-host.ts";
 import { forgetUsage, inventory, outcomes, ready, refreshUsage, lastAccountUsed, usage, type Account } from "./accounts.ts";
 
 const USAGE = "Usage: accounts-cli list [session-id] | usage [--json] [--force] | add <id> [--label <label>] | remove <id> | disable <id> | enable <id>\n";
@@ -13,6 +13,7 @@ const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
 const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const fail = (msg: string): never => { process.stderr.write(msg.endsWith("\n") ? msg : msg + "\n"); process.exit(2); };
 
+bindAccountHost(phiStore()); // a Phi tool: the account list and records are Phi's (config.json, phi.db)
 // Rewrite the "accounts" list in ~/.phi/config.json keeping brook's other keys (core/config.ts writeAccounts, the one code write).
 type Entry = Account & Record<string, unknown>;
 function loadAccounts(): { list: Entry[] } {
@@ -20,7 +21,7 @@ function loadAccounts(): { list: Entry[] } {
   if (problem) fail(`${problem}; nothing was changed`);
   return { list: inventory() as Entry[] };
 }
-const saveAccounts = (list: Entry[]) => { try { writeAccounts(list as AccountEntry[]); } catch (e) { fail((e as Error).message); } };
+const saveAccounts = (list: Entry[]) => { try { writeAccountList(list as AccountEntry[]); } catch (e) { fail((e as Error).message); } };
 
 const [command = "list", ...rest] = process.argv.slice(2);
 const needId = (): string => { const id = rest[0]; if (!id || !ID.test(id)) fail(`Invalid account id ${JSON.stringify(id ?? "")}\n${USAGE}`); return id!; };

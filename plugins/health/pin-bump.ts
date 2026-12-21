@@ -34,7 +34,8 @@ const FULL = /^[0-9a-f]{40}$/;
 
 /** The phi dependency of a package.json: its git url and pinned sha (undefined when it has none). */
 export function phiDep(text: string): { url: string; sha: string } | undefined {
-	const deps = (JSON.parse(text).dependencies ?? {}) as Record<string, string>, spec = Object.values(deps).find(v => /\/phi\.git#/.test(v));
+	const pkg = JSON.parse(text) as { phi?: { base?: string }; dependencies?: Record<string, string> };
+	const spec = pkg.phi?.base ?? Object.values(pkg.dependencies ?? {}).find(v => /\/phi\.git#/.test(v));
 	return spec ? { url: spec.replace(/^git\+/, "").split("#")[0], sha: spec.split("#")[1] } : undefined;
 }
 
@@ -63,15 +64,20 @@ export async function pinBumpTick(io: PinIo): Promise<{ name: string; did: Did; 
 	return out;
 }
 
-/** Move package.json and package-lock.json in `pd` to the full `sha` and open the PR through autoMergePr. No PR when the
- *  lockfile does not carry the sha afterwards (a stale lock would fail `npm ci` in the PR's own checks). */
+/** Metadata pins change the manifest alone. Dependency pins must also update the lock. */
 export function bumpIn(pd: string, name: string, sha: string, o: { install: (pd: string) => void; autoMerge: AutoMerge; to: (text: string, sha: string) => string }): string {
 	if (!FULL.test(sha)) throw new Error(`pin ${sha} is not a full 40-character sha`);
 	const pj = join(pd, "package.json");
-	writeFileSync(pj, o.to(readFileSync(pj, "utf8"), sha));
-	o.install(pd);
-	if (!readFileSync(join(pd, "package-lock.json"), "utf8").includes(sha)) throw new Error(`package-lock.json does not carry ${sha}`);
-	return o.autoMerge({ branch: `${BUMP_BRANCH}${sha.slice(0, 12)}`, title: `deps: base ${sha.slice(0, 12)} (pin bump, phi main moved)`, files: ["package.json", "package-lock.json"],
+	const text = readFileSync(pj, "utf8"), next = o.to(text, sha);
+	if (phiDep(next)?.sha !== sha) throw new Error(`package.json does not carry ${sha}`);
+	writeFileSync(pj, next);
+	const files = ["package.json"];
+	if (!JSON.parse(text).phi?.base) {
+		o.install(pd);
+		if (!readFileSync(join(pd, "package-lock.json"), "utf8").includes(sha)) throw new Error(`package-lock.json does not carry ${sha}`);
+		files.push("package-lock.json");
+	}
+	return o.autoMerge({ branch: `${BUMP_BRANCH}${sha.slice(0, 12)}`, title: `deps: base ${sha.slice(0, 12)} (pin bump, phi main moved)`, files,
 		run: (cmd, a) => execFileSync(cmd, a, { cwd: pd, encoding: "utf8" }).trim(), copy: (f, wt) => copyFileSync(join(pd, f), join(wt, f)) });
 }
 

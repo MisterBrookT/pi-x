@@ -1,5 +1,6 @@
 // @area models @speed commit
 // @passes-on-base the account pin (route) fields were dropped from fixtures; behavior unchanged
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";

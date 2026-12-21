@@ -3,17 +3,17 @@
  * Each /btw forks the session's model context at that moment (the full conversation, plus the reply being written),
  * talks multi-turn with read-only tools, and is thrown away on Esc. It never writes to the session or its context.
  */
-import { quiet } from "../core/stale.ts";
+import { guardAsync, hostPart } from "../shared/host-services.ts";
 import { tickSubscribe, tickUnsubscribe } from "../shared/screen-tick.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { convertToLlm, createReadOnlyTools } from "@earendil-works/pi-coding-agent";
 import { Editor, Key, matchesKey } from "@earendil-works/pi-tui";
-import { screenStatusText } from "../core/screen-state.ts";
 import { BTW_NOTE, BTW_NOTES, MOUSE_OFF, MOUSE_ON, wheel, bodyLines, forkMessages, layout, runTurn, saveNotes, scrollBy, type Line, type Scroll } from "./btw.ts";
 
 // The side chat shows a live clock/progress; once a second is enough for a human-visible tick.
 const REPAINT_MS = 1000;
 export default function (pi: ExtensionAPI) {
+	const quiet = (fn: () => Promise<void>) => guardAsync(fn, pi);
 	let open = false, working = false, tool = "", live = "", idle: (() => boolean) | undefined;
 	pi.on("agent_start", (_e, ctx) => { working = true; idle = () => ctx.isIdle(); });
 	pi.on("agent_end", () => { working = false; tool = ""; live = ""; });
@@ -23,7 +23,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("message_update", (e: any) => { if (e?.message?.role === "assistant") live = (e.message.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n"); });
 	pi.on("message_end", () => { live = ""; });
 	const jobLine = () => {
-		const q = { status: screenStatusText() };
+		const q = { status: hostPart<{ screenStatusText(): string }>(pi, "btw").screenStatusText?.() };
 		const busy = idle ? !idle() : working;
 		return `job: ${busy ? `Working${tool ? ` (${tool})` : ""}` : "idle"}${q.status ? `  ${q.status}` : ""}${busy ? "   (Esc ends this and shows it)" : ""}`;
 	};

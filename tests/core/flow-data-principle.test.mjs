@@ -4,6 +4,7 @@
 // old knobs.json/accounts.json fold is gone (config PR 2: one schema, a one-time scripts/migrate-config.mjs). Code-written
 // state in ~/.phi/phi.db kv/log: account usage/health/session records, route printout, mac controls, talk queues, cache
 // watch, fast/footer/tools toggles. brook 12-09 (refactor phase 2b): the old-file migration is deleted; old files are ignored.
+import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createJiti } from "jiti";

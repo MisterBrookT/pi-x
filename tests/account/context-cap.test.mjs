@@ -3,6 +3,7 @@
 // Restored 2026-12-16: "never just drop a test. If the cap still applies to scoped models, restore the assertion, moved to
 // context-cap's test, with a temp agent dir whose enabledModels lists the models, hermetic." Every scoped model read
 // through the catalog is min(real window, limit); an unscoped model keeps its own window.
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";

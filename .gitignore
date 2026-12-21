@@ -1,3 +1,5 @@
 node_modules
 .shots/
 .base/
+.phi/context.html
+.phi/system-prompt.md

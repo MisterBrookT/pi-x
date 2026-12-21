@@ -22,7 +22,7 @@ const docs = () => [join(root, "AGENTS.md"), ...walk(join(root, "docs")).filter(
 	...walk(join(root, "plugins")).filter(f => f.endsWith("README.md"))].filter(existsSync);
 // brook 2026-12-11: the base is the one this checkout is linked to (plugins/core link), not always .base (the nightly links
 // its own worktree), else the pinned dependency.
-const base = existsSync(join(root, "plugins/core")) ? dirname(dirname(realpathSync(join(root, "plugins/core")))) : join(root, "node_modules/@brooktang/pi-x");
+const base = existsSync(join(root, "plugins/core")) ? dirname(dirname(realpathSync(join(root, "plugins/core")))) : join(root, ".base");
 const TOP = /^(plugins|scripts|tests|docs|spec|\.github)\//;
 
 test("every repo path and npm script named in docs/ and plugin READMEs exists (here or in the base)", () => {

@@ -1,5 +1,6 @@
 // @area health @speed commit
 // The state plugin writes session events (with model) into the state event log, through the real Pi event names.
+import { hostEvents } from "../helpers/host-events.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -10,7 +11,7 @@ test("session events with model land in the log; folding gives model and status"
 	process.env.STATE_EVENTS = mkdtempSync(join(tmpdir(), "state-"));
 	const { sessions } = await import("../../state/index.ts");
 	const plugin = (await import("../../plugins/state/index.ts")).default;
-	const h = {}, pi = { on: (n, f) => { (h[n] ??= []).push(f); }, getSessionName: () => "phi" };
+	const h = {}, pi = { events: hostEvents(), on: (n, f) => { (h[n] ??= []).push(f); }, getSessionName: () => "phi" };
 	plugin(pi);
 	const ctx = { cwd: "/w/phi", model: { id: "claude-opus-4-6", provider: "phi-anthropic" }, sessionManager: { getSessionId: () => "sess-1" } };
 	const fire = (n, e = {}) => h[n].forEach(f => f({ type: n, ...e }, ctx));
@@ -46,7 +47,7 @@ test("started names the parent: helper path first, else the inherited PI_SESSION
 	const start = (id, file, env) => {
 		const saved = process.env.PI_SESSION_ID;
 		if (env === undefined) delete process.env.PI_SESSION_ID; else process.env.PI_SESSION_ID = env;
-		try { const h = {}; plugin({ on: (n, f) => { (h[n] ??= []).push(f); } }); h.session_start[0]({}, { sessionManager: { getSessionId: () => id, getSessionFile: () => file } }); }
+		try { const h = {}; plugin({ events: hostEvents(), on: (n, f) => { (h[n] ??= []).push(f); } }); h.session_start[0]({}, { sessionManager: { getSessionId: () => id, getSessionFile: () => file } }); }
 		finally { if (saved === undefined) delete process.env.PI_SESSION_ID; else process.env.PI_SESSION_ID = saved; }
 		return read("session", id).find(e => e.event === "started");
 	};

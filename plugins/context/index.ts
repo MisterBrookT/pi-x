@@ -10,16 +10,20 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { renderContextHtml } from "./context-html.ts";
-import { sessionContextUsage } from "../core/session-cache.ts";
+import { hostPart } from "../shared/host-services.ts";
 import { buildReport } from "./context-usage.ts";
-import { originOf, toolChars } from "../core/tool-inventory.ts";
+type Tool = ReturnType<ExtensionAPI["getAllTools"]>[number];
+type Inventory = { toolChars(tool: Tool): number; originOf(tool: Tool): string };
 import { injectedSections } from "../shared/injected-context.ts";
 
 /** Active tool schemas, which ride along on every request. */
 const schemaChars = (pi: ExtensionAPI): { chars: number; count: number } => {
 	const active = new Set(pi.getActiveTools());
 	const tools = pi.getAllTools().filter((tool) => active.has(tool.name));
-	return { chars: tools.reduce((sum, tool) => sum + toolChars(tool), 0), count: tools.length };
+	const { toolChars } = hostPart<Inventory>(pi, "context");
+	return { chars: tools.reduce((sum, tool) => sum + (toolChars?.(tool) ?? JSON.stringify({
+		name: tool.name, description: tool.description, input_schema: tool.parameters,
+	}).length), 0), count: tools.length };
 };
 
 /**
@@ -68,16 +72,17 @@ const HTML_EXPORT_PATH = join(".phi", "context.html");
 import { openInBrowser } from "./open-browser.ts";
 
 /** brook 11-15: the real source of a tool: builtin, phi extension, or mcp:<server> (Pi's MCP tools say "builtin"). */
-export const toolSource = (tool: { name: string; sourceInfo?: { source?: string }; namespace?: { name?: string } }): string => {
+export const toolSource = (tool: { name: string; sourceInfo?: { source?: string }; namespace?: { name?: string } }, origin?: string): string => {
 	const mcp = /^mcp__([^_]+(?:_[^_]+)*?)__/.exec(tool.name);
 	if (mcp) return `mcp:${mcp[1]}`;
-	const o = originOf(tool as never);
+	const o = origin ?? tool.sourceInfo?.source ?? "extension";
 	return o === "phi" ? "phi extension" : o;
 };
 
 export const exportHtml = async (pi: ExtensionAPI, ctx: ExtensionContext): Promise<string> => {
 	const path = resolve(ctx.cwd, HTML_EXPORT_PATH);
 	const active = new Set(pi.getActiveTools());
+	const { originOf } = hostPart<Inventory>(pi, "context");
 	const html = renderContextHtml({
 		report: report(pi, ctx),
 		systemPrompt: ctx.getSystemPrompt?.(),
@@ -86,14 +91,14 @@ export const exportHtml = async (pi: ExtensionAPI, ctx: ExtensionContext): Promi
 			name: tool.name,
 			description: tool.description,
 			parameters: tool.parameters,
-			origin: toolSource(tool),
+			origin: toolSource(tool, originOf?.(tool)),
 			active: active.has(tool.name),
 			deferred: (tool as { exposure?: string }).exposure === "deferred",
 		})),
 		entries: contextEntries(ctx) as never[],
 		model: ctx.model?.id ?? ctx.model?.name,
 		cwd: ctx.cwd,
-		measured: sessionContextUsage(ctx as never),
+		measured: ctx.getContextUsage?.(),
 	});
 	await mkdir(dirname(path), { recursive: true });
 	await writeFile(path, html, "utf8");

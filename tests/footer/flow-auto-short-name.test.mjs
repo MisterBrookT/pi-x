@@ -1,6 +1,7 @@
 // @area ui-mac @speed commit
 // brook 12-21 (via tools): the footer reads "Auto: Fable 5.2" / "Auto: Neon" for the model Auto routes to, not the
 // registry's "Claude Fable 5.2 (phi)". Short names in the footer only; no registry renames (/model keeps the full names).
+import { withPhiHost } from "./phi-host.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync } from "node:fs";
@@ -18,7 +19,7 @@ const strip = s => s.replace(/\x1b\[[0-9;]*m/g, "");
 async function autoFooter(t, routed, thinking) {
 	const handlers = new Map(), bus = new Map();
 	const pi = { events: { on: (n, f) => bus.set(n, f), emit: (n, d) => bus.get(n)?.(d) }, on: (n, f) => handlers.set(n, [...(handlers.get(n) ?? []), f]), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, appendEntry() {}, sendMessage() {} };
-	footer(pi);
+	withPhiHost(pi); footer(pi);
 	// chain.ts answers this query with the model Auto routes to.
 	pi.events.on("phi:auto-model:query", q => { q.model = routed; if (thinking) q.thinking = thinking; });
 	let fac;
@@ -54,7 +55,7 @@ test("short names: vendor word and '(phi)' dropped; GPT models read name then ve
 test("footer: a route change while idle repaints with the new model, no turn", async t => {
 	const handlers = new Map(), bus = new Map();
 	const pi = { events: { on: (n, f) => bus.set(n, f), emit: (n, d) => bus.get(n)?.(d) }, on: (n, f) => handlers.set(n, [...(handlers.get(n) ?? []), f]), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, appendEntry() {}, sendMessage() {} };
-	footer(pi);
+	withPhiHost(pi); footer(pi);
 	let routed = { provider: "phi-anthropic", id: "claude-fable-5-2", name: "Claude Fable 5.2 (phi)" }, paints = 0, fac;
 	pi.events.on("phi:auto-model:query", q => { q.model = routed; });
 	const ctx = { hasUI: true, cwd: home, thinkingLevel: "medium", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getLeafId: () => null, getEntries: () => [], getBranch: () => [] }, ui: { setFooter: f => { fac = f; }, setWidget() {}, setStatus() {}, setWorkingMessage() {} }, model: { provider: "phi-auto", id: "auto", name: "Auto", reasoning: true, contextWindow: 200000 } };

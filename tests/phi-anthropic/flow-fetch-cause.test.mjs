@@ -2,6 +2,7 @@
 // brook 12-21 (tools): 522 "fetch failed" errors in sessions, 504 of them on phi-anthropic with no reason. undici's
 // TypeError("fetch failed") carries the reason in `cause` (ECONNRESET, TLS drop, proxy refusing); phi-anthropic stored
 // only `message`. The error the session shows must name the cause, as pi-ai's own providers do.
+import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";

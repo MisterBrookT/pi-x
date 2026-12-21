@@ -1,20 +1,8 @@
 // brook 12-19: the health plugin's config part, `knobs.dev.repos`: the repos /health dev shows (name and GitHub slug).
-// Slugs found from the local checkouts' git remotes on 12-19; mlinfra redirects to example/mlinfra, finbench's
-// checkout has no remote and its repo is example/finbench.
 import { list, obj, str, type ConfigPart } from "../core/config-nodes.ts";
 
-export type DevRepo = { name: string; slug: string };
-export const DEV_REPOS: DevRepo[] = [
-	{ name: "phi", slug: "MisterBrookT/phi" },
-	{ name: "phi-personal", slug: "MisterBrookT/phi-personal" },
-	{ name: "hub", slug: "example/agent-config" },
-	{ name: "mactools", slug: "example/mactools" },
-	{ name: "kestrel", slug: "example/kestrel" },
-	{ name: "mlinfra", slug: "example/mlinfra" },
-	{ name: "studio", slug: "example/studio" },
-	{ name: "docapp", slug: "example/docapp" },
-	{ name: "finbench", slug: "example/finbench" },
-];
+import { DEV_REPOS } from "./dev-repos.ts";
+export { DEV_REPOS, type DevRepo } from "./dev-repos.ts";
 
 export const config: ConfigPart = {
 	knobs: {

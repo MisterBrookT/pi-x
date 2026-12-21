@@ -1,6 +1,7 @@
 // @area health @speed commit
 // brook 11-13: "can we add measurement for agents? including you. so that later it is more easy to diagnose".
 // The question to answer from the log: why did this job take 75 minutes?
+import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, utimesSync, writeFileSync, existsSync } from "node:fs";
@@ -23,6 +24,8 @@ test("each event kind lands in the log: tool call, model time, waiting, reload, 
 	const state = (await import("../../plugins/state/index.ts")).default, usage = (await import("../../plugins/account/turns.ts")).default;
 	const { BACKGROUND_STATE_QUERY } = await import("../../plugins/core/background-state.ts");
 	const { pi, h } = fake();
+	const { registerServices } = await import("../../plugins/remote/session/services.ts");
+	registerServices(pi, [process.cwd()]);
 	state(pi); usage(pi);
 	pi.events.on(BACKGROUND_STATE_QUERY, s => { s.running = 1; s.subagents = 1; });
 	const file = "/s/--w--/2026-10-27T09-17-56-395Z_01a17ca6-eb29-711a-b6c6-db09ddee9aab/22e7747b-5ef0-499e-9a29-eb2a06825458/run-0/session.jsonl";

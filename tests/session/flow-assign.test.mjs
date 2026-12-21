@@ -19,6 +19,7 @@ const { createEventBus, SessionManager } = await import("@earendil-works/pi-codi
 const { validateToolArguments } = await import("@earendil-works/pi-ai");
 const { default: registerJob } = await import("../../plugins/job/index.ts");
 const { default: registerSession } = await import("../../plugins/session/index.ts");
+const { registerServices } = await import("../../plugins/remote/session/services.ts");
 const { statusRowText } = await import("../../plugins/footer/status-text.ts");
 const { stripParts } = await import("../../plugins/core/strip-line.ts");
 
@@ -46,6 +47,7 @@ async function harness({ sm = SessionManager.inMemory(), board = [], sent = [] }
 		getSessionName: () => "desk",
 	};
 	registerJob(pi, timers, () => now);
+	registerServices(pi, [process.cwd()]);
 	registerSession(pi, { spawn: async () => {}, board: () => board, desk: () => undefined, now: () => now, send: (from, to, t) => { sent.push({ from, to, text: t }); } });
 	const ctx = { cwd: "/tmp", mode: "tui", hasUI: true, sessionManager: sm,
 		ui: { notify() {}, setStatus: (k, v) => { if (v === undefined) statuses.delete(k); else statuses.set(k, v); } } };

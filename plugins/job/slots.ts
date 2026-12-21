@@ -4,8 +4,7 @@
 // that finds every slot busy waits and says who holds them; light commands never touch the slots.
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import { phiHome } from "../core/phi-home.ts";
-import { quietly } from "../core/stale.ts";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
 /** Installs, test suites and browser runs. Cheap: one regex. */
 const AT = String.raw`(?:^|[;&|(]\s*)(?:\w+=\S*\s+)*(?:nice\s+(?:-n\s*\d+\s+)?|time\s+|npx\s+(?:-y\s+)?|uvx?\s+run\s+(?:-\S+\s+)*|python3?\s+-m\s+)*`;
@@ -16,7 +15,7 @@ const heavyLabel = (cmd: string) => (HEAVY.exec(cmd)?.[0] ?? cmd).replace(/^[;&|
 
 export type Holder = { pid: number; session: string; cmd: string; at: number };
 export type Slot = { release(): void; waitedMs: number; holders: Holder[] };
-const slotsDir = () => join(phiHome(), "slots");
+const slotsDir = () => join(getAgentDir(), "slots");
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; } };
 
 function read(path: string): Holder | undefined { try { return JSON.parse(readFileSync(path, "utf8")); } catch { return undefined; } }
@@ -52,6 +51,6 @@ export async function takeSlot(o: { cmd: string; session: string; n: number; tim
 		holders = r.holders;
 		if (!told) { told = true; o.onWait?.(`waiting for a heavy slot: ${holdersText(holders)}`); }
 		if (o.signal?.aborted || (o.timeoutMs !== undefined && now() - t0 >= o.timeoutMs)) return { timedOut: true, holders };
-		await new Promise<void>(res => { const tm = setTimeout(quietly(res), o.tickMs ?? 2000); o.signal?.addEventListener("abort", () => { clearTimeout(tm); res(); }, { once: true }); });
+		await new Promise<void>(resolve => { const tm = setTimeout(resolve, o.tickMs ?? 2000); o.signal?.addEventListener("abort", () => { clearTimeout(tm); resolve(); }, { once: true }); });
 	}
 }

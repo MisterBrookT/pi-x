@@ -103,6 +103,24 @@ test("the shared helper swallows the stale-instance error", () => {
 	assert.equal(f(true, 1), undefined); assert.equal(f(false, 2), 2);
 });
 
+// A stale pi cannot be asked where to report, so the stale error is dropped; any other error is still surfaced, even from a stale pi.
+test("the shared guard drops stale errors but surfaces every other callback error", async () => {
+	const { guard } = await import("../../plugins/shared/host-services.ts");
+	const reported = [], stalePi = { events: { emit() { throw new Error(STALE); } } };
+	const livePi = { events: { emit: (name, services) => { if (name === "phi:services:query") services.reportCallbackError = e => reported.push(String(e.message)); } } };
+	assert.equal(guard(() => { throw new Error(STALE); }, stalePi), undefined);
+	assert.equal(guard(() => { throw new Error(STALE); }, livePi), undefined);
+	assert.deepEqual(reported, [], "stale is never reported");
+	guard(() => { throw new Error("boom"); }, livePi);
+	assert.deepEqual(reported, ["boom"], "other errors reach the host's reporter");
+	const logged = [], original = console.error; console.error = (e) => logged.push(String(e.message ?? e));
+	try {
+		guard(() => { throw new Error("boom 2"); }, stalePi);
+		guard(() => { throw new Error("boom 3"); });
+	} finally { console.error = original; }
+	assert.deepEqual(logged, ["boom 2", "boom 3"], "without a reachable host the error goes to console.error");
+});
+
 // "background jobs are meant to survive /reload, so make sure the new instance still tracks the job" (4u for brook 11-12):
 // a job that ENDS in the gap (old instance closed, new one not started) must still report, once, from the new instance.
 test("a job that finishes during the reload gap still reports its result from the new instance, once", async (t) => {
@@ -158,7 +176,7 @@ test("plugin callbacks that outlive a reload are wrapped with the shared helper"
 	const src = p => readFileSync(new URL(`../../plugins/${p}`, import.meta.url), "utf8");
 	for (const [file, pattern] of [
 		["subagents/index.ts", /fn: quietly\(draw\)/],
-		["terminal-support/index.ts", /fn: quietly\(report\)/],
+		["terminal-support/index.ts", /fn: quietly\(report, pi\)/],
 		["resume/index.ts", /setTimeout\(quietly\(\(\) => pi\.sendMessage/],
 		["remote/index.ts", /void quietAsync\(push\)/],
 		["job/index.ts", /quiet\(\(\) => \{\n\t\tpi\.events\.emit\(BACKGROUND_CHANGED/],

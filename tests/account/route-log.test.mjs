@@ -2,6 +2,7 @@
 // The failure log and its recovery rule (brook 11-13), kept under the per-session rotation (brook 11-16, see
 // tests/account/flow-route-rotate.test.mjs). One pure function decides (plugins/account/route-decide.ts);
 // failures live in an append-only log and route.json is only a printout (plugins/account/route-log.ts).
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -125,7 +126,7 @@ test("how long a failure waits: the reset time when known, 30 min when not, incl
 
 test("3 processes append at once: every line is whole and none is lost", async () => {
 	const h = home(), each = 200;
-	const script = `import { appendEvent } from ${JSON.stringify(join(import.meta.dirname, "../../plugins/account/route-log.ts"))};
+	const script = `import ${JSON.stringify(join(import.meta.dirname, "phi-host.mjs"))}; import { appendEvent } from ${JSON.stringify(join(import.meta.dirname, "../../plugins/account/route-log.ts"))};
 		for (let i = 0; i < ${each}; i++) appendEvent(${JSON.stringify(h)}, { at: ${NOW}, account: process.argv[1] + "-" + i, model: ${JSON.stringify(OPUS)}, kind: "limit", scope: "model", until: ${NOW + MIN} });`;
 	await Promise.all(["p", "q", "r"].map(name => new Promise((ok, no) => execFile(process.execPath, ["--input-type=module", "-e", script, name], e => e ? no(e) : ok())))); 
 	const lines = routeEvents(h);

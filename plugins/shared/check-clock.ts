@@ -7,9 +7,9 @@
  * Assignment or concrete progress restarts the cadence. An explicit check moves the next wake only.
  * Events (a reply, an end, an error, a question) do not go through here: each role still wakes at once.
  */
-import { quiet, quietly } from "../core/stale.ts";
+import { guard } from "./host-services.ts";
+import { injection } from "./injection.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { injector } from "../core/inject.ts";
 import { talkVia } from "./talk-send.ts";
 import { clock as hhmm, WAIT_CHECKS } from "./tracker.ts";
 import { Type } from "typebox";
@@ -46,7 +46,7 @@ export function createCheckClock(o: { send: (text: string, n: number) => void; t
 	let timer: ReturnType<typeof setTimeout> | undefined, held = false, closed = false, last: number | undefined = -1;
 	// brook 12-19: the clock is the one writer of CHECK_STATUS (jobs and sessions both open waits; neither paints the time).
 	let ui: StatusUi | undefined;
-	const paint = (n?: number) => quiet(() => ui?.setStatus(CHECK_STATUS, checkStatus(n)));
+	const paint = (n?: number) => guard(() => ui?.setStatus(CHECK_STATUS, checkStatus(n)));
 	const open = () => { let n = 0; for (const x of sources.values()) n += x.open(); return n; };
 	/** Nothing open: the schedule resets. The first open wait starts it (30 min). */
 	const next = () => {
@@ -62,7 +62,7 @@ export function createCheckClock(o: { send: (text: string, n: number) => void; t
 		const n = closed ? undefined : next();
 		if (n !== last) { last = n; paint(n); o.changed?.(n); }
 		if (n === undefined || held) return;
-		timer = timers.setTimeout(quietly(() => { timer = undefined; fire(); }), Math.max(0, n - now()));
+		timer = timers.setTimeout(() => guard(() => { timer = undefined; fire(); }), Math.max(0, n - now()));
 		(timer as { unref?: () => void } | undefined)?.unref?.();  // a pending check never keeps the process alive
 	};
 	const fire = () => {
@@ -109,9 +109,9 @@ export function sharedClock(pi: ExtensionAPI, o: { timers?: Timers; now?: () => 
 	const key = (pi.events ?? pi) as object;
 	let c = all.get(key);
 	if (!c) {
-		const inject = injector(pi, "phi-check", (m, opt) => talkVia(pi)(m, opt));
+		const inject = injection(pi, "phi-check", talkVia(pi));
 		c = createCheckClock({ ...o, send: (text, n) => inject({ kind: "check", summary: `${n} open wait${n === 1 ? "" : "s"}`, text }, { triggerTurn: true, deliverAs: "followUp" }),
-			changed: () => quiet(() => pi.events?.emit?.(CHECK_CHANGED, {})) });
+			changed: () => guard(() => pi.events?.emit?.(CHECK_CHANGED, {}), pi) });
 		all.set(key, c);
 	}
 	return c;

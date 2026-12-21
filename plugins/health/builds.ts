@@ -57,7 +57,7 @@ export function recordPrOwner(e: { toolName?: string; input?: Record<string, unk
 }
 
 async function slugs(): Promise<string[]> {
-	const { devRepos } = await import("./dev.ts");
+	const { devRepos } = await import("./dev-store.ts");
 	return devRepos().filter(r => BUILD_REPOS.includes(r.name)).map(r => r.slug);
 }
 

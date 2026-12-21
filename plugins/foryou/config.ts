@@ -2,14 +2,8 @@
 // The base config merges it in through plugins/installed-config.ts.
 import { bool, list, num, obj, oneOf, str, type ConfigPart } from "../core/config-nodes.ts";
 
-interface ForyouSource { kind: string; id: string; name: string; [k: string]: unknown }
-export interface ForyouSettings { me: string; intervalSec: number; wechatWorkGroups: string[]; sources: ForyouSource[] }
-export const FORYOU_DEFAULTS: ForyouSettings = {
-	me: "brook",
-	intervalSec: 600,
-	wechatWorkGroups: ["Mango", "mango", "Kestrel", "新闻", "舆情", "VAI", "实验室", "课题组", "研究生", "可视化", "10000000007@chatroom", "10000000005@chatroom"],
-	sources: [],
-};
+import { FORYOU_DEFAULTS, type ForyouSettings } from "./defaults.ts";
+export { FORYOU_DEFAULTS, type ForyouSettings };
 
 export const config: ConfigPart = {
 	fields: {

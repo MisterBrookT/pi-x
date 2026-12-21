@@ -1,15 +1,8 @@
 // /health dev (brook 12-19): one row per repo (CI, PRs, commits on main, nightly, main red since) and /health <repo>.
 // Sources: `gh run list`, `gh pr list`, `gh api .../commits` (no local paths needed), phi's nightly from kv `nightly`
 // (scripts/nightly.mjs) and ~/.phi/logs/nightly.log. The health runner refreshes the raw data into kv `health-dev`
-// in the background (refreshDev); /health only reads that cache, so it opens at once and shows the cache's age.
-import { execFile } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
-import { readConfig } from "../core/config.ts";
-import { quietly } from "../core/stale.ts";
-import { kvGet, kvSet } from "../core/phidb.ts";
-import { DEV_REPOS, type DevRepo } from "./config.ts";
+// in the background (dev-store.ts refreshDev); /health only reads that cache, so it opens at once and shows the cache's age.
+import { DEV_REPOS, type DevRepo } from "./dev-repos.ts";
 import { ago, dur, median, quantile, spark, type Section } from "./view.ts";
 
 const DAY = 86400_000;
@@ -20,8 +13,6 @@ type Commit = { at: string };
 export type Nightly = { at: number; ok: boolean; ms?: number; failed: string[] };
 export type RepoData = { runs: Run[]; prs: Pr[]; commits: Commit[]; nightly?: Nightly; error?: string };
 export type DevCache = { at: number; repos: Record<string, RepoData> };
-
-export const devRepos = (): DevRepo[] => { try { return (readConfig().knobs as unknown as { dev?: { repos: DevRepo[] } }).dev?.repos ?? DEV_REPOS; } catch { return DEV_REPOS; } };
 
 const t = (s: string | null | undefined) => s ? Date.parse(s) : NaN;
 const runMs = (r: Run) => t(r.updatedAt) - t(r.startedAt ?? r.createdAt);
@@ -53,8 +44,8 @@ const perDay = (x: number) => x ? x.toFixed(1) : "0";
 const nightlyCell = (n: Nightly | undefined, now: number) => !n ? "-" : `${n.ok ? "green" : "red"} ${ago(n.at, now)} ${dur(n.ms)}${n.failed.length ? ` (${n.failed.length} failed)` : ""}`;
 
 /** The /health dev table. */
-export function devSections(c: DevCache | undefined, now = Date.now(), repos = devRepos()): Section[] {
-	if (!c) return [{ title: "Dev", lines: ["No data yet: the health runner fills it within ~10 min (node plugins/health/dev.ts refreshes now)."] }];
+export function devSections(c: DevCache | undefined, now = Date.now(), repos = DEV_REPOS, note?: string): Section[] {
+	if (!c) return [{ title: "Dev", lines: [note ?? "No data yet: the health runner fills it within ~10 min (node plugins/health/dev-store.ts refreshes now)."] }];
 	const rows = repos.map(r => {
 		const d = c.repos[r.name];
 		if (!d) return [r.name, "-", "-", "-", "-", "-", "-", "-", "-", "not fetched"];
@@ -66,7 +57,7 @@ export function devSections(c: DevCache | undefined, now = Date.now(), repos = d
 }
 
 /** /health <repo>: the last runs, open and merged PRs, commits per day, the nightly. */
-export function repoSections(name: string, c: DevCache | undefined, now = Date.now(), repos = devRepos()): Section[] {
+export function repoSections(name: string, c: DevCache | undefined, now = Date.now(), repos = DEV_REPOS): Section[] {
 	const r = repos.find(x => x.name.toLowerCase() === name.toLowerCase());
 	if (!r) return [{ title: `No repo ${name}`, lines: [`Known: ${repos.map(x => x.name).join(", ")} (config.json knobs.dev.repos)`] }];
 	const d = c?.repos[r.name];
@@ -84,7 +75,7 @@ export function repoSections(name: string, c: DevCache | undefined, now = Date.n
 }
 
 /** One line for the /health summary, worst first. */
-export function devSummary(c: DevCache | undefined, now = Date.now(), repos = devRepos()): { red: boolean; text: string } {
+export function devSummary(c: DevCache | undefined, now = Date.now(), repos = DEV_REPOS): { red: boolean; text: string } {
 	if (!c) return { red: false, text: "dev: no data yet" };
 	const bad = repos.flatMap(r => { const d = c.repos[r.name]; if (!d) return []; const s = repoStats(d, now); return [...s.mainRed ? [`${r.name} main red ${ago(s.redSince, now)}`] : [], ...s.nightly && !s.nightly.ok ? [`${r.name} nightly red`] : []]; });
 	return { red: bad.length > 0, text: bad.length ? `dev: ${bad.join(", ")}` : `dev: ${repos.length} repos green (cache ${ago(c.at, now)})` };
@@ -96,35 +87,4 @@ export function phiNightly(n: { ok?: boolean; at?: string; failures?: { file: st
 	const end = Date.parse(n.at);
 	const starts = [...log.matchAll(/^\[nightly (\S+)\] testing /gm)].map(m => Date.parse(m[1]!)).filter(x => x <= end);
 	return { at: end, ok: n.ok, ms: starts.length ? end - starts.at(-1)! : undefined, failed: (n.failures ?? []).map(f => `${f.file.replace(/^tests\//, "")} > ${f.name}`) };
-}
-
-const gh = (args: string[]) => new Promise<string>((ok, no) => execFile("gh", args, { timeout: 60_000, maxBuffer: 16 << 20 }, quietly((e, out) => e ? no(e) : ok(String(out)))));
-async function fetchRepo(r: DevRepo, now: number): Promise<RepoData> {
-	const since = new Date(now - 14 * DAY).toISOString();
-	const [runs, prs, commits] = await Promise.all([
-		gh(["run", "list", "-R", r.slug, "-L", "100", "--json", "databaseId,workflowName,headBranch,status,conclusion,createdAt,updatedAt,startedAt,event"]).then(JSON.parse),
-		gh(["pr", "list", "-R", r.slug, "--state", "all", "-L", "60", "--json", "number,title,createdAt,mergedAt,state"]).then(JSON.parse),
-		gh(["api", `repos/${r.slug}/commits?sha=main&since=${since}&per_page=100`, "--jq", "[.[] | {at: .commit.committer.date}]"]).then(JSON.parse),
-	]);
-	return { runs, prs, commits };
-}
-
-/** Refresh every repo's raw data into kv (the health runner calls it; a repo that fails keeps its last data). */
-export async function refreshDev(now = Date.now(), repos = devRepos(), fetch = fetchRepo): Promise<DevCache> {
-	const old = kvGet<DevCache | undefined>(DEV_KEY, undefined);
-	const out: DevCache = { at: now, repos: {} };
-	for (const r of repos) {
-		try { out.repos[r.name] = await fetch(r, now); }
-		catch (e) { out.repos[r.name] = { ...(old?.repos[r.name] ?? { runs: [], prs: [], commits: [] }), error: String((e as Error).message ?? e).split("\n")[0] }; }
-		if (r.name === "phi") { let log = ""; try { log = readFileSync(join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "logs/nightly.log"), "utf8").slice(-400_000); } catch {} out.repos[r.name]!.nightly = phiNightly(kvGet("nightly", undefined), log); }
-	}
-	kvSet(DEV_KEY, out);
-	return out;
-}
-export const readDev = () => kvGet<DevCache | undefined>(DEV_KEY, undefined);
-
-// `node plugins/health/dev.ts` refreshes now.
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\/plugins\//, "/plugins/"))) {
-	const c = await refreshDev();
-	console.log(Object.entries(c.repos).map(([k, v]) => `${k}: ${v.runs.length} runs, ${v.prs.length} PRs, ${v.commits.length} commits${v.error ? `, error ${v.error}` : ""}`).join("\n"));
 }

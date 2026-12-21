@@ -2,6 +2,7 @@
 // brook 2026-11-20 ("the account-routing area below its floor ... fix at the root"): the plugin entry had no test.
 // Rule: the account plugin is one Pi extension that wires both parts: model routing (the Auto model and its chain
 // renderer) and per-turn usage (input, before_agent_start, turn_end).
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";

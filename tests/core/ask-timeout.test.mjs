@@ -9,12 +9,13 @@ import { join } from "node:path";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-presence-"));
 import test from "node:test";
 import assert from "node:assert/strict";
+import { hostEvents } from "../helpers/host-events.mjs";
 const { brookOnline, markBrookMessage, lastBrookMessage, BROOK_ONLINE_MIN, offlineNote } = await import("../../plugins/core/ask-timeout.ts");
 const { askQuestion } = await import("../../plugins/shared/ask-question.ts");
 const { default: register } = await import("../../plugins/question/index.ts");
 
 const plain = { fg: (_c, t) => t, bold: t => t };
-const bus = () => ({ on: () => () => {}, emit() {} });
+const bus = () => hostEvents();  // Phi's host parts answer on the bus, as in a Phi session
 const idleUi = (shown) => ({ mode: "tui", hasUI: true, ui: { notify: (m) => shown.push(m), custom: f => new Promise(res => { shown.push("picker"); f({ requestRender() {} }, plain, {}, res); setTimeout(() => res({ answer: "Wait", wasCustom: false, index: 2 }), 30); }) } });
 
 test("the 30-min boundary: online at exactly 30 min, offline just after; no message ever = offline", () => {

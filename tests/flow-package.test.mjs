@@ -28,7 +28,8 @@ test("slash commands stay minimal", async () => {
   }
   assert.doesNotMatch(capabilities, /registerCommand\("subagent-config"/);
   // Fast mode is a /tool row: /tool fast on|off|status (tests/tool-capability-integration).
-  assert.doesNotMatch(fast, /registerCommand/);
+  // Plain Pi exposes /fast to explain why the provider controls need Phi.
+  assert.match(fast, /registerCommand\("fast"/);
   for (const verb of ["on", "off", "status"]) assert.match(fast, new RegExp(`registerCapabilityAction\\(pi, "fast", \\{ verb: "${verb}"`));
   assert.match(toolPanel, /getArgumentCompletions/);
   // brook 11-09: roles inherit the parent's model and effort, so the per-role picker is gone.

@@ -37,7 +37,7 @@ import {
 	type ToolCall,
 	type ToolResultMessage,
 } from "@earendil-works/pi-ai";
-import { fastModeActiveFor, recordFastModeFallback } from "../core/fast-mode.ts"; import { quiet } from "../core/stale.ts";
+import { quiet } from "../shared/host-services.ts";
 import { classifyClaude, isFastModeUnsupported } from "../shared/route-outcome.ts";
 import { accountOrder, reportAnswer } from "../account/route-log.ts";
 import { type Account, accounts } from "../account/accounts.ts";
@@ -449,7 +449,7 @@ async function* iterateSse(
 	}
 }
 
-export interface PhiAnthropicStreamConfig {
+interface PhiAnthropicStreamConfig extends Partial<Pick<ReturnType<typeof import("../fast-mode/host.ts").host>, "fastModeActiveFor" | "recordFastModeFallback">> {
 	/** Extra anthropic-beta values to advertise. */
 	extraBetas?: string[];
 	/** Override the Cowork user-agent (debugging only). */
@@ -506,7 +506,7 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 				const thinkingRequested = !!(options?.reasoning && model.reasoning);
 
 				// ---- headers (omp buildAnthropicHeaders, OAuth branch) ----
-				const wantsFast = fastModeActiveFor(model);
+				const wantsFast = config.fastModeActiveFor?.(model) ?? false;
 				const extraBetas = [...(config.extraBetas ?? [])];
 				if (wantsFast) extraBetas.push("fast-mode-2026-02-01");
 				if (thinkingRequested && prefixBound(model.id)) {
@@ -710,7 +710,7 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 					// Same account order as the first try: the plain headers carry only the default login.
 					response = await sendAll();
 					await options?.onResponse?.({ status: response.status, headers: Object.fromEntries(response.headers.entries()) }, model);
-					if (response.ok) recordFastModeFallback(model);
+					if (response.ok) config.recordFastModeFallback?.(model);
 				}
 
 				if (!response.ok || !response.body) {

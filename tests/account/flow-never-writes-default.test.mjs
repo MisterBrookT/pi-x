@@ -3,6 +3,7 @@
 // ~/.pi/agent/settings.json had defaultProvider=phi-codex and new sessions started on Codex. Test: neither an Auto
 // fallback, a reload, nor the rename cut-over ever changes settings.json; an unknown
 // provider id is an error that names the fix.
+import { phiServices } from "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -31,8 +32,8 @@ test("a forced Auto fallback and a reload never change settings.json", { timeout
 	const h = await piSession(t, ({ index, model, options }) => {
 		if (index === 0) { const id = accountOrder(`${model.provider}/${model.id}`, fam(model), options?.sessionId)[0]; if (id) hit(model, options?.sessionId, id, "account"); throw new Error("429 rate limit"); }
 		return say("ok");
-	}, { extensions: [codex, register], settingsManager });
-	const pinned = await piSession(t, () => say("ok"), { extensions: [register] });
+	}, { extensions: [phiServices, codex, register], settingsManager });
+	const pinned = await piSession(t, () => say("ok"), { extensions: [phiServices, register] });
 	const first = h.session.modelRuntime.getModels("anthropic")[0];
 	await pinned.session.setModel(pinned.session.modelRuntime.getModel(first.provider, first.id));
 	writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(process.env.PHI_HOME, "config.json"), "utf8")), models: { main: { provider: first.provider, family: "x", version: first.id }, fallback: { provider: "openai-codex", family: "codex", version: "gpt-5.3-codex" } } }));

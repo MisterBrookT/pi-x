@@ -11,13 +11,14 @@ tempKnobsHome();
 const { readConfig, configDefaults, configPath } = await import("../../plugins/core/config.ts");
 const { leaves } = await import("../../plugins/core/config-schema.ts");
 const { WAIT_CHECKS } = await import("../../plugins/shared/tracker.ts");
+const { host } = await import("../../plugins/health/host.ts");
 const { loadConfig } = await import("../../plugins/health/rules.ts");
 const { behavior, behaviorHub } = await import("../../plugins/question/behavior.ts");
 
 
 test("an edit applies live to each reader: evening hours", () => {
 	setKnobs({ health: { evening: { from: "21:30", until: "07:00" } } });
-	assert.deepEqual(loadConfig().evening, ["21:30", "07:00"]);
+	assert.deepEqual(loadConfig(host({}).knobs()).evening, ["21:30", "07:00"]);
 	// The shared clock waits 30 minutes before each of its two automatic checks.
 	assert.deepEqual([...WAIT_CHECKS], [30, 30]);
 });

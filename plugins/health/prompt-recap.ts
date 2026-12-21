@@ -1,11 +1,9 @@
 import { execFileSync } from "node:child_process";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { backgroundState, type JobInfo } from "../core/background-state.ts";
-import { kvGet } from "../core/phidb.ts";
+import { backgroundState, type JobInfo } from "../shared/background-state.ts";
 import { board } from "../chat/chat.ts";
-import { listItems } from "../foryou/items.ts";
 import { readHost } from "./home.ts";
-import { readDev, type DevCache, type Run } from "./dev.ts";
+import type { DevCache, Run } from "./dev.ts";
 import { ago, dur } from "./view.ts";
 
 const STALE_MS = 30 * 60_000;
@@ -81,25 +79,14 @@ function localCompleted(cwd: string, now: number): string[] {
 			.split("\n").map(line).filter(Boolean);
 	} catch { return []; }
 }
-function localBlockers(): string[] {
-	const out = listItems().map(i => i.text);
-	const fetchFails = Number(kvGet("release-fetch-fails", "0")) || 0;
-	if (fetchFails) out.push(`release: git fetch failed ${fetchFails} times in a row`);
-	const deploy = kvGet<{ sha?: string; tries?: number } | string>("relay-deploy-failed", "");
-	if (deploy) out.push(`release: relay deploy failed${typeof deploy === "object" && deploy.sha ? ` for ${deploy.sha}` : ""}`);
-	const upgrade = kvGet<{ sha?: string; why?: string } | string>("release-upgrade-broken", "");
-	if (upgrade) out.push(`release: upgrade check broken${typeof upgrade === "object" && upgrade.why ? ` (${upgrade.why})` : ""}`);
-	return [...new Set(out.map(line).filter(Boolean))];
-}
-
 /** Build the real local-only sources used by `/prompt-recap`. */
-export function realPromptRecapSources(pi: Pick<ExtensionAPI, "events">, cwd: string): PromptRecapSources {
+export function realPromptRecapSources(pi: Pick<ExtensionAPI, "events">, cwd: string, phi: { dev?: () => DevCache | undefined; blockers?: () => string[] } = {}): PromptRecapSources {
 	return {
 		jobs: () => (backgroundState(pi).jobs ?? []).filter(j => j.state === "running"),
 		sessions: () => board().map(s => ({ name: s.name, status: s.status, doing: s.doing })),
-		dev: readDev,
+		dev: phi.dev ?? (() => undefined),
 		release: readHost,
-		blockers: localBlockers,
+		blockers: phi.blockers ?? (() => []),
 		completed: () => localCompleted(cwd, Date.now()),
 	};
 }

@@ -7,6 +7,8 @@ import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { live } from "./route-decide.ts";
+import { bindAccountHost } from "./store.ts";
+import { phiStore } from "./phi-host.ts";
 import { evidence, readEvents } from "./route-log.ts";
 import { readAgyUsage } from "./agy.ts";
 import { agyBinary, agySignedIn, inventory, removeRegistration, lastAccountUsed, rows, sessionAccounts, signInCommand, type Account, type AccountRow } from "./accounts.ts";
@@ -134,7 +136,9 @@ export function startUsagePoll(log: (s: string) => void, o: { everyMs?: number; 
 	return () => { stopped.abort(); clearTimeout(first); clearInterval(timer); };
 }
 
-// The public hub API (core/hub-plugin.ts): the hub service finds this file and loads these.
+// The public hub API (core/hub-plugin.ts): the hub service finds this file and loads these. The hub service has no Pi, so
+// it takes Phi's store here (store.ts); under a Phi session, host.ts hands the same one to the plugin.
+bindAccountHost(phiStore());
 export const hub = accountsHub();
 /** The usage poll, the daily Codex login renewal (codex-renew.ts) and the 5-min Claude one (claude-renew.ts), one job: the
  * hub API takes one per plugin. */

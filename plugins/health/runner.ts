@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { accounts, outcomes, type AccountOutcome } from "../account/accounts.ts";
 import { kvGet, kvSet, logAdd } from "../core/phidb.ts";
 import { configProblem } from "../core/config.ts";
-import { checkDisk, checkMemory, phiDirHints, readFreeBytes, readMemory, readSwapBytes } from "./resources.ts";
+import { checkDisk, checkMemory, phiDirHints, readFreeBytes, readMemory, readSwapBytes, type MemoryState } from "./resources.ts";
 import { quietly } from "../core/stale.ts";
 
 export const HEALTH = "health";
@@ -147,8 +147,8 @@ export const CHECKS: Check[] = [
 	{ id: "4u-model", run: async () => { const m = (await store()).getMeta("model_error"); return checkModel(m ? JSON.parse(m) : null); } },
 	{ id: "nightly", run: () => checkNightly(kvGet<Nightly | undefined>("nightly", undefined)) },
 	{ id: "pi-bump", run: () => checkPiBump(kvGet<Nightly | undefined>("nightly", undefined)) },
-	{ id: "memory", run: () => checkMemory({ read: readMemory }) },
-	{ id: "disk", run: () => checkDisk({ freeBytes: readFreeBytes, hints: phiDirHints, swapBytes: readSwapBytes }) },
+	{ id: "memory", run: () => checkMemory({ read: readMemory, state: () => kvGet<MemoryState | undefined>("health-memory", undefined), save: st => kvSet("health-memory", st) }) },
+	{ id: "disk", run: () => checkDisk({ freeBytes: readFreeBytes, hints: phiDirHints, swapBytes: readSwapBytes, alerting: () => kvGet<boolean>("health-disk-alert", false) === true, save: a => kvSet("health-disk-alert", a) }) },
 	{ id: "release", run: () => checkRelease({ fetchFails: Number(kvGet("release-fetch-fails", "0")) || 0, deployFailed: kvGet("relay-deploy-failed", ""), upgradeBroken: kvGet("release-upgrade-broken", "") }) },
 ];
 
@@ -188,13 +188,12 @@ export async function healthRun(o: { now?: Date; everyMs?: number; force?: boole
 	// Issue #195: a released package whose phi pin is behind phi main gets one auto-merge bump PR (pin-bump.ts); a failure is logged there.
 	try { await (await import("./pin-bump.ts")).pinBumpRun(); } catch { /* tried again at the next tick */ }
 	// brook 12-19: /health dev's cache (dev.ts), refreshed here in the background; a failure leaves the last data.
-	void import("./dev.ts").then(d => d.refreshDev()).catch(() => {});
+	void import("./dev-store.ts").then(d => d.refreshDev()).catch(() => {});
 	try { (await import("./home.ts")).indexDay(); } catch { /* the summary's agents line reads an older index */ }
 	return { results, ...await applyResults(results) };
 }
 
 // `node plugins/health/runner.ts` runs it once now (and prints what it did).
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\/plugins\//, "/plugins/"))) {
-	const r = await healthRun({ force: true });
-	console.log(JSON.stringify(r, null, 1));
+	void healthRun({ force: true }).then(r => console.log(JSON.stringify(r, null, 1))).catch(error => { console.error(error); process.exitCode = 1; });
 }

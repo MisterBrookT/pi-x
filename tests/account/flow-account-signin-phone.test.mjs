@@ -4,6 +4,7 @@
 // login show ... signIn." "iPhone: brook sometimes only has his phone. Use device-code style logins ... GET
 // /api/accounts/signin/<id> -> {running, url?, code?, tail} ... POST /api/accounts/signin/<id>/input {text} -> tmux
 // send-keys ... then Enter (reject text over 4 KB or with newlines). Add both to relay."
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";

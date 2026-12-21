@@ -3,7 +3,7 @@
  * Single choice with an optional custom answer.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import {
 	Editor,
 	type EditorTheme,
@@ -16,11 +16,22 @@ import {
 import { Type } from "typebox";
 
 
-import { brookOnline, markBrookMessage, offlineNote } from "../core/ask-timeout.ts";
-import { behaviorHub, behaviorRelayAllowed } from "./behavior.ts";
-import { registerHubPlugin } from "../core/hub-plugin.ts";
-import { askQuestion, hideSpinner, sessionOf, keyChar, renderQuestion, type DisplayOption, type OptionWithDesc, type QuestionDetails, type Paint } from "../shared/ask-question.ts";
-export { askQuestion, hideSpinner, keyChar, renderQuestion };
+import { hostPart } from "../shared/host-services.ts";
+import { QUESTION_OPEN, QUESTION_CLOSE, QUESTION_ANSWER, askQuestion, hideSpinner, sessionOf, keyChar, renderQuestion, type DisplayOption, type OptionWithDesc, type QuestionDetails, type Paint } from "../shared/ask-question.ts";
+export { askQuestion, hideSpinner, keyChar, renderQuestion, QUESTION_OPEN, QUESTION_CLOSE, QUESTION_ANSWER };
+
+/** What the Phi app lends this plugin (plugins/question/host.ts): brook's presence (offline picks the first option), the phone's
+ *  open-question list and Settings page, and Phi's one-line tool summary. Plain Pi always waits for the click. */
+export interface QuestionHost {
+	brookOnline(now?: number): boolean;
+	offlineNote(picked: string): string;
+	markBrookMessage(): void;
+	trackQuestion(q: { id: string; session?: string; question: string; context?: string; options: OptionWithDesc[]; questions?: Asked[]; answer(answer: string): void; cancel(): void }): () => void;
+	registerSettings(): void;
+	nativeCallText(name: string, args: unknown, theme: unknown): string;
+}
+/** Open pickers of this plugin instance, by tool call id, so a stopped turn closes its picker like Esc. */
+const pickers = new Map<string, () => void>();
 
 // Options with labels and optional descriptions
 const OptionSchema = Type.Object({
@@ -72,15 +83,20 @@ export function parseMultiAnswer(raw: string, n: number): string[] | undefined {
 	try { const a = JSON.parse(raw); return Array.isArray(a) && a.length === n && a.every(x => typeof x === "string" && x.trim()) ? a.map((x: string) => x.trim()) : undefined; } catch { return undefined; }
 }
 
-import { nativeCallText } from "../core/tool-summary.ts";
-import { QUESTION_OPEN, QUESTION_CLOSE, QUESTION_ANSWER, trackQuestion, openQuestions } from "../core/question-events.ts";
-export { QUESTION_OPEN, QUESTION_CLOSE, QUESTION_ANSWER };
+/** Pi's call line: the tool name, then the question (or the headers of several). */
+const callLine = (args: Parameters<typeof askedList>[0], theme: Theme): string => {
+	const detail = String(args?.question ?? (Array.isArray(args?.questions) ? args.questions.map((q) => q?.header || q?.question).filter(Boolean).join(", ") : "")).replace(/\s+/g, " ").trim().slice(0, 120);
+	return theme.fg("toolTitle", theme.bold("question")) + (detail ? " " + theme.fg("accent", detail) : "");
+};
 
 export default function question(pi: ExtensionAPI) {
 	// brook 11-11: his own typing on the Mac marks him online for every session; agent/injected input ("extension") does not.
-	pi.on?.("input", (event: any) => { if (event?.source === "interactive") markBrookMessage(); return { action: "continue" as const }; });
+	const host = () => hostPart<QuestionHost>(pi, "question");
+	pi.on?.("input", (event) => { if (event?.source === "interactive") host().markBrookMessage?.(); return { action: "continue" as const }; });
 	// Phi behavior settings (question auto-pick, idle close, 4u checks): phone Settings > Behavior, or "knobs" in ~/.phi/config.json by hand.
-	registerHubPlugin("behavior", behaviorHub(), behaviorRelayAllowed);
+	// The host may load after this plugin: ask again at each session start.
+	host().registerSettings?.();
+	pi.on?.("session_start", () => { host().registerSettings?.(); });
 	pi.registerTool({
 		name: "question",
 		label: "Question",
@@ -94,8 +110,8 @@ export default function question(pi: ExtensionAPI) {
 
 		async execute(_toolCallId, rawParams, _signal, _onUpdate, ctx) {
 			// brook 11-17: Stop (phone or a forced reload) aborts the turn; the open picker must close like Esc, or the turn never ends.
-			_signal?.addEventListener?.("abort", () => openQuestions().find(q => q.id === _toolCallId)?.cancel(), { once: true });
-			const qs = askedList(rawParams as any);
+			_signal?.addEventListener?.("abort", () => pickers.get(_toolCallId)?.(), { once: true });
+			const qs = askedList(rawParams);
 			if (qs.length > 1) return askMany(pi, _toolCallId, qs, ctx);
 			const params = { question: qs[0].question, context: qs[0].context, options: qs[0].options };
 			if (ctx.mode !== "tui") {
@@ -116,13 +132,18 @@ export default function question(pi: ExtensionAPI) {
 				};
 			}
 
-			const { result, offline } = await askQuestion(pi.events, _toolCallId, params, ctx);
+			// The picker's own close, kept for Stop (Pi's custom UI has no abort signal).
+			let closePicker: (() => void) | undefined;
+			const ui = Object.create(ctx.ui);
+			ui.custom = (factory: Parameters<ExtensionContext["ui"]["custom"]>[0], options?: Parameters<ExtensionContext["ui"]["custom"]>[1]) => ctx.ui.custom((tui, theme, kb, done) => { closePicker = () => done(null); return factory(tui, theme, kb, done); }, options);
+			pickers.set(_toolCallId, () => closePicker?.());
+			const { result, offline } = await askQuestion(pi.events, _toolCallId, params, Object.create(ctx, { ui: { value: ui } }) as typeof ctx).finally(() => pickers.delete(_toolCallId));
 			// Build simple options list for details
 			const simpleOptions = params.options.map((o) => o.label);
 
 			if (offline && result) {
 				return {
-					content: [{ type: "text", text: `${offlineNote(result.answer)}. Go ahead with it, and tell the user plainly that you chose it, so they can override it.` }],
+					content: [{ type: "text", text: `${host().offlineNote?.(result.answer) ?? `Offline: selected ${result.answer}`}. Go ahead with it, and tell the user plainly that you chose it, so they can override it.` }],
 					details: { question: params.question, options: simpleOptions, answer: result.answer, wasCustom: false, offline: true } as QuestionDetails,
 				};
 			}
@@ -157,12 +178,13 @@ export default function question(pi: ExtensionAPI) {
 		},
 
 		// brook 11-17: Pi's call line, `question <question>`; the picker below shows the options.
-		renderCall(args, theme) { return new Text(nativeCallText("question", args, theme), 0, 0); },
+		renderCall(args, theme) { return new Text(host().nativeCallText?.("question", args, theme) ?? callLine(args, theme), 0, 0); },
 
 		renderResult(result, _options, theme, _context) {
-			const many = (result.details as any)?.many as { header: string; answer: string }[] | undefined;
-			if (many) return new Text((result.details as any).offline ? theme.fg("warning", "brook offline, picked: ") + theme.fg("accent", many.map(m => `${m.header} ${m.answer}`).join(", ")) : theme.fg("accent", many.map(m => `${m.header}: ${m.answer}`).join(", ")), 0, 0);
-			if ((result.details as any)?.many === null) return new Text(theme.fg("warning", "Cancelled"), 0, 0);
+			const answers = result.details as { many?: { header: string; answer: string }[] | null; offline?: boolean } | undefined;
+			const many = answers?.many;
+			if (many) return new Text(answers?.offline ? theme.fg("warning", "brook offline, picked: ") + theme.fg("accent", many.map(m => `${m.header} ${m.answer}`).join(", ")) : theme.fg("accent", many.map(m => `${m.header}: ${m.answer}`).join(", ")), 0, 0);
+			if (many === null) return new Text(theme.fg("warning", "Cancelled"), 0, 0);
 			const details = result.details as QuestionDetails | undefined;
 			if (!details) {
 				const text = result.content[0];
@@ -203,10 +225,12 @@ async function askMany(pi: ExtensionAPI, id: string, qs: Asked[], ctx: any) {
 		remote = v; finish?.(v);
 	});
 	// brook 11-11: offline (no message in 30 min) takes each first option at once; online waits for his click.
-	const offline = !brookOnline();
-	if (offline) { remote = qs.map(q => q.options[0].label); try { ctx.ui?.notify?.(offlineNote(remote.join(", ")), "info"); } catch {} }
+	const host = hostPart<QuestionHost>(pi, "question");
+	const offline = host.brookOnline?.() === false;
+	if (offline) { remote = qs.map(q => q.options[0].label); try { ctx.ui?.notify?.(host.offlineNote?.(remote.join(", ")) ?? `Offline: selected ${remote.join(", ")}`, "info"); } catch {} }
 	// Registered while the picker is open, so the phone card survives a reload / reconnect and phone Stop cancels it.
-	const untrack = offline ? () => {} : trackQuestion({ id, session: sessionOf(ctx), question: qs[0].question, ...(qs[0].context ? { context: qs[0].context } : {}), options: qs[0].options, questions: qs,
+	pickers.set(id, () => { dismissed = true; finish?.(null); });
+	const untrack = offline ? () => {} : host.trackQuestion?.({ id, session: sessionOf(ctx), question: qs[0].question, ...(qs[0].context ? { context: qs[0].context } : {}), options: qs[0].options, questions: qs,
 		answer: (raw: string) => { const v = parseMultiAnswer(raw, qs.length); if (v) { remote = v; finish?.(v); } }, cancel: () => { dismissed = true; finish?.(null); } });
 	if (!offline) pi.events.emit(QUESTION_OPEN, { id, question: qs[0].question, context: qs[0].context, options: qs[0].options, questions: qs });
 	const quiet = hideSpinner(ctx);
@@ -243,7 +267,7 @@ async function askMany(pi: ExtensionAPI, id: string, qs: Asked[], ctx: any) {
 		};
 	});
 	quiet();
-	off(); untrack();
+	off(); untrack?.(); pickers.delete(id);
 	try { if (!offline) pi.events.emit(QUESTION_CLOSE, { id, answer: result?.map((a: string, i: number) => qs.length > 1 ? `${qs[i].header}: ${a}` : a).join("; ") }); } catch { /* stale bus after a /reload */ }
 	if (!result) return { content: [{ type: "text" as const, text: "User cancelled the questions" }], details: { many: null, headers } };
 	const many = qs.map((q, i) => ({ header: q.header, answer: result[i] }));

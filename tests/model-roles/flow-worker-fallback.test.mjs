@@ -1,6 +1,7 @@
 // @area models @speed pr
 // #175: a worker follows worker = Opus -> Sol. With Claude unavailable, one failed request is dropped and the same
 // message continues on Sol with one normal role-fallback notice.
+import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -17,7 +18,7 @@ const { record } = await import("../../plugins/account/route-log.ts");
 const { logClear } = await import("../../plugins/core/phidb.ts");
 const { default: chain } = await import("../../plugins/account/chain.ts");
 const { default: roles } = await import("../../plugins/model-roles/index.ts");
-const { stopSingle } = await import("../../plugins/core/single-timer.ts");
+const { stopInterval } = await import("../../plugins/shared/timers.ts");
 const model = id => ({ id, name: id, reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 1000 });
 const providers = pi => {
 	pi.registerProvider("phi-anthropic", { api: "openai-completions", baseUrl: "https://example.invalid", apiKey: "test", models: [model(OPUS)] });
@@ -33,7 +34,7 @@ test("worker with Claude unavailable falls from Opus to Sol in the same turn", {
 		asked.push(`${m.provider}/${m.id}`);
 		if (m.provider === "phi-anthropic") throw new Error("phi-anthropic: no Claude account ready (see /account)");
 		return say("worker answer on Sol");
-	}, { extensions: [providers, chain, pi => { roles(pi, { tickMs: 3_600_000 }); stopSingle("model-roles-apply"); }] });
+	}, { extensions: [providers, chain, pi => { roles(pi, { tickMs: 3_600_000 }); stopInterval("model-roles-apply"); }] });
 	record(home, `phi-anthropic/${OPUS}`, "own", { kind: "limit", scope: "account", reset: Date.now() + 3600_000 });
 	await h.session.setModel(h.session.modelRuntime.getModel("phi-anthropic", OPUS));
 	await h.session.prompt("work");

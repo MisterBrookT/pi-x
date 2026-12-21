@@ -1,7 +1,5 @@
-// brook 11-20: "CPU/memory monitor": each Phi process records its own CPU % and memory (RSS, heap) into phi.db log
-// kind `proc-usage` once a minute, with session id/name and cwd. process.cpuUsage()/memoryUsage() deltas, no ps.
-// Rows keep 7 days (phidb LOG_KEEP_KIND_MS); `npm run usage` prints per-session avg/max over the last hour and day.
-import { logAdd, prune } from "../core/phidb.ts";
+// brook 11-20: "CPU/memory monitor": the sampler. process.cpuUsage()/memoryUsage() deltas, no ps. Each Phi process records a
+// row a minute into phi.db (usage-store.ts, Phi-only); plain Pi only has the sampler.
 
 const USAGE_KIND = "proc-usage";
 const USAGE_MS = 60_000;
@@ -17,18 +15,4 @@ export function usageSampler(cpu = () => process.cpuUsage(), mem = () => process
 		const m = mem();
 		return { cpu: Math.round(used / wall * 1000) / 10, rss: Math.round(m.rss / 1048576), heap: Math.round(m.heapUsed / 1048576) };
 	};
-}
-
-/** @public used by tests via jiti */
-export function recordUsage(sample: ReturnType<ReturnType<typeof usageSampler>>, who: { session?: string; name?: string; cwd?: string }, at = Date.now(), h?: string): UsageRow {
-	const row: UsageRow = { pid: process.pid, session: who.session, name: who.name, cwd: who.cwd ?? process.cwd(), ...sample, ...(process.env.PI_SUBAGENT_CHILD ? { child: true } : {}) };
-	logAdd(USAGE_KIND, row, at, h);
-	return row;
-}
-
-/** Started once per process (named timer, so /reload replaces it); prunes old rows about once an hour. */
-export function startUsage(who: () => { session?: string; name?: string; cwd?: string }, every: (fn: () => void, ms: number) => unknown) {
-	const sample = usageSampler();
-	let n = 0;
-	every(() => { recordUsage(sample(), who()); if (n++ % 60 === 0) prune(); }, USAGE_MS);
 }

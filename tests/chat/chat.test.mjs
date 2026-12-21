@@ -6,6 +6,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
+import { hostEvents } from "../helpers/host-events.mjs";
 const jiti = createJiti(import.meta.url);
 const chat = await jiti.import("../../plugins/chat/chat.ts");
 const { format } = await jiti.import("../../plugins/chat/index.ts");
@@ -68,7 +69,7 @@ test("title: the terminal tab shows the board name, '<name>' with no prefix, and
   process.env.PHI_CHAT_DIR = root; t.after(() => { delete process.env.PHI_CHAT_DIR; });
   const registerChat = await jiti.import("../../plugins/chat/index.ts", { default: true });
   const handlers = {}, titles = [];
-  registerChat({ events: { on() {}, emit() {} }, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool() {}, registerMessageRenderer() {}, sendMessage() {}, getSessionName: () => "mango" });
+  registerChat({ events: hostEvents(), on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool() {}, registerMessageRenderer() {}, sendMessage() {}, getSessionName: () => "mango" });
   const ctx = { cwd: "/w/mango", hasUI: true, sessionManager: { getSessionId: () => "S1" }, ui: { setStatus() {}, setTitle: (x) => titles.push(x) } };
   for (const f of handlers.session_start) f({}, ctx);
   t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
@@ -128,7 +129,7 @@ test("chat delivery is a steer: busy receiver gets it before its turn ends; idle
     else if (o?.triggerTurn) rx.turns.push(m.details.text ?? m.content);
   };
   const handlers = {};
-  registerChat({ events: { on() {}, emit() {} }, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool() {}, registerMessageRenderer() {}, sendMessage, getSessionName: () => "steerer" });
+  registerChat({ events: hostEvents(), on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool() {}, registerMessageRenderer() {}, sendMessage, getSessionName: () => "steerer" });
   const ctx = { cwd: "/w/steerer", hasUI: false, sessionManager: { getSessionId: () => "STEER1" } };
   for (const f of handlers.session_start) f({}, ctx);
   t.after(() => { setTalk(false); for (const f of handlers.session_shutdown) f({}, ctx); delete process.env.PHI_HOME; });
@@ -161,7 +162,7 @@ test("chat delivery is a steer: busy receiver gets it before its turn ends; idle
 // then left that mail undelivered. Each room keeps its own poll (still one per inbox across /reload).
 test("regression: every room in a process keeps its own backup drain poll", () => {
   const root = mkdtempSync(join(tmpdir(), "chat-poll-"));
-  const timers = () => [...(globalThis.__phiReloadResources ?? new Map()).keys()].filter((k) => k.startsWith("chat-drain") && k.includes(root));
+  const timers = () => [...(globalThis[Symbol.for("pi-extensions.intervals")] ?? new Map()).keys()].filter((k) => k.startsWith("chat-drain") && k.includes(root));
   const a = chat.join_(peer("a1"), () => {}, root), b = chat.join_(peer("b1"), () => {}, root);
   assert.equal(timers().length, 2, "two rooms, two polls");
   const again = chat.join_(peer("a1"), () => {}, root);

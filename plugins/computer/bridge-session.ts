@@ -1,4 +1,4 @@
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/host-services.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { disconnectCdp } from "./cdp.ts";
 import { nodeByRef, outlineNodeLabel, type Outline, type OutlineNode } from "./outline.ts";

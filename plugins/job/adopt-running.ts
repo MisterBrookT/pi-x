@@ -1,5 +1,5 @@
 import type { Tracker } from "../shared/tracker.ts";
-import { taskWords } from "../core/subagent-line.ts";
+import { taskWords } from "../shared/subagent-line.ts";
 
 type RunningJob = { asyncId: string; mode?: string; agents?: string[]; status?: string; steps?: { runId?: string; agent?: string; label?: string; description?: string; task?: string; sessionName?: string }[] };
 

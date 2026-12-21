@@ -2,12 +2,11 @@
 // Phi never reads or forwards the Codex token: `codex exec` uses its own login, runs its built-in
 // image_generation tool, and saves files under <CODEX_HOME>/generated_images/<thread_id>/.
 // No API key, no OpenRouter, no paid fallback: if the CLI fails, the tool fails.
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/host-services.ts";
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, join } from "node:path";
-import { inventory } from "../account/accounts.ts";
 
 export interface ImageRequest { prompt: string; aspect?: "square" | "landscape" | "portrait"; inputs?: string[]; n?: number }
 export interface ImageResult { path: string; width?: number; height?: number }
@@ -16,11 +15,7 @@ export type Runner = (args: string[], env: NodeJS.ProcessEnv, timeoutMs: number)
 const IMAGE_TIMEOUT_MS = 180_000;
 const SIZES = { square: "1024x1024", landscape: "1536x1024", portrait: "1024x1536" } as const;
 
-/** The active Codex login: an enabled plugins/account codex account with a dir, else Codex's default home. */
-function codexHome(): string {
-  const a = inventory().find(x => x.provider === "codex" && x.dir && !(x as { disabled?: boolean }).disabled);
-  return a?.dir ?? process.env.CODEX_HOME ?? join(homedir(), ".codex");
-}
+const codexHome = () => process.env.CODEX_HOME ?? join(homedir(), ".codex");
 
 export function buildPrompt(r: ImageRequest): string {
   const n = Math.max(1, Math.min(4, r.n ?? 1)), size = SIZES[r.aspect ?? "square"];

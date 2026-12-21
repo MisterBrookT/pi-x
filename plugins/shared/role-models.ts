@@ -5,7 +5,18 @@ import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type * as Yaml from "yaml";
-import { phiHome } from "../core/phi-home.ts";
+
+// Where models.yaml and its stamps live: PHI_HOME when set, else the Phi host's home (hostServices(pi).phiHome, bound by the
+// plugin entry through bindRoleHome so a Phi session with PHI_HOME unset keeps ~/.phi/models.yaml), else Pi's agent dir
+// (standalone Pi never writes into ~/.phi). On globalThis: each extension load gets its own module copy.
+type HomeFn = () => string | undefined;
+const HOME_KEY = Symbol.for("pi-extensions.role-models-home");
+const bound = () => (globalThis as { [HOME_KEY]?: HomeFn })[HOME_KEY];
+/** The plugin entry passes the host's home (a function, read at each use); undefined clears it. */
+export const bindRoleHome = (home: HomeFn | undefined): void => { (globalThis as { [HOME_KEY]?: HomeFn })[HOME_KEY] = home; };
+// Pi's agent dir is PI_CODING_AGENT_DIR, else ~/.pi/agent (what getAgentDir() returns); not imported, so startup loads no Pi SDK here.
+const agentDir = (): string => process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent");
+const roleHome = (): string => process.env.PHI_HOME ?? bound()?.() ?? agentDir();
 
 export const DEFAULT_MODELS_YAML = `# Model per role (after oh-my-pi's modelRoles). Each role: an ordered list; the first signed-in model wins.
 # Entry: provider/model-id, optional :thinking (off|minimal|low|medium|high|xhigh). /model in a session still overrides.
@@ -32,7 +43,8 @@ export const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh"] as 
 export interface RoleModel { provider: string; id: string; thinking?: typeof THINKING[number] }
 export type RoleTable = Record<string, RoleModel[]>;
 
-const modelsFile = () => join(phiHome(), "models.yaml");
+export const roleModelsFile = (): string => join(roleHome(), "models.yaml");
+const modelsFile = roleModelsFile;
 
 /** Edit the target of an existing link, not the link itself. Never seed a missing link target. */
 function modelTarget(path: string): string {
@@ -146,7 +158,7 @@ export function fallbackForPinned(role: string, preferred: { provider: string; i
 // before writing, writes atomically (tmp + rename) and stamps models-apply.json {roles: {role: at}} so live sessions of that role
 // switch in place (plugins/model-roles/apply.ts).
 export const formatEntry = (m: RoleModel): string => `${m.provider}/${m.id}${m.thinking ? `:${m.thinking}` : ""}`;
-const applyFile = () => join(phiHome(), "models-apply.json");
+const applyFile = () => join(roleHome(), "models-apply.json");
 export interface ApplyStamp { role: string; at: number }
 /** brook 12-19: one save time per role, so saving desk then meta leaves both pending (one {role, at} lost the first). */
 type ApplyFile = { roles: Record<string, number> };
@@ -239,7 +251,7 @@ export const isRoleApply = (): boolean => applying().n > 0;
 // Ctrl+P cycle, /scoped-models and a new session's first model; phi writes it on every save as [phi-auto/auto, every role
 // entry once, in table order]. UI only: routing never reads it (Auto routes over the session's role list).
 const AUTO_MODEL = "phi-auto/auto";
-const settingsFile = () => join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "settings.json");
+const settingsFile = () => join(agentDir(), "settings.json");
 function readSettings(): Record<string, unknown> | undefined {
 	try { const s = JSON.parse(readFileSync(settingsFile(), "utf8")); return s && typeof s === "object" ? s : undefined; } catch { return undefined; }
 }

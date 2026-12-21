@@ -58,7 +58,7 @@ for (const vp of Object.keys(LAYOUTS)) test(`workspace inspector (${vp} ${LAYOUT
 	const text = await page.textContent("#inspector");
 	assert.match(text, /Helpers/); assert.match(text, /Cron jobs/);
 	assert.match(text, /worker/); assert.match(text, /split css into features/); assert.match(text, /scout/);
-	assert.match(text, /npm test/); assert.match(text, /running 1m/); assert.match(text, /ok 40 - hub/); assert.match(text, /exit 2/);
+	assert.match(text, /npm test/); assert.match(text, /running 1m/); assert.match(text, /ok 40 - hub/); assert.doesNotMatch(text, /exit 2|ls -la/, "finished jobs are hidden by default");
 	assert.doesNotMatch(await page.innerText("#inspector"), /[•●◉⠋✓✗■]/, "plain text rows: no dots, spinners or glyphs (visible text; the Mac helper rows hide when the hub sent its own)");
 	const box = await page.locator("#inspector").boundingBox();
 	assert.ok(Math.abs(box.x + box.width - LAYOUTS[vp].width) <= 1, "on the right edge");

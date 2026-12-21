@@ -1,5 +1,13 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { classify } from "../account/usage.ts";
+
+/** Typed by brook (interactive, or the phone composer over rpc) and not one of 4u's own automated prompts.
+ *  Same rule as account/usage.ts classify() for a user prompt (tests/foryou/prompt-origin-classify.test.mjs keeps them equal);
+ *  that file reads phi.db, so plain Pi cannot import it. */
+const isTyped = (prompt: string, source: string) => {
+	const p = prompt.trimStart();
+	if (p.startsWith("[4u:") || p.startsWith("[do] live ask")) return false;
+	return source === "interactive" || source === "rpc";
+};
 
 const PHONE_INPUT_MS = 10_000;
 
@@ -23,7 +31,7 @@ export function promptOrigin(pi: ExtensionAPI) {
 			const fromPhone = event.source === "extension" && phone?.text === event.text && Date.now() <= phone.until;
 			phone = undefined;
 			const source = fromPhone ? "rpc" : event.source;
-			pending = idle && classify({ messageType: "user", prompt: event.text, source }) === "user" ? text : undefined;
+			pending = idle && isTyped(event.text, source) ? text : undefined;
 		},
 	};
 }

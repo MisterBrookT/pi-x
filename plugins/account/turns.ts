@@ -3,7 +3,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { classify, fromMessage, record, type Trigger } from "./usage.ts";
 import { lastAccountUsed } from "./accounts.ts";
-import { mirror } from "../../state/index.ts";
+import { accountHost } from "./store.ts";
 import { registerCacheWatch } from "../shared/cache-watch.ts";
 
 export default function usage(pi: ExtensionAPI, opts: { write?: typeof record } = {}) {
@@ -24,7 +24,7 @@ export default function usage(pi: ExtensionAPI, opts: { write?: typeof record } 
 		try {
 			const r = fromMessage(m, { session, trigger, turn: turn++, account });
 			write(r);
-			if (!opts.write) { const { part, ...f } = r; mirror("session", id ?? session, "turn", { ...f, hop: part === "hop", ...(typeof m.durationMs === "number" ? { ms: Math.round(m.durationMs) } : {}) }, "usage"); } // "part" is an envelope field
+			if (!opts.write) { const { part, ...f } = r; accountHost().state?.mirror("session", id ?? session, "turn", { ...f, hop: part === "hop", ...(typeof m.durationMs === "number" ? { ms: Math.round(m.durationMs) } : {}) }, "usage"); } // "part" is an envelope field
 		} catch { /* recording must never break a turn */ }
 	});
 }

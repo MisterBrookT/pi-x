@@ -2,13 +2,14 @@
 // brook 2026-12-11: the base's feature plugins moved here. brook 2026-12-15: pi-subagents is an npm dependency again
 // (no vendored backend, so no ignores for it).
 import { readFileSync } from "node:fs";
-const base = JSON.parse(readFileSync(new URL("./node_modules/@brooktang/pi-x/knip.json", import.meta.url), "utf8"));
+const base = JSON.parse(readFileSync(new URL("./.base/knip.json", import.meta.url), "utf8"));
 // The base's own entry paths (subagents, remote, state, core) and its ignore lists are dropped; brook 2026-12-15: only
 // what this repo needs is listed (knip reports no config hints).
 const own = p => !/subagents|remote\/|^state|core\//.test(p);
 export default {
 	...base,
-	entry: base.entry.filter(own),
+	// Phi discovers these adapters by filename, not through the native Pi graph.
+	entry: [...base.entry.filter(own), "plugins/*/host.ts"],
 	project: base.project.filter(own),
 	ignoreBinaries: ["sips", "codex"],
 	ignoreDependencies: ["eslint", "typescript-eslint"],

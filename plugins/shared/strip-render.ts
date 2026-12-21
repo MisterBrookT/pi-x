@@ -4,8 +4,8 @@
  * glyphs, no "…": a cut ends at a word boundary with nothing added. Pure, so the /strip preview runs the same code.
  */
 import { visibleWidth } from "@earendil-works/pi-tui";
-import type { SubagentRow } from "../core/subagent-line.ts";
-import { SUBAGENT_SPINNER_FRAMES } from "../core/subagent-line.ts";
+import type { SubagentRow } from "./subagent-line.ts";
+import { SUBAGENT_SPINNER_FRAMES } from "./subagent-line.ts";
 
 /** Cut plain text to at most `max` columns at a word boundary, no glyph added (a single long word is cut hard). */
 export function wordCut(text: string, max: number): string {

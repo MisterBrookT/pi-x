@@ -3,11 +3,11 @@ import { promisify } from "node:util";
 import { access, readFile, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { launchCommand, launchPi, PHI_TMUX } from "../core/launch.ts";
+import { launchCommand, launchPi, PHI_TMUX } from "../core/launch.ts";  // restart is Phi-only: reached through host.ts
 import { sessionRole } from "../core/session-parent.ts";
 import { kvGet } from "../core/phidb.ts";
 import { read } from "../../state/index.ts";
-import { livePiPid } from "../chat/live-session-id.ts"
+import { livePiPid } from "../chat/live-session-id.ts";
 
 const run = promisify(execFile);
 const WAIT = 30_000, POLL = 250, STOP = 30_000;

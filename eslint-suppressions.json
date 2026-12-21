@@ -1,19 +1,4 @@
 {
-  ".base/plugins/remote/hub/remote-hub.ts": {
-    "max-lines": {
-      "count": 1
-    }
-  },
-  ".base/plugins/remote/index.ts": {
-    "max-lines": {
-      "count": 1
-    }
-  },
-  ".base/tests/remote/flow-remote.test.mjs": {
-    "max-lines": {
-      "count": 1
-    }
-  },
   "plugins/account/accounts.ts": {
     "complexity": {
       "count": 2
@@ -30,11 +15,6 @@
     }
   },
   "plugins/account/usage.ts": {
-    "complexity": {
-      "count": 2
-    }
-  },
-  "plugins/job/index.ts": {
     "complexity": {
       "count": 2
     }
@@ -179,11 +159,6 @@
       "count": 2
     }
   },
-  "plugins/foryou/index.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "plugins/foryou/live-focus.ts": {
     "complexity": {
       "count": 1
@@ -207,6 +182,11 @@
   "plugins/history/store.ts": {
     "complexity": {
       "count": 2
+    }
+  },
+  "plugins/job/index.ts": {
+    "complexity": {
+      "count": 1
     }
   },
   "plugins/phi-anthropic/stream.ts": {

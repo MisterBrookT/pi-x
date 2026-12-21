@@ -5,7 +5,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { kvGet, kvSet } from "../core/phidb.ts";
 
 const GB = 1024 ** 3;
 const MIN = 60_000;
@@ -22,8 +21,9 @@ export const MEMORY_SAMPLES = 3; // good runner samples in a row to close the al
 export const DISK_MIN_FREE_BYTES = 15 * GB;
 export const DISK_MARGIN_BYTES = 2 * GB; // the alert closes only above min + margin
 const DISK_VOLUME = "/System/Volumes/Data";
-const MEMORY_KEY = "health-memory";
-const DISK_KEY = "health-disk-alert";
+// Where the last memory sample window and the disk alert state live. The Phi health runner keeps them in phi.db kv
+// (runner.ts passes state/save); without it they stay in memory for this process.
+let memoryState: MemoryState | undefined, diskAlert = false;
 
 export type Proc = { pid: number; rss: number; comm: string };
 export type MemorySample = { at: number; pressure: number; swapUsed: number; procs: Proc[] };
@@ -51,7 +51,7 @@ function memoryProblem(s: MemorySample, warn: number, history: Past[]): string {
 /** One sample per runner run. Opens at once when memoryProblem names something (each trigger is already sustained or
  * windowed); closes after MEMORY_SAMPLES good samples in a row. Keeps the last ~30 min of swap and top-process RSS. */
 export function checkMemory(o: { read: () => MemorySample; state?: () => MemoryState | undefined; save?: (s: MemoryState) => void }) {
-	const raw = (o.state ?? (() => kvGet<MemoryState | undefined>(MEMORY_KEY, undefined)))();
+	const raw = (o.state ?? (() => memoryState))();
 	const prev: MemoryState = { warn: 0, good: 0, alert: false, ...raw, history: Array.isArray(raw?.history) ? raw.history : [] };
 	const s = o.read();
 	const warn = s.pressure >= PRESSURE_WARN ? prev.warn + 1 : 0;
@@ -60,16 +60,16 @@ export function checkMemory(o: { read: () => MemorySample; state?: () => MemoryS
 	const next: MemoryState = problem
 		? { warn, good: 0, alert: true, history }
 		: { warn, good: prev.good + 1, alert: prev.alert && prev.good + 1 < MEMORY_SAMPLES, history };
-	(o.save ?? (st => kvSet(MEMORY_KEY, st)))(next);
+	(o.save ?? (st => { memoryState = st; }))(next);
 	if (!next.alert) return {};
 	return { fail: problem ? `memory: ${problem}; close heavy apps or sessions` : "memory: recovering" };
 }
 
 /** Free space on the data volume; opens below DISK_MIN_FREE_BYTES, closes above it plus DISK_MARGIN_BYTES. */
 export function checkDisk(o: { freeBytes: () => number; hints?: () => string[]; swapBytes?: () => number; alerting?: () => boolean; save?: (a: boolean) => void }) {
-	const free = o.freeBytes(), was = (o.alerting ?? (() => kvGet<boolean>(DISK_KEY, false) === true))();
+	const free = o.freeBytes(), was = (o.alerting ?? (() => diskAlert))();
 	const alert = free < DISK_MIN_FREE_BYTES || (was && free < DISK_MIN_FREE_BYTES + DISK_MARGIN_BYTES);
-	(o.save ?? (a => kvSet(DISK_KEY, a)))(alert);
+	(o.save ?? (a => { diskAlert = a; }))(alert);
 	if (!alert) return {};
 	const hints = (o.hints ?? (() => []))();
 	let swap = 0; try { swap = (o.swapBytes ?? (() => 0))(); } catch { /* a hint only */ }

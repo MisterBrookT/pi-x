@@ -3,6 +3,7 @@
 // Claude account ran out; each message ended in "phi-anthropic: no Claude account ready" and nothing moved it. On a real Pi
 // runtime: a session pinned to Fable, every Claude account out, a message arrives -> the reply comes on Sol in the same
 // turn, the failed assistant entry is dropped, one line says so, and the pin is kept for the return.
+import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -20,7 +21,7 @@ const { record } = await import("../../plugins/account/route-log.ts");
 const { logClear } = await import("../../plugins/core/phidb.ts");
 const { default: chain } = await import("../../plugins/account/chain.ts");
 const { default: modelRoles } = await import("../../plugins/model-roles/index.ts");
-const { stopSingle } = await import("../../plugins/core/single-timer.ts");
+const { stopInterval } = await import("../../plugins/shared/timers.ts");
 
 const model = id => ({ id, name: id, reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 1000 });
 const providers = pi => {
@@ -37,7 +38,7 @@ test("pinned to Fable with every Claude account out: the message is answered on 
 		asked.push(`${m.provider}/${m.id}`);
 		if (m.provider === "phi-anthropic") throw new Error("phi-anthropic: no Claude account ready (see /account)");
 		return say("answered on Sol");
-	}, { extensions: [providers, chain, pi => { modelRoles(pi, { tickMs: 3_600_000 }); stopSingle("model-roles-apply"); }] });
+	}, { extensions: [providers, chain, pi => { modelRoles(pi, { tickMs: 3_600_000 }); stopInterval("model-roles-apply"); }] });
 	await h.session.setModel(h.session.modelRuntime.getModel("phi-anthropic", FABLE)); // the hand pin
 	record(home, `phi-anthropic/${FABLE}`, "own", { kind: "limit", scope: "account", reset: Date.now() + 3600_000 });
 

@@ -32,7 +32,7 @@ for (const m of msgs) {
 	b.fresh.push({ id: m.id, time: m.time, sender: m.sender, text: m.text });
 }
 d.prepare("UPDATE messages SET item_id='' WHERE round=?").run(rid);
-const { foryouConfig } = await import("../plugins/foryou/proactive.ts"), cfg = foryouConfig(); // config.json foryou (brook 12-06)
+const { foryouConfig } = await import("../plugins/foryou/settings.ts"), cfg = foryouConfig(); // config.json foryou (brook 12-06)
 const model = opt("--model") ?? cfg.model, template = opt("--prompt") ? readFileSync(opt("--prompt"), "utf8") : round.readPromptTemplate(dir);
 const open = db.openItems(dir), at = new Date(r.started);
 const prompt = round.roundPrompt({ me: cfg.me ?? "brook", memory: "", batches, open, now: at.toString(), nowMs: at.getTime(), template,

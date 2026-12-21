@@ -1,14 +1,13 @@
 // @area tools @speed commit @mac
-// brook 11-11: asks wait only while brook is online (a message in the last 30 min); these tests answer as him.
-import { mkdtempSync as __mk } from "node:fs";
-import { tmpdir as __tmp } from "node:os";
-process.env.PHI_HOME = __mk(__tmp() + "/phi-online-");
-(await import("../../plugins/core/ask-timeout.ts")).markBrookMessage(Date.now());
 import assert from "node:assert/strict";
 import test from "node:test";
 import { validateToolArguments } from "@earendil-works/pi-ai";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
-import { capabilityActions } from "../../plugins/core/capability-actions.ts";
+const capabilityActions = (pi, capabilityId) => {
+	const query = { capabilityId, actions: [] };
+	pi.events.emit("phi:capability-actions:query", query);
+	return query.actions;
+};
 import registerComputer from "../../plugins/computer/index.ts";
 
 const okResult = (text, stateId) => ({
@@ -54,7 +53,7 @@ const createFakeBackend = () => {
 	};
 };
 
-const harness = ({ backend, bridge, mode = "tui", confirmAnswer = true, tcc = "kTCCServiceAccessibility|2\nkTCCServiceScreenCapture|2" } = {}) => {
+const harness = ({ backend, bridge, mode = "tui", confirmAnswer = true, online, tcc = "kTCCServiceAccessibility|2\nkTCCServiceScreenCapture|2" } = {}) => {
 	let tool;
 	const commands = new Map();
 	const handlers = new Map();
@@ -65,6 +64,7 @@ const harness = ({ backend, bridge, mode = "tui", confirmAnswer = true, tcc = "k
 		on: (event, handler) => handlers.set(event, handler),
 		exec: async () => ({ code: 0, stdout: tcc, stderr: "" }),
 	};
+	if (online !== undefined) pi.events.on("phi:services:query", bag => { bag.brookOnline = () => online; });
 	registerComputer(pi, backend ? { backend } : bridge ? { bridge } : undefined);
 	const confirms = [];
 	const ctx = {
@@ -147,6 +147,14 @@ test("backend executors receive the tool call id and context", async () => {
 	await tool.execute("call-42", { script: `await cua.observe(); return 1;` }, undefined, undefined, ctx);
 	assert.equal(backend.seen[0].toolCallId, "call-42");
 	assert.equal(backend.seen[0].ctx, ctx);
+});
+
+test("a host offline decision denies actions before opening a confirmation", async () => {
+	const backend = createFakeBackend();
+	const { tool, ctx, confirms, notices } = harness({ backend: backend.module, online: false });
+	await tool.execute("id", { script: `const s = await cua.observe(); await s.act({ action: "press", ref: "@e9" }, undefined, { target: { title: "App" } });` }, undefined, undefined, ctx);
+	assert.equal(confirms.length, 0);
+	assert.match(notices.at(-1).message, /offline/);
 });
 
 test("an irreversible action prompts through ctx.ui.confirm and proceeds when allowed", async () => {

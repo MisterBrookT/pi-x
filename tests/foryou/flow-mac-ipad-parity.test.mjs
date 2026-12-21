@@ -16,7 +16,8 @@ import { addLive } from "../helpers/fy-live.mjs";
 import { addItem } from "../../plugins/foryou/items.ts";
 import { forYouLines, forYouRows, forYouStrip, readFolded } from "../../plugins/foryou/for-you-list.ts";
 import { forYouHub } from "../../plugins/foryou/hub.ts";
-import { screenRows, todoPart } from "../../plugins/core/screen-state.ts";
+import "../../plugins/foryou/phi-registrations.ts";
+import { setScreenPart, screenRows, todoPart } from "../../plugins/core/screen-state.ts";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
 import { currentSubagentRows, subagentLine } from "../../plugins/core/subagent-line.ts";
 // brook 2026-11-22 (/strip): these rules describe the full strip; lean (the default) folds it to one line each.
@@ -33,7 +34,7 @@ function state() {
 	addItem({ text: "Weekly review: 3 forwarded, 1 dropped", source: "4u", sourceKey: "foryou:filter-review" }, d, undefined, { kind: "direct-prompt" });
 	// The Mac subagent widget, drawn once: it publishes its rows for the phone.
 	let factory; const rows = process.stdout.rows; process.stdout.rows = 60;
-	renderWidget({ hasUI: true, ui: { setWidget: (_k, v) => { factory = v; }, getToolsExpanded: () => false } }, [job("a1", "worker", "split mlkit core", "anthropic/claude-opus-5-5", 476_000), job("a2", "scout", "map the relay", "openai/gpt-6.1-sol", 12_000)]);
+	renderWidget({ hasUI: true, ui: { setWidget: (_k, v) => { factory = v; }, getToolsExpanded: () => false } }, [job("a1", "worker", "split mlkit core", "anthropic/claude-opus-5-5", 476_000), job("a2", "scout", "map the relay", "openai/gpt-6.1-sol", 12_000)], setScreenPart);
 	/* A stub tui and dispose (11-12 hang: tui=undefined left the 80 ms spinner timer throwing forever). */
 	const w = factory({ requestRender() {} }, theme), macSub = w.render(100).map(l => l.trim().replace(/^\S+\s+/, "")); w.dispose?.();
 	process.stdout.rows = rows;

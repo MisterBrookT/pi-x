@@ -1,8 +1,6 @@
-import { quietly } from "../core/stale.ts";
+import { hostServices, quietly, type Host } from "./host-services.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Component, TUI } from "@earendil-works/pi-tui";
-import { isOrderedWidget, setOrderedWidget } from "../core/widget-order.ts";
-import { nativeComponent, nativeLine } from "../core/native-text.ts";
 import { tickSubscribe, tickUnsubscribe } from "./screen-tick.ts";
 
 /** A Proxy must return read-only, non-configurable properties as they are (Pi 1.5 ctx.executeTool); bind only the rest. */
@@ -13,7 +11,7 @@ function passThrough(target: object, property: PropertyKey, receiver: unknown) {
   return d && !d.configurable && !d.writable ? value : value.bind(target);
 }
 
-import { SUBAGENT_SPINNER_FRAMES, SUBAGENT_SPINNER_INTERVAL_MS } from "../core/subagent-line.ts";
+import { SUBAGENT_SPINNER_FRAMES, SUBAGENT_SPINNER_INTERVAL_MS } from "./subagent-line.ts";
 export { SUBAGENT_SPINNER_FRAMES, SUBAGENT_SPINNER_INTERVAL_MS };
 /** Widget keys owned by pi-subagents that render running spinners. */
 const OWNED_LINE_KEY = "subagent-async";
@@ -100,7 +98,9 @@ const animatedUis = new WeakMap<object, ExtensionContext["ui"]>();
  * Wrappers are cached per underlying object because upstream compares context and
  * ui identity to decide when to re-register widgets.
  */
-export function withAnimatedSubagentWidgets<C extends ExtensionContext>(ctx: C): C {
+export function withAnimatedSubagentWidgets<C extends ExtensionContext>(ctx: C, pi?: Host): C {
+  const services = pi ? hostServices(pi) : {};
+  const nativeComponent = services.nativeComponent ?? (<T>(value: T) => value);
   if (!ctx || typeof ctx !== "object" || ctx.mode !== "tui") return ctx;
   // The map only holds a Proxy of its own key, so the cached value has the key's type.
   const cachedContext = animatedContexts.get(ctx) as C | undefined;
@@ -135,7 +135,7 @@ export function withAnimatedSubagentWidgets<C extends ExtensionContext>(ctx: C):
             const wrapped = !own ? anim : typeof anim === "function" ? (...a: unknown[]) => nativeComponent((anim as (...x: unknown[]) => unknown)(...a))
               : anim;  // string-array widgets are left as given: they have no width to fit
             // The subagent lines take their fixed place, directly above the input (brook 11-09).
-            if (isOrderedWidget(key) && (options as { placement?: string } | undefined)?.placement !== "belowEditor") return setOrderedWidget(uiTarget, key, wrapped);
+            if (services.setOrderedWidget && services.isOrderedWidget?.(key) && (options as { placement?: string } | undefined)?.placement !== "belowEditor") return services.setOrderedWidget(uiTarget, key, wrapped);
             return (uiTarget.setWidget as (key: string, content: unknown, options?: unknown) => void)(key, wrapped, options);
           };
         },

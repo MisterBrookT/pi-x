@@ -4,8 +4,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { setOrderedWidget, widgetOrder } from "../../plugins/core/widget-order.ts";
-await import("../../plugins/foryou/registrations.ts"); // 4u registers its row after the todo list (brook 12-10 repo split)
+import { hostEvents } from "../helpers/host-events.mjs";
+import { widgetOrder } from "../../plugins/core/widget-order.ts";
+await import("../../plugins/foryou/phi-registrations.ts"); // 4u registers its row after the todo list (brook 12-10 repo split)
 const WIDGET_ORDER = widgetOrder();
 import { renderTodoList } from "../../plugins/todo/todo-list.ts";
 import * as __m1 from "../../plugins/foryou/for-you-list.ts";
@@ -18,7 +19,6 @@ import * as __m3 from "../../plugins/foryou/index.ts";
 { const { createJiti: cj } = await import("jiti"); (await cj(import.meta.url).import("../../plugins/shared/strip-registry.ts")).applyStripPreset("full", false); }
 const { unfinishedLines } = __m3;
 
-const src = path => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
 // Pi's widget map: insertion order, every set re-inserts the key at the end.
 const fakeUi = () => { const m = new Map(); return { m, setWidget(k, v) { m.delete(k); if (v !== undefined) m.set(k, v); } }; };
@@ -29,10 +29,12 @@ const stripRows = [row("a", "Ann", "Reply about the deck", { due: "2026-11-09" }
 test("11-05 brook: 'the todo widget is always above the 4u strip', whatever order the widgets were added", () => {
 	// The order itself (any sequence of sets) is the property in flow-widget-order-props.test.mjs; here: todo above 4u, and both go through it.
 	assert.ok(WIDGET_ORDER.indexOf("phi-todo") < WIDGET_ORDER.indexOf("foryou-live"));
-	for (const [file, key] of [["plugins/todo/index.ts", "phi-todo"], ["plugins/foryou/index.ts", "foryou-live"]]) {
-		assert.match(src(file), new RegExp(`setOrderedWidget\\(ctx\\.ui, "${key}"`), `${file} sets ${key} through the fixed order`);
-		assert.doesNotMatch(src(file), new RegExp(`setWidget\\??\\.?\\(\\s*"${key}"`), `${file} never sets ${key} directly`);
-	}
+	const events = hostEvents(), todo = {}, shared = {}, ui = fakeUi();
+	events.emit("phi:host:todo", todo);
+	events.emit("phi:services:query", shared);
+	shared.setOrderedWidget(ui, "foryou-live", ["one"]);
+	todo.setOrderedWidget(ui, "phi-todo", ["plan"]);
+	assert.deepEqual([...ui.m.keys()], ["phi-todo", "foryou-live"]);
 });
 
 // Rule (brook 11-09): 'subagent and 4u shortcuts collide, both use the down arrow', every shortcut around the input does exactly one thing
@@ -42,7 +44,7 @@ test("11-09 brook: 'subagent and 4u shortcuts collide, both use the down arrow',
 	const { KEYMAP } = await import("../../plugins/shared/keymap.ts");
 	// brook 2026-12-10 (repo split): a plugin registers its own keys; foryou's come with its strip pieces.
 	assert.doesNotMatch(readFileSync(new URL("../../plugins/shared/keymap.ts", import.meta.url), "utf8"), /owner: "foryou"/, "the base keymap names no 4u key");
-	await import("../../plugins/foryou/registrations.ts");
+	await import("../../plugins/foryou/phi-registrations.ts");
 	const root = new URL("../..", import.meta.url).pathname;
 	const files = d => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : p.endsWith(".ts") && !p.endsWith(".d.ts") ? [p] : []; });
 	const consts = { CARD_KEY: "super+shift+y", FOLD_KEY: "ctrl+\\", FLEET_OPEN_SHORTCUT: "ctrl+alt+f" };

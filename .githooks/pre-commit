@@ -4,4 +4,4 @@
 # (~40 s -> ~12 s); CI runs all four cold. Skip once: PHI_SKIP_PRECOMMIT=1.
 [ -n "$PHI_SKIP_PRECOMMIT" ] && exit 0
 cd "$(git rev-parse --show-toplevel)" || exit 0
-nice -n 15 node node_modules/@brooktang/pi-x/scripts/checks.mjs --changed || { echo "[pre-commit] refused. Skip once: PHI_SKIP_PRECOMMIT=1 git commit"; exit 1; }
+nice -n 15 node scripts/checks.mjs --changed || { echo "[pre-commit] refused. Skip once: PHI_SKIP_PRECOMMIT=1 git commit"; exit 1; }

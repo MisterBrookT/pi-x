@@ -6,7 +6,7 @@
 //  5. WeChat groups muted unless opted in (config wechatWorkGroups); a chat that cannot be read is the health runner's (sources)
 import type { Item, Msg, Source } from "./proactive.ts";
 import { defaultMeAliases, isMe } from "./proactive.ts";
-import { FORYOU_DEFAULTS } from "./config.ts";
+import { FORYOU_DEFAULTS } from "./defaults.ts";
 
 /** 1. Today in Shanghai (YYYY-MM-DD); a due date before it has passed. */
 const shanghaiDay = (now = Date.now()) => new Date(now + 8 * 3_600_000).toISOString().slice(0, 10);

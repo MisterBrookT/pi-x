@@ -1,5 +1,6 @@
 // @area models @speed pr
 import assert from "node:assert/strict";
+import "../account/phi-host.mjs";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";

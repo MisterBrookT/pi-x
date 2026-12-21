@@ -3,6 +3,7 @@
 // gateway reads a stripped copy, so it must never go stale. A hub job once a day (and 1 min after the hub starts) refreshes
 // every enabled codex account whose access token expires within 2 days. A refused refresh shows on the row as
 // 'renewal failed: <status>' with Sign in. Requests keep the 5-min margin."
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";

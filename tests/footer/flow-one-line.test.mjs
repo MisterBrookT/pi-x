@@ -3,6 +3,7 @@
 // stats. Right: model thinking (keep the provider in parentheses only if it fits). On narrow widths, truncate and drop
 // gracefully in a fixed priority instead of wrapping to 2 lines: keep the model, then the context %, then the cwd
 // (shortened from the left with …), then the branch, then the other stats. Never exceed the width."
+import { withPhiHost } from "./phi-host.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync } from "node:fs";
@@ -19,7 +20,7 @@ const { visibleWidth } = await import("@earendil-works/pi-tui");
 async function mac(t, statuses = new Map([["phi-health", "☾"]])) {
 	const handlers = new Map();
 	const pi = { events: { on() {}, emit() {} }, on: (n, f) => handlers.set(n, [...(handlers.get(n) ?? []), f]), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, appendEntry() {}, sendMessage() {} };
-	footer(pi);
+	withPhiHost(pi); footer(pi);
 	let fac;
 	const usage = { input: 120000, output: 3000, cacheRead: 900000, cacheWrite: 2000, cost: { total: 0 } };
 	const entries = [{ type: "message", id: "a", message: { role: "assistant", usage, content: [] } }];

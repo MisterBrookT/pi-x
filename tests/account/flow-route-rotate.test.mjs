@@ -9,6 +9,7 @@
 // route-decide.ts interprets the spec with no rule hard-coded. One test per key flips it and checks the behavior changes.
 // Older rules kept: brook 11-16 sessions spread, a session keeps its account (prompt cache), only the limited one moves;
 // brook 11-21 parallel subagents spread across accounts.
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LIVE_MS, decide } from "../../plugins/account/route-decide.ts";

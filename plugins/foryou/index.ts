@@ -1,9 +1,8 @@
-import { registerMessageRenderer } from "../core/shown-renderers.ts";
-import { quietly } from "../core/stale.ts";
+import { hostBridge, hostServices, quietly } from "../shared/host-services.ts";
+import { registerRenderer } from "../shared/message-renderer.ts";
+import { interval, stopInterval } from "../shared/timers.ts";
 import { setInjected } from "../shared/injected-context.ts";
-import { singleInterval } from "../core/single-timer.ts";
 import { editorHasKeyboard } from "../shared/editor-focus.ts";
-import { setOrderedWidget } from "../core/widget-order.ts";
 /**
  * brook's flat 4u list in every session (brook 11-10, 12-05): the `foryou` tool (add, update, remove, list, remember), the
  * strip above the input and its keys. brook 12-14: there is no 4u session; meta sessions lead their areas and a prompt
@@ -13,7 +12,6 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { Box, Text, truncateToWidth } from "@earendil-works/pi-tui";
-import { LOOP_MESSAGE, loopMessage, loopPromptSummary, quietSummary } from "../core/loop-message.ts";
 import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
 import { lineMemory, memoryTarget, previewMemoryEdit, saveMemoryEdit } from "./proactive-memory.ts";
 import { rememberPerson } from "./people.ts";
@@ -23,18 +21,14 @@ import { promptOrigin } from "./prompt-origin.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import { readOpen } from "./proactive-store.ts";
-import { registerHubPlugin } from "../core/hub-plugin.ts";
-import { forYouHub, forYouRelayAllowed, shownStrip } from "./hub.ts";
 import { expandForYou, withForYou } from "./foryou-mention.ts";
 import { dropLive, readLive } from "./live-strip.ts";
-import { setScreenPart } from "../core/screen-state.ts";
-import { setStripPart } from "../core/strip-line.ts";
-import { onStripChange, stripValue, stripWidth } from "../shared/strip-registry.ts";
+import { bindStripHost, onStripChange, stripValue, stripWidth } from "../shared/strip-registry.ts";
 import "./registrations.ts";
 import { wordCut } from "../shared/strip-render.ts";
 /** "when new" in /strip: rows that arrived within this long. */
 const NEW_MS = 3_600_000;
-import { summaryLine, CHIP_MARK, chipExpand, chipLabel, STRIP_RULE, stripRule, stripPartLines, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
+import { forYouStrip, summaryLine, CHIP_MARK, chipExpand, chipLabel, STRIP_RULE, stripRule, stripPartLines, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
 import { paths } from "./proactive.ts";
 export const FOLD_KEY = "ctrl+\\";
 import { readFolded, toggleFolded } from "./for-you-list.ts";
@@ -43,6 +37,17 @@ import { createLiveFocus, type LiveAction } from "./live-focus.ts";
 const TOOL = "foryou";
 
 export interface ForYouDeps { dir?: string; cardPollMs?: number }
+/** What the Phi app lends 4u (plugins/foryou/host.ts): the phone hub page, the strip text on the phone's screen, and the
+ *  folding of Phi's own loop prompts. The list, the tool, the strip above the input and its keys are plain Pi and need none of it. */
+export interface ForYouHost {
+	registerHub(): void;
+	setStripPart(id: string, part: [string, string] | null): void;
+	loopMessage(text: string): { customType: string; content: string; display: boolean; details: unknown } | undefined;
+	quietSummary(text: string): string | undefined;
+	loopPromptSummary(text: string): { title: string; you?: string } | undefined;
+}
+/** Phi's own loop prompts go into Pi as this custom message type (core/loop-message.ts LOOP_MESSAGE). */
+const LOOP_MESSAGE = "phi-loop";
 /** Cmd+Shift+Y (Otty sends Cmd as super via the kitty keyboard protocol; plain Cmd+Y is Otty's Redo). */
 export const CARD_KEY = "super+shift+y";
 // The 4u card re-checks the inbox every 4 s: new items show quickly without a file watch per session.
@@ -50,8 +55,12 @@ const CARD_POLL_MS = 4000;
 const memoryDirOf = (dir?: string) => proactivePaths(dir).dir;
 
 export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
-	// The phone side: the bell page and its /api/foryou routes.
-	registerHubPlugin("foryou", forYouHub(), forYouRelayAllowed);
+	// The phone side (the bell page and its /api/foryou routes) is the Phi app's; the host may load after this plugin, so ask again at each session start.
+	const bridge = hostBridge<ForYouHost>("foryou");
+	const host = () => bridge.get();
+	bridge.bind(pi); bindStripHost(pi);
+	host().registerHub?.();
+	const isPerson = (target: unknown, person?: string) => String(target ?? "").toLowerCase() === "person" || (!target && !!person);
 	// brook 12-05 "it should be general": every TUI session draws the strip and handles its keys (showsStrip).
 	const showsStrip = (ctx: any) => ctx?.mode === "tui" && !!ctx?.hasUI;
 
@@ -60,10 +69,10 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	const listText = () => listItems(deps.dir).map(i => `- ${i.id}  ${i.text}  (${i.source})`).join("\n") || "(empty)";
 	const rememberFact = async (p: { target?: unknown; person?: string; aliases?: string[]; add?: string[]; remove?: string[] }, ctx: any, id = "remember") => {
 		// brook 12-01: people are written directly to the people table, no Save / Don't save.
-		if (String(p.target ?? "").toLowerCase() === "person" || (!p.target && p.person)) return say(rememberPerson(p, deps.dir));
+		if (isPerson(p.target, p.person)) return say(rememberPerson(p, deps.dir));
 		const t = memoryTarget(p as any), dir = memoryDirOf(deps.dir), add = p.add ?? [], rm = p.remove ?? [];
 		if (!t || !(add.length + rm.length)) return say("Nothing saved (target brook|person with person=<name>, and lines to add or remove).");
-		const by = ctx?.sessionManager?.getSessionName?.() || pi.getSessionName?.() || "4u";
+		const by = sessionName(ctx) || "4u";
 		const c = previewMemoryEdit(dir, t, add, rm, by);
 		if (!c) return say("Nothing to save: already there, or the lines to remove were not found.");
 		const label = "brook";
@@ -123,7 +132,6 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		pi.setActiveTools([...active]);
 	};
 	// The strip is the only 4u UI (brook 11-10): a flat list above the input; Enter puts a row's text in the input, × removes it.
-	let timer: ReturnType<typeof setInterval> | undefined;
 	let savedDraft = "";
 	// The pick takes the input for now; an unsent draft comes back once he sends it.
 	const putInInput = (ctx: any, text: string) => { const d = ctx.ui.getEditorText?.() ?? ""; savedDraft = d && !d.startsWith(CHIP_MARK) ? d : savedDraft; ctx.ui.setEditorText(text); };
@@ -133,10 +141,17 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	// brook 11-20: d / Backspace (after y) drops at once; no undo window. Dropped, never erased: the item is closed
 	// and the phone's restore reopens it.
 	const visibleRows = () => forYouOrder(forYouRows(deps.dir));
+	const setWidget = (ui: ExtensionContext["ui"], body?: string[]) => {
+		const content = body ? () => ({ render: (w: number) => [stripRule(w), ...body.map(l => truncateToWidth(l, w))], invalidate() {} }) : undefined;
+		const ordered = hostServices(pi).setOrderedWidget;
+		if (ordered) ordered(ui, "foryou-live", content);
+		else ui.setWidget("foryou-live", content);
+	};
 	const liveWidget = (ctx: any) => {
 		const rows = visibleRows(), selected = liveFocus.selectedId;
-		const part = shownStrip(deps.dir);
-		setScreenPart("foryou", part);
+		const part = forYouStrip(deps.dir);
+		const services = hostServices(pi);
+		services.setScreenPart?.("foryou", part);
 		const detail = liveFocus.detailId ? forYouDetail(liveFocus.detailId, deps.dir) : undefined;
 		// At rest the Mac draws the same foryou part the phone gets; choosing (a selection) opens the Mac-only popup.
 		// brook 2026-11-22 (/strip): 4u off hides the strip at rest; "when new" shows only rows from the last hour;
@@ -148,7 +163,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		if (key === liveShown || (!liveShown && !lines)) return;
 		liveShown = key;
 		// A component, so the rule spans the full pane width like the input box line (brook 11-05).
-		setOrderedWidget(ctx.ui, "foryou-live", body ? () => ({ render: (w: number) => [stripRule(w), ...body.map(l => truncateToWidth(l, w))], invalidate() {} }) : undefined);
+		setWidget(ctx.ui, body);
 	};
 	// Close drops an ask (undoable), never parks it (brook 11-09: "do it or delete it"); a stale selection drops nothing twice.
 	const closeAsk = (id: string, ctx: ExtensionContext) => {
@@ -186,7 +201,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		putInInput(ctx, `${text} `);
 	};
 	const check = async (ctx: any) => {
-		try { { const n = readOpen(deps.dir).filter(i => i.status === "pending").length; setStripPart("foryou", n ? ["foryou", summaryLine(n, readOpen(deps.dir).filter(i => i.status === "pending" && (i as { urgency?: number }).urgency).length)] : null); } } catch { /* the strip count is best effort */ }
+		try { { const n = readOpen(deps.dir).filter(i => i.status === "pending").length; host().setStripPart?.("foryou", n ? ["foryou", summaryLine(n, readOpen(deps.dir).filter(i => i.status === "pending" && (i as { urgency?: number }).urgency).length)] : null); } } catch { /* the strip count is best effort */ }
 		if (showsStrip(ctx)) liveWidget(ctx);
 	};
 	const focusForYou = async (ctx: ExtensionContext) => {
@@ -222,12 +237,12 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	// Older loop prompts were stored as plain user messages: fold them the same way when drawn.
 	pi.registerMarkdownTransformer?.((md, c) => {
 		if (c.messageType !== "user") return md;
-		const q = quietSummary(md);
+		const q = host().quietSummary?.(md);
 		if (q) return `↳ ${q}`;
-		const f = loopPromptSummary(md);
+		const f = host().loopPromptSummary?.(md);
 		return f ? `↳ loop **${f.title}**${f.you ? `, you: ${f.you}` : ""}` : md;
 	});
-	registerMessageRenderer(pi, LOOP_MESSAGE, (message: any, { expanded, outputPad }: any, theme: any) => {
+	registerRenderer(pi, LOOP_MESSAGE, (message: any, { expanded, outputPad }: any, theme: any) => {
 		const s = (message.details ?? {}) as { title?: string; you?: string };
 		const head = `${theme.fg("accent", "↳ loop")} ${theme.bold(s.title ?? "")}${s.you ? theme.fg("dim", `, you: ${s.you}`) : ""}`;
 		const box = new Box(outputPad, 0, (t: string) => theme.bg("customMessageBg", t));
@@ -239,23 +254,22 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		// A 4u chip (Mac input or phone input) reaches 4u as the item itself: id, source, who, gist.
 		if (event.text.includes(CHIP_MARK)) { const text = chipExpand(event.text, forYouRows(deps.dir)); if (text !== event.text) return { action: "transform" as const, text }; }
 		if (event.source !== "extension" || event.images?.length) return { action: "continue" as const };
-		const m = loopMessage(event.text);
+		const m = host().loopMessage?.(event.text);
 		if (!m) return { action: "continue" as const };
 		pi.sendMessage(m, { triggerTurn: true, deliverAs: event.streamingBehavior ?? "followUp" });
 		return { action: "handled" as const };
 	});
 	pi.on("session_start", (_e, ctx) => {
+		bridge.bind(pi); bindStripHost(pi); host().registerHub?.();
 		onStripChange("foryou", () => { liveShown = ""; liveWidget(ctx); });
 		apply(ctx);
 		installLiveInput(ctx);
-		clearInterval(timer);
-		timer = singleInterval("foryou-card", () => void check(ctx).catch(() => {}), deps.cardPollMs ?? CARD_POLL_MS);
-		timer.unref?.();
+		interval("foryou-card", () => check(ctx), deps.cardPollMs ?? CARD_POLL_MS, pi);
 	});
 	pi.on("agent_end", (_e, ctx) => { void check(ctx).catch(() => {}); });
 	pi.on("session_start", (_e, ctx) => { void check(ctx).catch(() => {}); });
 	pi.on("session_shutdown", () => {
-		clearInterval(timer);
+		stopInterval("foryou-card");
 		removeLiveInput?.(); removeLiveInput = undefined;
 		liveContext = undefined; liveFocus.reset();
 	});

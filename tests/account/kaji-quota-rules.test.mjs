@@ -1,6 +1,7 @@
 // @area models @speed commit
 // brook 2026-12-14: "phi-personal: depend on the package (git dependency pinned to a sha, like @brooktang/pi-x), replace
 // its copies of Kaji rules and its accounts-usage parsing with the package API; ... one source for each rule."
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

@@ -3,8 +3,8 @@
 // The base config merges it in through core/installed-config.ts.
 import { num, obj, type ConfigPart } from "../core/config-nodes.ts";
 
-export interface JobKnobs { warnGB: number; killGB: number; everySeconds: number; maxProcs: number; heavySlots: number }
-export const JOB_DEFAULTS: JobKnobs = { warnGB: 4, killGB: 8, everySeconds: 10, maxProcs: 64, heavySlots: 2 };
+import { JOB_DEFAULTS } from "./defaults.ts";
+export { JOB_DEFAULTS, type JobKnobs } from "./defaults.ts";
 
 export const config: ConfigPart = {
 	knobs: {

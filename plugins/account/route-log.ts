@@ -2,9 +2,7 @@
 // phi.db log rows of kind "route-event" (was route-events.jsonl, brook 11-20): one per failure, written by any session. Each carries the code
 //   version; lines of another version (an old session that has not reloaded) are ignored.
 // phi.db kv "route" (was $PHI_HOME/route.json): a printout of the current decision for people and labels. Nothing decides from it.
-import { join } from "node:path";
-import { kvGet, kvSet, logAdd, logRead } from "../core/phidb.ts";
-import { homedir } from "node:os";
+import { dataDir, kvGet, kvSet, logAdd, logRead } from "./store.ts";
 import { accounts, agyBinary, agySignedIn, currentUsage, noteOutcome, recordAccountUsed, routable, sessionAccounts, usage } from "./accounts.ts";
 import { AGY_ACCOUNT, agyUsage } from "./agy.ts";
 import type { Outcome } from "../shared/route-outcome.ts";
@@ -40,7 +38,8 @@ export function appendEvent(home: string, e: Omit<Ev, "v">): void {
 }
 export function readEvents(home: string, now = Date.now()): Ev[] {
 	const out: Ev[] = [];
-	for (const { data: e } of logRead("route-event", now - KEEP_MS, home)) {
+	for (const { data } of logRead("route-event", now - KEEP_MS, home)) {
+		const e = data as Ev & { v?: number } | undefined; // a row of another version or shape is skipped by the checks below
 		if (e?.v === ROUTER_V && typeof e.account === "string" && typeof e.model === "string" && (e.kind === "limit" || e.kind === "auth")
 			&& (e.scope === "model" || e.scope === "account") && Number.isFinite(e.at) && Number.isFinite(e.until) && e.at > now - KEEP_MS) out.push(e);
 	}
@@ -74,7 +73,7 @@ export function record(home: string, model: string, account: string, f: { kind: 
 	appendEvent(home, { at: now, account, model, kind: f.kind, scope: f.scope, until: untilFor(now, f.reset) });
 }
 
-const phiHome = () => process.env.PHI_HOME ?? join(homedir(), ".phi");
+const phiHome = dataDir;
 /**
  * The accounts as data for decide(): every Claude and Codex account, whether it can be used at all (enabled, signed in,
  * not organization-denied) and its last usage reading. Nothing here enables one.

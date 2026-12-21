@@ -1,10 +1,7 @@
-import { emit as emitState, mirror } from "../../state/index.ts";
 // The one list, with IO. Every view (Mac 4u list, iPhone via the Remote hub)
 // reads and changes items only through here, so they always agree.
 import { allItems, closeItem, lastProblems, reopenItem, setOwner, type DbItem } from "./db.ts";
 import { isOpen, needsYou, paths, publicItem as basePublic, type Item } from "./proactive.ts";
-import { configSection } from "../core/config.ts";
-import type { ForyouSettings } from "./config.ts";
 
 export function readPending(dir?: string): Item[] {
 	return readAll(dir).filter(i => needsYou(i)).reverse();
@@ -87,15 +84,14 @@ export function openLoops(dir?: string, now = Date.now()): { id: string; title: 
 	return [...you, ...onit].map(i => ({ id: i.id, title: i.title, ...(i.line ? { line: i.line } : {}), status: i.status, you: needsYou(i, now), at: i.at, ...(i.session ? { session: i.session } : {}) }));
 }
 
-export function forYouView(dir?: string, now = Date.now()) {
+export function forYouView(dir?: string, now = Date.now(), watching = 0) {
 	const P = paths(dir);
 	const all = readAll(dir);
 	const publicItem = (i: Item) => { const w = latestWord(i); return { ...basePublic(i), ...(w ? { latest: w } : {}), thread: loopThread(i) }; };
 	const newest = (a: Item, b: Item) => Date.parse(b.at) - Date.parse(a.at);
 	const handled = all.filter(i => !isOpen(i) && now - Date.parse(i.at_status ?? i.at) < 86_400_000).reverse().slice(0, 20);
 	const onit = all.filter(i => i.status === "onit");
-	let watching = 0; const problems = lastProblems(dir);
-	try { watching = configSection<ForyouSettings>("foryou").sources.length; } catch { /* named by the health check */ }
+	const problems = lastProblems(dir);
 	return {
 		pending: all.filter(i => needsYou(i, now)).sort(newest).map(publicItem),
 		onit: onit.sort(newest).map(publicItem),
@@ -106,7 +102,10 @@ export function forYouView(dir?: string, now = Date.now()) {
 	};
 }
 
-// A loop changing state (done, dropped, routed, answered…) means its chat was handled: its live-strip row goes.
+export type LoopSink = (id: string, event: string, fields: Record<string, unknown>) => void;
+let loopSink: LoopSink | undefined;
+/** The Phi app's event log takes loop changes through this (state-log.ts); without it (plain Pi) the list is the only record. */
+export const setLoopSink = (sink: LoopSink | undefined): void => { loopSink = sink; };
 /** Mirror a loop change into the one event log (state/, kind=loop). Status, line or note; other edits are not events.
  *  Skipped under tests that set no STATE_EVENTS root of their own, so the real log only gets real loops. */
 export function loopEvent(line: Record<string, unknown>, event?: "created"): void {
@@ -115,7 +114,7 @@ export function loopEvent(line: Record<string, unknown>, event?: "created"): voi
 	if (!ev) return;
 	const f: Record<string, unknown> = {};
 	for (const k of ["status", "line", "title", "closedWhy"]) if (line[k] !== undefined) f[k] = line[k];
-	try { emitState("loop", line.id, ev, { source: "foryou", fields: f }); } catch { /* the inbox is the record; the log is a mirror */ }
+	try { loopSink?.(line.id, ev, f); } catch { /* the inbox is the record; the log is a mirror */ }
 }
 /** ✕: drop a loop for good. Works on any open loop. */
 export function dismissItem(id: string, dir?: string): boolean {

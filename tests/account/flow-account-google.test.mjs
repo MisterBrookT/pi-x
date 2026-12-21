@@ -2,6 +2,7 @@
 // brook 2026-12-19: "/account (the terminal table) doesn't list the google-agy row; Settings > Accounts does. Make /account
 // show it with its state and plan, and quota from `agy usage --output-format json` (Gemini 5-hour and weekly remaining, with
 // reset times; stale shows as "—" plus its age)." A fake agy prints a real 12-19 `agy usage` answer.
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";

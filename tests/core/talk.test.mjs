@@ -15,11 +15,11 @@ test("talk mode is on the bottom footer line, not the status row (brook 11-09)",
 });
 
 test("subagent completion/failure notices (\"Background task failed: worker\") are held too", async () => {
-	const { talkSender } = await import("../../plugins/core/talk.ts");
-	const src = await import("node:fs").then(f => f.readFileSync(new URL("../../plugins/subagents/index.ts", import.meta.url), "utf8"));
-	assert.match(src, /property === "sendMessage"\) return visibleSubagentSend\(talkSender\(target\)\)/, "the subagents plugin sends through talk mode");
-	const sent = [], pi = { sendMessage: (m, o) => sent.push([m.content, o]) };
-	const api = { sendMessage: talkSender(pi) };
+	const { createJiti } = await import("jiti");
+	const { toolsOnly } = await createJiti(import.meta.url).import("../../plugins/subagents/index.ts");
+	const { hostEvents } = await import("../helpers/host-events.mjs");
+	const sent = [];
+	const api = toolsOnly({ events: hostEvents(), sendMessage: (m, o) => sent.push([m.content, o]) });
 	setTalk(true);
 	api.sendMessage({ customType: "subagent-notify", content: "Background task failed: **worker**", display: true }, { triggerTurn: true });
 	assert.equal(sent.length, 0, "held");

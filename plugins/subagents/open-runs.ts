@@ -9,8 +9,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { readConfig } from "../core/config.ts";
-import { subagentKnobs } from "./config.ts";
+import { subagentKnobs } from "./defaults.ts";
 import { runsDir, sessionJobs, taskWords, type Job } from "./subagent-widget.ts";
 
 const store = (): Map<string, Set<string>> => ((globalThis as any).__phiOpenSubagents ??= new Map());
@@ -29,7 +28,6 @@ export function clearOpen(session?: string): void { if (session) store().delete(
 
 /** A finished run's finish time: endedAt, else its last update. */
 const finishedAt = (j: Job & { endedAt?: number }) => j.endedAt ?? j.updatedAt ?? j.startedAt ?? 0;
-const closeAfterMs = () => subagentKnobs(readConfig().knobs).closeAfterSeconds * 1000;
 
 function readJob(dir: string, id: string): (Job & { revivedFrom?: string; endedAt?: number }) | undefined {
 	try {
@@ -40,7 +38,7 @@ function readJob(dir: string, id: string): (Job & { revivedFrom?: string; endedA
 }
 
 /** Live runs plus the session's done-but-open runs. A run revived (steer/resume) from an open run takes its place. */
-export function openJobs(session: string | undefined, dir = runsDir(), now = Date.now()): Job[] {
+export function openJobs(session: string | undefined, dir = runsDir(), now = Date.now(), knobs?: unknown): Job[] {
 	const live = sessionJobs(session, dir);
 	if (!session) return live;
 	markOpen(session, live.map(j => j.asyncId));
@@ -49,7 +47,7 @@ export function openJobs(session: string | undefined, dir = runsDir(), now = Dat
 	for (const j of live) { const from = readJob(dir, j.asyncId)?.revivedFrom; if (from && s.has(from)) s.delete(from); }
 	// Workflow children are drawn inside their workflow row: an open workflow keeps them; never list them on their own.
 	const done: Job[] = [];
-	const keep = closeAfterMs();
+	const keep = subagentKnobs(knobs).closeAfterSeconds * 1000;
 	for (const id of [...s]) if (!liveIds.has(id)) { const j = readJob(dir, id); if (j && now - finishedAt(j) < keep) done.push(j); else s.delete(id); }
 	const kids = new Set([...live, ...done].flatMap(j => j.mode === "workflow" ? (j.steps ?? []).map(x => x.runId).filter(Boolean) as string[] : []));
 	for (const id of kids) if (!liveIds.has(id)) { const j = readJob(dir, id); if (j && !done.some(d => d.asyncId === id)) done.push(j); }

@@ -4,17 +4,31 @@
 // is waiting on, `reload`, and for a helper its run and parent. Never message text or a command's arguments.
 // Writing only; a failure never touches the session.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { emit } from "../../state/index.ts";
-import { commandLabel } from "../../state/agents.ts";
-import { backgroundState } from "../core/background-state.ts";
+import { hostBridge, needsHost } from "../shared/host-services.ts";
+import { backgroundState } from "../shared/background-state.ts";
 
-export default function state(pi: ExtensionAPI, opts: { emit?: typeof emit } = {}) {
-	const write = opts.emit ?? emit;
+/** What the Phi app lends this plugin (state/index.ts and state/agents.ts, delivered by plugins/state/host.ts). */
+export interface StateHost {
+	emit(kind: string, subject: string, event: string, o?: { fields?: Record<string, unknown> }): unknown;
+	commandLabel(command: unknown): string;
+}
+/** The one line a missing host earns: the event log is the Phi app's, so plain Pi writes nothing (and reads nothing back). */
+export const NO_LOG = needsHost("the session event log", "its system-wide state log under ~/.phi/state");
+
+export default function state(pi: ExtensionAPI, opts: { emit?: StateHost["emit"] } = {}) {
+	const bridge = hostBridge<StateHost>("state");
+	// The host may load after this plugin, so it is asked at each write, not once.
+	const write: StateHost["emit"] = (...a) => (opts.emit ?? bridge.get().emit)?.(...a);
 	let id: string | undefined;
 	const put = (event: string, fields: Record<string, unknown> = {}) => { if (!id) return; try { write("session", id, event, { fields }); } catch { /* never break a session */ } };
 	const modelOf = (m: any) => m ? { model: String(m.id ?? null), provider: String(m.provider ?? null) } : { model: null, provider: null };
 	let busy = false;
+	// No notice at every start: plain Pi users asked for the package, not for a log they cannot see. The command says why.
+	pi.registerCommand?.("state-log", { description: "Say whether this session's events reach the Phi state log", handler: async (_args, ctx) => {
+		ctx.ui.notify(opts.emit || bridge.get().emit ? "state log: on, this session's events are written to the Phi state log" : `state log: off. ${NO_LOG}`, "info");
+	} });
 	pi.on("session_start", (e: any, ctx: any) => {
+		bridge.bind(pi);
 		id = ctx?.sessionManager?.getSessionId?.();
 		last = "";
 		busy = false;
@@ -37,7 +51,7 @@ export default function state(pi: ExtensionAPI, opts: { emit?: typeof emit } = {
 	pi.on("agent_end", () => { busy = false; const o = open(); put("idle", o.length ? { open: o } : {}); });
 	// The end event carries no arguments: the label is taken at the start.
 	const started = new Map<string, { at: number; label: string }>();
-	pi.on("tool_execution_start", (e: any) => { if (!e?.toolCallId) return; let label = ""; try { label = commandLabel(e?.args?.command); } catch { /* no label */ } started.set(String(e.toolCallId), { at: Date.now(), label }); });
+	pi.on("tool_execution_start", (e: any) => { if (!e?.toolCallId) return; let label = ""; try { label = bridge.get().commandLabel?.(e?.args?.command) ?? ""; } catch { /* no label */ } started.set(String(e.toolCallId), { at: Date.now(), label }); });
 	pi.on("tool_execution_end", (e: any) => {
 		const t0 = started.get(String(e?.toolCallId)); started.delete(String(e?.toolCallId));
 		const ms = typeof e?.durationMs === "number" ? Math.round(e.durationMs) : t0 ? Date.now() - t0.at : null, label = t0?.label;

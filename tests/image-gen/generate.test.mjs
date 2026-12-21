@@ -54,6 +54,15 @@ test("n is clamped to 1..4 and named in the prompt", () => {
   assert.match(buildPrompt({ prompt: "x" }), /exactly 1 image at 1024x1024/);
 });
 
+test("the optional account extension supplies the enabled CLI home at call time", async () => {
+  const c = fakeCodex({ files: [[8, 8]] });
+  let tool;
+  const events = { emit: (name, bag) => { if (name === "pi-extensions:codex-home:query") bag.home = c.home; } };
+  register({ events, registerTool: value => { tool = value; } }, c.run);
+  await tool.execute("id", { prompt: "test" });
+  assert.equal(c.calls[0].env.CODEX_HOME, c.home);
+});
+
 test("the tool returns paths and inline image blocks", async () => {
   const c = fakeCodex({ files: [[8, 8], [8, 8]] });
   process.env.PHI_IMAGE_DIR = mkdtempSync(join(tmpdir(), "imggen-tool-"));

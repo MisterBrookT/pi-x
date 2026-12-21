@@ -10,7 +10,7 @@
  * match, line refs, key mapping) are tested without a screen.
  */
 
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/host-services.ts";
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";

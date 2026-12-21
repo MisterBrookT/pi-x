@@ -2,6 +2,7 @@
 // brook 2026-11-20 ("the account-routing area below its floor ... fix at the root"): the backfill CLI had no test.
 // Rule: `usage-backfill [hours]` reads Pi session logs read-only, names each by its session_info, and prints the
 // trigger, part and session tables.
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

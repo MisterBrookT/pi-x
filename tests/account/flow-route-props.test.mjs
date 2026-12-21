@@ -8,6 +8,7 @@
 //  R3 a session keeps its working account while it can (keep_while_working); when that account hits a limit it moves to
 //     another account (next_on_limit) or stays out (no next_on_limit);
 //  R4 a picked model keeps its provider unless switch_when_locked_out, and then only when that provider has no account.
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { check, fc } from "../helpers/props.mjs";

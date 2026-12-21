@@ -5,6 +5,7 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { noClaudeLogin } from "./fake-claude-login.mjs";
+import "../account/phi-host.mjs";
 import test from "node:test";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import registerPhiAnthropic from "../../plugins/phi-anthropic/index.ts";

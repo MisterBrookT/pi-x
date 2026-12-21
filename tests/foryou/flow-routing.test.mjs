@@ -6,6 +6,8 @@ import { fyItems, fyStatus, fyClose, fyAdd, fySeed } from "../helpers/fy-db.mjs"
 import { addLive } from "../helpers/fy-live.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createEventBus } from "@earendil-works/pi-coding-agent";
+import { host } from "../../plugins/foryou/host.ts";
 import * as __m8 from "../../plugins/foryou/hub.ts";
 const { forYouHub, forYouRelayAllowed } = __m8;
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -84,8 +86,10 @@ const live = [{ id: "phi-foryou", name: "4u", cwd: "/h" }, { id: "s1", name: "ba
 
 function fakePi() {
 	const handlers = {}, sent = [], deliveries = [];
-	const commands = {}, renderers = {}, custom = [];
-	return { handlers, sent, deliveries, commands, renderers, custom, registerTool() {}, registerShortcut: (k, c) => { commands[k] = c; }, registerCommand: (k, c) => { commands['/' + k] = c; }, registerMessageRenderer: (t, r) => { renderers[t] = r; }, registerMarkdownTransformer: f => { renderers.md = f; }, sendMessage: (m, o) => custom.push([m, o]), getActiveTools: () => [], setActiveTools() {}, on: (e, h) => { (handlers[e] ??= []).push(h); }, sendUserMessage: (m, options) => { sent.push(m); deliveries.push(options); } };
+	const commands = {}, renderers = {}, custom = [], events = createEventBus();
+	const self = { handlers, sent, deliveries, commands, renderers, custom, registerTool() {}, registerShortcut: (k, c) => { commands[k] = c; }, registerCommand: (k, c) => { commands['/' + k] = c; }, registerMessageRenderer: (t, r) => { renderers[t] = r; }, registerMarkdownTransformer: f => { renderers.md = f; }, sendMessage: (m, o) => custom.push([m, o]), getActiveTools: () => [], setActiveTools() {}, on: (e, h) => { (handlers[e] ??= []).push(h); }, sendUserMessage: (m, options) => { sent.push(m); deliveries.push(options); }, events };
+	events.on("phi:host:foryou", part => Object.assign(part, host(self))); // the Phi app answers like this (plugins/foryou/host.ts)
+	return self;
 }
 const macCtx = (id, picks, notes = [], widgets = []) => ({ mode: "tui", hasUI: true, cwd: "/nd", isIdle: () => true, sessionManager: { getSessionId: () => id },
 	ui: { select: async (title, options) => (notes.push({ title, options }), (p => typeof p === "function" ? p(options) : p)(picks.shift())), input: async () => picks.shift(), notify: m => notes.push(m), setWidget: (k, v) => widgets.push([k, typeof v === "function" ? v({ requestRender() {} }, { fg: (_c, t) => t }).render(72) : v]), setEditorText(t) { this.editor = t; } } });

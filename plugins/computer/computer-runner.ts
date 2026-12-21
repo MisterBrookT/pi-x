@@ -7,7 +7,7 @@
  * traced, so a runaway or unexpected script is bounded and visible.
  */
 
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/host-services.ts";
 import { type ScriptOutcome, renderOutcome } from "./computer-outcome.ts";
 import { type CuaRuntime, DEFAULT_BUDGET, ScriptHaltedError } from "./computer-api.ts";
 

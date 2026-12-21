@@ -2,6 +2,7 @@
 // brook 12-19 (via desk/tools): "Gemini Neon (antigravity-acp/gemini-4-neon, real window 786432) must cap at 400k like the
 // other models." Neon is picked via <phi home>/models.yaml roles, not enabledModels: models.yaml joins the scope when it
 // exists, getModel (singular) is capped too, a late provider is capped, no models.yaml leaves the window real.
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync, utimesSync } from "node:fs";

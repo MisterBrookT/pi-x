@@ -8,8 +8,6 @@
 import { readFileSync } from "node:fs";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { remoteDefaultPort, remoteHost, remoteTokenPath } from "../core/hub-paths.ts";
-import { workflowsOn } from "./settings.ts";
 
 export const OFF = "workflows are off (set agents.workflows to true in ~/.phi/config.json)";
 const RUN_ENTRY = "phi-run";
@@ -17,9 +15,12 @@ const RUN_ENTRY = "phi-run";
 interface RunView { id: string; status: string; at: string; reason?: string; goal?: string; ask?: { question: string; options: string[] }; results?: unknown; error?: string }
 type Body = RunView & { workflows?: { name: string; description: string }[] };
 export interface Hub { (path: string, body?: unknown): Promise<{ status: number; body: Body }> }
+/** The Phi hub's client. Its address and token file are the Phi app's (core/hub-paths.ts), read only when no port and token
+ *  are given, so loading this file never needs the app. */
 export const hubClient = (o: { port?: number; token?: string } = {}): Hub => async (path, body) => {
-	const port = o.port ?? (Number(process.env.PHI_REMOTE_PORT) || remoteDefaultPort), token = o.token ?? readFileSync(remoteTokenPath, "utf8").trim();
-	const res = await fetch(`http://${remoteHost}:${port}${path}`, {
+	const paths = o.port && o.token ? undefined : await import("../core/hub-paths.ts");
+	const port = o.port ?? (Number(process.env.PHI_REMOTE_PORT) || paths!.remoteDefaultPort), token = o.token ?? readFileSync(paths!.remoteTokenPath, "utf8").trim();
+	const res = await fetch(`http://${paths?.remoteHost ?? "127.0.0.1"}:${port}${path}`, {
 		method: body === undefined ? "GET" : "POST", body: body === undefined ? undefined : JSON.stringify(body),
 		headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, signal: AbortSignal.timeout(10_000),
 	});
@@ -49,8 +50,9 @@ async function onRun(hub: Hub, a: Action): Promise<Said> {
 }
 
 /** Start a run or act on one; every path checks the switch first. */
-export async function runAction(hub: Hub, a: Action, on = workflowsOn): Promise<Said> {
-	if (!on()) return { ok: false, text: OFF };
+export async function runAction(hub: Hub, a: Action, on: () => boolean | string): Promise<Said> {
+	const allowed = on();
+	if (allowed !== true) return { ok: false, text: typeof allowed === "string" ? allowed : OFF };
 	try {
 		if (a.action === "list") return await list(hub);
 		if (a.action !== "start") return await onRun(hub, a);
@@ -68,7 +70,7 @@ export function parseRun(args: string): { action: string; workflow?: string; goa
 	return { action: "start", workflow: head, goal: unquote(s.slice(head.length)) };
 }
 
-export function registerRun(pi: ExtensionAPI, hub: Hub = hubClient(), on = workflowsOn) {
+export function registerRun(pi: ExtensionAPI, hub: Hub, on: () => boolean | string) {
 	// PHI_RUN is read once and removed (a pi started from this session's bash is no subagent), kept as a session entry so
 	// /reload and resume keep `finish`.
 	let mine: { run: string; token: string } | undefined, finishRegistered = false;

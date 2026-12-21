@@ -8,6 +8,7 @@
 // Live preview at the top of /strip that re-renders on every change. Remove ai slop like dot: no · • ▸ ● ⎿, no '…'."
 // brook 2026-11-22 (screenshot): "the subagent line is cut with '…' and the model name never shows": a max width knob
 // (40/60/80/full) for subagents, todo now and 4u; cuts drop the task text first at a word boundary, never the model or time.
+import { withPhiHost } from "./phi-host.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync } from "node:fs";
@@ -20,8 +21,10 @@ const R = await jiti.import("../../plugins/shared/strip-registry.ts");
 const { workLine, wordCut } = await jiti.import("../../plugins/shared/strip-render.ts");
 const { stripPage, stripPreview, STRIP_HINT } = await jiti.import("../../plugins/footer/strip-page.ts");
 const { todoStripLines } = await jiti.import("../../plugins/todo/todo-list.ts");
-await jiti.import("../../plugins/subagents/subagent-widget.ts"); // registers its /strip preview
-const { kvGet, kvSet } = await jiti.import("../../plugins/core/phidb.ts");
+(await jiti.import("../../plugins/subagents/host.ts")).host(); // the Phi host registers the subagents /strip preview
+const { kvGet, kvSet, kvDel } = await jiti.import("../../plugins/core/phidb.ts");
+// The Phi app lends its database to the strip registry through the services query; plain Pi keeps the strip in memory.
+R.bindStripHost({ events: { emit: (n, d) => { if (n === "phi:services:query") Object.assign(d, { kvGet, kvSet, kvDel }); } } });
 
 const plain = { fg: (_c, s) => s, bold: s => s };
 const SLOP = /[·•▸●⎿…]/;
@@ -90,7 +93,7 @@ test("toggling subagents changes the real work line render in the footer plugin'
 	setScreenPart("subagents", [{ agent: "worker", task: "fix things", model: "opus 5.5", startedAt: Date.now() - 60_000, running: true, line: "", glyph: "" }]);
 	const handlers = new Map(), statuses = new Map();
 	const pi = { events: { on() {}, emit() {} }, on: (n, f) => handlers.set(n, f), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {} };
-	footer(pi);
+	withPhiHost(pi); footer(pi);
 	let widget;
 	const ctx = { hasUI: true, cwd: "/tmp", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getEntries: () => [], getLeafId: () => null }, ui: { setFooter: f => f({ requestRender() {} }, plain, { getExtensionStatuses: () => statuses, onBranchChange: () => () => {}, getGitBranch: () => null }), setWidget: (k, f) => { if (k === "phi-status") widget = f; }, setStatus() {}, setWorkingMessage() {} } };
 	await handlers.get("session_start")({}, ctx);

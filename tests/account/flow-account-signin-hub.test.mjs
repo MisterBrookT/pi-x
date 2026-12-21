@@ -3,6 +3,7 @@
 // signin-<id> (cwd home) running the official login ... returns {attach: 'tmux -L phi-hub attach -t =signin-<id>'}.
 // Add it to the relay rule. The row's signIn becomes a shell line that asks the hub then attaches." (phi#87: the hub
 // owns Phi's tmux server, socket phi-hub; nobody else starts it, a terminal only attaches.)
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";

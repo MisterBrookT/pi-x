@@ -1,4 +1,5 @@
-import { quiet, quietly } from "../core/stale.ts";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { guard, quiet } from "../shared/host-services.ts";
 import { spawn } from "node:child_process";
 
 const dictionaryPath = "/usr/share/dict/words";
@@ -13,12 +14,15 @@ export function wordPrefix(text: string): string | undefined {
   return token.match(proseWord)?.[0];
 }
 
-function systemDictionaryLookup(prefix: string): Promise<string | undefined> {
+type Host = Pick<ExtensionAPI, "events">;
+
+function systemDictionaryLookup(prefix: string, host?: Host): Promise<string | undefined> {
   if (process.platform !== "darwin") return Promise.resolve(undefined);
   return new Promise(resolve => {
     const child = spawn("/usr/bin/look", ["-df", prefix, dictionaryPath], { stdio: ["ignore", "pipe", "ignore"] });
     let buffered = "";
     let settled = false;
+    const quietly = <A extends unknown[]>(fn: (...args: A) => void) => (...args: A) => { guard(() => fn(...args), host); };
     const finish = (value?: string) => {
       if (settled) return;
       settled = true;
@@ -52,8 +56,11 @@ export class WordCompletion {
   private readonly lookup: WordLookup;
   onUpdate?: () => void;
 
-  constructor(lookup: WordLookup = systemDictionaryLookup) {
-    this.lookup = lookup;
+  private readonly host?: Host;
+
+  constructor(lookup?: WordLookup, host?: Host) {
+    this.host = host;
+    this.lookup = lookup ?? (prefix => systemDictionaryLookup(prefix, host));
   }
 
   suffix(text: string): string | undefined {
@@ -71,7 +78,7 @@ export class WordCompletion {
       }, () => {
         this.pending.delete(prefix);
         this.cache.set(prefix, undefined);
-      }));
+      }), this.host);
     }
     return undefined;
   }

@@ -8,7 +8,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { quiet, quietly } from "../core/stale.ts";
-import { kvGet, kvSet } from "../core/phidb.ts";
+import { kvGet, kvSet } from "./store.ts";
 import { accounts, loginMtime, sharedCodexDir } from "./accounts.ts";
 
 const RENEW_MARGIN_MS = 2 * 86400_000;

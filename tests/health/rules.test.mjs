@@ -9,6 +9,7 @@ import { createJiti } from "jiti";
 import { mkdtempSync as tmpHome } from "node:fs";
 process.env.PHI_HOME = tmpHome("/tmp/health-home-"); // never touch the real ~/.phi override file
 const jiti = createJiti(import.meta.url);
+const { host } = await jiti.import("../../plugins/health/host.ts");
 const R = await jiti.import("../../plugins/health/rules.ts");
 const { default: health, healthStatus } = await jiti.import("../../plugins/health/index.ts");
 const c = R.loadConfig(), at = (h, m = 0) => new Date(2026, 10, 4, h, m); // a Wednesday (weekends are free since 11-08)
@@ -26,7 +27,7 @@ test("brook 11-09 'these all should be in one place': health hours come only fro
 	const { setKnobs } = await import("../helpers/knobs-file.mjs");
 	assert.deepEqual(R.loadConfig(), { evening: ["18:00", "07:00"], days: [1, 2, 3, 4, 5] });
 	setKnobs({ health: { evening: { from: "19:00", until: "06:30" }, days: ["Mon", "Tue", "Wed", "Thu"] } });
-	assert.deepEqual(R.loadConfig(), { evening: ["19:00", "06:30"], days: [1, 2, 3, 4] });
+	assert.deepEqual(R.loadConfig(host().knobs()), { evening: ["19:00", "06:30"], days: [1, 2, 3, 4] });
 	setKnobs(undefined);
 });
 test("only brook's own text warns; slash commands and agent-to-agent text never do", () => {
@@ -47,7 +48,7 @@ const memWarned = () => { let k = ""; return { last: () => k, mark: x => { k = x
 function fakePi() {
 	const id = `id-${++fakeN}`;
 	const h = {}, sent = [], status = new Map();
-	const pi = { on: (e, f) => (h[e] = f), sendMessage: m => sent.push(m.content), getSessionName: () => "s1" };
+	const pi = { registerMessageRenderer() {}, on: (e, f) => (h[e] = f), sendMessage: m => sent.push(m.content), getSessionName: () => "s1" };
 	const ctx = { ui: { setStatus: (k, v) => status.set(k, v) }, sessionManager: { getSessionId: () => id } };
 	return { pi, h, sent, status, ctx };
 }
@@ -86,8 +87,8 @@ test("no tool calls are ever blocked (brook 11-08)", () => {
 // brook 11-20: the warned hour lives in phi.db kv, shared by every process.
 test("the last warned hour is kept in phi.db, shared by every store", async () => {
 	const { mkdtempSync } = await import("node:fs"); process.env.PHI_HOME = mkdtempSync("/tmp/health-warn-");
-	R.dbWarned().mark("2026-11-4-21");
-	assert.equal(R.dbWarned().last(), "2026-11-4-21");
+	host().warned.mark("2026-11-4-21");
+	assert.equal(host().warned.last(), "2026-11-4-21");
 });
 
 test('weekend evenings are free, weekday evenings count (brook 11-09 "no rule on weekends")', () => {

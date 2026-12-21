@@ -5,6 +5,7 @@
 // provider in list order; a model picked by hand never moves; an empty or Auto-only scope falls back to the provider
 // defaults with a notice. Properties over random scopes and failure sequences against chain.ts config() + decide().
 // brook 12-20 "one model rule everywhere": the list is now models.yaml `auto` (no globs); the rules are the same.
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";

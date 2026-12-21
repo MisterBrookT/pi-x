@@ -10,6 +10,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createJiti } from "jiti";
+import { withPhiHost } from "../footer/phi-host.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-strip-"));
 const jiti = createJiti(import.meta.url);
 const { stripText, stripParts, setStripPart } = await jiti.import("../../plugins/core/strip-line.ts");
@@ -38,7 +39,7 @@ test("Mac: the working message is never set to a wait, helper count or check; th
 	const handlers = new Map(); let widget; const msgs = [];
 	const statuses = new Map([["phi-background", "1 job running"], ["phi-check-time", "check 14:36"]]);
 	const pi = { events: { on: (n, f) => handlers.set(n, f), emit: (n, d) => handlers.get(n)?.(d) }, on: (n, f) => handlers.set("pi:" + n, f), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, appendEntry() {}, sendMessage() {} };
-	footer(pi);
+	withPhiHost(pi); footer(pi);
 	const ctx = { hasUI: true, cwd: "/tmp", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getEntries: () => [], getLeafId: () => null }, ui: { setFooter: f => f({ requestRender() {} }, { fg: (_c, t) => t }, { getExtensionStatuses: () => statuses, onBranchChange: () => () => {}, getGitBranch: () => null }), setWidget: (k, f) => { if (k === "phi-status") widget = f; }, setStatus() {}, setWorkingMessage: m => msgs.push(m) }, getContextUsage: () => undefined };
 	await handlers.get("pi:session_start")?.({}, ctx);
 	setStripPart("foryou", ["foryou", "3 4u"]); // brook 12-10 repo split PR 2: 4u registers its strip part

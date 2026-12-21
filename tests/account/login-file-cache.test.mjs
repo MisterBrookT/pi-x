@@ -2,6 +2,7 @@
 // brook 12-19 (via tools/phi): "Pi startup 6.6 s, target < 1.5 s." ready()/wrongLogin() read and parsed each ~100 KB
 // ~/.claude-*/.claude.json 32 times per start (96 reads). A login file is read once per version (mtime, size); a changed
 // file is read again.
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs, { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";

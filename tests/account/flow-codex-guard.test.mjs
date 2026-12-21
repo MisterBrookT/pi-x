@@ -5,6 +5,7 @@
 // with the ChatGPT app; sign in again to ~/.codex-<id>' ... each codex account gets an email ... the first successful
 // sign-in check records it ... renewal and sign-in only ever write their own account's dir and refuse a mismatch ...
 // 'login in <dir> is <got>, expected <want>; not renewed' ... Two accounts whose dirs hold the same login are flagged."
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";

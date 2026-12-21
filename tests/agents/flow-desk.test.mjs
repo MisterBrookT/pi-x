@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
 import { groupsHub } from "../../plugins/remote/hub/groups.ts";
 import registerAgents from "../../plugins/agents/index.ts";
+import { host } from "../../plugins/agents/host.ts";
 import { hubClient } from "../../plugins/agents/run.ts";
 import agentsConfig from "./fixtures/roles.mjs";
 
@@ -26,7 +27,7 @@ function session(id, hub, deskTickMs, more = {}) {
 		setModel: async () => true, setThinkingLevel: () => {}, getSessionName: () => id,
 		appendEntry: (customType, data) => entries.push({ type: "custom", customType, data }),
 	};
-	registerAgents(pi, async () => agentsConfig, { hub, on: () => false, ...(deskTickMs ? { deskTickMs } : {}), ...more });
+	registerAgents(pi, async () => agentsConfig, { host: host(pi), hub, on: () => false, ...(deskTickMs ? { deskTickMs } : {}), ...more });
 	const ctx = { model: undefined, modelRegistry: { getAll: () => [], find: () => undefined }, sessionManager: { getEntries: () => entries, getSessionId: () => id }, ui: { notify: (m, level) => notes.push({ m, level }) } };
 	const role = () => entries.filter(e => e.customType === "phi-agent").at(-1)?.data.role ?? "pi";
 	return { s, notes, role, start: () => handlers.get("session_start")({}, ctx), input: text => handlers.get("input")({ text }, ctx) };

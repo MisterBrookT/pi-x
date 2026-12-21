@@ -24,8 +24,10 @@ const { remoteMessages } = await j.import(join(root, "plugins/remote/session/rem
 
 const tools = new Map(), messageTypes = new Set();
 const fakePi = new Proxy({ events: { on() { return () => {}; }, emit() {} }, registerTool: t => tools.set(t.name, t), registerMessageRenderer: t => messageTypes.add(t) }, { get: (o, k) => k in o ? o[k] : () => {} });
+// The installed package's extensions (package.json pi.extensions) answer to plain Pi; the host's own plugins (remote, core) come with the Phi app.
+const installed = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).pi.extensions.map(f => f.split("/")[2]);
 const plugins = readdirSync(join(root, "plugins")).filter(p => existsSync(join(root, "plugins", p, "index.ts")));
-for (const p of plugins) await (await j.import(join(root, "plugins", p, "index.ts"))).default(fakePi);
+for (const p of plugins.filter(p => installed.includes(p))) await (await j.import(join(root, "plugins", p, "index.ts"))).default(fakePi);
 for (const [name, t] of tools) recordToolRenderers(name, () => toolSummaryRenderer(name, () => t));
 
 const out = Array.from({ length: 30 }, (_, i) => `line ${i}`).join("\n");

@@ -1,14 +1,17 @@
 {
-  "name": "@brooktang/phi-personal",
+  "name": "@brooktang/pi-extensions",
   "version": "0.1.0",
   "private": true,
-  "description": "brook's phi plugins on top of the phi base: the Pi extras (subagents, background, todo, footer, web, ...) and the personal ones (4u, accounts, providers, chat, computer, ...)",
+  "description": "Pi extensions for background work, agents, providers and interactive tools. Optional Phi integration.",
+  "keywords": ["pi-package"],
+  "phi": {
+    "base": "git+https://github.com/MisterBrookT/phi.git#c4e52856d8bb3918137fea4fc8c87d48f00e3842"
+  },
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "postinstall": "node scripts/link-base.mjs",
     "link-base": "node scripts/link-base.mjs",
     "test": "node scripts/test.mjs",
     "test:slow": "node scripts/test.mjs --slow",
@@ -16,13 +19,13 @@
     "smoke:live": "node scripts/smoke-live.mjs",
     "people:install": "mkdir -p ~/.local/bin && ln -sf ~/.phi/live/personal/plugins/foryou/people-cli.ts ~/.local/bin/people",
     "daemon:install": "p=~/Library/LaunchAgents/dev.brook.phi-proactive.plist; sed \"s#__HOME__#$HOME#g\" scripts/dev.brook.phi-proactive.plist > $p && (launchctl bootout gui/$(id -u) $p 2>/dev/null; launchctl bootstrap gui/$(id -u) $p)",
-    "check": "node node_modules/@brooktang/pi-x/scripts/checks.mjs --changed",
-    "prepare": "git config core.hooksPath .githooks || true"
+    "check": "node scripts/checks.mjs --changed",
+    "test:standalone": "node --test tests/core/standalone-package.test.mjs"
   },
   "dependencies": {
     "@brooktang/kaji-quota": "git+https://github.com/MisterBrookT/kaji.git#c68c58544064cf3639079eac885bce148ada9d83",
-    "@brooktang/pi-x": "git+https://github.com/MisterBrookT/phi.git#c4e52856d8bb3918137fea4fc8c87d48f00e3842",
     "@narumitw/pi-lsp": "0.49.6",
+    "lovely-mermaid": "^0.3.3",
     "pi-subagents": "0.87.0",
     "yaml": "2.8.3"
   },
@@ -60,6 +63,18 @@
         "./agents"
       ]
     }
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": ">=1.10.0",
+    "@earendil-works/pi-coding-agent": ">=1.10.0",
+    "@earendil-works/pi-tui": ">=1.10.0",
+    "typebox": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-ai": { "optional": true },
+    "@earendil-works/pi-coding-agent": { "optional": true },
+    "@earendil-works/pi-tui": { "optional": true },
+    "typebox": { "optional": true }
   },
   "devDependencies": {
     "@earendil-works/pi-ai": "1.10.0",

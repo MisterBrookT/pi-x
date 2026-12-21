@@ -77,7 +77,7 @@ export default function smartEditor(pi: ExtensionAPI) {
 		ctx.ui.setEditorComponent((tui, editorTheme, keybindings) => {
 			class SmartEditor extends CustomEditor {
 				private smartPasteBuffer: string | undefined;
-				private readonly wordCompletion = new WordCompletion();
+				private readonly wordCompletion = new WordCompletion(undefined, pi);
 
 				constructor() {
 					super(tui, editorTheme, keybindings);

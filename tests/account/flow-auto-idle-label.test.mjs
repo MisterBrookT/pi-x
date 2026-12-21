@@ -2,6 +2,7 @@
 // #151, seen 12-21 05:32: 10 idle sessions read `Auto: Sol 6.2` while the route was on Fable; only a real turn fixed one.
 // Real Pi runtime on Auto, idle: the route moves (a limit booked on its model) -> the footer's model and the hub's
 // query name the new model within one refresh, and no request is sent.
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";

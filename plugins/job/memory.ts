@@ -4,12 +4,11 @@
 // brook 12-19: also a process-count cap: above 80% of knobs.jobs.maxProcs it warns once, above the cap the tree is killed.
 // A <file>.json beside the pid file names the job (label, session) so /health mac can group processes to it.
 import { execFile } from "node:child_process";
+import { quietly, quiet } from "../shared/host-services.ts";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readConfig } from "../core/config.ts";
-import { quietly } from "../core/stale.ts";
-import { JOB_DEFAULTS, type JobKnobs } from "./config.ts";
+import { JOB_DEFAULTS, type JobKnobs } from "./defaults.ts";
 
 /** Resident memory (KB) and process count of `pid` and all its descendants, or undefined when it can't be read. */
 export type TreeUse = { kb: number; procs: number };
@@ -32,7 +31,6 @@ export const psTree: TreeRead = (pid) => new Promise(done => execFile("ps", ["-A
 
 /** Where job shells write their pid and a .json naming them (read by /health mac). */
 const jobPidDir = () => join(tmpdir(), "phi-jobs");
-const knobs = (): JobKnobs => { try { return (readConfig().knobs as unknown as { jobs?: JobKnobs }).jobs ?? JOB_DEFAULTS; } catch { return JOB_DEFAULTS; } };
 const gb = (kb: number) => `${(kb / 2 ** 20).toFixed(1)} GB`;
 
 export interface MemoryWatch {
@@ -45,7 +43,7 @@ export function watchMemory(id: string, o: { warn: (text: string) => void; kill:
 	// Own dir: the system temp dir can hold hundreds of thousands of files, too slow for /health mac to list.
 	const dir = jobPidDir(); try { mkdirSync(dir, { recursive: true }); } catch { /* the guard then reads nothing */ }
 	const file = join(dir, `phi-job-${process.pid}-${id}-${Date.now()}.pid`);
-	const k = { ...JOB_DEFAULTS, ...(o.knobs ?? knobs)() }, read = o.read ?? psTree;
+	const k = { ...JOB_DEFAULTS, ...o.knobs?.() }, read = o.read ?? psTree;
 	try { writeFileSync(file.replace(/\.pid$/, ".json"), JSON.stringify({ label: o.label ?? id, session: o.session })); } catch { /* /health mac only */ }
 	let warned = false, warnedProcs = false, busy = false, over = false;
 	const tick = async () => {
@@ -72,7 +70,7 @@ export function watchMemory(id: string, o: { warn: (text: string) => void; kill:
 			}
 		} catch { /* no pid yet */ } finally { busy = false; }
 	};
-	const timer = setInterval(quietly(() => { tick().catch(() => undefined); }), o.tickMs ?? k.everySeconds * 1000);
+	const timer = setInterval(quietly(() => { void quiet(tick); }), o.tickMs ?? k.everySeconds * 1000);
 	timer.unref?.();
 	return { prefix: `printf '%s' $$ > '${file}'`, stop: () => { clearInterval(timer); rmSync(file, { force: true }); rmSync(file.replace(/\.pid$/, ".json"), { force: true }); } };
 }

@@ -2,6 +2,7 @@
 // brook 2026-12-06: "config.json accounts carry an `email`. An account whose login email (loginEmail()) differs from its
 // configured email is not usable, and the accounts table shows 'signed in as X, expected Y'. Tonight brook re-logged two
 // profiles into me@ by mistake."
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";

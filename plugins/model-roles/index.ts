@@ -7,14 +7,15 @@
 // - roles: models.yaml through the one writer (shared/role-models.ts); a save stamps models-apply.json and every live
 //   session of that role switches (apply.ts). Ctrl+R in all/scoped = follow role (clear this session's own pick).
 import { getAgentDir, SettingsManager, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { singleInterval } from "../core/single-timer.ts";
+import { interval } from "../shared/timers.ts";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { clearRole, defaultList, readRoleModels, setRole, type RoleModel } from "../shared/role-models.ts";
+import { bindRoleHome, clearRole, defaultList, readRoleModels, setRole, type RoleModel } from "../shared/role-models.ts";
+import { hostServices } from "../shared/host-services.ts";
 import { RoleApplier } from "./apply.ts";
 import { RolesModelSelector, type Paint } from "./selector.ts";
 import { rolesOf, RolesState, type ModelInfo } from "./state.ts";
-import { seenFile } from "./hub.ts";
+import { seenFile } from "./seen.ts";
 
 export const OPEN_EVENT = "phi:model-selector:open";
 export interface OpenRequest { search?: string; handled?: boolean }
@@ -57,6 +58,7 @@ function exactMatch(term: string, models: readonly Model[]): Model | undefined {
 }
 
 export default function modelRoles(pi: ExtensionAPI, opts: { tickMs?: number; settings?: () => SettingsManager } = {}) {
+	bindRoleHome(() => hostServices(pi).phiHome?.());
 	const applier = new RoleApplier(pi);
 	let last: ExtensionContext | undefined;
 	const settings = opts.settings ?? (() => SettingsManager.create(last?.cwd ?? process.cwd(), getAgentDir()));
@@ -139,11 +141,11 @@ export default function modelRoles(pi: ExtensionAPI, opts: { tickMs?: number; se
 	// After a reset the session returns to the earlier entry, at a turn boundary (agent_end) or idle (the tick).
 	pi.on("agent_end", async (_e, ctx) => { last = ctx; await applier.check(ctx, true); await applier.repick(ctx, true).catch(() => {}); });
 	let ticks = 0;
-	singleInterval("model-roles-apply", () => {
+	interval("model-roles-apply", () => {
 		if (!last) return;
 		void applier.check(last).catch(() => {});
 		if (++ticks % 12 === 0 && last.isIdle()) void applier.repick(last, true).catch(() => {});
-	}, opts.tickMs ?? APPLY_TICK_MS);
+	}, opts.tickMs ?? APPLY_TICK_MS, pi);
 
 	return { applier, open: (ctx: ExtensionContext, search?: string) => open(ctx, search) };
 }

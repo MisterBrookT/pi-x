@@ -34,7 +34,7 @@ const STEPS = [
 	["wait", inputs({ status: "Waiting on phi" }), "Waiting on phi", "Waiting on phi"],
 ];
 
-const osc = s => { const out = []; ownProgramStatus({ setProgramStatus: x => out.push(formatProgramStatus(x)) }).report(s); return out.at(-1); };
+const osc = s => { const out = []; ownProgramStatus({ setProgramStatus: x => out.push(formatProgramStatus(x)) }).report(s, liveActivity); return out.at(-1); }; // the Phi host hands terminal-support its liveActivity (plugins/terminal-support/host.ts); plain Pi shows only "Thinking..."
 const oscText = s => { const m = /:msg=([^\x1b:]+)/.exec(osc(s)); return m ? Buffer.from(m[1], "base64").toString() : ""; };
 
 async function withHub(t) {

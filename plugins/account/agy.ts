@@ -6,8 +6,8 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { kvGet, kvSet } from "../core/phidb.ts";
-import { quietly } from "../core/stale.ts";
+import { kvGet, kvSet } from "./store.ts";
+import { quietly } from "../shared/host-services.ts";
 import type { Usage } from "./accounts.ts";
 
 const KEY = "agy-usage";

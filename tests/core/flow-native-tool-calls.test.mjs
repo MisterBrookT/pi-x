@@ -8,14 +8,15 @@ import assert from "node:assert/strict";
 import { createJiti } from "jiti";
 const j = createJiti(import.meta.url);
 const { toolSummaryRenderer } = await j.import("../../plugins/core/tool-summary.ts");
-const { webSearchTool, fetchContentTool } = await j.import("../../plugins/web/index.ts");
+const { hostEvents } = await import("../helpers/host-events.mjs");
+const { registerWebTools } = await j.import("../../plugins/web/index.ts");
 const { resultLines } = await j.import("../../plugins/computer/computer-render.ts");
 
 const theme = { fg: (_c, s) => s, bg: (_c, s) => s, bold: (s) => `<b>${s}</b>` };
 const tools = new Map();
-const fakePi = { events: { on() { return () => {}; }, emit() {} }, on() {}, registerTool: (t) => tools.set(t.name, t), registerCommand() {}, registerMessageRenderer() {}, registerShortcut() {}, sendMessage() {}, getSessionName: () => "x", registerFlag() {}, getFlag() {}, getActiveTools: () => [], setActiveTools() {} };
+const fakePi = { events: hostEvents(), on() {}, registerTool: (t) => tools.set(t.name, t), registerCommand() {}, registerMessageRenderer() {}, registerShortcut() {}, sendMessage() {}, getSessionName: () => "x", registerFlag() {}, getFlag() {}, getActiveTools: () => [], setActiveTools() {} };
 for (const reg of ["../../plugins/chat/index.ts", "../../plugins/todo/index.ts", "../../plugins/question/index.ts", "../../plugins/computer/index.ts"]) { try { (await j.import(reg)).default(fakePi); } catch {} }
-for (const t of [webSearchTool(), fetchContentTool()]) tools.set(t.name, t);
+registerWebTools(fakePi);
 
 const ctx = { state: {}, invalidate() {}, isError: false, expanded: false, argsComplete: true, isPartial: false };
 const callLine = (name, args) => {

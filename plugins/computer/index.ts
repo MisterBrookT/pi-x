@@ -1,4 +1,3 @@
-import { brookOnline, BROOK_ONLINE_MIN } from "../core/ask-timeout.ts";
 /**
  * `computer` — a Codex-style script surface over bridge.ts (Phi's own copy of @injaneity/pi-computer-use).
  *
@@ -23,8 +22,7 @@ import { createCuaRuntime } from "./computer-script.ts";
 import { type ComputerOperations, DEFAULT_BUDGET } from "./computer-api.ts";
 import { macScreenOperations } from "./computer-screen.ts";
 import { renderOutcome, runScript } from "./computer-runner.ts";
-import { registerCapabilityAction } from "../core/capability-actions.ts";
-import { withSpecialistExposure } from "../core/tool-discovery.ts";
+import { hostServices, withSpecialistExposure } from "../shared/host-services.ts";
 import { checkPermissions, renderReport } from "./computer-permissions.ts";
 
 const BACKEND = "plugins/computer/bridge.ts";
@@ -159,6 +157,11 @@ export function plainValue(v: unknown): unknown {
 	try { const s = JSON.stringify(v, (_k, x) => x instanceof Promise ? "[Promise: not awaited]" : typeof x === "function" ? undefined : typeof x === "bigint" ? String(x) : x); return s === undefined ? String(v) : JSON.parse(s); } catch { return String(v); }
 }
 
+interface ComputerHost {
+	brookOnline?: () => boolean;
+	computerVerbs?: (script: string) => string[];
+}
+
 export default function computer(pi: ExtensionAPI, options?: { backend?: BackendModule; bridge?: string }) {
 	let backendPromise: Promise<BackendModule | undefined> | undefined;
 	const backendOnce = () => {
@@ -202,18 +205,15 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 	 * Computer use is a `/tool` capability, so its maintenance actions belong to
 	 * that row rather than to a top-level command of their own.
 	 */
-	registerCapabilityAction(pi, "computer", {
-		verb: "check",
-		description: "Check backend and permission state",
-		run: check,
-	});
-	registerCapabilityAction(pi, "computer", {
-		verb: "stop",
-		description: "Close the managed browser and release resources",
-		run: stop,
+	pi.events.on("phi:capability-actions:query", data => {
+		const query = data as { capabilityId?: string; actions?: unknown[] };
+		if (query?.capabilityId === "computer" && Array.isArray(query.actions)) query.actions.push(
+			{ verb: "check", description: "Check backend and permission state", run: check },
+			{ verb: "stop", description: "Close the managed browser and release resources", run: stop },
+		);
 	});
 
-	pi.registerTool(withSpecialistExposure({
+	pi.registerTool(withSpecialistExposure(pi, {
 		name: "computer",
 		label: "Computer",
 		description:
@@ -260,8 +260,8 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 				confirm:
 					ctx.mode === "tui"
 						? async (summary) => {
-								// brook 11-11: offline (no message in 30 min) = not allowed, at once, and said so; online waits for him.
-								if (!brookOnline()) { ctx.ui.notify?.(`brook is offline (no message in ${BROOK_ONLINE_MIN} min): not allowed: ${summary}`, "warning"); return false; }
+								// Honor the host's presence gate. A native interactive session still requires explicit confirmation.
+								if ((hostServices(pi) as ComputerHost).brookOnline?.() === false) { ctx.ui.notify?.(`User is offline: not allowed: ${summary}`, "warning"); return false; }
 								return await ctx.ui.confirm("Irreversible action", `Allow: ${summary}?`);
 							}
 						: undefined,
@@ -285,7 +285,7 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 			// Pi draws the call before it checks the arguments: a model may send any JSON (12-10 renderer table test: script: []).
 			const script = typeof (args as { script?: unknown })?.script === "string" ? (args as { script: string }).script : "";
 			const lines = [
-				theme.fg("toolTitle", theme.bold("computer")) + callTitle(script).slice("computer".length),
+				theme.fg("toolTitle", theme.bold("computer")) + callTitle(script, (hostServices(pi) as ComputerHost).computerVerbs).slice("computer".length),
 				...scriptSummary(script).map((line) => theme.fg("muted", `  ${line}`)),
 			];
 			return new Text(lines.join("\n"), 0, 0);

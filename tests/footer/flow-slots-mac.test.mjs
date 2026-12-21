@@ -6,6 +6,7 @@
 // If mac side have it, also remove it, keep consistent." So no "remote on" and no Memory link, Mac or phone.
 // links.json is dropped from the footer entirely. brook 12-20: ONE line: path (branch)  metrics  notices (talk, health) | model
 // right-aligned; narrow widths drop pieces in a fixed order (tests/footer/flow-one-line.test.mjs).
+import { withPhiHost } from "./phi-host.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
@@ -32,7 +33,7 @@ const strip = (s) => s.replace(/\x1b\]8;;[^\x07]*\x07/g, "");
 async function mac(t, statuses) {
 	const handlers = new Map();
 	const pi = { events: { on() {}, emit() {} }, on: (n, f) => handlers.set(n, [...(handlers.get(n) ?? []), f]), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, appendEntry() {}, sendMessage() {} };
-	footer(pi);
+	withPhiHost(pi); footer(pi);
 	let fac;
 	const ctx = { hasUI: true, cwd: join(home, "workspace/tools/phi"), sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getLeafId: () => null, getEntries: () => [], getBranch: () => [] }, ui: { setFooter: (f) => { fac = f; }, setWidget() {}, setStatus() {}, setWorkingMessage() {} }, model: { provider: "anthropic", id: "claude-opus", name: "Opus" }, getContextUsage: () => undefined };
 	for (const h of handlers.get("session_start") ?? []) await h({}, ctx);
@@ -87,7 +88,7 @@ test("after a reload, a status set on the same map is drawn by the new footer at
 	const instance = async () => {
 		const handlers = new Map(), paints = [];
 		const pi = { events: { on() {}, emit() {} }, on: (n, f) => handlers.set(n, [...(handlers.get(n) ?? []), f]), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, appendEntry() {}, sendMessage() {} };
-		footer(pi);
+		withPhiHost(pi); footer(pi);
 		let fac;
 		const ctx = { hasUI: true, cwd: join(home, "workspace/tools/phi"), sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getLeafId: () => null, getEntries: () => [], getBranch: () => [] }, ui: { setFooter: (f) => { fac = f; }, setWidget() {}, setStatus() {}, setWorkingMessage() {} }, model: { provider: "anthropic", id: "m" }, getContextUsage: () => undefined };
 		for (const h of handlers.get("session_start") ?? []) await h({}, ctx);

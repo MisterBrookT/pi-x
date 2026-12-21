@@ -12,6 +12,7 @@ import { once } from "node:events";
 import { AssistantMessageEventStream, InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { backgroundState } from "../../plugins/core/background-state.ts";
+import { registerServices } from "../../plugins/remote/session/services.ts";
 import registerBackground from "../../plugins/job/index.ts";
 import { runReload } from "../../plugins/remote/session/remote-autoreload.ts";
 
@@ -53,7 +54,7 @@ test("forced reload of a busy session resumes the turn and keeps the job and sub
 		})();
 		return stream;
 	};
-	const loader = new DefaultResourceLoader({ cwd: dir, agentDir: dir, settingsManager, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [registerBackground] });
+	const loader = new DefaultResourceLoader({ cwd: dir, agentDir: dir, settingsManager, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [registerServices, registerBackground] });
 	await loader.reload();
 	const { session } = await createAgentSession({ cwd: dir, agentDir: dir, model, modelRuntime: runtime, resourceLoader: loader, settingsManager, sessionManager: SessionManager.inMemory(dir), tools: ["job"] });
 	await session.bindExtensions({ mode: "rpc", shutdownHandler: () => {} });

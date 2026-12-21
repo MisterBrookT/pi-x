@@ -1,14 +1,15 @@
-import { readConfig } from "../core/config.ts";
-import { DAYS } from "../core/config-nodes.ts";
-import { kvGet, kvSet, logAdd } from "../core/phidb.ts";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 
-/** brook 11-19: one concept, the evening (knobs health.evening, health.days in ~/.phi/config.json "knobs"). Nothing is blocked; it only warns. */
+/** brook 11-19: one concept, the evening (knobs health.evening, health.days). Nothing is blocked; it only warns. */
 export type HealthConfig = { evening: [string, string]; days?: number[] };
-// brook 11-20: no 'work late' override any more (health only warns). State lives in phi.db: the warned hour in kv,
-// events in the log table.
-export function loadConfig(): HealthConfig {
-  const h = readConfig().knobs.health;
-  return { evening: [h.evening.from, h.evening.until], days: h.days.map(d => DAYS.indexOf(d)).sort() };
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** The Phi config's `knobs.health` shape (Phi hands it over; plain Pi uses the same defaults the Phi config ships). */
+export type HealthKnobs = { evening: { from: string; until: string }; days: string[] };
+export const HEALTH_DEFAULTS: HealthKnobs = { evening: { from: "18:00", until: "07:00" }, days: ["Mon", "Tue", "Wed", "Thu", "Fri"] };
+export function loadConfig(knobs: HealthKnobs = HEALTH_DEFAULTS): HealthConfig {
+  return { evening: [knobs.evening.from, knobs.evening.until], days: knobs.days.map(d => DAYS.indexOf(d)).sort() };
 }
 const mins = (hhmm: string) => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
 
@@ -29,9 +30,14 @@ export function isBrookText(text: string): boolean {
 }
 export const hourKey = (d: Date) => `${dayKey(d)}-${d.getHours()}`;
 export const warnText = (d: Date) => `It's ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}, evening. Time to wrap up.`;
-/** brook 11-19: the warning shows once per clock hour across all sessions; the last warned hour is phi.db kv "health-warned-hour". */
+/** brook 11-19: the warning shows once per clock hour across all sessions; the last warned hour is kept in one place. */
 export type WarnStore = { last(): string; mark(key: string): void };
-export function dbWarned(): WarnStore {
-  return { last: () => String(kvGet("health-warned-hour", "") ?? ""), mark: (hour) => kvSet("health-warned-hour", hour) };
+
+/** Plain Pi's store: one small file shared by every session on this machine (the last writer wins, which is all it needs).
+ *  Under Phi the hour lives in phi.db kv "health-warned-hour" (host.ts), as before. */
+export function fileWarned(path = join(process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent"), "health", "warned-hour")): WarnStore {
+  return {
+    last: () => { try { return readFileSync(path, "utf8").trim(); } catch { return ""; } },
+    mark: hour => { mkdirSync(dirname(path), { recursive: true }); const t = `${path}.${process.pid}.tmp`; writeFileSync(t, hour); renameSync(t, path); },
+  };
 }
-export function logHealth(entry: Record<string, unknown>) { logAdd("health", { at: new Date().toISOString(), ...entry }); }

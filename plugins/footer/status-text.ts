@@ -1,8 +1,17 @@
 // The status wording, one place (one screen state, brook 11-09): the row above the input and the footer slot are built
 // here from the plugin statuses and the placement table (screen-state.ts PLACE); footer/index.ts only renders them.
-import { PLACE } from "../core/screen-state.ts";
-import { talkQueueText, talkText } from "../core/talk.ts";
+import { hostBridge } from "../shared/host-services.ts";
 import { CHECK_STATUS } from "../shared/check-clock.ts";
+
+type PlaceItem = "talk" | "waits" | "health" | "jobs";
+type Slot = "aboveInput" | "footer";
+/** What the Phi app lends the status wording (footer/host.ts): talk mode and the knob that moves items between the two slots. */
+export interface StatusHost { talkText(): string; talkQueueText(): string; place(): Record<PlaceItem, Slot> }
+/** Plain Pi: waits and jobs above the input, health in the footer (talk mode is the Phi app's). */
+const DEFAULT_PLACE: Record<PlaceItem, Slot> = { talk: "footer", waits: "aboveInput", health: "footer", jobs: "aboveInput" };
+const bridge = hostBridge<StatusHost>("footer");
+/** Ask the host again whenever the session (re)starts: it may load after this plugin. */
+export const bindStatusHost = (pi: Parameters<typeof bridge.bind>[0]) => bridge.bind(pi);
 // The session plugin's wait words ("Waiting on tools and research"; plugins/session SESSION_STATUS). A literal, not an
 // import: footer loads without the session plugin.
 const SESSION_STATUS = "phi-sessions";
@@ -13,7 +22,7 @@ const workText = (statuses: ReadonlyMap<string, string>) => noTime(statuses.get(
 
 /** The items the placement table puts in one slot, in a fixed order (talk, waits, jobs, health), joined with commas. @public */
 export function placed(statuses: ReadonlyMap<string, string>, slot: "aboveInput" | "footer"): string | undefined {
-	const P = PLACE(), text: Record<string, string> = { talk: talkText() || "", waits: statuses.get(SESSION_STATUS) || "", jobs: workText(statuses), health: statuses.get("phi-health") || "" };
+	const host = bridge.get(), P = host.place?.() ?? DEFAULT_PLACE, talkText = () => host.talkText?.() ?? "", talkQueueText = () => host.talkQueueText?.() ?? "", text: Record<string, string> = { talk: talkText() || "", waits: statuses.get(SESSION_STATUS) || "", jobs: workText(statuses), health: statuses.get("phi-health") || "" };
 	const parts = (["talk", "waits", "jobs", "health"] as const).filter(k => P[k] === slot).map(k => text[k]).filter(Boolean);
 	// brook 12-19: the check time shows whenever the clock has one (any open source: jobs, subagents or sessions alone).
 	if (P.jobs === slot && statuses.get(CHECK_STATUS)) parts.push(statuses.get(CHECK_STATUS)!);

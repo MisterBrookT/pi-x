@@ -4,6 +4,7 @@
 // merges with what is stored), whether or not the account is routable. Retry after 5 min on failure, not 1 h. Record
 // failures in a kv like 'codex-renew' so /account shows them." And: "Same email-mismatch refusal for Claude
 // (oauthAccount.emailAddress vs the account's email)." One log line per renewal or failure, never a token.
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";

@@ -13,14 +13,17 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 const read = f => readFileSync(root + f, "utf8");
 
 test("lint, knip and tsconfig come from the pinned base", () => {
-	assert.match(read("eslint.config.mjs"), /from "@brooktang\/pi-x\/eslint\.config\.mjs"/);
-	assert.match(read("knip.config.js"), /node_modules\/@brooktang\/pi-x\/knip\.json/);
-	assert.match(read("tsconfig.json"), /"extends": "\.\/node_modules\/@brooktang\/pi-x\/tsconfig\.json"/);
-	assert.match(read(".githooks/pre-commit"), /node_modules\/@brooktang\/pi-x\/scripts\/checks\.mjs/);
-	assert.match(read(".github/workflows/test.yml"), /node_modules\/@brooktang\/pi-x\/scripts\/checks\.mjs/);
+	assert.ok(read("eslint.config.mjs").includes("./.base/eslint.config.mjs"));
+	assert.ok(read("knip.config.js").includes("./.base/knip.json"));
+	assert.ok(read("tsconfig.json").includes("./.base/tsconfig.json"));
+	assert.ok(read(".githooks/pre-commit").includes("node scripts/checks.mjs"));
+	const ci = read(".github/workflows/test.yml");
+	assert.ok(ci.includes("node scripts/checks.mjs"));
+	assert.ok(ci.includes("npm run test:standalone") && ci.indexOf("npm run test:standalone") < ci.indexOf("path: .base"));
+	assert.ok(ci.includes("npm run link-base"));
 });
 
 test("the base's four checks pass on this repo", () => {
-	const r = spawnSync(process.execPath, ["node_modules/@brooktang/pi-x/scripts/checks.mjs"], { cwd: root, encoding: "utf8" });
+	const r = spawnSync(process.execPath, ["scripts/checks.mjs"], { cwd: root, encoding: "utf8" });
 	assert.equal(r.status, 0, r.stdout + r.stderr);
 });

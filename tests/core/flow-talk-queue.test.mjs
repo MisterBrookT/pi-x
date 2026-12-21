@@ -17,12 +17,17 @@ const jiti = createJiti(import.meta.url);
 const T = await jiti.import("../../plugins/core/talk.ts");
 const { injector } = await jiti.import("../../plugins/core/inject.ts");
 const { FORYOU_INPUT } = await jiti.import("../../plugins/foryou/message-kind.ts"); // 4u registers its message kind (brook 12-10 repo split)
-const { statusRowText } = await jiti.import("../../plugins/footer/status-text.ts");
+const { bindStatusHost, statusRowText } = await jiti.import("../../plugins/footer/status-text.ts");
+const { host: footerHost } = await jiti.import("../../plugins/footer/host.ts");
+const { host: chatHost } = await jiti.import("../../plugins/chat/host.ts");
+// The Phi app answers the plugins' host queries; the footer's status wording reads the same talk state as the chat plugin.
+const events = { on() {}, emit: (n, d) => { if (n === "phi:host:footer") Object.assign(d, footerHost()); if (n === "phi:host:chat") Object.assign(d, chatHost()); } };
+bindStatusHost({ events });
 const { default: registerChat } = await jiti.import("../../plugins/chat/index.ts", {});
 
 function harness() {
 	const sent = [], tools = {}, handlers = {}, renderers = new Set();
-	const pi = { events: { on() {}, emit() {} }, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool: x => { tools[x.name] = x; }, registerCommand() {},
+	const pi = { events, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool: x => { tools[x.name] = x; }, registerCommand() {},
 		registerMessageRenderer: k => renderers.add(k), sendMessage: (m, o) => sent.push({ m, o }), getSessionName: () => "talkq" };
 	registerChat(pi);
 	const status = new Map(), ctx = { cwd: "/w/talkq", hasUI: true, sessionManager: { getSessionId: () => "talkq-sid" }, ui: { setStatus: (k, v) => v === undefined ? status.delete(k) : status.set(k, v) } };

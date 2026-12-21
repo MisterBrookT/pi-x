@@ -12,7 +12,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
-import { pageBack, newSince, firstSeen, foryouConfig, recentSessions, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source, type WorkSession } from "./proactive.ts";
+import { pageBack, newSince, firstSeen, recentSessions, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source, type WorkSession } from "./proactive.ts";
 import { memoryDir, memoryForPrompt } from "./proactive-memory.ts";
 import { ensureUnlocked } from "./unlock.ts";
 import { readRules } from "./filtered.ts";
@@ -20,7 +20,9 @@ import { clearClosed, commentPrint, repliedSince } from "./live-strip.ts";
 import { adapterFor, autoQuitApps, magicQuitList, dingLooksStale, dingNewest, dingSyncedAt, expandSources } from "./proactive-sources.ts";
 import { askFda, probeApp } from "./access.ts";
 import { checkGmailAuth, gmailProblem } from "./gmail-health.ts";
-import { modelErrorStreak, askWithFallback, FALLBACK_MODEL, quotaProblem, takeBudget, BATCH_BUDGET } from "./model-call.ts";
+import { foryouConfig, fallbackModel } from "./settings.ts";
+import "./state-log.ts";
+import { modelErrorStreak, askWithFallback, quotaProblem, takeBudget, BATCH_BUDGET } from "./model-call.ts";
 import { listItems, removeItem, updateItem } from "./items.ts";
 import { meetingsForBrook, wechatGroupMuted } from "./source-rules.ts";
 import { activeLines, sourceLine, endRound, expireItems, itemMessages, recentClosed, getCursor, getMeta, healthState, lastRounds, openItems, prune, saveHealth, seenByKind, setCursor, setMeta, setRoundTrace, sourceFailed, sourceOk, sourceRows, staleSources, startRound } from "./db.ts";
@@ -63,7 +65,7 @@ async function ask(prompt: string, model: string): Promise<string> {
 /** Main model, or the Claude fallback while it is out of quota (rechecked every 30 min). */
 let quota: { model: string; since: string; at: number; fallbackOk: boolean } | undefined;
 async function judgeAsk(prompt: string, cfg: Config): Promise<string> {
-	const fallback = (cfg as { fallbackModel?: string }).fallbackModel ?? FALLBACK_MODEL;
+	const fallback = (cfg as { fallbackModel?: string }).fallbackModel ?? fallbackModel();
 	const cooling = !!quota && Date.now() - quota.at < 30 * 60_000;
 	try {
 		const r = await askWithFallback(ask, prompt, cfg.model, fallback, cooling);
@@ -209,7 +211,7 @@ async function tick(cfg: Config) {
 		if (dingNewest.launched) { log("DingTalk was not running: started it (open -ga DingTalk)"); dingNewest.launched = false; }
 		if (Date.now() - gmail.at > 3_600_000) { const st = await checkGmailAuth(); gmail = { at: Date.now(), state: st === "unknown" ? gmail.state : st, since: st === "ok" ? "" : gmail.since || at }; }
 		const quitters = autoQuitApps(await magicQuitList()).map(a => ({ text: `MagicQuit quits ${a} after idling; 4u misses its messages. Turn it off for ${a} in MagicQuit.`, since: at }));
-		const problems = [...healthSummary(next), ...staleSources(P.dir), ...silentSources(seen, kinds, Date.now(), 6), ...dingStale, ...quitters, ...gmailProblem(gmail.state, gmail.since), ...quotaProblem(quota)];
+		const problems = [...healthSummary(next), ...staleSources(P.dir), ...silentSources(seen, kinds, Date.now(), 6), ...dingStale, ...quitters, ...gmailProblem(gmail.state, gmail.since), ...quotaProblem(quota, fallbackModel())];
 		blockedApps.clear();
 		for (const f of failed) if (/lost Full Disk Access/.test(f.error)) blockedApps.add(f.source.startsWith("WeChat") ? "wechat" : "dingtalk");
 		if (askFda(blockedApps.size > 0, { asked: () => !!getMeta("fda_asked", P.dir), markAsked: () => setMeta("fda_asked", new Date().toISOString(), P.dir), open: url => execFile("open", [url], quietly(() => {})) })) log("asked for Full Disk Access (opened System Settings)");

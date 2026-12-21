@@ -8,10 +8,8 @@ import { homeRefusal } from "../core/phi-home.ts";
 import { kvGet, kvSet } from "../core/phidb.ts";
 import type { Hub } from "./run.ts";
 
-export const DESK = "desk", META = "meta";
+import { DESK, META } from "./desk-roles.ts";
 const KEY = "desk";
-/** How often a desk checks it still is one (ms). */
-export const DESK_TICK_MS = 15_000;
 
 interface DeskState { session?: string; was?: string; at?: number }
 const read = (): DeskState => { try { return kvGet<DeskState>(KEY, {}) ?? {}; } catch { return {}; } };
@@ -30,8 +28,6 @@ export function leaveDesk(id: string): void {
 
 /** When the desk was last claimed (ms), or undefined. */
 export const deskClaimedAt = (): number | undefined => read().at;
-/** brook 12-21: a claimant gets this long to show up live on the hub before the old desk takes the desk back. */
-export const CLAIM_GRACE_MS = 60_000;
 
 interface BoardSession { id: string; role?: string; parent?: string; cwd?: string; kind?: string }
 const sessions = async (hub: Hub): Promise<BoardSession[]> => {

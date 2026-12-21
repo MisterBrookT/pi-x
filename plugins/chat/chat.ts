@@ -8,8 +8,8 @@
  * - One conversation per pair of sessions (brook 11-10, "like a WeChat chat"): no threads, no kinds, no hop limit.
  *   Every message wakes the receiver like a user steer. Old fields (kind, thread, hop, grant) are read and ignored.
  */
-import { quietly } from "../core/stale.ts";
-import { singleInterval, stopSingle } from "../core/single-timer.ts";
+import { quietly } from "../shared/host-services.ts";
+import { interval, stopInterval } from "../shared/timers.ts";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, watch, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -253,13 +253,13 @@ export function join_(me: Peer, onNote: (n: Note) => void, root = chatRoot()) {
   let w: FSWatcher | undefined;
   try { w = watch(inbox, quietly(() => drain())); w.unref?.(); } catch {}
   const pollName = `chat-drain:${inbox}`;  // per inbox: a shared name let a second room cancel the first one's poll
-  const poll = singleInterval(pollName, drain, DRAIN_POLL_MS);  // fs.watch can miss events
+  interval(pollName, drain, DRAIN_POLL_MS);  // fs.watch can miss events
   drain();
   return {
     update(patch: Partial<Peer>) { Object.assign(me, patch); publish(); },
     /** Take a new name: the old one forwards (mail, lookups), and mail waiting under it moves along. Returns the new room. */
     rename(name: string) {
-      w?.close(); stopSingle(pollName, poll);
+      w?.close(); stopInterval(pollName);
       const oldDir = dir, oldInbox = inbox;
       const next = join_({ ...me, name, chosen: true }, onNote, root);
       writeAtomic(join(oldDir, "me.json"), { name: me.name, cwd: me.cwd, pid: 0, session: me.session, at: Date.now(), status: "gone", movedTo: name });
@@ -267,7 +267,7 @@ export function join_(me: Peer, onNote: (n: Note) => void, root = chatRoot()) {
       return next;
     },
     // A reload keeps this process alive; stop old listeners without marking the session gone.
-    pause() { w?.close(); stopSingle(pollName, poll); },
+    pause() { w?.close(); stopInterval(pollName); },
     // Leave the board but keep the inbox: mail sent while we are gone waits for the name.
     close() { this.pause(); writeAtomic(join(dir, "me.json"), { ...me, pid: 0, status: "gone", at: Date.now() }); },
   };

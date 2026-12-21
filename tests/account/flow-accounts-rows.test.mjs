@@ -2,6 +2,7 @@
 // @passes-on-base config PR 2a: fixture moved from the old accounts.json/knobs form to config.json (strict schema), behavior unchanged
 // Migration step 3: plugins/account owns the phone rows (rows) and the usage refresh (refreshAll); the old phi-anthropic
 // paths call into it (brook 11-09: the old accountkit.ts re-export shim is gone).
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";

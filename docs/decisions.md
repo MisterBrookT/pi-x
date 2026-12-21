@@ -26,3 +26,10 @@ Why the personal plugins are the way they are. Same rules as the base's docs/dec
 - **Why:** before, the release took phi's newest main whatever this repo pinned, so live could run a base and overlay pair that no pull request here had checked; and with 36 strict errors already on main, a pin bump that added one did not stand out.
 - **Cost:** a base fix reaches live only after a pin bump merges here. The error count can only shrink: a new strict error fails CI.
 - **Rollback:** `node scripts/release.mjs --rollback` returns live to the previous pair. To undo the pin selection, revert it in the base's `scripts/release.mjs`. The type baseline is never raised: revert the pull request that broke types.
+
+## 2026-12-22: Pi installs the extensions without installing the Phi app
+
+- **Decision:** `@brooktang/pi-extensions` declares native entries in `pi.extensions`. The checked app revision belongs in `phi.base`, not the npm dependency tree. CI loads the package in Pi before fetching that revision. Only the integration job and a Phi release link app files.
+- **Why:** installing the app as a dependency meant a plain Pi install depended on its checkout layout and postinstall links. Moving just the revision must not change the npm lock.
+- **Cost:** local integration tests need a separate Phi checkout. An app-only service must be requested from the host, not imported from a native entry.
+- **Rollback:** restore the previous release pair, not just one half.

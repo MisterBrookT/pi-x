@@ -12,7 +12,8 @@ import { chromium } from "playwright";
 const j = createJiti(import.meta.url);
 const { startRemoteHub } = await j.import("../../plugins/remote/hub/remote-hub.ts");
 const { remoteMessages, streamingToolRow } = await j.import("../../plugins/remote/session/remote-state.ts");
-const { webSearchTool, fetchContentTool } = await j.import("../../plugins/web/index.ts");
+const { hostEvents } = await import("../helpers/host-events.mjs");
+const { registerWebTools } = await j.import("../../plugins/web/index.ts");
 const pi = await import("@earendil-works/pi-coding-agent");
 pi.initTheme?.("dark");
 
@@ -23,17 +24,15 @@ const norm = (s) => s.replace(/\s+/g, " ").trim();
 
 // The Mac row's call line: the tool's own renderCall, captured from its registration, or Pi's default (name + JSON args).
 const macTools = new Map();
-const fakePi = { events: { on() {}, emit() {} }, on() {}, registerTool: (t) => macTools.set(t.name, t), registerCommand() {}, registerMessageRenderer() {}, registerShortcut() {}, sendMessage() {}, getSessionName: () => "x", registerFlag() {}, getFlag() {} };
-for (const reg of ["../../plugins/chat/index.ts", "../../plugins/todo/index.ts"]) { try { (await j.import(reg)).default(fakePi); } catch {} }
-for (const t of [webSearchTool(), fetchContentTool()]) macTools.set(t.name, t);
+const fakePi = { events: hostEvents(), on() {}, registerTool: (t) => macTools.set(t.name, t), registerCommand() {}, registerMessageRenderer() {}, registerShortcut() {}, sendMessage() {}, getSessionName: () => "x", registerFlag() {}, getFlag() {} };
+for (const reg of ["../../plugins/chat/index.ts", "../../plugins/todo/index.ts", "../../plugins/computer/index.ts"]) { try { (await j.import(reg)).default(fakePi); } catch {} }
+registerWebTools(fakePi);
 for (const d of [pi.createBashToolDefinition("/tmp"), pi.createReadToolDefinition("/tmp"), pi.createEditToolDefinition("/tmp"), pi.createWriteToolDefinition("/tmp")]) macTools.set(d.name, d);
 const toolSummaryMod = await j.import("../../plugins/core/tool-summary.ts");
 const { toolSummaryRenderer } = await j.import("../../plugins/core/tool-summary.ts");
 const hooked = (name) => toolSummaryRenderer(name, () => macTools.get(name));
-const { callTitle } = await j.import("../../plugins/computer/computer-render.ts");
 const ctx = (args) => ({ args, state: {}, lastComponent: undefined, invalidate() {}, toolCallId: "x", cwd: "/tmp", executionStarted: false, argsComplete: true, isPartial: false, expanded: false, showImages: false, isError: false });
 function macRow(name, args) {
-	if (name === "computer") return callTitle(args.script ?? "");
 	const t = hooked(name) ?? macTools.get(name);
 	if (t?.renderCall) return strip(t.renderCall(args, theme, ctx(args)).render(400).join("\n"));
 	return `${name}\n${JSON.stringify(args, null, 2)}`;

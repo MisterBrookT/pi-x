@@ -3,7 +3,18 @@
 // pi.setModel(the first signed-in entry) + pi.setThinkingLevel, now when idle, at turn end when busy. A session's own pick
 // (/model, Ctrl+P: a model_select not made by a role apply) wins over its role until `follow role` clears it.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { sessionEntries } from "../core/session-cache.ts";
+
+/** The session's entries, read again only when its leaf moves (a render or a tick may ask often). Pi's own session manager,
+ * no Phi host: the footer's memo (core/session-cache.ts) does the same under Phi. */
+type Entries = ReturnType<ExtensionContext["sessionManager"]["getEntries"]>;
+const memo = new WeakMap<object, { leaf: unknown; value: Entries }>();
+function sessionEntries(ctx: ExtensionContext): Entries {
+	const sm = ctx.sessionManager, leaf = sm.getLeafId(), hit = memo.get(sm);
+	if (hit && hit.leaf === leaf) return hit.value;
+	const value = sm.getEntries();
+	memo.set(sm, { leaf, value });
+	return value;
+}
 import { fallbackForPinned, isRoleApply, launchModelPinned, pickForRole, readApplyStamp, roleList, withRoleApply } from "../shared/role-models.ts";
 
 const OVERRIDE_ENTRY = "phi-model-override";

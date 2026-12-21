@@ -7,12 +7,13 @@ import { createJiti } from "jiti";
 import { mkdtempSync } from "node:fs";
 process.env.PHI_HOME = mkdtempSync("/tmp/phi-usage-");
 const jiti = createJiti(import.meta.url);
-const u = await jiti.import("../../plugins/health/usage.ts");
+const { usageSampler } = await jiti.import("../../plugins/health/usage.ts");
+const u = await jiti.import("../../plugins/health/usage-store.ts");
 const db = await jiti.import("../../plugins/core/phidb.ts");
 
 test("a sample row has cpu %, rss, heap, session, name, cwd", () => {
 	let cpu = { user: 0, system: 0 }, t = 0;
-	const s = u.usageSampler(() => cpu, () => ({ rss: 200 * 1048576, heapUsed: 50 * 1048576 }), () => t);
+	const s = usageSampler(() => cpu, () => ({ rss: 200 * 1048576, heapUsed: 50 * 1048576 }), () => t);
 	cpu = { user: 300_000, system: 200_000 }; t = 1000; // 0.5 s CPU in 1 s wall
 	u.recordUsage(s(), { session: "abc", name: "phi work", cwd: "/w" });
 	const [r] = db.logRead("proc-usage");

@@ -2,7 +2,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { colorize, preprocessEntities, renderFitted, renderMermaid, stylesToClassDefs } from "../../plugins/core/mermaid.ts";
-import { transformMermaidBlocks } from "../../plugins/mermaid/index.ts";
+import { transformMermaidBlocks as transform } from "../../plugins/mermaid/index.ts";
+import { host } from "../../plugins/mermaid/host.ts";
+const transformMermaidBlocks = (text, width) => transform(text, width, host().render);
+
+test("native Pi renders a diagram without the app and defers over-wide diagrams to Pi", () => {
+	const diagram = "\x60\x60\x60mermaid\nflowchart LR\nA-->B\n\x60\x60\x60";
+	assert.match(transform(diagram, 80), /^\x60\x60\x60text\n/);
+	assert.equal(transform(diagram, 1), diagram);
+});
 
 const AUTH_DIAGRAM = `flowchart TD
     A([Card expires<br/>every hour]) --> C[Write lock]

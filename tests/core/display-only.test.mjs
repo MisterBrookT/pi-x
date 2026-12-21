@@ -9,12 +9,13 @@ delete process.env.PI_SUBAGENT_CHILD;
 process.env.PHI_HOME = mkdtempSync("/tmp/onlyyou-home-");
 const jiti = createJiti(import.meta.url);
 const { DISPLAY_ONLY, displayOnly } = await jiti.import("../../plugins/core/display-only.ts");
+const { hostEvents } = await import("../helpers/host-events.mjs");
 const { default: health } = await jiti.import("../../plugins/health/index.ts");
 const { remoteMessages } = await jiti.import("../../plugins/remote/session/remote-state.ts");
 
 const boot = () => {
 	const h = {}, renderers = {};
-	const pi = { on: (e, f) => (h[e] = f), sendMessage() {}, getSessionName: () => "s", registerMessageRenderer: (t, r) => (renderers[t] = r) };
+	const pi = { events: hostEvents(), on: (e, f) => (h[e] = f), sendMessage() {}, getSessionName: () => "s", registerMessageRenderer: (t, r) => (renderers[t] = r) };
 	health(pi, { now: () => new Date(2026, 10, 9, 12), config: () => ({ evening: ["18:00", "07:00"] }), log() {} });
 	return { h, renderers };
 };

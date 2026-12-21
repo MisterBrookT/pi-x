@@ -12,7 +12,9 @@ import { intake, IntakeError } from "./intake.ts";
 import type { HubPlugin, RelayRule } from "../core/hub-plugin.ts";
 import { avatarFile, readFileOrUndefined, sourceIconFile } from "./avatarkit.ts";
 import { paths as proactivePaths } from "./proactive.ts";
-import "./message-kind.ts"; // the hub process draws 4u inputs as 4u cards too
+import "./phi-registrations.ts"; // the hub process draws 4u inputs as 4u cards too
+import "./state-log.ts";
+import { watchingCount } from "./settings.ts";
 import { listPeople } from "./people.ts";
 import { editMemoryLine, markMemorySeen, memoryUnseen, memoryView, removeMemoryLine } from "./proactive-memory.ts";
 import { forYouView } from "./proactive-store.ts";
@@ -56,7 +58,7 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 	const live = () => hub.liveSessions();
 	// The page shows each loop with its real buttons and where each one goes (same as the card).
 	const pdir = proactivePaths(dir).dir;
-	const forYou = () => ({ ...forYouView(dir), live: readLive(dir), macStrip: shownStrip(dir) });
+	const forYou = () => ({ ...forYouView(dir, undefined, watchingCount()), live: readLive(dir), macStrip: shownStrip(dir) });
 	let knownItems = new Set(forYou().pending.map(i => i.id));
 	const onProactive = () => {
 		const view = forYou(), list = view.pending;

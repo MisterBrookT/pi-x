@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startRecordedPi, until } from "../helpers/tui-recorder.mjs";
 // brook 2026-11-22 (/strip): these rules describe the full strip; lean (the default) folds it to one line each.
-{ const { createJiti: cj } = await import("jiti"); (await cj(import.meta.url).import("../../plugins/shared/strip-registry.ts")).applyStripPreset("full", false); }
+import { applyStripPreset } from "../../plugins/shared/strip-registry.ts";
 
 const SPIN = /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/;
 
@@ -20,6 +20,8 @@ test("helper lines on screen: one line each, spinning, with task, no per-row che
 	const r = await startRecordedPi();
 	t.after(async () => { await r.stop(); delete process.env.PHI_SUBAGENT_RUNS_DIR; });
 	await until(() => r.probe.ctx && r.writes.length > 0, 10_000, "first paint");
+	// The host binds the scratch session's storage on startup. Set the preset after that bind.
+	applyStripPreset("full", false);
 	const sid = r.probe.ctx.sessionManager.getSessionFile() ?? r.probe.ctx.sessionManager.getSessionId();
 	const put = (id, task) => { mkdirSync(join(runs, id)); writeFileSync(join(runs, id, "status.json"), JSON.stringify({ runId: id, sessionId: sid, mode: "single", state: "running", startedAt: Date.now() - 5000, steps: [{ agent: "worker", sessionName: `worker: ${task}`, status: "running", model: "phi-anthropic/claude-opus-5-5" }] })); writeFileSync(join(runs, ".active-runs", id), ""); };
 	put("run-a", "split the remote folder"); put("run-b", "fix the doctor check");

@@ -1,6 +1,7 @@
 // @area models @speed pr
 // @passes-on-base repo split 3b (2026-12-10): personal-plugin cases moved to phi-personal; the base cases are unchanged
 import assert from "node:assert/strict";
+import "../account/phi-host.mjs";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";

@@ -5,6 +5,7 @@
 // session's model changes only by its own pick. The cause was account/model-sync.ts: any session's pick (a cycle, /model,
 // an agent role, a worker's model, the phone) was set into every other session within 2 s. These tests run real Pi
 // sessions with the account plugin loaded and hold Pi's rule.
+import "./phi-host.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";

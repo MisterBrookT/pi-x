@@ -9,7 +9,7 @@ import { join } from "node:path";
 import modelRoles, { OPEN_EVENT } from "../../plugins/model-roles/index.ts";
 import { modelCommand, openModelSelector } from "../../plugins/editor/index.ts";
 import { DEFAULT_MODELS_YAML, fallbackForPinned, setModelUsable, setRole } from "../../plugins/shared/role-models.ts";
-import { stopSingle } from "../../plugins/core/single-timer.ts";
+import { stopInterval } from "../../plugins/shared/timers.ts";
 
 const MODELS = [{ provider: "phi-anthropic", id: "claude-opus-5-5" }, { provider: "phi-codex", id: "gpt-6.3-astra" }, { provider: "phi-codex", id: "gpt-6.2-sol" }, { provider: "antigravity-acp", id: "gemini-4-neon" }];
 
@@ -36,7 +36,7 @@ function session(role, { idle = true } = {}) {
 	const originalSetModel = pi.setModel;
 	pi.setModel = async (m) => { setCount++; return originalSetModel(m); };
 	const api = modelRoles(pi, { tickMs: 3_600_000 });
-	stopSingle("model-roles-apply");
+	stopInterval("model-roles-apply");
 	const fire = (n, e = {}) => handlers.get(n)?.(e, ctx);
 	return { s, ctx, pi, api, notes, entries, fire, tick: () => api.applier.check(ctx), pick: (m) => pi.setModel(m), setCount: () => setCount };
 }

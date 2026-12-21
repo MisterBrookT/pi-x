@@ -2,8 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { subagentRoles, subagentRoleGuidance } from "./subagent-policy.ts";
 import { compactStatus } from "./open-runs.ts";
-import { readConfig } from "../core/config.ts";
-import { subagentKnobs } from "./config.ts";
+import { subagentKnobs } from "./defaults.ts";
 import type { Job } from "./subagent-widget.ts";
 import { pickForRole } from "../shared/role-models.ts";
 
@@ -34,7 +33,7 @@ While it runs, the shared checks ask you to look at its direction, approach (eff
 Completion notifies this session; delegation does not grant permission. Stop and steer do not undo work already done. A run that finished OK leaves the open list once you have received its result; a failed, paused or stopped run stays until close. steer still continues a run that left.`;
 
 /** The parent session a child copies: its model, effort and the models it could switch to. */
-export type SubagentParent = { model: { provider: string; id: string }; thinking: string; available: { provider: string; id: string }[] };
+export type SubagentParent = { model: { provider: string; id: string }; thinking: string; knobs?: unknown; available: { provider: string; id: string }[] };
 
 const normalized = (id: string) => id.toLowerCase().replace(/\./g, "-");
 
@@ -51,7 +50,7 @@ export function childModel(requested: string | undefined, parent: SubagentParent
     if (!match) throw new Error(`model ${requested} is not a signed-in model; e.g. ${[...new Set(parent.available.map(m => `${m.provider}/${m.id}`))].slice(0, 8).join(", ")}`);
     chosen = match;
   } else if (agent) chosen = pickForRole(agent, parent.available) ?? parent.model;
-  const knob = subagentKnobs(readConfig().knobs).thinking ?? "low";
+  const knob = subagentKnobs(parent.knobs).thinking ?? "low";
   const thinking = chosen.thinking ?? (knob === "same" ? parent.thinking : knob);
   return `${chosen.provider}/${chosen.id}:${thinking}`;
 }
@@ -111,7 +110,7 @@ type Result = { isError?: boolean; content?: { type?: string; text?: string }[] 
 const noInterrupt = (r: Result | undefined) => !!r?.isError && Array.isArray(r.content) && r.content.some(c => /Interrupt is unsupported for .*use stop instead/.test(c?.text ?? ""));
 const text = (t: string, isError = false) => ({ content: [{ type: "text" as const, text: t }], ...(isError ? { isError } : {}), details: { mode: "management", results: [] } });
 
-export function simplifySubagent(tool: Tool, parentThinking?: () => string, parentModel?: (selected: { provider: string; id: string }) => { provider: string; id: string } | undefined, closeRun?: CloseRun, listOpen?: () => Job[]): Tool {
+export function simplifySubagent(tool: Tool, parentThinking?: () => string, parentModel?: (selected: { provider: string; id: string }) => { provider: string; id: string } | undefined, closeRun?: CloseRun, listOpen?: () => Job[], knobs?: () => unknown): Tool {
   return {
     ...tool,
     parameters: simpleSubagentParameters,
@@ -125,7 +124,7 @@ export function simplifySubagent(tool: Tool, parentThinking?: () => string, pare
     async execute(callId, params, signal, update, ctx) {
       const selected = (ctx as any)?.model;
       const model = selected && (parentModel?.(selected) ?? selected);
-      const parent = model && parentThinking ? { model, thinking: parentThinking(), available: (ctx as any).modelRegistry?.getAvailable?.() ?? [] } : undefined;
+      const parent = model && parentThinking ? { model, thinking: parentThinking(), knobs: knobs?.(), available: (ctx as any).modelRegistry?.getAvailable?.() ?? [] } : undefined;
       const request = subagentRequest(params, parent);
       // brook 12-20: stop pauses a run (upstream interrupt); upstream refuses interrupt for a workflow (and external runs)
       // with "use stop instead", so those get upstream's stop. The real tool throws that refusal (finalizeToolResult).

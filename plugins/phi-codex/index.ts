@@ -1,4 +1,6 @@
-import { quiet } from "../core/stale.ts";
+import { quiet } from "../shared/host-services.ts";
+import { accountHost, bindAccountHost } from "../account/store.ts";
+import { homedir } from "node:os";
 import { findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,7 +13,7 @@ import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import { type Account, accounts, markAlive, markDead, routable } from "../account/accounts.ts";
 import { classifyCodex } from "../shared/route-outcome.ts";
 import { accountOrder, reportAnswer } from "../account/route-log.ts";
-import { accountIdOf, codexToken } from "./codex-auth.ts";
+import { codexToken } from "./codex-auth.ts";
 
 export const PROVIDER_ID = "phi-codex";
 // pi-ai's real package dir, found by Node's resolver from this file. Pi's loader aliases the bare
@@ -91,7 +93,15 @@ const errorMessage = (model: any, text: string) => ({
 });
 
 export default async function (pi: ExtensionAPI) {
-	const stream = createPhiCodexStream();
+	bindAccountHost(pi);
+	const useLocal = () => !accountHost().accounts && !accounts("codex").length;
+	const localHome = () => process.env.CODEX_HOME || join(homedir(), ".codex");
+	const local = createPhiCodexStream({
+		accounts: () => [{ id: "local", label: "Codex CLI", provider: "codex", dir: localHome() }],
+		order: () => ["local"], report() {},
+	});
+	const routed = createPhiCodexStream();
+	const stream = (...args: Parameters<typeof routed>) => (useLocal() ? local : routed)(...args);
 	const codexModels = await loadCodexModels();
 	pi.registerProvider({
 		id: PROVIDER_ID,
@@ -100,8 +110,8 @@ export default async function (pi: ExtensionAPI) {
 		// The real token is chosen per request inside the stream; this only says "configured" when a login exists.
 		auth: { apiKey: {
 			name: "Codex CLI logins",
-			async check() { return accounts("codex").some(a => routable(a)) ? { type: "api_key" as const, source: "Codex CLI" } : undefined; },
-			async resolve() { if (!accounts("codex").some(a => routable(a))) throw new Error("phi-codex: no ChatGPT account ready"); return { auth: { apiKey: "per-request" }, source: "Codex CLI" }; },
+			async check() { if (useLocal()) return codexToken(localHome()).then(() => ({ type: "api_key" as const, source: "Codex CLI" }), () => undefined); return accounts("codex").some(a => routable(a)) ? { type: "api_key" as const, source: "Codex CLI" } : undefined; },
+			async resolve() { if (useLocal()) return { auth: { apiKey: await codexToken(localHome()) }, source: "Codex CLI" }; if (!accounts("codex").some(a => routable(a))) throw new Error("phi-codex: no ChatGPT account ready"); return { auth: { apiKey: "per-request" }, source: "Codex CLI" }; },
 		} } as any,
 		streamSimple: stream as any,
 		stream: stream as any,

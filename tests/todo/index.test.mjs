@@ -10,6 +10,7 @@ import { runInNewContext } from "node:vm";
 import { SessionManager, createEventBus } from "@earendil-works/pi-coding-agent";
 import { validateToolArguments } from "@earendil-works/pi-ai";
 import registerPlan from "../../plugins/todo/index.ts";
+import { host } from "../../plugins/todo/host.ts";
 import { renderTodoList } from "../../plugins/todo/todo-list.ts";
 import { remoteAppHtml } from "../../plugins/remote/web/build.ts";
 import { screenRows, todoPart } from "../../plugins/core/screen-state.ts";
@@ -21,6 +22,7 @@ const harness = (sm = SessionManager.inMemory()) => {
     registerMessageRenderer() {}, getActiveTools: () => ["update_plan"], setActiveTools() {},
     sendMessage(m) { sm.appendCustomMessageEntry(m.customType, m.content, m.display, m.details); },
   };
+  events.on("phi:host:todo", part => Object.assign(part, host(pi)));  // the Phi app answers like this (plugins/todo/host.ts)
   registerPlan(pi);
   const ctx = { sessionManager: sm, ui: { setWidget: (k, v) => { widgets[k] = v; }, notify: t => notes.push(t), theme: { fg: (_t, s) => s } } };
   const event = (name, payload = {}) => handlers.get(name)?.(payload, ctx);

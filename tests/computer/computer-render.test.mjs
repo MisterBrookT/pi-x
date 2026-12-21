@@ -4,9 +4,9 @@ import test from "node:test";
 import { callTitle, resultLines, scriptSummary } from "../../plugins/computer/computer-render.ts";
 import { describeOcclusion } from "../../plugins/computer/computer-api.ts";
 
-test("the call title names the operations the script performs", () => {
+test("the call title uses host verbs when supplied, otherwise a plain Pi title", () => {
 	assert.equal(
-		callTitle(`const s = await cua.observe({root:"@r1"}); await s.search({text:"x"}); await s.act({action:"press"});`),
+		callTitle(`const s = await cua.observe({root:"@r1"}); await s.search({text:"x"}); await s.act({action:"press"});`, () => ["observe", "search", "act"]),
 		"computer observe → search → act",
 	);
 	assert.equal(callTitle("return 1;"), "computer");

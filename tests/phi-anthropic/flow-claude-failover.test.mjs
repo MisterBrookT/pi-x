@@ -1,5 +1,6 @@
 // @area models @speed commit
 // @passes-on-base the account pin tests were removed with the pin; the rest is unchanged
+import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 process.env.PHI_HOME = mkdtempSync("/tmp/phi-usage-timer-");
-const { startUsage } = await import("../../plugins/health/usage.ts");
+const { startUsage } = await import("../../plugins/health/usage-store.ts");
 const { singleInterval, stopSingle } = await import("../../plugins/core/single-timer.ts");
 const db = await import("../../plugins/core/phidb.ts");
 

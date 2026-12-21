@@ -32,7 +32,8 @@ db.kvSet("session-accounts", { s1: { active: "a", at: 1 } });
 test("kv fast is a boolean", async () => {
 	db.kvSet("fast", { enabled: true });
 	const { default: fastMode } = await jiti.import("../../plugins/fast-mode/index.ts");
-	const on = {}; fastMode({ on: (e, h) => { on[e] = h; }, registerCommand() {}, registerTool() {}, events: { on() {}, emit() {} } });
+	const { hostEvents } = await import("../helpers/host-events.mjs");
+	const on = {}; fastMode({ on: (e, h) => { on[e] = h; }, registerCommand() {}, registerTool() {}, events: hostEvents() });
 	await on.session_start?.({}, { hasUI: false, ui: { notify() {}, setStatus() {} }, model: undefined });
 	assert.equal(db.kvGet("fast"), true);
 });

@@ -1,7 +1,9 @@
 // @area 4u @speed commit
 import test from "node:test";
 import assert from "node:assert/strict";
-import { askWithFallback, isQuota, quotaProblem, FALLBACK_MODEL } from "../../plugins/foryou/model-call.ts";
+import { askWithFallback, isQuota, quotaProblem } from "../../plugins/foryou/model-call.ts";
+import { fallbackModel } from "../../plugins/foryou/settings.ts";
+const FALLBACK_MODEL = fallbackModel();
 import { problemText, trackHealth, healthSummary } from "../../plugins/foryou/proactive.ts";
 
 const quotaErr = "pi exited 1: Codex error: The usage limit has been reached";
@@ -34,15 +36,16 @@ test("quota shows as a blocker on 4u, not a vague 'model call failed'", () => {
   assert.equal(problemText(quotaErr), "model out of quota");
   let h = {}; for (let i = 0; i < 3; i++) h = trackHealth(h, [{ source: "model", error: quotaErr }], [], "2026-11-03T00:00:00Z");
   assert.deepEqual(healthSummary(h).map(p => p.text), ["4u: model out of quota (model)"]);
-  assert.match(quotaProblem({ model: "openai-codex/gpt-6-luna", since: "t", fallbackOk: true })[0].text, /^Quota: openai-codex\/gpt-6-luna reached its usage limit; messages are filtered by phi-anthropic/);
-  assert.match(quotaProblem({ model: "m", since: "t", fallbackOk: false })[0].text, /not being filtered/);
-  assert.deepEqual(quotaProblem(undefined), []);
+  assert.match(quotaProblem({ model: "openai-codex/gpt-6-luna", since: "t", fallbackOk: true }, FALLBACK_MODEL)[0].text, /^Quota: openai-codex\/gpt-6-luna reached its usage limit; messages are filtered by phi-anthropic/);
+  assert.match(quotaProblem({ model: "m", since: "t", fallbackOk: false }, FALLBACK_MODEL)[0].text, /not being filtered/);
+  assert.deepEqual(quotaProblem(undefined, FALLBACK_MODEL), []);
 });
 
 // brook 12-02: "the 4u model step has failed every round since ~18:22 today ... a run of identical errors must raise one
 // 4u/health alert, not fail silently for hours." Also: the 4u pi child must use the login that refreshes (~/.codex via phi-codex).
 import { modelErrorStreak } from "../../plugins/foryou/model-call.ts";
-import { MODEL_DEFAULTS } from "../../plugins/shared/models.ts";
+import { configDefaults } from "../../plugins/core/config.ts";
+const MODEL_DEFAULTS = configDefaults().models;
 
 test("the 4u round model role goes through phi-codex, which reads and refreshes the ~/.codex login (not Pi's stale openai-codex copy)", () => {
   assert.equal(MODEL_DEFAULTS["4u-round"].provider, "phi-codex");

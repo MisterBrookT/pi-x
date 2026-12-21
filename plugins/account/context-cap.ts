@@ -7,8 +7,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { phiHome } from "../core/phi-home.ts";
-import { formatEntry, readRoleModels } from "../shared/role-models.ts";
+import { formatEntry, readRoleModels, roleModelsFile } from "../shared/role-models.ts";
 function readContextLimit(file = join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "context-limit.json")): number {
   try {
     const base = JSON.parse(readFileSync(file, "utf8")).base;
@@ -34,7 +33,7 @@ let scope = new Set<string>();
 // scoped too, ids without ':effort'. Only when the file exists (readRoleModels writes the defaults when missing, and a
 // hermetic test must not get scope it never set); a bad file adds nothing.
 const settingsFile = () => join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "settings.json");
-const rolesFile = () => join(phiHome(), "models.yaml");
+const rolesFile = roleModelsFile;
 function roleScope(): string[] {
   try { statSync(rolesFile()); } catch { return []; }
   const { table, error } = readRoleModels();

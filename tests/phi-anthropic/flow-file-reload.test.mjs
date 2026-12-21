@@ -18,8 +18,8 @@ test("file-based Pi session reload refreshes phi-anthropic's changed auth module
 	const stream = fileURLToPath(new URL("../../plugins/phi-anthropic/stream.ts", import.meta.url));
 	const source = (await readFile(new URL("../../plugins/phi-anthropic/index.ts", import.meta.url), "utf8"))
 		.replace('"./stream.ts"', JSON.stringify(stream))
-		.replace('"../core/hub-plugin.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/core/hub-plugin.ts", import.meta.url))))
-		.replace('"../core/stale.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/core/stale.ts", import.meta.url))))
+		.replace('"../account/store.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/account/store.ts", import.meta.url))))
+		.replaceAll('"../shared/host-services.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/shared/host-services.ts", import.meta.url))))
 		.replace('"../shared/pi-catalog.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/shared/pi-catalog.ts", import.meta.url))));
 	await writeFile(entry, source);
 	// Polling is tested separately; this fixture isolates transitive auth-module reloading.

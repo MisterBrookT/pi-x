@@ -6,7 +6,6 @@
  * the displayed lines; the extension wraps them in a Text component.
  */
 
-import { computerVerbs } from "../core/tool-summary.ts";
 import type { ScriptEvent } from "./computer-api.ts";
 
 /** Longest script preview shown collapsed, in lines. */
@@ -23,8 +22,8 @@ export const scriptSummary = (script: string, maxLines = COLLAPSED_SCRIPT_LINES)
 };
 
 /** One-line title: what the script did, not that it ran. */
-export const callTitle = (script: string): string => {
-	const verbs = computerVerbs(script);
+export const callTitle = (script: string, computerVerbs?: (script: string) => string[]): string => {
+	const verbs = computerVerbs?.(script) ?? [];
 	return verbs.length ? `computer ${verbs.join(" → ")}` : "computer";
 };
 

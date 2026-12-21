@@ -11,7 +11,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { screenRows, statusPart, todoPart, screenOrder } from "../../plugins/core/screen-state.ts";
-await import("../../plugins/foryou/registrations.ts"); // 4u registers its row (brook 12-10 repo split)
+await import("../../plugins/foryou/phi-registrations.ts"); // 4u registers its row (brook 12-10 repo split)
 const SCREEN_ORDER = screenOrder();
 import { shownRow, subagentLine } from "../../plugins/core/subagent-line.ts";
 import { renderTodoList } from "../../plugins/todo/todo-list.ts";

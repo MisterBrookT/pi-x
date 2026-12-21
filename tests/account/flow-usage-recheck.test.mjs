@@ -2,6 +2,7 @@
 // brook 2026-12-06: live() keeps a limited account blocked until a usage reading taken after `until` shows quota. The
 // hub's poll failed for days ("fetch failed"), so Codex (apple) stayed blocked. A session re-reads usage itself for
 // limited accounts whose `until` has passed with no newer reading, at most every RECHECK_MS.
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { RECHECK_MS, needsReading, recheck, resetRecheck } from "../../plugins/account/usage-recheck.ts";

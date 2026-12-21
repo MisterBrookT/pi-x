@@ -4,25 +4,37 @@
  * Tool `chat` (brook 12-17: "chat is only send and receive"): send, board (live sessions and what they do), set.
  * A reply is just a message; nothing waits on it.
  */
-import { registerMessageRenderer } from "../core/shown-renderers.ts";
-import { quietly } from "../core/stale.ts";
-import { nativeCallText } from "../core/tool-summary.ts";
-import { singleInterval } from "../core/single-timer.ts";
-import { onTalkChange, setTalk, talkText, TALK_STATUS , loadTalk, TALK_QUEUE_MSG, TALK_QUEUE_STATUS, talkQueueText, talkQueueList, talkQueueRead } from "../core/talk.ts";
-import { renderInjection } from "../core/inject.ts";
+import { registerRenderer } from "../shared/message-renderer.ts";
+import { hostBridge, needsHost, quietly } from "../shared/host-services.ts";
+import { interval } from "../shared/timers.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { talkVia } from "../shared/talk-send.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Box, Markdown, Text } from "@earendil-works/pi-tui";
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { readFileSync } from "node:fs";
 import { execFile } from "node:child_process";
-import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
 import { activeBoard, board, boardName, groupedBoard, chatRoot, claimName, fixedName, isLive, peerByName, nameBase, nameFree, nameOfSession, nameProblem, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
-import { startAsleep, type AlertDeps } from "./alert.ts";
-import { BACKGROUND_CHANGED, backgroundState } from "../core/background-state.ts";
-import { livePiPid } from "./live-session-id.ts";
+import { BACKGROUND_CHANGED, backgroundState } from "../shared/background-state.ts";
+
+type Launch = (cwd: string, session?: string) => Promise<void>;
+/** What the Phi app lends chat (plugins/chat/host.ts): talk mode, waking a session that is not running, the hub's groups. */
+export interface ChatHost {
+	talk: {
+		load(session: string, send: (m: never, o?: never) => void): void; set(): { on: boolean; delivered: number };
+		onChange(f: () => void): void; text(): string; queueText(): string;
+		queueList(): { id: string; kind: string; summary: string }[]; queueRead(id: string): string | undefined;
+		STATUS: string; QUEUE_STATUS: string; QUEUE_MSG: string; renderQueue: Parameters<ExtensionAPI["registerMessageRenderer"]>[1];
+	};
+	/** Start a session that is asleep in its own folder (once per cooldown); `launch` is the test seam. */
+	wake(name: string, root: string, now: number, launch?: Launch): Promise<boolean>;
+	/** The pid of a live Pi in the host's tmux server for this session id. */
+	livePiPid(session: string): Promise<number | undefined>;
+	/** The hub's groups of sessions (GET /api/groups); none when it is not running. */
+	groups(): Promise<{ id: string; members: string[] }[]>;
+}
+const NO_TALK = needsHost("/talk", "its message queue and the talk state that outlives a restart");
+const NO_WAKE = needsHost("chat wake", "the tmux server that starts a session in its folder");
 
 /** Every chat message to a live session arrives like a user steer (brook 11-09: "only steer is needed, that is much
  *  more simple"): busy, at its next step mid-job; idle, it starts a turn. */
@@ -41,7 +53,7 @@ export function format(n: Pick<Note, "from" | "text">): string {
 const replyLine = (from: string) => `(reply: chat send to="${from}")`;
 
 /** Test seam: how wake:true starts a session (default: alert.ts launches Pi). */
-export const wakeDeps: { launch?: AlertDeps["launch"] } = {};
+export const wakeDeps: { launch?: Launch } = {};
 /** Test seam: how the tmux command that passes pane titles out runs. */
 export const titleDeps: { tmux: (args: string[]) => void } = {
   tmux: args => { execFile("tmux", args, { timeout: 5_000 }, quietly(() => {})); },
@@ -56,6 +68,9 @@ function passTitleOut() {
 }
 
 export default function (pi: ExtensionAPI) {
+  const bridge = hostBridge<ChatHost>("chat");
+  const host = () => bridge.get();
+  bridge.bind(pi);
   let me: Peer | undefined;
   let room: ReturnType<typeof join_> | undefined;
   let sent: (Note & { to: string }) | undefined;  // last message sent, rendered as a bubble in this pane
@@ -67,11 +82,19 @@ export default function (pi: ExtensionAPI) {
   };
 
   // /talk (brook 11-08): hold job reports and session replies while brook talks here; /talk again lets them in.
+  // The queue is the Phi app's (every Phi plugin sends through it), so plain Pi has no /talk: the command says why.
   let talkUi: { setStatus(k: string, v: string | undefined): void } | undefined;
-  const talkStatus = () => { talkUi?.setStatus?.(TALK_STATUS, talkText() || undefined); talkUi?.setStatus?.(TALK_QUEUE_STATUS, talkQueueText() || undefined); };
-  onTalkChange(talkStatus);
-  // brook 11-11: the batch delivered when talk ends is one injection row; talk_queue lets the agent peek meanwhile.
-  registerMessageRenderer(pi, TALK_QUEUE_MSG, renderInjection);
+  const talkStatus = () => { const t = host().talk; if (!t) return; talkUi?.setStatus?.(t.STATUS, t.text() || undefined); talkUi?.setStatus?.(t.QUEUE_STATUS, t.queueText() || undefined); };
+  let talkWired = false;
+  // The host may load after this plugin: wire its talk mode the first time it answers (load, then every session start).
+  const wireTalk = () => {
+    const t = host().talk;
+    if (!t || talkWired) return;
+    talkWired = true;
+    t.onChange(talkStatus);
+    // brook 11-11: the batch delivered when talk ends is one injection row; talk_queue lets the agent peek meanwhile.
+    registerRenderer(pi, t.QUEUE_MSG, t.renderQueue);
+  };
   pi.registerTool({
     name: "talk_queue",
     label: "Talk queue",
@@ -79,17 +102,23 @@ export default function (pi: ExtensionAPI) {
       "list: the queued items (id, kind, one line). read id=…: the full text of one item; it stays queued.",
     parameters: Type.Object({ action: StringEnum(["list", "read"]), id: Type.Optional(Type.String()) }),
     async execute(_id, p) {
-      const out = (t: string) => ({ content: [{ type: "text" as const, text: t }], details: {} });
-      if (p.action === "read") { const t = p.id ? talkQueueRead(p.id) : undefined; return out(t ?? `no queued item ${p.id ?? ""}`.trim()); }
-      const l = talkQueueList();
+      const out = (x: string) => ({ content: [{ type: "text" as const, text: x }], details: {} });
+      const q = host().talk;
+      if (!q) return out(NO_TALK);
+      if (p.action === "read") { const x = p.id ? q.queueRead(p.id) : undefined; return out(x ?? `no queued item ${p.id ?? ""}`.trim()); }
+      const l = q.queueList();
       return out(l.length ? l.map(x => `${x.id} ${x.kind}: ${x.summary}`).join("\n") : "the talk queue is empty");
     },
   });
+  wireTalk();
   pi.registerCommand?.("talk", {
     description: "Talk without interruptions: job reports and session replies wait until /talk again",
     handler: async (_args, ctx) => {
+      wireTalk();
+      const t = host().talk;
+      if (!t) return ctx.ui.notify(NO_TALK, "warning");
       talkUi = ctx.ui;
-      const r = setTalk();
+      const r = t.set();
       ctx.ui.notify(r.on ? "Talk on: reports and replies wait. /talk again lets them in." : `Talk off${r.delivered ? `: ${r.delivered} waiting message${r.delivered > 1 ? "s" : ""} delivered` : ""}`, "info");
     },
   });
@@ -97,7 +126,8 @@ export default function (pi: ExtensionAPI) {
     // /reload emits session_shutdown before this event. Rejoining is required: the old room wrote gone.
     room?.close(); room = undefined; me = undefined;
     talkUi = ctx.ui;
-    { const sid = ctx.sessionManager?.getSessionId?.(); if (sid) loadTalk(sid, pi.sendMessage.bind(pi) as never); }
+    bridge.bind(pi); wireTalk();
+    { const sid = ctx.sessionManager?.getSessionId?.(); if (sid) host().talk?.load(sid, pi.sendMessage.bind(pi) as never); }
     talkStatus();
     // brook 12-06: the board name is the Pi session name, one source of truth. A session without one gets its folder
     // name (kaji, mango-2), written back as its session name; learn always has its fixed name.
@@ -115,7 +145,7 @@ export default function (pi: ExtensionAPI) {
     room = join_(me, receive);
     title(ctx); passTitleOut();
     setTimeout(quietly(() => title(ctx)), 0);  // Pi writes "π - name - cwd" after extensions start
-    clearInterval(timer); timer = singleInterval("chat-board", () => publish(), TICK_MS);
+    clearInterval(timer); timer = interval("chat-board", () => publish(), TICK_MS, pi);
   });
   // The terminal tab/pane title is the board name ("mango-2"), so Otty tabs match the board.
   // Pi rewrites the title on session_info_changed and some redraws; re-apply ours after it.
@@ -166,7 +196,7 @@ export default function (pi: ExtensionAPI) {
     room = undefined;
   });
 
-  registerMessageRenderer(pi, MSG, (message: any, { expanded }: any, theme: any) => {
+  registerRenderer(pi, MSG, (message: any, { expanded }: any, theme: any) => {
     const n = message.details as Note;
     // brook 11-05: a card like a tool call (Pi's box): the sender on top, the message as markdown below (all of it,
     // as Pi shows it), and the reply line only when expanded (ctrl+o).
@@ -183,11 +213,7 @@ export default function (pi: ExtensionAPI) {
 
   /** Groups from the hub (GET /api/groups); none when it is not running. */
   const hubGroups = async (): Promise<{ id: string; members: string[] }[]> => {
-    try {
-      const token = readFileSync(remoteTokenPath, "utf8").trim();
-      const res = await fetch(`http://127.0.0.1:${remoteDefaultPort}/api/groups`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(1500) });
-      return res.ok ? ((await res.json()) as { groups?: { id: string; members: string[] }[] }).groups ?? [] : [];
-    } catch { return []; }
+    try { return await host().groups?.() ?? []; } catch { return []; }
   };
   const showGrouped = (ps: Peer[], groups: { id: string; members: string[] }[]) => {
     const parts = groupedBoard(ps, groups, board());
@@ -215,7 +241,7 @@ export default function (pi: ExtensionAPI) {
       wake: Type.Optional(Type.Boolean({ description: "send: the session is not running; leave the message and start it" })),
     }),
     renderCall(args, theme) {
-      return new Text(nativeCallText("chat", args, theme), 0, 0);
+      return new Text(theme.fg("toolTitle", theme.bold("chat")) + (args.action ? " " + theme.fg("accent", [args.action, args.action === "send" ? args.to : ""].filter(Boolean).join(" ")) : ""), 0, 0);
     },
     renderResult(r, _o, theme, context) {
       const n = (r.details as { sent?: Note & { to: string } } | undefined)?.sent;
@@ -243,14 +269,15 @@ export default function (pi: ExtensionAPI) {
         const to = find(p.to, undefined, me.name);
         if (typeof to !== "string") return to.error;
         const live = isLive(to), peer = peerByName(to);
-        const livePid = peer?.session ? await livePiPid(peer.session) : undefined;
+        if (!live && p.wake && !host().wake) throw new Error(`${NO_WAKE}. Nothing was sent; resend with queue:true to leave it in ${to}'s inbox.`);
+        const livePid = peer?.session ? await host().livePiPid?.(peer.session) : undefined;
         if (!live && livePid && p.wake) throw new Error(`"${to}" is not on the board, but session ${peer?.session} already has a live Pi (pid ${livePid}); refusing a duplicate.`);
         // brook 12-11: a send to a session that is not running fails loudly; queue or wake are explicit choices.
         if (!live && !p.queue && !p.wake) throw new Error(`"${to}" is not running; nobody will read this until it is restarted. Resend with queue:true to leave it in its inbox, or wake:true to start it.`);
         const n = send(me.name, to, p.message);
         sent = { ...n, to };
         if (!live && !p.wake) return `Queued in ${to}'s inbox. "${to}" is not running; it reads this only when restarted.`;
-        if (!live) woke = startAsleep(to, chatRoot(), Date.now(), wakeDeps.launch);
+        if (!live) woke = host().wake!(to, chatRoot(), Date.now(), wakeDeps.launch);
         return `Sent to ${to}.` + (!live ? ` "${to}" was not running; starting it now, it reads this when it comes up.` : "");
       })();
       const details = p.action === "send" && sent ? { sent } : {};

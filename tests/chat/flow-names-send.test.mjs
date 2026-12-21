@@ -15,11 +15,12 @@ const chat = await jiti.import("../../plugins/chat/chat.ts");
 const peer = (name, extra = {}) => ({ name, cwd: "/x", pid: process.pid, at: 0, status: "idle", doing: "", ...extra });
 
 // One fake Pi with a real session name; returns its handlers and the chat tool.
+const { hostEvents } = await import("../helpers/host-events.mjs");
 async function session(root, t, { cwd, sid, name }) {
   process.env.PHI_CHAT_DIR = root;
   const registerChat = await jiti.import("../../plugins/chat/index.ts", { default: true });
   const h = {}, tools = {}, s = { name };
-  const pi = { events: { on() {}, emit() {} }, on: (e, f) => { (h[e] ??= []).push(f); }, registerTool: (x) => { tools[x.name] = x; }, registerMessageRenderer() {}, sendMessage() {}, registerCommand() {},
+  const pi = { events: hostEvents(), on: (e, f) => { (h[e] ??= []).push(f); }, registerTool: (x) => { tools[x.name] = x; }, registerMessageRenderer() {}, sendMessage() {}, registerCommand() {},
     getSessionName: () => s.name, setSessionName: (n) => { s.name = n; for (const f of h.session_info_changed ?? []) f({ name: n }, ctx); } };
   const ctx = { cwd, hasUI: false, sessionManager: { getSessionId: () => sid }, ui: {} };
   registerChat(pi);

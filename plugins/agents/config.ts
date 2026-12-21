@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { bool, obj, type ConfigPart } from "../core/config-nodes.ts";
+import type { ConfigPart } from "../core/config-nodes.ts";
 
 export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
@@ -178,6 +178,8 @@ export function promptText(role: Role, dir = agentDir()): string | undefined {
 // brook 12-14: workflows are opt-in. `agents.workflows` (config.json) defaults to off; off = /run and the run tool say
 // "workflows are off" and the hub starts no run machinery (no run store, no timer, no sessions).
 export const config: ConfigPart = {
-	fields: { agents: obj({ workflows: bool("workflows on: /run, the run tool and the palette's Run workflow start runs in the hub") }) },
+	// The base's obj()/bool() builders produce exactly these nodes; written out so this file needs no Phi module at run time
+	// (the plugin imports it for loadAgents; only the type above is the Phi app's, and types are erased).
+	fields: { agents: { t: "obj", fields: { workflows: { t: "bool", what: "workflows on: /run, the run tool and the palette's Run workflow start runs in the hub" } }, complete: false } },
 	defaults: { agents: { workflows: false } },
 };

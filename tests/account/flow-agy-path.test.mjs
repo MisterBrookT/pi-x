@@ -1,6 +1,7 @@
 // @area models @speed commit
 // brook 2026-12-19: "agy path: one path. Homebrew owns agy at /opt/homebrew/bin/agy (no ~/.local/bin/agy). agyBinary(): use
 // exactly one: resolve `agy` on PATH, else /opt/homebrew/bin/agy; the same path is used in loginCommand and in the README."
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";

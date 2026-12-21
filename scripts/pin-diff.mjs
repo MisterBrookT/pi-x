@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// brook 2026-12-16 ("a pin bump PR took 4.7 min, budget 3"): a PR that only moves the phi pin (@brooktang/pi-x in
-// package.json and package-lock.json) is not a foundation change. The gate selects tests by the phi files changed between
+// Moving only phi.base is not a foundation change. The gate selects tests by the phi files changed between
 // the old and the new pin, as if those files had changed here: they reach this repo's tests through the linked base
 // (plugins/core, scripts/*, tests/helpers/*, ...) and the import graph; a phi foundation (the hermetic preload, the runner,
 // phi's package files) still runs the whole tier. The nightly bump already ran the full suite on the new pin.
@@ -21,13 +20,15 @@ const git = (args, cwd) => execFileSync("git", args, { cwd, encoding: "utf8", en
 
 /** "git+https://host/x.git#<sha>" -> {url, sha}. */
 export function pinOf(pkgText) {
-	const m = /^git\+(.+)#([0-9a-f]{7,40})$/.exec(JSON.parse(pkgText).dependencies?.[PKG] ?? "");
+	const pkg = JSON.parse(pkgText);
+	const m = /^git\+(.+)#([0-9a-f]{7,40})$/.exec(pkg.phi?.base ?? pkg.dependencies?.[PKG] ?? "");
 	return m ? { url: m[1], sha: m[2] } : undefined;
 }
 
 /** package.json or package-lock.json text with the pin's sha, resolved url, integrity and version blanked. */
 export function stripPin(text) {
 	const j = JSON.parse(text);
+	if (j.phi?.base) j.phi.base = "pin";
 	if (j.dependencies?.[PKG]) j.dependencies[PKG] = "pin";
 	if (j.packages?.[""]?.dependencies?.[PKG]) j.packages[""].dependencies[PKG] = "pin";
 	const e = j.packages?.[`node_modules/${PKG}`];

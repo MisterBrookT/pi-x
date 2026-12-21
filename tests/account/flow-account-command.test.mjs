@@ -3,6 +3,7 @@
 // (ok / signed out; disabled ones are not listed), 5h % left and reset, 7d % left and reset ..., and login end date (refreshTokenExpiresAt)
 // with days left. Plain, footer-like text: no decorative dots/glyphs, no emoji. For a signed-out account print the exact
 // sign-in command: `CLAUDE_CONFIG_DIR=<dir> claude auth login`."
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { accountTable } from "../../plugins/account/account-table.ts";

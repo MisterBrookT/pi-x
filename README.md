@@ -1,35 +1,29 @@
-# phi-personal
+# Pi extensions
 
-brook's phi plugins, on the phi base (MisterBrookT/phi, pinned in package.json). The base is plain Pi plus the phone app;
-everything else is here:
+Run shell jobs, delegate work to subagents and search the web from Pi. The package also integrates with Phi, but installing it does not install the app.
 
-- Pi extras: subagents (worker, scout in `agents/`), `job` (shell jobs), `session` (start long-lived sessions), todo (`update_plan`), question, footer, editor,
-  context, mermaid, web search and fetch, fast mode, resume, state, terminal support.
-- Personal: 4u (foryou), accounts, the Claude and Codex providers (phi-anthropic, phi-codex), chat, computer use,
-  image-gen, btw, history, health (`/health`: summary, dev, <repo>, agents, mac).
+## Try it in Pi
 
-`plugins/shared/` holds the few modules 2+ of these plugins share that the base no longer uses (models, ask-question,
-route-outcome, ...); `../core/` is the base's core, linked in.
+With Node 22 or newer and Pi installed, run from this checkout:
 
-## How it fits
+```sh
+npm ci
+npm run test:standalone
+pi -e "$PWD"
+```
 
-- A Pi package (`pi.extensions` in package.json). Pi loads it next to the base: `~/.pi/agent/settings.json` `packages`
-  lists `~/.phi/live` (the base) and `~/.phi/live/personal` (this repo).
-- The base finds this package's `plugins/<name>/{config,web,hub}.ts` parts by itself (base `plugins/core/installed.ts`).
-- `scripts/link-base.mjs` (npm postinstall) links the base's shared folders (plugins/core, remote, ..., state, scripts,
-  tests/helpers, tests/fixtures) into this checkout, so `../core/x.ts` imports resolve to the base. The links are
-  git-ignored through `.git/info/exclude`. The base skips symlinked plugin folders, so nothing loads twice.
-  Default target: `.base/`, a copy of the pinned dependency (Node strips TypeScript types only outside node_modules).
-  The live Mac links to the live base release instead (base `scripts/release.mjs`).
+Pi discovers the entries in `package.json` under `pi.extensions`. Providers still need their own sign-in. Features that use the Phi hub, phone UI or shared state need a running host.
 
-## Develop and test
+## Test the Phi integration
 
-    npm install                      # installs the pinned base and links it
-    node scripts/test.mjs            # commit + pr tests, no browser (CI adds --browser and --affected: only the
-                                     # files the PR can affect; flaky ones go to tests/quarantine.json)
-    node scripts/test.mjs --tier nightly --browser
-    node --test tests/<file>.test.mjs   # one file (set PHI_PACKAGES=$PWD)
+Use a separate Phi checkout at the revision in `package.json` under `phi.base`. Install its dependencies there first. Then from this checkout:
 
-Bump the base: change the sha after `#` in package.json, `npm install`, run the tests.
+```sh
+npm run link-base -- /path/to/phi
+npm test
+npm run check
+```
 
-Method docs: [models and accounts](docs/method/models.md), [tools and Mac UI](docs/method/tools.md), [alerts](docs/method/alerts.md).
+The link step is explicit. CI tests standalone Pi first, then checks the pinned pair. A release links its own app checkout and loads the package beside it. Moving the integration pin alone does not change the npm lock.
+
+[Roles and workflows](docs/agents.md) | [Models and accounts](docs/method/models.md) | [Tools and Mac UI](docs/method/tools.md) | [Alerts](docs/method/alerts.md)

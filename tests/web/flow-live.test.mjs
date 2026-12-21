@@ -9,11 +9,12 @@ import { fetchPage } from "../../plugins/web/fetch.ts";
 const live = process.env.PHI_LIVE_WEB === "1";
 const providers = {
 	claude: providersFor({ provider: "phi-anthropic", id: "claude-opus-5-5" })[0],
-	codex: providersFor({ provider: "phi-codex" })[0],
+	codex: providersFor({ provider: "phi-codex", id: "gpt-6.2-sol" })[0],
 	exa: exaProvider,
 	duckduckgo: duckDuckGoProvider,
 };
 for (const [name, p] of Object.entries(providers)) test(`live ${name} search`, { skip: !live }, async () => {
+	assert.equal(p.name, name);
 	const t0 = Date.now();
 	const r = await p.run("Node.js 24 release date", { numResults: 3 });
 	console.log(`${name}: ${Date.now() - t0} ms, ${r.results.length} links, answer ${r.answer ? r.answer.length : 0} chars`);

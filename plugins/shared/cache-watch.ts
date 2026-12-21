@@ -3,11 +3,9 @@
 // The daily check is scripts/cache-watch.mjs (svkit service `cache-watch`); it writes the one line the footer shows.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { kvGet, kvSet, logAdd, logRead } from "../core/phidb.ts";
-import { homedir } from "node:os";
+import { dataDir as home, kvGet, kvSet, logAdd, logRead } from "../account/store.ts";
 import { dirname, join } from "node:path";
 
-const home = () => process.env.PHI_HOME ?? join(homedir(), ".phi");
 // brook 11-20: code-written, so in phi.db: log kind "cache-event" ({"type":"prompt-changed"|"prefix-miss",...}) and
 // kv "cache-daily" ({"YYYY-MM-DD": {"<session id>": {"name","cacheRead","cacheWrite"}}}, last 14 days).
 // `h` = the Phi home (tests pass their own).
@@ -42,12 +40,12 @@ function changedParts(a: Snapshot, b: Snapshot): string[] {
   return a.tools !== b.tools ? [...names, "tools"] : names;
 }
 
-export interface PromptChanged { type: "prompt-changed"; time: string; session: string; name: string; sections: string[]; cacheRead: number; cacheWrite: number }
+export interface PromptChanged { type: "prompt-changed" | "prefix-miss"; time: string; session: string; name: string; sections: string[]; cacheRead: number; cacheWrite: number }
 export function appendEvent(e: PromptChanged, h = home()) { logAdd("cache-event", e, Date.parse(e.time) || Date.now(), h); }
-export const cacheEvents = (h = home()): PromptChanged[] => logRead("cache-event", 0, h).map(r => r.data);
+export const cacheEvents = (h = home()): PromptChanged[] => logRead("cache-event", 0, h).map(r => r.data as PromptChanged);
 export const cacheDaily = (h = home()): Record<string, Record<string, { name: string; cacheRead: number; cacheWrite: number }>> => kvGet("cache-daily", {}, h) ?? {};
 function addDaily(day: string, session: string, name: string, read: number, write: number, h = home()) {
-  const all: any = cacheDaily(h);
+  const all = cacheDaily(h);
   const s = (all[day] ??= {})[session] ??= { name, cacheRead: 0, cacheWrite: 0 };
   s.name = name; s.cacheRead += read; s.cacheWrite += write;
   for (const d of Object.keys(all).sort().slice(0, -14)) delete all[d];
@@ -86,7 +84,7 @@ export function registerCacheWatch(pi: any, opts: { now?: () => number; home?: s
       floorRun = stuck ? floorRun + 1 : 0;
       if (floorRun >= CACHE_MISS_RUN && !alerted) {
         alerted = true;
-        appendEvent({ type: "prefix-miss", time: new Date(t).toISOString(), session, name, sections: [], cacheRead: read, cacheWrite: write } as any, opts.home);
+        appendEvent({ type: "prefix-miss", time: new Date(t).toISOString(), session, name, sections: [], cacheRead: read, cacheWrite: write }, opts.home);
         try { mkdirSync(dirname(opts.line ?? cacheLinePath()), { recursive: true }); writeFileSync(opts.line ?? cacheLinePath(), `cache: ${name} reads only the system prompt (${floorRun} calls, writes ${Math.round(write / 1000)}K each)\n`); } catch {}
       }
       if (!stuck) alerted = false;

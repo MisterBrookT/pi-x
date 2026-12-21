@@ -2,20 +2,19 @@ import { createBashToolDefinition, type ExtensionAPI, truncateTail } from "@eare
 import { StringEnum } from "@earendil-works/pi-ai";
 import { talkVia } from "../shared/talk-send.ts";
 import { adoptRunning, dropFinished } from "./adopt-running.ts";
-import { SUBAGENT_JOBS_SEEN, runningAgents } from "../core/subagent-line.ts";
-import { takeTurnResume, TURN_RESUME_TEXT } from "../core/turn-resume.ts";
+import { SUBAGENT_JOBS_SEEN, runningAgents } from "../shared/subagent-line.ts";
 import { Type } from "typebox";
-import { quiet } from "../core/stale.ts";
-import { BACKGROUND_CHANGED, BACKGROUND_JOB_END, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState, type JobInfo, type JobState, unreachable } from "../core/background-state.ts";
+import { BACKGROUND_CHANGED, BACKGROUND_JOB_END, BACKGROUND_STATE_QUERY, backgroundState, type BackgroundState, type JobInfo, type JobState, unreachable } from "../shared/background-state.ts";
 import { subagentSnapshot } from "./subagent-snapshot.ts";
 import { watchMemory, type TreeRead } from "./memory.ts";
 import { holdersText, isHeavy, takeSlot, type Slot } from "./slots.ts";
-import { readConfig } from "../core/config.ts";
-import { JOB_DEFAULTS } from "./config.ts";
-import type { JobKnobs } from "./config.ts";
+import { guard, hostServices } from "../shared/host-services.ts";
+import { join } from "node:path";
+import { JOB_DEFAULTS } from "./defaults.ts";
+import type { JobKnobs } from "./defaults.ts";
 import { clock, createTracker, type Item, type Wake } from "../shared/tracker.ts";
 import { CHECK_CHANGED, registerCheckTool, sharedClock } from "../shared/check-clock.ts";
-import { publishSubagentChecks, SUBAGENT_CHECKS_CHANGED } from "../core/subagent-line.ts";
+import { publishSubagentChecks, SUBAGENT_CHECKS_CHANGED } from "../shared/subagent-line.ts";
 
 /** pi-intercom detach request: pi-subagents emits it when a child asks its supervisor (the question itself wakes via upstream). */
 const SUBAGENT_ASKED = "pi-intercom:detach-request";
@@ -133,7 +132,12 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 	const wake = (_w: Wake) => {};  // ends and questions arrive as the role's own message
 	// Helper lines show their next quiet check (brook 11-10); the subagents plugin redraws on jobs-changed.
 	const publishChecks = () => { publishSubagentChecks(tracker.list(), checks.next()); quiet(() => pi.events.emit(SUBAGENT_CHECKS_CHANGED, {})); };
-	const jobKnobs = (): JobKnobs => { const k = memory.knobs?.(); if (k) return { ...JOB_DEFAULTS, ...k }; try { return { ...JOB_DEFAULTS, ...(readConfig().knobs as unknown as { jobs?: Partial<JobKnobs> }).jobs }; } catch { return JOB_DEFAULTS; } };
+	const quiet = <T>(fn: () => T) => guard(fn, pi);
+	const slotDir = () => {
+		const home = hostServices(pi).phiHome?.();
+		return memory.slotDir ?? (home ? join(home, "slots") : undefined);
+	};
+	const jobKnobs = (): JobKnobs => { const k = memory.knobs?.(); if (k) return { ...JOB_DEFAULTS, ...k }; try { return { ...JOB_DEFAULTS, ...(hostServices(pi).readConfig?.().knobs as { jobs?: Partial<JobKnobs> } | undefined)?.jobs }; } catch { return JOB_DEFAULTS; } };
 	const sessionName = (ctx: any) => { try { return ctx?.sessionManager?.getSessionName?.() || String(ctx?.cwd ?? "").split("/").at(-1) || ""; } catch { return ""; } };
 	// brook 12-19: plain bash takes a heavy slot too (slots.ts): a heavy command waits up to its own timeout, holds the slot
 	// for its run and frees it on its result (error and abort included). Light commands return at once (one regex).
@@ -142,7 +146,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 	pi.on("tool_call", async (event: any, ctx: any) => {
 		if (event.toolName !== "bash" || !isHeavy(String(event.input?.command ?? ""))) return undefined;
 		const timeout = Number(event.input?.timeout) > 0 ? Number(event.input.timeout) : BASH_SLOT_WAIT_S;
-		const got = await takeSlot({ cmd: String(event.input.command), session: sessionName(ctx), n: jobKnobs().heavySlots, timeoutMs: timeout * 1000, signal: ctx?.signal, dir: memory.slotDir, tickMs: memory.slotTickMs });
+		const got = await takeSlot({ cmd: String(event.input.command), session: sessionName(ctx), n: jobKnobs().heavySlots, timeoutMs: timeout * 1000, signal: ctx?.signal, dir: slotDir(), tickMs: memory.slotTickMs });
 		if ("timedOut" in got) return { block: true, reason: `no heavy slot within ${timeout} s: ${holdersText(got.holders)}; knobs.jobs.heavySlots` };
 		bashSlots.set(event.toolCallId, { slot: got, note: got.holders.length ? `waited ${Math.round(got.waitedMs / 1000)} s for a heavy slot: held by ${got.holders.map(h => `${h.session || `pid ${h.pid}`} (${h.cmd.slice(0, 30)})`).join(", ")}` : "" });
 		return undefined;
@@ -290,9 +294,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 		if (ctx.hasUI) checks.show(ctx.ui);  // the clock paints the check time (CHECK_STATUS)
 		armQuiet(); if (sessionId) checks.session(sessionId);  // the schedule carries over a /reload (brook 11-18)
 		showStatus(ctx);
-		if (sessionId && takeTurnResume(sessionId)) {
-			pi.sendMessage({ customType: "phi-reload-resume", content: TURN_RESUME_TEXT, display: true }, { triggerTurn: true, deliverAs: "followUp" });
-		}
+
 	});
 	// brook 11-18: no per-request "[ACTIVE BACKGROUND WORK]" line ("we don't need every reminder after each turn").
 	// The start result, ends, questions and the shared check are enough; the footer still shows what runs.
@@ -360,7 +362,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 			armQuiet(); checks.progress();
 			showStatus(ctx);
 			const guard = watchMemory(job.id, {
-				...memory, label: jobLabel(job.command), session: sessionName(ctx),
+				...memory, knobs: jobKnobs, label: jobLabel(job.command), session: sessionName(ctx),
 				warn: (text) => { if (job.state === "running" && !job.host.closed()) job.host.send({ customType: "phi-background", content: text, display: true, details: { id: job.id, memory: true } }, { triggerTurn: true, deliverAs: "followUp" }); },
 				kill: (reason) => { if (job.state !== "running") return; job.killed = reason; job.controller.abort(); },
 			});
@@ -379,7 +381,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 				try {
 					// brook 12-19: a heavy job waits for a Mac-wide slot (slots.ts), says so in its output and to its session, then starts.
 					if (isHeavy(job.command)) {
-						const got = await takeSlot({ cmd: job.command, session: sessionName(ctx), n: jobKnobs().heavySlots, signal: job.controller.signal, dir: memory.slotDir, tickMs: memory.slotTickMs,
+						const got = await takeSlot({ cmd: job.command, session: sessionName(ctx), n: jobKnobs().heavySlots, signal: job.controller.signal, dir: slotDir(), tickMs: memory.slotTickMs,
 							onWait: (text) => { job.output = `${text}\n`; if (!job.host.closed()) { job.host.changed(); job.host.send({ customType: "phi-background", content: `Job ${job.id} is ${text}; it starts by itself.`, display: true, details: { id: job.id, slot: true } }, { triggerTurn: false }); } } });
 						if ("timedOut" in got) throw new Error(`stopped while ${job.output.trim() || "waiting for a heavy slot"}`);
 						slot = got;

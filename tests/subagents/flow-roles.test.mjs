@@ -11,6 +11,10 @@ import { createJiti } from 'jiti';
 import { setKnobs } from '../helpers/knobs-file.mjs';
 setKnobs(undefined); // a temp PHI_HOME with no config: the knob defaults
 
+import { hostServices } from '../../plugins/shared/host-services.ts';
+import { hostEvents } from '../helpers/host-events.mjs';
+const host = hostServices({ events: hostEvents() }); // the installed Phi host lends the live knobs
+
 const jiti = createJiti(import.meta.url);
 const { discoverAgents } = await jiti.import('../../node_modules/pi-subagents/src/agents/agents.js');
 // pi-subagents 0.87 runs children in-process through the Pi SDK: the launch is session options, not argv.
@@ -20,7 +24,7 @@ const { simplifySubagent, subagentRequest, simpleSubagentDescription } = await j
 
 const opus = { provider: 'phi-anthropic', id: 'claude-opus-5-5' };
 const family = [opus, { provider: 'phi-anthropic', id: 'claude-sonnet-5-5' }, { provider: 'phi-anthropic', id: 'claude-sonnet-5' }, { provider: 'openai', id: 'gpt-5.5' }];
-const parent = thinking => ({ model: opus, thinking, available: family });
+const parent = thinking => ({ model: opus, thinking, available: family, knobs: host.readConfig?.().knobs });
 const start = (extra = {}) => ({ action: 'start', tasks: [{ agent: 'worker', task: 'Fix tests', ...extra }] });
 
 // brook's machine. pi-subagents 0.87 applies settings defaults and agentOverrides to package roles (the 0.63 inheritParent

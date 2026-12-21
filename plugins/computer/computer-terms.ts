@@ -1,4 +1,4 @@
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/host-services.ts";
 import { IRREVERSIBLE, MUTATING, labelForRef, type ComputerOperations, type ToolResultLike, type UiAction } from "./computer-api.ts";
 
 export const psArgs = async (pid: number): Promise<string> => {

@@ -4,6 +4,7 @@
 // chatgpt_plan_type in plain words (self_serve_business_prolite -> Business, plus -> Plus)." and "Stale readings never look
 // fresh: crew shows '5h left 100%, resets Dec 7 02:42', a 12-day-old reading. Any quota reading older than its window
 // (5h, 7d) shows '-' plus its age (e.g. '- (12d old)') in /account, and the row says so (`stale: true` with the age)."
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";

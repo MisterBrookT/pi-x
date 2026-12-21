@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { createJiti } from "jiti";
 import { createEventBus, SessionManager } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
+import { withPhiHost } from "../footer/phi-host.mjs";
 import { FooterDataProvider } from "../../node_modules/@earendil-works/pi-coding-agent/dist/core/footer-data-provider.js";
 
 process.env.PHI_HOME ??= mkdtempSync(join(tmpdir(), "phi-screen-"));
@@ -28,7 +29,7 @@ export async function macHarness(t) {
 	const footerData = { getGitBranch: () => "main", getExtensionStatuses: () => data.getExtensionStatuses(), getAvailableProviderCount: () => 1, onBranchChange: (h) => data.onBranchChange(h) };
 	const handlers = new Map(), sm = SessionManager.inMemory("/tmp");
 	let footer, row, working;
-	const pi = { events: createEventBus(), on: (e, h) => handlers.set(e, [...(handlers.get(e) ?? []), h]), registerTool() {}, registerCommand() {}, registerShortcut() {}, getActiveTools: () => [], getAllTools: () => [], appendEntry() {}, sendMessage() {} };
+	const pi = withPhiHost({ events: createEventBus(), on: (e, h) => handlers.set(e, [...(handlers.get(e) ?? []), h]), registerTool() {}, registerCommand() {}, registerShortcut() {}, getActiveTools: () => [], getAllTools: () => [], appendEntry() {}, sendMessage() {} });
 	const ctx = {
 		cwd: "/tmp", sessionManager: sm, mode: "tui", hasUI: true, isIdle: () => true, hasPendingMessages: () => false, thinkingLevel: "high",
 		model: { provider: "p", id: "opus-x", name: "Opus X", reasoning: true, contextWindow: 200_000 },

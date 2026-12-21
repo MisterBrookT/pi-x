@@ -4,9 +4,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { modelFor } from "../shared/models.ts";
-import { configSection } from "../core/config.ts";
-import type { ForyouSettings } from "./config.ts";
+import type { ForyouSettings } from "./defaults.ts";
 
 const PROACTIVE_DIR = process.env.PHI_PROACTIVE_DIR || join(homedir(), ".phi", "proactive");
 export const paths = (dir = PROACTIVE_DIR) => ({
@@ -17,9 +15,8 @@ export const paths = (dir = PROACTIVE_DIR) => ({
 
 /** One watched channel. `kind` picks the adapter in proactive-sources.ts; extra keys are adapter-specific. */
 export interface Source { kind: string; id: string; name: string; project?: string; chat?: "group" | "private"; [key: string]: unknown }
-/** 4u's settings: config.json `foryou` (core/config-schema.ts; brook 12-06, was ~/.phi/proactive/config.json); the round model is models.4u-round. */
+/** 4u's settings: config.json `foryou` plus the round model (models.4u-round); read by settings.ts, the Phi app's config (brook 12-06, was ~/.phi/proactive/config.json). */
 export type Config = ForyouSettings & { sources: Source[]; model: string };
-export const foryouConfig = (): Config => ({ ...configSection<ForyouSettings>("foryou"), model: modelFor("4u-round") } as Config);
 
 export interface Msg { id: string; time: string; sender: string; text: string }
 /** Memory edits proposed by the judge: lines to add, and existing lines (exact text) to remove. */

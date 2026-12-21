@@ -3,6 +3,7 @@
 // brook 11-09 (4u): "remove the phone per-session account pin entirely: one route, one account. Keep the footer
 // account label and stream.ts recording which account was used (those show facts, not choices). Codex per-session
 // accounts: same rule, so the route picks the account."
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

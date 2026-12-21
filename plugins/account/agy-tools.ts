@@ -10,7 +10,7 @@
 //
 // Not guarded (lead 1): a reused agy session whose MCP link to the bridge is dead. The bridge and its handshakes live in
 // pi-agy-acp's closure (index.ts:141, mcp-bridge.ts:112); nothing reaches them from outside, so it is only logged.
-import { logAdd } from "../core/phidb.ts";
+import { logAdd } from "./store.ts";
 
 export const AGY_PROVIDER = "antigravity-acp";
 export const NO_TOOLS = "agy request carried no tools; refusing to answer tool-less";

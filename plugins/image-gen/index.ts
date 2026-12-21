@@ -1,4 +1,4 @@
-import { withSpecialistExposure } from "../core/tool-discovery.ts";
+import { withSpecialistExposure } from "../shared/host-services.ts";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, join } from "node:path";
@@ -11,7 +11,7 @@ const MIME: Record<string, string> = { ".png": "image/png", ".webp": "image/webp
 const imageOutDir = () => process.env.PHI_IMAGE_DIR ?? join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "artifacts", "images");
 
 export default function (pi: ExtensionAPI, run?: Runner) {
-  pi.registerTool(withSpecialistExposure(defineTool({
+  pi.registerTool(withSpecialistExposure(pi, defineTool({
     name: "generate_image",
     label: "Generate image",
     description: "Generate or edit images on brook's ChatGPT/Codex subscription (official Codex CLI; the backend picks the model). Returns saved file paths and the images. Takes up to 3 minutes.",
@@ -23,7 +23,9 @@ export default function (pi: ExtensionAPI, run?: Runner) {
       n: Type.Optional(Type.Number({ minimum: 1, maximum: 4 })),
     }),
     async execute(_id, params) {
-      const images = await generateImages(params, imageOutDir(), run);
+      const account: { home?: string } = {};
+      pi.events?.emit("pi-extensions:codex-home:query", account);
+      const images = await generateImages(params, imageOutDir(), run, account.home);
       const lines = images.map(i => `${i.path}${i.width ? ` (${i.width}x${i.height})` : ""}`);
       return {
         content: [

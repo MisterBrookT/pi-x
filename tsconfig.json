@@ -1,7 +1,7 @@
 {
   // brook 2026-12-10: the base's strict options (pinned @brooktang/pi-x); only this repo's files are counted
   // (scripts/checks.mjs types, baseline tests/types-baseline.json).
-  "extends": "./node_modules/@brooktang/pi-x/tsconfig.json",
+  "extends": "./.base/tsconfig.json",
   "include": ["plugins/**/*.ts", "scripts/**/*.ts"],
   "exclude": ["node_modules", ".base", "**/*.d.ts"]
 }

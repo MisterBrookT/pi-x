@@ -1,4 +1,4 @@
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/host-services.ts";
 import { spawn } from "node:child_process";
 import { constants as fsConstants } from "node:fs";
 import { access, mkdir, realpath, rm } from "node:fs/promises";

@@ -1,9 +1,9 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { injector } from "../core/inject.ts";
+import { injection } from "../shared/injection.ts";
 
 /** Append state changes without rewriting the prefix of earlier provider requests. */
 export function createStateReminder(pi: ExtensionAPI, customType: string, kind: string) {
-	const inject = injector(pi, customType);
+	const inject = injection(pi, customType);
 	let lastContent: string | undefined;
 	return {
 		restore(ctx: ExtensionContext) {

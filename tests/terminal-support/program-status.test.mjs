@@ -28,7 +28,7 @@ test("OSC 7501: idle -> working -> waiting -> workers -> blocked -> idle, on cha
 		[{ busy: false, screen: [] }, osc("idle")],
 	];
 	for (const [s, want] of steps) {
-		own.report(s); own.report(s);
+		own.report(s, liveActivity); own.report(s, liveActivity);
 		assert.equal(out.at(-1), want);
 		if (s.question === undefined) { const line = liveActivity(s); if (line) assert.ok(want.includes(msg(line)), "same text as the spinner row"); }
 	}

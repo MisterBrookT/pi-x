@@ -1,6 +1,7 @@
 // @area health @speed commit
 // Migration step 1 (docs/archive/architecture-map.md): every store that is not yet in the event log gets a mirror event,
 // written next to the old file. Append only; nothing reads it yet.
+import "../account/phi-host.mjs";  // the account store as Phi binds it (phi.db, state log)
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";

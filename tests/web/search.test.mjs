@@ -61,6 +61,16 @@ test("the chain starts with the session model's own provider", () => {
 	assert.deepEqual(providersFor({ provider: "ollama", id: "llama" }).map(p => p.name), ["exa", "duckduckgo"]);
 });
 
+test("search uses the optional host role only when the session model cannot search", () => {
+	const pi = { events: { emit(name, bag) {
+		assert.equal(name, "phi:services:query");
+		bag.readConfig = () => ({ models: { search: { provider: "phi-codex", version: "gpt-search" } } });
+	} } };
+	const model = { provider: "phi-codex" };
+	assert.equal(providersFor(model)[0].name, "exa");
+	assert.equal(providersFor(model, { pi })[0].name, "codex");
+});
+
 /** A fetch that routes by host. */
 const router = (routes, calls = []) => async (url, init) => {
 	const host = new URL(String(url)).hostname;

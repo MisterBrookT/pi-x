@@ -8,7 +8,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { join } from "node:path";
-import { logRead } from "../core/phidb.ts";
 import { board } from "../chat/chat.ts";
 import { parseSwap } from "./resources.ts";
 import { tmpdir as tmpdirOf } from "node:os";
@@ -63,20 +62,24 @@ export function macSummary(s: MacSample, cores = 10): { red: boolean; text: stri
 }
 
 /** Phi sessions from the last 3 min of proc-usage rows (named by the board), plus live job shells from their pid files. */
-export function readOwners(now = Date.now(), dir = join(tmpdirOf(), "phi-jobs")): Owner[] {
+type ProcessRecord = { pid: number; name?: string; session?: string; cwd?: string };
+export type ProcUsage = (since: number) => { at: number; data: ProcessRecord }[];
+const ownerLabel = (d: ProcessRecord) => d.name || d.cwd?.split("/").at(-1) || `pid ${d.pid}`;
+/** `procUsage`: the Phi app's 1-minute proc-usage rows (usage-store.ts); without them only job shells are owned. */
+export function readOwners(now = Date.now(), dir = join(tmpdirOf(), "phi-jobs"), procUsage: ProcUsage = () => []): Owner[] {
 	const out: Owner[] = [];
 	const live = (() => { try { return board(); } catch { return []; } })();
 	const bySession = new Map(live.filter(p => p.session).map(p => [p.session, p.name])), byPid = new Map(live.map(p => [p.pid, p.name]));
 	const boardName = (d: { pid: number; session?: string }) => (d.session && bySession.get(d.session)) || byPid.get(d.pid);
-	for (const r of logRead("proc-usage", now - 3 * 60_000)) { const d = r.data; if (d?.pid) out.push({ pid: d.pid, kind: "session", name: boardName(d) || d.name || String(d.cwd ?? "").split("/").at(-1) || `pid ${d.pid}` }); }
+	for (const r of procUsage(now - 3 * 60_000)) { const d = r.data; if (d?.pid) out.push({ pid: d.pid, kind: "session", name: boardName(d) || ownerLabel(d) }); }
 	for (const f of existsSync(dir) ? readdirSync(dir).filter(n => /^phi-job-.*\.json$/.test(n)) : []) {
 		try { const j = JSON.parse(readFileSync(join(dir, f), "utf8")); const pid = Number(readFileSync(join(dir, f.replace(/\.json$/, ".pid")), "utf8")); if (pid) out.push({ pid, kind: "job", name: `${j.session ? `${j.session}: ` : ""}${j.label}` }); } catch { /* not started yet or gone */ }
 	}
 	return out;
 }
 const sysctl = (n: string) => execFileSync("sysctl", ["-n", n], { encoding: "utf8" }).trim();
-export function readMac(): MacSample {
+export function readMac(procUsage?: ProcUsage): MacSample {
 	const sw = parseSwap(sysctl("vm.swapusage"));
 	return { load: loadavg(), pressure: Number(sysctl("kern.memorystatus_vm_pressure_level")), swapUsed: sw.used / 1024, swapTotal: sw.total / 1024,
-		ps: parsePsTree(execFileSync("ps", ["-axo", "pid=,ppid=,%cpu=,rss=,comm="], { encoding: "utf8", maxBuffer: 16 << 20 })), owners: readOwners() };
+		ps: parsePsTree(execFileSync("ps", ["-axo", "pid=,ppid=,%cpu=,rss=,comm="], { encoding: "utf8", maxBuffer: 16 << 20 })), owners: readOwners(Date.now(), undefined, procUsage) };
 }

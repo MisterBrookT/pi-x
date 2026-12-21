@@ -13,6 +13,7 @@ import { join } from "node:path";
 process.env.PI_CODING_AGENT_DIR ??= await mkdtemp(join(tmpdir(), "phi-session-agent-"));
 import { createEventBus, SessionManager } from "@earendil-works/pi-coding-agent";
 import { validateToolArguments } from "@earendil-works/pi-ai";
+import { registerServices } from "../../plugins/remote/session/services.ts";
 import registerJob from "../../plugins/job/index.ts";
 import registerSession from "../../plugins/session/index.ts";
 
@@ -39,6 +40,7 @@ async function harness({ desk, live = [] } = {}) {
 		appendEntry: (customType, data) => { entries.push({ customType, data }); sm.appendCustomEntry(customType, data); },
 	};
 	const board = [...live];
+	registerServices(pi, [process.cwd()]);
 	registerJob(pi, timers, () => now);
 	registerSession(pi, { spawn: async (cmd, args) => { spawns.push({ cmd, args }); }, board: () => board, desk: () => desk, now: () => now });
 	const ctx = { cwd: "/tmp", mode: "tui", hasUI: false, sessionManager: sm, ui: { notify() {}, setStatus() {} } };
@@ -87,8 +89,9 @@ test("a started session joins the check clock and leaves it on its done: message
 	const h = await harness();
 	await h.call("session", { action: "start", name: "w1", cwd: "/tmp", brief: "x" });
 	h.board.push({ name: "w1" });
-	assert.deepEqual(h.timers.delays, [15 * 60_000]);
-	h.setNow(15 * 60_000); h.timers.fire();
+	const firstCheck = 30 * 60_000;
+	assert.deepEqual(h.timers.delays, [firstCheck]);
+	h.setNow(firstCheck); h.timers.fire();
 	const check = h.messages.at(-1).m.content;
 	assert.match(check, /Session w1 \(plain, \/tmp\)/);
 	assert.match(check, /Check each one as its lead would/);

@@ -1,11 +1,9 @@
-// brook 12-10 (repo split, PR 2): 4u's /strip pieces (the strip at rest, its max width) with their /strip preview, and
-// its keys and its row above the input (right after the todo list), registered with the base registries
-// (shared/strip-registry.ts, shared/keymap.ts, core/widget-order.ts) when the foryou plugin loads.
+// brook 12-10 (repo split, PR 2): 4u's /strip pieces (the strip at rest, its max width) with their /strip preview,
+// and its keys, registered with shared/strip-registry.ts and shared/keymap.ts when the foryou plugin loads (plain Pi too).
+// Its row's place above the input and its message kind are the Phi app's: phi-registrations.ts.
 import { registerStripPieces, STRIP_WIDTHS, stripValue, stripWidth } from "../shared/strip-registry.ts";
 import { capWidth, wordCut } from "../shared/strip-render.ts";
 import { registerKeys } from "../shared/keymap.ts";
-import { registerWidgetSlot } from "../core/widget-order.ts";
-import "./message-kind.ts";
 
 const SAMPLE = [
 	{ text: "Ming  can you check the eval numbers before the group meeting", fresh: true },
@@ -23,4 +21,3 @@ registerKeys([
 	{ key: "super+shift+y", context: "global", owner: "foryou", does: "open 4u: the waiting card, else the list" },
 	{ key: "ctrl+\\", context: "global", owner: "foryou", does: "fold or unfold the 4u strip" },
 ]);
-registerWidgetSlot({ key: "foryou-live", kind: "foryou" }, "phi-todo");

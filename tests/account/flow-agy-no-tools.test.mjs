@@ -3,6 +3,7 @@
 // tools: if the tools aren't there, wait or fail that request so Auto moves on, rather than answer tool-less."
 // A session on Opus with tools switches to Auto routed to Neon (antigravity-acp): a request with no tools is refused and
 // Auto moves to Fable; a request with tools goes through and leaves one "agy-request" log row with its tool count.
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";

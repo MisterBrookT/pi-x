@@ -19,7 +19,7 @@ import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runFiles, failsOnBase, shardOf, fullRunAllowed, FULL_RUN_REFUSED, TIMINGS } from "./test-run.mjs";
+import { runFiles, shardOf, fullRunAllowed, FULL_RUN_REFUSED, TIMINGS } from "./test-run.mjs";
 import { leftLine, localPick } from "./test-fast.mjs";
 import { heavyLock } from "./heavy-lock.mjs";
 import { affected, importers } from "./test-select.mjs";
@@ -70,12 +70,7 @@ console.log(`[test] ${pick.length} files (tier ${tier}${browser ? ", browser" : 
 if (!pick.length) process.exit(0);
 const own = new Set(changed.filter(p => /\.test\.mjs$/.test(p)));
 const r = await runFiles(pick, { cwd: root, rerun: f => !own.has(f), nonBlocking: ci && tier !== "nightly" ? q.filter(f => !own.has(f)) : [] });
-// A file red twice that is red on the base too is main's break, not this PR's (named, not blocking).
-if (ci && base && r.failed.length) {
-	const other = r.failed.filter(f => !own.has(f)), green = other.length ? await failsOnBase(other, base, root) : [];
-	const mains = other.filter(f => !green.includes(f));
-	if (mains.length) { console.log(`[test] red on the base too (main's break, not this PR's; not blocking): ${mains.join(", ")}`); r.failed = r.failed.filter(f => !mains.includes(f)); }
-}
+// The detached base has no linked Phi checkout. Only explicit quarantine can make a failure non-blocking.
 if (flakyOut && r.flaky.length) appendFileSync(flakyOut, r.flaky.map(file => JSON.stringify({ file, why: r.why[file] }) + "\n").join(""));
 // The nightly: a file flaky tonight is quarantined; 3 green nights in a row release one (the base nightly opens the PR).
 if (tier === "nightly" && !files.length) {

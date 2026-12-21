@@ -1,7 +1,7 @@
 // Resume after reload (brook 11-05): a Phi reload or Pi restart that lands mid-turn left every busy session idle,
 // so chains (watch-together, x112) stalled. On shutdown a busy session writes a marker; when the same session starts
 // again (reload, or the process restarted on that session) within RESUME_MS it gets one resume prompt.
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/host-services.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -34,6 +34,6 @@ export default function resume(pi: ExtensionAPI, opts: { now?: () => number } = 
     try { rmSync(markerPath(id), { force: true }); } catch {}
     if (!m || now() - Number(m.at) > RESUME_MS) return;
     // A custom message, not brook's input: health hours treat it like other agent wake-ups.
-    setTimeout(quietly(() => pi.sendMessage({ customType: MSG, display: true, content: RESUME_TEXT, details: { text: RESUME_TEXT } }, { triggerTurn: true, deliverAs: "followUp" })), 0);
+    setTimeout(quietly(() => pi.sendMessage({ customType: MSG, display: true, content: RESUME_TEXT, details: { text: RESUME_TEXT } }, { triggerTurn: true, deliverAs: "followUp" }), pi), 0);
   });
 }

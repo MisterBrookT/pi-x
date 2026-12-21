@@ -8,6 +8,7 @@
 //     handed in during a turn; bd46152d: a picked object built under an old cap);
 //  W2 a model Anthropic refused fast mode for stays refused after any reload or restart (b7358111).
 // Reproduced by reverting each fix in place (paths moved since): see docs/method/properties.md.
+import "./phi-host.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync, utimesSync, writeFileSync } from "node:fs";

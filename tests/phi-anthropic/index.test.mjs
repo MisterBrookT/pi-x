@@ -1,5 +1,6 @@
 // @area models @speed commit @mac
 // @passes-on-base dropped the removed account pin env; behavior unchanged
+import "../account/phi-host.mjs";
 import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,7 +13,9 @@ writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accoun
 import assert from "node:assert/strict";
 import { getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";
 import registerPhiAnthropic from "../../plugins/phi-anthropic/index.ts";
-import { createPhiAnthropicStream } from "../../plugins/phi-anthropic/stream.ts";
+import { createPhiAnthropicStream as createStream } from "../../plugins/phi-anthropic/stream.ts";
+import { host } from "../../plugins/fast-mode/host.ts";
+const createPhiAnthropicStream = () => createStream(host());
 import { clearFastModeFallbacks, fastModeActiveFor, setFastModeEnabled } from "../../plugins/core/fast-mode.ts";
 
 const SSE = [
@@ -84,6 +87,7 @@ for (const apiKey of ["test-api-key", "sk-ant-oat01-test"]) {
 test("registers an isolated Phi provider using Pi's current provider contract", async () => {
   let registration;
   await registerPhiAnthropic({
+    events: {},
     registerProvider(config) {
       registration = { id: config.id, config };
     },

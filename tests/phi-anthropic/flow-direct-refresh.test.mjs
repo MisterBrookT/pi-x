@@ -52,7 +52,7 @@ async function fixture(t, oauth, reply) {
 	await new Promise(r => server.listen(0, "127.0.0.1", r));
 	t.after(() => server.close());
 	const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: root, PHI_HOME: phi, PHI_CLAUDE_TOKEN_URL: `http://127.0.0.1:${server.address().port}/v1/oauth/token` };
-	const run = body => exec(process.execPath, ["--input-type=module", "-e", `import assert from 'node:assert/strict';import {readClaudeToken,claudeAuth} from ${JSON.stringify(auth)};${body}`], { env, timeout: 15000 });
+	const run = body => exec(process.execPath, ["--input-type=module", "-e", `import assert from 'node:assert/strict';import ${JSON.stringify(resolve("tests/account/phi-host.mjs"))};import {readClaudeToken,claudeAuth} from ${JSON.stringify(auth)};${body}`], { env, timeout: 15000 });
 	const stored = async () => JSON.parse(await readFile(process.platform === "darwin" ? join(store, encodeURIComponent(service)) : join(profile, ".credentials.json"), "utf8"));
 	return { root, profile, run, requests, stored, log, claudeCalls, phi };
 }

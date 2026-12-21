@@ -6,6 +6,7 @@
 // over it, so the session lands on Opus."
 // brook 2026-12-21 (tools): "per-entry effort for Auto: route() applies each auto entry's :thinking (neon:high ->
 // fable:medium ...), else request.thinkingLevel; same for role lists, on the fall-through and on the return."
+import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -30,7 +31,7 @@ const { pickForRole, setRole, roleList } = await import("../../plugins/shared/ro
 const { default: modelRoles } = await import("../../plugins/model-roles/index.ts");
 const { default: registerAgents } = await import("../../plugins/agents/index.ts");
 const { default: agentsConfig } = await import("../agents/fixtures/roles.mjs");
-const { stopSingle } = await import("../../plugins/core/single-timer.ts");
+const { stopInterval } = await import("../../plugins/shared/timers.ts");
 
 const ref = k => { const [provider, id] = k.split("/"); return { provider, id, name: id }; };
 const CATALOG = [NEON, FABLE, OPUS, ASTRA, "phi-auto/auto"].map(ref);
@@ -104,7 +105,7 @@ function roleSession(role, { model, entries = [] } = {}) {
 	const ctx = { mode: "tui", cwd: "/", get model() { return s.model; }, isIdle: () => s.idle,
 		modelRegistry: { getAll: () => CATALOG, getAvailable: () => CATALOG, find: (p, id) => CATALOG.find(m => m.provider === p && m.id === id) },
 		sessionManager: { getEntries: () => entries, getLeafId: () => entries.length, getSessionId: () => "r1" }, ui: { notify: (m, l) => notes.push({ m, l }) } };
-	const api = modelRoles(pi, { tickMs: 3_600_000 }); stopSingle("model-roles-apply");
+	const api = modelRoles(pi, { tickMs: 3_600_000 }); stopInterval("model-roles-apply");
 	const fire = (n, e = {}) => h.get(n)?.(e, ctx);
 	return { s, ctx, pi, api, fire, entries };
 }

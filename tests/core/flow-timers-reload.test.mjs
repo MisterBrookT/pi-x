@@ -37,6 +37,8 @@ async function session() {
 			setFooter: f => { if (typeof f === "function") keep(f(fake, theme, footerData)); },
 		}, { get: (t, k) => k in t ? t[k] : () => {} }),
 	};
+	const { registerServices } = await jiti.import("../../plugins/remote/session/services.ts");
+	registerServices(pi, [process.cwd()]);
 	for (const p of PLUGINS) (await jiti.import(p, { default: true }))(pi);
 	const emit = async (e, ev = {}) => { for (const h of handlers.get(e) ?? []) { try { await h(ev, ctx); } catch {} } };
 	await emit("session_start", { reason: "startup" });

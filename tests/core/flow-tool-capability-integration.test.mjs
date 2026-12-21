@@ -95,7 +95,9 @@ test("/tool fast on, off and status drive fast mode and its saved preference", a
 	try {
 		const { default: fastMode } = await import(`../../plugins/fast-mode/index.ts?home=${Date.now()}`);
 		const { isFastModeEnabled, setFastModeEnabled } = await import("../../plugins/core/fast-mode.ts");
+		const { host } = await import("../../plugins/fast-mode/host.ts");
 		const h = harness();
+		h.pi.events.on("phi:host:fast-mode", part => Object.assign(part, host())); // the Phi app answers like this (plugins/fast-mode/host.ts)
 		const on = {};
 		fastMode({ ...h.pi, on: (event, handler) => { on[event] = handler; } });
 		const saved = () => kvGet("fast", false, home); // brook 12-06: a plain boolean

@@ -24,7 +24,7 @@ const sources = ["plugins", "apps", "state", "scripts"].filter(d => existsSync(j
 
 // brook 11-20: usage readings are phi.db kv "accounts-usage" (was accounts-usage.json).
 test("accounts-usage has one writer, plugins/account; Kaji and the CLI write nothing to it", () => {
-	const writers = sources.filter(p => { const s = readFileSync(p, "utf8"); return /write\("accounts-usage"|kvSet\("accounts-usage"|accounts-usage\.json["'][^\n]*(write_text|os\.replace|atomically)|def record_account_usage/.test(s); }).map(p => p.slice(root.length + 1));
+	const writers = sources.filter(p => { const s = readFileSync(p, "utf8"); return /(?:write|kvSet|update)(?:<[^\n]+>)?\("accounts-usage"|accounts-usage\.json["'][^\n]*(write_text|os\.replace|atomically)|def record_account_usage/.test(s); }).map(p => p.slice(root.length + 1));
 	assert.deepEqual(writers, ["plugins/account/accounts.ts"]);
 	// Kaji ships in the base repo, not in its npm files; checked when present (repo split 12-10).
 	if (existsSync(join(root, "apps/kaji/Resources/quota.py"))) assert.doesNotMatch(readFileSync(join(root, "apps/kaji/Resources/quota.py"), "utf8"), /record_account_usage/);

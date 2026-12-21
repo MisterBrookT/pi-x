@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
 import { screenRows, todoPart } from "../../plugins/core/screen-state.ts";
-import "../../plugins/foryou/registrations.ts"; // 4u registers its row (brook 12-10 repo split)
+import "../../plugins/foryou/phi-registrations.ts"; // 4u registers its row (brook 12-10 repo split)
 import { stripPartLines } from "../../plugins/foryou/for-you-list.ts";
 import { renderTodoList } from "../../plugins/todo/todo-list.ts";
 

@@ -9,6 +9,7 @@ import { once } from "node:events";
 import { AssistantMessageEventStream, InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import registerBackground from "../../plugins/job/index.ts";
+import { backgroundState, BACKGROUND_JOB_END } from "../../plugins/shared/background-state.ts";
 
 // Real Pi extension binding, message queue and agent loop; only model responses are scripted.
 for (const finishWhileBusy of [false, true]) {
@@ -50,7 +51,10 @@ for (const finishWhileBusy of [false, true]) {
 			})();
 			return stream;
 		};
-		const loader = new DefaultResourceLoader({ cwd: dir, agentDir: dir, settingsManager, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [registerBackground] });
+		let api;
+		const ended = [];
+		const probe = pi => { api = pi; pi.events.on(BACKGROUND_JOB_END, event => ended.push(event)); };
+		const loader = new DefaultResourceLoader({ cwd: dir, agentDir: dir, settingsManager, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [registerBackground, probe] });
 		await loader.reload();
 		const { session, extensionsResult } = await createAgentSession({ cwd: dir, agentDir: dir, model, modelRuntime: runtime, resourceLoader: loader, settingsManager, sessionManager: SessionManager.inMemory(dir), tools: ["job"] });
 		assert.deepEqual(extensionsResult.errors, []);
@@ -66,6 +70,11 @@ for (const finishWhileBusy of [false, true]) {
 		if (finishWhileBusy) await busyEntered;
 		else await prompting;
 		assert.equal(contexts.length, 2);
+		const before = { running: 0 };
+		api.events.emit("phi:background-state:query", before); // the public consumer's independent event contract
+		assert.deepEqual(before, backgroundState(api));
+		assert.equal(before.running, 1);
+		assert.equal(before.jobs[0].state, "running");
 		const sendCustomMessage = session.sendCustomMessage.bind(session);
 		const completionQueued = new Promise((resolve) => {
 			session.sendCustomMessage = async (message, options) => {
@@ -84,5 +93,9 @@ for (const finishWhileBusy of [false, true]) {
 		await session.agent.waitForIdle();
 		assert.equal(contexts.length, 3, "exactly one automatic continuation");
 		assert.ok(JSON.stringify(contexts[2].messages).includes("job-result-marker"));
+		const after = backgroundState(api);
+		assert.equal(after.running, 0);
+		assert.equal(after.jobs[0].state, "completed");
+		assert.deepEqual(ended, [{ id: before.jobs[0].id, state: "completed" }]);
 	});
 }

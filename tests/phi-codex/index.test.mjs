@@ -1,6 +1,7 @@
 // @area models @speed commit
 // @passes-on-base the refresh-failure test covers existing code (coverage floor); no behavior changed
 // phi-codex: several local ChatGPT (Codex CLI) logins routed like Claude's. No real network or real credentials.
+import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -134,7 +135,7 @@ test("poller records % left per account from wham/usage, sending that account's 
 });
 
 test("registers phi-codex with Pi's Codex models under its own provider id", async () => {
-  let reg; await registerPhiCodex({ registerProvider: c => { reg = c; }, on() {} });
+  let reg; await registerPhiCodex({ events: {}, registerProvider: c => { reg = c; }, on() {} });
   assert.equal(reg.id, PROVIDER_ID);
   const models = reg.getModels();
   assert.ok(models.some(m => m.id === "gpt-6-astra"));

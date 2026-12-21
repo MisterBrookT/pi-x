@@ -7,7 +7,7 @@
 // renewal or a new login (either changes that end; a keychain login has no file to date) clears it.
 // One log line per renewal or failure; never a token.
 import { quiet, quietly } from "../core/stale.ts";
-import { kvGet, kvSet } from "../core/phidb.ts";
+import { kvGet, kvSet } from "./store.ts";
 import { accounts, loginState, storedClaudeExpiry } from "./accounts.ts";
 
 const MARGIN_MS = 30 * 60_000;

@@ -2,11 +2,6 @@
 // failed for 37 h (messages read, never judged). Now a quota error moves the call to a fallback model on the Claude
 // subscription, and the quota itself is reported as a blocker, so it is never silent again.
 
-import { modelFor } from "../shared/models.ts";
-
-/** Used when the main model is out of quota (the cheap Haiku on brook's Claude subscription, through phi-anthropic). */
-export const FALLBACK_MODEL = modelFor("helper-fallback");
-
 /** A model error that will not go away by retrying: usage limit, rate limit, out of credits. */
 export const isQuota = (error: string) => /usage limit|rate.?limit|quota|insufficient.?(credit|balance)|exceeded your|\b429\b|extra usage/i.test(error);
 
@@ -33,9 +28,9 @@ export async function askWithFallback(run: Runner, prompt: string, model: string
 }
 
 /** The health line for brook: which model is out of quota and whether the fallback carries the work. */
-export function quotaProblem(q: { model: string; since: string; fallbackOk: boolean } | undefined): { text: string; since: string }[] {
+export function quotaProblem(q: { model: string; since: string; fallbackOk: boolean } | undefined, fallback: string): { text: string; since: string }[] {
 	if (!q) return [];
-	return [{ text: `Quota: ${q.model} reached its usage limit; ${q.fallbackOk ? `messages are filtered by ${FALLBACK_MODEL} meanwhile` : "the fallback failed too, messages are not being filtered"}`, since: q.since }];
+	return [{ text: `Quota: ${q.model} reached its usage limit; ${q.fallbackOk ? `messages are filtered by ${fallback} meanwhile` : "the fallback failed too, messages are not being filtered"}`, since: q.since }];
 }
 
 /**

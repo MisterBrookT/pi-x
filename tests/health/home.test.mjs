@@ -10,7 +10,8 @@ import "../helpers/hermetic.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { repoStats, devSections, repoSections, refreshDev, readDev, phiNightly, devSummary } = await import("../../plugins/health/dev.ts");
+const { refreshDev, readDev } = await import("../../plugins/health/dev-store.ts");
+const { repoStats, devSections, repoSections, phiNightly, devSummary } = await import("../../plugins/health/dev.ts");
 const { groupProcs, groupLine, macSections, parsePsTree } = await import("../../plugins/health/mac.ts");
 const { view, hostLine } = await import("../../plugins/health/home.ts");
 const { healthHub, relay } = await import("../../plugins/health/hub.ts");

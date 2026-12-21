@@ -33,6 +33,7 @@ test("CI: 3 test shards in parallel, one aggregate `test` check", () => {
 
 test("the runner reuses the base's runFiles with the gate's policy", () => {
 	const s = read("scripts/test.mjs");
+	assert.doesNotMatch(s, /failsOnBase/, "a detached checkout lacks the linked host and cannot prove main is broken");
 	assert.match(s, /rerun: f => !own\.has\(f\)/, "a test file the PR changed must pass; others rerun once");
 	assert.match(s, /nonBlocking: ci && tier !== "nightly" \? q\.filter/);
 	const r = spawnSync(process.execPath, ["scripts/test.mjs", "--tier", "commit", "--affected", "--base", "HEAD", "--list-browser"], { cwd: root, encoding: "utf8", env: { ...process.env, CI: "" } });
@@ -51,7 +52,7 @@ test("local: npm test runs the affected files, an unfiltered run is refused, che
 	assert.match(d.stdout, /affected: \d+ of \d+ files/);
 	assert.equal(d.stdout.trim().split("\n").at(-1), "0", "no browser file by default");
 	for (const a of [["--all"], ["--tier", "nightly"]]) { const r = run(...a); assert.equal(r.status, 2, a.join(" ")); assert.match(r.stderr, /full run is nightly only/); }
-	assert.equal(JSON.parse(read("package.json")).scripts.check, "node node_modules/@brooktang/pi-x/scripts/checks.mjs --changed");
+	assert.equal(JSON.parse(read("package.json")).scripts.check, "node scripts/checks.mjs --changed");
 	assert.match(read(".githooks/pre-commit"), /checks\.mjs --changed/);
 });
 

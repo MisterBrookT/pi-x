@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 // usage-cli [hours=24] [trigger|session|model|account]: which triggers (or sessions, models, accounts) burn the most tokens.
+import { bindAccountHost } from "./store.ts";
+import { phiStore } from "./phi-host.ts";
 import { quotas, read, summarize } from "./usage.ts";
+
+bindAccountHost(phiStore()); // a Phi tool: reads Phi's event log and phi.db
 
 if (process.argv[2] === "backfill-log") { const { backfillLog } = await import("./usage.ts"); console.log(`copied ${backfillLog()} turns into the event log`); process.exit(0); }
 if (process.argv[2] !== undefined && !Number.isFinite(Number(process.argv[2]))) { console.log("usage: usage-cli [hours=24] [trigger|part|session|model|account]  |  usage-cli backfill-log"); process.exit(process.argv[2] === "--help" ? 0 : 1); }

@@ -21,6 +21,11 @@ const O = await jiti.import("../../plugins/subagents/open-runs.ts");
 const { simplifySubagent, subagentRequest } = await jiti.import("../../plugins/subagents/simple-subagent.ts");
 const { subagentLine } = await jiti.import("../../plugins/core/subagent-line.ts");
 const { subagentConsistency } = await import("../../scripts/doctor.mjs");
+const { hostServices } = await import("../../plugins/shared/host-services.ts");
+const { hostEvents } = await import("../helpers/host-events.mjs");
+// Under Phi the host lends the knobs (the plugin passes them to openJobs); without Phi openJobs uses the defaults (60 s).
+const KNOBS = hostServices({ events: hostEvents() }).readConfig?.().knobs;
+assert.equal(KNOBS?.subagents?.closeAfterSeconds, 5, "the installed host reads this PHI_HOME's knob");
 
 function runs(list) {
 	const dir = mkdtempSync(join(tmpdir(), "open-")); mkdirSync(join(dir, ".active-runs"));
@@ -37,7 +42,7 @@ test("a finished run is listed as done until it leaves; the live list (footer, t
 	O.markOpen("S", ["a", "b"]);
 	const dir = runs({ a: { state: "complete", pid: process.pid }, b: { state: "running", pid: process.pid } });
 	assert.deepEqual(W.sessionJobs("S", dir).map(j => j.asyncId), ["b"], "live list: running only");
-	const jobs = O.openJobs("S", dir, SOON);
+	const jobs = O.openJobs("S", dir, SOON, KNOBS);
 	assert.deepEqual(jobs.map(j => j.asyncId).sort(), ["a", "b"]);
 	const rows = W.phoneRows(jobs);
 	const done = rows.find(r => r.runId === "a");
@@ -58,12 +63,12 @@ test("close removes the run; a run revived from it replaces it; session end clea
 	O.markOpen("S", ["a", "c"]);
 	const dir = runs({ a: { state: "complete" }, c: { state: "failed" }, r: { state: "running", pid: process.pid, revivedFrom: "a" } });
 	assert.equal(O.closeOpen("S", "a"), "a");
-	assert.deepEqual(O.openJobs("S", dir, SOON).map(j => j.asyncId).sort(), ["c", "r"], "a is gone; the live r stays");
+	assert.deepEqual(O.openJobs("S", dir, SOON, KNOBS).map(j => j.asyncId).sort(), ["c", "r"], "a is gone; the live r stays");
 	assert.equal(O.closeOpen("S", "nope"), undefined);
 	O.markOpen("S", ["a"]);
-	assert.deepEqual(O.openJobs("S", dir, SOON).map(j => j.asyncId).sort(), ["c", "r"], "the revived run takes the done run's place");
+	assert.deepEqual(O.openJobs("S", dir, SOON, KNOBS).map(j => j.asyncId).sort(), ["c", "r"], "the revived run takes the done run's place");
 	O.clearOpen("S");
-	assert.deepEqual(O.openJobs("S", runs({ a: { state: "complete" } })), [], "session end: no done rows left");
+	assert.deepEqual(O.openJobs("S", runs({ a: { state: "complete" } }), undefined, KNOBS), [], "session end: no done rows left");
 });
 
 test("close is a public action; steer on a done run resumes it with the message and returns the reply receipt", async () => {
@@ -138,23 +143,23 @@ test("Mac and phone rows: a finished run (OK, failed, stopped, paused) leaves af
 	const dir = runs({ a: { state: "complete" }, f: { state: "failed" }, p: { state: "paused" }, s: { state: "stopped" }, r: { state: "running", pid: process.pid } });
 	O.markOpen("S", ["a", "f", "p", "s"]);
 	const theme = { fg: (_c, x) => x, bold: x => x };
-	const soon = O.openJobs("S", dir, SOON);
+	const soon = O.openJobs("S", dir, SOON, KNOBS);
 	assert.deepEqual(soon.map(j => j.asyncId).sort(), ["a", "f", "p", "r", "s"], "within the knob every row shows");
 	assert.equal(W.phoneRows(soon).length, 5);
 	assert.equal(W.widgetLines(soon, theme, 120, SOON).length, 5);
-	const later = O.openJobs("S", dir, LATER);
+	const later = O.openJobs("S", dir, LATER, KNOBS);
 	assert.deepEqual(later.map(j => j.asyncId), ["r"], "after it: only the running one");
 	assert.deepEqual(W.phoneRows(later).map(r => r.runId), ["r"], "phone rows");
 	assert.equal(W.widgetLines(later, theme, 120, LATER).filter(l => /done|failed|paused|stopped/.test(l)).length, 0, "Mac lines");
-	assert.deepEqual(O.openJobs("S", dir, SOON).map(j => j.asyncId), ["r"], "a run that left does not come back");
+	assert.deepEqual(O.openJobs("S", dir, SOON, KNOBS).map(j => j.asyncId), ["r"], "a run that left does not come back");
 });
 
 test("endedAt is the finish time when present", () => {
 	O.clearOpen("S");
 	const dir = runs({ a: { state: "complete", lastUpdate: 1000, endedAt: 61000 } });
 	O.markOpen("S", ["a"]);
-	assert.deepEqual(O.openJobs("S", dir, SOON).map(j => j.asyncId), ["a"]);
-	assert.deepEqual(O.openJobs("S", dir, LATER), []);
+	assert.deepEqual(O.openJobs("S", dir, SOON, KNOBS).map(j => j.asyncId), ["a"]);
+	assert.deepEqual(O.openJobs("S", dir, LATER, KNOBS), []);
 });
 
 test("the plugin ticks while finished rows show; steer on a run that left still resumes it", async () => {
@@ -162,10 +167,10 @@ test("the plugin ticks while finished rows show; steer on a run that left still 
 	assert.match(src, /jobs\.length \|\| shown\.length \? LINE_TICK_MS/, "a done row is redrawn each second so it leaves on time");
 	const dir = runs({ ok: { state: "complete" }, bad: { state: "failed" } });
 	O.clearOpen("S"); O.markOpen("S", ["ok", "bad"]);
-	assert.deepEqual(O.openJobs("S", dir, LATER), []);
+	assert.deepEqual(O.openJobs("S", dir, LATER, KNOBS), []);
 	const calls = [];
 	const base = { name: "subagent", parameters: {}, execute: async (_id, p) => { calls.push(p); if (p.action === "steer") throw new Error("Async run 'ok' is complete and cannot be steered; steering requires state \"running\"."); return { content: [{ type: "text", text: "Revived run: r2" }] }; } };
-	const tool = simplifySubagent(base, undefined, undefined, id => O.closeOpen("S", id) ? { id, live: false } : undefined, () => O.openJobs("S", dir, LATER));
+	const tool = simplifySubagent(base, undefined, undefined, id => O.closeOpen("S", id) ? { id, live: false } : undefined, () => O.openJobs("S", dir, LATER, KNOBS));
 	const out = await tool.execute("t", { action: "steer", id: "ok", message: "one more thing" }, undefined, undefined, {});
 	assert.deepEqual(calls.map(c => c.action), ["steer", "resume"], "steer never asks the open list");
 	assert.match(out.content[0].text, /Revived run: r2/);
@@ -176,12 +181,12 @@ test("a workflow resumed under a new run id: old and new wrappers and all childr
 	const wrap = (id, state, extra = {}) => { mkdirSync(join(dir, id), { recursive: true }); writeFileSync(join(dir, id, "status.json"), JSON.stringify({ runId: id, sessionId: "S", mode: "workflow", state, startedAt: 1000, lastUpdate: 61000, steps: ["k1", "k2"].map(k => ({ agent: "scout", runId: k, status: "complete" })), ...extra })); };
 	wrap("wfOld", "stopped"); wrap("wfNew", "complete", { revivedFrom: "wfOld" });
 	O.clearOpen("S"); O.markOpen("S", ["wfOld", "wfNew", "k1", "k2"]);
-	assert.ok(O.openJobs("S", dir, SOON).length, "shows just after it finished");
-	assert.deepEqual(O.openJobs("S", dir, LATER), [], "gone after the knob: no 'done 20m ago' forever");
+	assert.ok(O.openJobs("S", dir, SOON, KNOBS).length, "shows just after it finished");
+	assert.deepEqual(O.openJobs("S", dir, LATER, KNOBS), [], "gone after the knob: no 'done 20m ago' forever");
 	// A child that finished later than the workflow's last update keeps its own clock.
 	O.markOpen("S", ["wfNew"]);
 	writeFileSync(join(dir, "k1", "status.json"), JSON.stringify({ runId: "k1", sessionId: "S", mode: "single", state: "complete", startedAt: 1000, lastUpdate: LATER }));
-	assert.deepEqual(O.openJobs("S", dir, LATER), [], "the workflow left, so its children are not pulled in");
+	assert.deepEqual(O.openJobs("S", dir, LATER, KNOBS), [], "the workflow left, so its children are not pulled in");
 });
 
 test("two reloads over one running child: one row for the child, however many wrappers the reloads left", async () => {
@@ -197,4 +202,11 @@ test("two reloads over one running child: one row for the child, however many wr
 	// A wrapper with its own second child keeps that child's row.
 	const two = { ...wrap("w1", "stopped", 1000), steps: [{ agent: "worker", runId: "kid", status: "running" }, { agent: "scout", runId: "solo", status: "running", task: "look" }] };
 	assert.deepEqual(widgetRows([kid, two, wrap("w3", "running", 3000)]).map(r => [r.runId, r.agent]), [["w1", "scout"], ["w3", "worker"]]);
+});
+
+test("without Phi (no knobs given) a finished row stays the default 60 s", () => {
+	const dir = runs({ a: { state: "complete" } });
+	O.clearOpen("S"); O.markOpen("S", ["a"]);
+	assert.deepEqual(O.openJobs("S", dir, LATER).map(j => j.asyncId), ["a"], "6 s after: still shown");
+	assert.deepEqual(O.openJobs("S", dir, 61000 + 61_000).map(j => j.asyncId), [], "past 60 s: gone");
 });

@@ -30,7 +30,9 @@ const fresh = { role: "custom", customType: "brand-new-type", display: true, tim
 // Run from a subagent shell, PI_SUBAGENT_CHILD=1 makes pi-subagents register nothing (12-09); this test is the main Pi.
 delete process.env.PI_SUBAGENT_CHILD;
 const { default: registerPhiSubagents } = await jiti.import("../../../plugins/subagents/index.ts");
-const pi = new Proxy({}, { get: (_t, k) => k === "events" ? { on() { return () => {}; }, emit() {} } : () => () => {} });
+const { hostEvents } = await import("../../helpers/host-events.mjs");
+const events = hostEvents();
+const pi = new Proxy({}, { get: (_t, k) => k === "events" ? events : () => () => {} });
 try { registerPhiSubagents(pi); } catch { /* renderers register first; the rest needs a real Pi */ }
 injector(pi, "phi-todo-state");
 

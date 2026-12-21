@@ -1,4 +1,4 @@
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/host-services.ts";
 import type { CdpConsoleEntry, WindowFrame } from "./cdp.ts";
 
 const COMMAND_TIMEOUT_MS = 5_000;

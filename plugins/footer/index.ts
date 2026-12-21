@@ -1,28 +1,40 @@
-import { quiet, quietly } from "../core/stale.ts";
+import { quiet, hostPart, quietly } from "../shared/host-services.ts";
 import { setLoaderBusy } from "../shared/screen-tick.ts";
-import { screenFooter, setScreenPart, statusPart } from "../core/screen-state.ts";
-import { footerNotices, statusRowText } from "./status-text.ts";
-import { setOrderedWidget } from "../core/widget-order.ts";
+import { bindStatusHost, footerNotices, statusRowText, type StatusHost } from "./status-text.ts";
 import { homedir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { fastModeActiveFor } from "../core/fast-mode.js";
-import { AUTO_KEY, effectiveAutoModel, modelLabel } from "../core/model-auto.ts";
 import { shortModel } from "./short-name.ts";
 
-const autoEntryThinking = (pi: ExtensionAPI): string | undefined => { const q: { thinking?: string } = {}; pi.events.emit("phi:auto-model:query", q); return q.thinking; };
+/** What the Phi app lends this plugin (plugins/footer/host.ts). Plain Pi draws the same footer and status row from Pi's own data; the app adds the
+ *  Auto model and fast mode labels, talk mode, the one screen model the phone shares, the helper/question counts, and session reads memoized by leaf. */
+export interface FooterHost extends StatusHost {
+  setScreenPart(key: string, value: unknown): void;
+  statusPart(text: string | undefined, working?: boolean): unknown;
+  setOrderedWidget(ui: unknown, key: string, content: unknown): void;
+  fastModeActiveFor(model: unknown): boolean;
+  AUTO_KEY: string;
+  effectiveAutoModel(pi: ExtensionAPI, ctx: ExtensionContext): ModelLike | undefined;
+  autoThinking(pi: ExtensionAPI): string | undefined;
+  modelLabel(selected: ModelLike | undefined, effective: ModelLike | undefined, thinking?: string): string;
+  stripText(input: { helpers: number; status: string | undefined; jobs: number; questions: number }): string;
+  openQuestions(session?: string): unknown[];
+  sessionEntries(ctx: ExtensionContext): any[];
+  sessionContextUsage(ctx: ExtensionContext): ReturnType<ExtensionContext["getContextUsage"]>;
+}
+type ModelLike = { provider: string; id: string; name?: string; reasoning?: boolean };
+/** Pi's own label: "<model> <thinking level>" (the thinking word only when the model reasons and the level is on). */
+const plainLabel = (m: ModelLike | undefined, thinking?: string): string => !m ? "no-model" : [m.id, thinking && thinking !== "off" ? thinking : ""].filter(Boolean).join(" ");
 
-import { cacheHitPart, defaultFooterOptions, formatTokens, type FooterOptions } from "./footer.js";
-import { stripOn, stripWidth, onStripChange } from "../shared/strip-registry.ts";
+import { cacheHitPart, defaultFooterOptions, formatTokens, type FooterOptions } from "./footer.ts";
+import { bindStripHost, stripOn, stripWidth, onStripChange } from "../shared/strip-registry.ts";
 import { capWidth } from "../shared/strip-render.ts";
-import { stripText, stripExtra } from "../core/strip-line.ts";
-import { openQuestions } from "../core/question-events.ts";
-import { backgroundState } from "../core/background-state.ts";
-import { currentSubagentRows } from "../core/subagent-line.ts";
 import { registerStripCommand } from "./strip-page.ts";
-import { sessionContextUsage, sessionEntries } from "../core/session-cache.ts";
+import { QUESTION_CLOSE, QUESTION_OPEN } from "../shared/ask-question.ts";
+import { backgroundState } from "../shared/background-state.ts";
+import { currentSubagentRows } from "../shared/subagent-line.ts";
 
 
 
@@ -72,11 +84,22 @@ type UsageSum = { n: number; last: unknown; leaf: string | null | undefined; inp
 const emptySum = (): UsageSum => ({ n: 0, last: undefined, leaf: undefined, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, hitRead: 0, hitPrompt: 0 });
 
 export default function (pi: ExtensionAPI) {
+  const host = () => hostPart<FooterHost>(pi, "footer");
+  // Plain Pi counts open questions from the question picker's own events; the host's list survives a /reload too.
+  const asking = new Set<string>();
+  pi.events?.on?.(QUESTION_OPEN, (d: any) => { if (d?.id) asking.add(String(d.id)); });
+  pi.events?.on?.(QUESTION_CLOSE, (d: any) => { asking.delete(String(d?.id)); });
+  const sessionEntries = (ctx: ExtensionContext): any[] => host().sessionEntries?.(ctx) ?? ctx.sessionManager.getEntries();
+  const sessionContextUsage = (ctx: ExtensionContext) => host().sessionContextUsage ? host().sessionContextUsage!(ctx) : ctx.getContextUsage?.();
+  const setScreenPart = (key: string, value: unknown) => host().setScreenPart?.(key, value);
+  const setOrderedWidget = (ui: any, key: string, content: unknown) => host().setOrderedWidget ? host().setOrderedWidget!(ui, key, content) : ui.setWidget?.(key, content);
   let options = { ...defaultFooterOptions };
   let installFooter: ((ctx: ExtensionContext) => void) | undefined;
   // brook 11-24: line 1 is the path, nothing else (pins and goal state were removed).
 
+  bindStripHost(pi);
   pi.on("session_start", async (_event, ctx) => {
+    bindStripHost(pi); bindStatusHost(pi);
     options = await loadOptions();
     installFooter?.(ctx);
   });
@@ -120,15 +143,17 @@ export default function (pi: ExtensionAPI) {
     const context = sessionContextUsage(ctx);
     if (options.context && context) parts.push(contextPart = `${context.percent === null ? "?" : context.percent.toFixed(1).padStart(4) + "%"}/${formatTokens(context.contextWindow)}`);
     const model = ctx.model;
-    const auto = !!model && `${model.provider}/${model.id}` === AUTO_KEY;
-    const route = auto ? effectiveAutoModel(pi, ctx) : undefined;
+    const h = host(), autoKey = h.AUTO_KEY;
+    const auto = !!model && !!autoKey && `${model.provider}/${model.id}` === autoKey;
+    const route = auto ? h.effectiveAutoModel?.(pi, ctx) : undefined;
     builtRoute = route;
     // brook 12-21: Auto shows the level its routed entry sends (the session's role entry, `neon:high`), else the session's.
-    const level = (auto && route ? autoEntryThinking(pi) : undefined) ?? ctx.thinkingLevel ?? "off";
-    let model0 = modelLabel(model, auto ? shortModel(route) : model, auto || (options.thinking && model?.reasoning) ? level : undefined);
+    const level = (auto && route ? h.autoThinking?.(pi) : undefined) ?? ctx.thinkingLevel ?? "off";
+    const shown = auto || (options.thinking && model?.reasoning) ? level : undefined;
+    let model0 = h.modelLabel ? h.modelLabel(model, auto ? shortModel(route) : model, shown) : plainLabel(model, shown);
     if (!auto && options.thinking && model?.reasoning && (ctx.thinkingLevel ?? "off") === "off") model0 += " off";
     // "fast" only when the model that answers sends the fast request (Auto: its routed model).
-    if (fastModeActiveFor(auto ? route : model)) model0 += " fast";
+    if (h.fastModeActiveFor?.(auto ? route : model)) model0 += " fast";
     if (!stripOn("model")) model0 = "";
     const right = model0 && options.provider && model && !auto ? `(${model.provider}) ${model0}` : model0;
     const rawStatuses = footerData.getExtensionStatuses();
@@ -172,9 +197,8 @@ export default function (pi: ExtensionAPI) {
         // An entry can land without an event we hear (Pi persists after message_end): a moved leaf (one cheap id read) rebuilds once.
         // Same for an Auto failover (model-chain swaps its route with no event): one in-memory query, compared by identity.
         // After /reload the old ctx throws until Pi swaps the footer (found by tests/subagent-lines-screen, brook 11-10): draw nothing for that frame.
-        try { if (!built || ctx.sessionManager.getLeafId() !== builtLeaf || (builtRoute !== undefined && effectiveAutoModel(pi, ctx) !== builtRoute)) refreshFooter(); } catch { return []; }
-        const f = screenFooter();
-        if (!f || !layout) return [];
+        try { if (!built || ctx.sessionManager.getLeafId() !== builtLeaf || (builtRoute !== undefined && host().effectiveAutoModel?.(pi, ctx) !== builtRoute)) refreshFooter(); } catch { return []; }
+        if (!layout) return [];
         const line = footerLine(layout, width);
         // A session piece turned off in /strip leaves no blank line (brook 2026-11-22).
         return line.trim() ? [truncateToWidth(theme.fg("dim", line), width)] : [];
@@ -193,7 +217,7 @@ export default function (pi: ExtensionAPI) {
   const publishStatus = () => {
     const text = statusRowText(liveStatuses());
     // Jobs show only when idle.
-    setScreenPart("status", statusPart(text, working));
+    setScreenPart("status", host().statusPart?.(text, working));
     // The row's text even while working (statusPart is idle-only), for /btw's job line.
     setScreenPart("statusText", text);
     refreshFooter();
@@ -227,7 +251,7 @@ export default function (pi: ExtensionAPI) {
       const now = Date.now();
       if (!holdUntil) holdUntil = now + STATUS_ROW_HOLD_MS;
       if (now >= holdUntil) { lastRow = undefined; holdUntil = 0; return []; }
-      if (!holdTimer) { holdTimer = setTimeout(quietly(() => { holdTimer = undefined; tui.requestRender(); }), holdUntil - now); holdTimer.unref?.(); }
+      if (!holdTimer) { holdTimer = setTimeout(quietly(() => { holdTimer = undefined; tui.requestRender(); }, pi), holdUntil - now); holdTimer.unref?.(); }
       return [lastRow];
     };
     const shown = (line: string): string[] => { lastRow = line; rowGen = stripGen; holdUntil = 0; return [line]; };
@@ -243,8 +267,10 @@ export default function (pi: ExtensionAPI) {
         // brook 12-03: the Mac strip is the phone strip: one function (core/strip-line.ts) builds helpers, questions,
         // check, jobs and the 4u count, spaces only. Pi's Working row keeps its own text; this line never spins while working.
         const st = statusRowText(liveStatuses());
-        const helpers = currentSubagentRows().filter(r => r.running !== false).length;
-        const text = stripText({ helpers, questions: openQuestions(ctx.sessionManager?.getSessionId?.()).length, status: st, jobs: backgroundState(pi).running, extra: stripExtra() });
+        const h = host(), helpers = currentSubagentRows().filter(r => r.running !== false).length;
+        const questions = h.openQuestions?.(ctx.sessionManager?.getSessionId?.()).length ?? asking.size;
+        const text = h.stripText ? h.stripText({ helpers, questions, status: st, jobs: backgroundState(pi).running })
+          : [helpers ? `${helpers} helper${helpers === 1 ? "" : "s"}` : "", questions ? `${questions} question${questions === 1 ? "" : "s"}` : "", st ?? ""].filter(Boolean).join("  ");
         const line = text ? truncateToWidth(text, width, "") : undefined;
         if (!line) return held(); // nothing to say: 0 lines, no blank gap above the strip (brook 11-05), after the hold
         return shown(theme.fg("muted", line));
@@ -253,6 +279,6 @@ export default function (pi: ExtensionAPI) {
   });
 
   // brook 2026-11-22: /strip (was /footer) sets every piece around the input; a change repaints at once.
-  onStripChange("footer", () => { stripGen++; void quiet(() => loadOptions().then(o => { options = o; refreshFooter(); requestPaint(); statusTui?.requestRender(); })); });
+  onStripChange("footer", () => { stripGen++; void quiet(() => loadOptions().then(o => { options = o; refreshFooter(); requestPaint(); statusTui?.requestRender(); }), pi); });
   registerStripCommand(pi);
 }

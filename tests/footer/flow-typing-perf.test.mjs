@@ -2,6 +2,7 @@
 // brook 11-09: "Mac is very slow, at least the input box typing". A week-old session (34K entries) burned 60-80% CPU:
 // every keystroke repaints the footer, and the footer walked the whole session (getEntries copy + context usage)
 // on each paint. Typing must not depend on session length: under 16 ms per key in a 30K-entry session.
+import { withPhiHost } from "./phi-host.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createJiti } from "jiti";
@@ -48,7 +49,7 @@ test("typing in a 30K-entry session stays under 16 ms per key (brook 11-09)", as
 			setEditorComponent: (fn) => { editorFactory = fn; },
 		},
 	};
-	registerFooter(pi);
+	withPhiHost(pi); registerFooter(pi);
 	smartEditor(pi);
 	for (const h of handlers.get("session_start") ?? []) await h({}, ctx);
 	t.after(() => { footer?.dispose(); row?.dispose?.(); });
@@ -167,16 +168,20 @@ test("every plugin together: typing in a 30K-entry session stays under 16 ms per
 // a new call site fails until it is either moved to session-cache or listed.
 const SESSION_READ_ALLOWED = {
 	"todo/index.ts": "restore on session_start / tree change",
+	"footer/index.ts": "plain-Pi fallback when the Phi host gives no session-cache: entries read only when the leaf moves, context usage memoized by leaf and model",
 	"agents/index.ts": "restore the role once on session_start",
 	"agents/run.ts": "restore the subagent's run token once on session_start",
 	"core/session-cache.ts": "the one memoized helper",
 	"context/index.ts": "/context command and alt+e export, run on demand",
 	"core/capabilities.ts": "restore on session_start / tree change",
+	"core/tool.ts": "only when the user runs /tool restore",
 	"core/tool-overrides.ts": "readOverrides has no callers in plugins/; not on a render path",
 	"phi-anthropic/index.ts": "moveRetiredProvider: one branch read on session start / model select, not a render path",
 	"remote/mac/reopen.ts": "reopens a saved session at hub start, reads only the first line of its file",
 	"account/chain.ts": "the session's role, read on session_start and once per routed request, not on a render or key path",
 	"fast-mode/index.ts": "the warned-once check on model_select",
+	"session/index.ts": "restore tracked work once on session_start",
+	"model-roles/apply.ts": "role apply checks cache entries by session leaf",
 	"session/repo-hold.ts": "whether the session is fresh, once on session_start",
 };
 test("plugins read the session only through core/session-cache.ts or a listed non-render call site (brook 11-09)", async () => {

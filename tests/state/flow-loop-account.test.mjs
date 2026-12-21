@@ -1,5 +1,6 @@
 // @area 4u @speed pr
 // Loop and account changes are mirrored into the one event log (state/), from the real write paths.
+import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";

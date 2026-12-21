@@ -9,13 +9,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
-import { setScreenPart } from "../core/screen-state.ts";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { wordCut } from "../shared/strip-render.ts";
-import { registerStripPreview, stripValue, stripWidth } from "../shared/strip-registry.ts";
 import { capWidth, workLine } from "../shared/strip-render.ts";
 import { animateSubagentWidget } from "../shared/subagent-spinner.ts";
-import { shownRow, stepStatus, subagentCheckAt, taskWords, type SubagentRow } from "../core/subagent-line.ts";
+import { shownRow, stepStatus, subagentCheckAt, taskWords, type SubagentRow } from "../shared/subagent-line.ts";
 export { taskWords };
 
 /** @public used by tests via jiti */
@@ -113,8 +111,8 @@ export const forgetWidget = (ctx: object) => { drawn.delete(ctx); };
 export const uiShowsLine = (ctx: object): boolean => !!drawn.get(ctx) && !drawn.get(ctx)!.disposed;
 
 /** Draw the lines (TUI) and publish the phone rows. No jobs clears both. */
-export function renderWidget(ctx: WidgetCtx, jobs: Job[]): void {
-	const publish = (drawnOnMac?: boolean) => setScreenPart("subagents", jobs.length ? phoneRows(jobs).map(r => drawnOnMac === undefined ? r : { ...r, drawn: drawnOnMac }) : undefined);
+export function renderWidget(ctx: WidgetCtx, jobs: Job[], setScreenPart?: (key: string, value: unknown) => void, strip?: { stripValue(id: string): string; stripWidth(id: string): number }): void {
+	const publish = (drawnOnMac?: boolean) => setScreenPart?.("subagents", jobs.length ? phoneRows(jobs).map(r => drawnOnMac === undefined ? r : { ...r, drawn: drawnOnMac }) : undefined);
 	if (!ctx.hasUI || ctx.mode === "rpc") return publish();
 	const shown = drawn.get(ctx);
 	if (!jobs.length) { drawn.delete(ctx); ctx.ui.setWidget(WIDGET_KEY, undefined); return publish(); }
@@ -128,7 +126,7 @@ export function renderWidget(ctx: WidgetCtx, jobs: Job[]): void {
 		state.mounted++;
 		let gone = false;
 		// brook 2026-11-22 (/strip): "each" draws a line per worker here; "one line" and "off" leave it to the work line.
-		return { render: (width: number) => stripValue("subagents") !== "each" ? [] : widgetLines(state.jobs, theme, Math.min(width, stripWidth("subagents"))), invalidate() {}, dispose() { if (!gone) { gone = true; state.mounted--; if (!state.mounted) state.disposed = true; } } };
+		return { render: (width: number) => (strip?.stripValue("subagents") ?? "each") !== "each" ? [] : widgetLines(state.jobs, theme, Math.min(width, strip?.stripWidth("subagents") ?? width)), invalidate() {}, dispose() { if (!gone) { gone = true; state.mounted--; if (!state.mounted) state.disposed = true; } } };
 	}) as never));
 	publish(!state.disposed);
 }
@@ -179,12 +177,12 @@ export function reattachedLine(details: NotifyDetails | undefined): string | und
 }
 
 // The /strip preview draws the work line (and "each" lines) with this code and sample workers (brook 2026-11-22).
-registerStripPreview("subagents", (width, theme, now) => {
+export function previewSubagents(width: number, theme: Theme, now: number, mode: string, limit: number): string[] {
 	const sample: Job[] = [
 		{ asyncId: "p1", status: "running", mode: "single", startedAt: now - 9 * 60_000, steps: [{ agent: "worker", label: "Tonight's main goal for the strip", status: "running", model: "anthropic/claude-opus-5-5" }] },
 		{ asyncId: "p2", status: "running", mode: "single", startedAt: now - 2 * 60_000, steps: [{ agent: "scout", label: "mlkit queue status", status: "running", model: "openai/gpt-6.1-sol" }] },
 	];
-	const mode = stripValue("subagents"), w = capWidth(width, stripWidth("subagents"));
+	const w = capWidth(width, limit);
 	const work = workLine(mode === "one line" ? phoneRows(sample, now) : [], "1 background job running", w, now, false);
 	return [...(work ? [work] : []), ...(mode === "each" ? widgetLines(sample, theme, w, now).map(l => l.replace(/^\S /, "")) : [])];
-});
+}

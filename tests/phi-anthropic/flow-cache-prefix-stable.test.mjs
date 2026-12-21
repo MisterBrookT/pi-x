@@ -5,6 +5,7 @@
 // hook appends to each request carried the last cache breakpoint, and the next request replaced it, so no earlier cache
 // entry was a prefix. Rule: the per-request tail never carries a breakpoint; each request's cached prefix (everything up
 // to and including its last breakpoint) is a prefix of the next request.
+import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";

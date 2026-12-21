@@ -2,26 +2,25 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { withPhiToolGuidance } from "../shared/tool-guidance.ts";
-import { withSpecialistExposure } from "../core/tool-discovery.ts";
-import { nativeCallText } from "../core/tool-summary.ts";
+import { hostServices, withSpecialistExposure } from "../shared/host-services.ts";
 import { fetchPage, findParagraphs, MAX_CHARS, type FetchDeps } from "./fetch.ts";
 import { providersFor, searchChain, type Provider } from "./search.ts";
 
 type Tool = Parameters<ExtensionAPI["registerTool"]>[0];
 const text = (t: string, details: Record<string, unknown> = {}) => ({ content: [{ type: "text" as const, text: t }], details });
-/** The Mac row shows the core summary (queries, url) like the phone, also while the call streams in. */
-const renderCallFor = (name: string) => (args: any, theme: any) => new Text(nativeCallText(name, args, theme), 0, 0);
+type WebHost = { nativeCallText?: (name: string, args: unknown, theme: unknown) => string };
 const strings = (v: unknown): string[] => (typeof v === "string" ? [v] : Array.isArray(v) ? v : []).filter((s): s is string => typeof s === "string" && !!s.trim());
 
-export function webSearchTool(chain: (ctx: ExtensionContext) => Provider[] = ctx => providersFor(ctx?.model, { claudeToken: async () => {
+const searchProviders = (pi?: Pick<ExtensionAPI, "events">) => (ctx: ExtensionContext) => providersFor(ctx?.model, { pi, claudeToken: async () => {
   const key = await ctx?.modelRegistry?.getApiKeyForProvider(ctx.model?.provider ?? "");
   if (!key) throw new Error("no Claude login for web search");
   return key;
-} }), fetchImpl?: typeof fetch): Tool {
+} });
+
+export function webSearchTool(chain: (ctx: ExtensionContext) => Provider[] = searchProviders(), fetchImpl?: typeof fetch): Tool {
   return {
     name: "web_search",
     label: "Web Search",
-    renderCall: renderCallFor("web_search"),
     description: "Search the web; returns an answer or links with snippets per query.",
     parameters: {
       type: "object",
@@ -58,7 +57,6 @@ export function fetchContentTool(deps: FetchDeps = {}): Tool {
   return {
     name: "fetch_content",
     label: "Fetch Content",
-    renderCall: renderCallFor("fetch_content"),
     description: "Fetch a URL as text; a GitHub repo URL is cloned locally.",
     parameters: {
       type: "object",
@@ -89,9 +87,12 @@ export function fetchContentTool(deps: FetchDeps = {}): Tool {
   } as Tool;
 }
 
-export function registerWebTools(pi: Pick<ExtensionAPI, "registerTool">): void {
-  pi.registerTool(withSpecialistExposure(withPhiToolGuidance(webSearchTool())));
-  pi.registerTool(withSpecialistExposure(withPhiToolGuidance(fetchContentTool())));
+export function registerWebTools(pi: Pick<ExtensionAPI, "registerTool" | "events">): void {
+  const { nativeCallText } = hostServices(pi) as WebHost;
+  for (const tool of [webSearchTool(searchProviders(pi)), fetchContentTool()]) {
+    if (nativeCallText) tool.renderCall = (args, theme) => new Text(nativeCallText(tool.name, args, theme), 0, 0);
+    pi.registerTool(withSpecialistExposure(pi, withPhiToolGuidance(tool)));
+  }
 }
 
 export default function (pi: ExtensionAPI) {

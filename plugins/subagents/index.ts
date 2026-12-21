@@ -1,26 +1,21 @@
+import { hostPart, hostServices, quietly, withSpecialistExposure } from "../shared/host-services.ts";
+import { registerRenderer } from "../shared/message-renderer.ts";
 import { existsSync } from "node:fs";
 import { tickSubscribe, tickUnsubscribe } from "../shared/screen-tick.ts";
-import { quietly } from "../core/stale.ts";
 import { ensureSubagentActive } from "./active-tool.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import registerLsp from "@narumitw/pi-lsp/dist/index.ts";
 // brook 12-15: pi-subagents is the plain npm package (exact pin, no patch); Phi changes it only from this wrapper.
 import registerSubagents from "pi-subagents";
 import { simplifySubagent } from "./simple-subagent.ts";
-import { AUTO_KEY } from "../core/model-auto.ts";
-import { talkSender } from "../core/talk.ts";
-import { injectionMessage } from "../core/inject.ts";
 import { supervisorDescription } from "./subagent-policy.ts";
 import { withAnimatedSubagentWidgets } from "../shared/subagent-spinner.ts";
 import { Text } from "@earendil-works/pi-tui";
 import { forgetWidget, reattachedLine, renderWidget, sessionJobs } from "./subagent-widget.ts";
-import { SUBAGENT_CHECKS_CHANGED } from "../core/subagent-line.ts";
-import { nativeComponent } from "../core/native-text.ts";
-import { registerMessageRenderer } from "../core/shown-renderers.ts";
-import { SUBAGENT_JOBS_SEEN } from "../core/subagent-line.ts";
+import { SUBAGENT_CHECKS_CHANGED } from "../shared/subagent-line.ts";
+import { SUBAGENT_JOBS_SEEN } from "../shared/subagent-line.ts";
 import { clearOpen, closeOpen, openJobs } from "./open-runs.ts";
 import { withPhiToolGuidance } from "../shared/tool-guidance.ts";
-import { withSpecialistExposure } from "../core/tool-discovery.ts";
 import { quietSubagentAttention } from "./subagent-settings.ts";
 import { withFleetLine } from "./fleet-line.ts";
 import { registerChild } from "./child.ts";
@@ -32,7 +27,7 @@ const sessionKey = (ctx: any): string | undefined => { try { return ctx?.session
 let toolCtx: unknown;
 
 function boundedSubagentTool(pi: ExtensionAPI, tool: RegisteredTool) {
-  tool = withSpecialistExposure(withPhiToolGuidance(tool));
+  tool = withSpecialistExposure(pi, withPhiToolGuidance(tool));
   // Native completion notifications remain upstream-owned; no separate wait tool.
   if (tool.name === "bg_wait") return;
   if (tool.name === "subagent_supervisor") {
@@ -45,7 +40,7 @@ function boundedSubagentTool(pi: ExtensionAPI, tool: RegisteredTool) {
   }
   // Auto is a virtual model; the child runs the model Auto routes to (effort: knobs.subagents.thinking).
   tool = simplifySubagent(tool, () => pi.getThinkingLevel(), selected => {
-    if (`${selected.provider}/${selected.id}` !== AUTO_KEY) return selected;
+    if (`${selected.provider}/${selected.id}` !== hostServices(pi).AUTO_KEY) return selected;
     const q: { model?: { provider: string; id: string } } = {};
     pi.events.emit("phi:auto-model:query", q);
     return q.model;
@@ -57,58 +52,64 @@ function boundedSubagentTool(pi: ExtensionAPI, tool: RegisteredTool) {
     const hit = closeOpen(key, id);
     pi.events.emit("subagent:jobs-changed", {});
     return hit ? { id: hit, live } : undefined;
-  }, () => openJobs(sessionKey(toolCtx)));
+  }, () => openJobs(sessionKey(toolCtx), undefined, undefined, hostServices(pi).readConfig?.().knobs), () => hostServices(pi).readConfig?.().knobs);
   const execute = tool.execute.bind(tool);
   pi.registerTool({
     ...tool,
     execute(toolCallId: string, params: Record<string, unknown>, signal: AbortSignal, onUpdate: Parameters<typeof execute>[3], rawCtx: unknown) {
       toolCtx = rawCtx;
-      const ctx = withFleetLine(withAnimatedSubagentWidgets(rawCtx as Parameters<typeof execute>[4]));
+      const ctx = withFleetLine(withAnimatedSubagentWidgets(rawCtx as Parameters<typeof execute>[4], pi));
       return execute(toolCallId, params, signal, onUpdate, ctx);
     },
   });
 }
 
 /** Upstream hides successful background completions; every message that reaches the model is shown (brook 11-09). */
-export function visibleSubagentSend(send: (m: any, o?: any) => unknown) {
+export function visibleSubagentSend(send: (m: any, o?: any) => unknown, pi?: ExtensionAPI) {
   return ((m: any, o?: any) => {
     if (m?.display !== false || typeof m.content !== "string") return send(m, o);
     const first = m.content.split("\n")[0]!.replace(/\*\*/g, "").slice(0, 160);
-    return send(injectionMessage(m.customType ?? "subagent-notify", { kind: "subagent", summary: first, text: m.content, details: m.details }), o);
+    const customType = m.customType ?? "subagent-notify", inject = { kind: "subagent", summary: first };
+    const message = pi && hostServices(pi).injectionMessage?.(customType, { ...inject, text: m.content, details: m.details });
+    return send(message ?? { customType, content: m.content, display: true, details: { ...m.details, inject } }, o);
   }) as never;
 }
 
 /** The tool's call and result rows go through nativeLine (core/native-text.ts). */
-function nativeRendered(tool: RegisteredTool): RegisteredTool {
+function nativeRendered(pi: ExtensionAPI, tool: RegisteredTool): RegisteredTool {
+  const nativeComponent = hostServices(pi).nativeComponent ?? (<T>(value: T) => value);
   const t = tool as any;
   return { ...tool, ...(t.renderCall ? { renderCall: (...a: unknown[]) => nativeComponent(t.renderCall(...a)) } : {}), ...(t.renderResult ? { renderResult: (...a: unknown[]) => nativeComponent(t.renderResult(...a)) } : {}) } as RegisteredTool;
 }
 
-function toolsOnly(pi: ExtensionAPI): ExtensionAPI {
+export function toolsOnly(pi: ExtensionAPI): ExtensionAPI {
   return new Proxy(pi, {
     get(target, property, receiver) {
       if (property === "registerCommand") return () => {};
       // A reload that stopped only a workflow wrapper is one quiet dim line, not a red ✗ (brook 11-09; moved from the patch).
-      if (property === "registerMessageRenderer") return (type: string, render: (m: any, o: any, theme: any) => unknown) => {
+      if (property === "registerMessageRenderer") return (type: string, render: Parameters<ExtensionAPI["registerMessageRenderer"]>[1]) => {
         const shown = (m: any, o: any, theme: any) => {
           const line = reattachedLine(m?.details);
-          if (!line) return nativeComponent(render(m, o, theme));
+          if (!line) {
+            const component = render(m, o, theme);
+            return hostServices(target).nativeComponent?.(component) ?? component;
+          }
           // brook 12-04: the line names the workflow run; Ctrl+O shows the notice itself (children, receipt, new run).
           const run = String(m.details.workflowRunId ?? m.details.runs?.[0]?.workflowRunId ?? "").slice(0, 8);
           const head = theme.fg("dim", `${m.details.agent ?? "workflow"}${run ? ` ${run}` : ""} ${line}`);
           return new Text(o.expanded ? `${head}\n\n${theme.fg("dim", typeof m.content === "string" ? m.content.replace(/\*\*/g, "") : "")}` : head, 0, 0);
         };
-        return registerMessageRenderer(target, type, shown);
+        return registerRenderer(target, type, shown);
       };
       // brook 11-14: upstream rows read like native Pi (no "·", "ctrl+o to expand"): core/native-text.ts.
-      if (property === "registerTool") return (tool: RegisteredTool) => boundedSubagentTool(target, nativeRendered(tool));
+      if (property === "registerTool") return (tool: RegisteredTool) => boundedSubagentTool(target, nativeRendered(target, tool));
       // /talk (brook 11-08): subagent completion/failure notices wait while talk mode is on, like job reports.
       // brook 11-09: a quiet completion (hidden upstream) still reaches the model, so it is shown as an injection row.
-      if (property === "sendMessage") return visibleSubagentSend(talkSender(target));
+      if (property === "sendMessage") return visibleSubagentSend(hostServices(target).talkSender?.(target) ?? target.sendMessage.bind(target), target);
       // Upstream widgets cache rendered lines per 1s frame; animate them at pi's spinner cadence.
       if (property === "on") return (event: string, handler: (e: unknown, ctx: unknown) => unknown) =>
         target.on(event as Parameters<ExtensionAPI["on"]>[0], ((e: unknown, ctx: unknown) =>
-          handler(e, withFleetLine(withAnimatedSubagentWidgets(ctx as Parameters<typeof withAnimatedSubagentWidgets>[0])))) as Parameters<ExtensionAPI["on"]>[1]);
+          handler(e, withFleetLine(withAnimatedSubagentWidgets(ctx as Parameters<typeof withAnimatedSubagentWidgets>[0], target)))) as Parameters<ExtensionAPI["on"]>[1]);
       const value = Reflect.get(target, property, receiver);
       return typeof value === "function" ? value.bind(target) : value;
     },
@@ -131,6 +132,11 @@ export default function (pi: ExtensionAPI) {
 
 /** Phi draws the subagent lines (upstream asyncWidget is off): on every jobs change and once a second while any run. */
 const LINE_TICK_MS = 1000; // the time-used column counts seconds
+function subagentStrip(pi: ExtensionAPI) {
+  const { stripValue, stripWidth } = hostPart<{ stripValue(id: string): string; stripWidth(id: string): number }>(pi, "subagents");
+  return stripValue && stripWidth ? { stripValue, stripWidth } : undefined;
+}
+
 export function registerSubagentLines(pi: ExtensionAPI) {
   let ctx: any, ticking = 0;
   const draw = () => {
@@ -141,7 +147,7 @@ export function registerSubagentLines(pi: ExtensionAPI) {
     pi.events.emit(SUBAGENT_JOBS_SEEN, jobs); // empty too: the last finished run leaves the tracker (brook 11-10: a done run stayed "running")
     // Finished rows that still show (open-runs.ts) are drawn too; only live ones count and get checks.
     let shown: unknown[];
-    try { renderWidget(ctx, shown = openJobs(sessionId)); } catch { return; }
+    try { renderWidget(ctx, shown = openJobs(sessionId, undefined, undefined, hostServices(pi).readConfig?.().knobs), hostServices(pi).setScreenPart, subagentStrip(pi)); } catch { return; }
     const every = jobs.length || shown.length ? LINE_TICK_MS : 0; // finished rows leave on their own clock (open-runs.ts)
     // brook 11-20 (one spinner): the 1 s data tick rides the shared screen tick (shared/screen-tick.ts), no own interval.
     if (every !== ticking) { if (every) tickSubscribe("subagent-lines", { ms: every, fn: quietly(draw) }); else tickUnsubscribe("subagent-lines"); }

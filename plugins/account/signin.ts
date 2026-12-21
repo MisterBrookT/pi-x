@@ -5,9 +5,9 @@
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { quietly } from "../core/stale.ts";
-import { kvGet, kvSet } from "../core/phidb.ts";
-import { ensureTmuxServer, PHI_TMUX } from "../core/launch.ts";
-import { agyBinary, inventory, noteAgyLogin, leftFromCodexUsage, ownCodexDir, pinCodexEmail, recordUsage, refreshUsage, signinAttach, signinScript, signinSession, wrongLogin, type Account, type AccountRow } from "./accounts.ts";
+import { kvGet, kvSet } from "./store.ts";
+import { ensureTmuxServer, PHI_TMUX } from "../core/launch.ts"; // Phi-only: signin.ts is the hub service's (hub.ts), never loaded by plain Pi
+import { agyBinary, inventory, noteAgyLogin, leftFromCodexUsage, ownCodexDir, pinCodexEmail, recordUsage, refreshUsage, signinScript, signinSession, wrongLogin, type Account, type AccountRow } from "./accounts.ts";
 
 export interface Check { at: number; ok: boolean; reason?: string; state?: "wrongLogin" }
 interface Record_ { signinAt?: number; at?: number; ok?: boolean; reason?: string; state?: "wrongLogin" }
@@ -25,6 +25,16 @@ export interface SigninDeps {
 const runTmux = (args: string[]) => new Promise<{ code: number; out: string }>(ok => execFile("tmux", args, { env: { ...process.env, SHELL: "/bin/sh" }, timeout: 10_000 }, quietly((e, out) => {
 	const code: unknown = e?.code; ok({ code: !e ? 0 : typeof code === "number" ? code : 1, out: String(out ?? "") });
 })));
+/** How a terminal views a sign-in session: attach only (phi#87: only the hub creates sessions on its server). */
+const signinAttach = (id: string) => `tmux -L ${PHI_TMUX} attach -t =${signinSession(id)}`;
+const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+/** brook 12-19 (phi#87: the hub owns Phi's tmux): the row's Sign in line, run by the page as a terminal tab command. It asks
+ * the hub to create (or reuse) the login session (POST /api/accounts/signin), then attaches. Under sh: the hub's terminal
+ * runs commands with brook's login shell, fish, which has no ${X:-default}. */
+export function hubSignInCommand(a: { id: string }): string {
+	const ask = `curl -sf -X POST -H "authorization: Bearer $(cat ~/.pi/agent/phi-remote/token)" -H content-type:application/json -d ${shellQuote(JSON.stringify({ id: a.id }))} http://127.0.0.1:\${PHI_REMOTE_PORT:-8787}/api/accounts/signin >/dev/null`;
+	return `sh -c ${shellQuote(`${ask} && exec ${signinAttach(a.id)} || { echo "The hub could not start the sign-in."; read x; }`)}`;
+}
 const T = (d: SigninDeps) => d.tmux ?? runTmux;
 const target = (id: string) => `=${signinSession(id)}:`; // a pane target: "=name" alone names no pane for capture-pane
 const account = (id: string): (Account | { id: string; provider: "google" }) | undefined => id === "google-agy" ? (agyBinary() ? { id, provider: "google" } : undefined) : inventory().find(x => x.id === id);

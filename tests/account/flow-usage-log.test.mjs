@@ -1,6 +1,7 @@
 // @area health @speed commit
 // Migration step 4: usage.ts reads session.turn events from the log, the jsonl fills the gaps, and a one-time
 // backfill copies the jsonl into the log. USAGE_SOURCE=file is the rollback, =log the post-parity switch.
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";

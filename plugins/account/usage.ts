@@ -1,9 +1,7 @@
-import { kvGet } from "../core/phidb.ts";
+import { accountHost, dataDir, kvGet } from "./store.ts";
 // usage: record token usage per session, model and turn, tagged by what woke the run, and report which triggers burn most.
 // Recording only: nothing here changes coordination. Unknown stays "unknown"; missing counts stay absent, never 0.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { emit as emitState, read as readEvents, root as stateRoot, subjects, type Event as StateEvent } from "../../state/index.ts";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 export type Trigger = "user" | "hourly-review" | "filter-batch" | "wait-check" | "chat-note" | "watchdog" | "reload-resume" | "background-job" | "loop" | "foryou-note" | "unknown" | `custom:${string}`;
@@ -24,7 +22,7 @@ export function partOf(m: any): "hop" | "work" {
 }
 
 /** @public used by tests via jiti */
-export const file = () => join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "usage-turns.jsonl");
+export const file = () => join(dataDir(), "usage-turns.jsonl");
 
 const CUSTOM: Record<string, Trigger> = {
 	"phi-chat": "chat-note", "phi-chat-check": "wait-check", "phi-watchdog": "watchdog", "phi-resume": "reload-resume",
@@ -68,6 +66,7 @@ export function readFile(path = file(), since = 0): TurnRecord[] {
 }
 
 /** A session.turn event back into a TurnRecord ("hop" was stored as a flag: "part" is an envelope field). */
+type StateEvent = Record<string, unknown>;
 const fromEvent = (e: StateEvent): TurnRecord => {
 	const { v, ts, id, host, kind, subject, part, event, source, written_at, hop, ...f } = e as any;
 	return { ...f, part: hop ? "hop" : "work" } as TurnRecord;
@@ -77,12 +76,14 @@ const keyOf = (r: TurnRecord) => `${r.at}|${r.session}|${r.turn}|${r.total ?? ""
 /** Every recorded turn since `since` (ms). Step 4 of docs/architecture-map.md: the event log (session.turn) is read
  * first, and the jsonl fills what the log does not have (older turns, or a session that has not reloaded yet).
  * USAGE_SOURCE=log reads the log only (the 7-day parity switch); =file reads the old file only (rollback). */
-export function read(path = file(), since = 0, r = stateRoot()): TurnRecord[] {
+export function read(path = file(), since = 0, r = accountHost().state?.root()): TurnRecord[] {
 	const mode = process.env.USAGE_SOURCE;
 	// Under node:test without its own STATE_EVENTS, never read the real log.
-	if (mode === "file" || (process.env.NODE_TEST_CONTEXT && !process.env.STATE_EVENTS)) return readFile(path, since);
+	const state = accountHost().state;
+	// Plain Pi has no event log: the jsonl is the record.
+	if (!state || mode === "file" || (process.env.NODE_TEST_CONTEXT && !process.env.STATE_EVENTS)) return readFile(path, since);
 	const fromLog: TurnRecord[] = [];
-	for (const sub of subjects("session", r)) for (const e of readEvents("session", sub, r)) if (e.event === "turn" && e.ts * 1000 >= since - 60_000) { const t = fromEvent(e); if (Date.parse(t.at) >= since) fromLog.push(t); }
+	for (const sub of state.subjects("session", r)) for (const e of state.read("session", sub, r)) if (e.event === "turn" && e.ts * 1000 >= since - 60_000) { const t = fromEvent(e); if (Date.parse(t.at) >= since) fromLog.push(t); }
 	if (mode === "log") return fromLog.sort((a, b) => a.at.localeCompare(b.at));
 	const seen = new Set(fromLog.map(keyOf));
 	return [...fromLog, ...readFile(path, since).filter(t => !seen.has(keyOf(t)))].sort((a, b) => a.at.localeCompare(b.at));
@@ -90,18 +91,20 @@ export function read(path = file(), since = 0, r = stateRoot()): TurnRecord[] {
 
 /** One-time copy of the jsonl into the log as session.turn events (subject = the session name, source "backfill").
  * Idempotent: turns already in the log (same at, session, turn, total) are skipped. Returns how many were written. */
-export function backfillLog(path = file(), r = stateRoot()): number {
-	const have = new Set(readLogKeys(r));
+export function backfillLog(path = file(), r = accountHost().state?.root()): number {
+	const state = accountHost().state;
+	if (!state) throw new Error("backfill-log writes the Phi event log; run it under the Phi app");
+	const have = new Set(readLogKeys(r, state));
 	let n = 0;
 	for (const t of readFile(path)) {
 		if (have.has(keyOf(t))) continue;
 		const { part, ...f } = t;
-		emitState("session", String(t.session || "unknown").replace(/[\/\\]/g, "_"), "turn", { root: r, source: "backfill", ts: Date.parse(t.at) / 1000, fields: { ...f, hop: part === "hop" } });
+		state.emit("session", String(t.session || "unknown").replace(/[\/\\]/g, "_"), "turn", { root: r, source: "backfill", ts: Date.parse(t.at) / 1000, fields: { ...f, hop: part === "hop" } });
 		have.add(keyOf(t)); n++;
 	}
 	return n;
 }
-const readLogKeys = (r: string) => subjects("session", r).flatMap(sub => readEvents("session", sub, r).filter(e => e.event === "turn").map(e => keyOf(fromEvent(e))));
+const readLogKeys = (r: string | undefined, state: NonNullable<ReturnType<typeof accountHost>["state"]>) => state.subjects("session", r).flatMap(sub => state.read("session", sub, r).filter(e => e.event === "turn").map(e => keyOf(fromEvent(e as StateEvent))));
 
 export interface Row { key: string; turns: number; total: number; input: number; output: number; cacheRead: number; cacheWrite: number; unknownTurns: number; limited: number; share: number }
 
@@ -122,7 +125,7 @@ export function summarize(rs: TurnRecord[], by: (r: TurnRecord) => string = r =>
 }
 
 /** Per-account quota as last seen by accounts.ts (windows, resets, cooldown after 429). Read-only; absent fields stay absent. */
-export function quotas(phiHome = process.env.PHI_HOME ?? join(homedir(), ".phi")): { id: string; left?: number; fiveHourResetsAt?: string; sevenDayResetsAt?: string; coolUntil?: string; checkedAt?: string }[] {
+export function quotas(phiHome = dataDir()): { id: string; left?: number; fiveHourResetsAt?: string; sevenDayResetsAt?: string; coolUntil?: string; checkedAt?: string }[] {
 	let u: Record<string, any> = {};
 	try { u = kvGet("accounts-usage", {}, phiHome); } catch { return []; }
 	return Object.entries(u).filter(([k]) => !k.startsWith("_")).map(([id, v]) => ({ id, ...(num(v?.left) !== undefined ? { left: v.left } : {}), ...(v?.fiveHourResetsAt ? { fiveHourResetsAt: v.fiveHourResetsAt } : {}), ...(v?.sevenDayResetsAt ? { sevenDayResetsAt: v.sevenDayResetsAt } : {}), ...(v?.coolUntil ? { coolUntil: new Date(v.coolUntil).toISOString() } : {}), ...(v?.checkedAt ? { checkedAt: new Date(v.checkedAt).toISOString() } : {}) }));

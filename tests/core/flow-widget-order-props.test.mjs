@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { check, fc } from "../helpers/props.mjs";
 import { setOrderedWidget, widgetOrder } from "../../plugins/core/widget-order.ts";
-await import("../../plugins/foryou/registrations.ts"); // a plugin row (4u) registers its slot
+await import("../../plugins/foryou/phi-registrations.ts"); // a plugin row (4u) registers its slot
 const WIDGET_ORDER = widgetOrder();
 
 const fakeUi = () => { const m = new Map(); return { m, setWidget(k, v) { m.delete(k); if (v !== undefined) m.set(k, v); } }; };

@@ -1,6 +1,7 @@
 // @area ui-mac @speed commit
 // @passes-on-base repo split 3b (2026-12-10): personal-plugin cases moved to phi-personal; the base cases are unchanged
 // brook 11-02: one row above the input for jobs and the check time; health and talk in the footer.
+import { withPhiHost } from "./phi-host.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createJiti } from "jiti";
@@ -25,7 +26,7 @@ test("the phone's status row is read live from the statuses, not from the last f
 	const { phoneFooter } = await createJiti(import.meta.url).import("../../plugins/core/screen-state.ts");
 	const handlers = new Map(), statuses = new Map();
 	const pi = { events: { on: (n, f) => handlers.set(n, f), emit: (n, d) => handlers.get(n)?.(d) }, on: (n, f) => handlers.set("pi:" + n, f), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {} };
-	footer(pi);
+	withPhiHost(pi); footer(pi);
 	let footerFactory;
 	const ctx = { hasUI: true, cwd: "/tmp", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getLeafId: () => null, getEntries: () => [] }, ui: { setFooter: f => { footerFactory = f; }, setWidget() {}, setStatus() {}, setWorkingMessage() {}, onTerminalInput: () => () => {} }, model: { id: "m" }, getContextUsage: () => undefined };
 	await handlers.get("pi:session_start")?.({}, ctx);
@@ -44,7 +45,7 @@ test("footer usage totals stay exact as entries are added, and reset when the br
 	const { default: footer } = await createJiti(import.meta.url).import("../../plugins/footer/index.ts");
 	const handlers = new Map();
 	const pi = { events: { on: (n, f) => handlers.set(n, f), emit: (n, d) => handlers.get(n)?.(d) }, on: (n, f) => handlers.set("pi:" + n, f), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, appendEntry() {}, sendMessage() {} };
-	footer(pi);
+	withPhiHost(pi); footer(pi);
 	const u = (cost) => ({ type: "message", message: { role: "assistant", usage: { input: 10, output: 0, cacheRead: 30, cacheWrite: 0, cost: { total: cost } } } });
 	let entries = [u(1000)], comp;
 	const ctx = { hasUI: true, cwd: "/tmp", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getEntries: () => entries, getLeafId: () => entries.at(-1) }, ui: { setFooter: f => { comp = f({ requestRender() {} }, { fg: (_c, t) => t }, { getExtensionStatuses: () => new Map(), onBranchChange: () => () => {}, getGitBranch: () => null }); }, setWidget() {}, setStatus() {}, setWorkingMessage() {}, theme: { fg: (_c, t) => t } }, getContextUsage: () => undefined, model: undefined };
@@ -65,7 +66,7 @@ test("idle with nothing to say and while working, the status row renders no line
 	const { default: footer } = await createJiti(import.meta.url).import("../../plugins/footer/index.ts");
 	const handlers = new Map(), statuses = new Map([["phi-background", "1 job running"], ["phi-check-time", "check 18:00"]]);
 	const pi = { events: { on: (n, f) => handlers.set(n, f), emit: (n, d) => handlers.get(n)?.(d) }, on: (n, f) => handlers.set("pi:" + n, f), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, getThinkingLevel: () => "low" };
-	footer(pi);
+	withPhiHost(pi); footer(pi);
 	let widget;
 	const ctx = { hasUI: true, cwd: "/tmp", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getEntries: () => [], getLeafId: () => null }, ui: { setFooter: f => { f({ requestRender() {} }, { fg: (_c, t) => t }, { getExtensionStatuses: () => statuses, onBranchChange: () => () => {}, getGitBranch: () => null }); }, setWidget: (k, f) => { if (k === "phi-status") widget = f; }, setStatus() {}, setWorkingMessage() {}, onTerminalInput: () => () => {} } };
 	await handlers.get("pi:session_start")?.({}, ctx);

@@ -3,6 +3,7 @@
 // evening; tooltip 'evening' on the page). Remove the output speed (tok/s) from the footer and its code; keep the
 // cache-hit rate and context." End to end: the Mac footer plugin builds the footer from real statuses and a finished
 // reply, the phone page draws it. One case per layout: iPhone 402, iPad 1180, monitor 1920.
+import { withPhiHost } from "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -26,7 +27,7 @@ async function macFooter(t, hour) {
 	const health = healthStatus(at(hour), loadConfig());
 	if (health) statuses.set("phi-health", health);
 	const pi = { events: { on() {}, emit() {} }, on: (n, f) => handlers.set(n, [...(handlers.get(n) ?? []), f]), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, appendEntry() {}, sendMessage() {} };
-	footer(pi);
+	withPhiHost(pi); footer(pi);
 	let fac;
 	const usage = { input: 1000, output: 300, cacheRead: 9000, cacheWrite: 0, cost: { total: 0 } };
 	const reply = { role: "assistant", usage, timestamp: Date.now() - 5000, content: [] };

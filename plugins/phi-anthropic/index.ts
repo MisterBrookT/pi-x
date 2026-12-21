@@ -1,3 +1,6 @@
+import { hostPart, quiet } from "../shared/host-services.ts";
+import { bindAccountHost } from "../account/store.ts";
+import type { host } from "../fast-mode/host.ts";
 /**
  * phi-anthropic — Anthropic provider for pi, ported from omp (oh-my-pi).
  *
@@ -25,7 +28,6 @@
  *   extras         billing header + cch attestation, X-Stainless-*, bootstrap identity
  */
 
-import { quiet } from "../core/stale.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { piCatalog } from "../shared/pi-catalog.ts";
 import { claudeAuth } from "./claude-auth.ts";
@@ -108,16 +110,18 @@ export async function moveRetiredProvider(pi: ExtensionAPI, ctx: any): Promise<v
 }
 
 export default async function (pi: ExtensionAPI) {
+	bindAccountHost(pi);
+	const fast = hostPart<ReturnType<typeof host>>(pi, "fast-mode");
 	const debug = process.env.PHI_ANTHROPIC_DEBUG === "1";
-	const extraBetas: string[] = [];
+	const stream = createPhiAnthropicStream({ debug, fastModeActiveFor: fast.fastModeActiveFor, recordFastModeFallback: fast.recordFastModeFallback });
 
 	pi.registerProvider({
 		id: PROVIDER_ID,
 		name: "Anthropic Subscription (phi)",
 		baseUrl: BASE_URL,
 		auth: { apiKey: claudeAuth },
-		streamSimple: createPhiAnthropicStream({ extraBetas, debug }),
-		stream: createPhiAnthropicStream({ extraBetas, debug }),
+		streamSimple: stream,
+		stream,
 
 		getModels: () => MODELS.map((m) => ({
 			provider: PROVIDER_ID,
@@ -135,7 +139,7 @@ export default async function (pi: ExtensionAPI) {
 	});
 
 	// Usage is read by the always-running hub service (remote/hub/hub-service.ts), not by each session.
-	if (typeof pi.on === "function") pi.on("session_start", (_e, ctx) => { void quiet(() => moveRetiredProvider(pi, ctx)); });
+	if (typeof pi.on === "function") pi.on("session_start", (_e, ctx) => { void quiet(() => moveRetiredProvider(pi, ctx), pi); });
 
 	if (debug) {
 		process.stderr.write(

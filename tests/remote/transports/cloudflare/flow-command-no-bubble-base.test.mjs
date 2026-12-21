@@ -13,7 +13,8 @@ import { join } from "node:path";
 import { relayAllowed } from "../../../../plugins/remote/transports/cloudflare/relay-agent.ts";
 import { statusPart } from "../../../../plugins/core/screen-state.ts";
 import { setTalk } from "../../../../plugins/core/talk.ts";
-import { footerNotices, statusRowText } from "../../../../plugins/footer/status-text.ts";
+import { hostEvents } from "../../../helpers/host-events.mjs";
+import { bindStatusHost, footerNotices, statusRowText } from "../../../../plugins/footer/status-text.ts";
 import { createJiti } from "jiti";
 import { remoteAppHtml } from "../../../../plugins/remote/web/build.ts";
 import { piSession, say } from "../../../helpers/pi-session.mjs";
@@ -24,6 +25,7 @@ process.env.PHI_CHAT_OFF = "1";
 const { footerLine } = await createJiti(import.meta.url).import("../../../../plugins/footer/index.ts");
 
 test("decisions: brook 11-09 'talk mode' sits in the bottom footer line, never the status row above the input", () => {
+	bindStatusHost({ events: hostEvents() });
 	assert.equal(statusPart("talk mode", true), undefined, "working: no talk row above the input");
 	// brook 12-20: the footer became one line and its wording moved to footer/status-text.ts, so this asks the functions
 	// instead of matching the footer's source: with talk on, the footer's notices say it and the row above the input does not.

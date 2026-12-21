@@ -79,7 +79,7 @@ async function fixture(
 			[
 				"--input-type=module",
 				"-e",
-				`import assert from 'node:assert/strict';import {readClaudeToken,claudeAuth} from ${JSON.stringify(auth)};${body}`,
+				`import assert from 'node:assert/strict';import ${JSON.stringify(resolve("tests/account/phi-host.mjs"))};import {readClaudeToken,claudeAuth} from ${JSON.stringify(auth)};${body}`,
 			],
 			{ env, timeout: 15000 },
 		);

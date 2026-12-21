@@ -1,5 +1,6 @@
 // @area models @speed commit
 // @passes-on-base the account pin tests were removed with the pin; the rest is unchanged
+import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, chmodSync } from "node:fs";
@@ -37,7 +38,7 @@ test("fast-mode fallback retries on the chosen account, not the default login", 
     return new Response(SSE, { status: 200, headers: { "content-type": "text/event-stream" } });
   };
   const events = [];
-  for await (const e of createPhiAnthropicStream()(model, { messages: [{ role: "user", content: "hi" }] }, { apiKey: "sk-ant-oat01-default", fetch })) events.push(e);
+  for await (const e of createPhiAnthropicStream(fast)(model, { messages: [{ role: "user", content: "hi" }] }, { apiKey: "sk-ant-oat01-default", fetch })) events.push(e);
   assert.equal(events.at(-1).type, "done");
   assert.deepEqual(auth, ["Bearer sk-ant-oat01-alt", "Bearer sk-ant-oat01-alt"]);
   fast.setFastModeEnabled(false);

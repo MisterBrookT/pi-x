@@ -7,7 +7,8 @@ import test from "node:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
-import { createEventBus, initTheme } from "@earendil-works/pi-coding-agent";
+import { hostEvents } from "../helpers/host-events.mjs";
+import { initTheme } from "@earendil-works/pi-coding-agent";
 import { injector, injectionMessage, renderInjection } from "../../plugins/core/inject.ts";
 import { FORYOU_INPUT } from "../../plugins/foryou/message-kind.ts";
 import { createStateReminder } from "../../plugins/todo/state-reminder.ts";
@@ -21,7 +22,7 @@ const theme = { fg: (_c, s) => s, bg: (_c, s) => s, bold: s => s };
 const fakePi = () => {
 	const sent = [], renderers = new Map(), handlers = new Map();
 	return { sent, renderers, handlers, pi: {
-		events: createEventBus(), on: (n, h) => handlers.set(n, h), registerTool() {}, registerCommand() {},
+		events: hostEvents(), on: (n, h) => handlers.set(n, h), registerTool() {}, registerCommand() {},
 		registerMessageRenderer: (k, f) => renderers.set(k, f), sendMessage: (m, o) => sent.push({ m, o }), getActiveTools: () => [],
 	} };
 };

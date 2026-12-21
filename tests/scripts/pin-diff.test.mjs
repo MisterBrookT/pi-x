@@ -46,6 +46,16 @@ const select = (root, phi) => {
 	return { ...s, all: a.all, files: TESTS.filter(t => a.files.includes(t) || s.extra.includes(t)) };
 };
 
+test("changing only the metadata pin selects by Phi paths without touching the lock", () => {
+	const root = fixture({});
+	const metadata = sha => JSON.stringify({ phi: { base: `git+${URL_}#${sha}` } });
+	write(root, { "package.json": metadata(A), "package-lock.json": "{}" });
+	git(root, "commit", "-am", "metadata");
+	write(root, { "package.json": metadata(B) });
+	assert.deepEqual(select(root, ["plugins/core/config.ts"]).files, ["tests/acc/a.test.mjs"]);
+	assert.deepEqual(pinBump(root, "HEAD"), { url: URL_, from: A, to: B });
+});
+
 test("a pin-only bump runs the tests that reach the moved phi files, not the whole tier", () => {
 	const r = select(fixture({ "package.json": pkg(B), "package-lock.json": lock(B) }), ["plugins/core/config.ts", "docs/x.md", "tests/file-size-baseline.json"]);
 	assert.deepEqual(r.bump, { url: URL_, from: A, to: B });

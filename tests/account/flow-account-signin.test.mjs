@@ -2,6 +2,7 @@
 // brook 12-18: "Accounts shows Sign in on a signed-out, failed or expired account. It opens a visible terminal tab, on the
 // hub-owned tmux, running the official login command". Each /api/accounts row needing a login carries `signIn` (one shell
 // command); Google (agy) is a row of its own; /account shows the same login commands.
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";

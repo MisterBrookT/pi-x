@@ -1,5 +1,6 @@
 // @area models @speed commit
 // @passes-on-base dropped the removed account pin env; behavior unchanged
+import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, mkdirSync, writeFileSync } from "node:fs";

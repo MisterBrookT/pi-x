@@ -6,7 +6,7 @@
  * item 7): typed in the db: on/off pieces as booleans, widths as numbers or "full", the rest their word.
  * On globalThis: every plugin loads its own copy of this module, and they must share one state.
  */
-import { kvDel, kvGet, kvSet } from "../core/phidb.ts";
+import { hostServices, type Host } from "./host-services.ts";
 
 export type StripGroup = "work" | "attention" | "session";
 export interface StripPiece { id: string; label: string; group: StripGroup; values: string[]; lean: string; full: string }
@@ -37,8 +37,21 @@ export const STRIP_GROUPS: { id: StripGroup; title: string }[] = [
 const piece = (id: string) => STRIP_PIECES.find(p => p.id === id);
 const presetValues = (preset: "lean" | "full"): Record<string, string> => Object.fromEntries(STRIP_PIECES.map(p => [p.id, p[preset]]));
 
-type State = { values?: Record<string, string>; preset?: "lean" | "full"; listeners: Map<string, () => void> };
+type State = { host?: Host; hasStorage?: boolean; values?: Record<string, string>; preset?: "lean" | "full"; listeners: Map<string, () => void> };
 const st = (): State => ((globalThis as any).__phiStrip ??= { listeners: new Map() });
+
+export function bindStripHost(pi: Host): void {
+	const s = st();
+	const hasStorage = !!hostServices(pi).kvGet;
+	if (s.hasStorage !== hasStorage) s.values = undefined;
+	s.host = pi;
+	s.hasStorage = hasStorage;
+}
+
+const storage = () => { const pi = st().host; return pi ? hostServices(pi) : {}; };
+const kvGet = <T>(key: string, fallback: T): T => storage().kvGet?.(key, fallback) ?? fallback;
+const kvSet = (key: string, value: unknown) => storage().kvSet?.(key, value);
+const kvDel = (key: string) => storage().kvDel?.(key);
 
 /** Old kv "footer" ({input: true, cost: false, ...}) -> strip values; only metric ids it named. */
 function migrate(): Record<string, string> | undefined {

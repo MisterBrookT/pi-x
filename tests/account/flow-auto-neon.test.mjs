@@ -3,6 +3,7 @@
 // settings.json enabledModels). A Neon limit costs at most one failed request, then Auto stays on Fable until Neon's
 // reset time and comes back to Neon after it. Footer shows 'Auto: Fable 5.2' while Neon is out." Also: 'fetch failed'
 // alone is not a limit unless agy's quota says 0 left; a Claude account-scope limit skips both Fable and Opus to Astra.
+import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";

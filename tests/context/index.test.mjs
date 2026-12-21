@@ -119,7 +119,7 @@ test("the window percentage comes from the active model", () => {
 });
 
 test("an empty session renders without error", async () => {
-	const h = harness();
+	const h = harness({ cwd: await mkdtemp(join(tmpdir(), "pi-empty-context-")) });
 	await h.run();
 	assert.equal(h.notices.at(-1).level, "info");
 });
