@@ -13,7 +13,94 @@ import { join } from "node:path";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "health-run-"));
 const db = await import("../../plugins/foryou/db.ts");
-const { applyResults, runChecks, CHECKS, checkAccounts, checkSources, checkModel, checkNightly, checkPiBump, checkRelease, HEALTH } = await import("../../plugins/health/runner.ts");
+const { applyResults, runChecks, CHECKS, checkAccounts, checkSources, checkModel, checkNightly, checkPiBump, checkRelease, nightlyIssueUpdates, trackNightly, HEALTH } = await import("../../plugins/health/runner.ts");
+
+// Issue #204: "A red nightly opens or updates one issue per failing file (title = the file) ... A file red on 2 nights
+// within 7 goes to the lead as well as the owner, saying how many nights. 'Passed when rerun' does not end an alert for a
+// file that was red on an earlier night that week." The week is the base's real nightly results, 12-15 to 12-20
+// (~/.phi/logs/nightly.log): flow-ui-net-pixels was red on 12-15, 12-18, 12-19 and 12-20.
+const PIXELS = "tests/remote/web/flow-ui-net-pixels.test.mjs", FORMATS = "tests/remote/files/flow-file-preview-formats.test.mjs", PASTE = "tests/remote/web/flow-term-paste-image.test.mjs";
+const night = (day, files, more = {}) => ({ ok: !files.length, at: `2026-12-${day}T20:05:00.000Z`, failures: files.map(file => ({ file, name: "case", error: "red" })), ...more });
+const WEEK = [
+	night(15, [PIXELS]),
+	night(16, ["tests/core/flow-hermetic-home.test.mjs", "tests/remote/web/flow-appearance.test.mjs"]),
+	night(17, [FORMATS, "tests/remote/hub/hub-handoff.test.mjs"]),
+	night(18, [FORMATS, "tests/remote/hub/flow-page-reload.test.mjs", "tests/remote/hub/hub-handoff.test.mjs", PIXELS]),
+	night(19, ["tests/flow-dead-code.test.mjs", "tests/remote/hub/flow-term-host-hub-restart.test.mjs", PASTE, PIXELS]),
+	night(20, [FORMATS, "tests/remote/hub/flow-term-host-hub-restart.test.mjs", PASTE, PIXELS]),
+];
+/** A fake of everything trackNightly touches: the kv rows in memory, issues and alerts recorded. */
+function tracker() {
+	const t = { state: [], done: "", now: undefined, created: [], comments: [], told: [], logged: [], failOn: undefined };
+	t.io = { nightly: () => t.now, done: () => t.done, markDone: at => { t.done = at; }, load: () => structuredClone(t.state), save: s => { t.state = structuredClone(s); }, log: m => t.logged.push(m),
+		upsert: async u => { if (u.file === t.failOn) throw new Error("gh: HTTP 502"); if (u.issue) { t.comments.push([u.issue, u.body]); return u.issue; } t.created.push(u.file); return 100 + t.created.length; },
+		escalate: async r => { t.told.push([r.file, r.nights.length, r.day.slice(0, 10)]); } };
+	t.tick = async n => { t.now = n; return trackNightly(t.io); };
+	return t;
+}
+
+test("#204: the real week: one issue per file, a comment on each later red night, the pixels file told on its second night", async () => {
+	const t = tracker();
+	for (const n of WEEK) assert.equal(await t.tick(n), true);
+	assert.equal(t.created.filter(f => f === PIXELS).length, 1, "one issue per file, however many nights");
+	assert.equal(t.created.length, new Set(WEEK.flatMap(n => n.failures.map(f => f.file))).size);
+	const issue = t.state.find(r => r.file === PIXELS).issue;
+	assert.deepEqual(t.comments.filter(c => c[0] === issue).map(c => c[1].split("\n")[0]), ["Red in the nightly of 2026-12-18T20:05:00.000Z.", "Red in the nightly of 2026-12-19T20:05:00.000Z.", "Red in the nightly of 2026-12-20T20:05:00.000Z."]);
+	assert.deepEqual(t.told.filter(x => x[0] === PIXELS), [[PIXELS, 2, "2026-12-18"], [PIXELS, 3, "2026-12-19"], [PIXELS, 4, "2026-12-20"]], "told on its second night, with the count");
+	assert.deepEqual(t.told.filter(x => x[0] === "tests/core/flow-hermetic-home.test.mjs"), [], "red once: the owner's alert only");
+	assert.match(t.comments.find(c => c[0] === issue)[1], /- case: red/);
+});
+
+test("#204: the 9-minute tick writes a night once; a new night writes again", async () => {
+	const t = tracker();
+	await t.tick(WEEK[0]); await t.tick(WEEK[3]);
+	const before = [t.created.length, t.comments.length, t.told.length];
+	assert.equal(await t.tick(WEEK[3]), false, "the same nightly run again");
+	assert.equal(await t.tick(structuredClone(WEEK[3])), false);
+	assert.deepEqual([t.created.length, t.comments.length, t.told.length], before);
+	assert.equal(await t.tick(WEEK[4]), true);
+	assert.equal(t.comments.length, before[1] + 1, "the pixels issue gets the new night");
+});
+
+test("#204: a gh call that fails is logged and repeats nothing already written", async () => {
+	const t = tracker();
+	t.failOn = "tests/remote/hub/hub-handoff.test.mjs";
+	assert.equal(await t.tick(WEEK[2]), false);
+	assert.deepEqual(t.created, [FORMATS], "the first file's issue exists");
+	assert.match(t.logged[0], /nightly issues not written, trying again: gh: HTTP 502/);
+	assert.equal(await t.tick(WEEK[2]), false, "still failing: tried again");
+	assert.deepEqual(t.created, [FORMATS], "and the first issue is not opened twice");
+	t.failOn = undefined;
+	assert.equal(await t.tick(WEEK[2]), true);
+	assert.deepEqual(t.created, [FORMATS, "tests/remote/hub/hub-handoff.test.mjs"]);
+	assert.deepEqual(t.comments, []);
+});
+
+test("#204: two nights more than 7 days apart are not a repeat; an old night does not block a real one", async () => {
+	const t = tracker();
+	await t.tick(night("05", [PIXELS])); await t.tick(night(15, [PIXELS]));
+	assert.deepEqual(t.told, [], "12-05 and 12-15: one night in the window");
+	await t.tick(night(16, [PIXELS]));
+	assert.deepEqual(t.told, [[PIXELS, 2, "2026-12-16"]]);
+});
+
+test("#204: 'passed when rerun' counts as a red night for a file red earlier that week, and only for such a file", async () => {
+	const t = tracker();
+	await t.tick(night(19, [PIXELS]));
+	await t.tick(night(20, [], { flaky: [PIXELS, PASTE] }));
+	assert.deepEqual(t.told, [[PIXELS, 2, "2026-12-20"]]);
+	assert.match(t.comments[0][1], /failed, then passed when rerun alone/);
+	assert.deepEqual(t.created, [PIXELS], "a file flaky for the first time opens nothing");
+});
+
+test("#204: a green night closes nothing; a red night on a reverted pi is not the tests'", async () => {
+	const t = tracker();
+	await t.tick(night(19, [PIXELS]));
+	assert.equal(await t.tick(night(20, [])), true);
+	assert.equal(await t.tick({ ...night(21, [PIXELS]), bump: { from: "1.6.0", to: "1.8.0", kept: false } }), false);
+	assert.deepEqual([t.created.length, t.comments.length, t.told.length], [1, 0, 0]);
+	assert.deepEqual(nightlyIssueUpdates(night(20, [])).files, []);
+});
 
 test("health alerts never change the 4u list", async () => {
 	const dir = tmp(), old = db.insertItem({ title: "old health notice", source: HEALTH, sourceKey: "health:accounts" }, dir, { kind: "direct-prompt" });
