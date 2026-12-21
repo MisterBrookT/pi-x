@@ -14,6 +14,7 @@ import { watchSlashCommands } from "../core/usage.ts";
 import { statusOnce } from "../core/status-once.ts";
 import { dropDisplayOnly, ONLY_YOU } from "../core/display-only.ts";
 import { isBrookText, isEvening, hourKey, warnText, dbWarned, loadConfig, logHealth, type WarnStore, type HealthConfig } from "./rules.ts";
+import { promptRecap, realPromptRecapSources } from "./prompt-recap.ts";
 
 export const MSG = "phi-health";
 // The evening is by the minute (HH:MM), so check once a minute.
@@ -58,6 +59,10 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
   // Display only (MSG is in core/display-only.ts), read from caches so it opens at once.
   pi.registerCommand?.("health", { description: `Health home: summary; ${usage()}`, handler: async (args: string) => {
     const text = renderText(view(args));
+    pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
+  } });
+  pi.registerCommand?.("prompt-recap", { description: "Read-only recap of local jobs, sessions, cached PR/CI, release state, blockers and today's local git evidence", handler: async (_args: string, ctx: ExtensionContext) => {
+    const text = promptRecap(realPromptRecapSources(pi, ctx.cwd));
     pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
   } });
   // Issue #155: a PR opened by any session or worker gets an owner record, so its red build reaches the opener and the lead.
