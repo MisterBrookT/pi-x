@@ -134,6 +134,7 @@ test("12-18 brook: the models.yaml table drives desk/meta/plain picks; an unavai
 	await withEnv("desk", () => d.start());
 	assert.equal(d.s.model.id, "claude-opus-5-5"); assert.equal(d.s.thinking, "medium");
 	assert.equal(agentsConfig.meta.model, undefined); assert.equal(agentsConfig.desk.thinking, undefined, "the table has them");
+	assert.equal(agentsConfig.desk.tools, undefined, "desk keeps the normal session tool inventory");
 });
 
 test("12-18 brook: a /reload or resume after /model keeps the picked model", async () => {
