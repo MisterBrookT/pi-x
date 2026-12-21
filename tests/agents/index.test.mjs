@@ -3,6 +3,7 @@
 // (prompt replace/append, tools allowlist, model, thinking); /agent <role> in a running session. With no workflow, nothing
 // changes: every session is plain pi."
 import test from "node:test";
+import { EventEmitter } from "node:events";
 import assert from "node:assert/strict";
 import registerAgents from "../../plugins/agents/index.ts";
 import agentsConfig from "../../agents.config.ts";
@@ -16,6 +17,7 @@ function fakePi({ entries = [], roles = agentsConfig, auth = true } = {}) {
 	const s = { tools: [...ALL], model: MODELS[1], thinking: "high" };
 	const known = () => [...ALL, ...tools.keys()];
 	const pi = {
+		events: new EventEmitter(),
 		on: (n, h) => handlers.set(n, h),
 		registerCommand: (n, c) => commands.set(n, c),
 		registerTool: (t) => { tools.set(t.name, t); if (t.defaultActive !== false && !s.tools.includes(t.name)) s.tools.push(t.name); },
@@ -34,10 +36,25 @@ function fakePi({ entries = [], roles = agentsConfig, auth = true } = {}) {
 		ui: { notify: (m, level) => notes.push({ m, level }) },
 	};
 	const prompt = () => { const ev = { systemPromptOptions: { cwd: "/", appendSystemPrompt: "user append" } }; handlers.get("before_agent_start")(ev); return ev.systemPromptOptions; };
-	return { s, ctx, notes, appended, prompt, start: () => handlers.get("session_start")({}, ctx), command: (a) => commands.get("agent").handler(a, ctx), commands, input: (text) => handlers.get("input")({ text }, ctx) };
+	return { events: pi.events, s, ctx, notes, appended, prompt, start: () => handlers.get("session_start")({}, ctx), command: (a) => commands.get("agent").handler(a, ctx), commands, input: (text) => handlers.get("input")({ text }, ctx) };
 }
 
 const withEnv = async (v, f) => { const old = process.env.PHI_AGENT; if (v === undefined) delete process.env.PHI_AGENT; else process.env.PHI_AGENT = v; try { return await f(); } finally { if (old === undefined) delete process.env.PHI_AGENT; else process.env.PHI_AGENT = old; } };
+
+test("role tools query reports only the applied policy, never guessed or mutable permissions", async () => {
+	const query = p => { const q = {}; p.events.emit("phi:role-tools:query", q); return q; };
+	for (const name of ["unknown", "constructor", "desk", "restricted"]) {
+		const roles = { desk: {}, restricted: { tools: ["read"] } };
+		const p = fakePi({ roles, entries: [{ type: "custom", customType: "phi-agent", data: { role: name } }] });
+		assert.deepEqual(query(p), {});
+		await withEnv(undefined, () => p.start());
+		if (name === "restricted") {
+			assert.deepEqual(query(p), { role: name, tools: ["read"] });
+			query(p).tools.push("edit");
+			assert.deepEqual(query(p).tools, ["read"]);
+		} else assert.deepEqual(query(p), name === "desk" ? { role: name, tools: null } : { role: name });
+	}
+});
 
 test("no PHI_AGENT in a session with messages: nothing changes (plain pi)", async () => {
 	const p = fakePi({ entries: [{ type: "message" }] });

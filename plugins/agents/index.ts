@@ -34,6 +34,13 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 	// A demotion is loud (brook 12-21): a chat line into the old desk's own inbox, which wakes it and shows in its transcript.
 	const tell = run?.tell ?? ((id: string, text: string) => { const me = nameOfSession(id); if (me) send("desk", me, text); });
 	let current: Applied | undefined, last: ExtensionContext | undefined;
+	// Report the policy actually applied, not a fresh read of a possibly changed configuration.
+	let unresolved: string | undefined;
+	pi.events?.on("phi:role-tools:query", query => {
+		if (!query || typeof query !== "object") return;
+		if (unresolved) Object.assign(query, { role: unresolved });
+		else if (current) Object.assign(query, { role: current.name, tools: current.role.tools?.slice() ?? null });
+	});
 	const hub = run?.hub ?? hubClient();
 	// Workflows (run.ts): `finish` in a subagent, `/run` and the inactive `run` tool; first, so a role's allowlist sees them.
 	registerRun(pi, run?.hub, run?.on);
@@ -75,12 +82,13 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 		// A broken external agents.config.ts is shown, not hidden; plain pi needs no config, so it is always the way out.
 		let roles: Agents;
 		try { roles = await load(); } catch (e) { if (name !== "pi") return message(e); ctx.ui.notify(`agent: ${message(e)}`, "error"); roles = { pi: {} }; }
-		const role = roles[name];
+		const role = Object.hasOwn(roles, name) ? roles[name] : undefined;
 		if (!role) return `no role "${name}" (roles: ${Object.keys(roles).join(", ")})`;
 		const allTools = current?.allTools ?? pi.getActiveTools();
 		pi.setActiveTools(role.tools ? allTools.filter(t => role.tools!.includes(t)).concat(role.tools.filter(t => !allTools.includes(t))) : allTools);
 		if (newRole) await takeModel(name, role, ctx);
 		current = { name, role, prompt: promptText(role), allTools };
+		unresolved = undefined;
 		return undefined;
 	};
 
@@ -139,6 +147,7 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 		const name = env || savedRole;
 		if (!name) return newPlain(ctx);
 		if (name === current?.name) return;
+		unresolved = name;
 		const fresh = !!env && env !== savedRole;
 		const err = await apply(name, ctx, fresh && !pinned, env).catch(message);
 		if (err) return ctx.ui.notify(`PHI_AGENT: ${err}`, "error");
