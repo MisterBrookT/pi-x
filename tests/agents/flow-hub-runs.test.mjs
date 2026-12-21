@@ -168,7 +168,7 @@ test("/run in a real Pi session makes it the parent; that session exiting kills 
 	const { piSession, say } = await import("../helpers/pi-session.mjs");
 	const registerAgents = (await import("../../plugins/agents/index.ts")).default;
 	const { hubClient } = await import("../../plugins/agents/run.ts");
-	const agents = (await import("../../agents.config.ts")).default;
+	const agents = (await import("./fixtures/roles.mjs")).default;
 	const parent = await piSession(t, () => say("ok"), { tools: [], extensions: [pi => registerAgents(pi, async () => agents, { hub: hubClient({ port: w.port, token }), on: () => true })] });
 	await parent.session.prompt(`/run build "exit-proof"`);
 	const id = await until(async () => (await w.api("GET", "/api/agents/runs")).body[0]?.id, "the run");

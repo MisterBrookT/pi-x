@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateTla } from "../../plugins/agents/tla.ts";
-import workflows from "../../workflows.config.ts";
+import workflows from "./fixtures/workflows.mjs";
 
 test("build -> a spec whose states, edges, round limits and fairness come from the config", () => {
 	const s = generateTla("build", workflows.build);

@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { decide, replay, replayJsonl, toJsonl, nextDeadline } from "../../plugins/agents/engine.ts";
 import fc from "fast-check";
-import workflows from "../../workflows.config.ts";
+import workflows from "./fixtures/workflows.mjs";
 
 const H = 3.6e6, M = 6e4;
 const build = workflows.build;

@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseRun, runAction, OFF } from "../../plugins/agents/run.ts";
 import registerAgents from "../../plugins/agents/index.ts";
-import agents from "../../agents.config.ts";
+import agents from "./fixtures/roles.mjs";
 import keymap from "../../plugins/remote/web/core/js/14-keymap.ts";
 import piece from "../../plugins/agents/web/run-workflow.ts";
 import { web } from "../../plugins/agents/web.ts";

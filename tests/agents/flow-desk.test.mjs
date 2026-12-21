@@ -13,7 +13,7 @@ import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
 import { groupsHub } from "../../plugins/remote/hub/groups.ts";
 import registerAgents from "../../plugins/agents/index.ts";
 import { hubClient } from "../../plugins/agents/run.ts";
-import agentsConfig from "../../agents.config.ts";
+import agentsConfig from "./fixtures/roles.mjs";
 
 const token = "d".repeat(40), tools = ["read", "bash", "edit", "write", "chat", "question", "subagent", "session", "check", "vcc_recall"];
 

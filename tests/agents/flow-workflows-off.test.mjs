@@ -13,7 +13,7 @@ import { agentsHub } from "../../plugins/agents/hub.ts";
 import { workflowsOn } from "../../plugins/agents/settings.ts";
 import { OFF } from "../../plugins/agents/run.ts";
 import registerAgents from "../../plugins/agents/index.ts";
-import agents from "../../agents.config.ts";
+import agents from "./fixtures/roles.mjs";
 import { piSession, say, call } from "../helpers/pi-session.mjs";
 
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-workflows-off-"));

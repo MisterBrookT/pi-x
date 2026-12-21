@@ -93,9 +93,9 @@ Check: `npm run smoke:live`; in phi, npm run doctor and node scripts/test-run.mj
 
 ## Model by role
 
-brook 12-18, after oh-my-pi's `modelRoles`: one table, `~/.phi/models.yaml` (`plugins/shared/role-models.ts`; written with the defaults when missing). Each top-level key is a role (`desk`, `meta`, `plain`, `worker`, `scout`, or any `agents.config.ts` role) with an ordered list of `provider/model-id[:thinking]`; the first signed-in model wins, so an entry for a provider brook has not signed in to is skipped. A bad file shows an error and the defaults are used.
+brook 12-18, after oh-my-pi's `modelRoles`: one table, `~/.phi/models.yaml` (`plugins/shared/role-models.ts`; written with the defaults when missing). Each top-level key is a role (`desk`, `meta`, `plain`, `worker`, `scout`, or any role in the agent dir's `agents.config.ts`) with an ordered list of `provider/model-id[:thinking]`; the first signed-in model wins, so an entry for a provider brook has not signed in to is skipped. A bad file shows an error and the defaults are used.
 
-Precedence: `/model` in a session or a task's explicit `model` > the role's list > the parent's model (subagents) or the role's `agents.config.ts` model (a role not in the table). A session takes the table's model only when a role is newly taken (`PHI_AGENT`, `/agent`, `/session <role>`) or a brand-new plain session starts; resume and `/reload` keep the session's model.
+Precedence: `/model` in a session or a task's explicit `model` > the role's list > the parent's model (subagents) or the role's `agents.config.ts` model (a role not in the table; the file lives in the Pi agent dir). A session takes the table's model only when a role is newly taken (`PHI_AGENT`, `/agent`, `/session <role>`) or a brand-new plain session starts; resume and `/reload` keep the session's model.
 
 ## Pi's default model
 

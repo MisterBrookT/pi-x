@@ -29,7 +29,7 @@ const { record, readEvents } = await import("../../plugins/account/route-log.ts"
 const { pickForRole, setRole, roleList } = await import("../../plugins/shared/role-models.ts");
 const { default: modelRoles } = await import("../../plugins/model-roles/index.ts");
 const { default: registerAgents } = await import("../../plugins/agents/index.ts");
-const { default: agentsConfig } = await import("../../agents.config.ts");
+const { default: agentsConfig } = await import("../agents/fixtures/roles.mjs");
 const { stopSingle } = await import("../../plugins/core/single-timer.ts");
 
 const ref = k => { const [provider, id] = k.split("/"); return { provider, id, name: id }; };

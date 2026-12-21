@@ -6,8 +6,8 @@ import test from "node:test";
 import { EventEmitter } from "node:events";
 import assert from "node:assert/strict";
 import registerAgents from "../../plugins/agents/index.ts";
-import agentsConfig from "../../agents.config.ts";
-import { promptText } from "../../plugins/agents/config.ts";
+import agentsConfig from "./fixtures/roles.mjs";
+import { loadAgents } from "../../plugins/agents/config.ts";
 
 const ALL = ["read", "bash", "edit", "write", "web_search", "fetch_content", "chat", "finish"];
 const MODELS = [{ provider: "phi-anthropic", id: "claude-opus-5-5" }, { provider: "phi-anthropic", id: "claude-sonnet-5" }, { provider: "phi-codex", id: "gpt-6.3-astra" }];
@@ -66,7 +66,7 @@ test("no PHI_AGENT in a session with messages: nothing changes (plain pi)", asyn
 // brook 12-14: "Session role meta (an area session: ML, Tool, Learn) leads the long-lived sessions of its area. Replace
 // the orchestrator role with meta; keep the full toolset (it may start subagents); one shared prompt; the area comes from
 // the session name and its child sessions on the board, not from the prompt."
-test("PHI_AGENT=meta at start: pi's prompt + meta.md with the session name, every tool, model claude-opus-5-5 and thinking medium (brook 12-14); the env is consumed", async () => {
+test("PHI_AGENT=meta at start: pi's prompt + the role's prompt with the session name, every tool, model claude-opus-5-5 and thinking medium; the env is consumed", async () => {
 	const p = fakePi();
 	await withEnv("meta", async () => { await p.start(); assert.equal(process.env.PHI_AGENT, undefined, "a pi started from this session's bash is not meta too"); });
 	assert.deepEqual(p.s.tools, ALL, "full toolset"); assert.equal(p.s.model.id, "claude-opus-5-5"); assert.equal(p.s.thinking, "medium");
@@ -74,10 +74,22 @@ test("PHI_AGENT=meta at start: pi's prompt + meta.md with the session name, ever
 	assert.equal(o.customPrompt, undefined, "pi's base prompt stays");
 	assert.ok(o.appendSystemPrompt.startsWith("user append\n\n## You are a meta session"));
 	assert.match(o.appendSystemPrompt, /this session's name \(Tool\)/, "{{session}} = the session name");
-	assert.match(o.appendSystemPrompt, /learn` skill/, "a Learn meta teaches");
-	assert.doesNotMatch(o.appendSystemPrompt, /inbox|filter reads his chats|foryou/, "no mail/chat inbox reading (4u's job)");
 	assert.deepEqual(p.appended, [{ customType: "phi-agent", data: { role: "meta" } }], "kept for /reload and resume");
-	assert.equal(agentsConfig.orchestrator, undefined, "orchestrator is gone");
+});
+
+// No personal definitions are bundled with the extension.
+test("with no config the only role is pi: /agent lists it, meta and desk are unknown, pi is plain", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "phi-no-roles-")), old = process.env.PI_CODING_AGENT_DIR;
+	process.env.PI_CODING_AGENT_DIR = dir;
+	try {
+		const p = fakePi({ roles: await loadAgents() });
+		await withEnv(undefined, () => p.start());
+		await p.command("");
+		assert.match(p.notes.at(-1).m, /^agent: pi\. Roles: pi$/);
+		for (const name of ["meta", "desk", "worker"]) { await p.command(name); assert.equal(p.notes.at(-1).level, "error", name); assert.match(p.notes.at(-1).m, new RegExp(`no role "${name}" \\(roles: pi\\)`)); }
+		await p.command("pi");
+		assert.deepEqual(p.s.tools, ALL); assert.deepEqual(p.prompt(), { cwd: "/", appendSystemPrompt: "user append" });
+	} finally { if (old === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = old; }
 });
 
 test("/session meta = /agent meta (persisted); /session pi back to plain; bare /session and other text pass through", async () => {
@@ -116,8 +128,8 @@ test("/agent <role> switches a running session; /agent pi goes back to every too
 	assert.deepEqual(p.s.tools, ALL); assert.equal(p.prompt().customPrompt, undefined);
 	await p.command("");
 	assert.match(p.notes.at(-1).m, /agent: pi\. Roles: pi, meta, desk, researcher, worker, reviewer/);
-	await p.command("critic");
-	assert.equal(p.notes.at(-1).level, "error"); assert.match(p.notes.at(-1).m, /no role "critic"/);
+	await p.command("ghost");
+	assert.equal(p.notes.at(-1).level, "error"); assert.match(p.notes.at(-1).m, /no role "ghost"/);
 	assert.deepEqual(p.appended.map(a => a.data.role), ["worker", "researcher", "pi"]);
 	assert.deepEqual((await p.commands.get("agent").getArgumentCompletions("re")).map(c => c.value), ["researcher", "reviewer"]);
 });
@@ -133,7 +145,8 @@ test("a model without auth or not found: a warning, the session's model stays", 
 
 // brook 12-18: "choose the model by role from one config table he edits": ~/.phi/models.yaml (here the temp PHI_HOME),
 // set only when a role is newly taken; /reload and resume keep a /model pick.
-import { writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tempKnobsHome } from "../helpers/knobs-file.mjs";
 const table = (t) => { const f = join(tempKnobsHome(), "models.yaml"); if (t === undefined) rmSync(f, { force: true }); else writeFileSync(f, t); };

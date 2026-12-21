@@ -177,7 +177,7 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 		ctx.ui.notify(`agent: now ${name}`, "info");
 	};
 	pi.registerCommand("agent", {
-		description: "Take an agent role from agents.config.ts (packaged, plus ~/.pi/agent/agents.config.ts; /agent <role>; /agent lists them; /agent pi = plain pi; /session <role> is the same)",
+		description: "Take a role from the Pi agent directory's agents.config.ts. /agent lists roles; /agent <role> and /session <role> switch; /agent pi returns to plain Pi.",
 		getArgumentCompletions: async (prefix: string) => Object.keys(await load().catch(() => ({}))).filter(n => n.startsWith(prefix)).map(n => ({ value: n, label: n })),
 		handler: take,
 	});

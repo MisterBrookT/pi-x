@@ -4,7 +4,7 @@
 import { startRemoteHub } from "../../../plugins/remote/hub/remote-hub.ts";
 import { agentsHub } from "../../../plugins/agents/hub.ts";
 import { tmuxSessions } from "../../../plugins/agents/tmux.ts";
-import agents from "../../../agents.config.ts";
+import agents from "./roles.mjs";
 
 const [port, token, socket, wfFile] = process.argv.slice(2);
 const workflows = (await import(wfFile)).default;

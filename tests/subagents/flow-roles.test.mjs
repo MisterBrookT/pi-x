@@ -99,11 +99,10 @@ test("the child's tool list equals the parent's, with settings that pin tools an
 
 // brook 12-14 (/pulse: workers spent up to 75% of their time waiting on CI and releases): a worker never waits on CI or
 // a release (PR with auto-merge via `pr`, then finish or other work; a needed wait goes to `job`) and prints only
-// failures from test runs. The workflow worker (prompts/worker.md) has the same rules.
+// failures from test runs. (The workflow worker prompt is private config; the hub checks it there.)
 test('worker rules: never wait on CI or a release, a needed wait goes to job, print only test failures', t => {
   const cwd = home(t);
-  const workflow = readFileSync(resolve('prompts/worker.md'), 'utf8');
-  for (const text of [role(cwd, 'worker').systemPrompt, workflow]) {
+  for (const text of [role(cwd, 'worker').systemPrompt]) {
     assert.match(text, /Never wait on CI or a release: open the PR with auto-merge \(`pr`\) and finish, or do other work/);
     // brook 2026-12-21 (dev-loop): the wait is one background job of scripts/wait.mjs; tests: focused, then npm test once.
     assert.match(text, /one background job, `node ~\/\.phi\/live\/scripts\/wait\.mjs pr <n>/);

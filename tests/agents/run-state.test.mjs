@@ -1,8 +1,5 @@
 // @area agents @speed commit
-// brook 12-20 (FinBench Round 2, paper-panel-20261219-175859-2111): "The page check trusted the editor's text: it
-// said the body ends on p8, but its own commit c79bdae had Limitations on p9. Add a real check after each improve ... A
-// model-reported number must never be the check." and "The editor reversed an owner decision the goal didn't ask about ...
-// Add a `Fixed:` part of the goal: owner decisions the panel must not change."
+// A command checks the result independently of the model. Fixed decisions survive each round.
 // The engine gap: no state ran code. Fix: a `run` state kind (an argv from the workflow file, no shell, JSON stdout = result).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -15,13 +12,12 @@ import { goalParts, render } from "../../plugins/agents/values.ts";
 import { lintWorkflow } from "../../plugins/agents/lint.ts";
 import { generateTla } from "../../plugins/agents/tla.ts";
 import { createRunner } from "../../plugins/agents/runner.ts";
-import { bodyEnd, judge, parsePages } from "../../scripts/paper-pages.mjs";
-import workflows from "../../workflows.config.ts";
-import agents from "../../agents.config.ts";
+import workflows from "./fixtures/workflows.mjs";
+import agents from "./fixtures/roles.mjs";
 
-const panel = workflows["paper-panel"];
-const LENSES = ["Methodology", "Experiments", "Reproducibility"];
-const GOAL = "Paper: ~/papers/fin/main.tex. Build: latexmk -pdf main.tex. Pages: body <= 8, ends before Limitations|References. Venue: NeurIPS D&B. Fixed: main judge is Hydrogen; keep the mid-tier rows. Aim: Best Paper";
+const panel = workflows.panel;
+const LENSES = ["Method", "Data", "Reuse"];
+const GOAL = "Paper: ~/work/doc/main.tex. Build: make doc. Pages: body <= 8, ends before Limitations|References. Venue: V. Fixed: main judge is Hydrogen; keep the mid-tier rows. Aim: Best Paper";
 
 function drive(workflow, goal) {
 	const log = [], effects = [];
@@ -45,9 +41,9 @@ const checkWf = () => ({
 
 test("goal parts: named, optional; an old plain goal has none and still renders", () => {
 	const p = goalParts(GOAL);
-	assert.equal(p.Paper, "~/papers/fin/main.tex"); assert.equal(p.Build, "latexmk -pdf main.tex");
+	assert.equal(p.Paper, "~/work/doc/main.tex"); assert.equal(p.Build, "make doc");
 	assert.equal(p.Pages, "body <= 8, ends before Limitations|References"); assert.equal(p.Fixed, "main judge is Hydrogen; keep the mid-tier rows");
-	assert.deepEqual(goalParts("Paper ~/papers/finreport (main.tex), NeurIPS, aim for best paper"), {});
+	assert.deepEqual(goalParts("Paper ~/work/doc (main.tex), aim for the best"), {});
 	assert.equal(render("[{{goal.Fixed}}]", { goal: "plain goal", results: {} }), "[]");
 });
 
@@ -90,36 +86,6 @@ test("runner: the command runs in the run's cwd without a shell; exit != 0 -> fa
 	assert.match(log, /"error":"bad_result"/); assert.match(log, /stdout is not JSON/);
 });
 
-test("paper-pages: finds the page where the body ends from per-page text, on markers from the goal", () => {
-	assert.deepEqual(parsePages("body <= 8, ends before Limitations|References"), { limit: 8, markers: ["Limitations", "References"] });
-	const page = (n, extra = "") => `Body text page ${n}\nmore words here.\n${extra}`;
-	const nine = [1, 2, 3, 4, 5, 6, 7, 8].map(n => page(n)).concat("results continue\nLimitations\nWe only test...\nReferences\n[1] x");
-	const r = judge(nine, "body <= 8, ends before Limitations|References");
-	assert.equal(r.ok, false); assert.equal(r.bodyEnd, 9); assert.equal(r.marker, "Limitations"); assert.match(r.why, /p9, over the limit of 8/);
-	const top = [...nine.slice(0, 8), "7 Limitations\nWe only test"];
-	assert.equal(bodyEnd(top, ["Limitations"]).bodyEnd, 8, "a heading at the top of p9 means the body ended on p8");
-	assert.equal(judge(top, "body <= 8, ends before Limitations").ok, true);
-	assert.equal(bodyEnd(["We discuss limitations of prior work at length in this sentence which is long", "References"], ["Limitations", "References"]).markerPage, 2, "a word in prose is no heading");
-});
-
-test("paper-pages: a real PDF, built per page", { skip: (() => { try { execFileSync("pdftotext", ["-v"], { stdio: "ignore" }); return false; } catch { return "needs pdftotext"; } })() }, () => {
-	// No LaTeX needed: a tiny hand-written 3-page PDF.
-	const dir = mkdtempSync(join(tmpdir(), "phi-pages-")), pdf = join(dir, "p.pdf");
-	const pages = ["Intro", "Method", "Limitations"];
-	const objs = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Kids [${pages.map((_, i) => `${3 + i * 2} 0 R`).join(" ")}] /Count ${pages.length} >>`];
-	pages.forEach((t, i) => { const s = `BT /F1 24 Tf 72 700 Td (${t}) Tj 0 -30 Td (text) Tj ET`; objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${4 + i * 2} 0 R /Resources << /Font << /F1 ${3 + pages.length * 2} 0 R >> >> >>`, `<< /Length ${s.length} >>\nstream\n${s}\nendstream`); });
-	objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
-	let out = "%PDF-1.4\n"; const off = [];
-	objs.forEach((o, i) => { off.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
-	const x = out.length;
-	out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${off.map(o => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
-	writeFileSync(pdf, out);
-	const res = JSON.parse(execFileSync(process.execPath, [new URL("../../scripts/paper-pages.mjs", import.meta.url).pathname, "--pdf", pdf, "--pages", "body <= 1, ends before Limitations"], { encoding: "utf8" }));
-	assert.equal(res.ok, false); assert.equal(res.bodyEnd, 2); assert.equal(res.pages, 3);
-	const old = JSON.parse(execFileSync(process.execPath, [new URL("../../scripts/paper-pages.mjs", import.meta.url).pathname, "--paper", "x"], { encoding: "utf8" }));
-	assert.deepEqual(old, { ok: true, checked: false, why: "the goal has no Pages: part" }, "an old goal: nothing to check");
-});
-
 function toImprove(r) {
 	r.step({ type: "finish", token: r.live()[0], result: { lenses: LENSES } });
 	while (r.s.at === "review" || r.s.at === "debate") for (const t of r.live()) r.step({ type: "finish", token: t, result: { report: "r", fatal: [], major: ["m"], blocking: ["b"], dropped: [], revised: "" } });
@@ -127,36 +93,35 @@ function toImprove(r) {
 	assert.equal(r.s.at, "improve");
 }
 
-test("paper-panel: an improve that claims p8 but builds to p9 goes back to the editor with the real page", () => {
+test("panel: an improve that claims success but the check measures a miss goes back to the editor with the real numbers", () => {
 	assert.deepEqual(lintWorkflow(panel, agents), []);
 	const r = drive(panel, GOAL);
 	toImprove(r);
 	r.step({ type: "finish", token: r.live()[0], result: { summary: "cut; body ends on p8", changed: ["main.tex"], verified: "body ends p8", commit: "c79bdae" } });
-	assert.equal(r.s.at, "pages");
+	assert.equal(r.s.at, "check");
 	const c = r.eff(r.live()[0]);
 	assert.equal(c.type, "run_command");
-	assert.deepEqual(c.argv.slice(2), ["--paper", "~/papers/fin/main.tex", "--build", "latexmk -pdf main.tex", "--pages", "body <= 8, ends before Limitations|References"]);
-	const real = judge([...Array(8)].map(() => "body").concat("results end here\nLimitations\nx"), "body <= 8, ends before Limitations|References");
-	r.step({ type: "finish", token: r.live()[0], result: real });
+	assert.deepEqual(c.argv.slice(2), ["--target", "~/work/doc/main.tex", "--build", "make doc", "--limit", "body <= 8, ends before Limitations|References"]);
+	r.step({ type: "finish", token: r.live()[0], result: { ok: false, checked: true, why: "body ends on p9, over the limit of 8 (Limitations starts on p9)" } });
 	assert.equal(r.s.at, "improve", "the miss goes back to the editor");
 	assert.match(r.eff(r.live()[0]).prompt, /body ends on p9, over the limit of 8 \(Limitations starts on p9\)/);
 	r.step({ type: "finish", token: r.live()[0], result: { summary: "really cut", changed: ["main.tex"], verified: "v", commit: "d1" } });
-	r.step({ type: "finish", token: r.live()[0], result: { ok: true, checked: true, bodyEnd: 8, limit: 8, why: "body ends on p8 (limit 8)" } });
+	r.step({ type: "finish", token: r.live()[0], result: { ok: true, checked: true, why: "body ends on p8 (limit 8)" } });
 	assert.equal(r.s.at, "review");
 	assert.match(r.eff(r.live()[0]).prompt, /body ends on p8 \(limit 8\)/, "reviewers see the measured numbers");
 });
 
-test("paper-panel: an old goal (no parts) still runs: the page check passes as unchecked", () => {
-	const r = drive(panel, "Paper ~/papers/finreport (main.tex), aim for best paper");
+test("panel: an old goal (no parts) still runs: the check gets empty arguments", () => {
+	const r = drive(panel, "Paper ~/work/doc (main.tex), aim for the best");
 	toImprove(r);
 	assert.doesNotMatch(r.eff(r.live()[0]).prompt, /\{\{/);
 	r.step({ type: "finish", token: r.live()[0], result: { summary: "s", changed: [], verified: "v" } });
-	assert.deepEqual(r.eff(r.live()[0]).argv.slice(2), ["--paper", "", "--build", "", "--pages", ""]);
+	assert.deepEqual(r.eff(r.live()[0]).argv.slice(2), ["--target", "", "--build", "", "--limit", ""]);
 	r.step({ type: "finish", token: r.live()[0], result: { ok: true, checked: false, why: "the goal has no Pages: part" } });
 	assert.equal(r.s.at, "review");
 });
 
-test("paper-panel: the Fixed list reaches the chair, reviewers, debaters and editor; the chair checks the commit", () => {
+test("panel: the Fixed list reaches the chair, reviewers, debaters and editor; the chair checks the commit", () => {
 	const r = drive(panel, GOAL), fixed = /Fixed \(owner decisions nobody in this panel may change; empty = none\): main judge is Hydrogen; keep the mid-tier rows/;
 	const seen = {};
 	const see = () => { for (const t of r.live()) { const e = r.eff(t); (seen[r.s.at] ??= []).push(e.prompt); } };

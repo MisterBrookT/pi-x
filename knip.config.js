@@ -10,6 +10,6 @@ export default {
 	...base,
 	entry: base.entry.filter(own),
 	project: base.project.filter(own),
-	ignoreBinaries: ["sips", "codex", "pdftotext", "pdfinfo"], // brook 12-20: scripts/paper-pages.mjs,
+	ignoreBinaries: ["sips", "codex"],
 	ignoreDependencies: ["eslint", "typescript-eslint"],
 };

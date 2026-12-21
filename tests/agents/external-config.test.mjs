@@ -1,8 +1,5 @@
 // @area agents @speed commit
-// User request (brook via tools, 2026-12-22, role-config): "decouple role definitions, prompts and workflows from extension code
-// via external config: ~/.pi/agent/{agents.config.ts,workflows.config.ts} export default objects, optional, prompts relative to
-// the config ./roles/prompts/*.md, respect PI_CODING_AGENT_DIR, no dependency on the Phi app. Updates apply without a code
-// release; malformed input is visible. Keep the packaged definitions until a coordinated removal."
+// External definitions and relative prompts reload without a release. An empty agent directory gives plain Pi.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
@@ -11,8 +8,6 @@ import { join } from "node:path";
 import registerAgents from "../../plugins/agents/index.ts";
 import { agentsHub } from "../../plugins/agents/hub.ts";
 import { agentDir, loadAgents, loadWorkflows, promptText } from "../../plugins/agents/config.ts";
-import packagedAgents from "../../agents.config.ts";
-import packagedWorkflows from "../../workflows.config.ts";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "phi-role-config-"));
 const put = (dir, name, text) => { mkdirSync(join(dir, ...name.split("/").slice(0, -1)), { recursive: true }); writeFileSync(join(dir, name), text); };
@@ -25,25 +20,26 @@ test("the config dir is PI_CODING_AGENT_DIR, else ~/.pi/agent", async () => {
 	try { assert.match(agentDir(), /\.pi[\\/]agent$/); } finally { process.env.PI_CODING_AGENT_DIR = old; }
 });
 
-test("no external files: the packaged roles and workflows, unchanged", async () => {
+test("no external files: only plain pi and no workflows", async () => {
 	await withAgentDir(tmp(), async () => {
-		assert.deepEqual(Object.keys(await loadAgents()), Object.keys(packagedAgents));
-		assert.deepEqual(Object.keys(await loadWorkflows()), Object.keys(packagedWorkflows));
+		assert.deepEqual(await loadAgents(), { pi: {} });
+		assert.deepEqual(await loadWorkflows(), {});
 	});
 });
 
-test("an external agents.config.ts adds and overrides roles by name; its prompts are read relative to it", async () => {
+test("an external agents.config.ts adds roles and may override pi; its prompts are read relative to it", async () => {
 	const dir = tmp();
 	put(dir, "agents.config.ts", `export default { scribe: { prompt: "./roles/prompts/scribe.md", promptMode: "append", tools: ["read"] }, worker: { prompt: "Inline worker.", thinking: "high" } };`);
 	put(dir, "roles/prompts/scribe.md", "You write things down.\n");
 	await withAgentDir(dir, async () => {
 		const agents = await loadAgents();
-		assert.deepEqual(Object.keys(agents), [...Object.keys(packagedAgents), "scribe"], "packaged ones stay, new one added");
+		assert.deepEqual(Object.keys(agents), ["pi", "scribe", "worker"], "built-in pi, then the external ones");
 		assert.equal(promptText(agents.scribe), "You write things down.");
-		assert.equal(promptText(agents.worker), "Inline worker.", "external wins by name");
+		assert.equal(promptText(agents.worker), "Inline worker.");
 		assert.equal(agents.worker.tools, undefined);
-		assert.equal(promptText(agents.meta).startsWith("## You are a meta session"), true, "a packaged prompt still reads from the package");
 	});
+	put(dir, "agents.config.ts", `export default { pi: { prompt: "Mine.", promptMode: "append" } };`);
+	await withAgentDir(dir, async () => assert.equal((await loadAgents()).pi.prompt, "Mine.", "external wins by name, even for pi"));
 });
 
 test("an external workflows.config.ts adds workflows and can import node: modules", async () => {
@@ -51,7 +47,7 @@ test("an external workflows.config.ts adds workflows and can import node: module
 	put(dir, "workflows.config.ts", `import { fileURLToPath } from "node:url";\nconst X = fileURLToPath(new URL("./x.mjs", import.meta.url));\n${WF.replace(`start: "a"`, `start: X ? "a" : "a"`)}`);
 	await withAgentDir(dir, async () => {
 		const wfs = await loadWorkflows();
-		assert.deepEqual(Object.keys(wfs), [...Object.keys(packagedWorkflows), "quick"]);
+		assert.deepEqual(Object.keys(wfs), ["quick"]);
 		assert.equal(wfs.quick.description, "one step");
 	});
 });
@@ -139,7 +135,7 @@ test("hub: external workflows are listed and start with an external role; malfor
 			const list = await plugin.route("GET", "/api/agents/workflows", async () => ({}));
 			assert.equal(list.status, 200);
 			assert.ok(list.body.workflows.some(w => w.name === "quick" && w.description === "one step"));
-			assert.ok(list.body.workflows.some(w => w.name === "build"), "packaged stay");
+			assert.deepEqual(list.body.workflows.map(w => w.name), ["quick"], "nothing packaged");
 			const started = await plugin.route("POST", "/api/agents/runs", async () => ({ workflow: "quick", goal: "g" }));
 			assert.equal(started.status, 200, JSON.stringify(started.body));
 
@@ -148,7 +144,7 @@ test("hub: external workflows are listed and start with an external role; malfor
 			const bad = await plugin.route("GET", "/api/agents/workflows", async () => ({}));
 			assert.equal(bad.status, 500); assert.match(bad.body.error, /workflows\.config\.ts.*workflow "quick": start must be a string/);
 			assert.deepEqual(bad.body.workflows, []);
-			const refused = await plugin.route("POST", "/api/agents/runs", async () => ({ workflow: "build", goal: "g" }));
+			const refused = await plugin.route("POST", "/api/agents/runs", async () => ({ workflow: "quick", goal: "g" }));
 			assert.equal(refused.status, 400); assert.match(refused.body.error, /workflows\.config\.ts/);
 		} finally { plugin.close(); }
 	});

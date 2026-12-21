@@ -1,6 +1,6 @@
 # Agents and workflows (design, brook 12-13)
 
-Status: steps 1-4 are built (`plugins/agents/`, `agents.config.ts`, `workflows.config.ts`): roles, the engine, the hub
+Status: steps 1-4 are built (`plugins/agents/`; the roles and workflows are private config in the Pi agent dir, `agents.config.ts` and `workflows.config.ts`, not packaged; with no config the only role is plain `pi` and there are no workflows): roles, the engine, the hub
 running subagents, and `/run`, the `run` tool and the palette's "Run workflow…". Workflows are opt-in: config
 `agents.workflows` (default off). Off = `/run` and `run` say "workflows are off", the hub starts no run machinery, and the
 `subagent` tool is pi-subagents exactly as before (brook 12-14: no rerouting, no `single` backend yet).
@@ -9,8 +9,8 @@ Temporal, Step Functions, TLA+). The TLA+ sketch in `refer/tla/` already checks 
 
 ## What brook decided
 
-- **Agent roles** live in `agents.config.ts`: prompt, tools, skills, model. The plain role is pi itself.
-- **Workflows** live in a separate `workflows.config.ts`: states, which role runs each state, where each state goes next.
+- **Agent roles** live in `agents.config.ts` in the Pi agent dir (`$PI_CODING_AGENT_DIR`, default `~/.pi/agent`; prompts under `roles/prompts/`): prompt, tools, skills, model. The one built-in role is plain pi (`pi: {}`).
+- **Workflows** live in a separate `workflows.config.ts` in the same dir: states, which role runs each state, where each state goes next.
   The engine is general (loops, n parallel workers, branches, round limits); recipes are just config.
 - **Code moves a workflow**, never a model. The session that starts it picks which workflow and with what goal.
 - **Groups are not configured**: a group is a meta session plus the sessions it started or adopted (the parent link, phi #292).
@@ -58,16 +58,16 @@ flowchart LR
 
 ## agents.config.ts
 
-```ts
-import { defineAgents } from "@phi/agents";
+The example below is the shape of the file in the agent dir (a plain `export default { ... }`); the repo ships none of it.
 
-export default defineAgents({
+```ts
+export default {
   pi: {},                                            // plain pi: pi's own prompt, every tool
-  meta: { prompt: "./prompts/meta.md", promptMode: "append" }, // pi's prompt + meta.md, every tool
-  researcher: { prompt: "./prompts/researcher.md", tools: ["read", "bash", "web_search", "fetch_content"] },
-  worker:     { prompt: "./prompts/worker.md",     tools: ["read", "bash", "edit", "write"], worktree: true },
-  reviewer:   { prompt: "./prompts/reviewer.md",   tools: ["read", "bash"], model: "inherit" },
-});
+  meta: { prompt: "./roles/prompts/meta.md", promptMode: "append" }, // pi's prompt + meta.md, every tool
+  researcher: { prompt: "./roles/prompts/researcher.md", tools: ["read", "bash", "web_search", "fetch_content"] },
+  worker:     { prompt: "./roles/prompts/worker.md",     tools: ["read", "bash", "edit", "write"], worktree: true },
+  reviewer:   { prompt: "./roles/prompts/reviewer.md",   tools: ["read", "bash"], model: "inherit" },
+};
 ```
 
 - Fields: `prompt` (file or inline; omitted = pi's own), `promptMode: "replace" | "append"`, `tools` (allowlist;
@@ -130,7 +130,7 @@ export default defineWorkflows({
 - **paper-panel** (brook 12-20): `aspects` (chair picks 3-4 lenses) -> `review` (one reviewer per lens) -> `debate`
   (same lenses, each sees every review) -> `chair` (ok -> done, else `improve`; 3 rounds, then `stuck` asks brook) ->
   `improve` (the editor edits the paper repo in place and commits on its branch; no worktree, no push) -> `pages` (a `run`
-  state: `scripts/paper-pages.mjs` builds the paper, reads each page with pdftotext, and finds where the body ends: the
+  state: `scripts/paper-pages.mjs` (private config, in the agent dir) builds the paper, reads each page with pdftotext, and finds where the body ends: the
   first heading naming an end marker; one at a page's top means the body ended on the page before) -> `review` when
   within the limit, else back to `improve` with the real numbers (3 rounds, then `stuck`). Start it from a session whose
   cwd is the paper repo:
@@ -178,7 +178,7 @@ Two tiers: **meta sessions lead sessions; any session orchestrates its own subag
 
 - **meta** (brook 12-14): an area session (ML, Tool, Learn) that leads the long-lived sessions of its area. `/session meta`
   sets it (the same as `/agent meta`, kept as a `phi-agent` entry); `/session pi` makes it plain again. Its prompt is pi's
-  plus one shared `prompts/meta.md` (from 4u's: protect brook's attention, keep sessions moving, decide what it can, bring
+  plus one shared `roles/prompts/meta.md` (private config) (from 4u's: protect brook's attention, keep sessions moving, decide what it can, bring
   only real decisions, short reports; no mail or chat inbox: the 4u daemon reads those onto the 4u list). The area is not in the prompt: it is the
   session's name (`{{session}}`) and its child sessions on the board (parent links). A Learn meta teaches (the `learn`
   skill) rather than manages. It keeps pi's full toolset and may start subagents. The hub's board makes a `meta` session
@@ -189,24 +189,23 @@ Two tiers: **meta sessions lead sessions; any session orchestrates its own subag
   every live meta with no parent (or the old desk as parent) to the desk through the hub's parent links (`POST
   /api/groups/parent`); a meta brook dragged elsewhere stays. The desk itself never has a parent (one started from another
   session's bash is cleared), and it places metas again on each tick, so one not yet on the hub is placed within 15 s. A session that becomes meta while a desk exists goes under
-  it. Its prompt (`prompts/desk.md`) reads every meta's state live (hub `/api/groups`, the chat board, each meta's last
+  it. Its prompt (`roles/prompts/desk.md`, private config) reads every meta's state live (hub `/api/groups`, the chat board, each meta's last
   report), answers brook's overall questions in one line per area, and passes work to the right meta; it does no repo
   work and starts no workers (no edit, write or subagent tools). Metas report up only when something needs brook or
   crosses areas. The board, the chat board and the sidebar show each meta's group under the desk.
 - **Workers** (brook 12-14, from `/pulse`, now `/health agents`: workers spent 20k-token thinking turns at 200k context and up to 75% of their time
   waiting on CI and releases): never wait on CI or a release (open the PR with auto-merge via `pr` and finish, or do
-  other work; a needed wait goes to `job`); print only failures from test runs (`agents/worker.md`,
-  `prompts/worker.md`). Worker and scout subagents take their model and thinking from `~/.phi/models.yaml`; with no `:thinking` they think `low` (`knobs.subagents.thinking`, `same` = the
+  other work; a needed wait goes to `job`); print only failures from test runs (`agents/worker.md`; the workflow worker prompt is private config). Worker and scout subagents take their model and thinking from `~/.phi/models.yaml`; with no `:thinking` they think `low` (`knobs.subagents.thinking`, `same` = the
   parent's); the workflow `worker` role sets `thinking: "low"`.
 - **Messages and names** (brook 12-15, coordination review 2a-2g): every chat message has one shape, set once in the
   chat tool's description (`<kind>: <one line>`, kind = done | ask | blocked | fyi | decision, at most 5 more lines,
   longer in a file); the delivered footer is `(reply: chat send to="<from>")`. Workers report `done:`/`blocked:` that
-  way; scouts lead with the answer. A meta session's briefs use the template in `prompts/meta.md` (name, task, owns,
+  way; scouts lead with the answer. A meta session's briefs use the template in the meta prompt (private config) (name, task, owns,
   done + check, report, not alone). A session takes its task name: `pi --name <task-name>`, or the brief's `name:`
   line; a subagent shows as `<parent>/<task-name>` (`tools/kaji-quota`). The board (`plugins/chat/chat.ts` `taskName`)
   never uses a prompt's first words: names over 24 chars are cut at a word boundary, prompt-like ones (`you-are-…`,
   `read-…`, `worker-…`) become a short slug of the task's words.
-- `agents.config.ts` marks each role's tier (`tier: "session" | "subagent"`).
+- A role's tier (`tier: "session" | "subagent"`) is not a config field; it is the role's use.
 - **Workflows run inside a session**, with that session's subagents: `/run <workflow> <goal>`, the palette's
   "Run workflow…", or because the session's meta session asked by message.
 - **One mechanism for helpers**: the `subagent` tool becomes `run("single", { agent, goal })`, a one-state workflow.

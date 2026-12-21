@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { JAR, JAVA, checkWorkflow, runTlc } from "../../scripts/tlc.mjs";
 import { generateTla } from "../../plugins/agents/tla.ts";
-import workflows from "../../workflows.config.ts";
+import workflows from "./fixtures/workflows.mjs";
 
 const skip = !existsSync(JAVA) || !existsSync(JAR) ? `needs ${JAVA} and ${JAR}` : false;
 

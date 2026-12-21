@@ -5,8 +5,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { lintWorkflow, lintWorkflows } from "../../plugins/agents/lint.ts";
-import agents from "../../agents.config.ts";
-import workflows from "../../workflows.config.ts";
+import agents from "./fixtures/roles.mjs";
+import workflows from "./fixtures/workflows.mjs";
 
 test("every workflow in workflows.config.ts is clean", () => {
 	assert.ok(Object.keys(workflows).length > 0);
@@ -17,7 +17,7 @@ const base = () => structuredClone(workflows.build);
 const problems = (f) => { const wf = base(); f(wf); return lintWorkflow(wf, agents).join("\n"); };
 
 test("each rule catches its mistake", () => {
-	assert.match(problems(wf => { wf.states.review.agent = "critic"; }), /role "critic" is not in agents.config.ts/);
+	assert.match(problems(wf => { wf.states.review.agent = "ghost"; }), /role "ghost" is not in agents.config.ts/);
 	assert.match(problems(wf => { delete wf.states.review.choose[1].maxRounds; }), /edge review->work: on a loop with no maxRounds/);
 	assert.match(problems(wf => { delete wf.defaults.timeout; }), /state research: no timeout/);
 	assert.match(problems(wf => { delete wf.defaults.idle; }), /state work: no idle timeout/);

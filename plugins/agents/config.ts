@@ -1,5 +1,4 @@
-// brook 12-13 (docs/agents.md, build step 1): the types of agents.config.ts and workflows.config.ts, the define helpers,
-// and the loaders.
+// Optional role and workflow definitions come from the Pi agent directory. Only plain `pi` is built in.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -74,11 +73,9 @@ export interface Workflow {
 }
 export type Workflows = Record<string, Workflow>;
 
-export const defineAgents = <T extends Agents>(agents: T): T => agents;
-export const defineWorkflows = <T extends Workflows>(workflows: T): T => workflows;
+/** The built-in roles: plain pi only (pi's own prompt, every tool). Every other role comes from the external config. */
+const BUILT_IN: Agents = { pi: {} };
 
-/** The packaged config files (the package root): the defaults, kept until they move to the external dir for good. */
-export const CONFIG_DIR = resolve(dirname(new URL(import.meta.url).pathname), "../..");
 /** Pi's agent dir: where the external `agents.config.ts` and `workflows.config.ts` live (`PI_CODING_AGENT_DIR`, else `~/.pi/agent`). */
 export const agentDir = (): string => process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent");
 
@@ -154,19 +151,18 @@ function checkWorkflows(value: Record<string, unknown>): string | undefined {
 	return undefined;
 }
 
-/** The roles: the packaged ones, then `<agent dir>/agents.config.ts` over them by name (optional; a bad file throws, naming it). */
-export async function loadAgents(file = join(agentDir(), "agents.config.ts"), packaged = resolve(CONFIG_DIR, "agents.config.ts")): Promise<Agents> {
-	const ext = await external<Agents>(file, checkAgents);
-	return { ...await load<Agents>(packaged), ...ext };
+/** The roles: plain `pi`, then `<agent dir>/agents.config.ts` over it by name (optional; a bad file throws, naming it). */
+export async function loadAgents(file = join(agentDir(), "agents.config.ts")): Promise<Agents> {
+	return { ...BUILT_IN, ...await external<Agents>(file, checkAgents) };
 }
-/** The workflows: the packaged ones, then `<agent dir>/workflows.config.ts` over them by name (optional; a bad file throws, naming it). */
-export async function loadWorkflows(file = join(agentDir(), "workflows.config.ts"), packaged = resolve(CONFIG_DIR, "workflows.config.ts")): Promise<Workflows> {
-	const ext = await external<Workflows>(file, checkWorkflows);
-	return { ...await load<Workflows>(packaged), ...ext };
+/** The workflows: `<agent dir>/workflows.config.ts` (optional, none without it; a bad file throws, naming it). */
+export async function loadWorkflows(file = join(agentDir(), "workflows.config.ts")): Promise<Workflows> {
+	return { ...await external<Workflows>(file, checkWorkflows) };
 }
 
-/** A role's prompt text: a `.md`/`.txt` path or `./x` is read relative to the config dir, anything else is inline. */
-export function promptText(role: Role, dir = CONFIG_DIR): string | undefined {
+/** A role's prompt text: a `.md`/`.txt` path or `./x` is read relative to the Pi agent dir (an external role's file prompt is
+ * already absolute), anything else is inline. */
+export function promptText(role: Role, dir = agentDir()): string | undefined {
 	const p = role.prompt;
 	if (!p) return undefined;
 	if (!/^\.{0,2}\//.test(p) && !/\.(md|txt)$/.test(p)) return p;

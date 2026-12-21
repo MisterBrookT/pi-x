@@ -11,7 +11,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import registerAgents from "../../plugins/agents/index.ts";
 import modelRoles from "../../plugins/model-roles/index.ts";
-import agentsConfig from "../../agents.config.ts";
+import agentsConfig from "../agents/fixtures/roles.mjs";
 import { setRole } from "../../plugins/shared/role-models.ts";
 import { stopSingle } from "../../plugins/core/single-timer.ts";
 import { tempKnobsHome } from "../helpers/knobs-file.mjs";
