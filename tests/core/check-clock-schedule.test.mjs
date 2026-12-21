@@ -61,3 +61,18 @@ test("concrete progress restarts the two checks", () => {
  assert.deepEqual(w.at(), [30, 70, 100]);
  c.close();
 });
+
+test("assignment or progress resets the budget without moving a pending manual wake", () => {
+	const w = world(), c = w.make();
+	w.run(35 * M);
+	assert.ok(c.pick(15));
+	w.run(40 * M); c.progress();
+	assert.equal(c.next(), 50 * M);
+	c.close();
+	const restored = w.make();
+	w.run(45 * M); restored.progress();
+	assert.equal(restored.next(), 50 * M);
+	w.run(120 * M);
+	assert.deepEqual(w.at(), [30, 50, 80]);
+	restored.close();
+});

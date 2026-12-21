@@ -16,7 +16,7 @@ import { Type } from "typebox";
 
 export type Source = { open(): number; cover(now: number): string[] };
 /** The session's schedule: checks fired so far, and the next one (undefined: nothing open). */
-export type Schedule = { n: number; next?: number; emptySince?: number };
+export type Schedule = { n: number; next?: number; manual?: boolean; emptySince?: number };
 /** A /reload drops and re-adds every source within seconds; only a longer empty spell resets the schedule. */
 const RESET_AFTER_MS = 60_000;
 const M = 60_000;
@@ -52,7 +52,7 @@ export function createCheckClock(o: { send: (text: string, n: number) => void; t
 	const next = () => {
 		const t = now();
 		if (!open()) { s.emptySince ??= t; return undefined; }
-		if (s.emptySince !== undefined && t - s.emptySince >= RESET_AFTER_MS) { s.n = 0; s.next = undefined; }
+		if (s.emptySince !== undefined && t - s.emptySince >= RESET_AFTER_MS) { s.n = 0; s.next = undefined; s.manual = false; }
 		s.emptySince = undefined;
 		if (s.n === 0 && s.next === undefined) s.next = t + gap;
 		return s.next;
@@ -70,6 +70,7 @@ export function createCheckClock(o: { send: (text: string, n: number) => void; t
 		const t = now(), due = next();
 		if (due === undefined || due > t) return arm();
 		const lines = [...sources.values()].flatMap(x => x.cover(t));
+		s.manual = false;
 		s.n++; s.next = s.n < WAIT_CHECKS.length ? due + gap : undefined;
 		const after = s.next;
 		if (lines.length) o.send(`Check (${lines.length} open wait${lines.length === 1 ? "" : "s"}):\n${lines.map(l => `- ${l}`).join("\n")}\n${CHECK_YOURSELF}\n${after === undefined ? "No more automatic checks. The lead decides whether to follow up; nothing is stopped or blocked." : `Next check ${hhmm(after)}.`}\n${MOVE}`, lines.length);
@@ -87,8 +88,8 @@ export function createCheckClock(o: { send: (text: string, n: number) => void; t
 		/** Use this session's schedule (kept across /reload by session id; a new session starts fresh). */
 		session(id: string) { const all = ((globalThis as unknown as Record<symbol, Map<string, Schedule> | undefined>)[SCHEDULES] ??= new Map()); let x = all.get(id); if (!x || !open()) all.set(id, x = { n: 0 }); if (x !== s) { s = x; arm(); } },  // nothing open at start: a fresh schedule
 		/** The agent picked the next check, for all open waits; it can also rearm a spent schedule for one wake. False when nothing is open. */
-		progress() { s.n = 0; s.next = now() + gap; s.emptySince = undefined; arm(); },
-		pick(minutes: number) { if (!open()) return false; s.next = now() + minutes * M; arm(); return true; },
+		progress() { s.n = 0; if (!s.manual) s.next = now() + gap; s.emptySince = undefined; arm(); },
+		pick(minutes: number) { if (!open()) return false; s.manual = true; s.next = now() + minutes * M; arm(); return true; },
 		/** While the session works, due checks wait (a reply during the turn may close them); release fires what is due. */
 		hold(on: boolean) { held = on; if (on) { timers.clearTimeout(timer); timer = undefined; } else fire(); },
 		close() { closed = true; timers.clearTimeout(timer); timer = undefined; sources.clear(); last = -1; },
