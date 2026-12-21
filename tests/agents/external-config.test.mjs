@@ -85,6 +85,10 @@ test("malformed input throws a message that names the file and the problem", asy
 	await assert.rejects(withAgentDir(dir, () => loadWorkflows()), /workflows\.config\.ts.*workflow "w": start must be a string/);
 	put(dir, "workflows.config.ts", `export default { w: { start: "a", states: { a: 3 } } };`);
 	await assert.rejects(withAgentDir(dir, () => loadWorkflows()), /workflow "w": state "a" must be an object/);
+	for (const goalFields of ["bad", ["a.*"], ["x", "x"], [1]]) {
+		put(dir, "workflows.config.ts", `export default {w: {start:"done", states:{done:{end:"done"}}, goalFields:${JSON.stringify(goalFields)}}}`);
+		await assert.rejects(withAgentDir(dir, () => loadWorkflows()), /workflow "w": goalFields/);
+	}
 });
 
 // ---------------------------------------------------------------------------------------------- the extension

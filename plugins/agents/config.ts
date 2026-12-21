@@ -67,6 +67,8 @@ export type State = AgentState | FanoutState | RunState | ChooseState | AskState
 export interface Workflow {
 	/** One line for pickers (the palette's "Run workflow…", `/run`). */
 	description?: string;
+	/** Only these labels delimit named parts of a goal. */
+	goalFields?: string[];
 	start: string;
 	states: Record<string, State>;
 	defaults?: Guard;
@@ -144,6 +146,10 @@ function checkWorkflows(value: Record<string, unknown>): string | undefined {
 		if (!isObj(w)) return `${at} must be an object`;
 		if (typeof w.start !== "string") return `${at}: start must be a string`;
 		if (w.description !== undefined && typeof w.description !== "string") return `${at}: description must be a string`;
+		const fields = w.goalFields;
+		if (fields !== undefined && (!Array.isArray(fields) || !fields.every(f => typeof f === "string" && /^[A-Za-z][\w-]*$/.test(f)) || new Set(fields).size !== fields.length)) {
+			return `${at}: goalFields must be a list of unique field names`;
+		}
 		if (!isObj(w.states)) return `${at}: states must be an object`;
 		for (const [s, st] of Object.entries(w.states)) if (!isObj(st)) return `${at}: state "${s}" must be an object`;
 		if (w.defaults !== undefined && !isObj(w.defaults)) return `${at}: defaults must be an object`;

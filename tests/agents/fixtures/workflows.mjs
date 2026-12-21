@@ -36,9 +36,10 @@ export default {
 		defaults: { timeout: "2h", idle: "20m", retry: 1, catch: "stuck" }, // catch: any error past its retry goes to brook
 	},
 	// Reviewers critique from orthogonal lenses, debate, a judge decides, an editor improves in place; up to 3 rounds, then an ask.
-	// The goal has named parts, each optional (see GOAL_PARTS in plugins/agents/values.ts). After each improve a `run` state
+	// The goal has named parts, each optional (declared in goalFields). After each improve a `run` state
 	// (`check`) judges the result from real numbers; a miss goes back to the editor. Fixed reaches every prompt.
 	panel: {
+		goalFields: ["Paper", "Build", "Pages", "Venue", "Fixed", "Aim"],
 		description: "Reviewers critique work from 3-4 lenses, debate, a judge decides, an editor improves it (up to 3 rounds)",
 		start: "aspects",
 		states: {

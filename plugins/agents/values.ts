@@ -4,7 +4,7 @@ import type { Choice, ResultSchema } from "./config.ts";
 import type { Edge } from "./graph.ts";
 import { choiceEdge } from "./graph.ts";
 
-interface Results { goal: string; results: Record<string, unknown>; last?: string; items?: Record<string, unknown[]> }
+interface Results { goal: string; workflow?: { goalFields?: string[] }; results: Record<string, unknown>; last?: string; items?: Record<string, unknown[]> }
 
 const isType = (t: string, v: unknown): boolean => {
 	if (t.endsWith("[]")) return Array.isArray(v) && v.every(x => isType(t.slice(0, -2), x));
@@ -64,14 +64,10 @@ function showResult(r: Results, state: string, v: unknown): string {
 	return v.map((x, i) => `### ${title(items[i])}\n${show(x)}`).join("\n\n");
 }
 
-/** brook 12-20: a goal's named parts. A part is `Name: value`, where `Name` is one of GOAL_PARTS at the start of the goal,
- * of a line, or after a sentence end (". "); its value runs to the next part. `Paper: a/main.tex. Build: latexmk -pdf
- * main.tex. Pages: body <= 8` -> { Paper, Build, Pages }. A goal with no parts has none (`{{goal.X}}` is empty). */
-// brook 12-20 (tools): only these names start a goal part, so "Note: ..." inside a Fixed or Aim stays in its part.
-const GOAL_PARTS = ["Paper", "Build", "Pages", "Venue", "Fixed", "Aim"];
-const PART_START = new RegExp(`(?:^|\\n|\\.\\s+)(${GOAL_PARTS.join("|")}):\\s`, "g");
-export function goalParts(goal: string): Record<string, string> {
-	const hits = [...goal.matchAll(PART_START)], out: Record<string, string> = {};
+/** Only configured labels delimit parts; ordinary prose such as "Note: ..." stays in its field. */
+const PART_START = /(?:^|\n|\.\s+)([A-Za-z][\w-]*):\s/g;
+export function goalParts(goal: string, fields: readonly string[] = []): Record<string, string> {
+	const hits = [...goal.matchAll(PART_START)].filter(m => fields.includes(m[1]!)), out: Record<string, string> = {};
 	hits.forEach((m, i) => {
 		const from = m.index! + m[0].length, to = i + 1 < hits.length ? hits[i + 1]!.index! : goal.length;
 		out[m[1]!] = goal.slice(from, to).trim().replace(/\.$/, "").trim();
@@ -83,7 +79,10 @@ export function goalParts(goal: string): Record<string, string> {
 export function render(tpl: string, r: Results, item?: unknown): string {
 	return tpl.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_, k: string) => {
 		if (k === "goal") return r.goal;
-		if (k.startsWith("goal.")) return goalParts(r.goal)[k.slice(5)] ?? "";
+		if (k.startsWith("goal.")) {
+			const key = k.slice(5), parts = goalParts(r.goal, r.workflow?.goalFields);
+			return Object.hasOwn(parts, key) ? parts[key]! : "";
+		}
 		if (k === "item") return show(item);
 		if (k in r.results) return showResult(r, k, r.results[k]);
 		return show(lookup(r, k));

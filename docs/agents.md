@@ -127,17 +127,10 @@ export default defineWorkflows({
 - **Prompts for each state** are built from the run goal plus earlier results (`{{goal}}`, `{{research.tasks}}`), plain
   templates, no code in config. Values read as text: a list as `- x` lines, an object as `key: value` lines, and a
   fan-out's whole result (`{{review}}`) as every item's result under `### <item>`, so each debater sees all peers.
-- **paper-panel** (brook 12-20): `aspects` (chair picks 3-4 lenses) -> `review` (one reviewer per lens) -> `debate`
-  (same lenses, each sees every review) -> `chair` (ok -> done, else `improve`; 3 rounds, then `stuck` asks brook) ->
-  `improve` (the editor edits the paper repo in place and commits on its branch; no worktree, no push) -> `pages` (a `run`
-  state: `scripts/paper-pages.mjs` (private config, in the agent dir) builds the paper, reads each page with pdftotext, and finds where the body ends: the
-  first heading naming an end marker; one at a page's top means the body ended on the page before) -> `review` when
-  within the limit, else back to `improve` with the real numbers (3 rounds, then `stuck`). Start it from a session whose
-  cwd is the paper repo:
-  `/run paper-panel Paper: <dir or main.tex>. Build: latexmk -pdf main.tex. Pages: body <= 8, ends before Limitations|References. Venue: <venue>. Fixed: <owner decisions>. Aim: <what to aim for>`
-  Every part is optional. No `Pages:` = the check passes unchecked; no `Build:` = it reads the existing PDF. `Fixed:` is
-  shown to chair, reviewers, debaters and editor as a must-not-change list: a reviewer may not count it as a flaw, the
-  editor must not touch it, and the chair reads the editor's commit (`git show`) and rejects a round that changed one.
+- **Named goal fields** are optional. Set `goalFields: ["Dataset", "Split"]` on a workflow to use
+  `{{goal.Dataset}}` and `{{goal.Split}}`. In `Dataset: demo. Note: tiny. Split: dev`, the dataset is
+  `demo. Note: tiny`: only declared labels split the text. A missing field renders as an empty string.
+  The full goal is always available as `{{goal}}`.
 - One global cap: at most 2 workflow sessions run at once on this Mac (16 GB); the rest queue.
 
 ## Checks

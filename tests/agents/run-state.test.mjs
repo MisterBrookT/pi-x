@@ -30,6 +30,7 @@ function drive(workflow, goal) {
 }
 
 const checkWf = () => ({
+	goalFields: ["Pages"],
 	start: "check",
 	states: {
 		check: { run: ["node", "check.mjs", "{{goal.Pages}}"], result: { ok: "boolean" }, timeout: "1m", retry: 0, catch: "failed",
@@ -39,8 +40,18 @@ const checkWf = () => ({
 	},
 });
 
+test("a workflow chooses its named fields without splitting ordinary prose or changing other workflows", () => {
+	const goal = "Dataset: sample. Paper: example. Split: dev";
+	const wf = checkWf();
+	wf.goalFields = ["Dataset", "Split"];
+	wf.states.check.run = ["check", "{{goal.Dataset}}", "{{goal.Split}}", "{{goal.Paper}}"];
+	const r = drive(wf, goal);
+	assert.deepEqual(r.eff(r.live()[0]).argv, ["check", "sample. Paper: example", "dev", ""]);
+	assert.deepEqual(goalParts(goal), {});
+});
+
 test("goal parts: named, optional; an old plain goal has none and still renders", () => {
-	const p = goalParts(GOAL);
+	const p = goalParts(GOAL, panel.goalFields);
 	assert.equal(p.Paper, "~/work/doc/main.tex"); assert.equal(p.Build, "make doc");
 	assert.equal(p.Pages, "body <= 8, ends before Limitations|References"); assert.equal(p.Fixed, "main judge is Hydrogen; keep the mid-tier rows");
 	assert.deepEqual(goalParts("Paper ~/work/doc (main.tex), aim for the best"), {});
@@ -140,7 +151,7 @@ test("panel: the Fixed list reaches the chair, reviewers, debaters and editor; t
 
 // brook 12-20 (tools): any capitalized "Word: " after a sentence started a new part, so "Note: ..." in Fixed prose split it.
 test("only known part names start a goal part; 'Note:' in prose stays in its part", () => {
-	const p = goalParts("Paper: p/main.tex. Fixed: main judge is Hydrogen. Note: keep the mid-tier rows. Aim: Best Paper. Caveat: no new runs.");
+	const p = goalParts("Paper: p/main.tex. Fixed: main judge is Hydrogen. Note: keep the mid-tier rows. Aim: Best Paper. Caveat: no new runs.", panel.goalFields);
 	assert.deepEqual(Object.keys(p).sort(), ["Aim", "Fixed", "Paper"]);
 	assert.equal(p.Fixed, "main judge is Hydrogen. Note: keep the mid-tier rows");
 	assert.equal(p.Aim, "Best Paper. Caveat: no new runs");
