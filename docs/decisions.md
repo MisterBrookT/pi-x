@@ -19,3 +19,10 @@ Why the personal plugins are the way they are. Same rules as the base's docs/dec
 - **Decision:** a fresh ask from a person can be added by the 4u round. Otherwise, only the `foryou add` tool in a run started by brook's direct prompt may add an item. Health and other alerts go to their owning session if there is one. Line changes, the weekly review, and the Full Disk Access prompt no longer add items; old outside senders may resolve existing notices but not add them.
 - **Why:** the list is for what brook wants to act on, not a feed of automated notices.
 - **Cost:** outside senders that used 4u for alerts must deliver them to an owner instead.
+
+## 2026-12-21: a release builds the base this repo pins; the pin bump is typechecked first
+
+- **Decision:** the release builds the phi commit named by `@brooktang/pi-x` in this repo's `package.json`, not phi's newest main, and `release.log` names the pair it built (`building <base>+personal-<sha>`, then `live -> ...`; `overlay pin selects base X instead of Y` when the two differ). The strict type check is at 0 errors in `tests/types-baseline.json` and runs in CI on every pull request from the pinned base, so a pin bump that breaks types fails its pull request before any release.
+- **Why:** before, the release took phi's newest main whatever this repo pinned, so live could run a base and overlay pair that no pull request here had checked; and with 36 strict errors already on main, a pin bump that added one did not stand out.
+- **Cost:** a base fix reaches live only after a pin bump merges here. The error count can only shrink: a new strict error fails CI.
+- **Rollback:** `node scripts/release.mjs --rollback` returns live to the previous pair. To undo the pin selection, revert it in the base's `scripts/release.mjs`. The type baseline is never raised: revert the pull request that broke types.
