@@ -2,9 +2,11 @@
 // External definitions and relative prompts reload without a release. An empty agent directory gives plain Pi.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { lintWorkflows } from "../../plugins/agents/lint.ts";
+import { render } from "../../plugins/agents/values.ts";
 import registerAgents from "../../plugins/agents/index.ts";
 import { agentsHub } from "../../plugins/agents/hub.ts";
 import { agentDir, loadAgents, loadWorkflows, promptText } from "../../plugins/agents/config.ts";
@@ -24,6 +26,24 @@ test("no external files: only plain pi and no workflows", async () => {
 	await withAgentDir(tmp(), async () => {
 		assert.deepEqual(await loadAgents(), { pi: {} });
 		assert.deepEqual(await loadWorkflows(), {});
+	});
+});
+
+test("the documented agent and workflow examples load together and render configured goal fields", async () => {
+	const dir = tmp(), docs = readFileSync(new URL("../../docs/agents.md", import.meta.url), "utf8");
+	for (const name of ["agents.config.ts", "workflows.config.ts"]) {
+		const section = docs.split(`## ${name}\n`)[1]?.split("\n## ")[0];
+		const code = section?.match(/```ts\n([\s\S]+?)\n```/)?.[1];
+		assert.ok(code, `missing ${name} example`);
+		put(dir, name, code);
+	}
+	for (const role of ["meta", "researcher", "worker", "reviewer"]) put(dir, `roles/prompts/${role}.md`, role);
+	await withAgentDir(dir, async () => {
+		const workflows = await loadWorkflows();
+		assert.deepEqual(lintWorkflows(workflows, await loadAgents()), []);
+		const workflow = workflows.build;
+		const text = render(workflow.states.research.prompt, { goal: "Task: Update docs. Note: Keep tests.", workflow, results: {} });
+		assert.match(text, /Update docs\. Note: Keep tests/);
 	});
 });
 

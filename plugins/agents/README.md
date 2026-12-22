@@ -8,7 +8,7 @@ Agent roles and workflows (design: `docs/agents.md`). Built: steps 1-4 (roles, e
 
 ## How it is built
 
-- `config.ts`: types, `defineAgents` / `defineWorkflows`, loaders. `graph.ts`: kinds, edges, guards, durations (shared by the rest).
+- `config.ts`: types, validation and loaders for plain default exports. `graph.ts`: kinds, edges, guards, durations (shared by the rest).
 - `engine.ts`: `decide(state, input) -> { events, effects, state }`, pure (time comes in on each input). The run log is append-only JSONL; `replay` / `replayJsonl` rebuild the state from it (a torn last line is dropped). Every report carries a token; a stale token changes nothing.
 - `values.ts`: result schema check, `choose` conditions (`field`, `!field`, `a.b`), `over` lookup, `{{goal}}` / `{{item}}` / `{{state.field}}` templates.
 - `lint.ts`: config lint (roles exist, every state reaches an end, every loop bounded, timeouts and catch, nothing unreachable).

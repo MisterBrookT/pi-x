@@ -79,13 +79,12 @@ export default {
 ## workflows.config.ts
 
 ```ts
-import { defineWorkflows } from "@phi/agents";
-
-export default defineWorkflows({
+export default {
   build: {
+    goalFields: ["Task"],
     start: "research",
     states: {
-      research: { agent: "researcher", result: { tasks: "string[]" }, next: "work" },
+      research: { agent: "researcher", prompt: "Break down {{goal.Task}}", result: { tasks: "string[]" }, next: "work" },
       work: {
         fanout: { agent: "worker", over: "tasks", maxConcurrency: 2, tolerate: 0 },
         result: { summary: "string", pr: "number?" },
@@ -97,10 +96,11 @@ export default defineWorkflows({
         choose: [{ if: "ok", go: "done" }, { else: "work", only: "redo", maxRounds: 3 }],
       },
       done: { end: "done" },
+      blocked: { end: "partial" },
     },
-    defaults: { timeout: "2h", idle: "20m", catch: "ask" },  // catch: any unhandled error goes to brook
+    defaults: { timeout: "2h", idle: "20m", catch: "blocked" },
   },
-});
+};
 ```
 
 - **State kinds** (a closed set, so the TLA+ translation stays mechanical):
@@ -115,10 +115,9 @@ export default defineWorkflows({
   running check runs again. In TLA+ it is a one-slot state like `agent`. Why a state kind and not a check field on an agent
   state: a check is its own step with its own result, branch and round limit, and `choose` already routes on results; a
   state keeps the graph, lint and TLA+ uniform. A model-reported number is never the check.
-- **Goal parts** (brook 12-20): `{{goal.Name}}` reads a named part of the goal: `Name: value`, where `Name` is one
-  of Paper, Build, Pages, Venue, Fixed, Aim (values.ts GOAL_PARTS), at the start, at a line start, or after ". "; the value
-  runs to the next part (a trailing `.` dropped), so "Note: ..." inside a part stays in it.
-  Parts are optional; a missing one renders empty, so a plain goal still works.
+- **Goal fields:** Each workflow declares its own `goalFields`. In the example, `Task: Update docs. Note: Keep tests.`
+  gives `{{goal.Task}}` the value `Update docs. Note: Keep tests`. Only declared labels start a new field, at the start
+  of a line or after a period and whitespace. A missing field renders empty. Use `{{goal}}` for the full text.
 - **Every back-edge carries `maxRounds`.** Running out goes to `partial`, or to the edge's `outOfRounds` state (e.g. an
   ask, so brook decides), never loops again.
 - **Every agent state has `timeout` and `idle`** (from `defaults` when not set) and handles the built-in errors
@@ -153,7 +152,7 @@ TLC runs with Homebrew's OpenJDK (`/opt/homebrew/opt/openjdk@21`) and `tla2tools
 
 ## Build order (each a small PR, tests first)
 
-1. `@phi/agents` types + `agents.config.ts` + the `agents` extension (roles applied at session start; `/agent`).
+1. `plugins/agents/config.ts` types + `agents.config.ts` + the `agents` extension (roles applied at session start; `/agent`).
 2. Engine core: `decide`, the run log, config lint, unit tests, the TLA+ generator + TLC in the nightly.
 3. The hub side: run store, effects through `launchPi`, `finish`/heartbeat routes, deadlines, restart replay.
 4. The `run` tool; first real `build` run on a phi task.
