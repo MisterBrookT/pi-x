@@ -31,7 +31,7 @@ function harness() {
 	const h = {}; let vm;
 	register({ on: (n, f) => { h[n] = f; }, registerVirtualModel: v => { vm = v; }, events: { on() {} }, getActiveTools: () => ["bash", "chat"], sendMessage() {}, setModel: async () => true });
 	const ctx = { model: opus, sessionManager: { getSessionId: () => "s1" }, modelRegistry: { getAll: () => CATALOG, find: (p, id) => CATALOG.find(m => m.provider === p && m.id === id) } };
-	const routed = () => { const m = vm.route({}, ctx).model; return `${m.provider}/${m.id}`; };
+	const routed = async () => { const m = (await vm.route({}, ctx)).model; return `${m.provider}/${m.id}`; };
 	return { h, ctx, routed };
 }
 const payload = tools => ({ model: "gemini-4-neon", messages: [], tools: tools.map(name => ({ name, description: "", parameters: {} })) });
@@ -42,13 +42,13 @@ test("Auto on Neon with an empty tool list: refused with a clear error, logged, 
 	logClear("route-event", home); logClear("agy-request", home); seed(home, "agy-usage", { checkedAt: Date.now(), left: 80 });
 	const t = harness();
 	t.ctx.model = auto; await t.h.before_agent_start({}, t.ctx);
-	assert.equal(t.routed(), NEON);
+	assert.equal(await t.routed(), NEON);
 	const r = await t.h.before_provider_request({ payload: payload([]) }, t.ctx);
 	assert.equal(agyReads(r), NO_TOOLS, "the request fails before agy sees it");
 	t.h.turn_end({ message: { role: "assistant", stopReason: "error", errorMessage: NO_TOOLS, content: [] }, messageEntryId: "e1" }, t.ctx);
 	const s = await t.h.agent_before_settle({ outcome: "error" }, t.ctx);
 	assert.equal(s?.continue, true); assert.deepEqual(s.entries[1].data, { effective: FABLE });
-	assert.equal(t.routed(), FABLE);
+	assert.equal(await t.routed(), FABLE);
 	const rows = logRead("agy-request", 0, home).map(x => x.data);
 	assert.equal(rows.length, 1); assert.equal(rows[0].tools, 0); assert.equal(rows[0].refused, true); assert.equal(rows[0].session, "s1"); assert.equal(rows[0].newConversation, true);
 });
@@ -57,7 +57,7 @@ test("Auto on Neon with tools: the request goes through and the log names its to
 	logClear("route-event", home); logClear("agy-request", home);
 	const t = harness();
 	t.ctx.model = auto; await t.h.before_agent_start({}, t.ctx);
-	assert.equal(t.routed(), NEON);
+	assert.equal(await t.routed(), NEON);
 	assert.equal(await t.h.before_provider_request({ payload: payload(["bash", "chat", "read"]) }, t.ctx), undefined);
 	const [row] = logRead("agy-request", 0, home).map(x => x.data);
 	assert.equal(row.tools, 3); assert.deepEqual(row.first, ["bash", "chat", "read"]); assert.equal(row.refused, undefined);

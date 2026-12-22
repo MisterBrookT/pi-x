@@ -1,7 +1,8 @@
 // @area models @speed commit
 // brook 12-19 (via desk/tools): "Gemini Neon (antigravity-acp/gemini-4-neon, real window 786432) must cap at 400k like the
-// other models." Neon is picked via <phi home>/models.yaml roles, not enabledModels: models.yaml joins the scope when it
-// exists, getModel (singular) is capped too, a late provider is capped, no models.yaml leaves the window real.
+// other models." Every physical model is capped, independent of enabledModels or models.yaml scope: getModel (singular) is
+// capped too, a late provider is capped, models.yaml edits or removal never change the cap, and a context-limit.json
+// edit (hot policy) applies on the next lookup.
 import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -30,7 +31,7 @@ const neonOf = (r) => r.runtime.models.getModels().find(m => m.id === "gemini-4-
 let tick = Date.now() / 1000;
 const touch = (f, text) => { writeFileSync(f, text); tick += 10; utimesSync(f, tick, tick); };
 
-test("models.yaml scope caps Neon via getModels, getAllModels and getModel", () => {
+test("every physical model is capped: Neon via getModels, getAllModels and getModel", () => {
 	const r = catalog([NEON]);
 	assert.equal(installContextCap(r), true);
 	assert.equal(neonOf(r), 400000);
@@ -46,14 +47,30 @@ test("a provider registered after install is capped", () => {
 	assert.equal(neonOf(r), 400000);
 });
 
-test("models.yaml edits follow on the next lookup; no models.yaml means unscoped", () => {
+test("models.yaml edits or removal do not change the cap: it is independent of scope", () => {
 	const r = catalog([NEON]);
 	installContextCap(r);
 	touch(yamlFile, "worker:\n  - phi-codex/gpt-6.2-sol\n");
-	assert.equal(neonOf(r), 786432);
+	assert.equal(neonOf(r), 400000);
 	touch(yamlFile, "worker:\n  - antigravity-acp/gemini-4-neon\n");
 	assert.equal(neonOf(r), 400000);
 	rmSync(yamlFile);
-	assert.equal(neonOf(r), 786432);
-	assert.equal(r.runtime.models.getModel("antigravity-acp", "gemini-4-neon").contextWindow, 786432);
+	assert.equal(neonOf(r), 400000);
+	assert.equal(r.runtime.models.getModel("antigravity-acp", "gemini-4-neon").contextWindow, 400000);
+});
+
+test("hot policy: context-limit.json edits and per-model overrides apply on the next lookup", () => {
+	const limitFile = join(agent, "context-limit.json");
+	const r = catalog([NEON, { provider: "p", id: "small", contextWindow: 300000 }]);
+	installContextCap(r);
+	try {
+		touch(limitFile, JSON.stringify({ base: 500000 }));
+		assert.equal(neonOf(r), 500000);
+		assert.equal(r.runtime.models.getModel("p", "small").contextWindow, 300000);
+		touch(limitFile, JSON.stringify({ base: 500000, overrides: { "antigravity-acp/gemini-4-neon": 250000 } }));
+		assert.equal(neonOf(r), 250000);
+		touch(limitFile, JSON.stringify({ base: 100000 }));
+		assert.equal(neonOf(r), 100000);
+		assert.equal(r.runtime.models.getModel("p", "small").contextWindow, 100000);
+	} finally { touch(limitFile, JSON.stringify({ base: 400000 })); }
 });

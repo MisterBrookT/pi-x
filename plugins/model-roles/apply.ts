@@ -16,7 +16,7 @@ function sessionEntries(ctx: ExtensionContext): Entries {
 	memo.set(sm, { leaf, value });
 	return value;
 }
-import { fallbackForPinned, isRoleApply, launchModelPinned, pickForRole, readApplyStamp, roleList, withRoleApply } from "../shared/role-models.ts";
+import { isRoleApply, launchModelPinned, pickForRole, readApplyStamp, roleList, withRoleApply } from "../shared/role-models.ts";
 
 const OVERRIDE_ENTRY = "phi-model-override";
 const AGENT_ENTRY = "phi-agent";
@@ -35,8 +35,6 @@ const indexIn = (list: { provider: string; id: string }[], m: { provider: string
 export class RoleApplier {
 	private seen = 0;
 	private override: boolean | undefined;
-	private preferred?: { provider: string; id: string };
-	private fallback?: { provider: string; id: string };
 	private readonly pi: ExtensionAPI;
 	constructor(pi: ExtensionAPI) { this.pi = pi; }
 
@@ -45,7 +43,6 @@ export class RoleApplier {
 		this.seen = readApplyStamp(sessionRole(ctx))?.at ?? 0;
 		const last = customs(ctx, OVERRIDE_ENTRY).at(-1)?.data?.on;
 		this.override = typeof last === "boolean" ? last : false;
-		this.preferred = this.override && ctx.model ? { provider: ctx.model.provider, id: ctx.model.id } : undefined;
 		// brook 12-21: `pi --model X` at launch is a pin, like /model (agents/index.ts does not take the role model then).
 		if (reason === "startup" && launchModelPinned() && !sessionEntries(ctx).some(e => e.type === "message")) this.setOverride(true);
 	}
@@ -62,10 +59,9 @@ export class RoleApplier {
 	}
 
 	/** model_select: a pick that is not a role apply is the session's own; it wins until cleared. */
-	onModelSelect(source: string, model?: { provider: string; id: string }) {
+	onModelSelect(source: string) {
 		if (source === "restore" || isRoleApply()) return;
 		this.setOverride(true);
-		if (model) this.preferred = { provider: model.provider, id: model.id };
 	}
 
 	/** Apply the role's list to this session now. Returns the entry applied, or an error. */
@@ -90,9 +86,9 @@ export class RoleApplier {
 	/** brook 12-20 "one model rule everywhere": the role's pick now (pickForRole: first signed-in entry not out of quota).
 	 * Only for a session following its role: no pin, not a subagent child, and its model is an entry of the role's list.
 	 * `earlierOnly`: move only to an entry before the current one (the return after a reset). Returns the new entry, if moved. */
-	async repick(ctx: ExtensionContext, earlierOnly: boolean, failed = false): Promise<string | undefined> {
+	async repick(ctx: ExtensionContext, earlierOnly: boolean): Promise<string | undefined> {
 		if (process.env.PI_SUBAGENT_CHILD === "1" || !ctx.model) return undefined;
-		if (this.overridden(ctx)) return this.pinnedFallback(ctx, failed);
+		if (this.overridden(ctx)) return undefined;
 		const list = roleList(sessionRole(ctx)) ?? [], at = indexIn(list, ctx.model);
 		if (at < 0 || (earlierOnly && at === 0)) return undefined;
 		const reg = ctx.modelRegistry as { getAvailable?: () => { provider: string; id: string }[]; getAll: () => { provider: string; id: string }[] };
@@ -100,29 +96,6 @@ export class RoleApplier {
 		if (!pick || (earlierOnly ? indexIn(list, pick) >= at : indexIn(list, pick) === at)) return undefined;
 		const r = await this.applyRole(ctx);
 		return r.startsWith("no ") ? undefined : r;
-	}
-
-	private async pinnedFallback(ctx: ExtensionContext, failed: boolean): Promise<string | undefined> {
-		if (!this.preferred) this.preferred = { provider: ctx.model!.provider, id: ctx.model!.id };
-		const reg = ctx.modelRegistry as { getAvailable?: () => { provider: string; id: string }[]; getAll: () => { provider: string; id: string }[] };
-		const available = (await pluginEligibility(reg, ctx.scopedModels)).models, preferred = this.preferred;
-		const fallback = failed ? fallbackForPinned(sessionRole(ctx), preferred, available) : undefined;
-		if (fallback && (!this.fallback || this.fallback.provider !== fallback.provider || this.fallback.id !== fallback.id)) {
-			this.fallback = fallback;
-			return this.setPinnedModel(ctx, fallback, "no usable account");
-		}
-		if ((ctx.model!.provider !== preferred.provider || ctx.model!.id !== preferred.id) && !fallbackForPinned(sessionRole(ctx), preferred, available)) {
-			this.fallback = undefined;
-			return this.setPinnedModel(ctx, preferred, "account usable again");
-		}
-		return undefined;
-	}
-
-	private async setPinnedModel(ctx: ExtensionContext, model: { provider: string; id: string }, reason: string): Promise<string | undefined> {
-		const found = ctx.modelRegistry.find(model.provider, model.id);
-		if (!found) return undefined;
-		await withRoleApply(() => this.pi.setModel(found));
-		return `Role fallback: ${model.provider}/${model.id} (${reason})`;
 	}
 
 	/** Check the stamp (agent_end and the tick). Applies once per `at`, only when idle, only for this session's role. */

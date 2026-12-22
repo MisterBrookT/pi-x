@@ -12,11 +12,13 @@ import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { bindRoleHome, clearRole, defaultList, readRoleModels, setRole, type RoleModel } from "../shared/role-models.ts";
 import { hostServices } from "../shared/host-services.ts";
+import { interval } from "../shared/timers.ts";
 import { RoleApplier } from "./apply.ts";
 import { RolesModelSelector, type Paint } from "./selector.ts";
 import { rolesOf, RolesState, type ModelInfo } from "./state.ts";
 import { seenFile } from "./seen.ts";
 
+const APPLY_TICK_MS = 5_000;
 export const OPEN_EVENT = "phi:model-selector:open";
 export interface OpenRequest { search?: string; handled?: boolean }
 
@@ -127,7 +129,41 @@ export default function modelRoles(pi: ExtensionAPI, opts: { tickMs?: number; se
 	});
 
 	pi.on("session_start", (e, ctx) => { last = ctx; applier.start(ctx, (e as { reason?: string })?.reason); return writeSeen(ctx); });
-	pi.on("model_select", (e) => { applier.onModelSelect(e.source, e.model); });
+	pi.on("model_select", (e) => { applier.onModelSelect(e.source); });
+
+	// brook 12-20 "one model rule everywhere": a role session re-picks on a limit error at the same boundary Auto uses
+	// (account/chain.ts): the failed assistant is dropped and the turn continues on the role's next usable entry. The limit
+	// itself is in the shared log (the provider's account layer, or chain.ts for agy), so this costs one failed request.
+	let failed: { id: string; output: boolean } | undefined, hops = 0;
+	// brook 12-21 (tools live check): a limit already on record (another session hit it, or it was learned while idle) moves
+	// the session before its next request, so it costs no failed request here; the same pick, at the turn start.
+	pi.on("before_agent_start", async (_e, ctx) => { failed = undefined; hops = 0; await applier.repick(ctx, false).catch(() => undefined); });
+	pi.on("turn_end", (e) => {
+		const m = e.message as { role?: string; stopReason?: string; content?: unknown };
+		if (m?.role !== "assistant") return;
+		const output = Array.isArray(m.content) && m.content.some((c: { type?: string; text?: string }) => (c.type === "text" && c.text) || c.type === "toolCall");
+		failed = m.stopReason === "error" ? { id: (e as { messageEntryId: string }).messageEntryId, output } : undefined;
+	});
+	pi.on("agent_before_settle", async (e, ctx) => {
+		const was = failed;
+		failed = undefined;
+		if (e.outcome !== "error" || !was || was.output || hops >= 5 || ctx.signal?.aborted) return;
+		// Escape during Pi's retry sleep leaves an error already omitted by Pi. Never restart it.
+		if (e.context && !e.context.contextEntries.some(x => x.sourceEntry.id === was.id && x.messages.length)) return;
+		const r = await applier.repick(ctx, false).catch(() => undefined);
+		if (!r || ctx.signal?.aborted) return;
+		hops++;
+		return { entries: [{ type: "context_edit" as const, targetId: was.id, replacement: null },
+			{ type: "custom_message" as const, customType: "phi-model-chain", content: `Role switched to ${r}`, display: true }], continue: true };
+	});
+	// After a reset the session returns to the earlier entry, at a turn boundary (agent_end) or idle (the tick).
+	pi.on("agent_end", async (_e, ctx) => { last = ctx; await applier.check(ctx, true); await applier.repick(ctx, true).catch(() => {}); });
+	let ticks = 0;
+	interval("model-roles-apply", () => {
+		if (!last) return;
+		void applier.check(last).catch(() => {});
+		if (++ticks % 12 === 0 && last.isIdle()) void applier.repick(last, true).catch(() => {});
+	}, opts.tickMs ?? APPLY_TICK_MS, pi);
 
 	return { applier, open: (ctx: ExtensionContext, search?: string) => open(ctx, search) };
 }
