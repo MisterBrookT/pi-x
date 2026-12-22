@@ -7,7 +7,7 @@
     "pi-package"
   ],
   "phi": {
-    "base": "git+https://github.com/MisterBrookT/phi.git#315448386c4262ec0f9eb2fee4abf24a00a6b775"
+    "base": "git+https://github.com/MisterBrookT/phi.git#8bf434f26110866203dc3bbe13985f51bee39659"
   },
   "type": "module",
   "engines": {
