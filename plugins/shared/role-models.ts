@@ -179,6 +179,7 @@ function writeRoleModels(role: string, edit: (doc: Yaml.Document.Parsed, y: type
 	const text = existsSync(path) ? readFileSync(path, "utf8") : DEFAULT_MODELS_YAML;
 	const y = yaml(), doc = y.parseDocument(text);
 	if (doc.errors.length) throw new Error(`${path}: ${doc.errors[0]!.message}; fix it by hand first`);
+	if (y.isMap(doc.contents)) doc.contents.flow = false;
 	edit(doc, y);
 	const out = doc.toString();
 	const table = parseRoleModels(out);

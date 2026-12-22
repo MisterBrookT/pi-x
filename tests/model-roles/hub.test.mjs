@@ -7,11 +7,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { modelRolesHub, relay } from "../../plugins/model-roles/hub.ts";
-import { DEFAULT_MODELS_YAML, readApplyStamp } from "../../plugins/shared/role-models.ts";
+import { readApplyStamp } from "../../plugins/shared/role-models.ts";
 
 const home = process.env.PHI_HOME, file = join(home, "models.yaml");
 const SEEN = [{ provider: "phi-anthropic", id: "claude-opus-5-5", name: "Opus", signed: true }, { provider: "phi-codex", id: "gpt-6.3-astra", signed: true }, { provider: "antigravity-acp", id: "gemini-4-neon", signed: false }];
-const setup = () => { mkdirSync(home, { recursive: true }); writeFileSync(file, DEFAULT_MODELS_YAML); writeFileSync(join(home, "models-seen.json"), JSON.stringify({ models: SEEN })); };
+const setup = () => { mkdirSync(home, { recursive: true }); writeFileSync(file, `worker:\n${SEEN.map(m => `  - ${m.provider}/${m.id}:low`).join("\n")}\n`); writeFileSync(join(home, "models-seen.json"), JSON.stringify({ models: SEEN })); };
 const route = (method, body) => modelRolesHub()({}).route(method, "/api/model-roles", async () => body);
 
 test("GET: every role with its list and signed-in per entry, all models, the default lists", async () => {
@@ -20,8 +20,8 @@ test("GET: every role with its list and signed-in per entry, all models, the def
 	assert.equal(r.status, 200);
 	assert.deepEqual(Object.keys(r.body.roles).slice(0, 5), ["desk", "meta", "plain", "worker", "scout"]);
 	assert.deepEqual(r.body.roles.worker.map(m => [m.provider, m.thinking, m.signedIn]), [["phi-anthropic", "low", true], ["phi-codex", "low", true], ["antigravity-acp", "low", false]]);
-	assert.deepEqual(r.body.models[0], { provider: "phi-anthropic", id: "claude-opus-5-5", name: "Opus", signedIn: true });
-	assert.equal(r.body.defaults.desk[0].id, "claude-opus-5-5");
+	assert.deepEqual(r.body.models[0], { provider: "phi-anthropic", id: "claude-opus-5-5", name: "Opus", signedIn: true, eligible: false });
+	assert.deepEqual(r.body.defaults, {});
 	assert.ok(relay("/api/model-roles", "GET") && relay("/api/model-roles", "POST"), "relayed for the phone");
 });
 
@@ -44,7 +44,7 @@ test("POST: writes models.yaml and stamps apply; null clears to auto; bad input 
 	const auto = await route("POST", { role: "worker", list: null });
 	assert.doesNotMatch(readFileSync(file, "utf8"), /^worker:/m);
 	assert.ok(auto.body.auto.includes("worker"));
-	assert.equal(auto.body.roles.worker[0].provider, "phi-anthropic", "auto shows the default list");
+	assert.deepEqual(auto.body.roles.worker, [], "cleared role has no guessed defaults");
 });
 
 test("signed-in state: without a session's models-seen.json, Pi's own registry over this agent dir's auth.json", async () => {

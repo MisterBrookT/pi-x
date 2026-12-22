@@ -1,4 +1,4 @@
-import { filterModelScope, modelScope } from "../shared/model-scope.ts";
+import { pluginEligibility } from "../shared/model-scope.ts";
 // brook 12-19 (/model roles tab): a save applies in place. The writer (shared/role-models.ts) stamps models-apply.json
 // {roles: {role: at}}; each session checks its own role's time at agent_end and on a 5 s tick and applies once per `at`:
 // pi.setModel(the first signed-in entry) + pi.setThinkingLevel, now when idle, at turn end when busy. A session's own pick
@@ -72,7 +72,7 @@ export class RoleApplier {
 	async applyRole(ctx: ExtensionContext): Promise<string> {
 		const role = sessionRole(ctx);
 		const reg = ctx.modelRegistry as { getAvailable?: () => { provider: string; id: string }[]; getAll: () => { provider: string; id: string }[] };
-		const pick = pickForRole(role, filterModelScope(reg.getAvailable?.() ?? reg.getAll(), modelScope(), ctx.scopedModels));
+		const pick = pickForRole(role, (await pluginEligibility(reg, ctx.scopedModels)).models);
 		const model = pick && ctx.modelRegistry.find(pick.provider, pick.id);
 		if (!pick || !model) return `no signed-in model in models.yaml ${role}`;
 		const ok = await withRoleApply(() => this.pi.setModel(model));
@@ -96,7 +96,7 @@ export class RoleApplier {
 		const list = roleList(sessionRole(ctx)) ?? [], at = indexIn(list, ctx.model);
 		if (at < 0 || (earlierOnly && at === 0)) return undefined;
 		const reg = ctx.modelRegistry as { getAvailable?: () => { provider: string; id: string }[]; getAll: () => { provider: string; id: string }[] };
-		const pick = pickForRole(sessionRole(ctx), filterModelScope(reg.getAvailable?.() ?? reg.getAll(), modelScope(), ctx.scopedModels));
+		const pick = pickForRole(sessionRole(ctx), (await pluginEligibility(reg, ctx.scopedModels)).models);
 		if (!pick || (earlierOnly ? indexIn(list, pick) >= at : indexIn(list, pick) === at)) return undefined;
 		const r = await this.applyRole(ctx);
 		return r.startsWith("no ") ? undefined : r;
@@ -105,7 +105,7 @@ export class RoleApplier {
 	private async pinnedFallback(ctx: ExtensionContext, failed: boolean): Promise<string | undefined> {
 		if (!this.preferred) this.preferred = { provider: ctx.model!.provider, id: ctx.model!.id };
 		const reg = ctx.modelRegistry as { getAvailable?: () => { provider: string; id: string }[]; getAll: () => { provider: string; id: string }[] };
-		const available = filterModelScope(reg.getAvailable?.() ?? reg.getAll(), modelScope(), ctx.scopedModels), preferred = this.preferred;
+		const available = (await pluginEligibility(reg, ctx.scopedModels)).models, preferred = this.preferred;
 		const fallback = failed ? fallbackForPinned(sessionRole(ctx), preferred, available) : undefined;
 		if (fallback && (!this.fallback || this.fallback.provider !== fallback.provider || this.fallback.id !== fallback.id)) {
 			this.fallback = fallback;

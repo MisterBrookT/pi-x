@@ -7,7 +7,7 @@
 // - roles: models.yaml through the one writer (shared/role-models.ts); a save stamps models-apply.json and every live
 //   session of that role switches (apply.ts). Ctrl+R in all/scoped = follow role (clear this session's own pick).
 import { getAgentDir, SettingsManager, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { filterModelScope, modelScope } from "../shared/model-scope.ts";
+import { modelScope, pluginEligibility } from "../shared/model-scope.ts";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { bindRoleHome, clearRole, defaultList, readRoleModels, setRole, type RoleModel } from "../shared/role-models.ts";
@@ -31,24 +31,27 @@ function runtimeOf(ctx: ExtensionContext): Runtime {
 }
 
 /** Every model with whether its provider is signed in. */
-export function modelInfos(ctx: ExtensionContext): ModelInfo[] {
+function modelInfos(ctx: ExtensionContext, allowed: readonly { provider: string; id: string }[]): ModelInfo[] {
 	const reg = ctx.modelRegistry as unknown as { getAll(): Model[]; getAvailable(): Model[] };
 	const available = reg.getAvailable();
 	const signed = new Set(available.map(m => `${m.provider}/${m.id}`));
-	const eligible = new Set(filterModelScope(available, modelScope(), ctx.scopedModels).map(m => `${m.provider}/${m.id}`));
+	const eligible = new Set(allowed.map(m => `${m.provider}/${m.id}`));
 	return reg.getAll().map(m => ({ provider: m.provider, id: m.id, name: m.name, signed: signed.has(`${m.provider}/${m.id}`), eligible: eligible.has(`${m.provider}/${m.id}`) }));
 }
 
 
 /** brook 12-19 (page picker): the hub has no Pi registry, so each session writes what it sees (models and signed-in) for
  * GET /api/model-roles (hub.ts). Written at start and when /model opens; atomic. */
-export function writeSeen(ctx: ExtensionContext) {
+export async function writeSeen(ctx: ExtensionContext) {
 	try {
 		const sid = ctx.sessionManager.getSessionId();
 		if (!/^[\w-]{1,80}$/.test(sid)) return;
 		const f = seenFile(sid);
+		const scope = JSON.stringify(modelScope(undefined, []));
+		const { models } = await pluginEligibility(ctx.modelRegistry, ctx.scopedModels);
+		if (scope !== JSON.stringify(modelScope(undefined, []))) return;
 		mkdirSync(dirname(f), { recursive: true });
-		writeFileSync(`${f}.${process.pid}.tmp`, JSON.stringify({ at: Date.now(), models: modelInfos(ctx), scope: JSON.stringify(modelScope(undefined, [])) }));
+		writeFileSync(`${f}.${process.pid}.tmp`, JSON.stringify({ at: Date.now(), models: modelInfos(ctx, models), scope }));
 		renameSync(`${f}.${process.pid}.tmp`, f);
 	} catch { /* the page falls back to Pi's built-in registry */ }
 }
@@ -77,21 +80,17 @@ export default function modelRoles(pi: ExtensionAPI, opts: { tickMs?: number; se
 	const open = async (ctx: ExtensionContext, search?: string) => {
 		const rt = runtimeOf(ctx);
 		const scoped = (ctx as { scopedModels?: readonly { model: Model; thinkingLevel?: string }[] }).scopedModels ?? [];
-		const scope = modelScope();
+		const { scope, models: eligible } = await pluginEligibility(ctx.modelRegistry, scoped);
 		if (scope.error) ctx.ui.notify(scope.error, "error");
-		const eligible = filterModelScope(rt.getAvailableSnapshot(), scope, scoped);
-		if (scope.patterns !== undefined && !eligible.length) {
-			ctx.ui.notify("Pi model scope contains no available models. Check enabledModels or --models.", "error");
-			return;
-		}
+		else if (scope.patterns !== undefined && !eligible.length) ctx.ui.notify("Pi model scope contains no available models. All and your current selection are unchanged.", "warning");
 		if (search) {
 			const hit = exactMatch(search, eligible);
 			if (hit) return select(ctx, hit, false);
 		}
 		const { table, error } = readRoleModels();
 		if (error) ctx.ui.notify(error, "error");
-		writeSeen(ctx);
-		const st = new RolesState(table, rolesOf(table), modelInfos(ctx), defaultList);
+		await writeSeen(ctx);
+		const st = new RolesState(table, rolesOf(table), modelInfos(ctx, eligible), defaultList);
 		const s = pi.getSettings() as { defaultProvider?: string; defaultModel?: string };
 		const def = s.defaultProvider && s.defaultModel ? { provider: s.defaultProvider, id: s.defaultModel } : undefined;
 		const followable = applier.overridden(ctx);
@@ -101,7 +100,8 @@ export default function modelRoles(pi: ExtensionAPI, opts: { tickMs?: number; se
 			paint: theme as unknown as Paint,
 			save: (role: string, list: RoleModel[] | null) => {
 				try {
-				const invalid = list?.find(m => !eligible.some(e => e.provider === m.provider && e.id === m.id));
+				const same = (e: { provider: string; id: string }, m: RoleModel) => e.provider === m.provider && e.id === m.id;
+				const invalid = list?.find(m => !eligible.some(e => same(e, m)) && !table[role]?.some(e => same(e, m)));
 				if (invalid) throw new Error(`${invalid.provider}/${invalid.id} is outside the available Pi model scope`);
 				if (list) setRole(role, list); else clearRole(role);
 				return undefined;
@@ -126,7 +126,7 @@ export default function modelRoles(pi: ExtensionAPI, opts: { tickMs?: number; se
 		void open(last, req.search).catch((e: unknown) => last?.ui.notify(`model: ${(e as Error).message}`, "error"));
 	});
 
-	pi.on("session_start", (e, ctx) => { last = ctx; applier.start(ctx, (e as { reason?: string })?.reason); writeSeen(ctx); });
+	pi.on("session_start", (e, ctx) => { last = ctx; applier.start(ctx, (e as { reason?: string })?.reason); return writeSeen(ctx); });
 	pi.on("model_select", (e) => { applier.onModelSelect(e.source, e.model); });
 
 	return { applier, open: (ctx: ExtensionContext, search?: string) => open(ctx, search) };

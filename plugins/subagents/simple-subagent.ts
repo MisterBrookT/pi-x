@@ -1,4 +1,4 @@
-import { filterModelScope, modelScope } from "../shared/model-scope.ts";
+import { pluginEligibility } from "../shared/model-scope.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { subagentRoles, subagentRoleGuidance } from "./subagent-policy.ts";
@@ -125,7 +125,7 @@ export function simplifySubagent(tool: Tool, parentThinking?: () => string, pare
     async execute(callId, params, signal, update, ctx) {
       const selected = (ctx as any)?.model;
       const model = selected && (parentModel?.(selected) ?? selected);
-      const parent = model && parentThinking ? { model, thinking: parentThinking(), knobs: knobs?.(), available: filterModelScope((ctx as any).modelRegistry?.getAvailable?.() ?? [], modelScope(), (ctx as any).scopedModels) } : undefined;
+      const parent = model && parentThinking ? { model, thinking: parentThinking(), knobs: knobs?.(), available: (await pluginEligibility((ctx as any).modelRegistry ?? {}, (ctx as any).scopedModels)).models } : undefined;
       const request = subagentRequest(params, parent);
       // brook 12-20: stop pauses a run (upstream interrupt); upstream refuses interrupt for a workflow (and external runs)
       // with "use stop instead", so those get upstream's stop. The real tool throws that refusal (finalizeToolResult).

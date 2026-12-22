@@ -1,3 +1,4 @@
+import { splitModelKey } from "./model-key.ts";
 // The files around decide(): the failure log it reads and the printout it writes.
 // phi.db log rows of kind "route-event" (was route-events.jsonl, brook 11-20): one per failure, written by any session. Each carries the code
 //   version; lines of another version (an old session that has not reloaded) are ignored.
@@ -25,7 +26,7 @@ function stopMessage(accts: Acct[], events: Ev[], now: number, families: Family[
 		const why = !a.usable ? "not usable (signed out, switched off or wrong login)" : until ? `out, may reset ${clock(Math.max(until, a.resetAt ?? 0))}` : a.left === 0 ? `0% left, resets ${clock(a.resetAt)}` : "out";
 		return `${a.id}: ${why}`;
 	});
-	const head = locked ? `Stopped: every ${locked.family} account is out (${locked.model.split("/")[0]} is locked by your pick).` : EXHAUSTED;
+	const head = locked ? `Stopped: every ${locked.family} account is out (${splitModelKey(locked.model)[0]} is locked by your pick).` : EXHAUSTED;
 	return [head, ...lines, "/model to switch."].join("\n");
 }
 
@@ -50,7 +51,7 @@ export interface Inputs { home: string; models: Model[]; accounts: Acct[]; seats
 /** This session's decision, printed to phi.db kv "route" when it changed. Throws when a model is unknown or nothing is usable. */
 export function current(i: Inputs): Decision {
 	if (!i.models.length) throw new Error("Invalid routing policy: no Claude or Codex model in scope");
-	for (const s of i.models) { const [provider, id] = s.model.split("/"); if (!i.find(provider!, id!)) throw new Error(`Auto model unavailable: ${s.model}`); }
+	for (const s of i.models) { const [provider, id] = splitModelKey(s.model); if (!i.find(provider!, id!)) throw new Error(`Auto model unavailable: ${s.model}`); }
 	const now = i.now ?? Date.now(), events = readEvents(i.home, now);
 	if (i.recheck !== false) void recheck(events, i.accounts, now)?.catch(() => undefined);
 	const d = decide(i.models, i.accounts, events, now, i.seats, i.session, i.spec ?? ROUTING_DEFAULTS, i.ask);
@@ -61,7 +62,7 @@ export function current(i: Inputs): Decision {
 
 /** A stop names no model: nothing was switched to. */
 function print(home: string, d: Decision | undefined, now: number): void {
-	const [provider, model] = d ? d.model.split("/") : [null, null];
+	const [provider, model] = d ? splitModelKey(d.model) : [null, null];
 	const next = { provider, model, account: d?.account ?? null, reason: d ? "Auto policy" : "Auto stopped" };
 	const was = kvGet<any>("route", undefined, home);
 	if (was) { const { since: _s, ...w } = was; if (JSON.stringify(w) === JSON.stringify(next)) return; }

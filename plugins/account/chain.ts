@@ -1,7 +1,8 @@
+import { splitModelKey } from "./model-key.ts";
 import { registerRenderer } from "../shared/message-renderer.ts";
 import { Text } from "@earendil-works/pi-tui";
 import type { AgentBeforeSettleEvent, ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { filterModelScope, modelScope, resolvePluginScope } from "../shared/model-scope.ts";
+import { pluginEligibility } from "../shared/model-scope.ts";
 import { interval } from "../shared/timers.ts";
 import { decide, familyOf, type Model } from "./route-decide.ts";
 import { readRoleModels, roleList, setModelUsable } from "../shared/role-models.ts";
@@ -16,7 +17,6 @@ import { contextLimit, capContext, installContextCap, overLimit, refresh } from 
 export { capContext };
 
 const home = dataDir;
-const scopeAtStartup = new WeakMap<object, string>();
 /** Auto's own router key: the virtual model this plugin registers (the footer's AUTO_KEY is the same string). */
 const AUTO_KEY = "phi-auto/auto";
 /** The session's role: its newest `phi-agent` entry, else the role the process started with (same rule as the Phi host's). */
@@ -44,6 +44,10 @@ export function config(catalog: readonly Ref[] = [], role = PLAIN_ROLE): { chain
 
 /** The one rule for a role entry (shared/role-models.ts pickForRole): usable when decide() finds it an account now. A model
  * no account layer sends is always usable (Pi's own error says otherwise). */
+function warnPicked(ui: { notify?: (text: string, kind: "warning") => void } | undefined, m: { role?: string; stopReason?: string; errorMessage?: string }) {
+	if (m.role === "assistant" && m.stopReason === "error" && limited(m.errorMessage ?? "")) ui?.notify?.("Selected model unavailable. Pick Auto for cross-model fallback; your current selection was kept.", "warning");
+}
+
 function modelUsable(m: Ref, now = Date.now()): boolean {
 	const k = `${m.provider}/${m.id}`, family = familyOf(k);
 	if (!family) return true;
@@ -81,23 +85,14 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	// A session keeps only its request in flight.
 	let effective: any, registry: any;
 	let scopeContext: { scopedModels?: readonly { model: Ref }[] } | undefined;
-	let startupScope = JSON.stringify(modelScope());
-	let resolvedEdit: { signature: string; models: readonly { model: Ref }[] } | undefined;
-	const refreshScope = async () => {
-		const scope = modelScope(), signature = JSON.stringify(scope);
-		if (signature === startupScope || !registry?.runtime) return;
-		const result = await resolvePluginScope(scope, registry.runtime);
-		resolvedEdit = { signature, models: result.scopedModels };
-		const problem = scope.error ?? result.diagnostics.map(d => d.message).join("; ");
+	const eligible = async (): Promise<Ref[]> => {
+		const resolved = await pluginEligibility(registry, scopeContext?.scopedModels);
+		const problem = resolved.scope.error ?? resolved.diagnostics.map(d => d.message).join("; ");
 		if (problem && problem !== saidScope) ui?.notify?.(problem, "info");
 		saidScope = problem;
+		return resolved.models;
 	};
 	let saidScope: string | undefined;
-	const eligible = () => {
-		const scope = modelScope(), signature = JSON.stringify(scope);
-		const resolved = signature === startupScope ? scopeContext?.scopedModels : resolvedEdit?.signature === signature ? resolvedEdit.models : [];
-		return filterModelScope<Ref>(registry.getAvailable?.() ?? registry.getAll?.() ?? [], scope, resolved);
-	};
 	// Auto is the model layer only (brook 12-09 "two layers"): it names a model and nothing else. Which account sends it is
 	// the provider's account layer, the same path as a picked model (route-log.ts accountOrder). Only the newest request's
 	// model and start time are kept, to read afterwards what the account layer logged for it.
@@ -118,13 +113,13 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 		if (s.length) { toldSkipped = true; ctx.ui?.notify?.(`Auto skips models.yaml ${role} entries it cannot route: ${s.join(", ")}`, "info"); }
 	};
 	type Ui = { notify?: (text: string, kind: "info") => void } | undefined;
-	const autoModels = (ui?: Ui) => { const c = config(eligible(), role); if (c.notice !== said) { said = c.notice; if (c.notice) ui?.notify?.(c.notice, "info"); } return c.models; };
+	const autoModels = async (ui?: Ui) => { const c = config(await eligible(), role); if (c.notice !== said) { said = c.notice; if (c.notice) ui?.notify?.(c.notice, "info"); } return c.models; };
 	let ui: Ui;
-	const now = (recheck = true) => current({ home: home(), models: autoModels(ui), spec: routingSpec(), ask: { parent: process.env.PI_SUBAGENT_PARENT_SESSION }, accounts: evidence(), seats: seats(), session: session ?? "", recheck, find: (p, id) => registry.find(p, id) });
+	const now = async (recheck = true) => current({ home: home(), models: await autoModels(ui), spec: routingSpec(), ask: { parent: process.env.PI_SUBAGENT_PARENT_SESSION }, accounts: evidence(), seats: seats(), session: session ?? "", recheck, find: (p, id) => registry.find(p, id) });
 	/** brook 12-21 (#151): idle footers read `Auto: Sol 6.2` while the route was on Fable. Auto's model is re-decided while
 	 * idle too; a change is said on the bus, so the footer repaints and the hub's next heartbeat carries it. No request is sent. */
-	const follow = (recheck = true) => {
-		const [provider, id] = now(recheck).model.split("/");
+	const follow = async (recheck = true) => {
+		const [provider, id] = splitModelKey((await now(recheck)).model);
 		if (effective && key(effective) === `${provider}/${id}`) return;
 		effective = capContext(registry.find(provider!, id!));
 		pi.events?.emit("phi:auto-model:changed", { model: effective });
@@ -136,8 +131,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	pi.registerVirtualModel?.({ provider: "phi-auto", id: "auto", name: "Auto", contextWindow: contextLimit(), thinkingLevels: ["off", "low", "medium", "high"],
 		async route(request, ctx) {
 			registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; role = sessionRole(ctx);
-			await refreshScope();
-			const d = now(), [provider, id] = d.model.split("/");
+			const d = await now(), [provider, id] = splitModelKey(d.model);
 			active = { at: Date.now(), modelKey: d.model };
 			const found = ctx.modelRegistry.find(provider!, id!); effective = found && capContext(found);
 			// brook 12-21: each role entry's own :thinking (neon:high -> fable:medium ...), else the session's level.
@@ -159,16 +153,8 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	// window during a turn. Whatever does it, the session's own model is set back to the cap at every turn edge, so the
 	// footer and the compaction check (both read ctx.model) always see CONTEXT_LIMIT.
 	for (const ev of ["turn_start", "turn_end", "message_end", "agent_end"] as const) pi.on(ev as any, (_e: any, ctx: any) => { fresh(ctx?.model, ctx?.modelRegistry); });
-	const rememberScope = (ctx: { modelRegistry: unknown; ui?: { notify?: (text: string, kind: "error") => void } }) => {
-		const runtime = (ctx.modelRegistry as unknown as { runtime?: object }).runtime;
-		if (runtime) {
-			startupScope = scopeAtStartup.get(runtime) ?? startupScope;
-			scopeAtStartup.set(runtime, startupScope);
-		}
-		const scopeProblem = modelScope().error;
-		if (scopeProblem) ctx.ui?.notify?.(scopeProblem, "error");
-	};
-	pi.on("session_start", (_e, ctx) => {
+
+	pi.on("session_start", async (_e, ctx) => {
 		// Providers hand out fresh model objects per lookup; wrap the catalog so footer, compaction and dispatch all see the cap (CONTEXT_LIMIT).
 		const wrapped = installContextCap(ctx.modelRegistry);
 		// The session's own model object may still carry an older cap (it was lowered in place): take the catalog's value.
@@ -180,12 +166,11 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 		// A scoped model Auto cannot route is said once per session, never dropped silently.
 		role = sessionRole(ctx);
 		scopeContext = ctx;
-		rememberScope(ctx);
 		tellSkipped(ctx);
-		try { registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; const [provider, id] = now().model.split("/"); const found = ctx.modelRegistry.find(provider!, id!); effective = found && capContext(found); } catch { /* no route now: plain "Auto" */ }
+		try { registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; const [provider, id] = splitModelKey((await now()).model); const found = ctx.modelRegistry.find(provider!, id!); effective = found && capContext(found); } catch { /* no route now: plain "Auto" */ }
 		idleCtx = ctx;
 		// Idle only: a turn already routes each request. No usage recheck from here (no network on a timer).
-		interval("auto-route-follow", () => { const c = idleCtx; if (c && registry && key(c.model) === AUTO_KEY && c.isIdle?.() !== false) try { follow(false); } catch { /* no route now: keep the label */ } }, followMs, pi);
+		interval("auto-route-follow", () => { const c = idleCtx; if (c && registry && key(c.model) === AUTO_KEY && c.isIdle?.() !== false) void follow(false).catch(() => { /* no route now: keep the label */ }); }, followMs, pi);
 	});
 	// brook 12-21: an agy request with no tools while the session has some never runs (agy-tools.ts). The refusal is a
 	// one-minute model limit for Neon, so Auto's failover below moves to the next model; a picked agy model shows the error.
@@ -204,7 +189,8 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	pi.on("turn_end", (e, ctx) => {
 		const m = e.message as any;
 		reportPicked(ctx, m);
-		if (key(ctx.model) !== AUTO_KEY || m.role !== "assistant") return;
+		if (key(ctx.model) !== AUTO_KEY) return warnPicked(ctx.ui, m);
+		if (m.role !== "assistant") return;
 		const was = active;
 		active = undefined;
 		// brook 12-21: agy (antigravity-acp) has no account layer of its own: its quota answer is reported here, the same
@@ -216,21 +202,21 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 		else { failed = undefined; if (m.stopReason !== "error") hops = 0; }
 	});
 	// An error turn cannot continue inside the low-level loop: retry at final settlement, on whatever decide() says now.
-	pi.on("agent_before_settle", (e, ctx) => {
+	pi.on("agent_before_settle", async (e, ctx) => {
 		const was = failed;
 		failed = undefined;
 		if (key(ctx.model) !== AUTO_KEY || !was || !registry || !canRetry(e, was.id, ctx.signal)) return;
 		// Only an error before any output moves on, and one turn can never move more often than the rule has accounts.
-		if (was.output || hops >= autoModels().length * evidence().length) return;
+		if (was.output || hops >= (await autoModels()).length * evidence().length) return;
 		const notice = (content: string) => ({ type: "custom_message" as const, customType: "phi-model-chain", content, display: true });
 		let next;
-		try { next = now(); }
+		try { next = await now(); }
 		catch (error) { const text = String((error as Error).message); return /^(Auto stopped|Stopped):/.test(text) ? { entries: [notice(text)] } : void ctx.ui?.notify?.(text, "error"); }
 		const edit = { type: "context_edit" as const, targetId: was.id, replacement: null };
 		// Nothing was learned (no account answered with a limit): retry once, without a notice.
 		if (!was.learned && next.model === was.modelKey) return quiet++ ? undefined : { entries: [edit], continue: true };
 		hops++;
-		const text = next.model === was.modelKey ? `Auto: another account on ${next.model.split("/")[1]}` : `Auto switched to ${next.model.split("/")[1]}`;
+		const text = next.model === was.modelKey ? `Auto: another account on ${splitModelKey(next.model)[1]}` : `Auto switched to ${splitModelKey(next.model)[1]}`;
 		// Omit just the failed assistant, never the user or any completed tool result. No prompt is sent again.
 		return { entries: [edit, { type: "custom" as const, customType: "phi-model-route", data: { effective: next.model } }, notice(text)], continue: true };
 	});

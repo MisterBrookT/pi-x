@@ -15,7 +15,7 @@ const OUTSIDE = ["amazon-bedrock", "nova", 1_000_000];
 writeFileSync(join(agent, "settings.json"), JSON.stringify({ enabledModels: SCOPED.map(([p, id]) => `${p}/${id}`) }));
 const { contextLimit, installContextCap, overLimit } = await import("../../plugins/account/context-cap.ts");
 
-test("every scoped model reads min(real, limit) through the catalog; unscoped keeps its window", () => {
+test("all physical models read min(real, limit) through the catalog", () => {
 	const all = [...SCOPED, OUTSIDE].map(([provider, id, contextWindow]) => ({ provider, id, contextWindow }));
 	const models = { getModels: () => all.map(m => ({ ...m })), getAllModels() { return this.getModels(); } };
 	const registry = { runtime: { models }, getAll: () => models.getAllModels() };
@@ -23,8 +23,7 @@ test("every scoped model reads min(real, limit) through the catalog; unscoped ke
 	const limit = contextLimit();
 	for (const m of models.getModels()) {
 		const real = all.find(x => x.provider === m.provider && x.id === m.id).contextWindow;
-		const scoped = SCOPED.some(([p, id]) => p === m.provider && id === m.id);
-		assert.equal(m.contextWindow, scoped ? Math.min(real, limit) : real, `${m.provider}/${m.id}`);
+		assert.equal(m.contextWindow, Math.min(real, limit), `${m.provider}/${m.id}`);
 	}
 	assert.deepEqual(overLimit(registry), []);
 });

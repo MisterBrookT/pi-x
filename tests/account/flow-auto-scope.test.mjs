@@ -2,18 +2,19 @@
 // 2026-12-16: "Auto's model order = brook's Pi scoped models (settings.json enabledModels, in order), with provider
 // affinity. No hard-coded model list." Rules: Auto's candidates are enabledModels in saved order minus Auto itself; on
 // failure it tries the same model's other accounts, then the next scoped model of the same provider, then the next
-// provider in list order; a model picked by hand never moves; an empty or Auto-only scope falls back to the provider
-// defaults with a notice. Properties over random scopes and failure sequences against chain.ts config() + decide().
+// provider in list order; a model picked by hand never moves; an empty or Auto-only scope declines (no models, a notice, no guessed
+// defaults; 2026-12-22 model-scope change, replacing the old provider-defaults fallback). Properties over random scopes and failure sequences against chain.ts config() + decide().
 // brook 12-20 "one model rule everywhere": the list is now models.yaml `auto` (no globs); the rules are the same.
 import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { check, fc } from "../helpers/props.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-auto-scope-"));
 const agent = process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "phi-auto-scope-agent-"));
+writeFileSync(join(agent, "settings.json"), "{}"); // explicit scratch scope: no enabledModels, every catalog model is eligible
 const { config } = await import("../../plugins/account/chain.ts");
 const { decide } = await import("../../plugins/account/route-decide.ts");
 const { ROUTING_DEFAULTS } = await import("../../plugins/account/routing-spec.ts");
@@ -61,15 +62,22 @@ test("a model picked by hand never changes, whatever the scope", () => {
 	}), 100);
 });
 
-test("an empty or Auto-only scope falls back to the provider defaults, with a notice", () => {
+test("an empty or Auto-only list declines: no models, no guessed defaults, a notice, and routing stops", async () => {
+	const { current } = await import("../../plugins/account/route-log.ts");
 	for (const scope of [[], [AUTO]]) {
 		setScope(scope);
 		const c = config(CATALOG);
-		assert.ok(c.models.length > 0, "the defaults are used");
-		assert.match(c.notice ?? "", /auto/i, `${JSON.stringify(scope)}: says it fell back`);
+		assert.deepEqual(c.models, [], `${JSON.stringify(scope)}: no model is guessed`);
+		assert.deepEqual(c.chain, []);
+		assert.match(c.notice ?? "", /no eligible model/i, `${JSON.stringify(scope)}: says why it declined`);
+		assert.throws(() => current({ home: process.env.PHI_HOME, models: c.models, accounts: ACCTS, seats: [], session: "me", recheck: false, find: () => ({}) }), /no Claude or Codex model in scope/, "Auto stops instead of routing");
 	}
 	setScope([CODEX[0]]);
 	assert.equal(config(CATALOG).notice, undefined, "no notice when the scope names a model");
+	setScope([CODEX[0]]);
+	assert.deepEqual(config([CLAUDE[0]]).models, [], "a listed model missing from the available catalog is not routed");
+	assert.deepEqual(config([CLAUDE[0]]).skipped, [CODEX[0]]);
+	assert.match(config([CLAUDE[0]]).notice ?? "", /no eligible model/i);
 });
 
 test("a scope edit reaches the next decision (no stale copy)", () => {

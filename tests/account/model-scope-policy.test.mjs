@@ -13,13 +13,14 @@ test("Auto's production candidates preserve role order and omit manual-only mode
 	process.env.PHI_HOME = dir;
 	t.after(() => { if (initial === undefined) delete process.env.PHI_HOME; else process.env.PHI_HOME = initial; rmSync(dir, { recursive: true, force: true }); });
 	const { config } = await import("../../plugins/account/chain.ts");
-	const eligible = [{ provider: "phi-codex", id: "new-registered-id" }, { provider: "phi-anthropic", id: "alternate" }, { provider: "phi-codex", id: "manual-only" }];
+	const eligible = [{ provider: "phi-codex", id: "team/model" }, { provider: "phi-anthropic", id: "alternate" }, { provider: "anthropic", id: "claude-opus-5-6" }];
 	assert.deepEqual(config(eligible).chain, [], "a missing role must not guess models");
 	const file = join(dir, "models.yaml");
-	writeFileSync(file, "plain:\n  - phi-codex/new-registered-id:high\n  - phi-anthropic/alternate:low\n  - phi-codex/out-of-scope\n");
+	writeFileSync(file, "plain:\n  - phi-codex/team/model:high\n  - phi-anthropic/alternate:low\n  - phi-codex/out-of-scope\n");
 	const result = config(eligible);
-	assert.deepEqual(result.chain, ["phi-codex/new-registered-id", "phi-anthropic/alternate"]);
+	assert.deepEqual(result.chain, ["phi-codex/team/model", "phi-anthropic/alternate"]);
 	assert.deepEqual(result.skipped, ["phi-codex/out-of-scope"]);
+	assert.ok(!result.chain.includes("anthropic/claude-opus-5-6"), "native OAuth pick is manual-only unless a role names it");
 	writeFileSync(file, "plain: malformed\n");
 	const invalid = config(eligible);
 	assert.match(invalid.notice, /keeping the last valid roles/);

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir, resolveModelScopeWithDiagnostics, type ModelRuntime } from "@earendil-works/pi-coding-agent";
 
@@ -14,9 +14,7 @@ function cliScope(argv: readonly string[]): Scope | undefined {
 	}
 }
 
-export function modelScope(file = join(getAgentDir(), "settings.json"), argv = process.argv): Scope {
-	const cli = cliScope(argv);
-	if (cli) return cli;
+function readScope(file: string): Scope {
 	try {
 		const settings = JSON.parse(readFileSync(file, "utf8"));
 		if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new Error("expected a settings object");
@@ -30,9 +28,47 @@ export function modelScope(file = join(getAgentDir(), "settings.json"), argv = p
 	}
 }
 
+const fileCache = new Map<string, { stamp: string; scope: Scope }>();
+export function modelScope(file = join(getAgentDir(), "settings.json"), argv = process.argv): Scope {
+	const cli = cliScope(argv);
+	if (cli) return cli;
+	let stamp = "missing";
+	try { const s = statSync(file); stamp = `${s.ino}:${s.mtimeMs}:${s.ctimeMs}:${s.size}`; } catch { /* readScope reports errors */ }
+	const cached = fileCache.get(file);
+	if (cached?.stamp === stamp) return cached.scope;
+	const scope = readScope(file);
+	fileCache.set(file, { stamp, scope });
+	return scope;
+}
+
 export async function resolvePluginScope(scope: Scope, runtime: ModelRuntime) {
 	if (scope.error || !scope.patterns?.length) return { scopedModels: [], diagnostics: [] };
 	return resolveModelScopeWithDiagnostics(scope.patterns, runtime);
+}
+
+type Registry<T extends Ref> = { getAvailable?(): T[]; getAll?(): T[]; runtime?: ModelRuntime };
+const resolutions = new WeakMap<ModelRuntime, { signature: string; result: ReturnType<typeof resolvePluginScope> }>();
+
+/** Read-only eligibility. Never uses a resolved list belonging to different configured patterns. */
+export async function pluginEligibility<T extends Ref>(registry: Registry<T>, native: readonly { model: Ref }[] = []) {
+	const scope = modelScope();
+	const available = registry.getAvailable?.() ?? registry.getAll?.() ?? [];
+	if (scope.patterns === undefined) return { scope, models: available, diagnostics: [] };
+	if (!registry.runtime) return { scope, models: filterModelScope(available, scope, native), diagnostics: [] };
+	const runtime = registry.runtime;
+	const signature = JSON.stringify([scope, available.map(key)]);
+	let cached = resolutions.get(runtime);
+	if (!cached || cached.signature !== signature) {
+		cached = { signature, result: resolvePluginScope(scope, runtime) };
+		resolutions.set(runtime, cached);
+	}
+	try {
+		const result = await cached.result;
+		return { scope, models: filterModelScope(available, scope, result.scopedModels), diagnostics: result.diagnostics };
+	} catch (error) {
+		if (resolutions.get(runtime) === cached) resolutions.delete(runtime);
+		throw error;
+	}
 }
 
 export function filterModelScope<T extends Ref>(models: readonly T[], scope: Scope, resolved: readonly { model: Ref }[] = []): T[] {
