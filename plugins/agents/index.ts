@@ -1,3 +1,4 @@
+import { filterModelScope, modelScope } from "../shared/model-scope.ts";
 // brook 12-13 (docs/agents.md, build step 1): the `agents` extension. A session started with PHI_AGENT=<role> takes that
 // role from agents.config.ts at session start; `/agent <role>` switches a running session (`/agent` lists, `/agent pi`
 // goes back to plain pi). A role sets the prompt (replace or append), the tool allowlist, the model and the thinking level
@@ -72,7 +73,7 @@ export default function agents(pi: ExtensionAPI, load: () => Promise<Agents> = (
 	const keep = (ctx: ExtensionContext) => ctx.model?.id ?? "the session's";
 	const setPick = async (name: string, key: string, role: Role | undefined, ctx: ExtensionContext, quiet: boolean) => {
 		const reg = ctx.modelRegistry as { getAvailable?: () => { provider: string; id: string }[]; getAll: () => { provider: string; id: string }[] };
-		const pick = pickForRole(key, reg.getAvailable?.() ?? reg.getAll());
+		const pick = pickForRole(key, filterModelScope(reg.getAvailable?.() ?? reg.getAll(), modelScope(), ctx.scopedModels));
 		const model = pick && ctx.modelRegistry.find(pick.provider, pick.id);
 		if (!model) return void (quiet || ctx.ui.notify(`agent ${name}: no signed-in model in models.yaml ${key}; keeping ${keep(ctx)}`, "warning"));
 		if (!(await pi.setModel(model))) return ctx.ui.notify(`agent ${name}: no auth for ${pick.provider}/${pick.id}; keeping ${keep(ctx)}`, "warning");

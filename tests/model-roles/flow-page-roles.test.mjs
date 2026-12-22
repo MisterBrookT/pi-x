@@ -9,25 +9,42 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
 import { modelRolesHub } from "../../plugins/model-roles/hub.ts";
-import { DEFAULT_MODELS_YAML, readApplyStamp } from "../../plugins/shared/role-models.ts";
+import { readApplyStamp } from "../../plugins/shared/role-models.ts";
 import { newPage, useBrowser } from "../helpers/browser.mjs";
 
 const home = process.env.PHI_HOME, file = join(home, "models.yaml"), browser = useBrowser();
 const SEEN = [{ provider: "phi-anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5", signed: true }, { provider: "phi-codex", id: "gpt-6.3-astra", name: "GPT 6.3 Astra", signed: true }, { provider: "antigravity-acp", id: "gemini-4-neon", name: "Gemini 4 Neon", signed: false }, { provider: "phi-anthropic", id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", signed: true }];
+const initialRoles = `worker:
+  - phi-anthropic/claude-opus-5-5:low
+  - phi-codex/gpt-6.3-astra:medium
+  - antigravity-acp/gemini-4-neon:low
+`;
 const token = "m".repeat(32);
 
 for (const [layout, viewport, touch] of [["iPhone", { width: 402, height: 874 }, true], ["monitor", { width: 1920, height: 1080 }, false]]) {
 	test(`${layout}: model sheet > Roles > worker: change, effort, reorder, save writes models.yaml`, async t => {
 		void browser;
-		mkdirSync(home, { recursive: true }); writeFileSync(file, DEFAULT_MODELS_YAML); writeFileSync(join(home, "models-seen.json"), JSON.stringify({ models: SEEN }));
+		mkdirSync(home, { recursive: true }); writeFileSync(file, initialRoles);
+		const snapshot = (sid, models, scope = "{}") => writeFileSync(join(home, `models-seen-${sid}.json`), JSON.stringify({ scope, models }));
+		snapshot("s1", SEEN.map(m => ({ ...m, eligible: true })));
+		snapshot("s2", SEEN.map(m => ({ ...m, eligible: m.id === "claude-opus-5-5" })));
+		snapshot("stale", SEEN.map(m => ({ ...m, eligible: true })), '{"patterns":[]}');
 		const hub = await startRemoteHub({ token, port: 0, transports: [], plugins: [modelRolesHub()] });
 		t.after(() => hub.close());
 		const base = `http://127.0.0.1:${hub.port}`, headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
-		await fetch(`${base}/agent/s1`, { method: "PUT", headers, body: JSON.stringify({ name: "chat", cwd: "/tmp", busy: false, model: { id: "phi-anthropic/claude-opus-5-5", name: "Opus" }, models: [{ id: "phi-anthropic/claude-opus-5-5", name: "Opus" }], thinking: "low", thinkingLevels: ["low", "high"], messages: [{ role: "user", text: "hi" }] }) });
+		const put = sid => fetch(`${base}/agent/${sid}`, { method: "PUT", headers, body: JSON.stringify({ name: sid, cwd: "/tmp", busy: false, model: { id: "phi-anthropic/claude-opus-5-5", name: "Opus" }, models: [{ id: "phi-anthropic/claude-opus-5-5", name: "Opus" }], thinking: "low", thinkingLevels: ["low", "high"], messages: [{ role: "user", text: "hi" }] }) });
+		await put("s1");
+		for (const sid of ["s2", "missing", "stale"]) {
+			await put(sid);
+			const r = await fetch(`${base}/api/model-roles/${sid}`, { method: "POST", headers, body: JSON.stringify({ role: "scout", list: [{ provider: "phi-codex", id: "gpt-6.3-astra" }] }) });
+			assert.equal(r.status, 400, `${sid} cannot add Astra`);
+		}
+		assert.equal(readFileSync(file, "utf8"), initialRoles);
 		const page = await newPage(t, { viewport, hasTouch: touch, isMobile: layout === "iPhone" }), errors = [];
 		page.on("pageerror", e => errors.push(e.message));
 		await page.goto(`${base}/#token=${token}`);
 		await page.waitForSelector("#messages .msg");
+		await page.evaluate(() => { if (current?.id !== "s1") return open("s1"); });
 		await page.evaluate(() => openModel());
 		await page.waitForSelector("#modelSheet:not([hidden])");
 		await page.locator('[data-mr-tab="roles"]').click();

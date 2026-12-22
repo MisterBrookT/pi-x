@@ -7,63 +7,41 @@
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { formatEntry, readRoleModels, roleModelsFile } from "../shared/role-models.ts";
-function readContextLimit(file = join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "context-limit.json")): number {
-  try {
-    const base = JSON.parse(readFileSync(file, "utf8")).base;
-    if (Number.isFinite(base) && base >= 1000) return Math.floor(base);
-  } catch { /* fallback */ }
-  return 220_000;
-}
-// brook 11-22 "i reload, still 220k": /reload reuses the loaded module, so a number read once at import never changed.
-// Read it again whenever the file changes (mtime), so an edit applies on the next lookup, no restart.
+export interface ContextPolicy { base: number; claudeMultiplier: number; overrides: Record<string, number> }
+const DEFAULT: ContextPolicy = { base: 350_000, claudeMultiplier: 1, overrides: {} };
 const limitFile = () => join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "context-limit.json");
-let cached: { key: string; value: number } | undefined;
-export function contextLimit(): number {
-  let key = "missing"; try { key = String(statSync(limitFile()).mtimeMs); } catch { /* fallback */ }
-  if (cached?.key !== key) cached = { key, value: readContextLimit(limitFile()) };
-  return cached.value;
+const validLimit = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) >= 1000;
+export function parseContextPolicy(text: string): ContextPolicy {
+  const v = JSON.parse(text);
+  if (!v || !validLimit(v.base)) throw new Error("base must be an integer of at least 1000");
+  const multiplier = Object.hasOwn(v, "claudeMultiplier") ? v.claudeMultiplier : 1;
+  if (!Number.isFinite(multiplier) || multiplier <= 0) throw new Error("claudeMultiplier must be positive and finite");
+  const overrides = Object.hasOwn(v, "overrides") ? v.overrides : {};
+  if (!overrides || typeof overrides !== "object" || Array.isArray(overrides) || Object.entries(overrides).some(([k, n]) => !/^[\w.-]+\/[\w.-]+(?:\/[\w.-]+)*$/.test(k) || !validLimit(n))) throw new Error("overrides must map provider/id to integer limits of at least 1000");
+  return { base: v.base, claudeMultiplier: multiplier, overrides };
+}
+let cached: { file: string; stamp: string; value: ContextPolicy } | undefined;
+function policy(): ContextPolicy {
+  const file = limitFile(), stamp = mtime(file);
+  if (cached?.file === file && cached.stamp === stamp) return cached.value;
+  let value = cached?.file === file ? cached.value : DEFAULT;
+  try { value = parseContextPolicy(readFileSync(file, "utf8")); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") value = DEFAULT;
+    else console.error(`${file}: ${(error as Error).message}; keeping the last valid context limit`);
+  }
+  cached = { file, stamp, value };
+  return value;
+}
+export function contextLimit(model?: { provider?: string; id?: string }): number {
+  const p = policy();
+  return p.overrides[`${model?.provider}/${model?.id}`] ?? p.base;
 }
 const WRAPPED = Symbol.for("phi.contextCap");
+const GENERATION = Symbol("all-physical-context-cap");
 
-// brook 11-15: "only for scoped model" and "minimal (maxcontext, 220k)": a scoped model (settings.json enabledModels) reads
-// min(its real window, contextLimit()); never raised. Unscoped models keep their own window.
-let scope = new Set<string>();
-// brook 12-19: "Gemini Neon must cap at 400k like the other models": models chosen by role (<phi home>/models.yaml) are
-// scoped too, ids without ':effort'. Only when the file exists (readRoleModels writes the defaults when missing, and a
-// hermetic test must not get scope it never set); a bad file adds nothing.
-const settingsFile = () => join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "settings.json");
-const rolesFile = roleModelsFile;
-function roleScope(): string[] {
-  try { statSync(rolesFile()); } catch { return []; }
-  const { table, error } = readRoleModels();
-  return error ? [] : Object.values(table).flat().map((m) => formatEntry({ provider: m.provider, id: m.id }));
-}
-export function loadScope(file = settingsFile()): Set<string> {
-  let enabled: string[] = [];
-  try {
-    const e = JSON.parse(readFileSync(file, "utf8")).enabledModels;
-    enabled = Array.isArray(e) ? e.filter((x: unknown) => typeof x === "string") : [];
-  } catch { /* none */ }
-  scope = new Set([...enabled, ...roleScope()]);
-  return scope;
-}
-// brook 12-10 (model test, tests/account/flow-model-window-model): a scope edit reached a session only on its next pick or
-// reload; turn edges kept the old scope. Re-read settings.json and models.yaml when either changed (mtime), like contextLimit().
-let scopeKey = "";
 const mtime = (f: string) => { try { return `${f}:${statSync(f).mtimeMs}`; } catch { return `${f}:missing`; } };
-export function scopeFresh(file = settingsFile()): void {
-  const key = `${mtime(file)}|${mtime(rolesFile())}`;
-  if (key !== scopeKey) { scopeKey = key; loadScope(file); }
-}
-scopeFresh();
-export const setScope = (ids: Iterable<string>) => { scope = new Set(ids); };
-const glob = (p: string, key: string) => { const [head, ...rest] = p.split("*"); if (!rest.length) return p === key;
-  let i = head!.length; if (!key.startsWith(head!)) return false;
-  for (const part of rest) { const j = key.indexOf(part, i); if (j < 0) return false; i = j + part.length; }
-  return p.endsWith("*") || key.endsWith(rest[rest.length - 1]!); };
-const inScope = (m: any) => !!m && [...scope].some((p) => glob(p, `${m.provider}/${m.id}`));
-const shouldCap = (m: any) => inScope(m) && (m.contextWindow ?? 0) > contextLimit();
+const shouldCap = (m: any) => (m?.contextWindow ?? 0) > contextLimit(m);
 
 // Real windows by provider/id, kept the first time a model is seen: the catalog can hand out the same object the session
 // holds, so after a cap is written in place the catalog no longer knows the real value.
@@ -77,13 +55,13 @@ const remember = (m: any) => { const k = `${m?.provider}/${m?.id}`; if (m && typ
 
 export function capContext<T extends { contextWindow?: number }>(model: T): T {
   remember(model);
-  if (shouldCap(model)) { (model as any)[OWN] = Math.max((model as any)[OWN] ?? 0, model.contextWindow!); model.contextWindow = contextLimit(); }
+  if (shouldCap(model)) { (model as any)[OWN] = Math.max((model as any)[OWN] ?? 0, model.contextWindow!); model.contextWindow = contextLimit(model as { id?: string; provider?: string }); }
   // Auto is a virtual model whose window IS the limit (registered with the number of its time): follow it both ways,
   // or a raised limit (220k -> 250k) never reaches it, since the cap only lowers.
-  else if ((model as any)?.provider === "phi-auto") model.contextWindow = contextLimit();
+  else if ((model as any)?.provider === "phi-auto") model.contextWindow = contextLimit(model as { id?: string; provider?: string });
   return model;
 }
-const capped = (m: any) => (remember(m), shouldCap(m) ? { ...m, contextWindow: contextLimit() } : m);
+const capped = (m: any) => (remember(m), shouldCap(m) ? { ...m, contextWindow: contextLimit(m) } : m);
 
 /** Wrap the catalog so every lookup is capped. Returns true when the wrap is in place.
  * The catalog object outlives /reload, and so did the first wrap with the limit it was built with (brook 11-14: the
@@ -91,14 +69,13 @@ const capped = (m: any) => (remember(m), shouldCap(m) ? { ...m, contextWindow: c
 const ORIG = Symbol.for("phi.contextCap.orig");
 // brook 12-19: getModel returns one model (or undefined), the others a list; scope is re-read first (models.yaml edits).
 const wrap = (models: object, name: string, orig: (...a: unknown[]) => any) => (...a: unknown[]) => {
-  scopeFresh(); const r = orig.apply(models, a);
+  const r = orig.apply(models, a);
   return name === "getModel" ? (r ? capped(r) : r) : r.map(capped);
 };
 export function installContextCap(registry: any): boolean {
-  loadScope();
   const models = registry?.runtime?.models;
   if (!models || typeof models.getModels !== "function") return false;
-  if (models[WRAPPED] === contextLimit()) return true;
+  if (models[WRAPPED] === GENERATION) return true;
   // brook 12-19: Pi's ModelRuntime also looks up one model with models.getModel(provider, id), past the list wraps.
   for (const name of ["getModels", "getAllModels", "getModel"] as const) {
     // Undo an earlier wrap: the kept original, or (a wrap from before originals were kept) the class's own method.
@@ -110,14 +87,14 @@ export function installContextCap(registry: any): boolean {
     (models[ORIG] ??= {})[name] = orig;
     models[name] = wrap(models, name, orig);
   }
-  models[WRAPPED] = contextLimit();
+  models[WRAPPED] = GENERATION;
   return true;
 }
 
 /** Models not reporting the cap; empty when the cap works. */
 export function overLimit(registry: any): string[] {
   const all: any[] = registry?.getAll?.() ?? [];
-  return all.filter((m) => inScope(m) && m.contextWindow > contextLimit()).map((m) => `${m.provider}/${m.id} ${m.contextWindow}`);
+  return all.filter((m) => m.contextWindow > contextLimit(m)).map((m) => `${m.provider}/${m.id} ${m.contextWindow}`);
 }
 
 /** The model's real window from the unwrapped catalog, or undefined if not found. */
@@ -127,7 +104,7 @@ export function realWindow(registry: any, m: any): number | undefined {
   let fromCatalog: number | undefined;
   if (typeof get === "function") try { fromCatalog = get.apply(models).find((x: any) => x.provider === m.provider && x.id === m.id)?.contextWindow; } catch { /* none */ }
   const known = REAL.get(`${m.provider}/${m.id}`);
-  const best = Math.max(known ?? 0, fromCatalog ?? 0, m[OWN] ?? 0);
+  const best = fromCatalog !== undefined ? (fromCatalog === m.contextWindow && m[OWN] ? m[OWN] : fromCatalog) : (m[OWN] ?? known ?? 0);
   return best > 0 ? best : undefined;
 }
 
