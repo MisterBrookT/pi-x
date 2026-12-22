@@ -3,7 +3,7 @@
 // 40-character sha and the lockfile; nothing private in public phi"). Dependabot and Renovate do not track a git-commit
 // dependency, and a workflow in public phi would name this repo, so the Mac's health runner does it: each tick compares every
 // released package's phi pin (config release.packages) with phi main. The PR is scripts/nightly.mjs autoMergePr (auto-merge
-// squash), on the nightly's own branch name `nightly/base-<12>`, so the nightly's bumpPin and this one never both open.
+// squash). The nightly helper serializes both triggers on the package's current pin, not the proposed target.
 // Rules: pin equals phi main -> nothing; a bump PR is open for the package -> nothing (one open bump per package); this sha
 // was already opened once (kv `pin-bump`; a PR closed unmerged stays closed) -> nothing. A bump that breaks a check stays
 // open; builds.ts alerts a red PR. A failure is logged (kind health) and tried again at the next tick.
@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 export type Pkg = { name: string; repo: string };
-type Opened = Record<string, { sha: string; url: string }>;
+type Opened = Record<string, { from?: string; sha: string; url: string }>;
 export type AutoMerge = (o: { branch: string; title: string; files: string[]; run: (cmd: string, a: string[]) => string; copy: (f: string, wt: string) => void }) => string;
 export type PinIo = {
 	packages: () => Pkg[];
@@ -51,10 +51,11 @@ export async function pinBumpTick(io: PinIo): Promise<{ name: string; did: Did; 
 			const open = (await io.openBumps(p))[0];
 			if (open) { done("open", open); continue; }
 			const had = io.opened()[p.name];
-			if (had?.sha === main) { done("tried", had.url); continue; }
+			// A recovered branch may have proposed an intermediate pin. Once it lands, the same target is eligible again.
+			if (had?.sha === main && (!had.from || had.from === dep.sha)) { done("tried", had.url); continue; }
 			const url = await io.bump(p, main);
-			io.save({ ...io.opened(), [p.name]: { sha: main, url } });
-			io.log(`package ${p.name}: pin ${dep.sha.slice(0, 7)} -> ${main.slice(0, 7)}: ${url}`);
+			io.save({ ...io.opened(), [p.name]: { from: dep.sha, sha: main, url } });
+			io.log(`package ${p.name}: pin ${dep.sha.slice(0, 7)} toward ${main.slice(0, 7)}: ${url}`);
 			done("bumped", url);
 		} catch (e) {
 			io.log(`package ${p.name}: pin bump failed: ${String((e as Error).message ?? e).split("\n")[0]}`);

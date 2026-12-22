@@ -5,6 +5,11 @@ name: test
 on:
   pull_request:
   workflow_dispatch:
+# A newer push to a PR cancels that PR's older run; other PRs are untouched. A dispatched run (the quarantine PRs' `test`
+# status) has no PR number, so its group is its own run id: it neither cancels nor is cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   # brook 2026-12-16 ("a normal PR's required CI check finishes under 3 min"): a pin bump or helper change ran all 291 files in
   # one job, 7-9 min. The selected files split 3 ways; node_modules and chromium are cached on the lockfile; the aggregate

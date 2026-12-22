@@ -6,7 +6,7 @@ import { interval, stopInterval } from "../shared/timers.ts";
 import { usage, view, realSources, type HealthParts, type Sources } from "./home.ts";
 import { renderText } from "./view.ts";
 import { isBrookText, isEvening, hourKey, warnText, fileWarned, loadConfig, type HealthConfig, type HealthKnobs, type WarnStore } from "./rules.ts";
-import { promptRecap, realPromptRecapSources } from "./prompt-recap.ts";
+import { promptRecap, realPromptRecapSources, type ReleaseRow } from "./prompt-recap.ts";
 
 /**
  * What the Phi app lends health (plugins/health/host.ts). Plain Pi keeps the evening warning, /health (agents, mac, rhythm) and
@@ -19,6 +19,8 @@ export interface HealthHost {
 	log(entry: Record<string, unknown>): void;
 	parts(): HealthParts;
 	blockers(): string[];
+	/** The real release status (candidate, live, gate reason with time, live stability), from scripts/release-status.ts. */
+	release(): ReleaseRow;
 	/** Records the proc-usage row each minute: `every` runs `fn` on that timer. */
 	startUsage(who: () => { session?: string; name?: string; cwd?: string }, every: (fn: () => void, ms: number) => unknown): void;
 	/** One health-runner tick (checks, builds, outages, pin bump, dev refresh). */
@@ -77,7 +79,7 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
   } });
   pi.registerCommand?.("prompt-recap", { description: "Read-only recap of local jobs, sessions, cached PR/CI, release state, blockers and today's local git evidence", handler: async (_args: string, ctx: ExtensionContext) => {
-    const text = promptRecap(realPromptRecapSources(pi, ctx.cwd, { dev: host().parts?.().dev, blockers: host().blockers }));
+    const text = promptRecap(realPromptRecapSources(pi, ctx.cwd, { dev: host().parts?.().dev, blockers: host().blockers, release: host().release }));
     pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
   } });
   // Said once, only when asked: plain Pi has no alert routing, and a notice at every start would be noise.

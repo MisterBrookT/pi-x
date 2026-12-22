@@ -38,6 +38,9 @@ function world({ pin = OLD, main = MAIN, packages = [PKG] } = {}) {
 					w.autoMerge++;
 					const run = (cmd, a) => {
 						w.shell.push([cmd, ...a].join(" "));
+						if (cmd === "git" && a.join(" ") === "show HEAD:package.json") return pkgJson(w.pin);
+						if (cmd === "gh" && a[1] === "list") return "[]";
+						if (cmd === "git" && a.join(" ") === "rev-parse origin/main") return PIN_HEAD;
 						if (cmd === "git" && a.slice(-2).join(" ") === "rev-parse HEAD") return PIN_HEAD;
 						if (cmd === "gh" && a[1] === "create") return `https://github.com/MisterBrookT/pi-x/pull/${100 + w.autoMerge}`;
 						if (cmd === "gh" && a[1] === "view") return JSON.stringify({
@@ -81,10 +84,33 @@ test("#195: phi main moved: one bump PR through autoMergePr, full 40-char sha in
 	assert.ok(readFileSync(join(w.pd, "package-lock.json"), "utf8").includes(`${PHI}#${MAIN}`), "package-lock.json carries the full sha");
 	assert.ok(!readFileSync(join(w.pd, "package-lock.json"), "utf8").includes(OLD), "no trace of the old pin in the lockfile");
 	assert.deepEqual(w.shell.filter(c => /^gh pr merge/.test(c)), [`gh pr merge ${r.url} --squash --match-head-commit ${PIN_HEAD} --auto`]);
-	assert.ok(w.shell.some(c => c.includes(`push -q --no-verify origin ${PIN_HEAD}:refs/heads/${BUMP_BRANCH}${MAIN.slice(0, 12)}`)));
+	assert.ok(w.shell.some(c => c.includes(`push -q --no-verify origin ${PIN_HEAD}:refs/heads/${BUMP_BRANCH}from-${OLD.slice(0, 12)}`)));
 	assert.ok(w.shell.some(c => /add -- package\.json package-lock\.json$/.test(c)), "both files are in the commit");
-	assert.deepEqual(w.kv, { personal: { sha: MAIN, url: r.url } });
-	assert.match(w.logs[0], /package personal: pin aaaaaaa -> b0c1d2e/);
+	assert.deepEqual(w.kv, { personal: { from: OLD, sha: MAIN, url: r.url } });
+	assert.match(w.logs[0], /package personal: pin aaaaaaa toward b0c1d2e/);
+});
+
+test("newer base commits coalesce until the tested update merges, then one tick takes the latest", async () => {
+	const w = world();
+	const [{ url }] = await pinBumpTick(w.io);
+	w.open = [url];
+	for (const sha of [NEXT, "f".repeat(40)]) {
+		w.main = sha;
+		assert.equal((await pinBumpTick(w.io))[0].did, "open");
+	}
+	assert.equal(w.autoMerge, 1);
+	w.pin = MAIN; w.open = [];
+	assert.equal((await pinBumpTick(w.io))[0].did, "bumped");
+	assert.equal(w.kv.personal.sha, w.main);
+	assert.equal(w.autoMerge, 2);
+});
+
+test("an interrupted older push recovered while main moved does not mark the newer update tried", async () => {
+	const w = world({ main: NEXT });
+	await pinBumpTick(w.io);
+	w.pin = MAIN;
+	assert.equal((await pinBumpTick(w.io))[0].did, "bumped");
+	assert.equal(w.autoMerge, 2);
 });
 
 test("#195: repeated ticks are idempotent: autoMergePr stays at exactly 1 call, with or without the PR showing as open", async () => {
@@ -124,7 +150,7 @@ test("#195: a failure opens nothing, is logged, and the next tick tries again; o
 	w.failBump = "gh: HTTP 502\nmore";
 	const bad = await pinBumpTick({ ...w.io, bump: async p => { if (p.name === "personal") throw new Error("gh: HTTP 502\nmore"); return "https://x/pull/5"; } });
 	assert.deepEqual(bad.map(r => r.did), ["failed", "bumped"]);
-	assert.deepEqual(w.kv, { other: { sha: MAIN, url: "https://x/pull/5" } }, "a failed package leaves no record");
+	assert.deepEqual(w.kv, { other: { from: OLD, sha: MAIN, url: "https://x/pull/5" } }, "a failed package leaves no record");
 	assert.match(w.logs[0], /package personal: pin bump failed: gh: HTTP 502$/);
 	w.failBump = undefined;
 	assert.equal((await pinBumpTick(w.io))[0].did, "bumped");

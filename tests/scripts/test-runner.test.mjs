@@ -75,3 +75,11 @@ test("local: npm test is the fast pick of direct importers; test:slow runs the r
 	assert.match(s, /slow \|\| browser \|\| pick\.some\(usesBrowser\).*await heavyLock\(/);
 	assert.equal(JSON.parse(read("package.json")).scripts["test:slow"], "node scripts/test.mjs --slow");
 });
+
+// Pushes to one PR each queued a full 3-shard run. A newer run for the same PR cancels the older one; another PR's run is
+// not in that group, and a dispatched run (the quarantine PRs' `test` status) keeps its own group by run id.
+test("CI: one run per PR at a time, other PRs and dispatched runs unaffected", () => {
+	const y = read(".github/workflows/test.yml");
+	assert.match(y, /\non:\n\s+pull_request:\n\s+workflow_dispatch:/);
+	assert.match(y, /\nconcurrency:\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name \}\}-\$\{\{ github\.event\.pull_request\.number \|\| github\.run_id \}\}\n {2}cancel-in-progress: true\n/);
+});

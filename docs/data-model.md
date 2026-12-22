@@ -39,6 +39,8 @@ The foryou.db tables (items, lines, people, messages, rounds, sources, meta) are
 
 | Store | Format | Holds | Writer / reader |
 |---|---|---|---|
+| `phi.db` kv `pin-bump` | sqlite | last requested update per package: installed pin, requested base SHA and PR URL. After an intermediate update merges, the next check targets the latest base. | `health/pin-bump.ts` |
+| `phi.db` kv `release-candidate`, `release-watch` | sqlite | the follower’s last candidate and reason, and the stability watch result for the current live link. Missing evidence is unknown. | `scripts/release-status.ts` / `health/host.ts` |
 | `phi.db` kv `health-warned-hour`, log `health` | sqlite | last hour warned, warning log | `health/rules.ts` |
 | `phi.db` kv `health-run-at` | sqlite | last health run (ms); the runner's checks `accounts`, `sources`, `4u-model`, `nightly`, `pi-bump`, `release`, `memory`, `disk` read kv `accounts-health`, foryou.db `sources` and meta `model_error`, kv `nightly`, kv `release-fetch-fails`/`relay-deploy-failed`; each failing check = one open 4u item `health:<id>` | `health/runner.ts` |
 | `phi.db` log `proc-usage` | sqlite | CPU %, RSS, heap per Phi process once a minute, with session id/name, cwd; kept 7 days; `npm run usage` | `health/usage.ts` |

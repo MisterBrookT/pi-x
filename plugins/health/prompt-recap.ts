@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { backgroundState, type JobInfo } from "../shared/background-state.ts";
 import { board } from "../chat/chat.ts";
-import { readHost } from "./home.ts";
 import type { DevCache, Run } from "./dev.ts";
 import { ago, dur } from "./view.ts";
 
@@ -11,7 +10,8 @@ const WINDOW_MS = 24 * 60 * 60_000;
 
 type JobRow = Pick<JobInfo, "id" | "label" | "state" | "started">;
 type SessionRow = { name: string; status?: string; doing?: string };
-type ReleaseRow = { running?: string; live?: string };
+/** The release status the Phi host injects (scripts/release-status.ts); strings may be empty. */
+export type ReleaseRow = { live?: string; candidate?: string; reason?: string; stability?: string };
 export type PromptRecapSources = {
 	jobs: () => JobRow[];
 	sessions: () => SessionRow[];
@@ -49,7 +49,10 @@ function devLines(cache: DevCache | undefined): string[] {
 	return rows.length ? rows : ["No cached PR or CI rows"];
 }
 function releaseLines(release: ReleaseRow): string[] {
-	return [`candidate: ${line(release.running) || "unavailable from local state"}`, `live: ${line(release.live) || "unavailable from local state"}`];
+	const out = [`candidate: ${line(release.candidate) || "unavailable from local state"}`, `live: ${line(release.live) || "unavailable from local state"}`];
+	if (line(release.reason)) out.push(`gate: ${line(release.reason)}`);
+	if (line(release.stability)) out.push(`stability: ${line(release.stability)}`);
+	return out;
 }
 
 /** Render a read-only recap from injected local/cache sources. It never fetches, writes or mutates state. */
@@ -80,12 +83,12 @@ function localCompleted(cwd: string, now: number): string[] {
 	} catch { return []; }
 }
 /** Build the real local-only sources used by `/prompt-recap`. */
-export function realPromptRecapSources(pi: Pick<ExtensionAPI, "events">, cwd: string, phi: { dev?: () => DevCache | undefined; blockers?: () => string[] } = {}): PromptRecapSources {
+export function realPromptRecapSources(pi: Pick<ExtensionAPI, "events">, cwd: string, phi: { dev?: () => DevCache | undefined; blockers?: () => string[]; release?: () => ReleaseRow } = {}): PromptRecapSources {
 	return {
 		jobs: () => (backgroundState(pi).jobs ?? []).filter(j => j.state === "running"),
 		sessions: () => board().map(s => ({ name: s.name, status: s.status, doing: s.doing })),
 		dev: phi.dev ?? (() => undefined),
-		release: readHost,
+		release: phi.release ?? (() => ({})), // plain Pi has no release status: local-only, never reads ps or ~/.phi/live
 		blockers: phi.blockers ?? (() => []),
 		completed: () => localCompleted(cwd, Date.now()),
 	};
