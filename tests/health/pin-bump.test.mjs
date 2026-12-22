@@ -14,6 +14,7 @@ const { pinBumpTick, bumpIn, phiDep, BUMP_BRANCH } = await import("../../plugins
 const nightly = await import("../../scripts/nightly.mjs");
 
 const OLD = "a".repeat(40), MAIN = "b0c1d2e3f4a5968778695a4b3c2d1e0f12345678", NEXT = "c".repeat(40);
+const PIN_HEAD = "d".repeat(40); // The package commit is distinct from the base it pins.
 const PHI = "git+https://github.com/MisterBrookT/phi.git";
 const pkgJson = sha => JSON.stringify({ name: "@brooktang/pi-extensions", dependencies: { "@brooktang/pi-x": `${PHI}#${sha}`, yaml: "2.8.3" } }, null, 2) + "\n";
 const lockJson = sha => JSON.stringify({ packages: { "": { dependencies: { "@brooktang/pi-x": `${PHI}#${sha}` } }, "node_modules/@brooktang/pi-x": { resolved: `${PHI}#${sha}` } } }, null, 2) + "\n";
@@ -33,7 +34,20 @@ function world({ pin = OLD, main = MAIN, packages = [PKG] } = {}) {
 			return bumpIn(pd, p.name, sha, {
 				to: (text, s) => nightly.pinned(text).to(s),
 				install: d => { w.installs++; writeFileSync(join(d, "package-lock.json"), lockJson(sha)); }, // what `npm install --package-lock-only` writes
-				autoMerge: o => { w.autoMerge++; return nightly.autoMergePr({ ...o, run: (cmd, a) => { w.shell.push([cmd, ...a].join(" ")); return cmd === "gh" && a[1] === "create" ? `https://github.com/MisterBrookT/pi-x/pull/${100 + w.autoMerge}` : ""; }, copy: () => {}, tmp: () => "/tmp/wt" }); },
+				autoMerge: o => {
+					w.autoMerge++;
+					const run = (cmd, a) => {
+						w.shell.push([cmd, ...a].join(" "));
+						if (cmd === "git" && a.slice(-2).join(" ") === "rev-parse HEAD") return PIN_HEAD;
+						if (cmd === "gh" && a[1] === "create") return `https://github.com/MisterBrookT/pi-x/pull/${100 + w.autoMerge}`;
+						if (cmd === "gh" && a[1] === "view") return JSON.stringify({
+							state: "OPEN", isDraft: false, baseRefName: "main", headRefOid: PIN_HEAD,
+							mergeStateStatus: "BLOCKED", statusCheckRollup: [{ status: "IN_PROGRESS" }],
+						});
+						return "";
+					};
+					return nightly.autoMergePr({ ...o, run, copy: () => {}, tmp: () => "/tmp/wt" });
+				},
 			});
 		},
 		opened: () => structuredClone(w.kv), save: s => { w.kv = structuredClone(s); }, log: m => w.logs.push(m),
@@ -66,8 +80,8 @@ test("#195: phi main moved: one bump PR through autoMergePr, full 40-char sha in
 	assert.ok(readFileSync(join(w.pd, "package.json"), "utf8").includes(`${PHI}#${MAIN}"`));
 	assert.ok(readFileSync(join(w.pd, "package-lock.json"), "utf8").includes(`${PHI}#${MAIN}`), "package-lock.json carries the full sha");
 	assert.ok(!readFileSync(join(w.pd, "package-lock.json"), "utf8").includes(OLD), "no trace of the old pin in the lockfile");
-	assert.deepEqual(w.shell.filter(c => /^gh pr merge/.test(c)), [`gh pr merge https://github.com/MisterBrookT/pi-x/pull/101 --auto --squash`], "auto-merge on, squash");
-	assert.ok(w.shell.some(c => c.includes(`push -q -f --no-verify origin ${BUMP_BRANCH}${MAIN.slice(0, 12)}:refs/heads/${BUMP_BRANCH}${MAIN.slice(0, 12)}`)));
+	assert.deepEqual(w.shell.filter(c => /^gh pr merge/.test(c)), [`gh pr merge ${r.url} --squash --match-head-commit ${PIN_HEAD} --auto`]);
+	assert.ok(w.shell.some(c => c.includes(`push -q --no-verify origin ${PIN_HEAD}:refs/heads/${BUMP_BRANCH}${MAIN.slice(0, 12)}`)));
 	assert.ok(w.shell.some(c => /add -- package\.json package-lock\.json$/.test(c)), "both files are in the commit");
 	assert.deepEqual(w.kv, { personal: { sha: MAIN, url: r.url } });
 	assert.match(w.logs[0], /package personal: pin aaaaaaa -> b0c1d2e/);
