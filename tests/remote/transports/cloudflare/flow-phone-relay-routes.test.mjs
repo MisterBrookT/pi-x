@@ -1,6 +1,7 @@
 // @area relay/pins @speed commit
 import test from "node:test";
 import assert from "node:assert/strict";
+import { pageRoutes, sessionRoutes } from "../../../../plugins/remote/api/session-routes.ts";
 import { remoteAppHtml } from "../../../../plugins/remote/web/build.ts";
 import { relayAllowed } from "../../../../plugins/remote/transports/cloudflare/relay-agent.ts";
 import { registerHubPlugin } from "../../../../plugins/core/hub-plugin.ts";
@@ -50,26 +51,38 @@ export function samplePaths(expr) {
 	}
 	return [path.split("?")[0]];
 }
-// The page's computed verbs (what=fileApi kinds, liveAct verbs, data-fy-act verbs) come from these lists.
-const DYNAMIC = { "/api/sessions/s1/s1": ["files", "file/thumb", "file/source"].map(k => `/api/sessions/s1/${k}`),
-	"/api/foryou/live/s1/s1": ["reply", "show", "drop", "restore"].map(k => `/api/foryou/live/s1/${k}`),
+// Plugin routes still use api() directly, with computed action names.
+const DYNAMIC = { "/api/foryou/live/s1/s1": ["reply", "show", "drop", "restore"].map(k => `/api/foryou/live/s1/${k}`),
 	"/api/foryou/s1/s1": ["act", "dismiss", "done", "restore", "card"].map(k => `/api/foryou/s1/${k}`) };
 
-/** Routes the phone page calls that the relay would refuse. */
-export function blockedRoutes(html) {
-	const bad = [];
+/** Only count calls in the emitted page. A route in a table need not be used by the phone. */
+function phoneRoutes(html) {
+	const calls = [];
+	for (const [, helper, key] of html.matchAll(/\b(pageApi|sessionApi|fileApi|sessionPath|pagePath)\(\s*['"](\w+)['"]/g)) {
+		const page = helper.startsWith("page"), routes = page ? pageRoutes : sessionRoutes;
+		assert.ok(Object.hasOwn(routes, key), `unknown ${helper} route: ${key}`);
+		const [method, shape] = routes[key];
+		const path = (page ? "" : "/api/sessions") + shape.replace(/:hash/g, "a".repeat(64)).replace(/:(?:id|item)/g, "s1");
+		// The relay streams events itself; the browser does not request them via the forwarded API.
+		if (helper === "pagePath" && key === "getEvents") continue;
+		calls.push([method, path]);
+	}
 	for (const [pathExpr, opts = ""] of apiCalls(html)) {
 		const method = /method:\s*['"](\w+)['"]/.exec(opts)?.[1] ?? "GET";
 		for (const sample of samplePaths(pathExpr)) for (const path of DYNAMIC[sample] ?? [sample])
-			if (path.startsWith("/api/") && !relayAllowed(path, method)) bad.push(`${method} ${path}`);
+			if (path.startsWith("/api/")) calls.push([method, path]);
 	}
-	return [...new Set(bad)];
+	return calls;
+}
+
+export function blockedRoutes(html) {
+	return [...new Set(phoneRoutes(html).filter(([method, path]) => !relayAllowed(path, method)).map(([method, path]) => `${method} ${path}`))];
 }
 
 // Rule (brook 11-09): every user-visible change reaches the iPhone too: each route the phone page calls is in
 // relayAllowed, so it works through the relay and not only on the Mac.
 test("every api route the phone page calls passes relayAllowed", () => {
-	assert.ok(apiCalls(remoteAppHtml).length > 50, "the scan finds the page's api calls");
+	assert.ok(phoneRoutes(remoteAppHtml).length > 50, "the scan finds the page's api calls");
 	// brook 12-13: Reveal in Finder / Open in VS Code act on the Mac itself; the phone hides them (base inspector PR 3).
 	assert.deepEqual(blockedRoutes(remoteAppHtml), ["POST /api/reveal"]);
 });
@@ -77,4 +90,9 @@ test("every api route the phone page calls passes relayAllowed", () => {
 test("the relay route scan catches a page call missing from relayAllowed", () => {
 	const violation = `<script>api('/api/sessions/'+encodeURIComponent(id)+'/nope',{method:'POST'});api('/api/foryou')</script>`;
 	assert.deepEqual(blockedRoutes(violation), ["POST /api/sessions/s1/nope"]);
+	assert.deepEqual(blockedRoutes(`pageApi('postTmux')`), ["POST /api/tmux"]);
+	assert.throws(() => blockedRoutes(`sessionApi('missing')`), /unknown sessionApi route/);
+	assert.deepEqual(phoneRoutes(`sessionApi('command');fileApi('thumb');pagePath('getTheme')`), [
+		["POST", "/api/sessions/s1/command"], ["GET", "/api/sessions/s1/file/thumb"], ["GET", "/api/theme"],
+	]);
 });
