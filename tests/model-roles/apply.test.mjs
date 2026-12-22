@@ -84,7 +84,7 @@ test("a busy session waits for its turn end; an overridden session is skipped un
 	await o.pick(MODELS[1]); // the session's own /model pick
 	setRole("worker", gemini);
 	await w.tick(); assert.equal(w.s.model.id, "claude-opus-5-5", "busy: not yet");
-	await w.fire("agent_end"); assert.equal(w.s.model.id, "gemini-4-neon", "applied at turn end");
+	await w.api.applier.check(w.ctx, true); assert.equal(w.s.model.id, "gemini-4-neon", "applied at turn end");
 	assert.equal(w.api.applier.overridden(w.ctx), false, "a role apply is not an override");
 	await o.tick(); assert.equal(o.s.model.id, "gpt-6.3-astra", "own pick wins");
 	assert.deepEqual(o.entries.at(-1), { type: "custom", customType: "phi-model-override", data: { on: true } });

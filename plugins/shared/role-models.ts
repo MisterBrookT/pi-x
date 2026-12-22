@@ -62,6 +62,10 @@ const KEY = /^([A-Za-z_][\w-]*):[ \t]*(?:#.*)?$/, ITEM = /^( *)- +([A-Za-z0-9_][
 /** The plain form only: `role:` lines, each with `- provider/id[:thinking]` items, comments and blank lines. Returns what
  * yaml.parse would, or undefined for anything else (flow lists, quotes, anchors, a role with no items, ...): yaml reads it. */
 export function readSimpleYaml(text: string): Record<string, string[]> | undefined {
+	return /^(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*[ \t]*\{\}[ \t]*(?:#[^\r\n]*)?\s*$/.test(text) ? {} : readBlockRoles(text);
+}
+
+function readBlockRoles(text: string): Record<string, string[]> | undefined {
 	const out: Record<string, string[]> = {};
 	let list: string[] | undefined, indent: number | undefined;
 	for (const line of text.split(/\r?\n/)) {

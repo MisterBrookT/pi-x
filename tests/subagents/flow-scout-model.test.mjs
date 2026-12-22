@@ -29,8 +29,23 @@ test("12-18 brook: a missing models.yaml is written with the defaults", () => {
 	assert.equal(readFileSync(file, "utf8"), DEFAULT_MODELS_YAML);
 });
 
+const ROLES = `desk:
+  - phi-anthropic/claude-opus-5-5:medium
+meta:
+  - phi-anthropic/claude-opus-5-5:medium
+plain:
+  - phi-anthropic/claude-opus-5-5
+  - phi-codex/gpt-6.2-sol
+worker:
+  - phi-anthropic/claude-opus-5-5:low
+  - phi-codex/gpt-6.3-astra:low
+scout:
+  - phi-anthropic/claude-sonnet-5-5:low
+  - antigravity-acp/gemini-4-neon:low
+`;
+
 test("12-18 brook: the table drives desk/meta/plain/worker/scout picks", () => {
-	setTable(undefined);
+	setTable(ROLES);
 	const pick = r => { const m = pickForRole(r, all); return m && `${m.provider}/${m.id}:${m.thinking ?? ""}`; };
 	assert.equal(pick("desk"), "phi-anthropic/claude-opus-5-5:medium");
 	assert.equal(pick("meta"), "phi-anthropic/claude-opus-5-5:medium");
@@ -51,10 +66,11 @@ test("12-18 brook: an unavailable first entry falls to the next; none available 
 	setTable(undefined);
 });
 
-test("12-18 brook: a bad file falls back to the defaults with an error", () => {
+test("12-18 brook: a bad file keeps the last valid roles with an error", () => {
+	setTable(ROLES); readRoleModels();
 	setTable("scout:\n  - not-a-model\n");
 	const r = readRoleModels();
-	assert.match(r.error, /models\.yaml: scout: "not-a-model" is not provider\/model-id; using the default models/);
+	assert.match(r.error, /models\.yaml: scout: "not-a-model" is not provider\/model-id; keeping the last valid roles/);
 	assert.equal(start("scout", opus), "phi-anthropic/claude-sonnet-5-5:low");
 	setTable("scout: [phi-anthropic/claude-sonnet-5-5:max]\n"); assert.match(readRoleModels().error, /thinking must be one of/);
 	setTable("[: broken"); assert.ok(readRoleModels().error);

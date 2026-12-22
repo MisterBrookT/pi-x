@@ -46,7 +46,7 @@ export async function resolvePluginScope(scope: Scope, runtime: ModelRuntime) {
 	return resolveModelScopeWithDiagnostics(scope.patterns, runtime);
 }
 
-type Registry<T extends Ref> = { getAvailable?(): T[]; getAll?(): T[]; runtime?: ModelRuntime };
+type Registry<T extends Ref> = { getAvailable?(): T[]; getAll?(): T[] };
 const resolutions = new WeakMap<ModelRuntime, { signature: string; result: ReturnType<typeof resolvePluginScope> }>();
 
 /** Read-only eligibility. Never uses a resolved list belonging to different configured patterns. */
@@ -54,8 +54,8 @@ export async function pluginEligibility<T extends Ref>(registry: Registry<T>, na
 	const scope = modelScope();
 	const available = registry.getAvailable?.() ?? registry.getAll?.() ?? [];
 	if (scope.patterns === undefined) return { scope, models: available, diagnostics: [] };
-	if (!registry.runtime) return { scope, models: filterModelScope(available, scope, native), diagnostics: [] };
-	const runtime = registry.runtime;
+	const { runtime } = registry as Registry<T> & { runtime?: ModelRuntime };
+	if (!runtime) return { scope, models: filterModelScope(available, scope, native), diagnostics: [] };
 	const signature = JSON.stringify([scope, available.map(key)]);
 	let cached = resolutions.get(runtime);
 	if (!cached || cached.signature !== signature) {

@@ -11,11 +11,27 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { DEFAULT_MODELS_YAML, readRoleModels, readSimpleYaml, setRole } from "../../plugins/shared/role-models.ts";
 
+const ROLES_YAML = `# Ordered models by role. Each entry is provider/id, optionally followed by :effort.
+desk:
+  - phi-anthropic/claude-opus-5-5:medium
+meta:
+  - phi-anthropic/claude-opus-5-5:medium
+plain:
+  - phi-anthropic/claude-opus-5-5
+  - phi-codex/gpt-6.2-sol
+worker:
+  - phi-anthropic/claude-opus-5-5:low
+  - phi-codex/gpt-6.3-astra:low
+  - antigravity-acp/gemini-4-neon:low
+scout:
+  - phi-anthropic/claude-sonnet-5-5:low
+  - antigravity-acp/gemini-4-neon:low
+`;
 const home = process.env.PHI_HOME, file = join(home, "models.yaml");
 const mod = fileURLToPath(new URL("../../plugins/shared/role-models.ts", import.meta.url));
 
 test("reading models.yaml does not load yaml", () => {
-	mkdirSync(home, { recursive: true }); writeFileSync(file, DEFAULT_MODELS_YAML.replace("worker:", "# note\nworker:"));
+	mkdirSync(home, { recursive: true }); writeFileSync(file, ROLES_YAML.replace("worker:", "# note\nworker:"));
 	const js = `const m = await import(${JSON.stringify(mod)}); const r = m.readRoleModels(); m.pickForRole("worker", [{ provider: "phi-codex", id: "gpt-6.3-astra" }]);
 		const { createRequire } = await import("node:module"); const req = createRequire(${JSON.stringify(mod)});
 		const loaded = Object.keys(req.cache).filter(f => /node_modules\\/yaml\\//.test(f));
@@ -29,13 +45,15 @@ test("reading models.yaml does not load yaml", () => {
 });
 
 test("the reader equals yaml.parse on the defaults and on the writer's output", () => {
-	assert.deepEqual(readSimpleYaml(DEFAULT_MODELS_YAML), parse(DEFAULT_MODELS_YAML));
-	mkdirSync(home, { recursive: true }); writeFileSync(file, DEFAULT_MODELS_YAML.replace("worker:", "# my worker note\nworker:"));
+	assert.deepEqual(readSimpleYaml(ROLES_YAML), parse(ROLES_YAML));
+	assert.deepEqual(readSimpleYaml(DEFAULT_MODELS_YAML), {}, "the empty default stays on the fast path");
+	assert.deepEqual(parse(DEFAULT_MODELS_YAML), {});
+	mkdirSync(home, { recursive: true }); writeFileSync(file, ROLES_YAML.replace("worker:", "# my worker note\nworker:"));
 	setRole("desk", [{ provider: "antigravity-acp", id: "gemini-4-neon", thinking: "high" }, { provider: "phi-anthropic", id: "claude-opus-5-5" }]);
 	setRole("reviewer", [{ provider: "phi-codex", id: "gpt-6.3-astra", thinking: "xhigh" }]);
 	const text = readFileSync(file, "utf8");
 	assert.match(text, /# my worker note\nworker:/, "the writer keeps comments");
-	assert.match(text, /^# Model per role/m);
+	assert.match(text, /^# Ordered models by role/m);
 	assert.deepEqual(readSimpleYaml(text), parse(text));
 	assert.ok(readSimpleYaml(text), "the writer's output takes the fast path");
 });
@@ -50,5 +68,5 @@ test("anything else falls back to yaml with the same result", () => {
 	assert.deepEqual(table.desk, [{ provider: "phi-anthropic", id: "claude-opus-5-5", thinking: "low" }]);
 	assert.deepEqual(table.scout, [{ provider: "phi-codex", id: "gpt-6.3-astra" }]);
 	writeFileSync(file, "desk: [unclosed\n");
-	assert.match(readRoleModels().error ?? "", /using the default models/, "a broken file still reports through yaml");
+	assert.match(readRoleModels().error ?? "", /keeping the last valid roles/, "a broken file still reports through yaml");
 });
