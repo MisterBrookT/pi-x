@@ -14,7 +14,7 @@ flowchart LR
 | Part | File | Job |
 |---|---|---|
 | Rule | `plugins/account/route-decide.ts` | `decide(models, accounts, events, now, seats, session, spec, ask)` → model + account, interpreting config.json `routing`. No file, no clock: same inputs, same answer |
-| Models | Pi's scoped models (settings.json `enabledModels`), grouped by provider | Order to try, top to bottom |
+| Models | the current role’s ordered models, filtered by Pi scope | Order to try, top to bottom |
 | Chain | `plugins/account/chain.ts` | Auto mode, failure log (`route-log.ts` only writer), context cap, model pick synced across sessions (`model-pick.json`) |
 | Accounts | `plugins/account/accounts.ts` | Which logins exist, enabled, signed in as which email, last usage. Never picks |
 | Claude | `plugins/phi-anthropic` | Ported from omp; reads Claude Code credentials read-only. Unofficial transport: may risk the account |
@@ -22,7 +22,7 @@ flowchart LR
 | Fast | `plugins/fast-mode` | Priority tier per provider, persisted |
 | Usage | `plugins/account/turns.ts` + `usage.ts` | Tokens per turn, tagged by trigger |
 
-Context cap: `context-limit.json` (from the hub, default 220k); scoped models read `min(real window, cap)`.
+Context cap: `context-limit.json` (from the hub, default 350k); every physical model reads `min(real window, cap)`, including manual picks outside scope.
 
 ## Auto routing in detail
 
@@ -33,7 +33,7 @@ The rule is one strict config section, `routing` in `~/.phi/config.json` (defaul
  "account":{"keep_while_working":true,"spread_new_session":true,"spread_new_subagent":true,"next_on_limit":true,"skip_below_percent":5}}
 ```
 
-**Provider.** Auto (`phi-auto/auto`) tries brook's Pi scoped models (settings.json `enabledModels`, read through Pi's `SettingsManager` on every decision, minus Auto itself): the first with a usable account. On failure: the same model's other accounts, then the next scoped model of the same provider, then the next provider in list order. An empty or Auto-only scope falls back to the `main`/`fallback` roles (`plugins/shared/models.ts`) with a one-line notice. A model brook picked (`/model`, Ctrl+P, the phone) locks its provider. When the provider is locked and all its accounts are out, `switch_when_locked_out: false` stops with a message naming each account, its reset time and "/model to switch"; it never switches silently. Auto with nothing usable stops the same way and names no model.
+**Provider.** Auto (`phi-auto/auto`) tries the current role’s ordered list in `models.yaml`, filtered by Pi’s `enabledModels` or `--models` and available auth. No scope configured means all available models may qualify; an empty or unresolved configured scope does not. Auto tries other accounts on the same model before switching models on quota exhaustion. If there is no eligible role entry, it stops and names the role. A direct pick retries accounts on that model only: on exhaustion it reports the error, keeps the model and effort, and suggests Auto. Role-derived sessions may still fall through their role list.
 
 **Account.** The same rules for every provider:
 
@@ -93,9 +93,11 @@ Check: `npm run smoke:live`; in phi, npm run doctor and node scripts/test-run.mj
 
 ## Model by role
 
-brook 12-18, after oh-my-pi's `modelRoles`: one table, `~/.phi/models.yaml` (`plugins/shared/role-models.ts`; written with the defaults when missing). Each top-level key is a role (`desk`, `meta`, `plain`, `worker`, `scout`, or any role in the agent dir's `agents.config.ts`) with an ordered list of `provider/model-id[:thinking]`; the first signed-in model wins, so an entry for a provider brook has not signed in to is skipped. A bad file shows an error and the defaults are used.
+brook 12-18, after oh-my-pi's `modelRoles`: one table, `~/.phi/models.yaml` (`plugins/shared/role-models.ts`; created empty when missing). Each top-level key is a role (`desk`, `meta`, `plain`, `worker`, `scout`, or any role in the agent dir's `agents.config.ts`) with an ordered list of `provider/model-id[:thinking]`; the first signed-in model wins, so an entry for a provider brook has not signed in to is skipped. An invalid file shows an error and keeps the last valid role table.
 
 Precedence: `/model` in a session or a task's explicit `model` > the role's list > the parent's model (subagents) or the role's `agents.config.ts` model (a role not in the table; the file lives in the Pi agent dir). A session takes the table's model only when a role is newly taken (`PHI_AGENT`, `/agent`, `/session <role>`) or a brand-new plain session starts; resume and `/reload` keep the session's model.
+
+For example, `plain: [phi-codex/gpt-6.3-astra:low]` gives Auto one candidate when that model is available and in scope. If Pi’s scope also includes `anthropic/claude-opus-5-6` and Pi has native Anthropic auth, Opus 5.6 remains a manual pick; the example never adds it to Auto. No wrapper alias is implied.
 
 ## Pi's default model
 

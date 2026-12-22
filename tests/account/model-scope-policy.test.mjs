@@ -13,7 +13,13 @@ test("Auto's production candidates preserve role order and omit manual-only mode
 	process.env.PHI_HOME = dir;
 	t.after(() => { if (initial === undefined) delete process.env.PHI_HOME; else process.env.PHI_HOME = initial; rmSync(dir, { recursive: true, force: true }); });
 	const { config } = await import("../../plugins/account/chain.ts");
-	const eligible = [{ provider: "phi-codex", id: "team/model" }, { provider: "phi-anthropic", id: "alternate" }, { provider: "anthropic", id: "claude-opus-5-6" }];
+	const opus = { provider: "anthropic", id: "claude-opus-5-6" };
+	const available = [{ provider: "phi-codex", id: "team/model" }, { provider: "phi-anthropic", id: "alternate" }, opus];
+	const scope = { patterns: ["phi-codex/team/model", "phi-anthropic/alternate", "anthropic/claude-opus-5-6"] };
+	const resolved = available.map(model => ({ model }));
+	const eligible = filterModelScope(available, scope, resolved);
+	assert.ok(eligible.includes(opus), "signed-in native Opus 5.6 remains selectable");
+	assert.ok(!filterModelScope(available.slice(0, 2), scope, resolved).includes(opus), "scope does not confer auth");
 	assert.deepEqual(config(eligible).chain, [], "a missing role must not guess models");
 	const file = join(dir, "models.yaml");
 	writeFileSync(file, "plain:\n  - phi-codex/team/model:high\n  - phi-anthropic/alternate:low\n  - phi-codex/out-of-scope\n");
