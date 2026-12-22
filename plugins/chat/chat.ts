@@ -41,7 +41,7 @@ export const dirOf = (root: string, name: string) => join(root, name.replaceAll(
 // words (the 40-char "worker-you-are-the-env-worker-for-the-" names) and never folder + number. Subagents show as
 // "<parent>/<task-name>". A task name is at most 24 chars and does not read like a prompt.
 const NAME_MAX = 24;
-const PROMPTY = /^(do-the-task|you-are|you-own|you-work|your-|read-|phi-personal-(?!\d+$)|worker-|scout-|reviewer-|planner-|researcher-|write-a-|urgent-|work-only-|this-is-|here-is-)/;
+const PROMPTY = /^(do-the-task|you-are|you-own|you-work|your-|read-|pi-x-(?!\d+$)|worker-|scout-|reviewer-|planner-|researcher-|write-a-|urgent-|work-only-|this-is-|here-is-)/;
 const FILLER = new Set("a an the and or of for to in on at by with from into is are be you your we i it this that do does task brief read write work worker scout reviewer planner researcher only own owns please urgent here full repo phi personal pi new now then first one".split(" "));
 const words = (s: string) => s.toLowerCase().split(/[^a-z0-9.]+/).map((w) => w.replace(/^\.+|\.+$/g, "")).filter(Boolean);
 /** Cut at a word boundary to at most NAME_MAX chars. */

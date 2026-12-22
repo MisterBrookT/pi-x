@@ -70,7 +70,7 @@ const M = 60_000;
  * no lead. The only exceptions, by folder and lead name:
  */
 export const FOLDER_EXCEPTIONS: readonly { cwd: string; lead: string }[] = [
-	{ cwd: "~/workspace/hub", lead: "tools" },
+	{ cwd: "~/workspace/agent-config", lead: "tools" },
 	{ cwd: "~/workspace/mango/kestrel", lead: "ml" },
 ];
 const full = (p: string, home: string) => resolve(p.replace(/^~(?=\/|$)/, home));

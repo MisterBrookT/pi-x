@@ -20,7 +20,7 @@ const childName = (input) => { const n = deriveChildSessionName(input); return t
 test("task names: the brief's name: line wins; short names stay; long or prompt-like ones become a short slug", () => {
   assert.equal(chat.boardName("name: kaji-quota\ntask: fix the quota"), "kaji-quota");
   assert.equal(chat.boardName("news-infra"), "news-infra");
-  assert.equal(chat.boardName("phi-personal-3"), "phi-personal-3", "a folder name stays (not a prompt)");
+  assert.equal(chat.boardName("pi-x-3"), "pi-x-3", "a folder name stays (not a prompt)");
   for (const raw of ["You are the env worker for the ML kit", "Do the task in ~/.phi/workers/x.md", "Read ~/.phi/workers/coordination-review.md sections 2a-2g",
     "worker-you-are-the-audit-worker-for-the-", "Polish the kaji multi account usage display please"]) {
     const n = chat.boardName(raw);
@@ -62,11 +62,11 @@ const names = (root) => chat.board(root).map((p) => p.name).sort();
 
 test("a subagent joins as '<parent>/<task-name>' and mail reaches it", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "chat-task-"));
-  const lead = await session(root, t, { cwd: "/w/phi-personal", sid: "LEAD", name: "tools" });
+  const lead = await session(root, t, { cwd: "/w/pi-x", sid: "LEAD", name: "tools" });
   lead.start();
-  const w = await session(root, t, { cwd: "/w/phi-personal", sid: "W1", name: undefined, parent: "LEAD" });
+  const w = await session(root, t, { cwd: "/w/pi-x", sid: "W1", name: undefined, parent: "LEAD" });
   w.start();
-  assert.deepEqual(names(root), ["tools", "tools/worker"], "before pi-subagents names it: <parent>/<role>, not phi-personal");
+  assert.deepEqual(names(root), ["tools", "tools/worker"], "before pi-subagents names it: <parent>/<role>, not pi-x");
   w.pi.setSessionName("worker: You are the env worker for the ML kit");
   assert.deepEqual(names(root), ["tools", "tools/env-ml-kit"]);
   const got = [];

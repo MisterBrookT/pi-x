@@ -96,7 +96,7 @@ test("per session: agent/wait/run %, ok at agent >= 60%, else the top 3 wait sou
 	a += call(t, "b1", "rg x") + result(t + 60, "b1");
 	writeFileSync(join(dir, "good.jsonl"), a);
 	// waiting: 5 min model, then CI waits (2 x 600 s gh), a 300 s release wait, a 120 s sleep, a 60 s pr view.
-	let b = head("bad", "/w/tools/phi-personal") + info("pp-worker");
+	let b = head("bad", "/w/tools/pi-x") + info("pp-worker");
 	b += call(10, "x0", "ls") + result(11, "x0");
 	b += call(311, "w1", "sleep 600; gh pr checks 3") + result(911, "w1", "pending") + call(912, "w2", "sleep 600; gh pr checks 3") + result(1512, "w2", "pending");
 	b += call(1513, "w3", "sleep 300; curl -s localhost/version") + result(1813, "w3", "v1");

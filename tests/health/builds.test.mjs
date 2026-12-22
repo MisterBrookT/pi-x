@@ -9,11 +9,19 @@ process.env.PHI_HOME = mkdtempSync("/tmp/phi-builds-");
 const { buildsRun, recipients, STATE, REFUSAL } = await import("../../plugins/health/builds.ts");
 const { kvGet, kvSet } = await import("../../plugins/core/phidb.ts");
 
+test("build scans use the app and extension repositories, not the config repo", async () => {
+	const { DEV_REPOS } = await import("../../plugins/health/dev-repos.ts");
+	assert.equal(DEV_REPOS.find(r => r.name === "agent-config")?.slug, "example/agent-config");
+	let scanned;
+	await buildsRun({ everyMs: 0, now: 0, scan: async ({ repos }) => { scanned = repos; return {}; } });
+	assert.deepEqual(scanned, ["MisterBrookT/phi", "MisterBrookT/pi-x"]);
+});
+
 const route = async id => id === "s1" ? { name: "dev-loop", lead: "phi" } : {};
 
 test("an owned alert goes to the owner and its lead; an unowned one to the area meta", async () => {
 	assert.deepEqual(await recipients({ repo: "MisterBrookT/phi", owner: "s1", kind: "red", text: "x" }, route), ["dev-loop", "phi"]);
-	assert.deepEqual(await recipients({ repo: "MisterBrookT/phi-personal", owner: "gone", kind: "red", text: "x" }, route), ["tools"]);
+	assert.deepEqual(await recipients({ repo: "MisterBrookT/pi-x", owner: "gone", kind: "red", text: "x" }, route), ["tools"]);
 	assert.deepEqual(await recipients({ repo: "MisterBrookT/phi", kind: "red", text: "x" }, route), ["tools"]);
 });
 
@@ -44,7 +52,7 @@ test("the scan gets repos, previous state and refusal; its state is stored; a ne
 
 // brook 2026-12-21 (issue #155): "Draft and closed PRs raise nothing; one alert per red state, to the owner, then the
 // lead; a PR opened by a worker has an owner record." phi#183/#184 were opened with a plain `gh pr create` (a worker and
-// its lead), never through hub/bin/pr, so no pr-owner row existed and the alert said "(no owner recorded)".
+// its lead), never through agent-config/bin/pr, so no pr-owner row existed and the alert said "(no owner recorded)".
 const { scanBuilds } = await import("../../scripts/build-alert.mjs");
 const red = (number, extra = {}) => ({ number, headRefOid: `sha${number}`, isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED", statusCheckRollup: [{ name: "page 1/3", conclusion: "FAILURE", description: "FAIL x" }], ...extra });
 const fakeGh = prs => async args => args[0] === "pr" && args.includes("--state") && args[args.indexOf("--state") + 1] === "open" ? prs.filter(p => p.state !== "CLOSED") : [];
@@ -71,10 +79,10 @@ test("#155: a PR opened with a plain `gh pr create` records its opener; a worker
 	const out = "remote: ...\nhttps://github.com/MisterBrookT/phi/pull/184\n";
 	recordPrOwner({ toolName: "bash", input: { command: "git push && gh pr create --title x --body y" }, content: [{ type: "text", text: out }], isError: false }, "lead-1");
 	assert.equal(kvGet("pr-owner:misterbrookt/phi#184", null), "lead-1");
-	recordPrOwner({ toolName: "bash", input: { command: "gh pr create -R MisterBrookT/phi-personal" }, content: [{ type: "text", text: "https://github.com/MisterBrookT/phi-personal/pull/9" }], isError: false }, "worker-1", "lead-1");
-	assert.equal(kvGet("pr-owner:misterbrookt/phi-personal#9", null), "lead-1", "a worker ends soon; its lead owns the PR");
-	kvSet("pr-owner:o/r#6", "worker-2"); // hub/bin/pr recorded the worker itself
-	recordPrOwner({ toolName: "bash", input: { command: "~/workspace/hub/bin/pr --title t" }, content: [{ type: "text", text: "https://github.com/o/r/pull/6" }], isError: false }, "worker-2", "lead-2");
+	recordPrOwner({ toolName: "bash", input: { command: "gh pr create -R MisterBrookT/pi-x" }, content: [{ type: "text", text: "https://github.com/MisterBrookT/pi-x/pull/9" }], isError: false }, "worker-1", "lead-1");
+	assert.equal(kvGet("pr-owner:misterbrookt/pi-x#9", null), "lead-1", "a worker ends soon; its lead owns the PR");
+	kvSet("pr-owner:o/r#6", "worker-2"); // agent-config/bin/pr recorded the worker itself
+	recordPrOwner({ toolName: "bash", input: { command: "~/workspace/agent-config/bin/pr --title t" }, content: [{ type: "text", text: "https://github.com/o/r/pull/6" }], isError: false }, "worker-2", "lead-2");
 	assert.equal(kvGet("pr-owner:o/r#6", null), "lead-2", "the pr wrapper's worker id becomes its lead");
 	recordPrOwner({ toolName: "bash", input: { command: "gh pr view 5" }, content: [{ type: "text", text: "https://github.com/o/r/pull/5" }], isError: false }, "x");
 	recordPrOwner({ toolName: "bash", input: { command: "echo /pr && gh pr view 7" }, content: [{ type: "text", text: "https://github.com/o/r/pull/6" }], isError: false }, "x");

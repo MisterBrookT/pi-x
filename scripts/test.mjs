@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// brook 2026-12-10 (repo split): phi-personal's tests against the pinned base (linked by scripts/link-base.mjs). The base's
+// brook 2026-12-10 (repo split): pi-x's tests against the pinned base (linked by scripts/link-base.mjs). The base's
 // runner pieces are reused as-is, pointed at this repo: runFiles (a process per file, hermetic preload, hang kill, one
 // rerun alone), test-select (the files a diff can affect) and quarantine (tests/quarantine.json).
 //   node scripts/test.mjs [--tier commit|pr|nightly] [--browser] [files...]   default: commit + pr, no browser

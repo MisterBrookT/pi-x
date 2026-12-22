@@ -5,8 +5,8 @@
 // brook 11-10 (later): "everything added to skill or memory should be approved first, and you can automatically suggest."
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { createJiti } from "jiti";
@@ -15,10 +15,31 @@ const mem = await jiti.import("../../plugins/foryou/proactive-memory.ts");
 const store = await jiti.import("../../plugins/foryou/proactive-store.ts");
 
 test("memoryHome: the real folder is the about-me skill (SKILL.md only; brook 12-14: 4u.md is gone); PHI_ABOUT_ME overrides; tests keep <dir>/memory", () => {
-	const home = mkdtempSync(join(tmpdir(), "flat-home-")), dir = join(home, ".phi", "proactive"), about = join(home, "workspace/hub/skills/about-me");
-	assert.deepEqual(mem.memoryHome(dir, home), { root: about, index: join(about, "SKILL.md") });
+	const home = mkdtempSync(join(tmpdir(), "flat-home-")), dir = join(home, ".phi", "proactive"), about = join(home, ".pi/agent/skills/about-me");
+	mkdirSync(join(home, ".pi/agent/skills"), { recursive: true });
+	for (const checkout of ["first", "moved"]) {
+		const target = join(home, checkout, "skills/about-me");
+		mkdirSync(target, { recursive: true });
+		writeFileSync(join(target, "SKILL.md"), checkout);
+		symlinkSync(target, about);
+		const installed = mem.memoryHome(dir, home, join(home, ".pi/agent"));
+		assert.deepEqual(installed, { root: about, index: join(about, "SKILL.md") });
+		assert.equal(readFileSync(installed.index, "utf8"), checkout);
+		unlinkSync(about);
+	}
 	process.env.PHI_ABOUT_ME = "/x/about"; try { assert.equal(mem.memoryHome(dir, home).index, "/x/about/SKILL.md"); } finally { delete process.env.PHI_ABOUT_ME; }
 	assert.equal(mem.memoryHome("/tmp/t", home).index, "/tmp/t/memory/SKILL.md");
+});
+
+test("a missing installation cannot create a second copy of the skill", t => {
+	const agent = mkdtempSync(join(tmpdir(), "empty-agent-"));
+	const original = process.env.PI_CODING_AGENT_DIR;
+	t.after(() => { if (original === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = original; });
+	process.env.PI_CODING_AGENT_DIR = agent;
+	const dir = join(homedir(), ".phi/proactive");
+	assert.equal(mem.readIndex(dir), "");
+	assert.throws(() => mem.applyCardEdits(dir, [{ card: "index", add: ["test"], remove: [] }]), /Missing installed skill/);
+	assert.equal(existsSync(join(agent, "skills")), false);
 });
 
 test("memory reads SKILL.md; a people.md left behind is not read", () => {

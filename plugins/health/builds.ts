@@ -14,8 +14,8 @@ type Deliver = (r: { to: string; from: string; key: string; text: string; run?: 
 /** Session id -> board name and its lead's board name (undefined when unknown). */
 export type Route = (session: string) => Promise<{ name?: string; lead?: string }>;
 
-/** The repos scanned: phi and phi-personal, slugs from knobs.dev.repos. */
-const BUILD_REPOS = ["phi", "phi-personal"];
+/** The repos scanned: phi and pi-x, slugs from knobs.dev.repos. */
+const BUILD_REPOS = ["phi", "pi-x"];
 /** A PR with no known owner goes to the meta of the phi area (both repos live there); board name "phi". */
 const FALLBACK_META = "tools";
 export const STATE = "build-scan", REFUSAL = "release-refusal";
@@ -41,18 +41,18 @@ const routeDefault: Route = async session => {
 	return { name, lead };
 };
 
-/** Who opened the PR, from the bash call that opened it: `gh pr create` prints the URL. hub/bin/pr records only when used;
+/** Who opened the PR, from the bash call that opened it: `gh pr create` prints the URL. agent-config/bin/pr records only when used;
  * workers and leads also run plain `gh pr create` (phi#183, #184 on 12-21: "no owner recorded"), so health records it
  * here, on every session's tool_result. A subagent child records its parent (the lead): the worker ends with its turn,
  * and its board name would be gone when the build turns red. The first record stays (scripts/build-alert.mjs key). */
 export function recordPrOwner(e: { toolName?: string; input?: Record<string, unknown>; content?: { type: string; text?: string }[]; isError?: boolean }, session?: string, parent?: string): void {
 	const who = parent || session;
-	if (!who || e.toolName !== "bash" || e.isError || !/(?:^|[;&|]\s*)(?:\S+\/)?gh\s+pr\s+create\b|(?:^|[;&|]\s*)(?:\S+\/)?hub\/bin\/pr(?:\s|$)/.test(String(e.input?.command ?? ""))) return;
+	if (!who || e.toolName !== "bash" || e.isError || !/(?:^|[;&|]\s*)(?:\S+\/)?gh\s+pr\s+create\b|(?:^|[;&|]\s*)(?:\S+\/)?agent-config\/bin\/pr(?:\s|$)/.test(String(e.input?.command ?? ""))) return;
 	const text = (e.content ?? []).map(c => c.text ?? "").join("\n");
 	for (const m of text.matchAll(/https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)\b/g)) {
 		const key = `pr-owner:${m[1].toLowerCase()}#${m[2]}`;
 		const had = kvGet<string | undefined>(key, undefined);
-		if (!had || (parent && had === session)) kvSet(key, who); // hub/bin/pr wrote the worker's own id: the lead takes it
+		if (!had || (parent && had === session)) kvSet(key, who); // agent-config/bin/pr wrote the worker's own id: the lead takes it
 	}
 }
 

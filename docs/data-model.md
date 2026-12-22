@@ -1,4 +1,4 @@
-# Data model (phi-personal)
+# Data model (pi-x)
 
 The personal plugins' data. The base's docs/data-model.md covers phi.db, config.json and the rest.
 

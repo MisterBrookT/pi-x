@@ -38,11 +38,11 @@ export function cardName(raw: unknown): string | undefined {
 /**
  * Where the memory lives (brook 11-10: flat, in the hub about-me skill): SKILL.md, who brook is and his preferences
  * (card "index"; its frontmatter is kept).
- * People are the foryou.db people table (brook 12-01). The real proactive folder uses ~/workspace/hub/skills/about-me;
+ * Use the installed skill link, not the checkout's current name. People live in foryou.db.
  * PHI_ABOUT_ME overrides; any other folder (tests, PHI_PROACTIVE_DIR) keeps the files under <dir>/memory.
  * @public */
-export function memoryHome(dir: string, home = homedir()) {
-	const root = process.env.PHI_ABOUT_ME ?? (resolve(dir) === join(home, ".phi", "proactive") ? join(home, "workspace", "hub", "skills", "about-me") : join(dir, "memory"));
+export function memoryHome(dir: string, home = homedir(), agent = process.env.PI_CODING_AGENT_DIR || join(home, ".pi/agent")) {
+	const root = process.env.PHI_ABOUT_ME ?? (resolve(dir) === join(home, ".phi", "proactive") ? join(agent, "skills/about-me") : join(dir, "memory"));
 	return { root, index: join(root, "SKILL.md") };
 }
 export const memoryDir = (dir: string) => memoryHome(dir).root;
@@ -55,7 +55,13 @@ function readCard(dir: string, name: string): string | undefined {
 	const f = memoryHome(dir).index;
 	return name === "index" && existsSync(f) ? read(f) : undefined;
 }
-function putCard(dir: string, _name: string, text: string) { put(memoryHome(dir).index, text); }
+function putCard(dir: string, _name: string, text: string) {
+	const { index } = memoryHome(dir);
+	if (!process.env.PHI_ABOUT_ME && resolve(dir) === join(homedir(), ".phi", "proactive") && !existsSync(index)) {
+		throw new Error(`Missing installed skill: ${index}`);
+	}
+	put(index, text);
+}
 /** @public */
 export const readIndex = (dir: string) => readCard(dir, "index") ?? "";
 

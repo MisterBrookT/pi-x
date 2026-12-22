@@ -117,9 +117,9 @@ test("a started session that leaves the board stops being open", async () => {
 });
 
 // brook 12-17 (folder rule): "a sub-session's folder sits inside its lead's folder"; `session start` refuses a cwd
-// outside the parent's, with hub (lead tools) and kestrel (lead ml) as the named exceptions, and the error says which
+// outside the parent's, with agent-config (lead tools) and kestrel (lead ml) as the named exceptions, and the error says which
 // folder would fit.
-test("folder rule: a session's cwd sits inside its lead's; hub and kestrel are the only exceptions", async () => {
+test("folder rule: a session's cwd sits inside its lead's; agent-config and kestrel are the only exceptions", async () => {
 	const { folderProblem } = await import("../../plugins/session/index.ts");
 	const home = "/Users/b";
 	const tools = { name: "tools", cwd: "/Users/b/workspace/tools" }, ml = { name: "ml", cwd: "/Users/b/workspace/mlkit" };
@@ -127,9 +127,9 @@ test("folder rule: a session's cwd sits inside its lead's; hub and kestrel are t
 	assert.equal(folderProblem("/Users/b/workspace/tools", tools, "x", home), undefined, "the same folder counts");
 	assert.equal(folderProblem("~/workspace/tools/phi", tools, "phi", home), undefined);
 	assert.match(folderProblem("/Users/b/workspace/toolsy", tools, "y", home), /outside tools's folder.*Use \/Users\/b\/workspace\/tools\/y/);
-	assert.equal(folderProblem("/Users/b/workspace/hub", tools, "hub", home), undefined, "hub under tools");
+	assert.equal(folderProblem("/Users/b/workspace/agent-config", tools, "agent-config", home), undefined, "agent-config under tools");
 	assert.equal(folderProblem("/Users/b/workspace/mango/kestrel", ml, "kestrel", home), undefined, "kestrel under ml");
-	assert.ok(folderProblem("/Users/b/workspace/hub", ml, "hub", home), "an exception holds only for its own lead");
+	assert.ok(folderProblem("/Users/b/workspace/agent-config", ml, "agent-config", home), "an exception holds only for its own lead");
 	assert.ok(folderProblem("/Users/b/workspace/mango/other", ml, "other", home));
 	assert.equal(folderProblem("/anywhere", undefined, "desk", home), undefined, "a desk has no lead");
 });

@@ -82,7 +82,7 @@ async function syncNightlyIssues(n: Nightly, io: NightlyIssueIo) {
 
 const NIGHTLY_ISSUES = "health-nightly-issues", NIGHTLY_ISSUES_AT = "health-nightly-issues-at";
 /** The repo the nightly's issues go to (PHI_HEALTH_REPO overrides). */
-const issueRepo = () => process.env.PHI_HEALTH_REPO ?? "MisterBrookT/phi-personal";
+const issueRepo = () => process.env.PHI_HEALTH_REPO ?? "MisterBrookT/pi-x";
 const ghJson = (args: string[]) => new Promise<unknown>((resolve, reject) => execFile("gh", args, { encoding: "utf8", timeout: 30_000 }, quietly((error: Error | null, stdout: string) => { try { if (error) throw error; resolve(JSON.parse(stdout)); } catch (e) { reject(e as Error); } })));
 async function upsertIssue(u: { file: string; issue?: number; body: string }, repo = issueRepo()): Promise<number> {
 	if (u.issue) { await ghJson(["api", "--method", "POST", `repos/${repo}/issues/${u.issue}/comments`, "-f", `body=${u.body}`, "--jq", ".id"]); return u.issue; }

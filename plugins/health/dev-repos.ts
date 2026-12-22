@@ -4,8 +4,8 @@
 export type DevRepo = { name: string; slug: string };
 export const DEV_REPOS: DevRepo[] = [
 	{ name: "phi", slug: "MisterBrookT/phi" },
-	{ name: "phi-personal", slug: "MisterBrookT/phi-personal" },
-	{ name: "hub", slug: "example/agent-config" },
+	{ name: "pi-x", slug: "MisterBrookT/pi-x" },
+	{ name: "agent-config", slug: "example/agent-config" },
 	{ name: "mactools", slug: "example/mactools" },
 	{ name: "kestrel", slug: "example/kestrel" },
 	{ name: "mlinfra", slug: "example/mlinfra" },

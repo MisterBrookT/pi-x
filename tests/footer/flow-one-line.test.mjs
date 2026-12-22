@@ -24,7 +24,7 @@ async function mac(t, statuses = new Map([["phi-health", "☾"]])) {
 	let fac;
 	const usage = { input: 120000, output: 3000, cacheRead: 900000, cacheWrite: 2000, cost: { total: 0 } };
 	const entries = [{ type: "message", id: "a", message: { role: "assistant", usage, content: [] } }];
-	const ctx = { hasUI: true, cwd: join(home, "workspace/tools/phi-personal"), thinkingLevel: "high", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getLeafId: () => "a", getEntries: () => entries, getBranch: () => entries }, ui: { setFooter: (f) => { fac = f; }, setWidget() {}, setStatus() {}, setWorkingMessage() {} }, model: { provider: "phi-google", id: "gemini-4-neon", name: "gemini-4-neon", reasoning: true, contextWindow: 400000 }, getContextUsage: () => ({ tokens: 64000, contextWindow: 400000, percent: 16 }) };
+	const ctx = { hasUI: true, cwd: join(home, "workspace/tools/example-long"), thinkingLevel: "high", sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getLeafId: () => "a", getEntries: () => entries, getBranch: () => entries }, ui: { setFooter: (f) => { fac = f; }, setWidget() {}, setStatus() {}, setWorkingMessage() {} }, model: { provider: "phi-google", id: "gemini-4-neon", name: "gemini-4-neon", reasoning: true, contextWindow: 400000 }, getContextUsage: () => ({ tokens: 64000, contextWindow: 400000, percent: 16 }) };
 	for (const h of handlers.get("session_start") ?? []) await h({}, ctx);
 	// a colouring theme, so widths are checked ANSI-safe
 	const f = fac({ requestRender() {} }, { fg: (_c, s) => `\x1b[2m${s}\x1b[22m` }, { getExtensionStatuses: () => statuses, onBranchChange: () => () => {}, getGitBranch: () => "pp-footer-one-line" });
@@ -42,7 +42,7 @@ for (const w of [200, 160, 120, 80, 60, 40, 30]) test(`one footer line at ${w} c
 
 test("wide: everything on one line, provider in parentheses, notices beside the stats", async (t) => {
 	const l = plain((await mac(t))(200)[0]);
-	assert.match(l, /^~\/workspace\/tools\/phi-personal \(pp-footer-one-line\) /);
+	assert.match(l, /^~\/workspace\/tools\/example-long \(pp-footer-one-line\) /);
 	assert.match(l, /CH +\d/); assert.match(l, /16\.0%\/400k/); assert.match(l, /☾/);
 	assert.match(l, /\(phi-google\) gemini-4-neon high$/);
 });
@@ -53,10 +53,10 @@ test("drop order as width shrinks: provider, notices, stats, branch, cwd (… fr
 	const seen = { provider: 0, stats: 0, branch: 0, cwd: 0, context: 0, model: 0 };
 	for (let w = 200; w >= 10; w--) {
 		const l = at(w);
-		for (const [k, re] of Object.entries({ provider: /\(phi-google\)/, stats: /CH/, branch: /pp-footer-one-line/, cwd: /phi-personal/, context: /16\.0%/, model: /gemini-4-neon/ })) if (re.test(l)) seen[k] = w;
+		for (const [k, re] of Object.entries({ provider: /\(phi-google\)/, stats: /CH/, branch: /pp-footer-one-line/, cwd: /example-long/, context: /16\.0%/, model: /gemini-4-neon/ })) if (re.test(l)) seen[k] = w;
 	}
 	// the smallest width at which each piece still shows: later-dropped pieces survive to narrower widths
 	assert.ok(seen.provider > seen.stats && seen.stats > seen.branch && seen.branch >= seen.cwd && seen.cwd > seen.context && seen.context > seen.model, JSON.stringify(seen));
-	assert.match(at(60), /^…[^ ]*phi-personal +16\.0%\/400k +gemini-4-neon high$|^~\/workspace\/tools\/phi-personal +16\.0%\/400k +gemini-4-neon high$/, at(60));
+	assert.match(at(60), /^…[^ ]*example-long +16\.0%\/400k +gemini-4-neon high$|^~\/workspace\/tools\/example-long +16\.0%\/400k +gemini-4-neon high$/, at(60));
 	assert.match(at(40), /^…\S+ +16\.0%\/400k +gemini-4-neon high$/, at(40));
 });

@@ -15,9 +15,9 @@ const nightly = await import("../../scripts/nightly.mjs");
 
 const OLD = "a".repeat(40), MAIN = "b0c1d2e3f4a5968778695a4b3c2d1e0f12345678", NEXT = "c".repeat(40);
 const PHI = "git+https://github.com/MisterBrookT/phi.git";
-const pkgJson = sha => JSON.stringify({ name: "@brooktang/phi-personal", dependencies: { "@brooktang/pi-x": `${PHI}#${sha}`, yaml: "2.8.3" } }, null, 2) + "\n";
+const pkgJson = sha => JSON.stringify({ name: "@brooktang/pi-extensions", dependencies: { "@brooktang/pi-x": `${PHI}#${sha}`, yaml: "2.8.3" } }, null, 2) + "\n";
 const lockJson = sha => JSON.stringify({ packages: { "": { dependencies: { "@brooktang/pi-x": `${PHI}#${sha}` } }, "node_modules/@brooktang/pi-x": { resolved: `${PHI}#${sha}` } } }, null, 2) + "\n";
-const PKG = { name: "personal", repo: "https://github.com/MisterBrookT/phi-personal.git" };
+const PKG = { name: "personal", repo: "https://github.com/MisterBrookT/pi-x.git" };
 
 /** The package's repo in a temp dir, phi main and the open PRs in memory; the real autoMergePr runs on a recorded shell. */
 function world({ pin = OLD, main = MAIN, packages = [PKG] } = {}) {
@@ -33,7 +33,7 @@ function world({ pin = OLD, main = MAIN, packages = [PKG] } = {}) {
 			return bumpIn(pd, p.name, sha, {
 				to: (text, s) => nightly.pinned(text).to(s),
 				install: d => { w.installs++; writeFileSync(join(d, "package-lock.json"), lockJson(sha)); }, // what `npm install --package-lock-only` writes
-				autoMerge: o => { w.autoMerge++; return nightly.autoMergePr({ ...o, run: (cmd, a) => { w.shell.push([cmd, ...a].join(" ")); return cmd === "gh" && a[1] === "create" ? `https://github.com/MisterBrookT/phi-personal/pull/${100 + w.autoMerge}` : ""; }, copy: () => {}, tmp: () => "/tmp/wt" }); },
+				autoMerge: o => { w.autoMerge++; return nightly.autoMergePr({ ...o, run: (cmd, a) => { w.shell.push([cmd, ...a].join(" ")); return cmd === "gh" && a[1] === "create" ? `https://github.com/MisterBrookT/pi-x/pull/${100 + w.autoMerge}` : ""; }, copy: () => {}, tmp: () => "/tmp/wt" }); },
 			});
 		},
 		opened: () => structuredClone(w.kv), save: s => { w.kv = structuredClone(s); }, log: m => w.logs.push(m),
@@ -66,7 +66,7 @@ test("#195: phi main moved: one bump PR through autoMergePr, full 40-char sha in
 	assert.ok(readFileSync(join(w.pd, "package.json"), "utf8").includes(`${PHI}#${MAIN}"`));
 	assert.ok(readFileSync(join(w.pd, "package-lock.json"), "utf8").includes(`${PHI}#${MAIN}`), "package-lock.json carries the full sha");
 	assert.ok(!readFileSync(join(w.pd, "package-lock.json"), "utf8").includes(OLD), "no trace of the old pin in the lockfile");
-	assert.deepEqual(w.shell.filter(c => /^gh pr merge/.test(c)), [`gh pr merge https://github.com/MisterBrookT/phi-personal/pull/101 --auto --squash`], "auto-merge on, squash");
+	assert.deepEqual(w.shell.filter(c => /^gh pr merge/.test(c)), [`gh pr merge https://github.com/MisterBrookT/pi-x/pull/101 --auto --squash`], "auto-merge on, squash");
 	assert.ok(w.shell.some(c => c.includes(`push -q -f --no-verify origin ${BUMP_BRANCH}${MAIN.slice(0, 12)}:refs/heads/${BUMP_BRANCH}${MAIN.slice(0, 12)}`)));
 	assert.ok(w.shell.some(c => /add -- package\.json package-lock\.json$/.test(c)), "both files are in the commit");
 	assert.deepEqual(w.kv, { personal: { sha: MAIN, url: r.url } });
@@ -78,7 +78,7 @@ test("#195: repeated ticks are idempotent: autoMergePr stays at exactly 1 call, 
 	await pinBumpTick(w.io);
 	for (let i = 0; i < 5; i++) assert.equal((await pinBumpTick(w.io))[0].did, "tried", "the sha was opened once: the closed-unmerged PR stays closed");
 	assert.equal(w.autoMerge, 1);
-	w.open = ["https://github.com/MisterBrookT/phi-personal/pull/101"];
+	w.open = ["https://github.com/MisterBrookT/pi-x/pull/101"];
 	assert.equal((await pinBumpTick(w.io))[0].did, "open");
 	w.kv = {}; // even the state lost: the open PR alone holds the line
 	for (let i = 0; i < 3; i++) assert.equal((await pinBumpTick(w.io))[0].did, "open");

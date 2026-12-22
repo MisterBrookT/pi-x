@@ -44,7 +44,7 @@ flowchart LR
 2. **The engine is a pure function** `decide(state, event) -> { events, effects }` with no I/O (t3code). Events go to an
    append-only `~/.phi/runs/<id>.jsonl`; the run's state is a replay of it (Temporal). Effects run after the events are
    written, so a crash between the two replays safely.
-3. **Agents run as plain pi sessions**, started with `launchPi` (phi-personal `core/launch.ts`) with `PHI_AGENT=<role>`
+3. **Agents run as plain pi sessions**, started with `launchPi` (pi-x `core/launch.ts`) with `PHI_AGENT=<role>`
    and `PHI_RUN=<run>:<state>:<token>`. The `agents` extension applies the role (prompt, tools, model) at session start.
    The session's parent is the session that started the run, so it shows under it.
 4. **An agent reports through one tool**, `finish(result)`, whose shape is the state's `result` schema. The token ties
@@ -206,14 +206,14 @@ Two tiers: **meta sessions lead sessions; any session orchestrates its own subag
 - **The board is the one source of truth** (hub data): groups (a meta session and the sessions whose parent it is),
   sessions, running subagents, each run's state, todos, what waits on brook. The sidebar and the inspector only show it.
 - **The sidebar is configurable in phi** (levels, row parts, sort and filter), shared by both pages, one code path;
-  phi's default is today's list. phi-personal's `sidebar.config.ts` shows group -> sessions -> running subagents, with
+  phi's default is today's list. pi-x's `sidebar.config.ts` shows group -> sessions -> running subagents, with
   the run state on the row (`phi · build: review 2/3`). Finished subagents leave the sidebar; their results stay in the run.
 - **Drag a session onto a group** in the sidebar to set its parent; a meta session can also adopt or start sessions.
 - The inspector gets a **Board** tab: the selected group or session as a tree with roles, run states, todos, needs-you.
 
 Build order (replaces the one above from step 3): 3 hub runs subagents (start, finish, heartbeat, deadlines, replay,
 reattach); 4 `/run`, `run` tool, palette, `subagent` -> single, retire pi-subagents; 5 board data in the hub, then the
-configurable sidebar (phi) + phi-personal's config + drag to group; 6 inspector Board tab; 7 one real `build` run in the
+configurable sidebar (phi) + pi-x's config + drag to group; 6 inspector Board tab; 7 one real `build` run in the
 phi session with a subagent killed mid-run.
 
 ## How steps 3-4 are built (brook 12-14)
