@@ -9,6 +9,7 @@
   "phi": {
     "base": "git+https://github.com/MisterBrookT/phi.git#9ba50cc15bce779b43de8cda2edfc14aea8f7786"
   },
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22"
