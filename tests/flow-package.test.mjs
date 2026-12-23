@@ -72,3 +72,9 @@ test("copied code carries its upstream copyright and licence text", async () => 
     assert.match(section, /Permission is hereby granted[\s\S]*THE SOFTWARE IS PROVIDED "AS IS"/, `${name}: licence text`);
   }
 });
+
+// brook 12-24 approved MIT for our own code.
+test("our own code is MIT", async () => {
+  assert.equal(JSON.parse(await readFile(new URL("package.json", root), "utf8")).license, "MIT");
+  assert.match(await readFile(new URL("LICENSE", root), "utf8"), /^MIT License\n\nCopyright \(c\) 2026 Brook Tang\n/);
+});
