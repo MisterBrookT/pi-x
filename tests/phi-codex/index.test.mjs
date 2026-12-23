@@ -27,7 +27,9 @@ function home(id, access, extra = {}) {
   return d;
 }
 const later = Math.floor(Date.now() / 1000) + 3600;
-function inventory(list) { writeFileSync(join(H, "config.json"), JSON.stringify({ accounts: [{ id: "claude-a", label: "A" }, ...list] })); }
+// Codex order is config routing.account.prefer_first / prefer_last (brook's: crew first, apple last).
+const ROUTING = { provider: { switch_when_locked_out: false }, account: { keep_while_working: true, spread_new_session: true, spread_new_subagent: true, next_on_limit: true, skip_below_percent: 5, prefer_first: ["crew"], prefer_last: ["apple"] } };
+function inventory(list) { writeFileSync(join(H, "config.json"), JSON.stringify({ accounts: [{ id: "claude-a", label: "A" }, ...list], routing: ROUTING })); }
 const reset = () => { __lc("route-event", H); for (const f of ["accounts-usage.json", "session-accounts.json", "accounts-health.json"]) seed(H, f, {}); };
 
 const apple = home("apple", tok("acct-apple", later)), crew = home("crew", tok("acct-crew", later));

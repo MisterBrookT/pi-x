@@ -94,7 +94,8 @@ test("mac: a fake job tree with 20 clang children is named heavy; an unowned pro
 	assert.match(text, /! docapp: make \(job\): 21 processes/);
 });
 
-const src = (o = {}) => ({ dev: () => ({ at: NOW - 5 * 60_000, repos: { kestrel: data } }), mac: () => ({ load: [3, 2, 1], pressure: 1, swapUsed: 0, swapTotal: 0, ps: [{ pid: 9, ppid: 1, cpu: 50, rssKb: 1024, comm: "node" }], owners: [] }), agents: () => ["Agent time"], sessions: () => ["Sessions, last 24 h (ok = agent >= 60%)", "session wall agent wait run verdict", "pp-health          1.0h    80%  10%  10%  ok"], cores: 8, ...o });
+// The repos come from config knobs.dev.repos (the public default is phi and pi-x).
+const src = (o = {}) => ({ repos: () => [{ name: "phi", slug: "o/phi" }, { name: "kestrel", slug: "o/kestrel" }], dev: () => ({ at: NOW - 5 * 60_000, repos: { kestrel: data } }), mac: () => ({ load: [3, 2, 1], pressure: 1, swapUsed: 0, swapTotal: 0, ps: [{ pid: 9, ppid: 1, cpu: 50, rssKb: 1024, comm: "node" }], owners: [] }), agents: () => ["Agent time"], sessions: () => ["Sessions, last 24 h (ok = agent >= 60%)", "session wall agent wait run verdict", "pp-health          1.0h    80%  10%  10%  ok"], cores: 8, ...o });
 
 test("summary: one line per part, red first, subcommands named", () => {
 	const [s] = view("", src(), NOW);
