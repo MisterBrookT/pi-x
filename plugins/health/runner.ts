@@ -231,7 +231,8 @@ export async function healthRun(o: { now?: Date; everyMs?: number; force?: boole
 
 // `node plugins/health/runner.ts` runs it once now (and prints what it did).
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\/plugins\//, "/plugins/"))) {
-	// eslint-disable-next-line no-restricted-syntax -- a command, not a session: this only keeps it open, as its child processes do not.
-	const up = setInterval(() => {}, 1000);
+	const STAY_OPEN_MS = 1000; // any period works: it only keeps this command open, as its child processes do not
+	// eslint-disable-next-line no-restricted-syntax -- a command, never in a session, so no /reload; cleared when the run ends.
+	const up = setInterval(() => {}, STAY_OPEN_MS);
 	void healthRun({ force: true }).finally(() => clearInterval(up)).then(r => console.log(JSON.stringify(r, null, 1))).catch(error => { console.error(error); process.exitCode = 1; });
 }

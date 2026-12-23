@@ -159,4 +159,4 @@ async function worker(limitMs: number) {
 	catch (e) { logProblem(`pin bump failed: ${String((e as Error).message ?? e).split("\n")[0]}`); }
 	finally { rmSync(tmp, { recursive: true, force: true }); lock.close(); }
 }
-if (isWorker(self, WORKER)) await worker(Number(process.argv[3]));
+if (isWorker(self, WORKER)) void worker(Number(process.argv[3])).catch(() => { process.exitCode = 1; }); // no top-level await, see child.ts

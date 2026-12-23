@@ -80,4 +80,5 @@ async function worker(name: string) {
 	catch (e) { logProblem(`${name === "disk" ? "disk sizes" : "session index"} failed: ${(e as { code?: string }).code === "ETIMEDOUT" ? "stopped at the time limit" : String((e as Error).message ?? e).split("\n")[0]}`); }
 	finally { lock.close(); }
 }
-if (isWorker(self, WORKER)) await worker(process.argv[3]);
+// No top-level await: the Phi host loads the health plugin with require(). A failure ends the process with 1, which runChild logs.
+if (isWorker(self, WORKER)) void worker(process.argv[3]).catch(() => { process.exitCode = 1; });
