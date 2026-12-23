@@ -20,7 +20,7 @@ const NOW = Date.parse("2026-12-19T12:00:00Z"), H = 3600_000, iso = t => new Dat
 const run = (h, c, b = "main") => ({ workflowName: "ci", headBranch: b, event: "push", status: "completed", conclusion: c, createdAt: iso(NOW - h * H), startedAt: iso(NOW - h * H), updatedAt: iso(NOW - h * H + 240_000) });
 const data = { runs: [run(1, "failure"), run(5, "success")], prs: [], commits: [] };
 const repos = Object.fromEntries(["phi", "pi-x", "agent-config", "mactools", "kestrel", "mlinfra", "studio", "docapp", "finbench"].map(n => [n, data]));
-const repoList = Object.keys(repos).map(name => ({ name, slug: `MisterBrookT/${name}` })); // config knobs.dev.repos
+const repoList = Object.keys(repos).map(name => ({ name, slug: `o/${name}` })); // config knobs.dev.repos
 const src = () => ({ repos: () => repoList, dev: () => ({ at: NOW - 4 * 60_000, repos }), mac: () => ({ load: [3, 2, 1], pressure: 1, swapUsed: 0, swapTotal: 0, ps: [], owners: [] }), agents: () => ["Agent time"], sessions: () => [], cores: 8 });
 
 const token = "h".repeat(32), browser = useBrowser();
@@ -50,7 +50,7 @@ for (const [label, viewport] of [["iPhone 402", { width: 402, height: 874 }], ["
 		const shots = process.env.HEALTH_SHOTS;
 		if (shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: join(shots, `page-dev-${viewport.width}.png`) }); }
 		await box.locator('a[data-v="kestrel"]').click();
-		await box.locator("h3", { hasText: "kestrel (example/kestrel)" }).waitFor();
+		await box.locator("h3", { hasText: "kestrel (o/kestrel)" }).waitFor();
 		assert.match(await box.innerText(), /CI runs/);
 		assert.deepEqual(errors, []);
 	});
