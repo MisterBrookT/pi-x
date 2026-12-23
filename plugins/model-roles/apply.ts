@@ -16,7 +16,7 @@ function sessionEntries(ctx: ExtensionContext): Entries {
 	memo.set(sm, { leaf, value });
 	return value;
 }
-import { isRoleApply, launchModelPinned, pickForRole, readApplyStamp, roleList, withRoleApply } from "../shared/role-models.ts";
+import { entryFor, isRoleApply, launchModelPinned, pickForRole, readApplyStamp, roleList, withRoleApply } from "../shared/role-models.ts";
 
 const OVERRIDE_ENTRY = "phi-model-override";
 const AGENT_ENTRY = "phi-agent";
@@ -30,7 +30,7 @@ function sessionRole(ctx: ExtensionContext): string {
 	return typeof role === "string" && role && role !== "pi" ? role : "plain";
 }
 
-const indexIn = (list: { provider: string; id: string }[], m: { provider: string; id: string }) => list.findIndex(x => x.provider === m.provider && x.id === m.id);
+const indexIn = (list: { provider: string; id: string }[], m: { provider: string; id: string }) => { const e = entryFor(list, m); return e ? list.indexOf(e) : -1; };
 
 export class RoleApplier {
 	private seen = 0;
@@ -85,6 +85,7 @@ export class RoleApplier {
 
 	/** brook 12-20 "one model rule everywhere": the role's pick now (pickForRole: first signed-in entry not out of quota).
 	 * Only for a session following its role: no pin, not a subagent child, and its model is an entry of the role's list.
+	 * An entry naming a family also moves the session to a version newer than the one it runs (not with `earlierOnly`).
 	 * `earlierOnly`: move only to an entry before the current one (the return after a reset). Returns the new entry, if moved. */
 	async repick(ctx: ExtensionContext, earlierOnly: boolean): Promise<string | undefined> {
 		if (process.env.PI_SUBAGENT_CHILD === "1" || !ctx.model) return undefined;
@@ -93,7 +94,7 @@ export class RoleApplier {
 		if (at < 0 || (earlierOnly && at === 0)) return undefined;
 		const reg = ctx.modelRegistry as { getAvailable?: () => { provider: string; id: string }[]; getAll: () => { provider: string; id: string }[] };
 		const pick = pickForRole(sessionRole(ctx), (await pluginEligibility(reg, ctx.scopedModels)).models);
-		if (!pick || (earlierOnly ? indexIn(list, pick) >= at : indexIn(list, pick) === at)) return undefined;
+		if (!pick || (earlierOnly ? indexIn(list, pick) >= at : pick.provider === ctx.model.provider && pick.id === ctx.model.id)) return undefined;
 		const r = await this.applyRole(ctx);
 		return r.startsWith("no ") ? undefined : r;
 	}

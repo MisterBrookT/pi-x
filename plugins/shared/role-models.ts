@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type * as Yaml from "yaml";
+import { familyVersion, resolveModel } from "./models.ts";
 
 // Where models.yaml and its stamps live: PHI_HOME when set, else the Phi host's home (hostServices(pi).phiHome, bound by the
 // plugin entry through bindRoleHome so a Phi session with PHI_HOME unset keeps ~/.phi/models.yaml), else Pi's agent dir
@@ -19,6 +20,7 @@ const agentDir = (): string => process.env.PI_CODING_AGENT_DIR ?? join(homedir()
 const roleHome = (): string => process.env.PHI_HOME ?? bound()?.() ?? agentDir();
 
 export const DEFAULT_MODELS_YAML = `# Ordered models by role. Each entry is provider/id, optionally followed by :effort.
+# provider/family (phi-anthropic/opus) is the newest version of that family; provider/id pins one version.
 # Models must be available and in Pi's enabledModels scope when that scope is configured.
 {}
 `;
@@ -128,10 +130,24 @@ const usableHook = () => (globalThis as { __phiModelUsable?: Usable });
 export const setModelUsable = (f: Usable | undefined) => { usableHook().__phiModelUsable = f; };
 const usable = (m: { provider: string; id: string }) => { try { return usableHook().__phiModelUsable?.(m) ?? true; } catch { return true; } };
 
+type Named = { provider: string; id: string };
+/** brook 12-24: an entry may name a family (`phi-anthropic/opus`): the newest version of it in `models`. An exact id, or a
+ * family with no version there, comes back as written. The table and the file keep the family form. */
+export function resolveEntry<T extends Named>(m: T, models: readonly Named[]): T {
+	if (!/^[a-z]+$/.test(m.id) || models.some(x => x.provider === m.provider && x.id === m.id)) return m;
+	const hit = resolveModel({ provider: m.provider, family: m.id, version: "newest" }, models as Named[]);
+	return hit ? { ...m, id: hit.slice(m.provider.length + 1) } : m;
+}
+/** The entry of `list` a model came from: its exact id, else its family. */
+export function entryFor<T extends Named>(list: readonly T[] | undefined, model: Named): T | undefined {
+	const mine = list?.filter(x => x.provider === model.provider);
+	return mine?.find(x => x.id === model.id) ?? mine?.find(x => x.id === familyVersion(model.id)?.family);
+}
+
 /** The role's first entry present in `available` and not out of quota; when every signed-in entry is out, the first
  * signed-in one (its own error then says why). undefined = no list or none signed in. */
 export function pickForRole(role: string, available: { provider: string; id: string }[]): RoleModel | undefined {
-	const signed = (roleList(role) ?? []).filter(m => available.some(a => a.provider === m.provider && a.id === m.id));
+	const signed = (roleList(role) ?? []).map(m => resolveEntry(m, available)).filter(m => available.some(a => a.provider === m.provider && a.id === m.id));
 	return signed.find(usable) ?? signed[0];
 }
 

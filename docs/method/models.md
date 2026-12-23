@@ -95,6 +95,8 @@ Check: `npm run smoke:live`; in phi, npm run doctor and node scripts/test-run.mj
 
 brook 12-18, after oh-my-pi's `modelRoles`: one table, `~/.phi/models.yaml` (`plugins/shared/role-models.ts`; created empty when missing). Each top-level key is a role (`desk`, `meta`, `plain`, `worker`, `scout`, or any role in the agent dir's `agents.config.ts`) with an ordered list of `provider/model-id[:thinking]`; the first signed-in model wins, so an entry for a provider brook has not signed in to is skipped. An invalid file shows an error and keeps the last valid role table.
 
+An entry is `provider/id` (pinned) or `provider/family` (`phi-anthropic/opus`: the newest version signed in and in scope; brook 12-24). `enabledModels` takes the same form.
+
 Precedence: `/model` in a session or a task's explicit `model` > the role's list > the parent's model (subagents) or the role's `agents.config.ts` model (a role not in the table; the file lives in the Pi agent dir). A session takes the table's model only when a role is newly taken (`PHI_AGENT`, `/agent`, `/session <role>`) or a brand-new plain session starts; resume and `/reload` keep the session's model.
 
 For example, `plain: [phi-codex/gpt-6.3-astra:low]` gives Auto one candidate when that model is available and in scope. If Pi’s scope also includes `anthropic/claude-opus-5-6` and Pi has native Anthropic auth, Opus 5.6 remains a manual pick; the example never adds it to Auto. No wrapper alias is implied.

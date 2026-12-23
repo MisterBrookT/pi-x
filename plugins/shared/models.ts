@@ -23,7 +23,8 @@ export function familyVersion(id: string): { family: string; version: number[] }
 	const c = /^claude-([a-z]+)-(\d+(?:-\d+)*)$/.exec(id);
 	if (c) { const v = c[2]!.split("-").map(Number); return v.some(n => n >= 100) ? undefined : { family: c[1]!, version: v }; }
 	const g = /^gpt-(\d+(?:\.\d+)*)-([a-z]+)$/.exec(id);
-	return g ? { family: g[2]!, version: g[1]!.split(".").map(Number) } : undefined;
+	const n = g ?? /^gemini-(\d+(?:\.\d+)*)-([a-z]+)$/.exec(id);
+	return n ? { family: n[2]!, version: n[1]!.split(".").map(Number) } : undefined;
 }
 const newer = (a: number[], b: number[]) => { for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0); return false; };
 

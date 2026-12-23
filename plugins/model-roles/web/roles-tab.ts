@@ -11,8 +11,8 @@ const mr={tab:'models',view:'roles',data:null,role:'',draft:null,dirty:false,edi
 const bar=document.createElement('div');bar.className='mr-tabs';bar.setAttribute('role','tablist');
 bar.innerHTML='<button type="button" role="tab" data-mr-tab="models">Models</button><button type="button" role="tab" data-mr-tab="roles">Roles</button>';
 const pane=document.createElement('div');pane.id='mrPane';pane.hidden=true;sh.prepend(pane);sh.prepend(bar);
-const mrKey=m=>m.provider+'/'+m.id,mrIn=m=>(mr.draft||[]).findIndex((x,i)=>i!==mr.edit&&x.provider===m.provider&&x.id===m.id),mrOn=m=>!!mr.data?.models.find(x=>x.provider===m.provider&&x.id===m.id&&x.signedIn);
-const mrLine=(m,active)=>'<span class="mr-ent'+(mrOn(m)?'':' mr-off')+(active?' mr-act':'')+'">'+esc(mrKey(m))+(m.thinking?':'+esc(m.thinking):'')+(mrOn(m)?'':' <i>not signed in</i>')+'</span>';
+const mrKey=m=>m.provider+'/'+m.id,mrNow=m=>mr.data?.families?.[mrKey(m)]||m.id,mrSame=(x,m)=>x.provider===m.provider&&mrNow(x)===m.id,mrName=m=>mrKey(m)+(mrNow(m)===m.id?'':' ('+mrNow(m)+')'),mrIn=m=>(mr.draft||[]).findIndex((x,i)=>i!==mr.edit&&mrSame(x,m)),mrOn=m=>!!mr.data?.models.find(x=>mrSame(m,x)&&x.signedIn);
+const mrLine=(m,active)=>'<span class="mr-ent'+(mrOn(m)?'':' mr-off')+(active?' mr-act':'')+'">'+esc(mrKey(m))+(m.thinking?':'+esc(m.thinking):'')+(mrNow(m)===m.id?'':' ('+esc(mrNow(m))+')')+(mrOn(m)?'':' <i>not signed in</i>')+'</span>';
 function mrTab(t){mr.tab=t;for(const b of bar.querySelectorAll('[data-mr-tab]'))b.setAttribute('aria-selected',String(b.dataset.mrTab===t));
   for(const el of sh.children)if(el!==bar&&el!==pane)el.hidden=t==='roles';pane.hidden=t!=='roles';if(t==='roles'){if(!mr.data)void mrLoad();else mrPaint()}}
 function mrApi(){return '/api/model-roles/'+encodeURIComponent(current?.id||'')}
@@ -22,7 +22,7 @@ function mrPaint(quiet){const d=mr.data;let h='';
     return '<button type="button" class="mr-role" data-mr-role="'+esc(r)+'"><b>'+esc(r)+(d.auto.includes(r)?' <i>auto</i>':'')+'</b><small>'+(l.length?l.map((m,i)=>mrLine(m,i===a)).join(''):'no models')+'</small></button>'}).join('')}
   else if(mr.view==='role'){const l=mr.draft;h='<button type="button" class="mr-back" data-mr-go="roles">‹ '+esc(mr.role)+(mr.dirty?' <i>unsaved</i>':'')+'</button>';
     if(!l){const def=d.defaults[mr.role]||[];h+='<p class="mr-auto">auto: uses the default list'+(def.length?': '+def.map(m=>esc(mrKey(m))+(m.thinking?':'+esc(m.thinking):'')).join(', '):'')+'</p>'}
-    else{const a=l.findIndex(mrOn);h+=l.map((m,i)=>'<div class="mr-row'+(mrOn(m)?'':' mr-off')+(i===a?' mr-act':'')+'"><button type="button" class="mr-pick" data-mr-change="'+i+'"><b>'+esc(mrKey(m))+'</b><small>'+(i===a?'active':mrOn(m)?'fallback '+i:'not signed in')+'</small></button>'
+    else{const a=l.findIndex(mrOn);h+=l.map((m,i)=>'<div class="mr-row'+(mrOn(m)?'':' mr-off')+(i===a?' mr-act':'')+'"><button type="button" class="mr-pick" data-mr-change="'+i+'"><b>'+esc(mrName(m))+'</b><small>'+(i===a?'active':mrOn(m)?'fallback '+i:'not signed in')+'</small></button>'
       +'<select data-mr-effort="'+i+'" aria-label="Effort">'+['',...d.thinking].map(t=>'<option value="'+t+'"'+((m.thinking||'')===t?' selected':'')+'>'+(t||'default')+'</option>').join('')+'</select>'
       +'<button type="button" class="mr-ic" data-mr-move="'+i+':-1" aria-label="Up"'+(i?'':' disabled')+'>↑</button><button type="button" class="mr-ic" data-mr-move="'+i+':1" aria-label="Down"'+(i<l.length-1?'':' disabled')+'>↓</button><button type="button" class="mr-ic" data-mr-remove="'+i+'" aria-label="Remove">✕</button></div>').join('')}
     h+='<button type="button" data-mr-change="-1"><b>+ add fallback</b></button><button type="button" data-mr-auto><b>auto</b><small>Clear this role: it uses the default list</small></button><div class="mr-save"><button type="button" class="mr-savebtn" data-mr-save'+(mr.dirty?'':' disabled')+'>Save</button></div>'}
@@ -33,7 +33,7 @@ function mrPaint(quiet){const d=mr.data;let h='';
   pane.innerHTML=h+(mr.note?'<p class="mr-note" role="status">'+esc(mr.note)+'</p>':'');
   const q=pane.querySelector('#mrQ');if(q&&!quiet){q.focus({preventScroll:true});q.setSelectionRange(q.value.length,q.value.length)}}
 function mrOpen(r){mr.role=r;mr.draft=mr.data.auto.includes(r)?null:mr.data.roles[r].map(m=>({provider:m.provider,id:m.id,...(m.thinking?{thinking:m.thinking}:{})}));mr.dirty=false;mr.view='role';mr.note='';mrPaint()}
-function mrPut(m){const e={provider:m.provider,id:m.id},l=mr.draft||[],old=l[mr.edit];e.thinking=old?.thinking||'medium';if(mr.edit>=0&&mr.edit<l.length)l[mr.edit]=e;else l.push(e);mr.draft=l;mr.dirty=true;mr.view='role';mrPaint()}
+function mrPut(m){const l=mr.draft||[],old=l[mr.edit],e={provider:m.provider,id:old&&mrSame(old,m)?old.id:m.id};e.thinking=old?.thinking||'medium';if(mr.edit>=0&&mr.edit<l.length)l[mr.edit]=e;else l.push(e);mr.draft=l;mr.dirty=true;mr.view='role';mrPaint()}
 async function mrSave(){mr.note='Saving…';mrPaint();try{mr.data=await api(mrApi(),{method:'POST',body:JSON.stringify({role:mr.role,list:mr.draft&&mr.draft.length?mr.draft:null})});mr.dirty=false;mr.note='Saved to models.yaml';mrOpen(mr.role);mr.note='Saved to models.yaml';mrPaint()}catch(e){mr.note=e.message||'Not saved';mrPaint()}}
 sh.addEventListener('click',e=>{const t=e.target.closest('[data-mr-tab]');if(t){e.stopPropagation();mrTab(t.dataset.mrTab);return}
   const b=e.target.closest('#mrPane button');if(!b)return;e.stopPropagation();const s=b.dataset;

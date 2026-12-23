@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { defaultList, readRoleModels, roleModelsFile, THINKING, type RoleModel } from "../shared/role-models.ts";
-import { rolesOf, type ModelInfo } from "./state.ts";
+import { rolesOf, shownEntry, type ModelInfo } from "./state.ts";
 import { modelScope } from "../shared/model-scope.ts";
 
 export interface PageModel { provider: string; id: string; name?: string; signedIn: boolean; eligible?: boolean }
@@ -30,7 +30,13 @@ export async function seenModels(sid?: string): Promise<PageModel[]> {
 /** The GET body: each role's list (its key, else the default list) with signed-in per entry. `auto` is metadata naming roles that use defaults. */
 export async function modelRolesBody(sid?: string) {
 	const { table, error } = readRoleModels(), models = await seenModels(sid);
-	const on = (m: RoleModel) => models.some(x => x.provider === m.provider && x.id === m.id && x.signedIn);
+	const infos = models.map(m => ({ provider: m.provider, id: m.id, signed: m.signedIn, eligible: m.eligible }));
+	const families: Record<string, string> = {}; // "phi-anthropic/opus" -> the id it means now
+	const on = (m: RoleModel) => {
+		const now = shownEntry(m, infos);
+		if (now.id !== m.id) families[`${m.provider}/${m.id}`] = now.id;
+		return infos.some(x => x.provider === now.provider && x.id === now.id && x.signed);
+	};
 	const roles: Record<string, (RoleModel & { signedIn: boolean })[]> = {}, defaults: Record<string, RoleModel[]> = {}, auto: string[] = [];
 	for (const role of rolesOf(table)) {
 		const d = defaultList(role);
@@ -38,7 +44,7 @@ export async function modelRolesBody(sid?: string) {
 		if (!table[role]) auto.push(role);
 		roles[role] = (table[role] ?? d ?? []).map(m => ({ ...m, signedIn: on(m) }));
 	}
-	return { roles, auto, defaults, models, thinking: THINKING, ...(error ? { error } : {}) };
+	return { roles, auto, defaults, families, models, thinking: THINKING, ...(error ? { error } : {}) };
 }
 
 /** A POST body's list: null (auto) or provider/id/thinking entries; a string names the problem. */

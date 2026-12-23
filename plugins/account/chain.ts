@@ -5,7 +5,7 @@ import type { AgentBeforeSettleEvent, ExtensionAPI } from "@earendil-works/pi-co
 import { pluginEligibility } from "../shared/model-scope.ts";
 import { interval } from "../shared/timers.ts";
 import { decide, familyOf, type Model } from "./route-decide.ts";
-import { readRoleModels, roleList, setModelUsable } from "../shared/role-models.ts";
+import { entryFor, readRoleModels, resolveEntry, roleList, setModelUsable } from "../shared/role-models.ts";
 import { dataDir } from "./store.ts";
 import { current, evidence, readEvents, record, reportAnswer, seats } from "./route-log.ts";
 import { AGY_PROVIDER, agyRequest } from "./agy-tools.ts";
@@ -34,7 +34,7 @@ const byProvider = (models: Model[]): Model[] => [...new Set(models.map(m => m.f
  * `catalog` is the available, scoped catalogue, not the full registry. */
 export function config(catalog: readonly Ref[] = [], role = PLAIN_ROLE): { chain: string[]; models: Model[]; notice?: string; skipped: string[] } {
 	const { table, error } = readRoleModels();
-	const keys = [...new Set((table[role] ?? []).map(m => `${m.provider}/${m.id}`))].filter(k => k !== AUTO_KEY);
+	const keys = [...new Set((table[role] ?? []).map(m => resolveEntry(m, catalog)).map(m => `${m.provider}/${m.id}`))].filter(k => k !== AUTO_KEY);
 	const available = new Set(catalog.map(m => `${m.provider}/${m.id}`));
 	const skipped = keys.filter(k => !familyOf(k) || !available.has(k));
 	const models = byProvider(keys.filter(k => !skipped.includes(k)).map(k => ({ model: k, family: familyOf(k)! })));
@@ -54,7 +54,7 @@ function modelUsable(m: Ref, now = Date.now()): boolean {
 	return !!decide([{ model: k, family }], evidence(now), readEvents(home(), now), now, [], "", routingSpec());
 }
 /** The role entry's :thinking for a routed model; undefined = none set (the session's level applies). */
-const autoThinking = (model: string, role: string) => roleList(role)?.find(m => `${m.provider}/${m.id}` === model)?.thinking;
+const autoThinking = (model: string, role: string) => { const [provider, id] = splitModelKey(model); return entryFor(roleList(role), { provider: provider!, id: id! })?.thinking; };
 export const limited = (text: string) => /\b429\b|rate.?limit|quota.{0,30}(exhaust|exceed)|resource.?exhausted|usage limit|no Claude account ready|account.{0,30}left\s*[=:]\s*0\b|insufficient.{0,10}(balance|credit)/i.test(text);
 /** @public used by tests via jiti */
 export const key = (m: any) => `${m?.provider}/${m?.id}`;
