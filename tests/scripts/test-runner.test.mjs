@@ -20,7 +20,7 @@ test("CI: affected files only, Playwright on demand, flaky files quarantined", (
 	assert.ok(Array.isArray(JSON.parse(read("tests/quarantine.json")).files));
 });
 
-// brook 2026-12-16 ("a normal PR's required CI check finishes under 3 min"): a pin bump (package files = a foundation) ran
+// brook 2026-12-16 ("a normal PR's required CI check finishes under 3 min"): a package file change (a foundation) ran
 // all 291 files in one job, 7-9 min (runs 49726073565, 49545910017, 49465007765). The tests split 3 ways by --shard;
 // one aggregate job keeps the required check name `test`.
 test("CI: 3 test shards in parallel, one aggregate `test` check", () => {
@@ -61,7 +61,7 @@ test("local: npm test runs the affected files, an unfiltered run is refused, che
 test("CI: main warms the caches the PR shards restore", () => {
 	const w = read(".github/workflows/cache.yml"), t = read(".github/workflows/test.yml");
 	assert.match(w, /push:\n\s+branches: \[main\]/);
-	for (const k of ["nm-${{ runner.os }}-node24-${{ steps.lock.outputs.key }}", "playwright-${{ runner.os }}-${{ steps.lock.outputs.key }}"]) { assert.ok(w.includes(k), k); assert.ok(t.includes(k), k); }
+	for (const k of ["nm-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}", "playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}"]) { assert.ok(w.includes(k), k); assert.ok(t.includes(k), k); }
 	assert.doesNotMatch(w, /scripts\/test\.mjs/, "no tests in the cache job");
 });
 

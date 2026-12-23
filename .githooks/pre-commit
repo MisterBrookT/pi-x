@@ -1,5 +1,5 @@
 #!/bin/sh
-# brook 2026-12-10: the base's four checks (eslint, file-size, knip, types) from the pinned base; one source, no copies.
+# brook 2026-12-10: the base's four checks (eslint, file-size, knip, types) from the base; one source, no copies.
 # brook 2026-12-21 (dev-loop): --changed = eslint and file-size on the changed files, knip and tsc from a local cache
 # (~40 s -> ~12 s); CI runs all four cold. Skip once: PHI_SKIP_PRECOMMIT=1.
 [ -n "$PHI_SKIP_PRECOMMIT" ] && exit 0

@@ -21,7 +21,7 @@ test("pi-subagents is the npm package, pinned exactly, loaded by the wrapper, wi
 	assert.ok(!existsSync(join(root, "patches")), "no patch-package patches");
 	assert.equal(pkg.scripts.postinstall, undefined, "installing Pi extensions must not link the Phi app");
 	assert.equal(pkg.name, "@brooktang/pi-extensions");
-	assert.match(pkg.phi.base, /^git\+https:\/\/github\.com\/MisterBrookT\/phi\.git#[0-9a-f]{40}$/);
+	assert.equal(pkg.phi, undefined, "no phi pin: a release and CI take phi's newest main");
 	const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
 	assert.ok(!lock.packages["node_modules/@brooktang/pi-x"], "no transitive app install");
 });

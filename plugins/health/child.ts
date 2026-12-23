@@ -10,12 +10,12 @@ import { fileURLToPath } from "node:url";
 import { kvGet, kvSet, logAdd, phiDbPath } from "../core/phidb.ts";
 import { quietly } from "../core/stale.ts";
 
-export const logProblem = (problem: string) => { logAdd("health", { at: new Date().toISOString(), problem }); };
+const logProblem = (problem: string) => { logAdd("health", { at: new Date().toISOString(), problem }); };
 
 /** Run `node file ...args` as a detached process, killed after `killMs`. Resolves when it ends; a failure is logged, never thrown. */
-export function runChild(o: { what: string; file: string; args: string[]; killMs: number; node?: string }): Promise<void> {
+export function runChild(o: { what: string; file: string; args: string[]; killMs: number }): Promise<void> {
 	return new Promise(resolve => {
-		const child = spawn(o.node ?? process.execPath, [o.file, ...o.args], { cwd: dirname(o.file), detached: true, stdio: "ignore" });
+		const child = spawn(process.execPath, [o.file, ...o.args], { cwd: dirname(o.file), detached: true, stdio: "ignore" });
 		const late = setTimeout(quietly(() => { try { process.kill(-child.pid!, "SIGKILL"); } catch { /* already gone */ } }), o.killMs);
 		const end = (problem?: string) => { clearTimeout(late); resolve(); if (problem) logProblem(problem); };
 		child.on("error", quietly((e: Error) => end(`${o.what} process did not run: ${e.message}`)));
@@ -25,14 +25,14 @@ export function runChild(o: { what: string; file: string; args: string[]; killMs
 }
 
 /** The one-at-a-time lock `name`, or undefined when another process has it. */
-export function takeLock(name: string): DatabaseSync | undefined {
+function takeLock(name: string): DatabaseSync | undefined {
 	const db = new DatabaseSync(join(dirname(phiDbPath()), `${name}.lock.db`));
 	// The short wait matters: with none, workers starting together can refuse each other and nobody runs.
 	try { db.exec("PRAGMA busy_timeout=300; BEGIN EXCLUSIVE"); return db; }
 	catch (e) { db.close(); if (/locked/.test((e as Error).message)) return undefined; throw e; }
 }
 /** Whether this process was started as `file` with `flag`. */
-export const isWorker = (file: string, flag: string) => process.argv[2] === flag && !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(file);
+const isWorker = (file: string, flag: string) => process.argv[2] === flag && !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(file);
 
 const self = fileURLToPath(import.meta.url), WORKER = "--health-worker";
 const DISK_LIMIT_MS = 60_000, INDEX_LIMIT_MS = 5 * 60_000, DISK_EVERY_MS = 6 * 3_600_000, DISK_DIRS = "health-disk-dirs";

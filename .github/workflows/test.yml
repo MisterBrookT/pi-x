@@ -1,5 +1,5 @@
 name: test
-# brook 2026-12-10 (repo split): pi-x's tests against the phi base pinned in package.json (page tests in headless chromium too).
+# brook 2026-12-10 (repo split): pi-x's tests against phi's newest main, as a release pairs them (page tests in headless chromium too).
 # brook 12-14: the files the diff can affect, flaky files quarantined at once (hub testing.md rule 8 and the pr row).
 # brook 12-14: PRs only. A push to main re-ran exactly what its PR had just passed (half the private minutes).
 on:
@@ -11,7 +11,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 jobs:
-  # brook 2026-12-16 ("a normal PR's required CI check finishes under 3 min"): a pin bump or helper change ran all 291 files in
+  # brook 2026-12-16 ("a normal PR's required CI check finishes under 3 min"): a helper change ran all 291 files in
   # one job, 7-9 min. The selected files split 3 ways; node_modules and chromium are cached on the lockfile; the aggregate
   # job keeps the ruleset's required check name `test`.
   shard:
@@ -29,14 +29,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      # brook 2026-12-16: cache keys skip the pin lines, so a pin bump keeps node_modules' other packages and chromium warm.
-      - id: lock
-        run: echo "key=$(node scripts/pin-diff.mjs --lock-key)" >> "$GITHUB_OUTPUT"
       - id: nm
         uses: actions/cache/restore@v4
         with:
           path: node_modules
-          key: nm-${{ runner.os }}-node24-${{ steps.lock.outputs.key }}
+          key: nm-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
       - if: steps.nm.outputs.cache-hit != 'true'
         run: npm ci --no-audit --no-fund
       - if: steps.nm.outputs.cache-hit != 'true'
@@ -47,25 +44,23 @@ jobs:
       # Exercise real Pi discovery before the optional app exists on disk.
       - if: matrix.shard == '1/3'
         run: npm run test:standalone
-      - id: base
-        run: echo "sha=$(node -p 'require("./package.json").phi.base.split("#").at(-1)')" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           repository: MisterBrookT/phi
-          ref: ${{ steps.base.outputs.sha }}
+          ref: main
           path: .base
           persist-credentials: false
       - run: npm ci --prefix .base --ignore-scripts --omit=dev --no-audit --no-fund
       - run: npm run link-base
-      # brook 2026-12-10: the base's eslint, file-size, knip and types checks, from the pinned base (one source).
+      # brook 2026-12-10: the base's eslint, file-size, knip and types checks, from the base (one source).
       - if: matrix.shard == '1/3'
         run: node scripts/checks.mjs
       # brook 2026-12-15 (code audit item 5): type-aware lint (floating/misused promises, exhaustive switch), PR gate only:
       # about 2x plain lint (5 s -> 10 s), so not in pre-commit `npm run check`.
       - if: matrix.shard == '2/3'
         run: node scripts/checks.mjs eslint-typed
-      # brook 2026-12-11: "CI on pi-x PRs should have caught this when the pin moved": the page tests (4u strip,
-      # inspector) run here too, so a base fixture or page change that breaks them fails the PR, the nightly pin bump included.
+      # brook 2026-12-11: the page tests (4u strip, inspector) run here too; a phi change that breaks them fails phi's own PR
+      # (its pi-x jobs).
       # brook 12-14: Playwright only when a selected file needs a browser (most PRs touch no page).
       - id: sel
         run: |
@@ -76,7 +71,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.lock.outputs.key }}
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - if: steps.sel.outputs.browser != '0'
         run: npx playwright install --with-deps chromium
       - if: steps.sel.outputs.browser != '0' && steps.pw.outputs.cache-hit != 'true'
@@ -85,8 +80,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ steps.pw.outputs.cache-primary-key }}
       # brook 12-14 (hub testing.md, the pr row): a PR runs the pr files its diff can affect; the whole tier when a shared
-      # foundation (package files, the hermetic preload, this workflow) changed. brook 2026-12-16: a pin-only bump selects by the
-      # phi files that moved (scripts/pin-diff.mjs; the nightly bump already ran the full suite on the new pin).
+      # foundation (package files, the hermetic preload, this workflow) changed.
       - run: node scripts/test.mjs --tier pr --browser --shard ${{ matrix.shard }} ${{ github.event_name == 'pull_request' && format('--affected --base {0}', github.event.pull_request.base.sha) || '' }} --flaky-out ${{ runner.temp }}/flaky.jsonl
       - if: always()
         uses: actions/upload-artifact@v4
@@ -123,8 +117,7 @@ jobs:
         run: |
           cat $RUNNER_TEMP/runs/*/flaky.jsonl > $RUNNER_TEMP/flaky.jsonl 2>/dev/null || true
           [ -s $RUNNER_TEMP/flaky.jsonl ] || exit 0
-          sha=$(node -p 'require("./package.json").phi.base.split("#").at(-1)')
-          git fetch --no-tags --depth=1 https://github.com/MisterBrookT/phi.git "$sha"
+          git fetch --no-tags --depth=1 https://github.com/MisterBrookT/phi.git main
           git show FETCH_HEAD:scripts/quarantine.mjs > scripts/quarantine.mjs
           node scripts/quarantine.mjs --pr ${{ github.event.pull_request.number }} --workflow test.yml $RUNNER_TEMP/flaky.jsonl
         env:

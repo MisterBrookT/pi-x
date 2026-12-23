@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Explicit Phi integration only. Neither npm install nor Pi discovery needs an app checkout.
-// Pass the host release or a local checkout; CI checks out the exact integration pin in .base.
+// Pass the host release or a local checkout; CI checks out phi's newest main in .base.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

@@ -6,9 +6,6 @@
   "keywords": [
     "pi-package"
   ],
-  "phi": {
-    "base": "git+https://github.com/MisterBrookT/phi.git#984f7763f47cf2a5fd8963cc122e7cf94c3e2edc"
-  },
   "license": "MIT",
   "type": "module",
   "engines": {
