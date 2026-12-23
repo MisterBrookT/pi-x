@@ -70,8 +70,8 @@ const capped = (m: any) => (remember(m), shouldCap(m) ? { ...m, contextWindow: c
 const ORIG = Symbol.for("phi.contextCap.orig");
 // brook 12-19: getModel returns one model (or undefined), the others a list. The getAvailable pair is async and reads the
 // providers directly, past getModels; the model picker and the available list come from it.
-const capResult = (r: any): any => typeof r?.then === "function" ? r.then(capResult) : Array.isArray(r) ? r.map(capped) : r ? capped(r) : r;
-const wrap = (models: object, orig: (...a: unknown[]) => any) => (...a: unknown[]) => capResult(orig.apply(models, a));
+const capResult = (r: unknown): unknown => r instanceof Promise ? r.then(capResult) : Array.isArray(r) ? r.map(capped) : r ? capped(r) : r;
+const wrap = (models: object, orig: (...a: unknown[]) => unknown) => (...a: unknown[]) => capResult(orig.apply(models, a));
 export function installContextCap(registry: any): boolean {
   const models = registry?.runtime?.models;
   if (!models || typeof models.getModels !== "function") return false;
@@ -97,9 +97,9 @@ const REGISTER = Symbol.for("phi.contextCap.register");
  * own session_start left the real windows (1M) readable for seconds (brook 12-24). Extensions get no runtime while they
  * load, hence the class; the original is kept so a /reload replaces this wrap instead of stacking on it. */
 export function capAtRegistration(): void {
-  const proto = ModelRuntime?.prototype as any;
+  const proto = ModelRuntime?.prototype as unknown as Record<PropertyKey, unknown> | undefined;
   const orig = proto?.[REGISTER] ?? proto?.registerVirtualModel;
-  if (typeof orig !== "function") return; // session_start still installs it, late
+  if (!proto || typeof orig !== "function") return; // session_start still installs it, late
   proto[REGISTER] = orig;
   proto.registerVirtualModel = function (this: unknown, ...a: unknown[]) { installContextCap({ runtime: this }); return orig.apply(this, a); };
 }
