@@ -226,9 +226,14 @@ export default function (pi: ExtensionAPI) {
   // 4u 11-13 ("remote on" gone after a reload): Pi clears this map on reload but keeps the object, so the wrap is done
   // once and calls whichever footer instance is current. A wrap that kept its own publishStatus went on calling the
   // instance the reload had just replaced, and a status set after the reload was not drawn until something else repainted.
+  // The hook is dropped at session_shutdown: Pi can set a status on the kept map before the next instance's footer is up,
+  // and this instance's pi throws by then.
+  let unwatch = () => {};
+  pi.on("session_shutdown", () => unwatch());
   const watchStatuses = (map: ReadonlyMap<string, string>) => {
     const m = map as Map<string, string> & { __phiWatched?: { publish: () => void } | true };
     const changed = () => { publishStatus(); requestPaint(); };
+    unwatch = () => { const w = m.__phiWatched; if (typeof w === "object" && w.publish === changed) w.publish = () => {}; };
     // (A map wrapped by the code before this fix carries `true`: wrap it again, once; its old hook calls a dead instance.)
     if (typeof m.__phiWatched === "object") { m.__phiWatched.publish = changed; return publishStatus(); }
     const slot = m.__phiWatched = { publish: changed };

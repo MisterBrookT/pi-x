@@ -109,3 +109,36 @@ test("after a reload, a status set on the same map is drawn by the new footer at
 	statuses.delete("phi-health");
 	assert.doesNotMatch(now.line(), /Working late/, "a cleared status goes at once too");
 });
+
+// tools 12-24: /reload printed "extension ctx is stale". Pi shuts the old instance down, then a status lands on the kept map
+// before the new footer is up: the old hook asked its dead pi for the host.
+test("between shutdown and the new footer, a status set on the map never reaches the old instance", async (t) => {
+	const statuses = new Map();
+	const instance = async () => {
+		const handlers = new Map(); let stale = false, fac;
+		const live = () => { if (stale) throw new Error("This extension ctx is stale after session replacement or reload."); };
+		const pi = { events: { on() {}, emit() {} }, on: (n, f) => handlers.set(n, [...(handlers.get(n) ?? []), f]), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {}, appendEntry() {}, sendMessage() {} };
+		withPhiHost(pi);
+		const events = pi.events;
+		Object.defineProperty(pi, "events", { get() { live(); return events; } });
+		footer(pi);
+		const ctx = { hasUI: true, cwd: join(home, "workspace/tools/phi"), sessionManager: { getSessionId: () => "s", getSessionFile: () => undefined, getLeafId: () => { live(); return null; }, getEntries: () => [], getBranch: () => [] }, ui: { setFooter: (f) => { fac = f; }, setWidget() {}, setStatus() {}, setWorkingMessage() {} } };
+		const fire = async (n, e = {}) => { for (const h of handlers.get(n) ?? []) await h(e, ctx); };
+		await fire("session_start");
+		const f = fac({ requestRender() {} }, { fg: (_c, s) => s }, { getExtensionStatuses: () => statuses, onBranchChange: () => () => {}, getGitBranch: () => "main" });
+		return { f, fire, kill: () => { stale = true; }, line: () => f.render(200).map(strip).join("\n") };
+	};
+	const old = await instance();
+	await old.fire("session_shutdown", { reason: "reload" });
+	old.kill();
+	assert.doesNotThrow(() => statuses.set("phi-health", "Working late until 22:09"));
+	assert.doesNotThrow(() => { statuses.delete("phi-health"); statuses.clear(); });
+	statuses.set("phi-health", "Working late until 22:09");
+	const now = await instance(); t.after(() => now.f.dispose());
+	assert.match(now.line(), /Working late/, "a status set in the gap is on the new footer");
+	statuses.delete("phi-health");
+	// A late shutdown of the old instance must not unhook the new one.
+	await old.fire("session_shutdown", { reason: "reload" });
+	statuses.set("phi-health", "Working late until 22:09");
+	assert.match(now.line(), /Working late/);
+});
