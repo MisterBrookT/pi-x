@@ -7,6 +7,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 export interface ContextPolicy { base: number; claudeMultiplier: number; overrides: Record<string, number> }
 const DEFAULT: ContextPolicy = { base: 350_000, claudeMultiplier: 1, overrides: {} };
 const limitFile = () => join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "context-limit.json");
@@ -67,17 +68,16 @@ const capped = (m: any) => (remember(m), shouldCap(m) ? { ...m, contextWindow: c
  * The catalog object outlives /reload, and so did the first wrap with the limit it was built with (brook 11-14: the
  * footer still read 200k after the cap went to 220K). So the wrap is redone whenever its limit is not this one. */
 const ORIG = Symbol.for("phi.contextCap.orig");
-// brook 12-19: getModel returns one model (or undefined), the others a list; scope is re-read first (models.yaml edits).
-const wrap = (models: object, name: string, orig: (...a: unknown[]) => any) => (...a: unknown[]) => {
-  const r = orig.apply(models, a);
-  return name === "getModel" ? (r ? capped(r) : r) : r.map(capped);
-};
+// brook 12-19: getModel returns one model (or undefined), the others a list. The getAvailable pair is async and reads the
+// providers directly, past getModels; the model picker and the available list come from it.
+const capResult = (r: unknown): unknown => r instanceof Promise ? r.then(capResult) : Array.isArray(r) ? r.map(capped) : r ? capped(r) : r;
+const wrap = (models: object, orig: (...a: unknown[]) => unknown) => (...a: unknown[]) => capResult(orig.apply(models, a));
 export function installContextCap(registry: any): boolean {
   const models = registry?.runtime?.models;
   if (!models || typeof models.getModels !== "function") return false;
   if (models[WRAPPED] === GENERATION) return true;
   // brook 12-19: Pi's ModelRuntime also looks up one model with models.getModel(provider, id), past the list wraps.
-  for (const name of ["getModels", "getAllModels", "getModel"] as const) {
+  for (const name of ["getModels", "getAllModels", "getModel", "getAvailable", "getAllAvailable"] as const) {
     // Undo an earlier wrap: the kept original, or (a wrap from before originals were kept) the class's own method.
     const kept = models[ORIG]?.[name], proto = Object.getPrototypeOf(models)?.[name];
     if (typeof kept === "function") models[name] = kept;
@@ -85,10 +85,23 @@ export function installContextCap(registry: any): boolean {
     const orig = models[name];
     if (typeof orig !== "function") continue;
     (models[ORIG] ??= {})[name] = orig;
-    models[name] = wrap(models, name, orig);
+    models[name] = wrap(models, orig);
   }
   models[WRAPPED] = GENERATION;
   return true;
+}
+
+const REGISTER = Symbol.for("phi.contextCap.register");
+/** Cap a runtime as soon as an extension registers a virtual model on it. chain.ts registers Auto, and Pi applies that before
+ * it picks the session's model and before any session_start handler, on start, resume and /reload. Installing the cap in our
+ * own session_start left the real windows (1M) readable for seconds (brook 12-24). Extensions get no runtime while they
+ * load, hence the class; the original is kept so a /reload replaces this wrap instead of stacking on it. */
+export function capAtRegistration(): void {
+  const proto = ModelRuntime?.prototype as unknown as Record<PropertyKey, unknown> | undefined;
+  const orig = proto?.[REGISTER] ?? proto?.registerVirtualModel;
+  if (!proto || typeof orig !== "function") return; // session_start still installs it, late
+  proto[REGISTER] = orig;
+  proto.registerVirtualModel = function (this: unknown, ...a: unknown[]) { installContextCap({ runtime: this }); return orig.apply(this, a); };
 }
 
 /** Models not reporting the cap; empty when the cap works. */

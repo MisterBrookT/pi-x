@@ -13,7 +13,7 @@ import { AGY_ACCOUNT, agyOutcome, agyUsage } from "./agy.ts";
 import { currentUsage } from "./accounts.ts";
 import { routingSpec } from "./routing-spec.ts";
 export { evidence };
-import { contextLimit, capContext, installContextCap, overLimit, refresh } from "./context-cap.ts";
+import { contextLimit, capAtRegistration, capContext, installContextCap, overLimit, refresh } from "./context-cap.ts";
 export { capContext };
 
 const home = dataDir;
@@ -128,6 +128,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 
 	// The footer reads the routed entry's level here too: only this file knows the session's role.
 	pi.events?.on("phi:auto-model:query", (q: any) => { q.model = effective; if (effective) q.thinking = autoThinking(key(effective), role); });
+	capAtRegistration();
 	pi.registerVirtualModel?.({ provider: "phi-auto", id: "auto", name: "Auto", contextWindow: contextLimit(), thinkingLevels: ["off", "low", "medium", "high"],
 		async route(request, ctx) {
 			registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; role = sessionRole(ctx);
@@ -155,7 +156,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	for (const ev of ["turn_start", "turn_end", "message_end", "agent_end"] as const) pi.on(ev as any, (_e: any, ctx: any) => { fresh(ctx?.model, ctx?.modelRegistry); });
 
 	pi.on("session_start", async (_e, ctx) => {
-		// Providers hand out fresh model objects per lookup; wrap the catalog so footer, compaction and dispatch all see the cap (CONTEXT_LIMIT).
+		// Already in place since Auto was registered (capAtRegistration); this is the check, and the fallback if Pi changes shape.
 		const wrapped = installContextCap(ctx.modelRegistry);
 		// The session's own model object may still carry an older cap (it was lowered in place): take the catalog's value.
 		fresh(ctx.model, ctx.modelRegistry);
