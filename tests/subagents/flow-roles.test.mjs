@@ -10,6 +10,9 @@ import { join, resolve } from 'node:path';
 import { createJiti } from 'jiti';
 import { setKnobs } from '../helpers/knobs-file.mjs';
 setKnobs(undefined); // a temp PHI_HOME with no config: the knob defaults
+// Isolated Pi agent dir by default: brook's own settings.json enabledModels must not scope these fake models in or out.
+const defaultAgentDir = mkdtempSync(join(tmpdir(), 'phi-roles-default-'));
+process.env.PI_CODING_AGENT_DIR = defaultAgentDir;
 
 import { hostServices } from '../../plugins/shared/host-services.ts';
 import { hostEvents } from '../helpers/host-events.mjs';
@@ -24,6 +27,9 @@ const { simplifySubagent, subagentRequest, simpleSubagentDescription } = await j
 
 const opus = { provider: 'phi-anthropic', id: 'claude-opus-5-5' };
 const family = [opus, { provider: 'phi-anthropic', id: 'claude-sonnet-5-5' }, { provider: 'phi-anthropic', id: 'claude-sonnet-5' }, { provider: 'openai', id: 'gpt-5.5' }];
+// There is no built-in role list: every test that needs a role's model seeds an explicit scratch models.yaml.
+const seedRoles = (text = 'worker: [phi-anthropic/claude-opus-5-5]\nscout: [phi-anthropic/claude-sonnet-5-5]\n') => writeFileSync(join(process.env.PHI_HOME, 'models.yaml'), text);
+const clearRoles = () => rmSync(join(process.env.PHI_HOME, 'models.yaml'), { force: true });
 const parent = thinking => ({ model: opus, thinking, available: family, knobs: host.readConfig?.().knobs });
 const start = (extra = {}) => ({ action: 'start', tasks: [{ agent: 'worker', task: 'Fix tests', ...extra }] });
 
@@ -70,7 +76,8 @@ test("roles carry no thinking of their own, even with settings that pin it", t =
   }
 });
 
-test("the model arg is any signed-in model; default = the role's models.yaml list", () => {
+test("the model arg is any signed-in model; default = the role's models.yaml list", t => {
+  seedRoles(); t.after(clearRoles);
   assert.equal(subagentRequest(start({ model: 'claude-sonnet-5-5' }), parent('high')).model, 'phi-anthropic/claude-sonnet-5-5:low');
   assert.equal(subagentRequest(start({ model: 'openai/gpt-5.5' }), parent('high')).model, 'openai/gpt-5.5:low');
   assert.equal(subagentRequest(start({ model: 'sonnet-5.5' }), parent('low')).model, 'phi-anthropic/claude-sonnet-5-5:low');
@@ -132,7 +139,8 @@ test('the default context is fresh: no role prefers fork and the wrapper always 
   assert.equal(subagentRequest(start(), parent('high')).context, 'fresh');
 });
 
-test('execute fills the parent model and effort from the live session', async () => {
+test('execute fills the parent model and effort from the live session', async t => {
+  seedRoles(); t.after(clearRoles);
   let sent;
   const tool = simplifySubagent({ name: 'subagent', execute: async (_id, params) => { sent = params; return { content: [] }; } }, () => 'xhigh');
   await tool.execute('t', start(), undefined, undefined, { model: opus, modelRegistry: { getAvailable: () => family } });
@@ -148,6 +156,7 @@ function launch(cwd, name, request) {
 }
 
 test('the spawned child gets the parent model and effort, the same extensions, and the global agent-dir instructions', async t => {
+  seedRoles(); t.after(clearRoles);
   const cwd = home(t);
   const globalFile = join(process.env.PI_CODING_AGENT_DIR, 'AGENTS' + '.md');
   let sent;

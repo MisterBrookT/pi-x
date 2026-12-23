@@ -6,7 +6,7 @@
 import { phiServices } from "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SettingsManager } from "@earendil-works/pi-coding-agent";
@@ -14,10 +14,12 @@ process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-nodefault-"));
 const agent = process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "phi-nodefault-agent-"));
 delete process.env.PI_SUBAGENT_CHILD; delete process.env.PI_SUBAGENT_PARENT_SESSION;
 const SETTINGS = join(agent, "settings.json");
-const saved = { defaultProvider: "phi-anthropic", defaultModel: "claude-opus-5-5", enabledModels: ["phi-auto/auto"], theme: "x" };
+// Explicit scratch scope: no enabledModels, so every registered model is eligible; Auto's order is the plain role list.
+const saved = { defaultProvider: "phi-anthropic", defaultModel: "claude-opus-5-5", theme: "x" };
 writeFileSync(SETTINGS, JSON.stringify(saved, null, 2));
 writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }, { id: "cx", label: "cx", provider: "codex", dir: process.env.PHI_HOME }] }));
 writeFileSync(join(process.env.PHI_HOME, "auth.json"), "{}");
+const { setAutoList } = await import("../helpers/auto-list.mjs");
 const { piSession, say } = await import("../helpers/pi-session.mjs");
 const { default: register } = await import("../../plugins/account/chain.ts");
 const { accountOrder, reportAnswer } = await import("../../plugins/account/route-log.ts");
@@ -36,7 +38,9 @@ test("a forced Auto fallback and a reload never change settings.json", { timeout
 	const pinned = await piSession(t, () => say("ok"), { extensions: [phiServices, register] });
 	const first = h.session.modelRuntime.getModels("anthropic")[0];
 	await pinned.session.setModel(pinned.session.modelRuntime.getModel(first.provider, first.id));
-	writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(process.env.PHI_HOME, "config.json"), "utf8")), models: { main: { provider: first.provider, family: "x", version: first.id }, fallback: { provider: "openai-codex", family: "codex", version: "gpt-5.3-codex" } } }));
+	// Auto's plain role list, explicit: the pinned first Anthropic model, then Codex.
+	rmSync(join(process.env.PHI_HOME, "models.yaml"), { force: true }); // drop the seeded default file
+	setAutoList([`${first.provider}/${first.id}`, "openai-codex/gpt-5.3-codex"]);
 	await h.session.setModel(h.session.modelRuntime.getModel("phi-auto", "auto"));
 	await h.session.modelRuntime.setRuntimeApiKey?.("openai-codex", "test");
 	await h.session.prompt("go"); await h.session.agent.waitForIdle();

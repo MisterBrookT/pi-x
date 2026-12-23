@@ -18,25 +18,9 @@ export const bindRoleHome = (home: HomeFn | undefined): void => { (globalThis as
 const agentDir = (): string => process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent");
 const roleHome = (): string => process.env.PHI_HOME ?? bound()?.() ?? agentDir();
 
-export const DEFAULT_MODELS_YAML = `# Model per role (after oh-my-pi's modelRoles). Each role: an ordered list; the first signed-in model wins.
-# Entry: provider/model-id, optional :thinking (off|minimal|low|medium|high|xhigh). /model in a session still overrides.
-# A session uses the first entry that is signed in and not out of quota, and returns to an earlier one after its reset.
-# Auto (phi-auto/auto) routes over the session's own role list (no role = plain); there is no separate Auto list.
-# desk and meta talk with brook: Opus 5.5 is the friendliest to talk with, not simply the strongest model.
-desk:
-  - phi-anthropic/claude-opus-5-5:medium
-meta:
-  - phi-anthropic/claude-opus-5-5:medium
-plain:
-  - phi-anthropic/claude-opus-5-5
-  - phi-codex/gpt-6.2-sol
-worker:
-  - phi-anthropic/claude-opus-5-5:low
-  - phi-codex/gpt-6.3-astra:low
-  - antigravity-acp/gemini-4-neon:low
-scout:
-  - phi-anthropic/claude-sonnet-5-5:low
-  - antigravity-acp/gemini-4-neon:low
+export const DEFAULT_MODELS_YAML = `# Ordered models by role. Each entry is provider/id, optionally followed by :effort.
+# Models must be available and in Pi's enabledModels scope when that scope is configured.
+{}
 `;
 
 export const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh"] as const;
@@ -78,6 +62,10 @@ const KEY = /^([A-Za-z_][\w-]*):[ \t]*(?:#.*)?$/, ITEM = /^( *)- +([A-Za-z0-9_][
 /** The plain form only: `role:` lines, each with `- provider/id[:thinking]` items, comments and blank lines. Returns what
  * yaml.parse would, or undefined for anything else (flow lists, quotes, anchors, a role with no items, ...): yaml reads it. */
 export function readSimpleYaml(text: string): Record<string, string[]> | undefined {
+	return /^(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*[ \t]*\{\}[ \t]*(?:#[^\r\n]*)?\s*$/.test(text) ? {} : readBlockRoles(text);
+}
+
+function readBlockRoles(text: string): Record<string, string[]> | undefined {
 	const out: Record<string, string[]> = {};
 	let list: string[] | undefined, indent: number | undefined;
 	for (const line of text.split(/\r?\n/)) {
@@ -114,12 +102,12 @@ export function readRoleModels(): { table: RoleTable; error?: string } {
 		if (!existsSync(path)) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(modelTarget(path), DEFAULT_MODELS_YAML, { flag: "wx" }); }
 		const mtime = statSync(path).mtimeMs;
 		if (cache?.path === path && cache.mtime === mtime) return cache;
-		let table = DEFAULTS, error: string | undefined;
+		let table = cache?.path === path ? cache.table : {}, error: string | undefined;
 		try { table = parseRoleModels(readFileSync(path, "utf8")); }
-		catch (e) { error = `${path}: ${(e as Error).message}; using the default models`; }
+		catch (e) { error = `${path}: ${(e as Error).message}; keeping the last valid roles`; }
 		cache = { path, mtime, table, error };
 		return cache;
-	} catch (e) { return { table: DEFAULTS, error: `${path}: ${(e as Error).message}; using the default models` }; }
+	} catch (e) { return { table: cache?.path === path ? cache.table : {}, error: `${path}: ${(e as Error).message}; keeping the last valid roles` }; }
 }
 
 /** @public the table (role -> ordered list). */
@@ -130,7 +118,7 @@ export const STANDARD_ROLES = ["desk", "meta", "plain", "worker", "scout"] as co
 /** The built-in list of a role (what a role with no key in the file falls back to). */
 export const defaultList = (role: string): RoleModel[] | undefined => DEFAULTS[role];
 /** A role's list: its key in the file, else the built-in default list. */
-export const roleList = (role: string): RoleModel[] | undefined => roleModels()[role] ?? DEFAULTS[role];
+export const roleList = (role: string): RoleModel[] | undefined => readRoleModels().table[role];
 
 // brook 12-20 "one model rule everywhere": every role is an ordered list; a session uses the first model that is signed in
 // and not out of quota. Whether a model is out is the account layer's answer (route-decide.ts decide(), the one rule Auto
@@ -145,13 +133,6 @@ const usable = (m: { provider: string; id: string }) => { try { return usableHoo
 export function pickForRole(role: string, available: { provider: string; id: string }[]): RoleModel | undefined {
 	const signed = (roleList(role) ?? []).filter(m => available.some(a => a.provider === m.provider && a.id === m.id));
 	return signed.find(usable) ?? signed[0];
-}
-
-/** Pure routing decision for a hand pin after its provider has no usable account. */
-export function fallbackForPinned(role: string, preferred: { provider: string; id: string }, available: { provider: string; id: string }[]): RoleModel | undefined {
-	if (usable(preferred)) return undefined;
-	const list = roleList(role) ?? [], at = list.findIndex(m => m.provider === preferred.provider && m.id === preferred.id);
-	return list.slice(at + 1).find(m => available.some(a => a.provider === m.provider && a.id === m.id) && usable(m));
 }
 
 // ---- The one writer (brook 12-19, /model roles tab). Keeps the file's comments (yaml Document API), validates the result
@@ -195,6 +176,7 @@ function writeRoleModels(role: string, edit: (doc: Yaml.Document.Parsed, y: type
 	const text = existsSync(path) ? readFileSync(path, "utf8") : DEFAULT_MODELS_YAML;
 	const y = yaml(), doc = y.parseDocument(text);
 	if (doc.errors.length) throw new Error(`${path}: ${doc.errors[0]!.message}; fix it by hand first`);
+	if (y.isMap(doc.contents)) doc.contents.flow = false;
 	edit(doc, y);
 	const out = doc.toString();
 	const table = parseRoleModels(out);
@@ -205,7 +187,6 @@ function writeRoleModels(role: string, edit: (doc: Yaml.Document.Parsed, y: type
 	const stamps = readApplyFile();
 	stamps.roles[role] = at;
 	writeAtomic(applyFile(), `${JSON.stringify(stamps)}\n`);
-	writePiScope(table);
 	return table;
 }
 
@@ -246,25 +227,6 @@ export async function withRoleApply<T>(fn: () => Promise<T>): Promise<T> {
 	try { return await fn(); } finally { applying().n--; }
 }
 export const isRoleApply = (): boolean => applying().n > 0;
-
-// ---- Pi's scope, a view only (#150, brook "one table, no separate chain"). Pi reads settings.json enabledModels for its
-// Ctrl+P cycle, /scoped-models and a new session's first model; phi writes it on every save as [phi-auto/auto, every role
-// entry once, in table order]. UI only: routing never reads it (Auto routes over the session's role list).
-const AUTO_MODEL = "phi-auto/auto";
-const settingsFile = () => join(agentDir(), "settings.json");
-function readSettings(): Record<string, unknown> | undefined {
-	try { const s = JSON.parse(readFileSync(settingsFile(), "utf8")); return s && typeof s === "object" ? s : undefined; } catch { return undefined; }
-}
-function writePiScope(table: RoleTable) {
-	const s = readSettings();
-	if (!s) return;
-	const seen = new Set<string>(), scope = [AUTO_MODEL];
-	for (const role of [...STANDARD_ROLES, ...Object.keys(table)]) for (const m of table[role] ?? DEFAULTS[role] ?? []) {
-		const k = `${m.provider}/${m.id}`;
-		if (!seen.has(k)) { seen.add(k); scope.push(formatEntry(m)); }
-	}
-	writeAtomic(settingsFile(), `${JSON.stringify({ ...s, enabledModels: scope }, null, 2)}\n`);
-}
 
 /** brook 12-21: `pi --model X` at launch pins X like /model: no role model is taken over it. Read from Pi's own argv. */
 export const launchModelPinned = (argv: readonly string[] = process.argv): boolean => argv.some(a => a === "--model" || a.startsWith("--model="));

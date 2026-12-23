@@ -12,11 +12,17 @@ import { phiState, seed } from "../helpers/phi-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "route-global-"));
 // The default order: Opus then Sol.
-process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "route-global-agent-"));
+const agent = process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "route-global-agent-"));
+writeFileSync(join(agent, "settings.json"), "{}"); // explicit scratch scope: no enabledModels, every registered model is eligible
+process.env.PHI_AGY = ""; // no Google row: these accounts are Claude and Codex only
 const DEFAULT_MODELS = [{ model: "phi-anthropic/claude-opus-5-5", family: "claude" }, { model: "phi-codex/gpt-6.2-sol", family: "codex" }];
 (await import("../helpers/auto-list.mjs")).setAutoList(DEFAULT_MODELS.map(m => m.model));
 const { default: register, evidence } = await import("../../plugins/account/chain.ts");
 const [OPUS, SOL] = DEFAULT_MODELS.map(s => s.model);
+// The registry Auto reads its eligible models from: the two role models, nothing else.
+const CATALOG = DEFAULT_MODELS.map(({ model }) => { const [provider, id] = model.split("/"); return { provider, id }; });
+const registry = { getAll: () => CATALOG, find: (provider, id) => CATALOG.find(m => m.provider === provider && m.id === id) ?? { provider, id } };
+const routeOf = async (vm, ctx) => (await vm.route({}, ctx)).model;
 
 test("a manual pick: quota, 5xx and timeout errors never switch the model or write the Auto route", async () => {
 	const handlers = {}, switches = [];
@@ -35,12 +41,12 @@ test("on Auto, 5xx and timeouts never move the route; only a quota error does", 
 	writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }, { id: "cx", label: "cx", provider: "codex", dir: process.env.PHI_HOME }] })); writeFileSync(join(process.env.PHI_HOME, "auth.json"), "{}");
 	const handlers = {}; let vm;
 	register({ on: (n, f) => handlers[n] = f, registerVirtualModel: v => vm = v });
-	const ctx = { model: { provider: "phi-auto", id: "auto" }, sessionManager: { getSessionId: () => "s" }, modelRegistry: { find: (provider, id) => ({ provider, id }) } };
+	const ctx = { model: { provider: "phi-auto", id: "auto" }, sessionManager: { getSessionId: () => "s" }, modelRegistry: registry };
 	const { accountOrder, reportAnswer } = await import("../../plugins/account/route-log.ts");
 	const fam = m => m.provider.includes("codex") ? "codex" : "claude", hit = (m, s, id, scope) => reportAnswer(`${m.provider}/${m.id}`, fam(m), s, id, { kind: "limit", scope });
 	const turn = async errorMessage => {
 		await handlers.before_agent_start({}, ctx);
-		const routed = vm.route({}, ctx).model;
+		const routed = await routeOf(vm, ctx);
 		// What the provider does on a real limit: spend the attempt and name the account in the receipt.
 		if (/429/.test(errorMessage)) hit(routed, "s", "own", "model");
 		handlers.turn_end({ message: { role: "assistant", stopReason: "error", errorMessage }, messageEntryId: "failed" }, ctx);
@@ -71,26 +77,26 @@ test("a reported failure is written at once: kept when the next account answers,
 	writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "a", label: "a" }, { id: "b", label: "b" }, { id: "c", label: "c" }, { id: "cx", label: "cx", provider: "codex", dir: home }] })); writeFileSync(join(home, "auth.json"), "{}");
 	const handlers = {}; let vm;
 	register({ on: (n, f) => handlers[n] = f, registerVirtualModel: v => vm = v });
-	const ctx = { model: { provider: "phi-auto", id: "auto" }, sessionManager: { getSessionId: () => "s2" }, modelRegistry: { find: (provider, id) => ({ provider, id }) } };
+	const ctx = { model: { provider: "phi-auto", id: "auto" }, sessionManager: { getSessionId: () => "s2" }, modelRegistry: registry };
 	const { accountOrder, reportAnswer } = await import("../../plugins/account/route-log.ts");
 	const fam = m => m.provider.includes("codex") ? "codex" : "claude", hit = (m, s, id, scope) => reportAnswer(`${m.provider}/${m.id}`, fam(m), s, id, { kind: "limit", scope });
 	const { readEvents } = await import("../../plugins/account/route-log.ts");
 	const logged = () => readEvents(home).map(e => [e.account, e.kind, e.scope, e.model]);
 	await handlers.before_agent_start({}, ctx);
 	const order = m => accountOrder(`${m.provider}/${m.id}`, fam(m), "s2");
-	let m = vm.route({}, ctx).model;
+	let m = await routeOf(vm, ctx);
 	assert.deepEqual(order(m), ["a", "b", "c"]);
 	hit(m, "s2", "a", "model");
 	assert.deepEqual(logged(), [["a", "limit", "model", OPUS]], "before the request ends");
 	handlers.turn_end({ message: { role: "assistant", stopReason: "stop" }, messageEntryId: "ok" }, ctx);
-	assert.deepEqual(order(vm.route({}, ctx).model), ["b", "c"], "the next request does not start on the limited account");
+	assert.deepEqual(order(await routeOf(vm, ctx)), ["b", "c"], "the next request does not start on the limited account");
 	// The main request is still open when a side question routes; its late report is still kept.
-	m = vm.route({}, ctx).model;
-	vm.route({}, ctx);
+	m = await routeOf(vm, ctx);
+	await vm.route({}, ctx);
 	hit(m, "s2", "b", "account");
 	assert.deepEqual(logged().at(-1), ["b", "limit", "account", OPUS]);
 	// A final error that does not read like a limit (401) still moves on, because an account reported it.
-	const routed = vm.route({}, ctx).model;
+	const routed = await routeOf(vm, ctx);
 	assert.deepEqual([routed.id, order(routed)], ["claude-opus-5-5", ["c"]]);
 	hit(routed, "s2", "c", "account");
 	handlers.turn_end({ message: { role: "assistant", stopReason: "error", errorMessage: "401 unauthorized" }, messageEntryId: "e" }, ctx);

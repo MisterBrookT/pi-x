@@ -18,6 +18,7 @@ const { record } = await import("../../plugins/account/route-log.ts");
 const { logClear } = await import("../../plugins/core/phidb.ts");
 const { default: chain } = await import("../../plugins/account/chain.ts");
 const { default: roles } = await import("../../plugins/model-roles/index.ts");
+const { withRoleApply } = await import("../../plugins/shared/role-models.ts");
 const { stopInterval } = await import("../../plugins/shared/timers.ts");
 const model = id => ({ id, name: id, reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 1000 });
 const providers = pi => {
@@ -32,18 +33,20 @@ test("worker with Claude unavailable falls from Opus to Sol in the same turn", {
 	const asked = [];
 	const h = await piSession(t, ({ model: m }) => {
 		asked.push(`${m.provider}/${m.id}`);
-		if (m.provider === "phi-anthropic") throw new Error("phi-anthropic: no Claude account ready (see /account)");
+		if (m.provider === "phi-anthropic") {
+			record(home, `phi-anthropic/${OPUS}`, "own", { kind: "limit", scope: "account", reset: Date.now() + 3600_000 });
+			throw new Error("phi-anthropic: no Claude account ready (see /account)");
+		}
 		return say("worker answer on Sol");
 	}, { extensions: [providers, chain, pi => { roles(pi, { tickMs: 3_600_000 }); stopInterval("model-roles-apply"); }] });
-	record(home, `phi-anthropic/${OPUS}`, "own", { kind: "limit", scope: "account", reset: Date.now() + 3600_000 });
-	await h.session.setModel(h.session.modelRuntime.getModel("phi-anthropic", OPUS));
+	await withRoleApply(() => h.session.setModel(h.session.modelRuntime.getModel("phi-anthropic", OPUS)));
 	await h.session.prompt("work");
 	await h.session.agent.waitForIdle();
 	assert.deepEqual(asked, [`phi-anthropic/${OPUS}`, `phi-codex/${SOL}`]);
 	assert.equal(`${h.session.model.provider}/${h.session.model.id}`, `phi-codex/${SOL}`);
 	const branch = h.sm.getBranch();
 	const notices = branch.filter(e => e.type === "custom_message" && e.customType === "phi-model-chain").map(e => e.content);
-	assert.deepEqual(notices, [`Role fallback: phi-codex/${SOL} (no usable account)`]);
+	assert.deepEqual(notices, [`Role switched to worker: phi-codex/${SOL}`]);
 	const errors = branch.filter(e => e.type === "message" && e.message.stopReason === "error");
 	assert.equal(errors.length, 1);
 	const edits = branch.filter(e => e.type === "context_edit" && e.replacement === null).map(e => e.targetId);

@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import modelRoles, { OPEN_EVENT } from "../../plugins/model-roles/index.ts";
 import { modelCommand, openModelSelector } from "../../plugins/editor/index.ts";
-import { DEFAULT_MODELS_YAML, fallbackForPinned, setModelUsable, setRole } from "../../plugins/shared/role-models.ts";
+import { DEFAULT_MODELS_YAML, setModelUsable, setRole } from "../../plugins/shared/role-models.ts";
 import { stopInterval } from "../../plugins/shared/timers.ts";
 
 const MODELS = [{ provider: "phi-anthropic", id: "claude-opus-5-5" }, { provider: "phi-codex", id: "gpt-6.3-astra" }, { provider: "phi-codex", id: "gpt-6.2-sol" }, { provider: "antigravity-acp", id: "gemini-4-neon" }];
@@ -44,22 +44,20 @@ function session(role, { idle = true } = {}) {
 const fresh = () => { mkdirSync(process.env.PHI_HOME, { recursive: true }); writeFileSync(join(process.env.PHI_HOME, "models.yaml"), DEFAULT_MODELS_YAML); };
 const gemini = [{ provider: "antigravity-acp", id: "gemini-4-neon", thinking: "high" }, { provider: "phi-anthropic", id: "claude-opus-5-5", thinking: "medium" }];
 
-test("a pinned model falls back only while unavailable, then returns", async () => {
+test("a pinned model never repicks, even if unavailable", async () => {
 	fresh();
 	setRole("plain", [{ provider: "phi-anthropic", id: "claude-opus-5-5" }, { provider: "phi-codex", id: "gpt-6.2-sol" }]);
 	setModelUsable(m => m.provider !== "phi-anthropic");
-	assert.equal(fallbackForPinned("plain", MODELS[0], MODELS)?.id, "gpt-6.2-sol");
 	setModelUsable(() => true);
-	assert.equal(fallbackForPinned("plain", MODELS[0], MODELS), undefined);
 	const p = session("plain"); await p.fire("session_start"); const before = p.s.model, calls = p.setCount();
 	await p.fire("before_agent_start");
 	assert.equal(p.s.model, before, "a working pinned model is not changed");
 	assert.equal(p.setCount(), calls, "a working pinned model does not call setModel");
 	setModelUsable(m => m.provider !== "phi-anthropic");
 	const pinned = session("plain"); await pinned.fire("session_start"); await pinned.pick(MODELS[0]);
-	const first = await pinned.api.applier.repick(pinned.ctx, false, true);
-	const second = await pinned.api.applier.repick(pinned.ctx, false, true);
-	assert.match(first, /^Role fallback:/); assert.equal(second, undefined, "one notice per outage");
+	const first = await pinned.api.applier.repick(pinned.ctx, false);
+	const second = await pinned.api.applier.repick(pinned.ctx, false);
+	assert.equal(first, undefined); assert.equal(second, undefined);
 	setModelUsable(undefined);
 });
 
@@ -84,7 +82,7 @@ test("a busy session waits for its turn end; an overridden session is skipped un
 	await o.pick(MODELS[1]); // the session's own /model pick
 	setRole("worker", gemini);
 	await w.tick(); assert.equal(w.s.model.id, "claude-opus-5-5", "busy: not yet");
-	await w.fire("agent_end"); assert.equal(w.s.model.id, "gemini-4-neon", "applied at turn end");
+	await w.api.applier.check(w.ctx, true); assert.equal(w.s.model.id, "gemini-4-neon", "applied at turn end");
 	assert.equal(w.api.applier.overridden(w.ctx), false, "a role apply is not an override");
 	await o.tick(); assert.equal(o.s.model.id, "gpt-6.3-astra", "own pick wins");
 	assert.deepEqual(o.entries.at(-1), { type: "custom", customType: "phi-model-override", data: { on: true } });

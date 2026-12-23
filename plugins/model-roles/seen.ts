@@ -8,15 +8,17 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { defaultList, readRoleModels, roleModelsFile, THINKING, type RoleModel } from "../shared/role-models.ts";
 import { rolesOf, type ModelInfo } from "./state.ts";
+import { modelScope } from "../shared/model-scope.ts";
 
-export interface PageModel { provider: string; id: string; name?: string; signedIn: boolean }
-export const seenFile = () => join(dirname(roleModelsFile()), "models-seen.json");
+export interface PageModel { provider: string; id: string; name?: string; signedIn: boolean; eligible?: boolean }
+export const seenFile = (sid?: string) => join(dirname(roleModelsFile()), sid ? `models-seen-${sid}.json` : "models-seen.json");
 
 /** The models Pi sees and whether each is signed in. */
-export async function seenModels(): Promise<PageModel[]> {
+export async function seenModels(sid?: string): Promise<PageModel[]> {
 	try {
-		const s = JSON.parse(readFileSync(seenFile(), "utf8")) as { models?: ModelInfo[] };
-		if (Array.isArray(s.models) && s.models.length) return s.models.map(m => ({ provider: m.provider, id: m.id, name: m.name, signedIn: !!m.signed }));
+		const s = JSON.parse(readFileSync(seenFile(sid), "utf8")) as { models?: ModelInfo[]; scope?: string };
+		const currentScope = JSON.stringify(modelScope(undefined, []));
+		if (Array.isArray(s.models) && s.models.length) return s.models.map(m => ({ provider: m.provider, id: m.id, name: m.name, signedIn: !!m.signed, eligible: !!sid && s.scope === currentScope && m.eligible }));
 	} catch { /* no session wrote it yet */ }
 	const { ModelRuntime, getAgentDir } = await import("@earendil-works/pi-coding-agent");
 	const dir = getAgentDir();
@@ -26,8 +28,8 @@ export async function seenModels(): Promise<PageModel[]> {
 }
 
 /** The GET body: each role's list (its key, else the default list) with signed-in per entry. `auto` is metadata naming roles that use defaults. */
-export async function modelRolesBody() {
-	const { table, error } = readRoleModels(), models = await seenModels();
+export async function modelRolesBody(sid?: string) {
+	const { table, error } = readRoleModels(), models = await seenModels(sid);
 	const on = (m: RoleModel) => models.some(x => x.provider === m.provider && x.id === m.id && x.signedIn);
 	const roles: Record<string, (RoleModel & { signedIn: boolean })[]> = {}, defaults: Record<string, RoleModel[]> = {}, auto: string[] = [];
 	for (const role of rolesOf(table)) {

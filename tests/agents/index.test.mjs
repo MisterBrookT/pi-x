@@ -5,6 +5,11 @@
 import test from "node:test";
 import { EventEmitter } from "node:events";
 import assert from "node:assert/strict";
+import { mkdtempSync as mkAgentDir } from "node:fs";
+import { tmpdir as agentTmp } from "node:os";
+import { join as agentJoin } from "node:path";
+// An isolated Pi agent dir: brook's own settings.json enabledModels must not scope these fake models out.
+process.env.PI_CODING_AGENT_DIR = mkAgentDir(agentJoin(agentTmp(), "phi-agents-index-"));
 import registerAgents from "../../plugins/agents/index.ts";
 import agentsConfig from "./fixtures/roles.mjs";
 import { loadAgents } from "../../plugins/agents/config.ts";
@@ -39,7 +44,8 @@ function fakePi({ entries = [], roles = agentsConfig, auth = true } = {}) {
 	return { events: pi.events, s, ctx, notes, appended, prompt, start: () => handlers.get("session_start")({}, ctx), command: (a) => commands.get("agent").handler(a, ctx), commands, input: (text) => handlers.get("input")({ text }, ctx) };
 }
 
-const withEnv = async (v, f) => { const old = process.env.PHI_AGENT; if (v === undefined) delete process.env.PHI_AGENT; else process.env.PHI_AGENT = v; try { return await f(); } finally { if (old === undefined) delete process.env.PHI_AGENT; else process.env.PHI_AGENT = old; } };
+const withEnv = async (v, f) => { const child = process.env.PI_SUBAGENT_CHILD; delete process.env.PI_SUBAGENT_CHILD; /* a test run inside a subagent must not skip the plain pick */ try { return await withAgentEnv(v, f); } finally { if (child !== undefined) process.env.PI_SUBAGENT_CHILD = child; } };
+const withAgentEnv = async (v, f) => { const old = process.env.PHI_AGENT; if (v === undefined) delete process.env.PHI_AGENT; else process.env.PHI_AGENT = v; try { return await f(); } finally { if (old === undefined) delete process.env.PHI_AGENT; else process.env.PHI_AGENT = old; } };
 
 test("role tools query reports only the applied policy, never guessed or mutable permissions", async () => {
 	const query = p => { const q = {}; p.events.emit("phi:role-tools:query", q); return q; };
@@ -67,6 +73,7 @@ test("no PHI_AGENT in a session with messages: nothing changes (plain pi)", asyn
 // the orchestrator role with meta; keep the full toolset (it may start subagents); one shared prompt; the area comes from
 // the session name and its child sessions on the board, not from the prompt."
 test("PHI_AGENT=meta at start: pi's prompt + the role's prompt with the session name, every tool, model claude-opus-5-5 and thinking medium; the env is consumed", async () => {
+	table("meta: [phi-anthropic/claude-opus-5-5:medium]\n"); // the scratch table names the role: there is no built-in default list
 	const p = fakePi();
 	await withEnv("meta", async () => { await p.start(); assert.equal(process.env.PHI_AGENT, undefined, "a pi started from this session's bash is not meta too"); });
 	assert.deepEqual(p.s.tools, ALL, "full toolset"); assert.equal(p.s.model.id, "claude-opus-5-5"); assert.equal(p.s.thinking, "medium");
@@ -75,6 +82,7 @@ test("PHI_AGENT=meta at start: pi's prompt + the role's prompt with the session 
 	assert.ok(o.appendSystemPrompt.startsWith("user append\n\n## You are a meta session"));
 	assert.match(o.appendSystemPrompt, /this session's name \(Tool\)/, "{{session}} = the session name");
 	assert.deepEqual(p.appended, [{ customType: "phi-agent", data: { role: "meta" } }], "kept for /reload and resume");
+	table(undefined);
 });
 
 // No personal definitions are bundled with the extension.
@@ -145,7 +153,7 @@ test("a model without auth or not found: a warning, the session's model stays", 
 
 // brook 12-18: "choose the model by role from one config table he edits": ~/.phi/models.yaml (here the temp PHI_HOME),
 // set only when a role is newly taken; /reload and resume keep a /model pick.
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tempKnobsHome } from "../helpers/knobs-file.mjs";
@@ -159,16 +167,17 @@ test("12-18 brook: the models.yaml table drives desk/meta/plain picks; an unavai
 	const fresh = fakePi();
 	await withEnv(undefined, () => fresh.start());
 	assert.equal(fresh.s.model.id, "claude-opus-5-5", "a brand-new plain session takes table plain"); assert.equal(fresh.s.thinking, "xhigh");
-	table(undefined);
+	table("desk: [phi-anthropic/claude-opus-5-5:medium]\n"); // explicit scratch role: no built-in default list exists
 	const d = fakePi();
 	await withEnv("desk", () => d.start());
 	assert.equal(d.s.model.id, "claude-opus-5-5"); assert.equal(d.s.thinking, "medium");
+	table(undefined);
 	assert.equal(agentsConfig.meta.model, undefined); assert.equal(agentsConfig.desk.thinking, undefined, "the table has them");
 	assert.equal(agentsConfig.desk.tools, undefined, "desk keeps the normal session tool inventory");
 });
 
 test("12-18 brook: a /reload or resume after /model keeps the picked model", async () => {
-	table(undefined);
+	table("meta: [phi-anthropic/claude-opus-5-5:medium]\n");
 	const p = fakePi();
 	await withEnv("meta", () => p.start());
 	assert.equal(p.s.model.id, "claude-opus-5-5");
@@ -178,13 +187,19 @@ test("12-18 brook: a /reload or resume after /model keeps the picked model", asy
 	await withEnv(undefined, () => again.start()); // /reload: a fresh extension instance, the saved role
 	assert.equal(again.s.model.id, "gpt-6.3-astra"); assert.equal(again.s.thinking, "high");
 	assert.match(again.prompt().appendSystemPrompt, /meta session/, "the role itself is still applied");
+	table(undefined);
 });
 
-test("12-18 brook: a bad models.yaml shows an error and uses the defaults", async () => {
+test("12-18 brook: a bad models.yaml shows an error and keeps the last valid roles, never defaults", async () => {
+	table("meta: [phi-codex/gpt-6.3-astra:minimal]\n");
+	const ok = fakePi();
+	await withEnv("meta", () => ok.start());
+	assert.equal(ok.s.model.id, "gpt-6.3-astra"); assert.equal(ok.s.thinking, "minimal");
 	table("meta: nope\n");
+	utimesSync(join(tempKnobsHome(), "models.yaml"), new Date(), new Date(Date.now() + 5000)); // a new mtime, so the cached read refreshes
 	const p = fakePi();
 	await withEnv("meta", () => p.start());
-	assert.equal(p.s.model.id, "claude-opus-5-5"); assert.equal(p.s.thinking, "medium");
-	assert.match(p.notes.find(n => n.level === "error").m, /models\.yaml: meta: must be a list/);
+	assert.equal(p.s.model.id, "gpt-6.3-astra", "the last valid pick, not the session's own model or a default"); assert.equal(p.s.thinking, "minimal");
+	assert.match(p.notes.find(n => n.level === "error").m, /models\.yaml: meta: must be a list.*keeping the last valid roles/);
 	table(undefined);
 });

@@ -10,7 +10,7 @@ export function rolesOf(table: Record<string, unknown>): string[] {
 	return [...STANDARD_ROLES, ...Object.keys(table).filter(k => !(STANDARD_ROLES as readonly string[]).includes(k))];
 }
 
-export interface ModelInfo { provider: string; id: string; name?: string; signed: boolean }
+export interface ModelInfo { provider: string; id: string; name?: string; signed: boolean; eligible?: boolean }
 export type Action =
 	| "up" | "down" | "enter" | "back" | "save" | "remove" | "moveUp" | "moveDown"
 	| { type: "type"; text: string } | "backspace";

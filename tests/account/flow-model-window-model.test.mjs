@@ -3,8 +3,8 @@
 // reload, turn-end, scope change and fast-mode rejection. It must reproduce e1c3ba9d, d6605193 and bd46152d."
 // The real chain plugin (account/chain.ts) and context cap run against a fake Pi: a catalog that hands out fresh model
 // objects, one session model object, handlers re-registered on every reload (the catalog object outlives it).
-//  W1 after a pick, a reload or a turn edge, the session's model reads window = min(real, limit) if scoped, else real;
-//     every catalog lookup reads the same (e1c3ba9d: an older code's wrap survived reload; d6605193: a stale object
+//  W1 after a pick, a reload or a turn edge, the session's model reads window = min(real, limit) for every model, scoped or not;
+//     every catalog lookup reads the same; the cap is physical, so scope no longer matters (e1c3ba9d: an older code's wrap survived reload; d6605193: a stale object
 //     handed in during a turn; bd46152d: a picked object built under an old cap);
 //  W2 a model Anthropic refused fast mode for stays refused after any reload or restart (b7358111).
 // Reproduced by reverting each fix in place (paths moved since): see docs/method/properties.md.
@@ -16,8 +16,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { check, fc } from "../helpers/props.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-window-model-"));
-// brook 12-20 (one model rule): models.yaml models are scoped too; this test drives scope by enabledModels alone, so its
-// models.yaml names none of the catalog; Pi's enabledModels is only a UI scope and is never a routing source.
+// brook 12-20 (one model rule): Pi's enabledModels is only a UI scope and never a routing source; the cap is physical (#245),
+// so scope edits stay in the sequence to prove they change nothing.
 writeFileSync(join(process.env.PHI_HOME, "models.yaml"), "desk:\n  - other/none\n");
 const agent = process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "phi-window-agent-"));
 const { default: register } = await import("../../plugins/account/chain.ts");
@@ -28,8 +28,7 @@ const CATALOG = [["phi-anthropic", "claude-opus-5-5", 1_000_000], ["phi-anthropi
 const SCOPES = [["*"], ["phi-anthropic/claude-opus-5-5"], ["phi-codex/*"], [], ["phi-anthropic/*", "other/big"]];
 const LIMITS = [220_000, 250_000, 180_000];
 class Models { getModels() { return CATALOG.map(([provider, id, contextWindow]) => ({ provider, id, contextWindow, api: "anthropic-messages" })); } getAllModels() { return this.getModels(); } }
-const inScope = (scope, m) => scope.some(p => p.endsWith("*") ? `${m.provider}/${m.id}`.startsWith(p.slice(0, -1)) : p === `${m.provider}/${m.id}`);
-const want = (w, m) => { const real = CATALOG.find(([p, id]) => p === m.provider && id === m.id)[2]; return inScope(w.scope, m) ? Math.min(real, w.limit) : real; };
+const want = (w, m) => Math.min(CATALOG.find(([p, id]) => p === m.provider && id === m.id)[2], w.limit);
 
 let clock = 1e9;
 const setScope = s => { const f = join(agent, "settings.json"); writeFileSync(f, JSON.stringify({ enabledModels: s })); clock += 10; utimesSync(f, clock, clock); };
@@ -72,7 +71,7 @@ function step(w, o) {
 	if (o.op === "fastReject") { const m = pickOf(o.i); fast.recordFastModeFallback(m); w.refused.add(`${m.provider}/${m.id}`); }
 }
 
-test("W1+W2: window = min(real, limit) iff scoped, after any pick, reload and turn edge; fast refusals stick", () => {
+test("W1+W2: window = min(real, limit) for every model, after any pick, reload and turn edge; fast refusals stick", () => {
 	fast.setFastModeEnabled(true);
 	check(fc.property(fc.nat(SCOPES.length - 1), fc.nat(LIMITS.length - 1), fc.array(fc.oneof(...ops), { maxLength: 14 }), (s, l, seq) => {
 		fast.clearFastModeFallbacks();

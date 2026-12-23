@@ -43,7 +43,7 @@ const handlers = {};
 let vm;
 chain({ on: (n, f) => { handlers[n] = f; }, registerVirtualModel: v => { vm = v; }, events: { on() {}, emit() {} }, sendMessage() {} });
 
-test("one table: no `auto` key, nothing migrated; routing reads the role list; a save writes Pi's scope as a view", async () => {
+test("one table: no `auto` key, nothing migrated; routing reads the role list; a save leaves Pi scope alone", async () => {
 	await handlers.session_start({ reason: "startup" }, { modelRegistry: { getAll: () => CATALOG, find: () => undefined }, ui: {}, sessionManager: { getSessionId: () => "s0" } });
 	assert.doesNotMatch(readFileSync(YAML, "utf8"), /^auto:/m, "settings.json enabledModels is not migrated into an auto key");
 	assert.equal(roleList("auto"), undefined, "no built-in auto list");
@@ -53,10 +53,9 @@ test("one table: no `auto` key, nothing migrated; routing reads the role list; a
 	assert.deepEqual(config(CATALOG).chain, [OPUS], "settings.json enabledModels is not read for routing");
 	setRole("plain", [ref(OPUS), { ...ref(ASTRA), thinking: "low" }]);
 	const s = JSON.parse(readFileSync(SETTINGS, "utf8"));
-	assert.equal(s.enabledModels[0], "phi-auto/auto");
-	assert.deepEqual(new Set(s.enabledModels.slice(1).map(e => e.replace(/:\w+$/, ""))).size, s.enabledModels.length - 1, "each model once");
-	for (const k of [NEON, FABLE, OPUS, ASTRA]) assert.ok(s.enabledModels.some(e => e.startsWith(k)), `${k} from the table is in Pi's view`);
+	assert.deepEqual(s.enabledModels, [ASTRA]);
 	assert.equal(s.theme, "x", "other settings stay");
+	writeFileSync(SETTINGS, "{}");
 });
 
 test("a role falls through on quota and comes back after the reset (the same rule as Auto)", () => {
@@ -74,21 +73,21 @@ test("a role falls through on quota and comes back after the reset (the same rul
 	finally { Date.now = real; }
 });
 
-test("Auto applies each entry's own effort: a fall-through changes it with the model, the return after reset restores it", t => {
+test("Auto applies each entry's own effort: a fall-through changes it with the model, the return after reset restores it", async t => {
 	logClear("route-event", home); agyQuota(40);
 	const plain = roleList("plain"); t.after(() => setRole("plain", plain));
 	setRole("plain", [{ ...ref(NEON), thinking: "high" }, { ...ref(FABLE), thinking: "medium" }, ref(OPUS)]);
 	const ctx = { modelRegistry: { getAll: () => CATALOG, find: (p, id) => CATALOG.find(m => m.provider === p && m.id === id) }, sessionManager: { getSessionId: () => "a1" } };
-	const route = () => { const r = vm.route({ thinkingLevel: "low" }, ctx); return `${key(r.model)}:${r.thinkingLevel}`; };
-	assert.equal(route(), `${NEON}:high`);
+	const route = async () => { const r = await vm.route({ thinkingLevel: "low" }, ctx); return `${key(r.model)}:${r.thinkingLevel}`; };
+	assert.equal(await route(), `${NEON}:high`);
 	const now = Date.now(), reset = now + 3600_000;
 	record(home, NEON, "google-agy", { kind: "limit", scope: "account", reset }, now);
-	assert.equal(route(), `${FABLE}:medium`, "fall-through: Fable at its own effort");
+	assert.equal(await route(), `${FABLE}:medium`, "fall-through: Fable at its own effort");
 	record(home, FABLE, "own", { kind: "limit", scope: "model", reset }, now);
-	assert.equal(route(), `${OPUS}:low`, "an entry with no :thinking keeps the session's level");
+	assert.equal(await route(), `${OPUS}:low`, "an entry with no :thinking keeps the session's level");
 	agyQuota(80, reset + 1000);
 	const real = Date.now; Date.now = () => reset + 2000;
-	try { assert.equal(route(), `${NEON}:high`, "back to Neon at high after its reset"); } finally { Date.now = real; }
+	try { assert.equal(await route(), `${NEON}:high`, "back to Neon at high after its reset"); } finally { Date.now = real; }
 });
 
 function roleSession(role, { model, entries = [] } = {}) {
@@ -121,7 +120,7 @@ test("Auto and a role skip empty Claude for Astra and return on fresh quota", as
 		seed(home, "accounts-usage.json", { own: { left, checkedAt: Date.now() } });
 		await r.fire("before_agent_start");
 		assert.equal(key(r.s.model), expected);
-		assert.equal(key(vm.route({}, r.ctx).model), expected);
+		assert.equal(key((await vm.route({}, r.ctx)).model), expected);
 	}
 });
 
@@ -170,7 +169,7 @@ test("a limit already on record moves a role session at the turn start, before a
 	assert.equal(key(r.s.model), FABLE); assert.equal(r.s.thinking, "medium");
 });
 
-test("a session's own /model pick stays while its model works; with no usable account it falls back once and keeps the pin", async () => {
+test("a session's own /model pick stays even with no usable account", async () => {
 	logClear("route-event", home); agyQuota(40);
 	const r = roleSession("desk");
 	await r.fire("session_start", { reason: "startup" });
@@ -181,11 +180,9 @@ test("a session's own /model pick stays while its model works; with no usable ac
 	record(home, NEON, "google-agy", { kind: "limit", scope: "account", reset: Date.now() + 3600_000 });
 	await r.fire("turn_end", { message: { role: "assistant", stopReason: "error" }, messageEntryId: "e1" });
 	const out = await r.fire("agent_before_settle", { outcome: "error" });
-	assert.equal(out?.continue, true);
-	assert.deepEqual(out.entries[0], { type: "context_edit", targetId: "e1", replacement: null });
-	assert.equal(out.entries[1].content, `Role fallback: ${FABLE} (no usable account)`, "one line, said as it is");
-	assert.equal(key(r.s.model), FABLE);
-	assert.equal(r.api.applier.overridden(r.ctx), true, "the pin is kept for the return");
+	assert.equal(out, undefined);
+	assert.equal(key(r.s.model), NEON);
+	assert.equal(r.api.applier.overridden(r.ctx), true);
 });
 
 test("`pi --model phi-auto/auto` at launch is a pin: role plain is not applied over it", async () => {
