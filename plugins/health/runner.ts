@@ -4,8 +4,9 @@ import { homedir } from "node:os";
 import { accounts, outcomes, type AccountOutcome } from "../account/accounts.ts";
 import { kvGet, kvSet, logAdd } from "../core/phidb.ts";
 import { configProblem, readConfig } from "../core/config.ts";
-import { checkDisk, checkMemory, phiDirHints, readFreeBytes, readMemory, readSwapBytes, type MemoryState } from "./resources.ts";
+import { checkDisk, checkMemory, readFreeBytes, readMemory, readSwapBytes, type MemoryState } from "./resources.ts";
 import { quietly } from "../core/stale.ts";
+import { diskHints, indexRun } from "./child.ts";
 
 export const HEALTH = "health";
 /** `run`: the source run the result is about (the nightly's `at`); its alert is sent once per run, never reminded. */
@@ -182,7 +183,7 @@ export const CHECKS: Check[] = [
 	{ id: "nightly", run: () => checkNightly(kvGet<Nightly | undefined>("nightly", undefined)) },
 	{ id: "pi-bump", run: () => checkPiBump(kvGet<Nightly | undefined>("nightly", undefined)) },
 	{ id: "memory", run: () => checkMemory({ read: readMemory, state: () => kvGet<MemoryState | undefined>("health-memory", undefined), save: st => kvSet("health-memory", st) }) },
-	{ id: "disk", run: () => checkDisk({ freeBytes: readFreeBytes, hints: phiDirHints, swapBytes: readSwapBytes, alerting: () => kvGet<boolean>("health-disk-alert", false) === true, save: a => kvSet("health-disk-alert", a) }) },
+	{ id: "disk", run: () => checkDisk({ freeBytes: readFreeBytes, hints: started => diskHints(started), swapBytes: readSwapBytes, alerting: () => kvGet<boolean>("health-disk-alert", false) === true, save: a => kvSet("health-disk-alert", a) }) },
 	{ id: "release", run: () => checkRelease({ fetchFails: Number(kvGet("release-fetch-fails", "0")) || 0, deployFailed: kvGet("relay-deploy-failed", ""), upgradeBroken: kvGet("release-upgrade-broken", "") }) },
 ];
 
@@ -224,11 +225,13 @@ export async function healthRun(o: { now?: Date; everyMs?: number; force?: boole
 	void import("./pin-bump.ts").then(b => b.pinBumpRun()).catch(() => { /* tried again at the next tick */ });
 	// brook 12-19: /health dev's cache (dev.ts), refreshed here in the background; a failure leaves the last data.
 	void import("./dev-store.ts").then(d => d.refreshDev()).catch(() => {});
-	try { (await import("./home.ts")).indexDay(); } catch { /* the summary's agents line reads an older index */ }
+	void indexRun().catch(() => { /* tried again at the next tick */ });
 	return { results, ...await applyResults(results) };
 }
 
 // `node plugins/health/runner.ts` runs it once now (and prints what it did).
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\/plugins\//, "/plugins/"))) {
-	void healthRun({ force: true }).then(r => console.log(JSON.stringify(r, null, 1))).catch(error => { console.error(error); process.exitCode = 1; });
+	// eslint-disable-next-line no-restricted-syntax -- a command, not a session: this only keeps it open, as its child processes do not.
+	const up = setInterval(() => {}, 1000);
+	void healthRun({ force: true }).finally(() => clearInterval(up)).then(r => console.log(JSON.stringify(r, null, 1))).catch(error => { console.error(error); process.exitCode = 1; });
 }

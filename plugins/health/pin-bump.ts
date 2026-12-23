@@ -10,14 +10,12 @@
 // tools 2026-12-24: the tick runs in its own process (pinBumpRun starts it, `--pin-bump-worker` is it), because its git, gh
 // and npm calls are synchronous and froze a session for 3.5 min. It is detached, so a reload or exit does not cut it short;
 // it holds a SQLite lock the OS frees if it dies; and every command shares one time limit.
-import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { logAdd, phiDbPath } from "../core/phidb.ts";
-import { quietly } from "../core/stale.ts";
+import { isWorker, logProblem, runChild, takeLock } from "./child.ts";
 
 export type Pkg = { name: string; repo: string };
 type Opened = Record<string, { from?: string; sha: string; url: string }>;
@@ -120,8 +118,6 @@ export function finishBump(url: string, run: Shell) {
 	run("gh", ["pr", "merge", url, "--squash", "--auto", "--match-head-commit", pr.headRefOid]);
 }
 
-const logProblem = (problem: string) => { logAdd("health", { at: new Date().toISOString(), problem }); };
-
 /** The real world: git ls-remote, gh, a shallow clone of the package, npm for its lockfile. */
 async function realIo(out: Shell): Promise<PinIo> {
 	const { kvGet, kvSet } = await import("../core/phidb.ts");
@@ -151,32 +147,16 @@ async function realIo(out: Shell): Promise<PinIo> {
 const self = fileURLToPath(import.meta.url), WORKER = "--pin-bump-worker";
 
 /** The health runner's call: one tick in its own process. Resolves when that process ends; never throws. */
-export function pinBumpRun({ limitMs = LIMIT_MS, node = process.execPath } = {}): Promise<void> {
-	return new Promise(resolve => {
-		const child = spawn(node, [self, WORKER, String(limitMs)], { cwd: dirname(self), detached: true, stdio: "ignore" });
-		// The worker keeps its own limit; this is for one that hangs outside a command.
-		const late = setTimeout(quietly(() => { try { process.kill(-child.pid!, "SIGKILL"); } catch { /* already gone */ } }), limitMs + 60_000);
-		const end = (problem?: string) => { clearTimeout(late); resolve(); if (problem) logProblem(problem); };
-		child.on("error", quietly((e: Error) => end(`pin bump process did not run: ${e.message}`)));
-		child.on("exit", quietly((code: number | null, signal: string | null) => end(code === 0 ? undefined : `pin bump process ended early (${signal ?? `exit ${code}`})`)));
-		late.unref(); child.unref(); // a session may exit; the bump goes on
-	});
-}
-
-/** The one-bump-at-a-time lock, or undefined when another process has it. */
-function takeLock() {
-	const db = new DatabaseSync(join(dirname(phiDbPath()), "pin-bump.lock.db"));
-	// The short wait matters: with none, workers starting together can refuse each other and nobody runs.
-	try { db.exec("PRAGMA busy_timeout=300; BEGIN EXCLUSIVE"); return db; }
-	catch (e) { db.close(); if (/locked/.test((e as Error).message)) return undefined; throw e; }
-}
+export const pinBumpRun = ({ limitMs = LIMIT_MS, node }: { limitMs?: number; node?: string } = {}): Promise<void> =>
+	// The worker keeps its own limit; the later kill is for one that hangs outside a command.
+	runChild({ what: "pin bump", file: self, args: [WORKER, String(limitMs)], killMs: limitMs + 60_000, node });
 
 async function worker(limitMs: number) {
-	const lock = takeLock();
+	const lock = takeLock("pin-bump");
 	if (!lock) return;
 	const tmp = process.env.TMPDIR = mkdtempSync(join(tmpdir(), "phi-pin-bump-")); // clones and worktrees go in here
 	try { await pinBumpTick(await realIo(shell(Date.now() + limitMs))); }
 	catch (e) { logProblem(`pin bump failed: ${String((e as Error).message ?? e).split("\n")[0]}`); }
 	finally { rmSync(tmp, { recursive: true, force: true }); lock.close(); }
 }
-if (process.argv[2] === WORKER && process.argv[1] && realpathSync(process.argv[1]) === realpathSync(self)) await worker(Number(process.argv[3]));
+if (isWorker(self, WORKER)) await worker(Number(process.argv[3]));
