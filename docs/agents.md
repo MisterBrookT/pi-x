@@ -4,8 +4,8 @@ Status: steps 1-4 are built (`plugins/agents/`; the roles and workflows are priv
 running subagents, and `/run`, the `run` tool and the palette's "Run workflow…". Workflows are opt-in: config
 `agents.workflows` (default off). Off = `/run` and `run` say "workflows are off", the hub starts no run machinery, and the
 `subagent` tool is pi-subagents exactly as before (brook 12-14: no rerouting, no `single` backend yet).
-Research behind it: `refer/*/notes.md` (t3code, pi-subagents, Claude Code subagents, OpenAI Agents/Codex, XState, LangGraph,
-Temporal, Step Functions, TLA+). The TLA+ sketch in `refer/tla/` already checks with TLC.
+Research behind it: t3code, pi-subagents, Claude Code subagents, OpenAI Agents/Codex, XState, LangGraph,
+Temporal, Step Functions, TLA+.
 
 ## What brook decided
 
@@ -187,7 +187,7 @@ Two tiers: **meta sessions lead sessions; any session orchestrates its own subag
   crosses areas. The board, the chat board and the sidebar show each meta's group under the desk.
 - **Workers** (brook 12-14, from `/pulse`, now `/health agents`: workers spent 20k-token thinking turns at 200k context and up to 75% of their time
   waiting on CI and releases): never wait on CI or a release (open the PR with auto-merge via `pr` and finish, or do
-  other work; a needed wait goes to `job`); print only failures from test runs (`agents/worker.md`; the workflow worker prompt is private config). Worker and scout subagents take their model and thinking from `~/.phi/models.yaml`; with no `:thinking` they think `low` (`knobs.subagents.thinking`, `same` = the
+  other work; a needed wait goes to `job`); print only failures from test runs (the worker role file and the workflow worker prompt are private config). Worker and scout subagents take their model and thinking from `~/.phi/models.yaml`; with no `:thinking` they think `low` (`knobs.subagents.thinking`, `same` = the
   parent's); the workflow `worker` role sets `thinking: "low"`.
 - **Messages and names** (brook 12-15, coordination review 2a-2g): every chat message has one shape, set once in the
   chat tool's description (`<kind>: <one line>`, kind = done | ask | blocked | fyi | decision, at most 5 more lines,

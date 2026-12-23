@@ -133,11 +133,12 @@ export function firstSeen(msgs: Msg[], lastCheck: string | undefined, tzHours: n
  * resolves an alert. Judge when someone else wrote, or when the user wrote and this source
  * still has pending alerts (so his reply can close them). His own chatter alone costs nothing.
  */
-export const defaultMeAliases = ["brook", "brookzz", "王小明", "小 brook"];
+/** The user's other sender names (config `foryou.meAliases`); the daemon sets them from the config at start. */
+export const defaultMeAliases: string[] = [];
+export function setMeAliases(list: readonly string[] = []): void { defaultMeAliases.splice(0, defaultMeAliases.length, ...list); }
 /**
- * Is this sender brook? He shows up under several names (WeChat "brookzz", group nicknames like "王小明 某大学 brook",
- * Feishu "王小明", the source's own "me"). Matching only one exact name made his replies look like someone else's,
- * so loops he had already answered stayed open.
+ * Is this sender the user? They show up under several names (a chat nickname, a group nickname with their school, the
+ * source's own "me"). Matching only one exact name made their replies look like someone else's, so answered loops stayed open.
  */
 export function isMe(sender: string, me: string, aliases: string[] = defaultMeAliases): boolean {
 	const s = sender.trim(); if (!s) return false;

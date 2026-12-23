@@ -44,14 +44,16 @@ test("4. a meeting goes on only with an open todo for brook (⭐)", () => {
 
 test("5. WeChat groups are muted unless opted in; private chats and other kinds are never muted by this", () => {
 	const g = (name, id = "1@chatroom") => ({ kind: "wechat", id, name: `WeChat: ${name}`, chat: "group" });
-	assert.equal(wechatGroupMuted(g("盟军四人帮")), true);
-	assert.equal(wechatGroupMuted(g("mango-dev")), false);
-	assert.equal(wechatGroupMuted(g("Kestrel 内测")), false);
-	assert.equal(wechatGroupMuted(g("whatever", "10000000007@chatroom")), false, "opt in by id");
+	const work = ["Mango", "mango", "Kestrel", "10000000007@chatroom"]; // config foryou.wechatWorkGroups
+	assert.equal(wechatGroupMuted(g("盟军四人帮"), work), true);
+	assert.equal(wechatGroupMuted(g("mango-dev"), work), false);
+	assert.equal(wechatGroupMuted(g("Kestrel 内测"), work), false);
+	assert.equal(wechatGroupMuted(g("whatever", "10000000007@chatroom"), work), false, "opt in by id");
+	assert.equal(wechatGroupMuted(g("mango-dev")), true, "default: every group muted");
 	assert.equal(wechatGroupMuted(g("盟军四人帮"), ["盟军"]), false, "config list replaces the default");
 	assert.equal(wechatGroupMuted({ kind: "wechat", id: "w", name: "WeChat: 胡军", chat: "private" }), false);
 	assert.equal(wechatGroupMuted({ kind: "feishu", id: "f", name: "x", chat: "group" }), false);
-	assert.ok(configDefaults().foryou.wechatWorkGroups.includes("Mango"), "brook 12-06: the default list is config-defaults.json foryou.wechatWorkGroups");
+	assert.deepEqual(configDefaults().foryou.wechatWorkGroups, [], "the user's list lives in their config.json foryou.wechatWorkGroups");
 });
 
 test("2. brook's reply in another channel marks open items about the same person (name or people-table alias)", async () => {

@@ -81,10 +81,12 @@ async function syncNightlyIssues(n: Nightly, io: NightlyIssueIo) {
 }
 
 const NIGHTLY_ISSUES = "health-nightly-issues", NIGHTLY_ISSUES_AT = "health-nightly-issues-at";
-/** The repo the nightly's issues go to (PHI_HEALTH_REPO overrides). */
-const issueRepo = () => process.env.PHI_HEALTH_REPO ?? "MisterBrookT/pi-x";
+/** The repo the nightly's issues go to: PHI_HEALTH_REPO only. Unset = no issue is written (the failure stays in the local
+ *  health log), so nightly logs can never land in a public repo by default. */
+const issueRepo = () => process.env.PHI_HEALTH_REPO?.trim() || undefined;
 const ghJson = (args: string[]) => new Promise<unknown>((resolve, reject) => execFile("gh", args, { encoding: "utf8", timeout: 30_000 }, quietly((error: Error | null, stdout: string) => { try { if (error) throw error; resolve(JSON.parse(stdout)); } catch (e) { reject(e as Error); } })));
 async function upsertIssue(u: { file: string; issue?: number; body: string }, repo = issueRepo()): Promise<number> {
+	if (!repo) throw new Error("PHI_HEALTH_REPO is not set");
 	if (u.issue) { await ghJson(["api", "--method", "POST", `repos/${repo}/issues/${u.issue}/comments`, "-f", `body=${u.body}`, "--jq", ".id"]); return u.issue; }
 	const n = Number(await ghJson(["api", "--method", "POST", `repos/${repo}/issues`, "-f", `title=${u.file}`, "-f", `body=${u.body}`, "--jq", ".number"]));
 	if (!Number.isInteger(n)) throw new Error(`gh gave no issue number for ${u.file}`);
@@ -92,12 +94,14 @@ async function upsertIssue(u: { file: string; issue?: number; body: string }, re
 }
 /** The repeat goes to the owner and to the lead: the area meta, as builds.ts routes an alert (recipients). */
 async function tellRepeat(r: { file: string; issue: number; nights: string[]; day: string }, repo = issueRepo()) {
+	if (!repo) return;
 	const lead = await (await import("./builds.ts")).recipients({ repo, kind: "nightly-repeat", text: "" }, async () => ({}));
 	const text = `${r.file} was red in ${r.nights.length} nightlies within 7 days (${r.nights.map(x => x.slice(0, 10)).join(", ")}); a pass when rerun alone does not close it. https://github.com/${repo}/issues/${r.issue}`;
 	for (const to of new Set([OWNER.nightly, ...lead])) await deliverDefault({ to, from: HEALTH, key: `nightly-repeat:${r.file}`, text, run: r.day });
 }
-type TrackIo = NightlyIssueIo & { nightly: () => Nightly | undefined; done: () => string; markDone: (at: string) => void; log: (problem: string) => void };
+type TrackIo = NightlyIssueIo & { repo: () => string | undefined; nightly: () => Nightly | undefined; done: () => string; markDone: (at: string) => void; log: (problem: string) => void };
 const trackIo = (): TrackIo => ({
+	repo: issueRepo,
 	nightly: () => kvGet<Nightly | undefined>("nightly", undefined), done: () => kvGet<string>(NIGHTLY_ISSUES_AT, ""), markDone: at => { kvSet(NIGHTLY_ISSUES_AT, at); },
 	load: () => kvGet<NightlyIssueState>(NIGHTLY_ISSUES, []), save: state => { kvSet(NIGHTLY_ISSUES, state); },
 	upsert: u => upsertIssue(u), escalate: r => tellRepeat(r), log: problem => { logAdd("health", { at: new Date().toISOString(), problem }); },
@@ -107,6 +111,7 @@ const trackIo = (): TrackIo => ({
 export async function trackNightly(over: Partial<TrackIo> = {}): Promise<boolean> {
 	const io = { ...trackIo(), ...over }, n = io.nightly();
 	if (!n?.at || n.at === io.done() || (n.bump && !n.bump.kept)) return false;
+	if (!io.repo()) { io.log("nightly issues not written: PHI_HEALTH_REPO is not set (the failures stay in this log)"); io.markDone(n.at); return false; }
 	try { await syncNightlyIssues(n, io); io.markDone(n.at); return true; }
 	catch (e) { io.log(`nightly issues not written, trying again: ${(e as Error).message}`); return false; }
 }

@@ -1,4 +1,4 @@
-// brook 12-13 (docs/agents.md, Checks; refer/tla/notes.md): one TLA+ spec per workflow, generated from its config: a fixed
+// brook 12-13 (docs/agents.md, Checks): one TLA+ spec per workflow, generated from its config: a fixed
 // template plus generated per-state operators. Agents and run commands are unfair (they may finish, fail, crash or never act); the engine is
 // weakly fair, timers included. Checked: Termination, NoOrphans, EndsStay. The twin spec (timers off) must fail
 // Termination, which shows the timeouts do the work. Results are not modelled: a fan-out's items and a choose's branch are

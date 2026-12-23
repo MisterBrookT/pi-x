@@ -21,5 +21,5 @@ While any is open, the status `phi-sessions` says `Waiting on tools` / `Waiting 
 ## Ownership
 
 - **Writes:** session entries `phi-session-started` (started and assigned), `phi-session-done` (done, or `dropped: true`); status `phi-sessions`.
-- **Folder rule:** a started session's cwd must sit inside its lead's folder (the starter's; a meta's lead is the desk). Exceptions live in `FOLDER_EXCEPTIONS`: hub under tools, kestrel under ml.
+- **Folder rule:** a started session's cwd must sit inside its lead's folder (the starter's; a meta's lead is the desk). Exceptions come from config `knobs.session.folderExceptions` (`[{ cwd, lead }]`, default none).
 - **Check:** `node --test tests/session/*.test.mjs`.

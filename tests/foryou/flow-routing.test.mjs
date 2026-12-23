@@ -297,6 +297,7 @@ test("Mac ↓ popup never exceeds Pi's 10-line widget cap (no '... (widget trunc
 
 test("pass list (11-03): brook's own message is never forced (his WeChat name has 某大学); chat deadline words go to the model; the row shows who + what they said", async () => {
 	const { mustPass, forcedRow } = await import("../../plugins/foryou/forward.ts");
+	(await import("../../plugins/foryou/proactive.ts")).setMeAliases(["brook", "王小明", "小 brook"]); // config foryou.meAliases
 	const msg = (sender, text) => ({ id: "1", time: "", sender, text });
 	assert.ok(!mustPass(msg("王小明 某大学 brook", "哇塞"), [], { me: "小 brook", mail: false }), "own name containing 某大学 is not forced");
 	assert.ok(mustPass(msg("郭亮 某大学", "下周组会改到周三"), [], { me: "小 brook", mail: false }), "someone else from 某大学 still passes");

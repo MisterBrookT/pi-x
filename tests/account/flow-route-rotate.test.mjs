@@ -28,8 +28,11 @@ const run = (session, seats = [], o = {}) => decide(o.models ?? M(OPUS, SOL), o.
 
 test("the defaults are exactly the approved spec", () => {
 	assert.deepEqual(ROUTING_DEFAULTS, { provider: { switch_when_locked_out: false },
-		account: { keep_while_working: true, spread_new_session: true, spread_new_subagent: true, next_on_limit: true, skip_below_percent: 5 } });
+		account: { keep_while_working: true, spread_new_session: true, spread_new_subagent: true, next_on_limit: true, skip_below_percent: 5, prefer_first: [], prefer_last: [] } });
 	assert.deepEqual(parseRouting(ROUTING_DEFAULTS), ROUTING_DEFAULTS);
+	const { prefer_first: _f, prefer_last: _l, ...older } = ROUTING_DEFAULTS.account;
+	assert.deepEqual(parseRouting({ ...ROUTING_DEFAULTS, account: older }), ROUTING_DEFAULTS, "a section written before the prefer lists still parses");
+	assert.throws(() => parseRouting({ ...ROUTING_DEFAULTS, account: { ...older, prefer_first: "crew" } }), /routing\.account\.prefer_first: must be a list of account ids/);
 });
 
 test("schema: an unknown, missing or wrong-typed key is refused with the key named", () => {

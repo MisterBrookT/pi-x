@@ -127,10 +127,13 @@ test("folder rule: a session's cwd sits inside its lead's; agent-config and kest
 	assert.equal(folderProblem("/Users/b/workspace/tools", tools, "x", home), undefined, "the same folder counts");
 	assert.equal(folderProblem("~/workspace/tools/phi", tools, "phi", home), undefined);
 	assert.match(folderProblem("/Users/b/workspace/toolsy", tools, "y", home), /outside tools's folder.*Use \/Users\/b\/workspace\/tools\/y/);
-	assert.equal(folderProblem("/Users/b/workspace/agent-config", tools, "agent-config", home), undefined, "agent-config under tools");
-	assert.equal(folderProblem("/Users/b/workspace/mango/kestrel", ml, "kestrel", home), undefined, "kestrel under ml");
-	assert.ok(folderProblem("/Users/b/workspace/agent-config", ml, "agent-config", home), "an exception holds only for its own lead");
-	assert.ok(folderProblem("/Users/b/workspace/mango/other", ml, "other", home));
+	// Exceptions come from config knobs.session.folderExceptions; none by default.
+	const ex = [{ cwd: "~/workspace/agent-config", lead: "tools" }, { cwd: "~/workspace/mango/kestrel", lead: "ml" }];
+	assert.ok(folderProblem("/Users/b/workspace/agent-config", tools, "agent-config", home), "no exception by default");
+	assert.equal(folderProblem("/Users/b/workspace/agent-config", tools, "agent-config", home, ex), undefined, "agent-config under tools");
+	assert.equal(folderProblem("/Users/b/workspace/mango/kestrel", ml, "kestrel", home, ex), undefined, "kestrel under ml");
+	assert.ok(folderProblem("/Users/b/workspace/agent-config", ml, "agent-config", home, ex), "an exception holds only for its own lead");
+	assert.ok(folderProblem("/Users/b/workspace/mango/other", ml, "other", home, ex));
 	assert.equal(folderProblem("/anywhere", undefined, "desk", home), undefined, "a desk has no lead");
 });
 

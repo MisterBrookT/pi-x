@@ -38,7 +38,7 @@ test("fast lane, WeChat: private chats and @-me groups with something new not fr
 		{ username: "2@chatroom", chat: "chat", chat_type: "group", timestamp: 3000, summary: "哈哈" },
 		{ username: "gh_x", chat: "official", chat_type: "private", timestamp: 3000 },
 	];
-	const out = wechatAskChats({ data: { sessions } }, k => (k === "wechat:wxid_b" ? 1000 : 0));
+	const out = wechatAskChats({ data: { sessions } }, k => (k === "wechat:wxid_b" ? 1000 : 0), ["brookzz"]);
 	assert.deepEqual(out.map(s => s.id), ["wxid_a", "1@chatroom"]);
 });
 

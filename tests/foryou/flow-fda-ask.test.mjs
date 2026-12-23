@@ -23,15 +23,6 @@ test("ask: opens the Full Disk Access pane once; never when not blocked", () => 
   assert.match(FDA_SETTINGS, /Privacy_AllFiles/);
 });
 
-// brook 12-11: "no separate app": the 4u launcher app merges into Phi.app (one macOS identity). launchd runs the daemon as
-// `/Applications/Phi.app/Contents/MacOS/phi-mac --run ...`; the Full Disk Access grant and the ask name "Phi".
-test("plist: the daemon runs under Phi.app --run", () => {
-  const pl = readFileSync(new URL("../../scripts/dev.brook.phi-proactive.plist", import.meta.url), "utf8");
-  const args = [...pl.split("<key>ProgramArguments</key>")[1].split("</array>")[0].matchAll(/<string>([^<]*)<\/string>/g)].map(m => m[1]);
-  assert.deepEqual(args.slice(0, 3), ["/Applications/Phi.app/Contents/MacOS/phi-mac", "--run", "/bin/sh"]);
-  assert.match(args.at(-1), /exec \/opt\/homebrew\/bin\/node __HOME__\/\.phi\/live\/personal\/plugins\/foryou\/daemon\.ts$/);
-});
-
 test("no tracked file names the old 'Phi Proactive' app or its launcher", async () => {
   const { execFileSync } = await import("node:child_process");
   const root = new URL("../..", import.meta.url).pathname, self = "tests/foryou/flow-fda-ask.test.mjs";

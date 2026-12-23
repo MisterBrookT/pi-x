@@ -1,25 +1,20 @@
 import { quietly } from "../shared/host-services.ts";
 import { spawn } from "node:child_process";
 import { constants as fsConstants } from "node:fs";
-import { access, mkdir, realpath, rm } from "node:fs/promises";
+import { access, mkdir, realpath } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { toBoolean, toFiniteNumber, toOptionalString } from "./coerce.ts";
 import type { PlatformDiagnostics } from "./platform-types.ts";
 
 const COMMAND_TIMEOUT_MS = 15_000;
 const HELPER_PROTOCOL_VERSION = 6;
 const HELPER_SETUP_TIMEOUT_MS = 60_000;
-const LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 
 export const HELPER_APP_PATH = path.join(os.homedir(), "Applications", "pi-computer-use.app");
 const HELPER_APP_EXECUTABLE_PATH = path.join(HELPER_APP_PATH, "Contents", "MacOS", "bridge");
 const HELPER_SOCKET_PATH = path.join(os.homedir(), "Library", "Caches", "pi-computer-use", "bridge.sock");
-
-/** The release-signed helper bundle shipped with Phi; copied byte for byte so its TCC grants hold. */
-const BUNDLED_HELPER_APP = fileURLToPath(new URL("./helper/pi-computer-use.app", import.meta.url));
 
 class HelperTransportError extends Error {
 	constructor(message: string) {
@@ -151,16 +146,8 @@ class MacosHelperClient {
 			return;
 		}
 
-		await mkdir(path.dirname(HELPER_APP_PATH), { recursive: true });
-		// A broken signature would burn the user's TCC grants on an identity that can never validate.
-		await runProcess("codesign", ["--verify", "--strict", BUNDLED_HELPER_APP], HELPER_SETUP_TIMEOUT_MS, signal);
-		await rm(HELPER_APP_PATH, { force: true, recursive: true });
-		await runProcess("/usr/bin/ditto", [BUNDLED_HELPER_APP, HELPER_APP_PATH], HELPER_SETUP_TIMEOUT_MS, signal);
-		await runProcess(LSREGISTER, ["-f", HELPER_APP_PATH], COMMAND_TIMEOUT_MS, signal).catch(() => undefined);
-
-		if (!(await isExecutable(HELPER_APP_EXECUTABLE_PATH))) {
-			throw new Error(`Failed to install pi-computer-use helper app at ${HELPER_APP_PATH}.`);
-		}
+		// No signed app ships in this repo: the helper is installed once from a trusted build (helper/README.md).
+		throw new Error(`pi-computer-use helper missing at ${HELPER_APP_PATH}; build or install it once (plugins/computer/helper/README.md). Nothing was installed.`);
 	}
 
 	async launchDaemon(signal?: AbortSignal): Promise<void> {

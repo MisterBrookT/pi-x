@@ -61,9 +61,11 @@ function account(m: Model, accounts: Acct[], failed: Ev[], now: number, seats: S
 	const ids = pool(m, accounts, failed, seats, session, now, child ? r.spread_new_subagent : r.spread_new_session);
 	const keep = (id: string) => {
 		const order = [id, ...ids.filter(x => x !== id)];
-		// A fallback seat is temporary. Rank eligible Codex accounts above stickiness and spread, never above availability.
-		if (m.family === "codex") {
-			const rank = (name: string) => name === "crew" ? -1 : name === "apple" ? 1 : 0;
+		// A fallback seat is temporary: routing.account.prefer_first / prefer_last rank eligible accounts above stickiness and
+		// spread, never above availability.
+		const first = r.prefer_first ?? [], last = r.prefer_last ?? [];
+		if (first.length || last.length) {
+			const rank = (id: string) => first.includes(id) ? first.indexOf(id) - first.length : last.includes(id) ? 1 + last.indexOf(id) : 0;
 			order.sort((a, b) => rank(a) - rank(b));
 		}
 		return { model: m.model, family: m.family, account: order[0]!, accounts: order };

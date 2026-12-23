@@ -10,6 +10,7 @@ export const config: ConfigPart = {
 		// brook 12-06 (item 5): 4u's settings, folded in from ~/.phi/proactive/config.json.
 		foryou: obj({
 			me: str(/^.{1,80}$/, "name", "brook's name as his chats show it"),
+			meAliases: list(str(/^.{1,80}$/, "name", "another name the user shows up under in chats"), "the user's other sender names", { unique: true }),
 			intervalSec: num(60, 86400, "seconds between 4u rounds", true),
 			wechatWorkGroups: list(str(/^.{1,80}$/, "text", "a WeChat group name part or id"), "WeChat groups 4u reads (others are muted)", { unique: true }),
 			sources: list(obj({
@@ -17,6 +18,7 @@ export const config: ConfigPart = {
 				id: str(/^\S{1,200}$/, "id", "the chat or source id"),
 				name: str(/^.{1,200}$/, "text", "the name shown"),
 				project: str(/^\S/, "path", "a project folder for its items"),
+				host: str(/^[a-z0-9.-]+$/i, "host", "the Feishu tenant host for links (feishu-meeting)"),
 				profile: str(/^[a-z0-9_-]+$/i, "profile", "the lark-cli profile"),
 				chat: oneOf(["group", "private"], "the chat type"),
 				me: str(/^.{1,80}$/, "name", "brook's name in this source"),

@@ -5,7 +5,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import type { Msg, Source } from "./proactive.ts";
+import { defaultMeAliases, type Msg, type Source } from "./proactive.ts";
 import { fetchGmailImap } from "./imap.ts";
 import type { DingChat } from "./dingtalk-local.ts";
 // Same path as dingtalk-local.ts; not imported so this module never loads node:sqlite (the reader runs in a worker).
@@ -382,8 +382,8 @@ export function meetingNoteText(content: string): string {
 	const todos = [...sec("待办").matchAll(/<checkbox done="(\w+)">([\s\S]*?)<\/checkbox>/g)].map(m => `- [${m[1] === "true" ? "x" : " "}] ${mine(m[2]) ? "⭐ " : ""}${strip(m[2])}`);
 	return [title, people && `参会人：${strip(people)}`, sec("总结") && `总结：\n${strip(sec("总结"))}`, todos.length ? `待办：\n${todos.join("\n")}` : ""].filter(Boolean).join("\n\n");
 }
-/** A todo is brook's when it names him outside the "（来自 …）" credit. */
-const mine = (t: string) => /王小明|brook/i.test(t.replace(/（来自[^）]*）/g, ""));
+/** A todo is the user's when it names them (config me or meAliases) outside the "（来自 …）" credit. */
+const mine = (t: string) => { const body = t.replace(/（来自[^）]*）/g, "").toLowerCase(); return defaultMeAliases.some(n => n.trim() && body.includes(n.trim().toLowerCase())); };
 /** Summary and todos from `minutes +detail --summary --todo` (shape varies by version: read loosely). */
 export function minutesText(topic: string | undefined, data: any): string {
 	const m = data?.minutes?.[0] ?? data?.items?.[0] ?? data ?? {};
@@ -412,7 +412,8 @@ const feishuMeetings: Adapter = {
 				// No AI notes doc: fall back to the minutes' own summary and todos (minute_token).
 				if (!text && m.minute_token) text = minutesText(m.topic, (await lark(["minutes", "+detail", "--minute-tokens", m.minute_token, "--summary", "--todo"])).data);
 				if (!text) continue;
-				const link = token ? `https://example.feishu.cn/docx/${token}` : m.minute_token ? `https://example.feishu.cn/minutes/${m.minute_token}` : "";
+				const host = String(src.host ?? "www.feishu.cn");
+				const link = token ? `https://${host}/docx/${token}` : m.minute_token ? `https://${host}/minutes/${m.minute_token}` : "";
 				const when = m.start_time ? `${m.start_time}–${String(m.end_time ?? "").slice(11)}` : "";
 				out.push({ id: String(m.meeting_id), time: String(note?.create_time || m.end_time || ""), sender: "Feishu meeting notes", text: [when, text, link && `文档：${link}`].filter(Boolean).join("\n\n").slice(0, 6000) });
 			} catch { /* note not ready yet: next round */ }

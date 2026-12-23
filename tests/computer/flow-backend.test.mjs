@@ -17,7 +17,8 @@ const src = (f) => readFileSync(`${pkg}/${f}`, "utf8");
 
 test("the backend lives in plugins/computer, one folder; packages/computer-use is gone", () => {
 	assert.equal(existsSync("packages/computer-use"), false);
-	assert.ok(existsSync(`${pkg}/helper/pi-computer-use.app/Contents/MacOS/bridge`), "the signed helper app ships with the plugin");
+	assert.equal(existsSync(`${pkg}/helper/pi-computer-use.app`), false, "no signed app in the repo (pi-x public, 12-23): source only");
+	assert.ok(existsSync(`${pkg}/helper/bridge.swift`), "the helper source ships");
 	assert.ok(existsSync(`${pkg}/helper/LICENSE`), "upstream MIT license kept");
 	assert.deepEqual(readdirSync(pkg, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort(), ["helper", "native"]);
 	assert.doesNotMatch(src("platform.ts"), /win32|linux|Unsupported/);

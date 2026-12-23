@@ -76,12 +76,15 @@ test('three empty Claude accounts stay out until a fresh reading after the real 
 	assert.equal((await runClaude(async () => sse())).type, 'done');
 });
 
-test('Codex always prefers crew, falls back to apple and leaves it on recovery', async () => {
+test('routing.account.prefer_first/prefer_last: Codex prefers crew, falls back to apple and leaves it on recovery', async () => {
 	const { recordUsage } = await import('../../plugins/account/accounts.ts');
 	const { accountOrder } = await import('../../plugins/account/route-log.ts');
 	const ids = ['apple', 'other', 'crew'];
 	writeFileSync(join(process.env.PHI_HOME, 'auth.json'), '{}');
 	fresh(ids.map(id => ({ id, label: id, provider: 'codex', dir: process.env.PHI_HOME })));
+	const { ROUTING_DEFAULTS } = await import('../../plugins/account/routing-spec.ts');
+	writeFileSync(join(process.env.PHI_HOME, 'config.json'), JSON.stringify({ accounts: ids.map(id => ({ id, label: id, provider: 'codex', dir: process.env.PHI_HOME })),
+		routing: { ...ROUTING_DEFAULTS, account: { ...ROUTING_DEFAULTS.account, prefer_first: ['crew'], prefer_last: ['apple'] } } }));
 	const calls = [];
 	const stream = createPhiCodexStream({ accounts: () => ids.map(acct), token: async h => h,
 		inner: async function* (_m, _c, o) { calls.push(o.apiKey); yield { type: 'done', message: { role: 'assistant' } }; } });
@@ -110,4 +113,10 @@ test('Codex: follows the account layer order and reports each answer; never rota
 		inner: async function* (_m, _c, o) { seen.push(o.apiKey); yield { type: 'text_delta', delta: 'partial' }; yield { type: 'error', error }; } });
 	for await (const _ of partial({ provider: 'phi-codex', id: 'test' }, { messages: [] }, {})) { /* drain */ }
 	assert.deepEqual(seen, ['/fake/a']);
+});
+
+test('no prefer lists (the default): Codex accounts keep config order', async () => {
+	const { accountOrder } = await import('../../plugins/account/route-log.ts');
+	fresh(['c1', 'c2', 'c3'].map(id => ({ id, label: id, provider: 'codex', dir: process.env.PHI_HOME })));
+	assert.deepEqual(accountOrder('phi-codex/gpt-6.3-astra', 'codex', 'fresh-session'), ['c1', 'c2', 'c3']);
 });

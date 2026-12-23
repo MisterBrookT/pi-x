@@ -19,9 +19,9 @@ Operate Mac apps and browser pages. The backend is Phi's own copy of pi-computer
 | `bridge-browser.ts`, `cdp*.ts` | managed Chrome and the DevTools Protocol client |
 | `outline*.ts`, `view.ts`, `note.ts`, `state.ts`, `runtime.ts`, `output.ts` | accessibility outline, diffs, notes, saved states, scheduling, output paging |
 | `platform*.ts`, `macos-*.ts`, `permissions.ts`, `architecture.ts`, `coerce.ts`, `root-selection.ts`, `contract.ts` | the macOS helper client and its contract |
-| `helper/` | the signed `pi-computer-use.app` (installed to `~/Applications`), its Swift source, upstream LICENSE |
+| `helper/` | the helper's Swift source and upstream LICENSE; the app itself is installed once at `~/Applications` (helper/README.md) |
 
 ## Ownership
 
-- **Writes:** `~/Applications/pi-computer-use.app` (first use), the Chrome wrapper script, screenshots to temp.
+- **Writes:** the Chrome wrapper script, screenshots to temp.
 - **Check:** `node --test tests/computer/*.test.mjs`.

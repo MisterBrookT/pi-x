@@ -69,20 +69,9 @@ export function db(dir?: string): DatabaseSync {
 		CREATE UNIQUE INDEX IF NOT EXISTS people_name ON people(name COLLATE NOCASE);
 		CREATE TABLE IF NOT EXISTS people_alias(alias TEXT NOT NULL COLLATE NOCASE, person_id INTEGER NOT NULL, PRIMARY KEY(alias, person_id));
 		CREATE INDEX IF NOT EXISTS people_alias_person ON people_alias(person_id);`);
-	seedLines(d);
 	migrate1205(d);
 	dbs.set(p, d);
 	return d;
-}
-/** One-time seed of the first lines (names only; the model writes their memory and makes new ones). Obvious sources get a line. */
-export const SEED_LINES = ["kestrel", "phd", "phi", "personal"];
-function seedLines(d: DatabaseSync) {
-	if (d.prepare("SELECT v FROM meta WHERE k='lines_seeded'").get()) return;
-	const t = now();
-	for (const n of SEED_LINES) d.prepare("INSERT OR IGNORE INTO lines(id,name,memory,status,created) VALUES(?,?,'','active',?)").run(n, n, t);
-	d.prepare("UPDATE sources SET line='kestrel' WHERE line='' AND name LIKE '%Kestrel%'").run();
-	d.prepare("UPDATE sources SET line='phd' WHERE line='' AND (name LIKE '%数据分析%' OR name LIKE '%VAI%' OR name LIKE '%实验室%' OR name LIKE '%课题组%')").run();
-	d.prepare("INSERT INTO meta(k,v) VALUES('lines_seeded', ?)").run(t);
 }
 export interface Line { id: string; name: string; memory: string; status: "active" | "retired"; created: string; merged_into: string; open: number; closed: number }
 export const activeLines = (dir?: string): Line[] => db(dir).prepare(`SELECT l.*, (SELECT count(*) FROM items i WHERE i.line=l.id AND i.status='open') AS open,

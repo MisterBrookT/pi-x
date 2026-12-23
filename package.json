@@ -20,7 +20,6 @@
     "smoke:anthropic": "node scripts/smoke-phi-anthropic.mjs",
     "smoke:live": "node scripts/smoke-live.mjs",
     "people:install": "mkdir -p ~/.local/bin && ln -sf ~/.phi/live/personal/plugins/foryou/people-cli.ts ~/.local/bin/people",
-    "daemon:install": "p=~/Library/LaunchAgents/dev.brook.phi-proactive.plist; sed \"s#__HOME__#$HOME#g\" scripts/dev.brook.phi-proactive.plist > $p && (launchctl bootout gui/$(id -u) $p 2>/dev/null; launchctl bootstrap gui/$(id -u) $p)",
     "check": "node scripts/checks.mjs --changed",
     "test:standalone": "node --test tests/core/standalone-package.test.mjs"
   },
@@ -59,12 +58,7 @@
       "./plugins/health/index.ts",
       "./plugins/agents/index.ts",
       "./plugins/session/index.ts"
-    ],
-    "subagents": {
-      "agents": [
-        "./agents"
-      ]
-    }
+    ]
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": ">=1.10.0",

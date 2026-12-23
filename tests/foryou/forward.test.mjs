@@ -28,7 +28,8 @@ test("filter: asks only pass or drop, and names the @someone-else rule", () => {
 
 test("regression: brook's own reply in a chat with an open item reaches 4u as his, under any of his names", async () => {
   const { mineClosing } = await import("../../plugins/foryou/forward.ts");
-  const { isMe, planBatch } = await import("../../plugins/foryou/proactive.ts");
+  const { isMe, planBatch, setMeAliases } = await import("../../plugins/foryou/proactive.ts");
+  setMeAliases(["brookzz", "王小明", "小 brook"]); // config foryou.meAliases
   // His real sender names seen in the logs; config me is "王小明".
   for (const n of ["brookzz", "王小明 某大学 brook", "王小明", "小 brook"]) assert.ok(isMe(n, "王小明"), n);
   for (const n of ["孙丽61", "Oak", "brooklyn", ""]) assert.ok(!isMe(n, "王小明"), n);

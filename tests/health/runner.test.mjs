@@ -32,7 +32,7 @@ const WEEK = [
 /** A fake of everything trackNightly touches: the kv rows in memory, issues and alerts recorded. */
 function tracker() {
 	const t = { state: [], done: "", now: undefined, created: [], comments: [], told: [], logged: [], failOn: undefined };
-	t.io = { nightly: () => t.now, done: () => t.done, markDone: at => { t.done = at; }, load: () => structuredClone(t.state), save: s => { t.state = structuredClone(s); }, log: m => t.logged.push(m),
+	t.io = { repo: () => "o/r", nightly: () => t.now, done: () => t.done, markDone: at => { t.done = at; }, load: () => structuredClone(t.state), save: s => { t.state = structuredClone(s); }, log: m => t.logged.push(m),
 		upsert: async u => { if (u.file === t.failOn) throw new Error("gh: HTTP 502"); if (u.issue) { t.comments.push([u.issue, u.body]); return u.issue; } t.created.push(u.file); return 100 + t.created.length; },
 		escalate: async r => { t.told.push([r.file, r.nights.length, r.day.slice(0, 10)]); } };
 	t.tick = async n => { t.now = n; return trackNightly(t.io); };
@@ -198,4 +198,14 @@ test("a nightly alert carries its run to delivery, so it is sent once per run", 
 	const sent = [], deliver = async r => { sent.push(r); };
 	await applyResults([{ id: "nightly", fail: "nightly: red", run: "2026-12-16T20:12:14Z" }], deliver);
 	assert.deepEqual(sent, [{ to: "phi", from: HEALTH, key: "nightly", text: "nightly: red", run: "2026-12-16T20:12:14Z" }]);
+});
+
+// tools 12-23 (pi-x goes public): "no repo set = log locally, no issue", so a public repo never gets nightly logs by accident.
+test("no PHI_HEALTH_REPO: the nightly is logged locally and marked done, no issue is written", async () => {
+	const t = tracker();
+	t.io.repo = () => undefined;
+	assert.equal(await t.tick(WEEK[0]), false);
+	assert.deepEqual([t.created, t.comments, t.told], [[], [], []]);
+	assert.match(t.logged.join("\n"), /PHI_HEALTH_REPO is not set/);
+	assert.equal(t.done, WEEK[0].at, "not retried every tick");
 });

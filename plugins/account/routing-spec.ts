@@ -6,7 +6,7 @@ import { readRouting } from "./store.ts";
 
 /** A provider family with an account layer. */
 export type Family = "claude" | "codex" | "google";
-type Kind = { kind: "bool"; what: string } | { kind: "num"; lo: number; hi: number; what: string };
+type Kind = { kind: "bool"; what: string } | { kind: "num"; lo: number; hi: number; what: string } | { kind: "ids"; what: string };
 export const ROUTING_KEYS: Record<"provider" | "account", Record<string, Kind>> = {
 	provider: {
 		switch_when_locked_out: { kind: "bool", what: "a model brook picked locks its provider; true = move to the next provider when all its accounts are out" },
@@ -17,11 +17,13 @@ export const ROUTING_KEYS: Record<"provider" | "account", Record<string, Kind>> 
 		spread_new_subagent: { kind: "bool", what: "parallel subagents spread across accounts" },
 		next_on_limit: { kind: "bool", what: "a limited account moves to the next one" },
 		skip_below_percent: { kind: "num", lo: 0, hi: 100, what: "an account with less quota left than this is skipped" },
+		prefer_first: { kind: "ids", what: "account ids tried before the others of their provider (in this order), above stickiness and spread" },
+		prefer_last: { kind: "ids", what: "account ids tried after the others of their provider, only when nothing else is usable" },
 	},
 };
 export const ROUTING_DEFAULTS = {
 	provider: { switch_when_locked_out: false },
-	account: { keep_while_working: true, spread_new_session: true, spread_new_subagent: true, next_on_limit: true, skip_below_percent: 5 },
+	account: { keep_while_working: true, spread_new_session: true, spread_new_subagent: true, next_on_limit: true, skip_below_percent: 5, prefer_first: [] as string[], prefer_last: [] as string[] },
 };
 export type RoutingSpec = typeof ROUTING_DEFAULTS;
 
@@ -29,9 +31,10 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 const bad = (path: string, why: string): never => { throw new Error(`config.json ${path}: ${why}`); };
 
 function checkKey(path: string, n: Kind, v: unknown): void {
-	if (v === undefined) bad(path, "missing");
-	const ok = n.kind === "bool" ? typeof v === "boolean" : typeof v === "number" && Number.isFinite(v) && v >= n.lo && v <= n.hi;
-	if (!ok) bad(path, `must be ${n.kind === "bool" ? "true or false" : `a number ${n.lo}-${n.hi}`}`);
+	if (v === undefined) { if (n.kind === "ids") return; bad(path, "missing"); } // the id lists are optional (default [])
+	const ok = n.kind === "bool" ? typeof v === "boolean" : n.kind === "ids" ? Array.isArray(v) && v.every(x => typeof x === "string" && /^[\w.-]{1,80}$/.test(x))
+		: typeof v === "number" && Number.isFinite(v) && v >= n.lo && v <= n.hi;
+	if (!ok) bad(path, `must be ${n.kind === "bool" ? "true or false" : n.kind === "ids" ? "a list of account ids" : `a number ${n.lo}-${n.hi}`}`);
 }
 function checkGroup(group: string, keys: Record<string, Kind>, g: unknown): void {
 	if (g === undefined) bad(`routing.${group}`, "missing");
@@ -46,7 +49,9 @@ export function parseRouting(raw: unknown): RoutingSpec {
 	const section = raw as Record<string, unknown>;
 	for (const k of Object.keys(section)) if (!(k in ROUTING_KEYS)) bad(`routing.${k}`, "unknown key");
 	for (const [group, keys] of Object.entries(ROUTING_KEYS)) checkGroup(group, keys, section[group]);
-	return structuredClone(raw) as RoutingSpec;
+	const out = structuredClone(raw) as RoutingSpec;
+	out.account.prefer_first ??= []; out.account.prefer_last ??= [];
+	return out;
 }
 /** The configured `routing`, or the defaults when the key is absent. A bad file throws. */
 export const routingSpec = (): RoutingSpec => {

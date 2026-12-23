@@ -1,7 +1,7 @@
 // @area 4u @speed commit
 // brook 11-20 (2026-11-20): "'lines' (categories of his work) decided by the model, not hard-coded. foryou.db: table
-// lines(id, name, memory, status active|retired, created, merged_into); items.line and sources.line. Seed once: kestrel,
-// phd, phi, personal. Round: the prompt shows active lines and each open item's line; the reply may set line on
+// lines(id, name, memory, status active|retired, created, merged_into); items.line and sources.line. (No seed since
+// 12-23: the model makes lines.) Round: the prompt shows active lines and each open item's line; the reply may set line on
 // add/merge/update and do lines ops create / retire / merge / update_memory, applied mechanically; merge moves items; log
 // line ops in the round row. Per item, the past closes shown prefer the same line. A line op shows on the strip as one
 // quiet item (who '4u', 'new line: X'); x on it undoes the op and is recorded as feedback. Strip groups by line."
@@ -13,22 +13,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "fylines-"));
+const seed = (dir, ...names) => { for (const n of names) db.createLine(n, "", dir); };
 const db = await import("../../plugins/foryou/db.ts");
 const round = await import("../../plugins/foryou/round.ts");
 const list = await import("../../plugins/foryou/for-you-list.ts");
 
 const batch = (key, id, text = "hi") => ({ source: `WeChat: ${key}`, sourceKey: key, fresh: [{ id, time: "2026-11-20T02:00:00.000Z", sender: "A", text }], context: [] });
 
-test("seed once: kestrel, phd, phi, personal; no rules", () => {
+test("no seeded lines: a new store starts empty; the model makes lines", () => {
 	const dir = tmp();
-	assert.deepEqual(db.activeLines(dir).map(l => l.id).sort(), ["kestrel", "personal", "phd", "phi"]);
-	db.retireLine("phi", "test", dir); db.closeDb(dir);
-	assert.ok(!db.activeLines(dir).some(l => l.id === "phi"), "seed does not run again");
+	assert.deepEqual(db.activeLines(dir), []);
 	db.closeDb(dir);
 });
 
 test("round: line on add; line ops are applied and logged without items", () => {
-	const dir = tmp();
+	const dir = tmp(); seed(dir, "work", "phd", "phi", "personal");
 	const v = round.parseRound(JSON.stringify({ add: [{ title: "review draft", source_key: "wechat:a", msg_ids: ["m1"], line: "Teaching" }],
 		lines: [{ op: "create", name: "Teaching", memory: "TA work for the vis course" }, { op: "update_memory", id: "phd", memory: "lab with 周杰58" }, { op: "bogus" }] }));
 	assert.equal(v.lines.length, 2);
@@ -45,12 +44,12 @@ test("round: line on add; line ops are applied and logged without items", () => 
 });
 
 test("merge moves items and retire changes the line without adding items", () => {
-	const dir = tmp();
+	const dir = tmp(); seed(dir, "work", "phd", "phi", "personal");
 	const a = db.insertItem({ title: "x", source: "s", sourceKey: "k", who: "A", line: "phi" }, dir, { kind: "direct-prompt" });
-	const r = round.applyRound(round.parseRound(JSON.stringify({ lines: [{ op: "merge", from: "phi", into: "kestrel" }] })), [], db.startRound(dir), dir);
+	const r = round.applyRound(round.parseRound(JSON.stringify({ lines: [{ op: "merge", from: "phi", into: "work" }] })), [], db.startRound(dir), dir);
 	assert.equal(r.lineOps.length, 1);
-	assert.equal(db.getItem(a.id, dir).line, "kestrel");
-	assert.equal(db.getLine("phi", dir).merged_into, "kestrel");
+	assert.equal(db.getItem(a.id, dir).line, "work");
+	assert.equal(db.getLine("phi", dir).merged_into, "work");
 	round.applyRound(round.parseRound(JSON.stringify({ lines: [{ op: "retire", id: "personal", why: "unused" }] })), [], db.startRound(dir), dir);
 	assert.deepEqual(db.openItems(dir).map(i => i.id), [a.id]);
 	assert.equal(db.getLine("personal", dir).status, "retired");
@@ -58,10 +57,10 @@ test("merge moves items and retire changes the line without adding items", () =>
 });
 
 test("prompt: lines with memory and counts, each open item's line, same-line closes first", () => {
-	const dir = tmp();
+	const dir = tmp(); seed(dir, "work", "phd", "phi", "personal");
 	db.setLineMemory("phd", "lab work", dir);
 	const o = db.insertItem({ title: "open phd", source: "s", sourceKey: "k", who: "A", line: "phd" }, dir, { kind: "direct-prompt" });
-	for (let n = 0; n < 35; n++) { const c = db.insertItem({ title: `kestrel close ${n}`, source: "s", sourceKey: "k2", line: "kestrel" }, dir, { kind: "direct-prompt" }); db.closeItem(c.id, "done", dir); }
+	for (let n = 0; n < 35; n++) { const c = db.insertItem({ title: `work close ${n}`, source: "s", sourceKey: "k2", line: "work" }, dir, { kind: "direct-prompt" }); db.closeItem(c.id, "done", dir); }
 	const old = db.insertItem({ title: "old phd close", source: "s", sourceKey: "k", line: "phd", created: "2026-01-01T00:00:00.000Z" }, dir, { kind: "direct-prompt" });
 	db.db(dir).prepare("UPDATE items SET status='done', closed='2026-01-02T00:00:00.000Z', closed_why='brook: not mine' WHERE id=?").run(old.id);
 	const p = round.roundPrompt({ me: "brook", memory: "", batches: [], open: [o], now: "N", template: "L={{lines}}\nO={{open}}\nH={{history}}",
