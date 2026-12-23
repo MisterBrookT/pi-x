@@ -2,6 +2,8 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir, resolveModelScopeWithDiagnostics, type ModelRuntime } from "@earendil-works/pi-coding-agent";
 
+import { resolveEntry } from "./role-models.ts";
+
 type Ref = { provider: string; id: string };
 const key = (m: Ref) => `${m.provider}/${m.id}`;
 export type Scope = { patterns?: string[]; error?: string };
@@ -41,9 +43,17 @@ export function modelScope(file = join(getAgentDir(), "settings.json"), argv = p
 	return scope;
 }
 
+/** `phi-anthropic/opus:medium` -> the newest Opus, by the rule models.yaml uses. Pi's own fuzzy match compares ids as text
+ * (5-6 beats 5-10), so without this Auto could drop the model its role names. */
+function familyPattern(pattern: string, available: readonly Ref[]): string {
+	const p = /^([^/:]+)\/([a-z]+)(:[a-z]+)?$/.exec(pattern);
+	return p ? `${key(resolveEntry({ provider: p[1]!, id: p[2]! }, available))}${p[3] ?? ""}` : pattern;
+}
+
 export async function resolvePluginScope(scope: Scope, runtime: ModelRuntime) {
 	if (scope.error || !scope.patterns?.length) return { scopedModels: [], diagnostics: [] };
-	return resolveModelScopeWithDiagnostics(scope.patterns, runtime);
+	const available = await runtime.getAvailable();
+	return resolveModelScopeWithDiagnostics(scope.patterns.map(p => familyPattern(p, available)), runtime);
 }
 
 type Registry<T extends Ref> = { getAvailable?(): T[]; getAll?(): T[] };

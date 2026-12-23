@@ -116,7 +116,7 @@ export class RolesModelSelector extends ModelSelectorComponent {
 		const st = this.hooks.state, p = this.hooks.paint;
 		const arrow = (i: number) => (i === st.cursor ? p.fg("accent", "→ ") : "  ");
 		const entry = (m: RoleModel, active: boolean) => {
-			const text = formatEntry(m);
+			const now = st.resolve(m), text = `${formatEntry(m)}${now.id === m.id ? "" : ` (${now.id})`}`;
 			return st.signed(m) ? (active ? p.fg("accent", text) : text) : p.fg("dim", `${text} (not signed in)`);
 		};
 		const out: string[] = [];

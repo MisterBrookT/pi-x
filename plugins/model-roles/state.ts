@@ -3,11 +3,20 @@
 // Levels: roles (every role and its list) -> role (one role's ordered list: change, effort, add, remove, reorder, auto)
 // -> models (search all models, signed-in first) -> sign-in (an unsigned provider) | effort (off..xhigh) -> back to role.
 // brook 12-19: one row per model in a role. A model already in the role is `in list`; picking it edits that row's effort.
-import { STANDARD_ROLES, THINKING, type RoleModel, type RoleTable } from "../shared/role-models.ts";
+import { resolveEntry, STANDARD_ROLES, THINKING, type RoleModel, type RoleTable } from "../shared/role-models.ts";
 
 /** The roles shown: the standard ones, then any other key in the file. */
 export function rolesOf(table: Record<string, unknown>): string[] {
 	return [...STANDARD_ROLES, ...Object.keys(table).filter(k => !(STANDARD_ROLES as readonly string[]).includes(k))];
+}
+
+/** The model an entry means now (a family -> its newest version): among signed-in models in scope, else signed-in, else all. */
+export function shownEntry<T extends { provider: string; id: string }>(m: T, models: readonly { provider: string; id: string; signed: boolean; eligible?: boolean }[]): T {
+	for (const pool of [models.filter(x => x.signed && x.eligible), models.filter(x => x.signed), models]) {
+		const r = resolveEntry(m, pool);
+		if (r !== m) return r;
+	}
+	return m;
 }
 
 export interface ModelInfo { provider: string; id: string; name?: string; signed: boolean; eligible?: boolean }
@@ -49,7 +58,10 @@ export class RolesState {
 	/** What a role resolves to now (its own key, else the default list). */
 	listOf(role: string): RoleModel[] | undefined { return this.table[role] ?? this.defaults(role); }
 	isAuto(role: string): boolean { return !this.table[role]; }
-	signed(m: { provider: string; id: string }): boolean { return this.models.some(x => x.provider === m.provider && x.id === m.id && x.signed); }
+	/** The entry with its family resolved to the model it means now. */
+	resolve<T extends { provider: string; id: string }>(m: T): T { return shownEntry(m, this.models); }
+	private same(entry: { provider: string; id: string }, m: { provider: string; id: string }): boolean { const r = this.resolve(entry); return r.provider === m.provider && r.id === m.id; }
+	signed(m: { provider: string; id: string }): boolean { return this.models.some(x => x.signed && this.same(m, x)); }
 	/** The first signed-in entry of a list (the active one). */
 	activeIndex(list: RoleModel[] | null | undefined): number { return list?.findIndex(m => this.signed(m)) ?? -1; }
 
@@ -74,7 +86,7 @@ export class RolesState {
 	rowKind(): number { return this.roleRows()[this.cursor] ?? ADD; }
 	/** The row already holding this model, other than the one being changed; -1 = not in the list. */
 	inList(m: { provider: string; id: string }): number {
-		return (this.draft ?? []).findIndex((x, i) => i !== this.editing && x.provider === m.provider && x.id === m.id);
+		return (this.draft ?? []).findIndex((x, i) => i !== this.editing && this.same(x, m));
 	}
 
 	act(a: Action): Effect {
@@ -123,7 +135,7 @@ export class RolesState {
 				this.query = "";
 				this.level = "models";
 				const current = kind >= 0 ? this.draft![kind] : undefined;
-				const at = current ? this.filtered().findIndex(m => m.provider === current.provider && m.id === current.id) : -1;
+				const at = current ? this.filtered().findIndex(m => this.same(current, m)) : -1;
 				this.cursor = Math.max(0, at);
 				return;
 			}
@@ -139,19 +151,20 @@ export class RolesState {
 				return;
 			}
 			case "signin": return { type: "signin", provider: this.picked!.provider };
-			case "effort": {
-				const thinking = THINKING[this.cursor]!;
-				const m: RoleModel = { provider: this.picked!.provider, id: this.picked!.id, thinking };
-				const list = this.draft ?? [];
-				if (this.target >= 0 && this.target < list.length) list[this.target] = m;
-				else list.push(m);
-				this.draft = list;
-				this.dirty = true;
-				this.level = "role";
-				this.cursor = this.target >= 0 ? this.target : list.length - 1;
-				return;
-			}
+			case "effort": return this.pickEffort(THINKING[this.cursor]!);
 		}
+	}
+
+	private pickEffort(thinking: RoleModel["thinking"]): undefined {
+		const list = this.draft ?? [], old = list[this.target], picked = this.picked!;
+		// The row's own model picked again is an effort change: a family entry stays a family.
+		const m: RoleModel = { provider: picked.provider, id: old && this.same(old, picked) ? old.id : picked.id, thinking };
+		if (old) list[this.target] = m;
+		else list.push(m);
+		this.draft = list;
+		this.dirty = true;
+		this.level = "role";
+		this.cursor = this.target >= 0 ? this.target : list.length - 1;
 	}
 
 	private toEffort() {
