@@ -7,7 +7,7 @@
     "pi-package"
   ],
   "phi": {
-    "base": "git+https://github.com/MisterBrookT/phi.git#b31b7cb83435c42a51ba0ec4e6ce71e2c568f859"
+    "base": "git+https://github.com/MisterBrookT/phi.git#b616de4ca40cd94bad9d2ed572a6d0fc782d6d3d"
   },
   "license": "MIT",
   "type": "module",
