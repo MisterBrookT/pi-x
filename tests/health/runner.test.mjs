@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "health-run-"));
 const db = await import("../../plugins/foryou/db.ts");
-const { applyResults, runChecks, CHECKS, checkAccounts, checkSources, checkModel, checkNightly, checkPiBump, checkRelease, nightlyIssueUpdates, trackNightly, HEALTH } = await import("../../plugins/health/runner.ts");
+const { applyResults, runChecks, CHECKS, checkAccounts, checkSources, checkModel, checkNightly, checkPiBump, checkRelease, nightlyIssueUpdates, trackNightly, openIssueRows, HEALTH } = await import("../../plugins/health/runner.ts");
 
 // Issue #204: "A red nightly opens or updates one issue per failing file (title = the file) ... A file red on 2 nights
 // within 7 goes to the lead as well as the owner, saying how many nights. 'Passed when rerun' does not end an alert for a
@@ -31,9 +31,12 @@ const WEEK = [
 ];
 /** A fake of everything trackNightly touches: the kv rows in memory, issues and alerts recorded. */
 function tracker() {
-	const t = { state: [], done: "", now: undefined, created: [], comments: [], told: [], logged: [], failOn: undefined };
+	const t = { state: [], done: "", now: undefined, created: [], comments: [], told: [], logged: [], failOn: undefined, begun: "", open: [], cutAfter: undefined };
 	t.io = { repo: () => "o/r", nightly: () => t.now, done: () => t.done, markDone: at => { t.done = at; }, load: () => structuredClone(t.state), save: s => { t.state = structuredClone(s); }, log: m => t.logged.push(m),
-		upsert: async u => { if (u.file === t.failOn) throw new Error("gh: HTTP 502"); if (u.issue) { t.comments.push([u.issue, u.body]); return u.issue; } t.created.push(u.file); return 100 + t.created.length; },
+		begun: () => t.begun, markBegun: at => { t.begun = at; }, openIssues: async () => structuredClone(t.open),
+		upsert: async u => { if (u.file === t.failOn) throw new Error("gh: HTTP 502"); if (u.issue) { t.comments.push([u.issue, u.body]); return u.issue; } t.created.push(u.file); const number = 100 + t.created.length; t.open.push({ number, title: u.file, body: u.body });
+			if (u.file === t.cutAfter) await new Promise(() => {}); // the process is replaced here: created on GitHub, nothing after it runs
+			return number; },
 		escalate: async r => { t.told.push([r.file, r.nights.length, r.day.slice(0, 10)]); } };
 	t.tick = async n => { t.now = n; return trackNightly(t.io); };
 	return t;
@@ -74,6 +77,39 @@ test("#204: a gh call that fails is logged and repeats nothing already written",
 	assert.equal(await t.tick(WEEK[2]), true);
 	assert.deepEqual(t.created, [FORMATS, "tests/remote/hub/hub-handoff.test.mjs"]);
 	assert.deepEqual(t.comments, []);
+});
+
+// tools 12-24: the nightly of 12-23 had 9 red files; the session filing them restarted onto a new release right after GitHub
+// created the third issue and before its number was saved.
+test("a run cut off between create and save: the next tick adopts that issue, files the rest and logs the cut", async () => {
+	const t = tracker(), files = Array.from({ length: 9 }, (_, i) => `tests/f${i + 1}.test.mjs`), n = night(23, files);
+	t.cutAfter = files[2];
+	void t.tick(n);
+	await new Promise(r => setTimeout(r, 20));
+	assert.equal(t.created.length, 3);
+	assert.equal(t.state.find(r => r.file === files[2]).issue, undefined, "cut before the save");
+	t.cutAfter = undefined;
+	assert.equal(await t.tick(n), true);
+	assert.deepEqual(t.created, files, "9 issues, no duplicate");
+	assert.deepEqual(t.comments, [], "an issue that already carries this night gets no comment");
+	assert.deepEqual(t.state.map(r => r.issue), t.open.map(i => i.number));
+	assert.equal(t.logged.length, 1);
+	assert.match(t.logged[0], /cut off after 2 of 9 files/);
+});
+
+test("the oldest open issue with the file's title is used, over a recorded duplicate that was closed", async () => {
+	const t = tracker();
+	t.state = [{ file: PIXELS, issue: 153, nights: [WEEK[0].at], written: WEEK[0].at }];
+	t.open = [{ number: 160, title: PIXELS, body: "x" }, { number: 152, title: PIXELS, body: "x" }];
+	assert.equal(await t.tick(WEEK[3]), true);
+	assert.equal(t.state.find(r => r.file === PIXELS).issue, 152);
+	assert.equal(t.comments.find(c => c[0] === 152)?.[1].split("\n")[0], "Red in the nightly of 2026-12-18T20:05:00.000Z.");
+	assert.ok(!t.created.includes(PIXELS));
+});
+
+test("open issues are read from every page, pull requests left out", () => {
+	assert.deepEqual(openIssueRows([[{ number: 2, title: "a", body: null }, { number: 3, title: "a", body: "", pull_request: {} }], [{ number: 1, title: "b", body: "y" }]]),
+		[{ number: 2, title: "a", body: "" }, { number: 1, title: "b", body: "y" }]);
 });
 
 test("#204: two nights more than 7 days apart are not a repeat; an old night does not block a real one", async () => {
