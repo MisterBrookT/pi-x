@@ -18,7 +18,7 @@ test("subagent bridge off: no contact_supervisor addendum", async () => {
 });
 test("roles say: finish and report, blockers go in the report", () => {
   for (const r of ["worker", "scout"]) {
-    const s = readFileSync(`agents/${r}.md`, "utf8");
+    const s = readFileSync(`tests/subagents/fixtures/${r}.md`, "utf8");
     assert.match(s, /earlier conversation is only context/); assert.match(s, /say exactly what you need in your report/);
     assert.doesNotMatch(s, /brook/);
   }
