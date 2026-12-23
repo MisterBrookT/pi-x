@@ -4,6 +4,7 @@
 // `du` over 93 folders inside a session froze it for about 3 min at every health tick while the disk alert was on.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -21,7 +22,7 @@ function fakeDu(secs, exit = 0) {
 }
 const calls = () => existsSync(CALLS) ? readFileSync(CALLS, "utf8").trim().split("\n") : [];
 const R = await import("../../plugins/health/resources.ts"), C = await import("../../plugins/health/child.ts");
-const { kvSet, logRead } = await import("../../plugins/core/phidb.ts");
+const { kvGet, kvSet, logRead } = await import("../../plugins/core/phidb.ts");
 const GB = 1024 ** 3;
 let alerting = false;
 /** One tick's disk check; the test must stay up for the child, which does not hold a session open. */
@@ -71,4 +72,23 @@ test("the session index is brought up to date in its own process", async () => {
 	const { DatabaseSync } = await import("node:sqlite"), db = new DatabaseSync(process.env.PHI_HISTORY_DB, { readOnly: true });
 	assert.equal(db.prepare("SELECT session FROM time_files").get().session, "s1");
 	db.close();
+});
+
+// tools 2026-12-24: "make sure a session reload or exit can't leave" half-done work behind.
+test("the work finishes after its session exits", async () => {
+	fresh(); fakeDu(2);
+	const url = new URL("../../plugins/health/child.ts", import.meta.url).href;
+	// The session leaves as soon as du has started.
+	const session = spawn(process.execPath, ["--input-type=module", "-e", `const { existsSync } = await import("node:fs"), { diskHints } = await import(${JSON.stringify(url)}); void diskHints(true); setInterval(() => { if (existsSync(${JSON.stringify(CALLS)})) process.exit(0); }, 20);`], { stdio: "ignore" });
+	assert.equal(await new Promise(r => session.once("exit", r)), 0);
+	const dirs = () => kvGet("health-disk-dirs", null)?.dirs ?? [];
+	assert.deepEqual(dirs(), [], "still measuring when the session is gone");
+	const end = Date.now() + 20_000;
+	while (!dirs().length) { assert.ok(Date.now() < end, "the measure never finished"); await new Promise(r => setTimeout(r, 25)); }
+	assert.match(dirs()[0], /releases 3\.0 GB/);
+});
+
+test("a process that cannot start is logged, not thrown", async () => {
+	await C.runChild({ what: "disk sizes", file: join(HOME, "no-such-dir/x.mjs"), args: [], killMs: 1000 });
+	assert.match(logRead("health").map(x => x.data.problem).join("\n"), /disk sizes process did not run: .*ENOENT/);
 });

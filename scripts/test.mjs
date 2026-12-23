@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// brook 2026-12-10 (repo split): pi-x's tests against the pinned base (linked by scripts/link-base.mjs). The base's
+// brook 2026-12-10 (repo split): pi-x's tests against the phi base (linked by scripts/link-base.mjs). The base's
 // runner pieces are reused as-is, pointed at this repo: runFiles (a process per file, hermetic preload, hang kill, one
 // rerun alone), test-select (the files a diff can affect) and quarantine (tests/quarantine.json).
 //   node scripts/test.mjs [--tier commit|pr|nightly] [--browser] [files...]   default: commit + pr, no browser
@@ -22,8 +22,7 @@ import { fileURLToPath } from "node:url";
 import { runFiles, shardOf, fullRunAllowed, FULL_RUN_REFUSED, TIMINGS } from "./test-run.mjs";
 import { leftLine, localPick } from "./test-fast.mjs";
 import { heavyLock } from "./heavy-lock.mjs";
-import { affected, importers } from "./test-select.mjs";
-import { selectInput } from "./pin-diff.mjs";
+import { affected } from "./test-select.mjs";
 import { addQuarantine, nightTally, quarantinedFiles } from "./quarantine.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -47,12 +46,9 @@ let pick = files.length ? files : all.filter(f => order.indexOf(tagged(f)) <= or
 if (!files.length && !ci && tier !== "nightly") pick = pick.filter(f => !q.includes(f));
 const changed = base ? [...new Set([...git(["diff", "--name-only", base]), ...(local ? git(["ls-files", "--others", "--exclude-standard"]) : [])])] : [];
 if ((args.includes("--affected") || local) && base) {
-	// brook 2026-12-16: a pin-only bump selects by the phi files that moved (scripts/pin-diff.mjs), not the whole tier.
-	const s = selectInput(root, base, changed, pick);
-	if (s.bump) console.log(`[test] pin bump ${s.bump.from.slice(0, 8)}..${s.bump.to.slice(0, 8)}: selecting by the phi files that moved`);
-	const a = affected(s.changed, pick, { root, smoke: [], rev: s.files && importers(root, s.files), ...(fastOnly ? { near: false, direct: true } : {}) });
-	console.log(`[test] affected: ${a.files.length + s.extra.filter(f => !a.files.includes(f)).length} of ${pick.length} files${a.all ? " (whole tier: a foundation changed)" : ""}`);
-	pick = pick.filter(f => a.files.includes(f) || s.extra.includes(f));
+	const a = affected(changed, pick, { root, smoke: [], ...(fastOnly ? { near: false, direct: true } : {}) });
+	console.log(`[test] affected: ${a.files.length} of ${pick.length} files${a.all ? " (whole tier: a foundation changed)" : ""}`);
+	pick = pick.filter(f => a.files.includes(f));
 	// brook 2026-12-21 (via tools): "npm test on the Mac takes <= 10 s ... anything that starts a browser, a hub, a Pi or tmux
 	// is CI-only; keep one explicit command for the slow affected ones."
 	if (fastOnly) {

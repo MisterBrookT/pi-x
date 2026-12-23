@@ -23,7 +23,7 @@ export interface HealthHost {
 	release(): ReleaseRow;
 	/** Records the proc-usage row each minute: `every` runs `fn` on that timer. */
 	startUsage(who: () => { session?: string; name?: string; cwd?: string }, every: (fn: () => void, ms: number) => unknown): void;
-	/** One health-runner tick (checks, builds, outages, pin bump, dev refresh). */
+	/** One health-runner tick (checks, builds, outages, dev refresh). */
 	run(): void;
 	watchSlashCommands(pi: ExtensionAPI, ctx: ExtensionContext): void;
 	dropDisplayOnly(messages: readonly any[]): { messages: any[] } | undefined;

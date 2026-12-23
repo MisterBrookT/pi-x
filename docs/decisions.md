@@ -33,3 +33,10 @@ Why the personal plugins are the way they are. Same rules as the base's docs/dec
 - **Why:** installing the app as a dependency meant a plain Pi install depended on its checkout layout and postinstall links. Moving just the revision must not change the npm lock.
 - **Cost:** local integration tests need a separate Phi checkout. An app-only service must be requested from the host, not imported from a native entry.
 - **Rollback:** restore the previous release pair, not just one half.
+
+## 2026-12-24: no phi pin; a release and CI take phi's newest main
+
+- **Decision:** replaces the pin in 12-21 and 12-22. `phi.base` and the pin bump PRs are gone. A release takes the newest main of phi and of this repo and checks them as a pair; CI here tests against phi's main, and phi's CI runs the tests here that a phi PR reaches.
+- **Why:** brook 12-24: every phi fix waited for a bump PR here before it could go live.
+- **Cost:** a phi change merged in between can turn a PR here red. A pair that fails its check stays out: the last good pair stays live, and the refusal names the side that moved.
+- **Rollback:** `node scripts/release.mjs --rollback` in phi returns live to the previous pair.
