@@ -15,6 +15,7 @@ const nightly = await import("../../scripts/nightly.mjs");
 
 const OLD = "a".repeat(40), MAIN = "b0c1d2e3f4a5968778695a4b3c2d1e0f12345678", NEXT = "c".repeat(40);
 const PIN_HEAD = "d".repeat(40); // The package commit is distinct from the base it pins.
+const GH_USER = "1234567+octo-test", NOREPLY = `${GH_USER}@users.noreply.github.com`; // made up
 const PHI = "git+https://github.com/MisterBrookT/phi.git";
 const pkgJson = sha => JSON.stringify({ name: "@brooktang/pi-extensions", dependencies: { "@brooktang/pi-x": `${PHI}#${sha}`, yaml: "2.8.3" } }, null, 2) + "\n";
 const lockJson = sha => JSON.stringify({ packages: { "": { dependencies: { "@brooktang/pi-x": `${PHI}#${sha}` } }, "node_modules/@brooktang/pi-x": { resolved: `${PHI}#${sha}` } } }, null, 2) + "\n";
@@ -39,6 +40,7 @@ function world({ pin = OLD, main = MAIN, packages = [PKG] } = {}) {
 					const run = (cmd, a) => {
 						w.shell.push([cmd, ...a].join(" "));
 						if (cmd === "git" && a.join(" ") === "show HEAD:package.json") return pkgJson(w.pin);
+						if (cmd === "gh" && a[0] === "api" && a[1] === "user") return GH_USER;
 						if (cmd === "gh" && a[1] === "list") return "[]";
 						if (cmd === "git" && a.join(" ") === "rev-parse origin/main") return PIN_HEAD;
 						if (cmd === "git" && a.slice(-2).join(" ") === "rev-parse HEAD") return PIN_HEAD;
@@ -86,6 +88,11 @@ test("#195: phi main moved: one bump PR through autoMergePr, full 40-char sha in
 	assert.deepEqual(w.shell.filter(c => /^gh pr merge/.test(c)), [`gh pr merge ${r.url} --squash --match-head-commit ${PIN_HEAD} --auto`]);
 	assert.ok(w.shell.some(c => c.includes(`push -q --no-verify origin ${PIN_HEAD}:refs/heads/${BUMP_BRANCH}from-${OLD.slice(0, 12)}`)));
 	assert.ok(w.shell.some(c => /add -- package\.json package-lock\.json$/.test(c)), "both files are in the commit");
+	const commits = w.shell.filter(c => / commit -q -m /.test(c));
+	assert.equal(commits.length, 1);
+	// phi #235 (base b65e5d6a on) asks gh for the noreply address; the older base never asks and commits with git's own.
+	if (w.shell.some(c => c.startsWith("gh api user"))) for (const who of ["AUTHOR", "COMMITTER"])
+		assert.ok(commits[0].includes(`GIT_${who}_EMAIL=${NOREPLY} `), `${who.toLowerCase()} is the noreply address`);
 	assert.deepEqual(w.kv, { personal: { from: OLD, sha: MAIN, url: r.url } });
 	assert.match(w.logs[0], /package personal: pin aaaaaaa toward b0c1d2e/);
 });
