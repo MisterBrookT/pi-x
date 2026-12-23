@@ -2,9 +2,7 @@
 // hub 12-14: swap used alone is not a trigger; on a 16 GB Mac it sits at 5-10 GB for days with half the memory free.
 // Readers are injected so tests use fakes; the state lives in phi.db kv.
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, statfsSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { statfsSync } from "node:fs";
 
 const GB = 1024 ** 3;
 const MIN = 60_000;
@@ -65,13 +63,13 @@ export function checkMemory(o: { read: () => MemorySample; state?: () => MemoryS
 	return { fail: problem ? `memory: ${problem}; close heavy apps or sessions` : "memory: recovering" };
 }
 
-/** Free space on the data volume; opens below DISK_MIN_FREE_BYTES, closes above it plus DISK_MARGIN_BYTES. */
-export function checkDisk(o: { freeBytes: () => number; hints?: () => string[]; swapBytes?: () => number; alerting?: () => boolean; save?: (a: boolean) => void }) {
+/** Free space on the data volume, with the biggest folders (`hints`, told whether the alert just started); opens below DISK_MIN_FREE_BYTES, closes above it plus DISK_MARGIN_BYTES. */
+export async function checkDisk(o: { freeBytes: () => number; hints?: (started: boolean) => string[] | Promise<string[]>; swapBytes?: () => number; alerting?: () => boolean; save?: (a: boolean) => void }) {
 	const free = o.freeBytes(), was = (o.alerting ?? (() => diskAlert))();
 	const alert = free < DISK_MIN_FREE_BYTES || (was && free < DISK_MIN_FREE_BYTES + DISK_MARGIN_BYTES);
 	(o.save ?? (a => { diskAlert = a; }))(alert);
 	if (!alert) return {};
-	const hints = (o.hints ?? (() => []))();
+	const hints = await (o.hints ?? (() => []))(!was);
 	let swap = 0; try { swap = (o.swapBytes ?? (() => 0))(); } catch { /* a hint only */ }
 	return { fail: `disk: ${gb(free)} GB free on the data volume (alert below ${gb(DISK_MIN_FREE_BYTES)} GB); biggest Phi dirs: ${hints.length ? hints.join(", ") : "none found"}${swap ? `; swap files take ${gb(swap)} GB (they shrink after a restart)` : ""}` };
 }
@@ -96,12 +94,3 @@ export const readMemory = (): MemorySample => ({
 /** Swap files on disk (vm.swapusage total = the sum of /System/Volumes/VM/swapfile*). */
 export const readSwapBytes = (): number => parseSwap(sysctl("vm.swapusage")).total;
 export const readFreeBytes = (): number => { const s = statfsSync(DISK_VOLUME); return s.bavail * s.bsize; };
-
-const duKb = (p: string) => Number(execFileSync("du", ["-sk", p], { encoding: "utf8", timeout: 60_000 }).split("\t")[0]) * 1024;
-/** The biggest Phi-owned dirs: ~/.phi subdirs and sibling phi-* worktrees, largest first. */
-export function phiDirHints(home = homedir(), top = 4, size: (p: string) => number = duKb): string[] {
-	const dirs = (parent: string, keep: (n: string) => boolean) => existsSync(parent) ? readdirSync(parent).filter(keep).map(n => join(parent, n)) : [];
-	const all = [...dirs(join(home, ".phi"), () => true), ...dirs(join(home, "workspace/tools"), n => n.startsWith("phi-"))];
-	return all.map(p => { try { return { p, b: size(p) }; } catch { return { p, b: 0 }; } }).sort((a, b) => b.b - a.b).slice(0, top).filter(x => x.b > 0)
-		.map(x => `${x.p.replace(home, "~")} ${gb(x.b)} GB`);
-}

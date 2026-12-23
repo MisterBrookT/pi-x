@@ -24,10 +24,9 @@ const agentsLines = (args: string, now: number) => {
 };
 /** The summary's session lines, from the index as it is (the health runner indexes the last day every ~10 min). */
 const sessions24 = (now: number): string[] => sessionLines(rowsSince(now - DAY), { span: "month", repo: "" }, now);
-export const indexDay = () => indexAll(undefined, Date.now() - DAY);
 /** The terminal host's release (from its command line in ps) and the live release (~/.phi/live): they differ until the host swaps
  *  itself out at a moment with no tab open (brook 12-20: it ran an old build for half an hour unseen). */
-export function readHost(): { running?: string; live?: string } {
+function readHost(): { running?: string; live?: string } {
 	const rel = (s: string) => /releases\/([^/]+)\//.exec(s)?.[1];
 	let ps = ""; try { ps = execFileSync("ps", ["-axo", "command="], { encoding: "utf8", timeout: 3000 }); } catch {}
 	const line = ps.split("\n").find(l => /plugins\/remote\/hub\/term-host\.ts/.test(l)) ?? "";

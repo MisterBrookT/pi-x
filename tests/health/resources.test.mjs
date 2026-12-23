@@ -46,15 +46,15 @@ test("memory: swap growing > 4 GB within 30 min alerts", () => {
 });
 test("ps output is parsed", () => assert.deepEqual(R.parsePs("  1  2048 /sbin/launchd\n 42 10 git grep\n"), [{ pid: 1, rss: 2048 * 1024, comm: "launchd" }, { pid: 42, rss: 10240, comm: "git grep" }]));
 test("swapusage text is parsed", () => assert.deepEqual(R.parseSwap("vm.swapusage: total = 2048.00M  used = 1024.50M  free = 1023.50M  (encrypted)"), { used: 1024.5 * 1024 ** 2, total: 2 * GB }));
-test("disk: alerts below the minimum with free GB and hints; closes only above minimum + margin", () => {
+test("disk: alerts below the minimum with free GB and hints; closes only above minimum + margin", async () => {
 	let alerting = false, free = R.DISK_MIN_FREE_BYTES - GB;
-	const run = () => { const r = R.checkDisk({ freeBytes: () => free, hints: () => ["~/.phi/releases 9.0 GB"], swapBytes: () => 8 * GB, alerting: () => alerting, save: a => { alerting = a; } }); return r; };
-	assert.match(run().fail, /14\.0 GB free.*~\/\.phi\/releases 9\.0 GB.*swap files take 8\.0 GB/);
+	const run = async () => { const r = await R.checkDisk({ freeBytes: () => free, hints: () => ["~/.phi/releases 9.0 GB"], swapBytes: () => 8 * GB, alerting: () => alerting, save: a => { alerting = a; } }); return r; };
+	assert.match((await run()).fail, /14\.0 GB free.*~\/\.phi\/releases 9\.0 GB.*swap files take 8\.0 GB/);
 	free = R.DISK_MIN_FREE_BYTES + R.DISK_MARGIN_BYTES / 2;
-	assert.ok(run().fail); // inside the margin: still open
+	assert.ok((await run()).fail); // inside the margin: still open
 	free = R.DISK_MIN_FREE_BYTES + R.DISK_MARGIN_BYTES;
-	assert.deepEqual(run(), {});
+	assert.deepEqual(await run(), {});
 	free = R.DISK_MIN_FREE_BYTES + R.DISK_MARGIN_BYTES / 2;
-	assert.deepEqual(run(), {}); // closed: inside the margin does not reopen
+	assert.deepEqual(await run(), {}); // closed: inside the margin does not reopen
 });
 test("the runner lists memory and disk", () => assert.ok(["memory", "disk"].every(id => CHECKS.some(c => c.id === id))));

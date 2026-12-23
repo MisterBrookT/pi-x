@@ -32,10 +32,10 @@ The first full index of real data runs by hand in the background: `node plugins/
 
 `index.ts` is the Pi extension (listed in package.json `pi.extensions`); the other files are its logic.
 Evening mark: `healthStatus` puts one moon (☾) in the footer during the evening; `web.ts` gives it the tooltip "evening" on the phone page.
-Files: `index.ts`, `home.ts` (the views), `view.ts` (sections, text), `dev.ts`, `mac.ts`, `time-classify.ts`, `time-store.ts`, `time-report.ts` (agents), `hub.ts`, `config.ts`, `runner.ts`, `resources.ts`, `report.ts`, `rules.ts`, `usage.ts`, `web.ts`.
+Files: `index.ts`, `home.ts` (the views), `view.ts` (sections, text), `dev.ts`, `mac.ts`, `time-classify.ts`, `time-store.ts`, `time-report.ts` (agents), `hub.ts`, `config.ts`, `runner.ts`, `child.ts` (slow work in its own process), `resources.ts`, `report.ts`, `rules.ts`, `usage.ts`, `web.ts`.
 
 ## Ownership
 
-- **Writes:** ~/.phi/phi.db (kv `health-warned-hour`, `health-run-at`, `health-memory` (warn streak, good streak, last ~30 min of swap and top-process RSS), `health-disk-alert`, `health-dev` (the dev cache), log kinds `health`, `proc-usage`).
+- **Writes:** ~/.phi/phi.db (kv `health-warned-hour`, `health-run-at`, `health-memory` (warn streak, good streak, last ~30 min of swap and top-process RSS), `health-disk-alert`, `health-disk-dirs` (last folder sizes), `health-dev` (the dev cache), log kinds `health`, `proc-usage`).
 ~/.phi/history.db tables `time_files`, `time_calls`, `time_pending`, `time_meta` (the agents index).
 - **Check:** `node scripts/test-run.mjs --area health`.
