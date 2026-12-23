@@ -60,3 +60,15 @@ test("slash commands stay minimal", async () => {
  * the command list twice over.
  */
 
+
+// tools 12-24: "THIRD_PARTY_NOTICES.md on main only links to projects": copied code needs its copyright and licence text.
+test("copied code carries its upstream copyright and licence text", async () => {
+  const notices = await readFile(new URL("THIRD_PARTY_NOTICES.md", root), "utf8");
+  const copied = { "Pi": "2026 Earendil Inc.", "pi-computer-use": "2026 Zane Chee", "omp (oh-my-pi)": "2025-2026 Can Bölük", "perfect-freehand": "2021 Stephen Ruiz Ltd" };
+  for (const [name, holder] of Object.entries(copied)) {
+    const section = notices.split("\n### ").find(s => s.startsWith(name + " ") || s.startsWith(name + "\n"));
+    assert.ok(section, name);
+    assert.ok(section.includes(`Copyright (c) ${holder}`), `${name}: copyright`);
+    assert.match(section, /Permission is hereby granted[\s\S]*THE SOFTWARE IS PROVIDED "AS IS"/, `${name}: licence text`);
+  }
+});
