@@ -201,11 +201,24 @@ test("a nightly alert carries its run to delivery, so it is sent once per run", 
 });
 
 // tools 12-23 (pi-x goes public): "no repo set = log locally, no issue", so a public repo never gets nightly logs by accident.
-test("no PHI_HEALTH_REPO: the nightly is logged locally and marked done, no issue is written", async () => {
+test("no issue repo: the nightly is logged locally and marked done, no issue is written", async () => {
 	const t = tracker();
 	t.io.repo = () => undefined;
 	assert.equal(await t.tick(WEEK[0]), false);
 	assert.deepEqual([t.created, t.comments, t.told], [[], [], []]);
-	assert.match(t.logged.join("\n"), /PHI_HEALTH_REPO is not set/);
+	assert.match(t.logged.join("\n"), /knobs\.dev\.issueRepo is not set/);
 	assert.equal(t.done, WEEK[0].at, "not retried every tick");
+});
+
+// tools 12-24: nightly issues go to a private repo. The runner lives in Pi sessions, which never see the
+// nightly's launchd env, so the repo comes from config knobs.dev.issueRepo (PHI_HEALTH_REPO still wins).
+test("the nightly issue repo comes from config knobs.dev.issueRepo; unset = none", async () => {
+	const { issueRepo } = await import("../../plugins/health/runner.ts");
+	const { setKnobs } = await import("../helpers/knobs-file.mjs");
+	const env = process.env.PHI_HEALTH_REPO; delete process.env.PHI_HEALTH_REPO;
+	try {
+		setKnobs(undefined); assert.equal(issueRepo(), undefined);
+		setKnobs({ dev: { issueRepo: "o/private" } }); assert.equal(issueRepo(), "o/private");
+		process.env.PHI_HEALTH_REPO = "o/env"; assert.equal(issueRepo(), "o/env");
+	} finally { setKnobs(undefined); if (env === undefined) delete process.env.PHI_HEALTH_REPO; else process.env.PHI_HEALTH_REPO = env; }
 });

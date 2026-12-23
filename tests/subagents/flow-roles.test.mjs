@@ -38,7 +38,7 @@ const start = (extra = {}) => ({ action: 'start', tasks: [{ agent: 'worker', tas
 function home(t) {
   const dir = mkdtempSync(join(tmpdir(), 'phi-roles-'));
   const cwd = join(dir, 'project'); mkdirSync(cwd);
-  // The worker and scout roles are the user's (hub pi/agents, linked into ~/.pi/agent/agents); the test copies a fixture copy in.
+  // The worker and scout roles are the user's (hub pi/agents, linked into ~/.pi/agent/agents); the test copies in two made-up roles; the hub checks the real wording.
   mkdirSync(join(dir, 'agents'));
   for (const name of ['worker', 'scout']) writeFileSync(join(dir, 'agents', `${name}.md`), readFileSync(new URL(`./fixtures/${name}.md`, import.meta.url)));
   writeFileSync(join(dir, 'settings.json'), JSON.stringify({ packages: [resolve('.')], subagents: {
@@ -109,22 +109,6 @@ test("the child's tool list equals the parent's, with settings that pin tools an
     assert.equal(session.ambientExtensions, true, name);
     assert.deepEqual(session.extensionPaths, [], name);
   }
-});
-
-// brook 12-14 (/pulse: workers spent up to 75% of their time waiting on CI and releases): a worker never waits on CI or
-// a release (PR with auto-merge via `pr`, then finish or other work; a needed wait goes to `job`) and prints only
-// failures from test runs. (The workflow worker prompt is private config; the hub checks it there.)
-test('worker rules: never wait on CI or a release, a needed wait goes to job, print only test failures', t => {
-  const cwd = home(t);
-  for (const text of [role(cwd, 'worker').systemPrompt]) {
-    assert.match(text, /Never wait on CI or a release: open the PR with auto-merge \(`pr`\) and finish, or do other work/);
-    // brook 2026-12-21 (dev-loop): the wait is one background job of scripts/wait.mjs; tests: focused, then npm test once.
-    assert.match(text, /one background job, `node ~\/\.phi\/live\/scripts\/wait\.mjs pr <n>/);
-    assert.match(text, /run `npm test` while working and before the PR/);
-    assert.match(text, /`npm run test:slow`/);
-    assert.match(text, /Print only failures from test runs/);
-  }
-  assert.match(role(cwd, 'scout').systemPrompt, /Never wait on CI or a release; print only failures/);
 });
 
 test('the tool description carries the briefing rules the parent must follow', () => {

@@ -16,10 +16,3 @@ test("subagent bridge off: no contact_supervisor addendum", async () => {
   // brook 11-10: 0.87 hid `subagent` behind a subagents_enable call, so the tool vanished from sessions. Always on.
   assert.equal(c.toolActivation, "eager");
 });
-test("roles say: finish and report, blockers go in the report", () => {
-  for (const r of ["worker", "scout"]) {
-    const s = readFileSync(`tests/subagents/fixtures/${r}.md`, "utf8");
-    assert.match(s, /earlier conversation is only context/); assert.match(s, /say exactly what you need in your report/);
-    assert.doesNotMatch(s, /brook/);
-  }
-});
