@@ -10,7 +10,7 @@ const DAY = 86_400_000;
 
 for (const name of ["worker", "scout"]) {
 	test(`${name} runs are not killed at 30 min (timeoutMs 24 h)`, () => {
-		const fm = readFileSync(new URL(`../../agents/${name}.md`, import.meta.url), "utf8").split("---")[1];
+		const fm = readFileSync(new URL(`../subagents/fixtures/${name}.md`, import.meta.url), "utf8").split("---")[1];
 		assert.match(fm, /^timeoutMs: 86400000$/m);
 	});
 }

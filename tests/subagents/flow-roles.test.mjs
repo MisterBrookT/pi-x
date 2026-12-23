@@ -32,6 +32,9 @@ const start = (extra = {}) => ({ action: 'start', tasks: [{ agent: 'worker', tas
 function home(t) {
   const dir = mkdtempSync(join(tmpdir(), 'phi-roles-'));
   const cwd = join(dir, 'project'); mkdirSync(cwd);
+  // The worker and scout roles are the user's (hub pi/agents, linked into ~/.pi/agent/agents); the test copies a fixture copy in.
+  mkdirSync(join(dir, 'agents'));
+  for (const name of ['worker', 'scout']) writeFileSync(join(dir, 'agents', `${name}.md`), readFileSync(new URL(`./fixtures/${name}.md`, import.meta.url)));
   writeFileSync(join(dir, 'settings.json'), JSON.stringify({ packages: [resolve('.')], subagents: {
     agentOverrides: { reviewer: { disabled: true } },
   } }));
@@ -61,7 +64,7 @@ test("roles carry no thinking of their own, even with settings that pin it", t =
   const cwd = home(t);
   for (const name of ['worker', 'scout']) {
     const agent = role(cwd, name);
-    assert.equal(agent.source, 'package');
+    assert.equal(agent.source, 'user');
     assert.equal(agent.thinking, undefined);
     assert.equal(agent.model, undefined);
   }
