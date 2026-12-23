@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { accounts, outcomes, type AccountOutcome } from "../account/accounts.ts";
 import { kvGet, kvSet, logAdd } from "../core/phidb.ts";
-import { configProblem } from "../core/config.ts";
+import { configProblem, readConfig } from "../core/config.ts";
 import { checkDisk, checkMemory, phiDirHints, readFreeBytes, readMemory, readSwapBytes, type MemoryState } from "./resources.ts";
 import { quietly } from "../core/stale.ts";
 
@@ -81,12 +81,16 @@ async function syncNightlyIssues(n: Nightly, io: NightlyIssueIo) {
 }
 
 const NIGHTLY_ISSUES = "health-nightly-issues", NIGHTLY_ISSUES_AT = "health-nightly-issues-at";
-/** The repo the nightly's issues go to: PHI_HEALTH_REPO only. Unset = no issue is written (the failure stays in the local
+/** The repo the nightly's issues go to: config knobs.dev.issueRepo (PHI_HEALTH_REPO overrides). Unset = no issue is written (the failure stays in the local
  *  health log), so nightly logs can never land in a public repo by default. */
-const issueRepo = () => process.env.PHI_HEALTH_REPO?.trim() || undefined;
+export const issueRepo = (): string | undefined => {
+	const env = process.env.PHI_HEALTH_REPO?.trim();
+	if (env) return env;
+	try { return (readConfig().knobs as unknown as { dev?: { issueRepo?: string } }).dev?.issueRepo; } catch { return undefined; }
+};
 const ghJson = (args: string[]) => new Promise<unknown>((resolve, reject) => execFile("gh", args, { encoding: "utf8", timeout: 30_000 }, quietly((error: Error | null, stdout: string) => { try { if (error) throw error; resolve(JSON.parse(stdout)); } catch (e) { reject(e as Error); } })));
 async function upsertIssue(u: { file: string; issue?: number; body: string }, repo = issueRepo()): Promise<number> {
-	if (!repo) throw new Error("PHI_HEALTH_REPO is not set");
+	if (!repo) throw new Error("knobs.dev.issueRepo is not set");
 	if (u.issue) { await ghJson(["api", "--method", "POST", `repos/${repo}/issues/${u.issue}/comments`, "-f", `body=${u.body}`, "--jq", ".id"]); return u.issue; }
 	const n = Number(await ghJson(["api", "--method", "POST", `repos/${repo}/issues`, "-f", `title=${u.file}`, "-f", `body=${u.body}`, "--jq", ".number"]));
 	if (!Number.isInteger(n)) throw new Error(`gh gave no issue number for ${u.file}`);
@@ -111,7 +115,7 @@ const trackIo = (): TrackIo => ({
 export async function trackNightly(over: Partial<TrackIo> = {}): Promise<boolean> {
 	const io = { ...trackIo(), ...over }, n = io.nightly();
 	if (!n?.at || n.at === io.done() || (n.bump && !n.bump.kept)) return false;
-	if (!io.repo()) { io.log("nightly issues not written: PHI_HEALTH_REPO is not set (the failures stay in this log)"); io.markDone(n.at); return false; }
+	if (!io.repo()) { io.log("nightly issues not written: knobs.dev.issueRepo is not set (the failures stay in this log)"); io.markDone(n.at); return false; }
 	try { await syncNightlyIssues(n, io); io.markDone(n.at); return true; }
 	catch (e) { io.log(`nightly issues not written, trying again: ${(e as Error).message}`); return false; }
 }

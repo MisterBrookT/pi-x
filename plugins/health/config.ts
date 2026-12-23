@@ -11,6 +11,7 @@ export const config: ConfigPart = {
 				name: str(/^[\w.-]{1,40}$/, "name", "the short name shown (and /health <name>)"),
 				slug: str(/^[\w.-]+\/[\w.-]+$/, "owner/repo", "the GitHub repo"),
 			}, "a repo", true), "the repos /health dev shows, in order"),
+			issueRepo: str(/^[\w.-]+\/[\w.-]+$/, "owner/repo", "the repo the nightly's failure issues go to; unset = no issues (use a private repo: they carry test logs)"),
 		}),
 	},
 	defaults: { knobs: { dev: { repos: DEV_REPOS } } },
