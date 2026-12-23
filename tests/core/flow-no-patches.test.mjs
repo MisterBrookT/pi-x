@@ -15,7 +15,7 @@ const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 
 
 test("pi-subagents is the npm package, pinned exactly, loaded by the wrapper, with no patch", () => {
-	assert.equal(pkg.dependencies["pi-subagents"], "0.87.0");
+	assert.equal(pkg.dependencies["pi-subagents"], "0.90.0");
 	assert.match(readFileSync(join(root, "plugins/subagents/index.ts"), "utf8"), /from "pi-subagents"/);
 	assert.ok(!existsSync(join(root, "plugins/subagents/backend")), "no vendored copy");
 	assert.ok(!existsSync(join(root, "patches")), "no patch-package patches");
