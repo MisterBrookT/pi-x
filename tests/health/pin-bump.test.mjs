@@ -10,7 +10,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const { pinBumpTick, bumpIn, phiDep, BUMP_BRANCH } = await import("../../plugins/health/pin-bump.ts");
+const { pinBumpTick, bumpIn, finishBump, phiDep, BUMP_BRANCH } = await import("../../plugins/health/pin-bump.ts");
 const nightly = await import("../../scripts/nightly.mjs");
 
 const OLD = "a".repeat(40), MAIN = "b0c1d2e3f4a5968778695a4b3c2d1e0f12345678", NEXT = "c".repeat(40);
@@ -23,7 +23,7 @@ const PKG = { name: "personal", repo: "https://github.com/MisterBrookT/pi-x.git"
 
 /** The package's repo in a temp dir, phi main and the open PRs in memory; the real autoMergePr runs on a recorded shell. */
 function world({ pin = OLD, main = MAIN, packages = [PKG] } = {}) {
-	const w = { pin, main, open: [], kv: {}, logs: [], shell: [], autoMerge: 0, installs: 0, failBump: undefined };
+	const w = { pin, main, open: [], kv: {}, logs: [], shell: [], finished: [], autoMerge: 0, installs: 0, failBump: undefined };
 	const pd = mkdtempSync(join(tmpdir(), "pin-bump-"));
 	writeFileSync(join(pd, "package.json"), pkgJson(pin)); writeFileSync(join(pd, "package-lock.json"), lockJson(pin));
 	w.pd = pd;
@@ -55,6 +55,7 @@ function world({ pin = OLD, main = MAIN, packages = [PKG] } = {}) {
 				},
 			});
 		},
+		finish: async (_p, url) => { w.finished.push(url); },
 		opened: () => structuredClone(w.kv), save: s => { w.kv = structuredClone(s); }, log: m => w.logs.push(m),
 	};
 	return w;
@@ -131,6 +132,28 @@ test("#195: repeated ticks are idempotent: autoMergePr stays at exactly 1 call, 
 	for (let i = 0; i < 3; i++) assert.equal((await pinBumpTick(w.io))[0].did, "open");
 	assert.equal(w.autoMerge, 1, "autoMergePr called exactly once across every tick");
 	assert.equal(w.installs, 1);
+});
+
+// tools 12-24: "make sure a session reload or exit can't leave a half-done bump that blocks the next tick."
+test("a bump PR whose process died before auto-merge is finished once; one on record is left alone", async () => {
+	const w = world(), url = "https://github.com/MisterBrookT/pi-x/pull/101";
+	w.open = [url];
+	for (let i = 0; i < 3; i++) assert.equal((await pinBumpTick(w.io))[0].did, "open");
+	assert.deepEqual(w.finished, [url]);
+	w.open = []; // it was closed or merged: the next tick is free to bump
+	assert.equal((await pinBumpTick(w.io))[0].did, "bumped");
+	w.open = [w.kv.personal.url];
+	await pinBumpTick(w.io);
+	assert.deepEqual(w.finished, [url], "auto-merge someone turned off on a finished bump stays off");
+});
+
+test("finishing a bump: only this repo's own pin change gets auto-merge", () => {
+	const pr = { isCrossRepository: false, isDraft: false, baseRefName: "main", headRefOid: PIN_HEAD, autoMergeRequest: null, files: [{ path: "package.json" }] };
+	const merges = over => { const calls = []; finishBump("U", (_c, a) => { calls.push(a.join(" ")); return JSON.stringify({ ...pr, ...over }); }); return calls.slice(1); };
+	assert.deepEqual(merges({}), [`pr merge U --squash --auto --match-head-commit ${PIN_HEAD}`]);
+	assert.deepEqual(merges({ autoMergeRequest: {} }), []);
+	for (const over of [{ isCrossRepository: true }, { isDraft: true }, { files: [{ path: "package.json" }, { path: "plugins/x.ts" }] }, { files: [] }])
+		assert.throws(() => merges(over), /auto-merge left off/);
 });
 
 test("#195: one open bump per package: an open bump for an older phi sha blocks a newer one; another package is independent", async () => {
