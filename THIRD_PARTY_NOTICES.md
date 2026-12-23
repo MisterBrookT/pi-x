@@ -43,7 +43,7 @@ SOFTWARE.
 
 ### pi-computer-use 0.5.1
 
-`plugins/computer` holds a trimmed copy of [pi-computer-use](https://www.npmjs.com/package/@injaneity/pi-computer-use/v/0.5.1), including the Swift helper source.
+`plugins/computer` holds a trimmed copy of [pi-computer-use](https://www.npmjs.com/package/@injaneity/pi-computer-use/v/0.5.1). The Swift helper app is not included.
 
 ```text
 MIT License
