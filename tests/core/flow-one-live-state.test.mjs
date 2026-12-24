@@ -34,7 +34,10 @@ const STEPS = [
 	["wait", inputs({ status: "Waiting on phi" }), "Waiting on phi", "Waiting on phi"],
 ];
 
-const osc = s => { const out = []; ownProgramStatus({ setProgramStatus: x => out.push(formatProgramStatus(x)) }).report(s, liveActivity); return out.at(-1); }; // the Phi host hands terminal-support its liveActivity (plugins/terminal-support/host.ts); plain Pi shows only "Thinking..."
+/** The Otty tab reads pi-x's own parts, so give it the same facts the lists get. */
+const tab = s => ({ busy: s.busy, question: s.question, jobs: s.jobs, wait: s.screen.find(r => r.kind === "status" && r.status.kind === "wait")?.status.text,
+	workers: (s.screen.find(r => r.kind === "subagents")?.subagents ?? []).filter(r => r.running !== false).length });
+const osc = s => { const out = []; ownProgramStatus({ setProgramStatus: x => out.push(formatProgramStatus(x)) }).report(tab(s)); return out.at(-1); };
 const oscText = s => { const m = /:msg=([^\x1b:]+)/.exec(osc(s)); return m ? Buffer.from(m[1], "base64").toString() : ""; };
 
 async function withHub(t) {

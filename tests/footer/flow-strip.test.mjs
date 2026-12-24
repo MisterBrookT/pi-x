@@ -89,8 +89,9 @@ test("width knob: the line gets shorter; at the narrowest width the task goes fi
 test("toggling subagents changes the real work line render in the footer plugin's widget path", async () => {
 	fresh();
 	const { default: footer } = await jiti.import("../../plugins/footer/index.ts");
-	const { setScreenPart } = await jiti.import("../../plugins/core/screen-state.ts");
-	setScreenPart("subagents", [{ agent: "worker", task: "fix things", model: "opus 5.5", startedAt: Date.now() - 60_000, running: true, line: "", glyph: "" }]);
+	const { setPart } = await jiti.import("../../plugins/shared/screen-parts.ts");
+	const setSubagents = rows => setPart({ events: { emit() {} } }, "subagents", rows);
+	setSubagents([{ agent: "worker", task: "fix things", model: "opus 5.5", startedAt: Date.now() - 60_000, running: true, line: "", glyph: "" }]);
 	const handlers = new Map(), statuses = new Map();
 	const pi = { events: { on() {}, emit() {} }, on: (n, f) => handlers.set(n, f), registerCommand() {}, registerShortcut() {}, registerTool() {}, registerFlag() {}, getFlag() {} };
 	withPhiHost(pi); footer(pi);
@@ -102,7 +103,7 @@ test("toggling subagents changes the real work line render in the footer plugin'
 	// brook 12-03: the Mac row is the phone strip (shared/strip-line.ts): the helper count, not the per-worker detail.
 	assert.match(on, /1 helper/);
 	assert.doesNotMatch(on, /agents? running/, "the old status row text is gone");
-	row.dispose?.(); setScreenPart("subagents", undefined); fresh();
+	row.dispose?.(); setSubagents(undefined); fresh();
 });
 
 test("the /strip page preview changes after a toggle; no slop glyphs on the page or the strip", () => {

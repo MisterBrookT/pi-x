@@ -24,7 +24,7 @@ import { capWidth } from "../shared/strip-render.ts";
 import { registerStripCommand } from "./strip-page.ts";
 import { QUESTION_CLOSE, QUESTION_OPEN } from "../shared/ask-question.ts";
 import { backgroundState } from "../shared/background-state.ts";
-import { currentSubagentRows } from "../shared/subagent-line.ts";
+import { runningSubagents, setPart } from "../shared/screen-parts.ts";
 
 
 
@@ -79,8 +79,6 @@ export default function (pi: ExtensionAPI) {
   const asking = new Set<string>();
   pi.events?.on?.(QUESTION_OPEN, (d: any) => { if (d?.id) asking.add(String(d.id)); });
   pi.events?.on?.(QUESTION_CLOSE, (d: any) => { asking.delete(String(d?.id)); });
-  // For Phi's chat page, when Phi is there.
-  const setScreenPart = (key: string, value: unknown) => hostServices(pi).setScreenPart?.(key, value);
   let options = { ...defaultFooterOptions };
   let installFooter: ((ctx: ExtensionContext) => void) | undefined;
   // brook 11-24: line 1 is the path, nothing else (pins and goal state were removed).
@@ -150,7 +148,8 @@ export default function (pi: ExtensionAPI) {
     const folder = stripOn("folder");
     layout = { cwd: folder ? shortCwd(ctx.cwd) : "", branch: folder && branch ? `(${branch})` : "", context: contextPart, stats: parts.filter(p => p !== contextPart), notices: footerNotices(rawStatuses), model: model0, right };
     // The one footer model (brook 11-11): every screen renders these slots; the Mac, iPad and iPhone decide nothing.
-    setScreenPart("footer", {
+    // For Phi's chat page, when Phi is there.
+    hostServices(pi).setScreenPart?.("footer", {
       path: stripOn("folder") ? `${shortCwd(ctx.cwd)}${branch ? ` (${branch})` : ""}` : "",
       // Jobs live in the status row above the input (statusRowText).
       metrics: parts.join(" ") || undefined,
@@ -204,9 +203,9 @@ export default function (pi: ExtensionAPI) {
   const publishStatus = () => {
     const text = statusRowText(liveStatuses());
     // Jobs show only when idle.
-    setScreenPart("status", statusPart(text, working));
+    setPart(pi, "status", statusPart(text, working));
     // The row's text even while working (statusPart is idle-only), for /btw's job line.
-    setScreenPart("statusText", text);
+    setPart(pi, "statusText", text);
     refreshFooter();
   };
   // Pi has no status-change event; the footer data's status map is the one place every setStatus lands, so we hook it.
@@ -259,7 +258,7 @@ export default function (pi: ExtensionAPI) {
         // brook 12-03: the Mac strip is the phone strip: one function (shared/strip-line.ts) builds helpers, questions,
         // check, jobs and the 4u count, spaces only. Pi's Working row keeps its own text; this line never spins while working.
         const st = statusRowText(liveStatuses());
-        const helpers = currentSubagentRows().filter(r => r.running !== false).length;
+        const helpers = runningSubagents();
         const questions = host().openQuestions?.(ctx.sessionManager?.getSessionId?.()).length ?? asking.size;
         const text = stripText({ helpers, questions, status: st, jobs: backgroundState(pi).running, extra: stripExtra() });
         const line = text ? truncateToWidth(text, width, "") : undefined;

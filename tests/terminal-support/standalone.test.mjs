@@ -1,7 +1,7 @@
 // @area ui-mac @speed commit
 // brook 2026-12-22 (task standalone-ui): "decouple UI plugins from Phi for Pi standalone. Use Pi native behavior and
 // optional lazy host via shared/host-services.ts; no dropped features." Terminal support loads in plain Pi and reports
-// working / blocked / idle to Otty from Pi's own events; with the Phi host the same report carries the Phi live line.
+// working / blocked / idle to Otty from Pi's own events, and says waits and helpers from pi-x's own parts.
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -40,7 +40,7 @@ test("without a host the tab status comes from Pi's own busy and question state"
 	assert.equal(out.at(-1), osc("idle"));
 });
 
-test("the extension reports Pi events to Otty and takes the Phi live line when the host offers it", async () => {
+test("the extension reports Pi events to Otty, and a wait, helpers and jobs from the other pi-x plugins", async () => {
 	const saved = { TERM_PROGRAM: process.env.TERM_PROGRAM, TERM: process.env.TERM, TMUX: process.env.TMUX, SSH_CONNECTION: process.env.SSH_CONNECTION };
 	Object.assign(process.env, { TERM_PROGRAM: "otty", TERM: "xterm-256color" }); delete process.env.TMUX; delete process.env.SSH_CONNECTION;
 	try {
@@ -60,10 +60,18 @@ test("the extension reports Pi events to Otty and takes the Phi live line when t
 		events.emit("phi:question:close", { id: "q" });
 		handlers.agent_settled();
 		assert.equal(out.at(-1), osc("idle"));
-		// A host adds the Phi live session (a wait, workers); the report uses it.
-		listeners["phi:host:terminal-support"] = [part => Object.assign(part, { liveSession: (_pi, busy) => ({ busy, screen: [{ kind: "status", status: { text: "Waiting on phi", kind: "wait" } }] }), activity: s => s.screen[0].status.text })];
+		const parts = await import("../../plugins/shared/screen-parts.ts"), pi = { events };
+		parts.setPart(pi, "status", { text: "Waiting on phi", kind: "wait", spin: true });
 		handlers.agent_start();
 		assert.equal(out.at(-1), osc("working", msg("Waiting on phi")));
+		parts.setPart(pi, "status", undefined);
+		parts.setPart(pi, "subagents", [{ agent: "worker", task: "x", running: true }, { agent: "worker", task: "y", running: false }]);
+		handlers.agent_settled();
+		assert.equal(out.at(-1), osc("working", msg("1 worker running")));
+		parts.setPart(pi, "subagents", undefined);
+		listeners["phi:background-state:query"] = [state => { state.running = 2; }];
+		handlers.agent_settled();
+		assert.equal(out.at(-1), osc("working", msg("2 jobs running")));
 		handlers.session_shutdown({ reason: "reload" });
 	} finally { for (const [k, v] of Object.entries(saved)) v === undefined ? delete process.env[k] : (process.env[k] = v); }
 });

@@ -39,12 +39,6 @@ function subagentStale(row: SubagentRow): boolean {
 /** The row as every screen draws it: its final line, glyph and stale flag, built once on the Mac (brook 11-17 step 5). */
 export const shownRow = (row: SubagentRow, now: number): SubagentRow => ({ ...row, line: subagentLine(row, now), glyph: subagentGlyph(row), stale: subagentStale(row) });
 
-/** The rows Phi last drew: plugins/subagents/subagent-widget.ts writes the store's subagents part. */
-export const currentSubagentRows = (): SubagentRow[] => {
-	const rows = (globalThis as { __phiScreen?: { subagents?: SubagentRow[] } }).__phiScreen?.subagents;
-	return Array.isArray(rows) ? rows.slice(0, 12) : [];
-};
-
 /** Next quiet check per subagent run id, from the tracker (plugins/background). On globalThis: each plugin loads its own copy. */
 const checks = (): Map<string, number> => ((globalThis as { __phiSubagentChecks?: Map<string, number> }).__phiSubagentChecks ??= new Map());
 /** Emitted by plugins/background when a check time changes; plugins/subagents redraws. */

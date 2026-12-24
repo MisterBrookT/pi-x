@@ -3,7 +3,8 @@
  * Each /btw forks the session's model context at that moment (the full conversation, plus the reply being written),
  * talks multi-turn with read-only tools, and is thrown away on Esc. It never writes to the session or its context.
  */
-import { guardAsync, hostPart } from "../shared/host-services.ts";
+import { guardAsync } from "../shared/host-services.ts";
+import { statusText } from "../shared/screen-parts.ts";
 import { tickSubscribe, tickUnsubscribe } from "../shared/screen-tick.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { convertToLlm, createReadOnlyTools } from "@earendil-works/pi-coding-agent";
@@ -23,9 +24,9 @@ export default function (pi: ExtensionAPI) {
 	pi.on("message_update", (e: any) => { if (e?.message?.role === "assistant") live = (e.message.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n"); });
 	pi.on("message_end", () => { live = ""; });
 	const jobLine = () => {
-		const q = { status: hostPart<{ screenStatusText(): string }>(pi, "btw").screenStatusText?.() };
+		const status = statusText();
 		const busy = idle ? !idle() : working;
-		return `job: ${busy ? `Working${tool ? ` (${tool})` : ""}` : "idle"}${q.status ? `  ${q.status}` : ""}${busy ? "   (Esc ends this and shows it)" : ""}`;
+		return `job: ${busy ? `Working${tool ? ` (${tool})` : ""}` : "idle"}${status ? `  ${status}` : ""}${busy ? "   (Esc ends this and shows it)" : ""}`;
 	};
 
 	pi.registerCommand("btw", {
