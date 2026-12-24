@@ -119,7 +119,7 @@ test("chat delivery is a steer: busy receiver gets it before its turn ends; idle
   const root = mkdtempSync(join(tmpdir(), "chat-steer-"));
   process.env.PHI_CHAT_DIR = root; t.after(() => { delete process.env.PHI_CHAT_DIR; });
   process.env.PHI_HOME = root;  // talk state file stays in the temp dir
-  const { setTalk, talkQueued } = await jiti.import("../../plugins/core/talk.ts");
+  const { setTalk, talkQueued } = await jiti.import("../../plugins/shared/talk.ts");
   setTalk(false);
   const registerChat = await jiti.import("../../plugins/chat/index.ts", { default: true });
   // A receiver shaped like Pi's sendCustomMessage: streaming + steer -> next step; streaming + followUp -> after the turn.

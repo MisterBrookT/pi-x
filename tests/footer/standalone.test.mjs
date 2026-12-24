@@ -1,7 +1,7 @@
 // @area ui-mac @speed commit
 // brook 2026-12-22 (task standalone-ui): "decouple UI plugins from Phi for Pi standalone. Use Pi native behavior and
 // optional lazy host via shared/host-services.ts; no dropped features." The footer and the status row work in plain Pi
-// (no Phi app): Pi's own model, tokens, context and git branch; the strip row counts questions from their events.
+// (no Phi app): Pi's own model, tokens, context and git branch; the strip row counts the open questions.
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,6 +10,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import footer from "../../plugins/footer/index.ts";
+import { trackQuestion } from "../../plugins/shared/open-questions.ts";
 import { footerNotices, statusRowText } from "../../plugins/footer/status-text.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -61,11 +62,12 @@ test("no host: the footer shows Pi's own folder, branch, tokens, context, model 
 	assert.doesNotMatch(text, /fast|Auto/);
 });
 
-test("no host: the strip row counts open questions from the question events and shows the waits", async t => {
+test("no host: the strip row counts open questions and shows the waits", async t => {
 	const h = await plain(t, new Map([["phi-sessions", "Waiting on research"]]));
 	assert.match(h.row(), /waiting on research/);
-	h.events.emit("phi:question:open", { id: "q1" });
+	const close = trackQuestion({ id: "q1", session: "s", question: "Ship?", options: [], answer() {}, cancel() {} });
+	t.after(close);
 	assert.match(h.row(), /1 question\s+waiting on research/);
-	h.events.emit("phi:question:close", { id: "q1" });
+	close();
 	assert.doesNotMatch(h.row(), /question/);
 });

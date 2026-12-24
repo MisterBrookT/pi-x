@@ -1,19 +1,16 @@
 // The status wording, one place (one screen state, brook 11-09): the row above the input and the footer slot are built
 // here from the plugin statuses and the placement table (screen-state.ts PLACE); footer/index.ts only renders them.
 import type { StatusPart } from "../shared/screen-parts.ts";
-import { hostBridge, hostServices } from "../shared/host-services.ts";
+import { hostServices, type Host } from "../shared/host-services.ts";
+import { talkQueueText, talkText } from "../shared/talk.ts";
 import { CHECK_STATUS } from "../shared/check-clock.ts";
 
 type PlaceItem = "talk" | "waits" | "health" | "jobs";
 type Slot = "aboveInput" | "footer";
-/** What the Phi app lends the status wording (footer/host.ts): talk mode. */
-export interface StatusHost { talkText(): string; talkQueueText(): string }
-/** Plain Pi: waits and jobs above the input, health in the footer (talk mode is the Phi app's). */
+/** Waits and jobs above the input, talk mode and health in the footer. */
 const DEFAULT_PLACE: Record<PlaceItem, Slot> = { talk: "footer", waits: "aboveInput", health: "footer", jobs: "aboveInput" };
-const bridge = hostBridge<StatusHost>("footer");
-/** Ask the host again whenever the session (re)starts: it may load after this plugin. */
-export const bindStatusHost = (pi: Parameters<typeof bridge.bind>[0]) => { owner = pi; bridge.bind(pi); };
-let owner: Parameters<typeof bridge.bind>[0] | undefined;
+let owner: Host | undefined;
+export const bindStatusHost = (pi: Host) => { owner = pi; };
 /** Where each item goes: Phi's config knobs `ui.aboveInput` and `ui.footer`, when Phi is there and they name each item at most once. */
 function place(): Record<PlaceItem, Slot> {
 	const ui = owner && (hostServices(owner).readConfig?.().knobs as { ui?: { aboveInput?: string[]; footer?: string[] } } | undefined)?.ui;
@@ -38,7 +35,7 @@ const workText = (statuses: ReadonlyMap<string, string>) => noTime(statuses.get(
 
 /** The items the placement table puts in one slot, in a fixed order (talk, waits, jobs, health), joined with commas. @public */
 export function placed(statuses: ReadonlyMap<string, string>, slot: "aboveInput" | "footer"): string | undefined {
-	const host = bridge.get(), P = place(), talkText = () => host.talkText?.() ?? "", talkQueueText = () => host.talkQueueText?.() ?? "", text: Record<string, string> = { talk: talkText() || "", waits: statuses.get(SESSION_STATUS) || "", jobs: workText(statuses), health: statuses.get("phi-health") || "" };
+	const P = place(), text: Record<string, string> = { talk: talkText(), waits: statuses.get(SESSION_STATUS) || "", jobs: workText(statuses), health: statuses.get("phi-health") || "" };
 	const parts = (["talk", "waits", "jobs", "health"] as const).filter(k => P[k] === slot).map(k => text[k]).filter(Boolean);
 	// brook 12-19: the check time shows whenever the clock has one (any open source: jobs, subagents or sessions alone).
 	if (P.jobs === slot && statuses.get(CHECK_STATUS)) parts.push(statuses.get(CHECK_STATUS)!);

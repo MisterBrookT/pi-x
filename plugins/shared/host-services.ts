@@ -2,15 +2,9 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const HOST_SERVICES_QUERY = "phi:services:query";
 
-type Send = ExtensionAPI["sendMessage"];
 type Tool = Parameters<ExtensionAPI["registerTool"]>[0];
-type Message = { customType: string; content: unknown; display?: boolean; details?: unknown };
-type Options = Parameters<Send>[1];
-type HostSend = (message: Message, options?: Options) => void;
-type Injection = { kind: string; summary: string; text: string; passive?: boolean; details?: Record<string, unknown> };
 export interface HostServices {
 	nativeComponent?: <T>(component: T) => T;
-	injectionMessage?: (type: string, input: Injection & { details?: Record<string, unknown> }) => Parameters<Send>[0];
 	kvGet?: <T>(key: string, fallback?: T, home?: string) => T;
 	kvSet?: (key: string, value: unknown, home?: string) => void;
 	kvDel?: (key: string, home?: string) => void;
@@ -20,9 +14,6 @@ export interface HostServices {
 	stopSingle?: (name: string, handle?: ReturnType<typeof setInterval>) => void;
 	registerMessageRenderer?: (pi: Pick<ExtensionAPI, "registerMessageRenderer">, ...args: Parameters<ExtensionAPI["registerMessageRenderer"]>) => void;
 	setScreenPart?: (key: string, value: unknown) => void;
-	injector?: (pi: ExtensionAPI, customType: string, send?: Send) => (input: Injection, options?: Options) => void;
-	talkSend?: (send: HostSend, message: Message, options?: Options) => void;
-	talkSender?: (pi: Pick<ExtensionAPI, "sendMessage">) => Send;
 	reportCallbackError?: (error: unknown) => void;
 	readConfig?: () => { knobs: unknown; models?: Record<string, { provider: string; family: string; version: string }> };
 	configDefaults?: () => { models?: Record<string, { provider: string; family: string; version: string }> };

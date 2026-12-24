@@ -94,7 +94,7 @@ test("11-09 brook: a reload that stops only the workflow wrapper is not a red âœ
 test("11-09 brook: 'do we in talk mode? I cannot see it in status line, which i asked yesterday': talk shows in the footer (brook 11-09: not above the input) and survives a restart", async () => {
 	const { mkdtempSync } = await import("node:fs"), { tmpdir } = await import("node:os"), { join } = await import("node:path");
 	process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "talk-"));
-	const T = await import("../../plugins/core/talk.ts"), { statusPart } = await import("../../plugins/core/screen-state.ts");
+	const T = await import("../../plugins/shared/talk.ts"), { statusPart } = await import("../../plugins/core/screen-state.ts");
 	const sent = [];
 	T.loadTalk("s1", m => sent.push(m)); T.setTalk(true); T.talkSend(m => sent.push(m), { customType: "x", content: "a" });
 	assert.equal(T.talkText(), "talk mode" /* brook 11-09: no queued count */);

@@ -4,7 +4,7 @@
 import { mkdtempSync as __mk } from "node:fs";
 import { tmpdir as __tmp } from "node:os";
 process.env.PHI_HOME = __mk(__tmp() + "/phi-online-");
-(await import("../../plugins/core/ask-timeout.ts")).markBrookMessage(Date.now());
+(await import("../../plugins/shared/presence.ts")).markBrookMessage(Date.now());
 // brook, 2026-11-11: "change the 4u memory adding approach, not in 4u, instead, they should just as a normal question.
 // you know. so that i can decide instantly. this make whole thing more simple."
 // remember ask brook right away in the calling session: Save writes, Don't save writes nothing.

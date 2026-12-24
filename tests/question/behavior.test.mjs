@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { setKnobs, tempKnobsHome } from "../helpers/knobs-file.mjs";
 tempKnobsHome();
 const { behavior } = await import("../../plugins/question/behavior.ts");
-const { BROOK_ONLINE_MIN } = await import("../../plugins/core/ask-timeout.ts");
+const { BROOK_ONLINE_MIN } = await import("../../plugins/shared/presence.ts");
 
 // brook 11-18: "remove idle auto-close of sessions entirely": no idle-close row; sessions close only when brook closes them.
 test("brook 11-09 'simplify': Settings > Behavior has no idle-close or question auto-pick row (brook 11-18)", () => {

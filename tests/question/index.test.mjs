@@ -2,11 +2,9 @@
 import { setKnobs, tempKnobsHome } from "../helpers/knobs-file.mjs";
 tempKnobsHome();
 // brook 11-11: questions wait only while brook is online; these tests answer as him.
-const { markBrookMessage } = await import("../../plugins/core/ask-timeout.ts");
-const { host } = await import("../../plugins/question/host.ts");
+const { markBrookMessage } = await import("../../plugins/shared/presence.ts");
 markBrookMessage(Date.now());
-// The Phi app answers the plugin's host query like this (plugins/question/host.ts); plain Pi has no answer.
-const phiEvents = (extra = {}) => ({ on: () => () => {}, emit: (n, d) => { if (n === "phi:host:question") Object.assign(d, host()); }, ...extra });
+const bus = (extra = {}) => ({ on: () => () => {}, emit() {}, ...extra });
 import test from "node:test";
 import assert from "node:assert/strict";
 import { visibleWidth } from "@earendil-works/pi-tui";
@@ -55,7 +53,7 @@ test("the question tool tells the model to ask decisions as choices", async () =
 test("offline: a question takes the first option at once, says so to the agent, and shows it", async () => {
   const { default: register } = await import("../../plugins/question/index.ts");
   let tool;
-  register({ registerTool: t => { tool = t; }, events: phiEvents() });
+  register({ registerTool: t => { tool = t; }, events: bus() });
   markBrookMessage(Date.now() - 60 * 60_000);
   try {
     const ctx = { mode: "tui", ui: { custom: () => { throw new Error("no picker offline"); } } };
@@ -78,7 +76,7 @@ test("several questions in one call: header strip, ←→, review page, one subm
   assert.match(renderMulti({ qs, answers: ["Small", undefined], tab: 2, selected: 0, editMode: false, editorLines: [] }, 80, plain).join("\n"), /Deploy: not answered[\s\S]*1 left/);
 
   let tool; const opened = [];
-  register({ registerTool: t => { tool = t; }, events: phiEvents({ emit: (n, d) => { if (n === "phi:host:question") Object.assign(d, host()); else opened.push(d); } }) });
+  register({ registerTool: t => { tool = t; }, events: bus({ emit: (n, d) => { opened.push(d); } }) });
   const keys = ["1", "\x1b[C", "\x1b[D", "2", "\r"]; // Small (moves on), → review, ← back, Later, submit
   const ctx = { mode: "tui", ui: { custom: f => new Promise(res => { const c = f({ requestRender() {} }, plain, {}, res); for (const k of keys) c.handleInput(k); }) } };
   const r = await tool.execute("m1", { questions: qs }, undefined, undefined, ctx);
@@ -94,7 +92,7 @@ test("several questions: a phone JSON-array answer wins; offline takes each firs
   assert.equal(parseMultiAnswer("a", 2), undefined);
   const qs = [{ header: "A", question: "?", options: [{ label: "A1" }, { label: "A2" }] }, { header: "B", question: "?", options: [{ label: "B1" }] }];
   let tool, listener;
-  register({ registerTool: t => { tool = t; }, events: phiEvents({ on: (_n, f) => { listener = f; return () => {}; } }) });
+  register({ registerTool: t => { tool = t; }, events: bus({ on: (_n, f) => { listener = f; return () => {}; } }) });
   const ctx = { mode: "tui", ui: { custom: f => new Promise(res => { f({ requestRender() {} }, plain, {}, res); listener({ id: "m2", answer: '["A2","my own"]' }); }) } };
   const r = await tool.execute("m2", { questions: qs }, undefined, undefined, ctx);
   assert.equal(r.content[0].text, "User answered:\nA: A2\nB: my own (wrote)");

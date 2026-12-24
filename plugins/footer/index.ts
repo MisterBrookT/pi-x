@@ -4,7 +4,7 @@ import { stripExtra, stripText } from "../shared/strip-line.ts";
 import { setOrderedWidget } from "../shared/widget-order.ts";
 import { AUTO_KEY, autoRoute, modelLabel } from "../shared/auto-model.ts";
 import { setLoaderBusy } from "../shared/screen-tick.ts";
-import { bindStatusHost, footerNotices, statusPart, statusRowText, type StatusHost } from "./status-text.ts";
+import { bindStatusHost, footerNotices, statusPart, statusRowText } from "./status-text.ts";
 import { homedir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
@@ -12,17 +12,16 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { shortModel } from "./short-name.ts";
 
-/** What the Phi app lends this plugin (plugins/footer/host.ts): fast mode, talk mode, and the open questions that outlive a /reload. */
-export interface FooterHost extends StatusHost {
+/** What the Phi app lends this plugin (plugins/footer/host.ts): whether fast mode is on for a model. */
+export interface FooterHost {
   fastModeActiveFor(model: unknown): boolean;
-  openQuestions(session?: string): unknown[];
 }
 
 import { cacheHitPart, defaultFooterOptions, formatTokens, type FooterOptions } from "./footer.ts";
 import { bindStripHost, stripOn, stripWidth, onStripChange } from "../shared/strip-registry.ts";
 import { capWidth } from "../shared/strip-render.ts";
 import { registerStripCommand } from "./strip-page.ts";
-import { QUESTION_CLOSE, QUESTION_OPEN } from "../shared/ask-question.ts";
+import { openQuestions } from "../shared/open-questions.ts";
 import { backgroundState } from "../shared/background-state.ts";
 import { runningSubagents, setPart } from "../shared/screen-parts.ts";
 
@@ -76,9 +75,6 @@ const emptySum = (): UsageSum => ({ n: 0, last: undefined, leaf: undefined, inpu
 export default function (pi: ExtensionAPI) {
   const host = () => hostPart<FooterHost>(pi, "footer");
   // Plain Pi counts open questions from the question picker's own events; the host's list survives a /reload too.
-  const asking = new Set<string>();
-  pi.events?.on?.(QUESTION_OPEN, (d: any) => { if (d?.id) asking.add(String(d.id)); });
-  pi.events?.on?.(QUESTION_CLOSE, (d: any) => { asking.delete(String(d?.id)); });
   let options = { ...defaultFooterOptions };
   let installFooter: ((ctx: ExtensionContext) => void) | undefined;
   // brook 11-24: line 1 is the path, nothing else (pins and goal state were removed).
@@ -259,7 +255,7 @@ export default function (pi: ExtensionAPI) {
         // check, jobs and the 4u count, spaces only. Pi's Working row keeps its own text; this line never spins while working.
         const st = statusRowText(liveStatuses());
         const helpers = runningSubagents();
-        const questions = host().openQuestions?.(ctx.sessionManager?.getSessionId?.()).length ?? asking.size;
+        const questions = openQuestions(ctx.sessionManager?.getSessionId?.()).length;
         const text = stripText({ helpers, questions, status: st, jobs: backgroundState(pi).running, extra: stripExtra() });
         const line = text ? truncateToWidth(text, width, "") : undefined;
         if (!line) return held(); // nothing to say: 0 lines, no blank gap above the strip (brook 11-05), after the hold

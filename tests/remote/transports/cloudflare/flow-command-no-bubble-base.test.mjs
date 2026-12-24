@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { relayAllowed } from "../../../../plugins/remote/transports/cloudflare/relay-agent.ts";
 import { statusPart } from "../../../../plugins/core/screen-state.ts";
-import { setTalk } from "../../../../plugins/core/talk.ts";
+import { setTalk } from "../../../../plugins/shared/talk.ts";
 import { hostEvents } from "../../../helpers/host-events.mjs";
 import { bindStatusHost, footerNotices, statusRowText } from "../../../../plugins/footer/status-text.ts";
 import { createJiti } from "jiti";
