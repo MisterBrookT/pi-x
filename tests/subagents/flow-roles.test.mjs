@@ -14,9 +14,7 @@ setKnobs(undefined); // a temp PHI_HOME with no config: the knob defaults
 const defaultAgentDir = mkdtempSync(join(tmpdir(), 'phi-roles-default-'));
 process.env.PI_CODING_AGENT_DIR = defaultAgentDir;
 
-import { hostServices } from '../../plugins/shared/host-services.ts';
-import { hostEvents } from '../helpers/host-events.mjs';
-const host = hostServices({ events: hostEvents() }); // the installed Phi host lends the live knobs
+import { readConfig } from '../../plugins/shared/config.ts';
 
 const jiti = createJiti(import.meta.url);
 const { discoverAgents } = await jiti.import('../../node_modules/pi-subagents/src/agents/agents.js');
@@ -30,7 +28,7 @@ const family = [opus, { provider: 'phi-anthropic', id: 'claude-sonnet-5-5' }, { 
 // There is no built-in role list: every test that needs a role's model seeds an explicit scratch models.yaml.
 const seedRoles = (text = 'worker: [phi-anthropic/claude-opus-5-5]\nscout: [phi-anthropic/claude-sonnet-5-5]\n') => writeFileSync(join(process.env.PHI_HOME, 'models.yaml'), text);
 const clearRoles = () => rmSync(join(process.env.PHI_HOME, 'models.yaml'), { force: true });
-const parent = thinking => ({ model: opus, thinking, available: family, knobs: host.readConfig?.().knobs });
+const parent = thinking => ({ model: opus, thinking, available: family, knobs: readConfig().knobs });
 const start = (extra = {}) => ({ action: 'start', tasks: [{ agent: 'worker', task: 'Fix tests', ...extra }] });
 
 // brook's machine. pi-subagents 0.87 applies settings defaults and agentOverrides to package roles (the 0.63 inheritParent

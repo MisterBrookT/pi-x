@@ -2,7 +2,7 @@
 import { homedir } from "node:os";
 import { accounts, outcomes, type AccountOutcome } from "../account/accounts.ts";
 import { kvGet, kvSet } from "../shared/phidb.ts";
-import { configProblem } from "../core/config.ts";
+import { configProblem } from "../shared/config.ts";
 import { checkDisk, checkMemory, readFreeBytes, readMemory, readSwapBytes, type MemoryState } from "./resources.ts";
 import { diskHints, indexRun } from "./child.ts";
 import { trackNightly, type Nightly } from "./nightly-issues.ts";

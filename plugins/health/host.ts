@@ -1,7 +1,6 @@
 // Phi-only: loaded by the Phi host (never by plain Pi), which hands it to the health plugin on `phi:host:health`.
-// phi.db (kv, log), the config knobs, the health runner with its alert routing, builds, outages, usage counts.
+// phi.db (kv, log), the health runner with its alert routing, builds, outages, usage counts.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { readConfig } from "../core/config.ts";
 import { releaseStatus } from "../../scripts/release-status.ts";
 import { kvGet, kvSet, logAdd } from "../shared/phidb.ts";
 import { watchSlashCommands } from "./usage-counts.ts";
@@ -11,7 +10,6 @@ import { healthRun } from "./runner.ts";
 import { scanOutages } from "./outages.ts";
 import { startUsage } from "./usage-store.ts";
 import type { HealthHost } from "./index.ts";
-import type { HealthKnobs } from "./rules.ts";
 
 async function outageTick() {
 	const { logRead } = await import("../shared/phidb.ts");
@@ -28,7 +26,6 @@ async function outageTick() {
 }
 
 export const host = (_pi: Pick<ExtensionAPI, "events">): HealthHost => ({
-	knobs: () => (readConfig().knobs as unknown as { health: HealthKnobs }).health,
 	// brook 11-19: the warning shows once per clock hour across all sessions; the last warned hour is phi.db kv "health-warned-hour".
 	warned: { last: () => String(kvGet("health-warned-hour", "") ?? ""), mark: hour => kvSet("health-warned-hour", hour) },
 	log: entry => logAdd("health", { at: new Date().toISOString(), ...entry }),

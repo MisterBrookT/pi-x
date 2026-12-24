@@ -1,4 +1,5 @@
 import { hostPart, hostServices, quietly, withSpecialistExposure } from "../shared/host-services.ts";
+import { readConfig } from "../shared/config.ts";
 import { registerRenderer } from "../shared/message-renderer.ts";
 import { AUTO_KEY } from "../shared/auto-model.ts";
 import { setPart } from "../shared/screen-parts.ts";
@@ -54,7 +55,7 @@ function boundedSubagentTool(pi: ExtensionAPI, tool: RegisteredTool) {
     const hit = closeOpen(key, id);
     pi.events.emit("subagent:jobs-changed", {});
     return hit ? { id: hit, live } : undefined;
-  }, () => openJobs(sessionKey(toolCtx), undefined, undefined, hostServices(pi).readConfig?.().knobs), () => hostServices(pi).readConfig?.().knobs);
+  }, () => openJobs(sessionKey(toolCtx), undefined, undefined, readConfig().knobs), () => readConfig().knobs);
   const execute = tool.execute.bind(tool);
   pi.registerTool({
     ...tool,
@@ -149,7 +150,7 @@ export function registerSubagentLines(pi: ExtensionAPI) {
     pi.events.emit(SUBAGENT_JOBS_SEEN, jobs); // empty too: the last finished run leaves the tracker (brook 11-10: a done run stayed "running")
     // Finished rows that still show (open-runs.ts) are drawn too; only live ones count and get checks.
     let shown: unknown[];
-    try { renderWidget(ctx, shown = openJobs(sessionId, undefined, undefined, hostServices(pi).readConfig?.().knobs), (key, value) => setPart(pi, key, value), subagentStrip(pi)); } catch { return; }
+    try { renderWidget(ctx, shown = openJobs(sessionId, undefined, undefined, readConfig().knobs), (key, value) => setPart(pi, key, value), subagentStrip(pi)); } catch { return; }
     const every = jobs.length || shown.length ? LINE_TICK_MS : 0; // finished rows leave on their own clock (open-runs.ts)
     // brook 11-20 (one spinner): the 1 s data tick rides the shared screen tick (shared/screen-tick.ts), no own interval.
     if (every !== ticking) { if (every) tickSubscribe("subagent-lines", { ms: every, fn: quietly(draw) }); else tickUnsubscribe("subagent-lines"); }

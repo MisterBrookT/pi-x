@@ -20,7 +20,7 @@ test("11-09 brook: no code path in plugins/ or scripts/ limits how many subagent
 	const hits = ["plugins", "scripts"].flatMap(files).filter(f => CAP.test(readFileSync(join(root, f), "utf8")));
 	assert.deepEqual(hits, []);
 
-	const { configDefaults } = await import("../../plugins/core/config.ts");
+	const { configDefaults } = await import("../../plugins/shared/config.ts");
 	assert.ok(!("agents" in configDefaults().knobs));
 
 	const { simplifySubagent, subagentRequest } = await import("../../plugins/subagents/simple-subagent.ts");

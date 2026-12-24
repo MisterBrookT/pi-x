@@ -14,7 +14,8 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import { CHECK_CHANGED, sharedClock } from "../shared/check-clock.ts";
 import { clock } from "../shared/tracker.ts";
-import { guard, hostBridge, hostServices, needsHost } from "../shared/host-services.ts";
+import { readConfig } from "../shared/config.ts";
+import { guard, hostBridge, needsHost } from "../shared/host-services.ts";
 import { interval, stopInterval } from "../shared/timers.ts";
 import { livePiPid, requireNoLivePi } from "../chat/live-session-id.ts";
 import repoHold, { keyForCwd, liveHolderFor } from "./repo-hold.ts";
@@ -106,8 +107,6 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 	const tracked = new Map<string, Tracked>();
 	let me: string | undefined, myCwd: string | undefined, ui: StatusUi | undefined;
 	const checks = sharedClock(pi);
-	/** Config knobs.session.folderExceptions (none by default, and none in plain Pi). */
-	const folderExceptions = (): FolderException[] => (hostServices(pi).readConfig?.().knobs as { session?: { folderExceptions?: FolderException[] } } | undefined)?.session?.folderExceptions ?? [];
 
 	/** Closes what left the board: an assigned session at once, a started one after it joined (or JOIN_GRACE_MS). */
 	const refresh = () => {
@@ -232,7 +231,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		if (!launch) throw new Error(`${need("start")}. Start the session yourself in a terminal: PHI_AGENT=${role} pi --name ${name}.`);
 		const id = randomUUID(), deskId = desk(), env = sessionEnv(role, me, deskId);
 		await requireNoLivePi(id, host().tmux);
-		const bad = folderProblem(cwd, leadOf(role, deskId), name, homedir(), folderExceptions());
+		const bad = folderProblem(cwd, leadOf(role, deskId), name, homedir(), readConfig().knobs.session.folderExceptions);
 		if (bad) throw new Error(bad);
 		const repoKey = await keyForCwd(cwd);
 		const holder = await liveHolderFor(repoKey, { sessionId: me, pid: process.pid }, host().tmux);

@@ -15,10 +15,10 @@ import { execFileSync } from "node:child_process";
 const H = process.env.PHI_HOME = mkdtempSync("/tmp/phi-principle-");
 process.env.PI_CODING_AGENT_DIR = mkdtempSync("/tmp/phi-principle-agent-");
 const w = (f, v) => { mkdirSync(join(f, ".."), { recursive: true }); writeFileSync(f, typeof v === "string" ? v : JSON.stringify(v)); };
-w(join(H, "config.json"), { knobs: { reload: { afterDeploy: "now" } }, accounts: [{ id: "a", label: "A" }] });
+w(join(H, "config.json"), { knobs: { jobs: { killGB: 9 } }, accounts: [{ id: "a", label: "A" }] });
 
 const jiti = createJiti(import.meta.url);
-const cfg = await jiti.import("../../plugins/core/config.ts");
+const cfg = await jiti.import("../../plugins/shared/config.ts");
 const db = await jiti.import("../../plugins/shared/phidb.ts");
 const acc = await jiti.import("../../plugins/account/accounts.ts");
 w(join(H, "accounts-usage.json"), { a: { left: 40, checkedAt: 1 } }); // an old file: never read
@@ -28,7 +28,7 @@ db.kvSet("session-accounts", { s1: { active: "a", at: 1 } });
 
 test("one hand-edited config.json: knobs and accounts are read from it; no code-written key in it", () => {
 	const c = cfg.readConfig();
-	assert.equal(c.knobs.reload.afterDeploy, "now");
+	assert.equal(c.knobs.jobs.killGB, 9);
 	assert.deepEqual(c.accounts, [{ id: "a", label: "A" }]);
 	assert.equal(acc.choice, undefined); assert.equal(acc.setChoice, undefined);
 	assert.equal(cfg.patchConfig, undefined, "no general config writer (brook 12-06)");

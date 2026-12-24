@@ -14,7 +14,7 @@ const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const fail = (msg: string): never => { process.stderr.write(msg.endsWith("\n") ? msg : msg + "\n"); process.exit(2); };
 
 bindAccountHost(phiStore()); // a Phi tool: the account list and records are Phi's (config.json, phi.db)
-// Rewrite the "accounts" list in ~/.phi/config.json keeping brook's other keys (core/config.ts writeAccounts, the one code write).
+// Rewrite the "accounts" list in ~/.phi/config.json keeping brook's other keys (shared/config.ts writeAccounts, the one code write).
 type Entry = Account & Record<string, unknown>;
 function loadAccounts(): { list: Entry[] } {
   const problem = configProblem();

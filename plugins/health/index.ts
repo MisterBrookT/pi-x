@@ -1,20 +1,20 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
+import { readConfig } from "../shared/config.ts";
 import { hostBridge, needsHost, quietly } from "../shared/host-services.ts";
 import { registerRenderer } from "../shared/message-renderer.ts";
 import { interval, stopInterval } from "../shared/timers.ts";
 import { usage, view, realSources, type HealthParts, type Sources } from "./home.ts";
 import { renderText } from "./view.ts";
-import { isBrookText, isEvening, hourKey, warnText, fileWarned, loadConfig, type HealthConfig, type HealthKnobs, type WarnStore } from "./rules.ts";
+import { isBrookText, isEvening, hourKey, warnText, fileWarned, loadConfig, type HealthConfig, type WarnStore } from "./rules.ts";
 import { promptRecap, realPromptRecapSources, type ReleaseRow } from "./prompt-recap.ts";
 
 /**
  * What the Phi app lends health (plugins/health/host.ts). Plain Pi keeps the evening warning, /health (agents, mac, rhythm) and
  * /prompt-recap. The Phi app adds what lives in its phi.db and hub: the runner that routes alerts to their owning sessions, the
- * CPU/memory rows, the GitHub dev cache, the slash-command counts, and the config knobs.
+ * CPU/memory rows, the GitHub dev cache and the slash-command counts.
  */
 export interface HealthHost {
-	knobs(): HealthKnobs;
 	warned: WarnStore;
 	log(entry: Record<string, unknown>): void;
 	parts(): HealthParts;
@@ -48,7 +48,7 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
   bridge.bind(pi);
   const host = () => bridge.get();
   const now = opts.now ?? (() => new Date());
-  const config = opts.config ?? (() => loadConfig(host().knobs?.()));
+  const config = opts.config ?? (() => loadConfig(readConfig().knobs.health));
   const log = opts.log ?? ((e: Record<string, unknown>) => host().log?.(e));
   const fileStore = fileWarned();
   // Asked at each use: under Phi the hour is shared through phi.db, in plain Pi through one file.

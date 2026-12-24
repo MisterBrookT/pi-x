@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { readConfig } from "../core/config.ts";
+import { readConfig } from "../shared/config.ts";
 import { quietly } from "../shared/stale.ts";
 import { kvGet, kvSet } from "../shared/phidb.ts";
 import { DEV_REPOS, type DevRepo } from "./dev-repos.ts";
@@ -11,7 +11,7 @@ import { phiNightly, type DevCache, type RepoData } from "./dev.ts";
 
 const DAY = 86400_000;
 const DEV_KEY = "health-dev";
-export const devRepos = (): DevRepo[] => { try { return (readConfig().knobs as unknown as { dev?: { repos: DevRepo[] } }).dev?.repos ?? DEV_REPOS; } catch { return DEV_REPOS; } };
+export const devRepos = (): DevRepo[] => { try { return readConfig().knobs.dev.repos; } catch { return DEV_REPOS; } };
 
 const gh = (args: string[]) => new Promise<string>((ok, no) => execFile("gh", args, { timeout: 60_000, maxBuffer: 16 << 20 }, quietly((e, out) => e ? no(e) : ok(String(out)))));
 async function fetchRepo(r: DevRepo, now: number): Promise<RepoData> {

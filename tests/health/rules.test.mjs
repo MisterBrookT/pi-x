@@ -27,7 +27,12 @@ test("brook 11-09 'these all should be in one place': health hours come only fro
 	const { setKnobs } = await import("../helpers/knobs-file.mjs");
 	assert.deepEqual(R.loadConfig(), { evening: ["18:00", "07:00"], days: [1, 2, 3, 4, 5] });
 	setKnobs({ health: { evening: { from: "19:00", until: "06:30" }, days: ["Mon", "Tue", "Wed", "Thu"] } });
-	assert.deepEqual(R.loadConfig(host().knobs()), { evening: ["19:00", "06:30"], days: [1, 2, 3, 4] });
+	// The plugin reads the file itself, with no Phi host (brook 2026-12-25: pi-x works without phi).
+	const f = fakePi(); let d = at(18, 30);
+	const { tick } = health(f.pi, { now: () => d, log: () => {}, warned: memWarned() });
+	f.h.session_start({}, f.ctx); assert.equal(f.status.get("phi-health"), undefined, "18:30 is before the file's evening");
+	d = at(19); tick(); assert.equal(f.status.get("phi-health"), "☾");
+	f.h.session_shutdown();
 	setKnobs(undefined);
 });
 test("only brook's own text warns; slash commands and agent-to-agent text never do", () => {

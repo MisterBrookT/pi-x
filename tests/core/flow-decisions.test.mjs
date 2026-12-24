@@ -81,7 +81,7 @@ test("11-09 brook: 'subagent and 4u shortcuts collide, both use the down arrow',
 // weekdays stay. Knob health.days (brook 11-19, was restDays), default "Mon-Fri" (words, not numbers). A night belongs to the evening it starts.
 test("11-09 brook: 'no rule on weekends': Sunday evening is free, Monday evening counts; health.days = Mon-Fri", async t => {
 	const { tempKnobsHome } = await import("../helpers/knobs-file.mjs"); tempKnobsHome(t);
-	const { isEvening, loadConfig } = await import("../../plugins/health/rules.ts"), { configDefaults, parseConfig } = await import("../../plugins/core/config.ts");
+	const { isEvening, loadConfig } = await import("../../plugins/health/rules.ts"), { configDefaults, parseConfig } = await import("../../plugins/shared/config.ts");
 	assert.deepEqual(configDefaults().knobs.health.days, ["Mon", "Tue", "Wed", "Thu", "Fri"]);
 	const c = loadConfig(), at = (y, m, d, h, mi) => new Date(y, m - 1, d, h, mi);
 	// 2026-11-08 is a Sunday, 11-09 a Monday, 11-07 a Saturday.

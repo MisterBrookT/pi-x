@@ -1,6 +1,6 @@
 // The session plugin's config part, `knobs.session.folderExceptions`: folders a started session may use outside its
 // lead's folder, by folder and lead name. Default none; the user's own exceptions live in their config.
-import { list, obj, str, type ConfigPart } from "../core/config-nodes.ts";
+import { list, obj, str, type ConfigPart } from "../shared/config-nodes.ts";
 
 export const config: ConfigPart = {
 	knobs: {

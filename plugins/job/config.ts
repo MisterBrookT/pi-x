@@ -1,7 +1,7 @@
 // brook 12-18: the job plugin's config part, `knobs.jobs`: the memory guard's caps (plugins/job/memory.ts).
 // brook 12-19: the process-count cap (memory.ts) and the Mac-wide heavy slots (slots.ts).
-// The base config merges it in through core/installed-config.ts.
-import { num, obj, type ConfigPart } from "../core/config-nodes.ts";
+// Listed in shared/config.ts.
+import { num, obj, type ConfigPart } from "../shared/config-nodes.ts";
 
 import { JOB_DEFAULTS } from "./defaults.ts";
 export { JOB_DEFAULTS, type JobKnobs } from "./defaults.ts";

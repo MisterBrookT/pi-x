@@ -21,11 +21,9 @@ const O = await jiti.import("../../plugins/subagents/open-runs.ts");
 const { simplifySubagent, subagentRequest } = await jiti.import("../../plugins/subagents/simple-subagent.ts");
 const { subagentLine } = await jiti.import("../../plugins/core/subagent-line.ts");
 const { subagentConsistency } = await import("../../scripts/doctor.mjs");
-const { hostServices } = await import("../../plugins/shared/host-services.ts");
-const { hostEvents } = await import("../helpers/host-events.mjs");
-// Under Phi the host lends the knobs (the plugin passes them to openJobs); without Phi openJobs uses the defaults (60 s).
-const KNOBS = hostServices({ events: hostEvents() }).readConfig?.().knobs;
-assert.equal(KNOBS?.subagents?.closeAfterSeconds, 5, "the installed host reads this PHI_HOME's knob");
+const { configDefaults, readConfig } = await import("../../plugins/shared/config.ts");
+// The plugin passes the knobs to openJobs; with none given openJobs uses the defaults (60 s).
+const KNOBS = readConfig().knobs;
 
 function runs(list) {
 	const dir = mkdtempSync(join(tmpdir(), "open-")); mkdirSync(join(dir, ".active-runs"));
@@ -133,7 +131,6 @@ test("action descriptions say the state each action leaves the run in", async ()
 });
 
 test("knob: subagents.closeAfterSeconds, default 60 s, in config.json knobs", async () => {
-	const { configDefaults, readConfig } = await jiti.import("../../plugins/core/config.ts");
 	assert.equal(configDefaults().knobs.subagents.closeAfterSeconds, 60);
 	assert.equal(readConfig().knobs.subagents.closeAfterSeconds, 5, "the test's config.json sets it");
 });
@@ -204,7 +201,7 @@ test("two reloads over one running child: one row for the child, however many wr
 	assert.deepEqual(widgetRows([kid, two, wrap("w3", "running", 3000)]).map(r => [r.runId, r.agent]), [["w1", "scout"], ["w3", "worker"]]);
 });
 
-test("without Phi (no knobs given) a finished row stays the default 60 s", () => {
+test("with no knobs given a finished row stays the default 60 s", () => {
 	const dir = runs({ a: { state: "complete" } });
 	O.clearOpen("S"); O.markOpen("S", ["a"]);
 	assert.deepEqual(O.openJobs("S", dir, LATER).map(j => j.asyncId), ["a"], "6 s after: still shown");
