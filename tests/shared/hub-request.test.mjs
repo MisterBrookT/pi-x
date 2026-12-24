@@ -49,7 +49,7 @@ test("after a stall past the hub's idle limit: plain fetch is reset, a hub read 
 	const run = async call => (await promisify(execFile)(process.execPath, ["--input-type=module", "-e", client(port, call)], { timeout: 60_000 })).stdout.trim();
 	const [plain, read, start] = await Promise.all([run("plain"), run('async () => (await hubRequest("/api/groups", o)).status'),
 		run('async () => (await runAction(hubClient(o), { action: "start", workflow: "build", goal: "x" }, () => true)).text')]);
-	assert.equal(plain, "ECONNRESET", "the reproduction: without it this test proves nothing");
+	assert.match(plain, /^(ECONNRESET|UND_ERR_SOCKET)$/, "the reproduction: without it this test proves nothing"); // macOS, Linux: the closed connection
 	assert.equal(read, "200");
 	assert.match(start, /^Started r1/);
 	const { body } = await hubRequest("/calls", { port, token: "tok", timeoutMs: 5000 });
