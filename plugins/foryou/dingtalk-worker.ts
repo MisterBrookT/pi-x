@@ -1,6 +1,6 @@
 // Runs readDingTalk in a child process so a blocked macOS app-data read (TCC prompt, hung scandir/open)
 // cannot freeze the proactive daemon. The parent owns the temp dir, so cleanup still happens after SIGKILL.
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/stale.ts";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

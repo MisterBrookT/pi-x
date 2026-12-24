@@ -57,7 +57,7 @@ export const needsHost = (feature: string, what: string): string => `${feature} 
 
 export type Host = Pick<ExtensionAPI, "events">;
 /** Pi invalidates an extension's pi and ctx after /reload or a session replacement; a callback armed by the old instance then throws this. */
-const isStale = (error: unknown): boolean =>
+export const isStale = (error: unknown): boolean =>
 	/stale after session replacement or reload|failed to load and its API is no longer active/.test(String((error as Error)?.message ?? error));
 
 const report = (error: unknown, pi?: Host): undefined => {

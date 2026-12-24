@@ -28,8 +28,8 @@ function useWal(db: DatabaseSync) {
 	catch (e) { if (i > 50) throw e; const t = Date.now() + 20; while (Date.now() < t) { /* brief wait */ } }
 }
 
-/** The one connection to phi.db per process. h = the Phi home; tests pass their own. */
-function open(h = phiHome()): DatabaseSync {
+/** The one connection to phi.db per process, for reads (writes: writable()). h = the Phi home; tests pass their own. */
+export function open(h = phiHome()): DatabaseSync {
 	const p = phiDbPath(h), had = dbs.get(p);
 	if (had) return had;
 	mkdirSync(h, { recursive: true });

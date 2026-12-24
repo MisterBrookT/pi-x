@@ -1,7 +1,7 @@
 // Accounts on the phone: Kaji's numbers (same data: ~/.phi/config.json accounts, phi.db kv accounts-usage written by
 // the hub's usage poll; Kaji's readings from its ~/.helm/sessions cache, read by @brooktang/kaji-quota's rules), which account each
 // session last ran on (a record: one route, one account, brook 11-09; no per-session pick). Never any token: only ids, labels and percents.
-import { quiet, quietly } from "../core/stale.ts";
+import { quiet, quietly } from "../shared/stale.ts";
 import type { HubJob, HubPlugin, RelayRule } from "../core/hub-plugin.ts";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";

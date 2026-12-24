@@ -5,6 +5,7 @@ import type { AgentBeforeSettleEvent, ExtensionAPI } from "@earendil-works/pi-co
 import { pluginEligibility } from "../shared/model-scope.ts";
 import { interval } from "../shared/timers.ts";
 import { AUTO_KEY } from "../shared/auto-model.ts";
+import { sessionRole } from "../shared/session-role.ts";
 import { decide, familyOf, type Model } from "./route-decide.ts";
 import { entryFor, readRoleModels, resolveEntry, roleList, setModelUsable } from "../shared/role-models.ts";
 import { dataDir } from "./store.ts";
@@ -18,11 +19,6 @@ import { contextLimit, capAtRegistration, capContext, installContextCap, overLim
 export { capContext };
 
 const home = dataDir;
-/** The session's role: its newest `phi-agent` entry, else the role the process started with (same rule as the Phi host's). */
-function entryRole(entries: readonly { type?: string; customType?: string; data?: { role?: unknown } }[], startEnv: string | undefined): string | undefined {
-	for (let i = entries.length - 1; i >= 0; i--) { const e = entries[i], role = e?.data?.role; if (e?.type === "custom" && e.customType === "phi-agent" && typeof role === "string") return role.slice(0, 40); }
-	return startEnv?.trim().slice(0, 40) || undefined;
-}
 /** A session with no role (or role "pi") is a plain session. */
 const PLAIN_ROLE = "plain";
 type Ref = { provider: string; id: string };
@@ -104,7 +100,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	const startRole = process.env.PHI_AGENT;
 	type RoleCtx = { sessionManager?: { getEntries?: () => readonly object[] } };
 	/** The session's role list Auto routes over: its phi-agent entry, else its start role; none or "pi" is plain. */
-	const sessionRole = (ctx: RoleCtx) => { const r = entryRole((ctx.sessionManager?.getEntries?.() ?? []) as Parameters<typeof entryRole>[0], startRole); return r && r !== "pi" ? r : PLAIN_ROLE; };
+	const roleOf = (ctx: RoleCtx) => { const r = sessionRole((ctx.sessionManager?.getEntries?.() ?? []) as Parameters<typeof sessionRole>[0], startRole); return r && r !== "pi" ? r : PLAIN_ROLE; };
 	// Rule 5: an empty or Auto-only scope is said once per change, not on every request.
 	let said: string | undefined, toldSkipped = false;
 	const tellSkipped = (ctx: { modelRegistry?: { getAll?: () => Ref[] }; ui?: Ui }) => {
@@ -132,7 +128,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	capAtRegistration();
 	pi.registerVirtualModel?.({ provider: "phi-auto", id: "auto", name: "Auto", contextWindow: contextLimit(), thinkingLevels: ["off", "low", "medium", "high"],
 		async route(request, ctx) {
-			registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; role = sessionRole(ctx);
+			registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; role = roleOf(ctx);
 			const d = await now(), [provider, id] = splitModelKey(d.model);
 			active = { at: Date.now(), modelKey: d.model };
 			const found = ctx.modelRegistry.find(provider!, id!); effective = found && capContext(found);
@@ -166,7 +162,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 		// brook 11-13 "current footer only show auto instead of auto(fable5-2)": after a start or reload no request has been
 		// routed yet, so the footer had no model to name until the next answer. Ask decide once here.
 		// A scoped model Auto cannot route is said once per session, never dropped silently.
-		role = sessionRole(ctx);
+		role = roleOf(ctx);
 		scopeContext = ctx;
 		tellSkipped(ctx);
 		try { registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; const [provider, id] = splitModelKey((await now()).model); const found = ctx.modelRegistry.find(provider!, id!); effective = found && capContext(found); } catch { /* no route now: plain "Auto" */ }

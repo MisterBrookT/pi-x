@@ -12,7 +12,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { HubContext } from "../core/hub-plugin.ts";
-import { quiet, quietly } from "../core/stale.ts";
+import { quiet, quietly } from "../shared/stale.ts";
 import type { Agents, ResultSchema, Workflows } from "./config.ts";
 import { decide, nextDeadline, type Decision, type Input, type RunState } from "./engine.ts";
 import { lintWorkflow } from "./lint.ts";

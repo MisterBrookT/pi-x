@@ -7,7 +7,7 @@
 // One log line per renewal or failure; never a token.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { quiet, quietly } from "../core/stale.ts";
+import { quiet, quietly } from "../shared/stale.ts";
 import { kvGet, kvSet } from "./store.ts";
 import { accounts, loginMtime, sharedCodexDir } from "./accounts.ts";
 

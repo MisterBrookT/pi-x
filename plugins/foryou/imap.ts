@@ -1,6 +1,6 @@
 // Minimal read-only Gmail IMAP reader (no deps). Opens the mailbox with EXAMINE, so it can
 // never mark mail read or change anything. Supports an HTTP CONNECT proxy.
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/stale.ts";
 import { connect as netConnect } from "node:net";
 import { connect as tlsConnect, type TLSSocket } from "node:tls";
 import type { Msg } from "./proactive.ts";

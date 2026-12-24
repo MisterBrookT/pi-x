@@ -1,6 +1,6 @@
 // Watch one file for appends and call `run` after a short quiet spell. Watches the folder, so it works before
 // the file exists and across editors that replace it. While `run` is working, one more call is queued at most.
-import { quiet, quietly } from "../core/stale.ts";
+import { quiet, quietly } from "../shared/stale.ts";
 import { existsSync, mkdirSync, watch } from "node:fs";
 import { basename, dirname } from "node:path";
 

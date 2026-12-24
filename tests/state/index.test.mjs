@@ -39,7 +39,7 @@ test("a writer failure never throws into Pi", async () => {
 
 // brook 2026-12-11 (plan): "worker sessions nest under the session that started them in the new page's sidebar."
 // Rule: `started` names the parent: a helper's run folder, else PI_SESSION_ID inherited from the starting session's bash
-// tool (the same rule as the base's plugins/core/session-parent.ts); a session's own id is never its parent.
+// tool; a session's own id is never its parent.
 test("started names the parent: helper path first, else the inherited PI_SESSION_ID, never its own id", async () => {
 	process.env.STATE_EVENTS = mkdtempSync(join(tmpdir(), "state-"));
 	const { read } = await import("../../state/index.ts");

@@ -26,12 +26,13 @@ export interface HealthHost {
 	/** One health-runner tick (checks, builds, outages, dev refresh). */
 	run(): void;
 	watchSlashCommands(pi: ExtensionAPI, ctx: ExtensionContext): void;
-	dropDisplayOnly(messages: readonly any[]): { messages: any[] } | undefined;
 	recordPrOwner(event: unknown, session?: string, parent?: string): void;
 }
 const NO_RUNNER = needsHost("the health runner", "phi.db, the hub and the chat board, to route alerts to their owning sessions");
 
 export const MSG = "phi-health";
+/** Messages only brook sees: on screen, never in a model request. "phi-time" is in old sessions. */
+const ONLY_BROOK = new Set([MSG, "phi-time"]);
 const ONLY_YOU = "only you";
 // The evening is by the minute (HH:MM), so check once a minute.
 const TICK_MS = 60_000;
@@ -73,7 +74,7 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     tick(); clearInterval(timer); timer = setInterval(quietly(tick, pi), TICK_MS); timer.unref?.();
   });
   // brook 12-19: /health is one home with subviews (home.ts), replacing /pulse: summary, dev, <repo>, agents, mac, rhythm.
-  // Display only (MSG is in core/display-only.ts), read from caches so it opens at once.
+  // Display only, read from caches so it opens at once.
   pi.registerCommand?.("health", { description: `Health home: summary; ${usage()}`, handler: async (args: string) => {
     const text = renderText(view(args, sources()));
     pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
@@ -100,7 +101,7 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
   });
   // brook 11-09: health text is for brook only; no request to the model carries it.
   // brook 11-10: every display-only type is filtered, not just health: the host knows the whole list, plain Pi has this one.
-  const dropOnly = (messages: readonly any[]) => host().dropDisplayOnly?.(messages) ?? (() => { const kept = messages.filter(m => m?.customType !== MSG); return kept.length === messages.length ? undefined : { messages: kept }; })();
+  const dropOnly = (messages: readonly any[]) => { const kept = messages.filter(m => !ONLY_BROOK.has(m?.customType)); return kept.length === messages.length ? undefined : { messages: kept }; };
   pi.on("context", (event: any) => dropOnly(event.messages));
   // brook 11-10 "why you still know it": compaction summarized them into the summary; strip them before it summarizes.
   pi.on("session_before_compact", (event: any) => {
