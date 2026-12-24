@@ -16,7 +16,8 @@ process.env.PI_CODING_AGENT_DIR ??= await mkdtemp(join(tmpdir(), "phi-bg-stale-"
 import { createEventBus, SessionManager } from "@earendil-works/pi-coding-agent";
 import { validateToolArguments } from "@earendil-works/pi-ai";
 import registerBackground from "../../plugins/job/index.ts";
-import { isStale, quiet, quietly } from "../../plugins/core/stale.ts";
+import { isStale } from "../../plugins/shared/host-services.ts";
+import { quiet, quietly } from "../../plugins/shared/stale.ts";
 
 const STALE = "This extension ctx is stale after session replacement or reload. Do not use a captured pi or command ctx after ctx.newSession(), ctx.fork(), ctx.switchSession(), or ctx.reload().";
 const text = (result) => result.content.map((part) => part.text ?? "").join("\n");
@@ -170,7 +171,7 @@ test("the check clock's timer does not throw when its instance went stale", asyn
 	assert.doesNotThrow(() => fired());
 });
 
-// Callbacks a plugin arms itself (timer, watcher, promise) that touch pi or ctx go through core/stale.ts.
+// Callbacks a plugin arms itself (timer, watcher, promise) that touch pi or ctx go through shared/stale.ts.
 test("plugin callbacks that outlive a reload are wrapped with the shared helper", async () => {
 	const { readFileSync } = await import("node:fs");
 	const src = p => readFileSync(new URL(`../../plugins/${p}`, import.meta.url), "utf8");

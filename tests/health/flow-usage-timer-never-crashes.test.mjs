@@ -1,6 +1,6 @@
 // @area health @speed commit
 // brook 2026-12-10: "pi exiting due to uncaughtException: Error: database is locked at logAdd <- recordUsage
-// (plugins/health/usage.ts) <- core/stale.ts quiet() <- a setTimeout. A background timer in a plugin must never crash pi."
+// (plugins/health/usage.ts) <- shared/stale.ts quiet() <- a setTimeout. A background timer in a plugin must never crash pi."
 // The proc-usage tick runs on the base's singleInterval (quietly): a write that fails becomes one health row, and the
 // tick keeps running. Every raw setTimeout/setInterval in this repo's plugins wraps its callback with quietly() too
 // (the base's ESLint rule).

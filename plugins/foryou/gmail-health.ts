@@ -4,7 +4,7 @@
  * finds a dead login early; it cannot extend a Testing-mode token's 7-day life. A failure becomes one health problem (shown once on 4u, logged
  * only when it changes), with the re-login command. Secrets never leave this function.
  */
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/stale.ts";
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";

@@ -1,7 +1,7 @@
 // Phi-only: loaded by the Phi host (never by plain Pi), which hands it to the chat plugin on `phi:host:chat`.
 // Everything here may import the Phi base (core/*): talk mode, the tmux server, the hub, phi.db.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { remoteDefaultPort, remoteHost, remoteTokenPath } from "../core/hub-paths.ts";
+import { hubPort, hubHost, hubTokenPath } from "../shared/hub-address.ts";
 import { renderInjection } from "../core/inject.ts";
 import { tmuxServer } from "../shared/tmux-server.ts";
 import { loadTalk, onTalkChange, setTalk, talkQueueList, talkQueueRead, talkQueueText, talkText, TALK_QUEUE_MSG, TALK_QUEUE_STATUS, TALK_STATUS } from "../core/talk.ts";
@@ -12,8 +12,8 @@ import type { ChatHost } from "./index.ts";
 
 async function groups() {
 	try {
-		const token = readFileSync(remoteTokenPath, "utf8").trim();
-		const res = await fetch(`http://${remoteHost}:${remoteDefaultPort}/api/groups`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(1500) });
+		const token = readFileSync(hubTokenPath, "utf8").trim();
+		const res = await fetch(`http://${hubHost}:${hubPort}/api/groups`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(1500) });
 		return res.ok ? ((await res.json()) as { groups?: { id: string; members: string[] }[] }).groups ?? [] : [];
 	} catch { return []; }
 }

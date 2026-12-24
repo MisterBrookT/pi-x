@@ -1,6 +1,6 @@
 // 4u's side of the phone hub: its list event and /api/foryou routes. brook 12-14: no 4u session; a prompt from the list
 // goes to the meta session of the item's area, else the session brook has open, else the item stays (route.ts).
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/stale.ts";
 import { doAllPrompt, dropLive, livePrompt, readLive, restoreLive, takeLive } from "./live-strip.ts";
 import { bringBack, filteredView, isRule, setRule } from "./filtered.ts";
 import { addFeedback, filterLog } from "./filter-log.ts";

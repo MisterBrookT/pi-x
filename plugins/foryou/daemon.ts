@@ -3,14 +3,14 @@
 // new messages + every open item -> add / merge / update / close on foryou.db (db.ts). Rounds are logged in the db.
 // Usage: node plugins/foryou/daemon.ts [--once] [--dry-run]
 //        node plugins/foryou/daemon.ts list | db | update <id> <text> | remove <id> [why]
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/stale.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { remoteDefaultPort, remoteTokenPath } from "../core/hub-paths.ts";
+import { hubPort, hubTokenPath } from "../shared/hub-address.ts";
 import { pageBack, newSince, firstSeen, recentSessions, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source, type WorkSession } from "./proactive.ts";
 import { memoryDir, memoryForPrompt } from "./proactive-memory.ts";
 import { ensureUnlocked } from "./unlock.ts";
@@ -78,8 +78,8 @@ async function judgeAsk(prompt: string, cfg: Config): Promise<string> {
 /** What brook is working on: open Pi sessions from the Remote hub (name, folder, current todo, last line). */
 async function workSessions(): Promise<WorkSession[]> {
 	try {
-		const token = readFileSync(remoteTokenPath, "utf8").trim();
-		const res = await fetch(`http://127.0.0.1:${remoteDefaultPort}/api/sessions`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(2000) });
+		const token = readFileSync(hubTokenPath, "utf8").trim();
+		const res = await fetch(`http://127.0.0.1:${hubPort}/api/sessions`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(2000) });
 		return recentSessions(res.ok ? await res.json() as Record<string, unknown>[] : []);
 	} catch { return []; }
 }

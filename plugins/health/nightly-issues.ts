@@ -13,7 +13,7 @@
 import { execFile } from "node:child_process";
 import { kvGet, kvSet, logAdd } from "../shared/phidb.ts";
 import { readConfig } from "../core/config.ts";
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/stale.ts";
 
 const HEALTH = "health"; // runner.ts HEALTH; not imported (runner imports this file)
 /** Who hears of a break that stays open, and of a task no owner took. */

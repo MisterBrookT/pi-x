@@ -163,7 +163,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 	const runningCount = () => [...jobs.values()].filter((job) => job.state === "running").length;
 	/** Footer indicator: background work is otherwise invisible while the agent does something else. */
 	// brook 11-12 (crash): this runs from job output, timers and event callbacks too. After /reload this instance's pi and
-	// ctx are stale and throw; an old instance goes quiet instead of taking Pi down (core/stale.ts).
+	// ctx are stale and throw; an old instance goes quiet instead of taking Pi down (shared/stale.ts).
 	const showStatus = (ctx: { hasUI: boolean; ui: { setStatus: (key: string, text?: string) => void } }) => { quiet(() => {
 		pi.events.emit(BACKGROUND_CHANGED, {});
 		if (!ctx.hasUI) return;

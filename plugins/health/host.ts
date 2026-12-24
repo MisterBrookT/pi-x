@@ -3,9 +3,8 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readConfig } from "../core/config.ts";
 import { releaseStatus } from "../../scripts/release-status.ts";
-import { dropDisplayOnly } from "../core/display-only.ts";
 import { kvGet, kvSet, logAdd } from "../shared/phidb.ts";
-import { watchSlashCommands } from "../core/usage.ts";
+import { watchSlashCommands } from "./usage-counts.ts";
 import { recordPrOwner } from "./builds.ts";
 import { phiParts, localBlockers } from "./phi-parts.ts";
 import { healthRun } from "./runner.ts";
@@ -39,6 +38,5 @@ export const host = (_pi: Pick<ExtensionAPI, "events">): HealthHost => ({
 	startUsage,
 	run: () => { void healthRun().catch(() => {}); void import("./builds.ts").then(b => b.buildsRun()).catch(() => {}); void outageTick().catch(() => {}); },
 	watchSlashCommands: (pi, ctx) => watchSlashCommands(pi, ctx),
-	dropDisplayOnly,
 	recordPrOwner: recordPrOwner as HealthHost["recordPrOwner"],
 });

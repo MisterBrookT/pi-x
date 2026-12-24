@@ -32,8 +32,7 @@ export default function state(pi: ExtensionAPI, opts: { emit?: StateHost["emit"]
 		id = ctx?.sessionManager?.getSessionId?.();
 		last = "";
 		busy = false;
-		// The parent (brook 12-11: workers nest under the session that started them), the base's rule in
-		// plugins/core/session-parent.ts (sessionParent; import it once the base pin has it): a helper's session file sits in
+		// The parent (brook 12-11: workers nest under the session that started them): a helper's session file sits in
 		// <parent session>/<run id>/run-<n>/, which names its run and parent; else a worker started from a session's bash
 		// tool inherits PI_SESSION_ID (tmux's global env can carry a stale one: accepted). Its own id is no parent.
 		const m = /_([\w-]+)\/([0-9a-f-]{36})\/run-(\d+)\/[^/]*$/.exec(String(ctx?.sessionManager?.getSessionFile?.() ?? ""));

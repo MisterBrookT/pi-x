@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { kvGet, kvSet, logAdd, phiDbPath } from "../shared/phidb.ts";
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/stale.ts";
 
 const logProblem = (problem: string) => { logAdd("health", { at: new Date().toISOString(), problem }); };
 

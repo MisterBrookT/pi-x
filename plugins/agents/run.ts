@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { hubHost, hubPort, hubTokenPath } from "../shared/hub-address.ts";
 
 export const OFF = "workflows are off (set agents.workflows to true in ~/.phi/config.json)";
 const RUN_ENTRY = "phi-run";
@@ -15,12 +16,10 @@ const RUN_ENTRY = "phi-run";
 interface RunView { id: string; status: string; at: string; reason?: string; goal?: string; ask?: { question: string; options: string[] }; results?: unknown; error?: string }
 type Body = RunView & { workflows?: { name: string; description: string }[] };
 export interface Hub { (path: string, body?: unknown): Promise<{ status: number; body: Body }> }
-/** The Phi hub's client. Its address and token file are the Phi app's (core/hub-paths.ts), read only when no port and token
- *  are given, so loading this file never needs the app. */
+/** The Phi hub's client. */
 export const hubClient = (o: { port?: number; token?: string } = {}): Hub => async (path, body) => {
-	const paths = o.port && o.token ? undefined : await import("../core/hub-paths.ts");
-	const port = o.port ?? (Number(process.env.PHI_REMOTE_PORT) || paths!.remoteDefaultPort), token = o.token ?? readFileSync(paths!.remoteTokenPath, "utf8").trim();
-	const res = await fetch(`http://${paths?.remoteHost ?? "127.0.0.1"}:${port}${path}`, {
+	const port = o.port ?? (Number(process.env.PHI_REMOTE_PORT) || hubPort), token = o.token ?? readFileSync(hubTokenPath, "utf8").trim();
+	const res = await fetch(`http://${hubHost}:${port}${path}`, {
 		method: body === undefined ? "GET" : "POST", body: body === undefined ? undefined : JSON.stringify(body),
 		headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, signal: AbortSignal.timeout(10_000),
 	});

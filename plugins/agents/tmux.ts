@@ -3,7 +3,7 @@
 // reload, restart or exit kills none of them. Watch one: `tmux -L phi-agents attach -t <name>`.
 import { execFile, spawn } from "node:child_process";
 import { launchPi } from "../core/launch.ts";
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/stale.ts";
 import { tmuxServer } from "../shared/tmux-server.ts";
 
 const SOCKET = "phi-agents";

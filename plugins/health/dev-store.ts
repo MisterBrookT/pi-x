@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readConfig } from "../core/config.ts";
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/stale.ts";
 import { kvGet, kvSet } from "../shared/phidb.ts";
 import { DEV_REPOS, type DevRepo } from "./dev-repos.ts";
 import { phiNightly, type DevCache, type RepoData } from "./dev.ts";

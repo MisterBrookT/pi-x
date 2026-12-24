@@ -4,7 +4,7 @@
 // Records: phi.db kv "account-check" = { [id]: { signinAt?, at?, ok?, reason? } }. Never a token: the tail is redacted.
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
-import { quietly } from "../core/stale.ts";
+import { quietly } from "../shared/stale.ts";
 import { kvGet, kvSet } from "./store.ts";
 import { ensureTmuxServer, PHI_TMUX } from "../core/launch.ts"; // Phi-only: signin.ts is the hub service's (hub.ts), never loaded by plain Pi
 import { tmuxServer } from "../shared/tmux-server.ts";
