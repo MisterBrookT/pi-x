@@ -53,25 +53,3 @@ test("under Phi with PHI_HOME unset, the host's phi home is the one models.yaml"
 	assert.equal(r.status, 0, r.stderr);
 	assert.equal(r.stdout.trim().split("\n").at(-1), join(dir, ".phi", "models.yaml"));
 });
-
-test("the Phi hub resolves the same model directory even without a Pi session", async t => {
-	const dir = await mkdtemp(join(tmpdir(), "pi-roles-hub-"));
-	t.after(() => rm(dir, { recursive: true, force: true }));
-	const env = { ...process.env, PI_CODING_AGENT_DIR: join(dir, "agent"), HOME: dir };
-	delete env.PHI_HOME;
-	const js = `const { seenFile } = await import(${JSON.stringify(join(root, "plugins/model-roles/hub.ts"))}); console.log(seenFile());`;
-	const result = spawnSync(process.execPath, ["--input-type=module", "-e", js], { env, encoding: "utf8" });
-	assert.equal(result.status, 0, result.stderr);
-	assert.equal(result.stdout.trim(), join(dir, ".phi", "models-seen.json"));
-});
-
-test("model-roles runtime files import nothing from the Phi app", async () => {
-	const { readdirSync, readFileSync } = await import("node:fs");
-	const dir = join(root, "plugins/model-roles");
-	const phiOnly = new Set(["hub.ts", "web.ts"]);
-	for (const f of readdirSync(dir, { recursive: true }).map(String).filter(f => f.endsWith(".ts") && !phiOnly.has(f) && !f.startsWith("web/"))) {
-		const text = readFileSync(join(dir, f), "utf8");
-		assert.doesNotMatch(text, /from "(\.\.\/)+core\/|from "(\.\.\/)+state\//, `${f} imports the Phi app`);
-	}
-	for (const f of ["role-models.ts"]) assert.doesNotMatch(readFileSync(join(root, "plugins/shared", f), "utf8"), /from "\.\.\/core\//, f);
-});

@@ -10,7 +10,6 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import register from "../../plugins/foryou/index.ts";
-import { host } from "../../plugins/foryou/host.ts";
 import { promptOrigin } from "../../plugins/foryou/prompt-origin.ts";
 import { classify } from "../../plugins/account/usage.ts";
 
@@ -30,10 +29,9 @@ test("Pi loads foryou without the Phi app", async t => {
 	assert.ok(ext.tools.has("foryou"));
 });
 
-function fake(withHost) {
+function fake() {
 	const handlers = new Map(), events = createEventBus(), widgets = {}, sent = [], renderers = {};
 	let tool;
-	if (withHost) events.on("phi:host:foryou", part => Object.assign(part, host({ events })));
 	const pi = { events, on: (n, h) => handlers.set(n, [...(handlers.get(n) ?? []), h]), registerTool: v => { tool = v; }, registerShortcut() {}, registerCommand() {},
 		registerMessageRenderer: (k, r) => { renderers[k] = r; }, getActiveTools: () => [], setActiveTools() {}, getSessionName: () => "learn",
 		sendMessage: (m, o) => sent.push([m, o]) };
@@ -44,7 +42,7 @@ function fake(withHost) {
 test("no host: the tool adds, lists, updates and removes; the strip draws through Pi's widget; loop prompts pass through unfolded", async t => {
 	const dir = await mkdtemp(join(tmpdir(), "4u-plain-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
-	const h = fake(false);
+	const h = fake();
 	register(h.pi, { dir, cardPollMs: 60_000 });
 	const ctx = { mode: "tui", hasUI: true, isIdle: () => true, cwd: "/x", sessionManager: { getSessionId: () => "s1", getSessionName: () => "learn" },
 		ui: { setWidget: (k, v) => { h.widgets[k] = v; }, getEditorText: () => "", setEditorText() {}, notify() {}, onTerminalInput: () => () => {} } };
@@ -64,18 +62,6 @@ test("no host: the tool adds, lists, updates and removes; the strip draws throug
 	const loop = "brook tapped \"Draft\" on loop a.\n\n(x)";
 	assert.deepEqual(await h.fire("input", { source: "extension", text: loop }, ctx), { action: "continue" });
 	assert.deepEqual(h.sent, []);
-});
-
-test("with the host: a Phi loop prompt folds into one phi-loop message", async t => {
-	const dir = await mkdtemp(join(tmpdir(), "4u-host-"));
-	t.after(() => rm(dir, { recursive: true, force: true }));
-	const h = fake(true);
-	register(h.pi, { dir, cardPollMs: 60_000 });
-	const text = "A proactive loop from x:\n\n**Pick the venue**\nWhy: y\n\nWhen you stop, record where the loop stands";
-	const r = await h.fire("input", { source: "extension", text }, { isIdle: () => true });
-	assert.equal(r.action, "handled");
-	assert.equal(h.sent[0][0].customType, "phi-loop");
-	assert.equal(h.sent[0][0].details.title, "Pick the venue");
 });
 
 test("promptOrigin trusts the same typed prompts as the account trigger classifier", () => {

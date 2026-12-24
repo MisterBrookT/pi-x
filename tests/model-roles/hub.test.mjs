@@ -4,7 +4,9 @@
 // auto; a save writes models.yaml through the TUI's writer and stamps models-apply.json.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { modelRolesHub, relay } from "../../plugins/model-roles/hub.ts";
 import { readApplyStamp } from "../../plugins/shared/role-models.ts";
@@ -56,4 +58,15 @@ test("signed-in state: without a session's models-seen.json, Pi's own registry o
 	const signed = new Set(r.body.models.filter(m => m.signedIn).map(m => m.provider));
 	assert.ok(signed.has("anthropic"));
 	assert.ok(!signed.has("openrouter") || process.env.OPENROUTER_API_KEY);
+});
+
+test("the Phi hub resolves the same model directory even without a Pi session", t => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-roles-hub-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const env = { ...process.env, PI_CODING_AGENT_DIR: join(dir, "agent"), HOME: dir };
+	delete env.PHI_HOME;
+	const js = `const { seenFile } = await import(${JSON.stringify(new URL("../../plugins/model-roles/hub.ts", import.meta.url).href)}); console.log(seenFile());`;
+	const result = spawnSync(process.execPath, ["--input-type=module", "-e", js], { env, encoding: "utf8" });
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(result.stdout.trim(), join(dir, ".phi", "models-seen.json"));
 });

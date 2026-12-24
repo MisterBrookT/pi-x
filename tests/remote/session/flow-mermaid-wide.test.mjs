@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderRemoteMarkdown } from "../../../plugins/remote/session/remote-markdown.ts";
-import { renderFitted } from "../../../plugins/core/mermaid.ts";
+import { renderFitted } from "../../../plugins/mermaid/render.ts";
 
 const src = `flowchart TB
   subgraph You["You (Mac, iPhone, iPad)"]
@@ -35,9 +35,7 @@ const src = `flowchart TB
 
 // brook 11-05 (reopen): the raw source was on the Mac TUI. Same diagram through the Mac's markdown transform at pane widths.
 test("Mac TUI: the same wide diagram becomes the fitted outline at typical pane widths, never raw source", async () => {
-	const { transformMermaidBlocks: transform } = await import("../../../plugins/mermaid/index.ts");
-	const { host } = await import("../../../plugins/mermaid/host.ts");
-	const transformMermaidBlocks = (text, width) => transform(text, width, host().render);
+	const { transformMermaidBlocks } = await import("../../../plugins/mermaid/index.ts");
 	for (const w of [80, 120, 160]) {
 		const out = transformMermaidBlocks("Your kits.\n\n```mermaid\n" + src + "\n```\n", w).replace(/\x1b\[[0-9;]*m/g, "");
 		assert.doesNotMatch(out, /```mermaid|subgraph|flowchart TB/, `no raw source at ${w}`);

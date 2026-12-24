@@ -3,15 +3,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateToolArguments } from '@earendil-works/pi-ai';
 import { simplifySubagent, subagentRequest } from '../../plugins/subagents/simple-subagent.ts';
-import { toolChars, estimateTokens } from '../../plugins/core/tool-inventory.ts';
+/** Tokens of the tool as a provider sends it, at 3.7 characters each. */
+const toolTokens = t => Math.round(JSON.stringify({ name: t.name, description: t.description ?? '', input_schema: t.parameters ?? {} }).length / 3.7);
 import { tempKnobsHome } from '../helpers/knobs-file.mjs';
 tempKnobsHome(); // defaults, never brook's real knobs.json
 
 const tool = simplifySubagent({ name:'subagent', label:'Subagent', description:'old', parameters:{}, execute: async()=>({content:[]}) });
 const validate = args => validateToolArguments(tool,{type:'toolCall',id:'t',name:'subagent',arguments:args});
 test('full subagent definition fits the 2000 estimated token budget',()=>{
- assert.ok(estimateTokens(toolChars(tool)) <= 2000);
- console.log('Compact subagent estimated tokens:',estimateTokens(toolChars(tool)));
+ assert.ok(toolTokens(tool) <= 2000);
+ console.log('Compact subagent estimated tokens:',toolTokens(tool));
 });
 test('delegation guidance lives in the guideline once, and the description keeps only what the schema cannot say',()=>{
  assert.deepEqual(tool.promptGuidelines, ['Use subagents when delegation or parallel work would help.']);

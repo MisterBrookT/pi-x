@@ -41,7 +41,7 @@ jobs:
         with:
           path: node_modules
           key: ${{ steps.nm.outputs.cache-primary-key }}
-      # Exercise real Pi discovery before the optional app exists on disk.
+      # The features that need only Pi, tested before the optional app exists on disk.
       - if: matrix.shard == '1/3'
         run: npm run test:standalone
       - uses: actions/checkout@v4
