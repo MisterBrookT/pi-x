@@ -1,4 +1,4 @@
-import { kvGet, kvSet } from "../core/phidb.ts";
+import { kvGet, kvSet } from "../shared/phidb.ts";
 import type { BuildAlert } from "./builds.ts";
 
 const KEY = "session-outages";

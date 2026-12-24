@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
-import { tmuxServer } from "../../plugins/core/tmux-server.ts";
+import { tmuxServer } from "../../plugins/shared/tmux-server.ts";
 const T = mkdtempSync(join(tmpdir(), "signin-"));
 process.env.HOME = T; process.env.PHI_HOME = T; process.env.PHI_HELM_SESSIONS = join(T, "helm");
 const bin = join(T, "bin"); mkdirSync(bin);

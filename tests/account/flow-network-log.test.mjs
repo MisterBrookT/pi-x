@@ -18,7 +18,7 @@ const { createPhiAnthropicStream } = await import("../../plugins/phi-anthropic/s
 const { createPhiCodexStream } = await import("../../plugins/phi-codex/index.ts");
 const { accountOrder, readEvents } = await import("../../plugins/account/route-log.ts");
 const { outcomes } = await import("../../plugins/account/accounts.ts");
-const { logClear, logRead, kvSet } = await import("../../plugins/core/phidb.ts");
+const { logClear, logRead, kvSet } = await import("../../plugins/shared/phidb.ts");
 
 const HOUR = 3600_000, T0 = Math.floor(Date.now() / HOUR) * HOUR;
 const rows = () => logRead("network-failure").map(r => r.data);

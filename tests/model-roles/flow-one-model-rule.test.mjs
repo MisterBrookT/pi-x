@@ -24,7 +24,7 @@ writeFileSync(join(home, "auth.json"), "{}");
 writeFileSync(SETTINGS, JSON.stringify({ theme: "x", enabledModels: ["phi-auto/auto", `${NEON}:high`, `${FABLE}:medium`, OPUS, ASTRA] }));
 writeFileSync(YAML, `desk:\n  - ${NEON}:high\n  - ${FABLE}:medium\nplain:\n  - ${OPUS}\n`);
 const { seed } = await import("../helpers/phi-state.mjs");
-const { logClear } = await import("../../plugins/core/phidb.ts");
+const { logClear } = await import("../../plugins/shared/phidb.ts");
 const { default: chain, config } = await import("../../plugins/account/chain.ts");
 const { record, readEvents } = await import("../../plugins/account/route-log.ts");
 const { pickForRole, setRole, roleList } = await import("../../plugins/shared/role-models.ts");

@@ -21,7 +21,7 @@ const { workLine, wordCut } = await jiti.import("../../plugins/shared/strip-rend
 const { stripPage, stripPreview, STRIP_HINT } = await jiti.import("../../plugins/footer/strip-page.ts");
 const { todoStripLines } = await jiti.import("../../plugins/todo/todo-list.ts");
 await jiti.import("../../plugins/subagents/subagent-widget.ts"); // registers its /strip preview
-const { kvGet, kvSet } = await jiti.import("../../plugins/core/phidb.ts");
+const { kvGet, kvSet } = await jiti.import("../../plugins/shared/phidb.ts");
 
 const plain = { fg: (_c, s) => s, bold: s => s };
 const SLOP = /[·•▸●⎿…]/;

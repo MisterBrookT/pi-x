@@ -9,7 +9,7 @@ process.env.PHI_HOME = mkdtempSync("/tmp/phi-usage-");
 const jiti = createJiti(import.meta.url);
 const { usageSampler } = await jiti.import("../../plugins/health/usage.ts");
 const u = await jiti.import("../../plugins/health/usage-store.ts");
-const db = await jiti.import("../../plugins/core/phidb.ts");
+const db = await jiti.import("../../plugins/shared/phidb.ts");
 
 test("a sample row has cpu %, rss, heap, session, name, cwd", () => {
 	let cpu = { user: 0, system: 0 }, t = 0;

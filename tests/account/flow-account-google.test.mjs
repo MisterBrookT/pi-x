@@ -55,7 +55,7 @@ test("an old agy reading shows '-' with its age, never as current", () => {
 });
 
 test("signed out: the row says so and carries Sign in; no agy usage call", async () => {
-	writeFileSync(join(T, "signed-out"), ""); (await import("../../plugins/core/phidb.ts")).kvDel("agy-login");
+	writeFileSync(join(T, "signed-out"), ""); (await import("../../plugins/shared/phidb.ts")).kvDel("agy-login");
 	const row = H.accountRows().find(r => r.id === "google-agy");
 	assert.equal(row.state, "signedOut"); assert.ok(row.signIn);
 	assert.match((await accountReport()).split("\n").find(l => l.startsWith("google-agy")), /signed out/);

@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 import register, { limited, capContext } from '../../plugins/account/chain.ts';
 import { piSession, call, say } from '../helpers/pi-session.mjs';
 import { accountOrder, reportAnswer } from '../../plugins/account/route-log.ts';
-import { logRead as __lr, logClear as __lc } from "../../plugins/core/phidb.ts";
+import { logRead as __lr, logClear as __lc } from "../../plugins/shared/phidb.ts";
 import { phiState, seed } from "../helpers/phi-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 // Auto's order is models.yaml auto (brook 12-20 one model rule); [] restores the built-in default list.

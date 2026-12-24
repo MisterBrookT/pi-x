@@ -22,7 +22,7 @@ function fakeDu(secs, exit = 0) {
 }
 const calls = () => existsSync(CALLS) ? readFileSync(CALLS, "utf8").trim().split("\n") : [];
 const R = await import("../../plugins/health/resources.ts"), C = await import("../../plugins/health/child.ts");
-const { kvGet, kvSet, logRead } = await import("../../plugins/core/phidb.ts");
+const { kvGet, kvSet, logRead } = await import("../../plugins/shared/phidb.ts");
 const GB = 1024 ** 3;
 let alerting = false;
 /** One tick's disk check; the test must stay up for the child, which does not hold a session open. */

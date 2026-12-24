@@ -11,7 +11,7 @@
 // 2026-12-24: a session restarted between creating an issue and saving its number. So GitHub is asked first: the oldest open
 // issue with the file's title is the file's issue, and one that already carries this night gets nothing more.
 import { execFile } from "node:child_process";
-import { kvGet, kvSet, logAdd } from "../core/phidb.ts";
+import { kvGet, kvSet, logAdd } from "../shared/phidb.ts";
 import { readConfig } from "../core/config.ts";
 import { quietly } from "../core/stale.ts";
 

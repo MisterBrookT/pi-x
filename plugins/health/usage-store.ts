@@ -1,6 +1,6 @@
 // Phi-only: one row a minute per process in phi.db log kind `proc-usage`, with session id/name and cwd. Rows keep 7 days
 // (phidb LOG_KEEP_KIND_MS); `npm run usage` prints per-session avg/max over the last hour and day.
-import { logAdd, prune } from "../core/phidb.ts";
+import { logAdd, prune } from "../shared/phidb.ts";
 import { usageSampler, type UsageRow } from "./usage.ts";
 
 const USAGE_KIND = "proc-usage";

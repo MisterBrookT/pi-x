@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { decide, live } from "../../plugins/account/route-decide.ts";
 const DEFAULT_MODELS = [{ model: "phi-anthropic/claude-opus-5-5", family: "claude" }, { model: "phi-codex/gpt-6.2-sol", family: "codex" }];
 import { ROUTER_V, WAIT, appendEvent, current, readEvents, record, untilFor } from "../../plugins/account/route-log.ts";
-import { logRead as __lr, logClear as __lc, logAdd as __la } from "../../plugins/core/phidb.ts";
+import { logRead as __lr, logClear as __lc, logAdd as __la } from "../../plugins/shared/phidb.ts";
 import { phiState } from "../helpers/phi-state.mjs";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 

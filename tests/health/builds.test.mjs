@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 process.env.PHI_HOME = mkdtempSync("/tmp/phi-builds-");
 const { buildsRun, recipients, STATE, REFUSAL } = await import("../../plugins/health/builds.ts");
-const { kvGet, kvSet } = await import("../../plugins/core/phidb.ts");
+const { kvGet, kvSet } = await import("../../plugins/shared/phidb.ts");
 
 test("build scans use the app and extension repositories, not the config repo", async () => {
 	const { DEV_REPOS } = await import("../../plugins/health/dev-repos.ts");

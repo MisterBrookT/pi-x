@@ -3,7 +3,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { remoteDefaultPort, remoteHost, remoteTokenPath } from "../core/hub-paths.ts";
 import { launchPi } from "../core/launch.ts";
-import { tmuxServer } from "../core/tmux-server.ts";
+import { tmuxServer } from "../shared/tmux-server.ts";
 import { deskNow } from "../agents/desk.ts";
 import { restart } from "./restart.ts";
 import type { SessionHost } from "./index.ts";

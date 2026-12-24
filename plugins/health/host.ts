@@ -4,7 +4,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readConfig } from "../core/config.ts";
 import { releaseStatus } from "../../scripts/release-status.ts";
 import { dropDisplayOnly } from "../core/display-only.ts";
-import { kvGet, kvSet, logAdd } from "../core/phidb.ts";
+import { kvGet, kvSet, logAdd } from "../shared/phidb.ts";
 import { watchSlashCommands } from "../core/usage.ts";
 import { recordPrOwner } from "./builds.ts";
 import { phiParts, localBlockers } from "./phi-parts.ts";
@@ -15,9 +15,10 @@ import type { HealthHost } from "./index.ts";
 import type { HealthKnobs } from "./rules.ts";
 
 async function outageTick() {
-	const { logRead } = await import("../core/phidb.ts");
-	const rows = logRead("session", Date.now() - 24 * 60 * 60_000).reduce((m, r) => {
-		const d = r.data ?? {}, fields = d.fields ?? d, id = fields.id ?? d.id ?? d.session;
+	const { logRead } = await import("../shared/phidb.ts");
+	type Row = { id?: string; session?: string; fields?: Row; [key: string]: unknown };
+	const rows = logRead<Row | undefined>("session", Date.now() - 24 * 60 * 60_000).reduce((m, r) => {
+		const d: Row = r.data ?? {}, fields = d.fields ?? d, id = fields.id ?? d.id ?? d.session;
 		if (id) m.set(id, { ...(m.get(id) ?? {}), id, ...fields });
 		return m;
 	}, new Map<string, Record<string, unknown>>());

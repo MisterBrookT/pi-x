@@ -17,7 +17,7 @@ const FABLE = "claude-fable-5-2", SOL = "gpt-6.2-sol";
 const { piSession, say } = await import("../helpers/pi-session.mjs");
 const { setRole } = await import("../../plugins/shared/role-models.ts");
 const { record } = await import("../../plugins/account/route-log.ts");
-const { logClear } = await import("../../plugins/core/phidb.ts");
+const { logClear } = await import("../../plugins/shared/phidb.ts");
 const { default: chain } = await import("../../plugins/account/chain.ts");
 const { effectiveAutoModel } = await import("../../plugins/core/model-auto.ts");
 

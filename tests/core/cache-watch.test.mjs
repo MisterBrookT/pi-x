@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { createJiti } from "jiti";
 import { join } from "node:path";
 import { registerCacheWatch, readCacheLine, cacheEvents, cacheDaily, appendEvent } from "../../plugins/shared/cache-watch.ts";
-import { kvSet, closePhiDb } from "../../plugins/core/phidb.ts";
+import { kvSet, closePhiDb } from "../../plugins/shared/phidb.ts";
 
 function fakePi() {
 	const h = {};

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { noClaudeLogin } from "./fake-claude-login.mjs";
 import { createJiti } from "jiti";
 import { createPhiAnthropicStream } from "../../plugins/phi-anthropic/stream.ts";
-import { logRead as __lr, logClear as __lc } from "../../plugins/core/phidb.ts";
+import { logRead as __lr, logClear as __lc } from "../../plugins/shared/phidb.ts";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 const jiti = createJiti(import.meta.url);
 const home = mkdtempSync(join(tmpdir(), "phih-"));

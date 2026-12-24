@@ -19,7 +19,7 @@ w(join(H, "config.json"), { knobs: { reload: { afterDeploy: "now" } }, accounts:
 
 const jiti = createJiti(import.meta.url);
 const cfg = await jiti.import("../../plugins/core/config.ts");
-const db = await jiti.import("../../plugins/core/phidb.ts");
+const db = await jiti.import("../../plugins/shared/phidb.ts");
 const acc = await jiti.import("../../plugins/account/accounts.ts");
 w(join(H, "accounts-usage.json"), { a: { left: 40, checkedAt: 1 } }); // an old file: never read
 db.kvSet("accounts-usage", { a: { left: 41, checkedAt: 1 } });

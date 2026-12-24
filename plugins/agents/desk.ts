@@ -4,8 +4,8 @@
 // back to plain pi. The board's parent links (base plugins/remote/hub/groups.ts, POST /api/groups/parent) put the meta
 // sessions under the desk (linkMetas: every meta, always; dangling parents repaired; parentless sessions in a meta's area
 // go under that meta); when a session becomes meta, itself if it has no parent.
-import { homeRefusal } from "../core/phi-home.ts";
-import { kvGet, kvSet } from "../core/phidb.ts";
+import { homeRefusal } from "../shared/phi-home.ts";
+import { kvGet, kvSet } from "../shared/phidb.ts";
 import type { Hub } from "./run.ts";
 
 import { DESK, META } from "./desk-roles.ts";

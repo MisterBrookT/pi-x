@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { logRead as __lr, logClear as __lc } from "../../plugins/core/phidb.ts";
+import { logRead as __lr, logClear as __lc } from "../../plugins/shared/phidb.ts";
 import { phiState, seed } from "../helpers/phi-state.mjs";
 delete process.env.PI_SUBAGENT_PARENT_SESSION; // a subagent caller's parent id would route these requests as that seat (brook 11-20)
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);

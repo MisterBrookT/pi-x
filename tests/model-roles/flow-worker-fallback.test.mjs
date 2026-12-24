@@ -15,7 +15,7 @@ writeFileSync(join(home, "auth.json"), "{}");
 const OPUS = "claude-opus-5-5", SOL = "gpt-6.2-sol";
 const { piSession, say } = await import("../helpers/pi-session.mjs");
 const { record } = await import("../../plugins/account/route-log.ts");
-const { logClear } = await import("../../plugins/core/phidb.ts");
+const { logClear } = await import("../../plugins/shared/phidb.ts");
 const { default: chain } = await import("../../plugins/account/chain.ts");
 const { default: roles } = await import("../../plugins/model-roles/index.ts");
 const { withRoleApply } = await import("../../plugins/shared/role-models.ts");

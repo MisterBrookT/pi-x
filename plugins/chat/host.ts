@@ -3,7 +3,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { remoteDefaultPort, remoteHost, remoteTokenPath } from "../core/hub-paths.ts";
 import { renderInjection } from "../core/inject.ts";
-import { tmuxServer } from "../core/tmux-server.ts";
+import { tmuxServer } from "../shared/tmux-server.ts";
 import { loadTalk, onTalkChange, setTalk, talkQueueList, talkQueueRead, talkQueueText, talkText, TALK_QUEUE_MSG, TALK_QUEUE_STATUS, TALK_STATUS } from "../core/talk.ts";
 import { readFileSync } from "node:fs";
 import { startAsleep } from "./alert.ts";
