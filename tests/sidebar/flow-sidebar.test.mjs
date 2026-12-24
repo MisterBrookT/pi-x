@@ -20,7 +20,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { newPage, useBrowser } from "../helpers/browser.mjs";
 
-const dir = mkdtempSync(join(tmpdir(), "phi-sidebar-")), runsDir = join(dir, "runs");
+const dir = mkdtempSync(join(tmpdir(), "pg-")), runsDir = join(dir, "runs");
 process.env.STATE_EVENTS = join(dir, "events");
 mkdirSync(runsDir);
 const { emit } = await import("../../state/index.ts");

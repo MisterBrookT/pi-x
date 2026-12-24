@@ -12,7 +12,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { newPage, useBrowser } from "../helpers/browser.mjs";
 
-const dir = mkdtempSync(join(tmpdir(), "phi-v2-4u-"));
+const dir = mkdtempSync(join(tmpdir(), "pg-"));
 process.env.PHI_HOME = dir;
 process.env.STATE_EVENTS = join(dir, "events");
 const db = await import("../../plugins/foryou/db.ts");
