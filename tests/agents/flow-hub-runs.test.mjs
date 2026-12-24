@@ -21,7 +21,7 @@ const skip = hasTmux ? false : "needs tmux";
 const token = "t".repeat(40);
 
 function world(t) {
-	const home = realpathSync(mkdtempSync(join(tmpdir(), "phi-agents-hub-"))), fake = join(home, "fake"), cwd = join(home, "repo"), server = testTmux(), { socket } = server;
+	const home = realpathSync(mkdtempSync(join(tmpdir(), "pg-"))), fake = join(home, "fake"), cwd = join(home, "repo"), server = testTmux(), { socket } = server;
 	execFileSync("mkdir", ["-p", fake, cwd]);
 	const env = { ...process.env, PHI_HOME: home, PATH: `${join(here, "fixtures")}:${process.env.PATH}`, FAKE_PI_DIR: fake, FAKE_HUB_TOKEN: token, PI_SESSION_ID: "" };
 	let hub, port = 0;

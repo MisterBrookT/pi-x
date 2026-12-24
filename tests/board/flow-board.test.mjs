@@ -12,7 +12,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { newPage, useBrowser } from "../helpers/browser.mjs";
 
-const dir = mkdtempSync(join(tmpdir(), "phi-board-"));
+const dir = mkdtempSync(join(tmpdir(), "pg-"));
 process.env.PHI_HOME = dir;
 process.env.STATE_EVENTS = join(dir, "events");
 const { startTerminalHub } = await import("../helpers/terminal-page.mjs");
