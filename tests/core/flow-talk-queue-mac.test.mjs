@@ -11,7 +11,7 @@ test("Mac TUI: 'queue 2' above the input while talk mode holds two items; gone a
 	const r = await startRecordedPi();
 	t.after(() => r.stop());
 	await until(() => r.probe.ctx && r.writes.length > 0, 10_000, "first paint");
-	const T = await import("../../plugins/core/talk.ts");
+	const T = await import("../../plugins/shared/talk.ts");
 	const onScreen = re => r.screen.screen().some(l => re.test(l));
 	T.setTalk(true);
 	T.talkSend(r.probe.pi.sendMessage.bind(r.probe.pi), { customType: "phi-chat", content: "[chat from phi] done", display: true }, { triggerTurn: false });

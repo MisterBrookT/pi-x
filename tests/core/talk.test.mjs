@@ -4,7 +4,7 @@
 // /talk again delivers the queue at once.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { setTalk, talkSend, talkText, talkOn } from "../../plugins/core/talk.ts";
+import { setTalk, talkSend, talkText, talkOn } from "../../plugins/shared/talk.ts";
 
 
 

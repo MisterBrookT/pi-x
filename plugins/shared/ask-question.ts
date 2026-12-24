@@ -4,17 +4,12 @@
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Editor, type EditorTheme, Key, matchesKey, Text, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { hostPart } from "./host-services.ts";
+import { trackQuestion } from "./open-questions.ts";
+import { brookOnline, offlineNote } from "./presence.ts";
 
 export const QUESTION_OPEN = "phi:question:open";
 export const QUESTION_CLOSE = "phi:question:close";
 export const QUESTION_ANSWER = "phi:question:answer";
-interface QuestionHost {
-	brookOnline(now: number): boolean;
-	offlineNote(label: string): string;
-	trackQuestion(question: { id: string; session?: string; question: string; context?: string; options: OptionWithDesc[]; answer(answer: string): void; cancel(): void }): () => void;
-}
-
 export interface OptionWithDesc {
 	label: string;
 	description?: string;
@@ -83,16 +78,15 @@ export function renderQuestion(state: { question: string; context?: string; opti
  * remember reuses it, so every ask offers the options plus a typed "Something else".
  * brook 11-11: online (a message in the last 30 min) waits for his click, no timeout; offline takes offlinePick
  * (0-based, default the first option) at once and says so. null always waits. */
-function notifyOffline(ctx: ExtensionContext, host: Partial<QuestionHost>, label: string) {
-	try { ctx?.ui?.notify?.(host.offlineNote?.(label) ?? `Offline: selected ${label}`, "info"); } catch {}
+function notifyOffline(ctx: ExtensionContext, label: string) {
+	try { ctx?.ui?.notify?.(offlineNote(label), "info"); } catch {}
 }
 
 export async function askQuestion(events: ExtensionAPI["events"], _toolCallId: string, params: { question: string; context?: string; options: OptionWithDesc[] }, ctx: ExtensionContext, offlinePick: number | null = 0, now = Date.now()): Promise<{ result: { answer: string; wasCustom: boolean; index?: number } | null | undefined; offline: boolean }> {
 	const pi = { events };
-	const host = hostPart<QuestionHost>(pi, "question");
 	const auto = offlinePick === null ? undefined : params.options[offlinePick];
-	if (auto && host.brookOnline?.(now) === false) {
-		notifyOffline(ctx, host, auto.label);
+	if (auto && !brookOnline(now)) {
+		notifyOffline(ctx, auto.label);
 		return { result: { answer: auto.label, wasCustom: false, index: offlinePick! + 1 }, offline: true };
 	}
 	const allOptions: DisplayOption[] = [...params.options, { label: "Something else", description: "Type your own answer", isOther: true }];
@@ -115,7 +109,7 @@ export async function askQuestion(events: ExtensionAPI["events"], _toolCallId: s
 		remoteAnswer = i >= 0 ? { answer, wasCustom: false, index: i + 1 } : { answer: answer.trim(), wasCustom: true };
 		finish?.(remoteAnswer);
 	};
-	const untrack = host.trackQuestion?.({ id: _toolCallId, session: sessionOf(ctx), question: params.question, ...(params.context ? { context: params.context } : {}), options: params.options, answer: take, cancel: () => { dismissed = true; finish?.(null); } });
+	const untrack = trackQuestion({ id: _toolCallId, session: sessionOf(ctx), question: params.question, ...(params.context ? { context: params.context } : {}), options: params.options, answer: take, cancel: () => { dismissed = true; finish?.(null); } });
 	pi.events.emit(QUESTION_OPEN, { id: _toolCallId, question: params.question, context: params.context, options: params.options });
 
 	// The working spinner above the picker animates ~12x/s; once it scrolls above the screen every frame forces a full redraw (flicker). Hide it while asking.
@@ -221,7 +215,7 @@ export async function askQuestion(events: ExtensionAPI["events"], _toolCallId: s
 	);
 
 	quiet();
-	offAnswer(); untrack?.();
+	offAnswer(); untrack();
 	// After a /reload the picker outlives its extension instance, whose bus is stale: closing must not throw.
 	try { pi.events.emit(QUESTION_CLOSE, { id: _toolCallId, answer: result?.answer }); } catch {}
 	return { result, offline: false };

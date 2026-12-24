@@ -4,7 +4,7 @@
 import { mkdtempSync as __mk } from "node:fs";
 import { tmpdir as __tmp } from "node:os";
 process.env.PHI_HOME = __mk(__tmp() + "/phi-online-");
-(await import("../../plugins/core/ask-timeout.ts")).markBrookMessage(Date.now());
+(await import("../../plugins/shared/presence.ts")).markBrookMessage(Date.now());
 // brook, 2026-11-11 (via 4u): the foryou `remember` question shows only Save / Don't save. "work like a normal question":
 // he can also type his own answer (discuss, edit, "this shouldn't be memory"). The typed answer goes back to the agent
 // that proposed it, and nothing is written to memory.
@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlink
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import register from "../../plugins/foryou/index.ts";
-import { QUESTION_OPEN } from "../../plugins/core/question-events.ts";
+import { QUESTION_OPEN } from "../../plugins/shared/ask-question.ts";
 
 const plain = { fg: (_c, t) => t, bold: t => t };
 /** A Mac TUI that answers the question component: Save / Don't save by label, or typed text. Records what was drawn. */

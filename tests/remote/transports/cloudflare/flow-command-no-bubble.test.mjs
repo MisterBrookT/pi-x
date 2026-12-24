@@ -20,7 +20,7 @@ process.env.PHI_CHAT_OFF = "1";
 test("Pi runs an extension command at once while busy (the remote's deliver relies on it): no user message, no steer", { timeout: 20_000 }, async t => {
 	const { registerServices } = await import("../../../../plugins/remote/session/services.ts");
 	const { default: registerChat } = await import("../../../../plugins/chat/index.ts");
-	const { talkOn, setTalk } = await import("../../../../plugins/core/talk.ts");
+	const { talkOn, setTalk } = await import("../../../../plugins/shared/talk.ts");
 	let release; const held = new Promise(r => { release = r; });
 	const h = await piSession(t, async () => { await held; return say("done"); }, { tools: [], extensions: [pi => registerServices(pi, [process.cwd()]), registerChat] });
 	t.after(() => { release(); setTalk(false); });

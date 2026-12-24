@@ -24,6 +24,7 @@ import { macScreenOperations } from "./computer-screen.ts";
 import { renderOutcome, runScript } from "./computer-runner.ts";
 import { hostServices, withSpecialistExposure } from "../shared/host-services.ts";
 import { checkPermissions, renderReport } from "./computer-permissions.ts";
+import { brookOnline, lastBrookMessage } from "../shared/presence.ts";
 
 const BACKEND = "plugins/computer/bridge.ts";
 
@@ -158,7 +159,6 @@ export function plainValue(v: unknown): unknown {
 }
 
 interface ComputerHost {
-	brookOnline?: () => boolean;
 	computerVerbs?: (script: string) => string[];
 }
 
@@ -260,8 +260,8 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 				confirm:
 					ctx.mode === "tui"
 						? async (summary) => {
-								// Honor the host's presence gate. A native interactive session still requires explicit confirmation.
-								if ((hostServices(pi) as ComputerHost).brookOnline?.() === false) { ctx.ui.notify?.(`User is offline: not allowed: ${summary}`, "warning"); return false; }
+								// Nobody is there to confirm when brook is offline. Never seen him type (no question plugin here): ask.
+								if (lastBrookMessage() !== undefined && !brookOnline()) { ctx.ui.notify?.(`User is offline: not allowed: ${summary}`, "warning"); return false; }
 								return await ctx.ui.confirm("Irreversible action", `Allow: ${summary}?`);
 							}
 						: undefined,

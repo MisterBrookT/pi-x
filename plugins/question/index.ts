@@ -16,18 +16,11 @@ import {
 import { Type } from "typebox";
 
 
-import { hostPart } from "../shared/host-services.ts";
+import { trackQuestion } from "../shared/open-questions.ts";
+import { brookOnline, markBrookMessage, offlineNote } from "../shared/presence.ts";
 import { QUESTION_OPEN, QUESTION_CLOSE, QUESTION_ANSWER, askQuestion, hideSpinner, sessionOf, keyChar, renderQuestion, type DisplayOption, type OptionWithDesc, type QuestionDetails, type Paint } from "../shared/ask-question.ts";
 export { askQuestion, hideSpinner, keyChar, renderQuestion, QUESTION_OPEN, QUESTION_CLOSE, QUESTION_ANSWER };
 
-/** What the Phi app lends this plugin (plugins/question/host.ts): brook's presence (offline picks the first option) and the
- *  phone's open-question list. Plain Pi always waits for the click. */
-export interface QuestionHost {
-	brookOnline(now?: number): boolean;
-	offlineNote(picked: string): string;
-	markBrookMessage(): void;
-	trackQuestion(q: { id: string; session?: string; question: string; context?: string; options: OptionWithDesc[]; questions?: Asked[]; answer(answer: string): void; cancel(): void }): () => void;
-}
 /** Open pickers of this plugin instance, by tool call id, so a stopped turn closes its picker like Esc. */
 const pickers = new Map<string, () => void>();
 
@@ -87,10 +80,12 @@ const callLine = (args: Parameters<typeof askedList>[0], theme: Theme): string =
 	return theme.fg("toolTitle", theme.bold("question")) + (detail ? " " + theme.fg("accent", detail) : "");
 };
 
+/** phi restarts a session with this text as its first prompt; Pi reports it like typed input, but brook did not write it. */
+const RELOAD_RESUME = "[Phi reloaded mid-turn]";
+
 export default function question(pi: ExtensionAPI) {
 	// brook 11-11: his own typing on the Mac marks him online for every session; agent/injected input ("extension") does not.
-	const host = () => hostPart<QuestionHost>(pi, "question");
-	pi.on?.("input", (event) => { if (event?.source === "interactive") host().markBrookMessage?.(); return { action: "continue" as const }; });
+	pi.on?.("input", (event) => { if (event?.source === "interactive" && !event.text?.startsWith(RELOAD_RESUME)) markBrookMessage(); return { action: "continue" as const }; });
 	pi.registerTool({
 		name: "question",
 		label: "Question",
@@ -137,7 +132,7 @@ export default function question(pi: ExtensionAPI) {
 
 			if (offline && result) {
 				return {
-					content: [{ type: "text", text: `${host().offlineNote?.(result.answer) ?? `Offline: selected ${result.answer}`}. Go ahead with it, and tell the user plainly that you chose it, so they can override it.` }],
+					content: [{ type: "text", text: `${offlineNote(result.answer)}. Go ahead with it, and tell the user plainly that you chose it, so they can override it.` }],
 					details: { question: params.question, options: simpleOptions, answer: result.answer, wasCustom: false, offline: true } as QuestionDetails,
 				};
 			}
@@ -219,12 +214,11 @@ async function askMany(pi: ExtensionAPI, id: string, qs: Asked[], ctx: any) {
 		remote = v; finish?.(v);
 	});
 	// brook 11-11: offline (no message in 30 min) takes each first option at once; online waits for his click.
-	const host = hostPart<QuestionHost>(pi, "question");
-	const offline = host.brookOnline?.() === false;
-	if (offline) { remote = qs.map(q => q.options[0].label); try { ctx.ui?.notify?.(host.offlineNote?.(remote.join(", ")) ?? `Offline: selected ${remote.join(", ")}`, "info"); } catch {} }
+	const offline = !brookOnline();
+	if (offline) { remote = qs.map(q => q.options[0].label); try { ctx.ui?.notify?.(offlineNote(remote.join(", ")), "info"); } catch {} }
 	// Registered while the picker is open, so the phone card survives a reload / reconnect and phone Stop cancels it.
 	pickers.set(id, () => { dismissed = true; finish?.(null); });
-	const untrack = offline ? () => {} : host.trackQuestion?.({ id, session: sessionOf(ctx), question: qs[0].question, ...(qs[0].context ? { context: qs[0].context } : {}), options: qs[0].options, questions: qs,
+	const untrack = offline ? () => {} : trackQuestion({ id, session: sessionOf(ctx), question: qs[0].question, ...(qs[0].context ? { context: qs[0].context } : {}), options: qs[0].options, questions: qs,
 		answer: (raw: string) => { const v = parseMultiAnswer(raw, qs.length); if (v) { remote = v; finish?.(v); } }, cancel: () => { dismissed = true; finish?.(null); } });
 	if (!offline) pi.events.emit(QUESTION_OPEN, { id, question: qs[0].question, context: qs[0].context, options: qs[0].options, questions: qs });
 	const quiet = hideSpinner(ctx);

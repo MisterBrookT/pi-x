@@ -10,7 +10,7 @@ process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-presence-"));
 import test from "node:test";
 import assert from "node:assert/strict";
 import { hostEvents } from "../helpers/host-events.mjs";
-const { brookOnline, markBrookMessage, lastBrookMessage, BROOK_ONLINE_MIN, offlineNote } = await import("../../plugins/core/ask-timeout.ts");
+const { brookOnline, markBrookMessage, lastBrookMessage, BROOK_ONLINE_MIN, offlineNote } = await import("../../plugins/shared/presence.ts");
 const { askQuestion } = await import("../../plugins/shared/ask-question.ts");
 const { default: register } = await import("../../plugins/question/index.ts");
 
@@ -61,6 +61,8 @@ test("only brook's own input counts: Mac typing marks, extension/agent input doe
 	markBrookMessage(1);
 	handlers.input({ text: "[4u: batch]", source: "extension" });
 	assert.equal(lastBrookMessage(), 1, "agent/injected input is not brook");
+	handlers.input({ text: "[Phi reloaded mid-turn] Your previous turn was interrupted by a code reload.", source: "interactive" });
+	assert.equal(lastBrookMessage(), 1, "2026-12-25: the resume text after a reload is not brook, or he reads as online all night");
 	const before = Date.now();
 	handlers.input({ text: "hi", source: "interactive" });
 	assert.ok(lastBrookMessage() >= before);

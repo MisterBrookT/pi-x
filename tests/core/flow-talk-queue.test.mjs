@@ -14,14 +14,12 @@ import { createJiti } from "jiti";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "talkq-home-"));
 process.env.PHI_CHAT_OFF = "1";
 const jiti = createJiti(import.meta.url);
-const T = await jiti.import("../../plugins/core/talk.ts");
+const T = await jiti.import("../../plugins/shared/talk.ts");
+const { talkVia } = await jiti.import("../../plugins/shared/talk-send.ts");
 const { injector } = await jiti.import("../../plugins/core/inject.ts");
 const { FORYOU_INPUT } = await jiti.import("../../plugins/foryou/message-kind.ts"); // 4u registers its message kind (brook 12-10 repo split)
 const { bindStatusHost, statusRowText } = await jiti.import("../../plugins/footer/status-text.ts");
-const { host: footerHost } = await jiti.import("../../plugins/footer/host.ts");
-const { host: chatHost } = await jiti.import("../../plugins/chat/host.ts");
-// The Phi app answers the plugins' host queries; the footer's status wording reads the same talk state as the chat plugin.
-const events = { on() {}, emit: (n, d) => { if (n === "phi:host:footer") Object.assign(d, footerHost()); if (n === "phi:host:chat") Object.assign(d, chatHost()); } };
+const events = { on() {}, emit() {} };
 bindStatusHost({ events });
 const { default: registerChat } = await jiti.import("../../plugins/chat/index.ts", {});
 
@@ -41,7 +39,7 @@ test("talk mode queues a chat message, a subagent notice and a 4u batch; row sho
 	T.setTalk(true);
 	assert.equal(statusRowText(new Map()), undefined, "N=0: no queue text");
 	T.talkSend(h.pi.sendMessage.bind(h.pi), { customType: "phi-chat", content: "[chat from phi] the spinner is fixed", display: true }, { triggerTurn: true, deliverAs: "followUp" });
-	T.talkSender(h.pi)({ customType: "subagent-notify", content: "Background task completed: **worker**", display: true }, { triggerTurn: true });
+	talkVia(h.pi)({ customType: "subagent-notify", content: "Background task completed: **worker**", display: true }, { triggerTurn: true });
 	injector(h.pi, FORYOU_INPUT)({ kind: "4u", summary: "new messages: Parker", text: "[4u: new messages, 2025-11-11 10:00] Parker: demo Thursday?" }, { triggerTurn: true });
 	assert.equal(h.sent.length, 0, "nothing injected mid-talk");
 	assert.equal(T.talkQueued(), 3);

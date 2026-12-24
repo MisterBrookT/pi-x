@@ -36,7 +36,7 @@ function harness(t, mode = "tui", timers, now, memory) {
 	const bus = createEventBus();
 	registerJob({
 		events: bus,
-		registerTool(value) { if (value.name === "check") { checkTool = value; return; } assert.equal(tool, undefined); tool = value; },
+		registerMessageRenderer() {}, registerTool(value) { if (value.name === "check") { checkTool = value; return; } assert.equal(tool, undefined); tool = value; },
 		on(name, handler) { handlers.set(name, handler); },
 		sendMessage(message, options) { messages.push({ message, options }); events.emit("wake", message); },
 	}, timers, now, memory);
@@ -334,7 +334,7 @@ test("/reload keeps a running job: the new instance gets its result and quiet ch
 		let tool; const handlers = new Map(); const messages = []; const events = new EventEmitter(); const statuses = new Map();
 		registerJob({
 			events: createEventBus(),
-			registerTool(v) { tool = v; }, on(n, h) { handlers.set(n, h); },
+			registerMessageRenderer() {}, registerTool(v) { tool = v; }, on(n, h) { handlers.set(n, h); },
 			sendMessage(m, o) { messages.push({ message: m, options: o }); events.emit("wake", m); },
 		});
 		const ctx = { cwd: process.cwd(), mode: "tui", hasUI: true, sessionManager: sm, thinkingLevel: "off",

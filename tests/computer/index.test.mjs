@@ -9,6 +9,8 @@ const capabilityActions = (pi, capabilityId) => {
 	return query.actions;
 };
 import registerComputer from "../../plugins/computer/index.ts";
+import { kvDel } from "../../plugins/shared/phidb.ts";
+import { markBrookMessage } from "../../plugins/shared/presence.ts";
 
 const okResult = (text, stateId) => ({
 	content: [{ type: "text", text }],
@@ -64,7 +66,7 @@ const harness = ({ backend, bridge, mode = "tui", confirmAnswer = true, online, 
 		on: (event, handler) => handlers.set(event, handler),
 		exec: async () => ({ code: 0, stdout: tcc, stderr: "" }),
 	};
-	if (online !== undefined) pi.events.on("phi:services:query", bag => { bag.brookOnline = () => online; });
+	if (online !== undefined) markBrookMessage(Date.now() - (online ? 0 : 31 * 60_000)); else kvDel("brook-last-message");
 	registerComputer(pi, backend ? { backend } : bridge ? { bridge } : undefined);
 	const confirms = [];
 	const ctx = {
@@ -149,7 +151,7 @@ test("backend executors receive the tool call id and context", async () => {
 	assert.equal(backend.seen[0].ctx, ctx);
 });
 
-test("a host offline decision denies actions before opening a confirmation", async () => {
+test("brook offline (no message in 30 min): actions are denied before any confirmation opens", async () => {
 	const backend = createFakeBackend();
 	const { tool, ctx, confirms, notices } = harness({ backend: backend.module, online: false });
 	await tool.execute("id", { script: `const s = await cua.observe(); await s.act({ action: "press", ref: "@e9" }, undefined, { target: { title: "App" } });` }, undefined, undefined, ctx);

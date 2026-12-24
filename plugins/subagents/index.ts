@@ -1,6 +1,8 @@
 import { hostPart, hostServices, quietly, withSpecialistExposure } from "../shared/host-services.ts";
 import { registerRenderer } from "../shared/message-renderer.ts";
 import { AUTO_KEY } from "../shared/auto-model.ts";
+import { injectionMessage } from "../shared/injection.ts";
+import { talkVia } from "../shared/talk-send.ts";
 import { setPart } from "../shared/screen-parts.ts";
 import { existsSync } from "node:fs";
 import { tickSubscribe, tickUnsubscribe } from "../shared/screen-tick.ts";
@@ -67,13 +69,11 @@ function boundedSubagentTool(pi: ExtensionAPI, tool: RegisteredTool) {
 }
 
 /** Upstream hides successful background completions; every message that reaches the model is shown (brook 11-09). */
-export function visibleSubagentSend(send: (m: any, o?: any) => unknown, pi?: ExtensionAPI) {
+export function visibleSubagentSend(send: (m: any, o?: any) => unknown) {
   return ((m: any, o?: any) => {
     if (m?.display !== false || typeof m.content !== "string") return send(m, o);
     const first = m.content.split("\n")[0]!.replace(/\*\*/g, "").slice(0, 160);
-    const customType = m.customType ?? "subagent-notify", inject = { kind: "subagent", summary: first };
-    const message = pi && hostServices(pi).injectionMessage?.(customType, { ...inject, text: m.content, details: m.details });
-    return send(message ?? { customType, content: m.content, display: true, details: { ...m.details, inject } }, o);
+    return send(injectionMessage(m.customType ?? "subagent-notify", { kind: "subagent", summary: first, text: m.content, details: m.details }), o);
   }) as never;
 }
 
@@ -107,7 +107,7 @@ export function toolsOnly(pi: ExtensionAPI): ExtensionAPI {
       if (property === "registerTool") return (tool: RegisteredTool) => boundedSubagentTool(target, nativeRendered(target, tool));
       // /talk (brook 11-08): subagent completion/failure notices wait while talk mode is on, like job reports.
       // brook 11-09: a quiet completion (hidden upstream) still reaches the model, so it is shown as an injection row.
-      if (property === "sendMessage") return visibleSubagentSend(hostServices(target).talkSender?.(target) ?? target.sendMessage.bind(target), target);
+      if (property === "sendMessage") return visibleSubagentSend(talkVia(target));
       // Upstream widgets cache rendered lines per 1s frame; animate them at pi's spinner cadence.
       if (property === "on") return (event: string, handler: (e: unknown, ctx: unknown) => unknown) =>
         target.on(event as Parameters<ExtensionAPI["on"]>[0], ((e: unknown, ctx: unknown) =>

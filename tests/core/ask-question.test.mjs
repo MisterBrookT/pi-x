@@ -12,12 +12,12 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { tempKnobsHome } from "../helpers/knobs-file.mjs";
 tempKnobsHome();
-const { markBrookMessage } = await import("../../plugins/core/ask-timeout.ts");
+const { markBrookMessage } = await import("../../plugins/shared/presence.ts");
 markBrookMessage(Date.now());
 import registerRemote from "../../plugins/remote/index.ts";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts"; import { readRemoteToken } from "../../plugins/core/hub-paths.ts";
 import { askQuestion } from "../../plugins/shared/ask-question.ts";
-import { openQuestions } from "../../plugins/core/question-events.ts";
+import { openQuestions } from "../../plugins/shared/open-questions.ts";
 import { piSession, say } from "../helpers/pi-session.mjs";
 import { flat } from "../helpers/session-read.mjs";
 

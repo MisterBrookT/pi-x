@@ -28,7 +28,7 @@ function instance(sm) {
 	const live = () => { if (stale) throw new Error(STALE); };
 	registerBackground({
 		events: { emit: (c, d) => { live(); bus.emit(c, d); }, on: (c, h) => { live(); return bus.on(c, h); } },
-		registerTool(v) { tool = v; }, on(n, h) { handlers.set(n, h); },
+		registerMessageRenderer() {}, registerTool(v) { tool = v; }, on(n, h) { handlers.set(n, h); },
 		sendMessage(m, o) { live(); messages.push({ message: m, options: o }); events.emit("wake", m); },
 	});
 	const ctx = { cwd: process.cwd(), mode: "tui", get hasUI() { live(); return true; }, sessionManager: sm, thinkingLevel: "off",
