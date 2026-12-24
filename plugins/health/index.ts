@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
-import { readConfig } from "../shared/config.ts";
+import { readKnobs } from "../shared/config.ts";
 import { hostBridge, needsHost, quietly } from "../shared/host-services.ts";
 import { registerRenderer } from "../shared/message-renderer.ts";
 import { interval, stopInterval } from "../shared/timers.ts";
@@ -48,7 +48,7 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
   bridge.bind(pi);
   const host = () => bridge.get();
   const now = opts.now ?? (() => new Date());
-  const config = opts.config ?? (() => loadConfig(readConfig().knobs.health));
+  const config = opts.config ?? (() => loadConfig(readKnobs().health));
   const log = opts.log ?? ((e: Record<string, unknown>) => host().log?.(e));
   const fileStore = fileWarned();
   // Asked at each use: under Phi the hour is shared through phi.db, in plain Pi through one file.

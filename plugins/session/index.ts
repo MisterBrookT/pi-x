@@ -14,7 +14,7 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import { CHECK_CHANGED, sharedClock } from "../shared/check-clock.ts";
 import { clock } from "../shared/tracker.ts";
-import { readConfig } from "../shared/config.ts";
+import { readKnobs } from "../shared/config.ts";
 import { guard, hostBridge, needsHost } from "../shared/host-services.ts";
 import { interval, stopInterval } from "../shared/timers.ts";
 import { livePiPid, requireNoLivePi } from "../chat/live-session-id.ts";
@@ -231,7 +231,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		if (!launch) throw new Error(`${need("start")}. Start the session yourself in a terminal: PHI_AGENT=${role} pi --name ${name}.`);
 		const id = randomUUID(), deskId = desk(), env = sessionEnv(role, me, deskId);
 		await requireNoLivePi(id, host().tmux);
-		const bad = folderProblem(cwd, leadOf(role, deskId), name, homedir(), readConfig().knobs.session.folderExceptions);
+		const bad = folderProblem(cwd, leadOf(role, deskId), name, homedir(), readKnobs().session.folderExceptions);
 		if (bad) throw new Error(bad);
 		const repoKey = await keyForCwd(cwd);
 		const holder = await liveHolderFor(repoKey, { sessionId: me, pid: process.pid }, host().tmux);

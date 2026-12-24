@@ -11,7 +11,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { promisify } from "node:util";
-import { configDefaults, configParts, configProblem, parseConfig, readConfig, writeAccounts } from "../../plugins/shared/config.ts";
+import { configDefaults, configParts, configProblem, parseConfig, readConfig, readKnobs, writeAccounts } from "../../plugins/shared/config.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url)), plugins = join(root, "plugins");
 process.env.PHI_PACKAGES = root; // phi's reader finds this repo's config parts
@@ -124,6 +124,10 @@ test("a broken edit keeps the last good values and names the problem; the fix ap
 	put(h, { accounts: [{ id: "next" }] });
 	assert.deepEqual([readConfig(h).accounts[0].id, configProblem(h)], ["next", undefined]);
 	assert.throws(() => readConfig(home("{ not json")), /config\.json is not valid JSON/, "a process that never loaded a good file");
+	const real = process.env.PHI_HOME;
+	process.env.PHI_HOME = home("{ not json");
+	try { assert.deepEqual(readKnobs(), configDefaults().knobs, "a session still starts, with the default knobs"); }
+	finally { process.env.PHI_HOME = real; }
 	const dangling = home(); symlinkSync(join(dangling, "gone.json"), file(dangling));
 	assert.throws(() => readConfig(dangling), /config\.json: ENOENT/, "a link to nothing is a problem, not an empty config");
 });

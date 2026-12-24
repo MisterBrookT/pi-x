@@ -8,7 +8,7 @@ import { BACKGROUND_CHANGED, BACKGROUND_JOB_END, BACKGROUND_STATE_QUERY, backgro
 import { subagentSnapshot } from "./subagent-snapshot.ts";
 import { watchMemory, type TreeRead } from "./memory.ts";
 import { holdersText, isHeavy, takeSlot, type Slot } from "./slots.ts";
-import { readConfig } from "../shared/config.ts";
+import { readKnobs } from "../shared/config.ts";
 import { guard, hostServices } from "../shared/host-services.ts";
 import { join } from "node:path";
 import { JOB_DEFAULTS } from "./defaults.ts";
@@ -138,7 +138,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 		const home = hostServices(pi).phiHome?.();
 		return memory.slotDir ?? (home ? join(home, "slots") : undefined);
 	};
-	const jobKnobs = (): JobKnobs => { const k = memory.knobs?.(); if (k) return { ...JOB_DEFAULTS, ...k }; try { return readConfig().knobs.jobs; } catch { return JOB_DEFAULTS; } };
+	const jobKnobs = (): JobKnobs => { const k = memory.knobs?.(); if (k) return { ...JOB_DEFAULTS, ...k }; return readKnobs().jobs; };
 	const sessionName = (ctx: any) => { try { return ctx?.sessionManager?.getSessionName?.() || String(ctx?.cwd ?? "").split("/").at(-1) || ""; } catch { return ""; } };
 	// brook 12-19: plain bash takes a heavy slot too (slots.ts): a heavy command waits up to its own timeout, holds the slot
 	// for its run and frees it on its result (error and abort included). Light commands return at once (one regex).

@@ -112,6 +112,8 @@ export function readConfig(h = phiHome()): Config {
 	if (!config) throw new Error(c.error);
 	return config;
 }
+/** The plugins' knobs, or the defaults when the file does not load: a typo in it never stops a session (configProblem names it). */
+export const readKnobs = (): Config["knobs"] => { try { return readConfig().knobs; } catch { return configDefaults().knobs; } };
 /** The problem with our keys in config.json, or undefined when they load. */
 export const configProblem = (h = phiHome()): string | undefined => load(h).error;
 
