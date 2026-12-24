@@ -8,7 +8,8 @@
 import { readFileSync } from "node:fs";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { hubHost, hubPort, hubTokenPath } from "../shared/hub-address.ts";
+import { hubTokenPath } from "../shared/hub-address.ts";
+import { hubRequest } from "../shared/hub-request.ts";
 
 export const OFF = "workflows are off (set agents.workflows to true in ~/.phi/config.json)";
 const RUN_ENTRY = "phi-run";
@@ -18,12 +19,8 @@ type Body = RunView & { workflows?: { name: string; description: string }[] };
 export interface Hub { (path: string, body?: unknown): Promise<{ status: number; body: Body }> }
 /** The Phi hub's client. */
 export const hubClient = (o: { port?: number; token?: string } = {}): Hub => async (path, body) => {
-	const port = o.port ?? (Number(process.env.PHI_REMOTE_PORT) || hubPort), token = o.token ?? readFileSync(hubTokenPath, "utf8").trim();
-	const res = await fetch(`http://${hubHost}:${port}${path}`, {
-		method: body === undefined ? "GET" : "POST", body: body === undefined ? undefined : JSON.stringify(body),
-		headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, signal: AbortSignal.timeout(10_000),
-	});
-	return { status: res.status, body: await res.json().catch(() => ({})) as Body };
+	const r = await hubRequest(path, { port: o.port, token: o.token ?? readFileSync(hubTokenPath, "utf8").trim(), body, timeoutMs: 10_000 });
+	return { status: r.status, body: (r.body ?? {}) as Body };
 };
 
 const text = (t: string, isError = false) => ({ content: [{ type: "text" as const, text: t }], details: {}, ...(isError ? { isError } : {}) });

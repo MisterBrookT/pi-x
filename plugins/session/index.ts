@@ -16,6 +16,7 @@ import { CHECK_CHANGED, sharedClock } from "../shared/check-clock.ts";
 import { clock } from "../shared/tracker.ts";
 import { readKnobs } from "../shared/config.ts";
 import { guard, hostBridge, needsHost } from "../shared/host-services.ts";
+import { hubRequest } from "../shared/hub-request.ts";
 import { interval, stopInterval } from "../shared/timers.ts";
 import { livePiPid, requireNoLivePi } from "../chat/live-session-id.ts";
 import repoHold, { keyForCwd, liveHolderFor } from "./repo-hold.ts";
@@ -31,8 +32,8 @@ export interface SessionHost {
 	launchPi(cwd: string, mode: "1", o: { hasOtty: false; spawn?: Spawner; sessionId: string; name: string; prompt: string; tmuxName: string; env: Record<string, string> }): Promise<unknown>;
 	/** The tmux arguments that pick Phi's own server (tmuxServer()). */
 	readonly tmux: string[];
-	/** Where the hub listens and its token file, for ending a session. */
-	hub: { host: string; port: number; tokenPath: string };
+	/** The hub's token file, for ending a session. */
+	hub: { tokenPath: string };
 	restart(name: string | undefined, caller: string | undefined, force?: boolean): Promise<string>;
 	/** The desk session id, if any (the agents plugin's desk). */
 	desk(): string | undefined;
@@ -193,13 +194,12 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		if (target.session === me) throw new Error("Cannot end your own session; ask another session.");
 		const hub = host().hub;
 		if (!hub) throw new Error(`${need("end")}; close the tab or process yourself.`);
-		const port = Number(process.env.PHI_REMOTE_PORT) || hub.port, remoteHost = hub.host;
 		const token = readFileSync(process.env.PHI_REMOTE_TOKEN_PATH ?? hub.tokenPath, "utf8").trim();
-		const get = (path: string) => fetch(`http://${remoteHost}:${port}${path}`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(3000) }).then(r => r.json());
-		const status = await get(`/api/sessions/${encodeURIComponent(target.session)}`) as { meta?: { busy?: boolean; jobs?: number; subagents?: { running?: boolean }[]; question?: unknown } };
+		const status = (await hubRequest(`/api/sessions/${encodeURIComponent(target.session)}`, { token, timeoutMs: 3000 })).body as { meta?: { busy?: boolean; jobs?: number; subagents?: { running?: boolean }[]; question?: unknown } };
+		if (!status) throw new Error(`session end: the hub gave no readable state for ${name}; nothing was closed.`);
 		if (status?.meta?.busy || status?.meta?.jobs || status?.meta?.subagents?.some(w => w.running) || status?.meta?.question) throw new Error(`${name} is busy, has jobs/workers, or has a question waiting; refusing without force.`);
 		const before = target.session;
-		const res = await fetch(`http://${remoteHost}:${port}/api/sessions/${encodeURIComponent(before)}/action`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ action: "close" }), signal: AbortSignal.timeout(5000) });
+		const res = await hubRequest(`/api/sessions/${encodeURIComponent(before)}/action`, { token, body: { action: "close" }, timeoutMs: 5000 });
 		if (!res.ok) throw new Error(`session end failed for ${name}: hub returned ${res.status}`);
 		for (let i = 0; i < 20; i++) { if (!(await livePiPid(before, host().tmux))) { if (!board().some(p => p.session === before)) { close(name!, "done"); return text(`Ended ${name}; the saved session remains available for resume.`); } } await new Promise(r => setTimeout(r, 250)); }
 		throw new Error(`session end not confirmed for ${name}: the Pi or board row remains.`);

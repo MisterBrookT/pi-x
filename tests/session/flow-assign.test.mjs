@@ -8,9 +8,10 @@
 // through chat's send and tracks it like a started session; `drop` stops tracking without a done.
 // Steer (tools, 12-19): shared/strip-line.ts splits the row on commas, so several names read "tools and research" or
 // "tools + 2", never "tools, research".
+import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.PI_CODING_AGENT_DIR ??= mkdtempSync(join(tmpdir(), "phi-session-agent-"));
@@ -58,36 +59,31 @@ async function harness({ sm = SessionManager.inMemory(), board = [], sent = [] }
 	return { call, emit, chat, board, sent, timers, messages, statuses, sm, row: () => statusRowText(statuses), setNow: (t) => { now = t; } };
 }
 
-test("session end refuses self and closes an idle target through the hub", async () => {
-	const oldFetch = globalThis.fetch, oldTokenPath = process.env.PHI_REMOTE_TOKEN_PATH, tokenDir = mkdtempSync(join(tmpdir(), "phi-session-token-")), tokenFile = join(tokenDir, "token"), calls = [], board = [];
-	writeFileSync(tokenFile, "test-token");
-	globalThis.fetch = async (url, init = {}) => {
-		calls.push([String(url), init]);
-		if (String(url).endsWith("/action")) board.splice(0, 1);
-		return { ok: true, status: 202, json: async () => ({ meta: { busy: false, jobs: 0, subagents: [] } }) };
-	};
-	try {
-		const h = await harness({ board });
-		board.push({ name: "tools", session: "target" });
-		process.env.PHI_REMOTE_TOKEN_PATH = tokenFile;
-		const r = await h.call("session", { action: "end", name: "tools" });
-		assert.match(text(r), /Ended tools/);
-		assert.equal(calls.length, 2);
-		assert.match(calls[1][0], /\/api\/sessions\/target\/action$/);
-	} finally { globalThis.fetch = oldFetch; if (oldTokenPath === undefined) delete process.env.PHI_REMOTE_TOKEN_PATH; else process.env.PHI_REMOTE_TOKEN_PATH = oldTokenPath; }
+/** A hub on a free port that answers every call with `answer`; its calls, and the env that points session end at it. */
+async function fakeHub(t, answer, onCall = () => {}) {
+	const calls = [], dir = mkdtempSync(join(tmpdir(), "phi-session-token-")), old = { PHI_REMOTE_PORT: process.env.PHI_REMOTE_PORT, PHI_REMOTE_TOKEN_PATH: process.env.PHI_REMOTE_TOKEN_PATH };
+	const hub = createServer((req, res) => { let body = ""; req.on("data", d => { body += d; }); req.on("end", () => { calls.push([req.method, req.url, body]); onCall(req.url); res.end(answer); }); });
+	await new Promise(ok => hub.listen(0, "127.0.0.1", ok));
+	writeFileSync(join(dir, "token"), "test-token");
+	Object.assign(process.env, { PHI_REMOTE_PORT: String(hub.address().port), PHI_REMOTE_TOKEN_PATH: join(dir, "token") });
+	t.after(() => { hub.close(); rmSync(dir, { recursive: true, force: true }); for (const [k, v] of Object.entries(old)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
+	return calls;
+}
+
+test("session end closes an idle target through the hub", async t => {
+	const board = [], calls = await fakeHub(t, '{"meta":{"busy":false,"jobs":0,"subagents":[]}}', url => { if (url.endsWith("/action")) board.splice(0, 1); });
+	const h = await harness({ board });
+	board.push({ name: "tools", session: "target" });
+	assert.match(text(await h.call("session", { action: "end", name: "tools" })), /Ended tools/);
+	assert.deepEqual(calls, [["GET", "/api/sessions/target", ""], ["POST", "/api/sessions/target/action", '{"action":"close"}']]);
 });
 
-test("session end refuses a busy target before calling close", async () => {
-	const oldFetch = globalThis.fetch, oldTokenPath = process.env.PHI_REMOTE_TOKEN_PATH, tokenDir = mkdtempSync(join(tmpdir(), "phi-session-token-")), tokenFile = join(tokenDir, "token");
-	writeFileSync(tokenFile, "test-token"); process.env.PHI_REMOTE_TOKEN_PATH = tokenFile;
-	let calls = 0;
-	globalThis.fetch = async (url) => { calls++; return { ok: true, status: 200, json: async () => ({ meta: { busy: true, jobs: 0, subagents: [] } }) }; };
-	try {
-		const h = await harness({ board: [{ name: "tools", session: "target" }] });
-		await assert.rejects(h.call("session", { action: "end", name: "tools" }), /busy/);
-		assert.equal(calls, 1);
-	} finally { globalThis.fetch = oldFetch; if (oldTokenPath === undefined) delete process.env.PHI_REMOTE_TOKEN_PATH; else process.env.PHI_REMOTE_TOKEN_PATH = oldTokenPath; }
-});
+for (const [what, answer, why] of [["a busy target", '{"meta":{"busy":true,"jobs":0,"subagents":[]}}', /busy/], ["a target whose state cannot be read", "<html>", /no readable state/]])
+	test(`session end refuses ${what} before calling close`, async t => {
+		const calls = await fakeHub(t, answer), h = await harness({ board: [{ name: "tools", session: "target" }] });
+		await assert.rejects(h.call("session", { action: "end", name: "tools" }), why);
+		assert.equal(calls.length, 1);
+	});
 
 test("assign to a live session sends the task through chat and arms the 30 min check", async () => {
 	const h = await harness({ board: [{ name: "tools" }] });
