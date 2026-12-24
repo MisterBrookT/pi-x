@@ -226,7 +226,7 @@ test("an owned check goes to its agent, not the 4u list; a pass sends 'fixed'", 
 	assert.deepEqual(OWNER, { nightly: "phi", "pi-bump": "phi", release: "phi", memory: "hub", disk: "hub" });
 	const sent = [], deliver = async r => { sent.push(r); };
 	const r = await applyResults([{ id: "memory", fail: "swap 4 of 5 GB" }, { id: "nightly" }, { id: "accounts", fail: "apple is signed out" }], deliver);
-	assert.deepEqual(sent, [{ to: "hub", from: HEALTH, key: "memory", text: "swap 4 of 5 GB" }, { to: "phi", from: HEALTH, key: "nightly", text: "", fixed: true }]);
+	assert.deepEqual(sent, [{ to: "hub", from: HEALTH, key: "memory", text: "swap 4 of 5 GB", daily: true }, { to: "phi", from: HEALTH, key: "nightly", text: "", fixed: true }]);
 	assert.deepEqual(r.sent, ["memory"]);
 });
 
