@@ -15,9 +15,8 @@ export interface HostServices {
 	registerMessageRenderer?: (pi: Pick<ExtensionAPI, "registerMessageRenderer">, ...args: Parameters<ExtensionAPI["registerMessageRenderer"]>) => void;
 	setScreenPart?: (key: string, value: unknown) => void;
 	reportCallbackError?: (error: unknown) => void;
-	readConfig?: () => { knobs: unknown; models?: Record<string, { provider: string; family: string; version: string }> };
-	configDefaults?: () => { models?: Record<string, { provider: string; family: string; version: string }> };
-	installedConfig?: readonly { catalog?: () => { provider: string; id: string }[] }[];
+	/** phi's own keys only (knobs.ui); pi-x reads its keys with shared/config.ts. */
+	readConfig?: () => { knobs: unknown };
 	phiHome?: () => string;
 	withSpecialistExposure?: (tool: Tool) => Tool;
 }

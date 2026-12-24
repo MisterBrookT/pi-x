@@ -12,7 +12,7 @@
 // issue with the file's title is the file's issue, and one that already carries this night gets nothing more.
 import { execFile } from "node:child_process";
 import { kvGet, kvSet, logAdd } from "../shared/phidb.ts";
-import { readConfig } from "../core/config.ts";
+import { readKnobs } from "../shared/config.ts";
 import { quietly } from "../shared/stale.ts";
 
 const HEALTH = "health"; // runner.ts HEALTH; not imported (runner imports this file)
@@ -115,7 +115,7 @@ const NIGHTLY_ISSUES = "health-nightly-issues", NIGHTLY_ISSUES_AT = "health-nigh
 export const issueRepo = (): string | undefined => {
 	const env = process.env.PHI_HEALTH_REPO?.trim();
 	if (env) return env;
-	try { return (readConfig().knobs as unknown as { dev?: { issueRepo?: string } }).dev?.issueRepo; } catch { return undefined; }
+	return readKnobs().dev.issueRepo;
 };
 const ghJson = (args: string[]) => new Promise<unknown>((resolve, reject) => execFile("gh", args, { encoding: "utf8", timeout: 30_000, maxBuffer: 64 << 20 }, quietly((error: Error | null, stdout: string) => { try { if (error) throw error; resolve(JSON.parse(stdout)); } catch (e) { reject(e as Error); } })));
 /** GitHub's issue pages as rows; its issue list holds pull requests too. */

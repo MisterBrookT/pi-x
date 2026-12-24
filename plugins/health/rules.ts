@@ -4,8 +4,8 @@ import { dirname, join } from "node:path";
 
 /** brook 11-19: one concept, the evening (knobs health.evening, health.days). Nothing is blocked; it only warns. */
 export type HealthConfig = { evening: [string, string]; days?: number[] };
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-/** The Phi config's `knobs.health` shape (Phi hands it over; plain Pi uses the same defaults the Phi config ships). */
+export const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** config.json `knobs.health` and its defaults (config.ts). */
 export type HealthKnobs = { evening: { from: string; until: string }; days: string[] };
 export const HEALTH_DEFAULTS: HealthKnobs = { evening: { from: "18:00", until: "07:00" }, days: ["Mon", "Tue", "Wed", "Thu", "Fri"] };
 export function loadConfig(knobs: HealthKnobs = HEALTH_DEFAULTS): HealthConfig {

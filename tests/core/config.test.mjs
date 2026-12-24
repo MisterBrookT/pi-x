@@ -6,19 +6,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { setKnobs, tempKnobsHome } from "../helpers/knobs-file.mjs";
-tempKnobsHome();
-const { readConfig, configDefaults, configPath } = await import("../../plugins/core/config.ts");
-const { leaves } = await import("../../plugins/core/config-schema.ts");
+const home = tempKnobsHome();
+const { readConfig } = await import("../../plugins/shared/config.ts");
 const { WAIT_CHECKS } = await import("../../plugins/shared/tracker.ts");
-const { host } = await import("../../plugins/health/host.ts");
 const { loadConfig } = await import("../../plugins/health/rules.ts");
 const { behavior, behaviorHub } = await import("../../plugins/question/behavior.ts");
 
 
 test("an edit applies live to each reader: evening hours", () => {
 	setKnobs({ health: { evening: { from: "21:30", until: "07:00" } } });
-	assert.deepEqual(loadConfig(host({}).knobs()).evening, ["21:30", "07:00"]);
+	assert.deepEqual(loadConfig(readConfig().knobs.health).evening, ["21:30", "07:00"]);
 	// The shared clock waits 30 minutes before each of its two automatic checks.
 	assert.deepEqual([...WAIT_CHECKS], [30, 30]);
 });
@@ -29,5 +28,5 @@ test("brook 12-06: Settings > Behavior shows the knob; a tap is refused, config.
 	const r = await behaviorHub()({}).route("POST", "/api/behavior", async () => ({ key: "subagentCloseSeconds", value: 10 }));
 	assert.equal(r.status, 409); assert.match(r.body.error, /config\.json/);
 	assert.equal(behavior("subagentCloseSeconds"), 12, "nothing written");
-	setKnobs(undefined); assert.equal(existsSync(configPath()), false);
+	setKnobs(undefined); assert.equal(existsSync(join(home, "config.json")), false);
 });

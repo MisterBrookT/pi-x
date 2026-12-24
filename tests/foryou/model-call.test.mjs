@@ -44,7 +44,7 @@ test("quota shows as a blocker on 4u, not a vague 'model call failed'", () => {
 // brook 12-02: "the 4u model step has failed every round since ~18:22 today ... a run of identical errors must raise one
 // 4u/health alert, not fail silently for hours." Also: the 4u pi child must use the login that refreshes (~/.codex via phi-codex).
 import { modelErrorStreak } from "../../plugins/foryou/model-call.ts";
-import { configDefaults } from "../../plugins/core/config.ts";
+import { configDefaults } from "../../plugins/shared/config.ts";
 const MODEL_DEFAULTS = configDefaults().models;
 
 test("the 4u round model role goes through phi-codex, which reads and refreshes the ~/.codex login (not Pi's stale openai-codex copy)", () => {

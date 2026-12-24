@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { setKnobs } from "../helpers/knobs-file.mjs";
 import { duckDuckGoProvider, exaProvider, parseAnthropic, parseCodex, parseDuckDuckGo, parseExa, providersFor, searchChain, claudeProvider, codexProvider } from "../../plugins/web/search.ts";
 import { webSearchTool } from "../../plugins/web/index.ts";
 
@@ -61,14 +62,20 @@ test("the chain starts with the session model's own provider", () => {
 	assert.deepEqual(providersFor({ provider: "ollama", id: "llama" }).map(p => p.name), ["exa", "duckduckgo"]);
 });
 
-test("search uses the optional host role only when the session model cannot search", () => {
-	const pi = { events: { emit(name, bag) {
-		assert.equal(name, "phi:services:query");
-		bag.readConfig = () => ({ models: { search: { provider: "phi-codex", version: "gpt-search" } } });
-	} } };
-	const model = { provider: "phi-codex" };
-	assert.equal(providersFor(model)[0].name, "exa");
-	assert.equal(providersFor(model, { pi })[0].name, "codex");
+// brook 2026-12-25 (pi-x works without phi): the role is read from config.json, with no Phi host to ask.
+test("search uses the `search` role only when the session model cannot search", async () => {
+	const asked = async id => {
+		let body;
+		const chain = providersFor({ provider: "phi-codex", id }, { codexToken: () => "a.e30.b" });
+		await searchChain("node", chain.slice(0, 1), { numResults: 1, fetch: async (_u, init) => { body = JSON.parse(init.body); throw new Error("stop"); } }).catch(() => {});
+		return body?.model;
+	};
+	setKnobs({}, { models: { search: { provider: "phi-codex", family: "sol", version: "gpt-search" } } });
+	assert.equal(await asked(undefined), "gpt-search");
+	assert.equal(await asked("gpt-6.2-pro"), "gpt-search");
+	assert.equal(await asked("gpt-6.2-sol"), "gpt-6.2-sol");
+	setKnobs(undefined);
+	assert.match(await asked(undefined), /^gpt-[\d.]+-sol$/, "the default role");
 });
 
 /** A fetch that routes by host. */

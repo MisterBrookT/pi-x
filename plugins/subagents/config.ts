@@ -1,6 +1,6 @@
 // brook 2026-12-11 (plugins moved out of the base): the subagents plugin's config part, the `knobs.subagents` keys.
-// The base config merges it in through core/installed-config.ts.
-import { num, obj, oneOf, type ConfigPart } from "../core/config-nodes.ts";
+// Listed in shared/config.ts.
+import { num, obj, oneOf, type ConfigPart } from "../shared/config-nodes.ts";
 
 import { SUBAGENT_DEFAULTS, SUBAGENT_THINKING } from "./defaults.ts";
 export * from "./defaults.ts";

@@ -15,7 +15,7 @@ const root = join(import.meta.dirname, "../..");
 const home = mkdtempSync(join(tmpdir(), "phi-usage-one-"));
 process.env.PHI_HOME = home;
 const kit = await import("../../plugins/account/accounts.ts");
-const { configProblem } = await import("../../plugins/core/config.ts");
+const { configProblem } = await import("../../plugins/shared/config.ts");
 const { startUsagePoll, usageFetch, readUsage } = await import("../../plugins/account/hub.ts");
 const { pollAccountUsage } = await import("../../plugins/phi-anthropic/account-usage.ts");
 

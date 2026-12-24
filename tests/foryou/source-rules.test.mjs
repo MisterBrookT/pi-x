@@ -13,7 +13,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pastDue, isBacklog, meetingsForBrook, wechatGroupMuted, crossReplies } from "../../plugins/foryou/source-rules.ts";
-import { configDefaults } from "../../plugins/core/config.ts";
+import { configDefaults } from "../../plugins/shared/config.ts";
 import { addItem, listItems, backlogItems } from "../../plugins/foryou/items.ts";
 import { stripPartLines, forYouStrip } from "../../plugins/foryou/for-you-list.ts";
 

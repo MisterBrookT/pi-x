@@ -9,18 +9,16 @@ import { setKnobs, tempKnobsHome } from "../helpers/knobs-file.mjs";
 import { subagentRequest } from "../../plugins/subagents/simple-subagent.ts";
 import { DEFAULT_MODELS_YAML, pickForRole, readRoleModels } from "../../plugins/shared/role-models.ts";
 import { SUBAGENT_DEFAULTS } from "../../plugins/subagents/config.ts";
-import { hostServices } from "../../plugins/shared/host-services.ts";
-import { hostEvents } from "../helpers/host-events.mjs";
+import { readConfig } from "../../plugins/shared/config.ts";
 
 const file = join(tempKnobsHome(), "models.yaml");
 let bump = 1;
 const setTable = text => { if (text === undefined) return rmSync(file, { force: true }); writeFileSync(file, text); utimesSync(file, new Date(), new Date(Date.now() + 1000 * bump++)); };
 const A = id => ({ provider: "phi-anthropic", id }), C = id => ({ provider: "phi-codex", id }), G = id => ({ provider: "google", id });
 const all = [A("claude-opus-5-5"), A("claude-sonnet-5-5"), C("gpt-6.3-astra"), G("gemini-4-neon"), G("gemini-4-hydrogen")];
-// Under Phi the host lends the live knobs (the plugin passes them as parent.knobs); without Phi they are undefined = the defaults.
-const host = hostServices({ events: hostEvents() });
+// The plugin passes the live knobs as parent.knobs; undefined = the defaults.
 const opus = { model: A("claude-opus-5-5"), thinking: "high", available: all };
-const phiOpus = () => ({ ...opus, knobs: host.readConfig?.().knobs });
+const phiOpus = () => ({ ...opus, knobs: readConfig().knobs });
 const start = (agent, parent, model) => subagentRequest({ action: "start", tasks: [{ agent, task: "x", ...(model ? { model } : {}) }] }, parent).model;
 
 test("12-18 brook: a missing models.yaml is written with the defaults", () => {
@@ -60,8 +58,8 @@ test("12-18 brook: an unavailable first entry falls to the next; none available 
 	assert.equal(start("scout", opus), "google/gemini-4-hydrogen:minimal");
 	assert.equal(start("worker", opus), "phi-anthropic/claude-opus-5-5:low", "no entry signed in: the parent's, knob thinking");
 	setKnobs({ subagents: { thinking: "same" } });
-	assert.equal(start("worker", phiOpus()), "phi-anthropic/claude-opus-5-5:high", "with Phi: the host's knob");
-	assert.equal(start("worker", opus), "phi-anthropic/claude-opus-5-5:low", "without Phi: the default");
+	assert.equal(start("worker", phiOpus()), "phi-anthropic/claude-opus-5-5:high", "the config's knob");
+	assert.equal(start("worker", opus), "phi-anthropic/claude-opus-5-5:low", "no knobs given: the default");
 	setKnobs(undefined);
 	setTable(undefined);
 });

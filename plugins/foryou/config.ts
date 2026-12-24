@@ -1,6 +1,6 @@
 // brook 12-10 (repo split, PR 2): 4u's config part: the `foryou` section and its model roles.
-// The base config merges it in through plugins/installed-config.ts.
-import { bool, list, num, obj, oneOf, str, type ConfigPart } from "../core/config-nodes.ts";
+// Listed in shared/config.ts.
+import { bool, list, num, obj, oneOf, str, type ConfigPart } from "../shared/config-nodes.ts";
 
 import { FORYOU_DEFAULTS, type ForyouSettings } from "./defaults.ts";
 export { FORYOU_DEFAULTS, type ForyouSettings };
@@ -35,7 +35,7 @@ export const config: ConfigPart = {
 		}),
 	},
 	// brook 12-18 (inspector split): 4u adds only its own parts: the 4u section to the base's Info tab, and a Feed tab (the
-	// section 'feed') after Info, Board, Files. phi merges them by tab name (core/config.ts addInspectorTabs).
+	// section 'feed') after Info, Board, Files. The inspector is phi's key: phi merges them by tab name.
 	defaults: { foryou: FORYOU_DEFAULTS, inspector: { tabs: [{ name: "Info", icon: "info", sections: ["foryou"] }, { name: "Feed", icon: "list", sections: ["feed"] }] } },
 	roles: {
 		"4u-round": { provider: "phi-codex", family: "luna", version: "newest" },

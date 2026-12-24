@@ -11,13 +11,13 @@ const text = (t: string, details: Record<string, unknown> = {}) => ({ content: [
 type WebHost = { nativeCallText?: (name: string, args: unknown, theme: unknown) => string };
 const strings = (v: unknown): string[] => (typeof v === "string" ? [v] : Array.isArray(v) ? v : []).filter((s): s is string => typeof s === "string" && !!s.trim());
 
-const searchProviders = (pi?: Pick<ExtensionAPI, "events">) => (ctx: ExtensionContext) => providersFor(ctx?.model, { pi, claudeToken: async () => {
+const searchProviders = (ctx: ExtensionContext) => providersFor(ctx?.model, { claudeToken: async () => {
   const key = await ctx?.modelRegistry?.getApiKeyForProvider(ctx.model?.provider ?? "");
   if (!key) throw new Error("no Claude login for web search");
   return key;
 } });
 
-export function webSearchTool(chain: (ctx: ExtensionContext) => Provider[] = searchProviders(), fetchImpl?: typeof fetch): Tool {
+export function webSearchTool(chain: (ctx: ExtensionContext) => Provider[] = searchProviders, fetchImpl?: typeof fetch): Tool {
   return {
     name: "web_search",
     label: "Web Search",
@@ -89,7 +89,7 @@ export function fetchContentTool(deps: FetchDeps = {}): Tool {
 
 export function registerWebTools(pi: Pick<ExtensionAPI, "registerTool" | "events">): void {
   const { nativeCallText } = hostServices(pi) as WebHost;
-  for (const tool of [webSearchTool(searchProviders(pi)), fetchContentTool()]) {
+  for (const tool of [webSearchTool(), fetchContentTool()]) {
     if (nativeCallText) tool.renderCall = (args, theme) => new Text(nativeCallText(tool.name, args, theme), 0, 0);
     pi.registerTool(withSpecialistExposure(pi, withPhiToolGuidance(tool)));
   }

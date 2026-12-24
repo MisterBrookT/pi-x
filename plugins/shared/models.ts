@@ -1,22 +1,13 @@
 // brook 11-27: "model choices live in ONE place, by role, so a model upgrade is one line or nothing."
 // brook 12-06 (PR 2): a role is {provider, family, version}; version "newest" picks the highest version of that family in
-// Pi's catalog, or names one model id. The defaults are the installed config parts' `roles` (the only model names in selection
+// Pi's catalog, or names one model id. The defaults are the plugins' config parts' `roles` (the only model names in selection
 // code; tests/core/flow-models-one-place.test.mjs bans the rest); ~/.phi/config.json `models` overrides any role.
 // Tiers like astra/pro are their own family, so family sol never lands on them.
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { hostServices } from "./host-services.ts";
+import { configDefaults, configParts, readConfig } from "./config.ts";
+import type { CatalogModel, ModelRef } from "./config-nodes.ts";
 
-type Host = Pick<ExtensionAPI, "events">;
-export interface ModelRef { provider: string; family: string; version: string }
-export interface CatalogModel { provider: string; id: string }
-
-/** A model role; each installed config part names its own (plugins/core/installed-config.ts). */
-export type Role = string;
-/** The default per role, from the host's installed config parts. */
-export const modelDefaults = (pi?: Host): Record<Role, ModelRef> => pi ? hostServices(pi).configDefaults?.().models ?? {} : {};
-
-/** The models the installed provider plugins serve (each config part's catalog). */
-export const defaultCatalog = (pi?: Host): CatalogModel[] => pi ? hostServices(pi).installedConfig?.flatMap(p => p.catalog?.() ?? []) ?? [] : [];
+/** The models the provider plugins serve (each config part's catalog). */
+const defaultCatalog = (): CatalogModel[] => configParts.flatMap(p => p.catalog?.() ?? []);
 
 /** "gpt-6.2-sol" -> sol [6,2]; "claude-opus-5-5" -> opus [5,5]; dated snapshots (…-20251001) -> undefined. */
 export function familyVersion(id: string): { family: string; version: number[] } | undefined {
@@ -39,13 +30,11 @@ export function resolveModel(ref: ModelRef, catalog: CatalogModel[] = defaultCat
 	return best && `${ref.provider}/${best.id}`;
 }
 
-/** The model for a role: config.json `models[role]` (merged over the defaults); resolved against `catalog`. */
-export function modelFor(role: Role, catalog?: CatalogModel[], models?: Record<Role, ModelRef>, pi?: Host): string {
-	const defaults = modelDefaults(pi), fallback = defaults[role];
-	const ref = (models ?? (pi ? hostServices(pi).readConfig?.().models : undefined))?.[role] ?? fallback;
-	if (!ref) throw new Error(`no model role ${role} (no installed plugin names it)`);
-	const available = catalog ?? defaultCatalog(pi);
-	return resolveModel(ref, available) ?? (fallback && resolveModel(fallback, available)) ?? `${ref.provider}/${ref.family}`;
+/** The model for a role (each config part names its own): config.json `models[role]`, else its default; resolved against `catalog`. */
+export function modelFor(role: string, catalog: CatalogModel[] = defaultCatalog()): string {
+	const ref = readConfig().models[role], fallback = configDefaults().models[role];
+	if (!ref || !fallback) throw new Error(`no model role ${role} (no plugin names it)`);
+	return resolveModel(ref, catalog) ?? resolveModel(fallback, catalog) ?? `${ref.provider}/${ref.family}`;
 }
 /** The id alone ("gpt-6.2-sol"), for callers that pick the provider themselves. */
-export const modelIdFor = (role: Role, catalog?: CatalogModel[], pi?: Host) => modelFor(role, catalog, undefined, pi).split("/").slice(1).join("/");
+export const modelIdFor = (role: string) => modelFor(role).split("/").slice(1).join("/");
