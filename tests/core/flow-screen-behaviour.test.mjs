@@ -76,7 +76,7 @@ test("status row from fake statuses: jobs, one line; nothing to say is 0 lines",
 	assert.deepEqual(h.row(), []);
 	h.set("phi-background", "1 job running · look 18:00");
 	const [line] = h.row();
-	// brook 12-03: the Mac row is the phone strip (core/strip-line.ts): spaces only, counts from the job count.
+	// brook 12-03: the Mac row is the phone strip (shared/strip-line.ts): spaces only, counts from the job count.
 	assert.match(line, /check 18:00$/);
 	assert.doesNotMatch(h.footer().join("\n"), /Waiting|background job/, "never in the footer");
 });
@@ -89,7 +89,7 @@ test("parity: the Mac status row, Working row and model label are what the phone
 	h.footer(); // the footer paint (until the one store, the payload was filled from it)
 	const idle = currentLiveSession(h.pi, false);
 	// brook 12-03: the phone strip is built from this status by the same function the Mac row uses.
-	const { stripText } = await createJiti(import.meta.url).import("../../plugins/core/strip-line.ts");
+	const { stripText } = await createJiti(import.meta.url).import("../../plugins/shared/strip-line.ts");
 	assert.equal(stripText({ status: idle.screen.find((r) => r.kind === "status")?.status.text }), rowText, "phone strip == Mac strip");
 	assert.equal(idle.screen.find((r) => r.kind === "working")?.working.text, "", "brook 12-03: idle, no spinner text; the job is in the strip");
 	const right = h.footer()[0].match(/(\(p\) )?opus-x high$/)[0];

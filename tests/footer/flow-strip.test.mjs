@@ -99,7 +99,7 @@ test("toggling subagents changes the real work line render in the footer plugin'
 	await handlers.get("session_start")({}, ctx);
 	const row = widget({ requestRender() {} }, plain);
 	const on = row.render(120).join("\n");
-	// brook 12-03: the Mac row is the phone strip (core/strip-line.ts): the helper count, not the per-worker detail.
+	// brook 12-03: the Mac row is the phone strip (shared/strip-line.ts): the helper count, not the per-worker detail.
 	assert.match(on, /1 helper/);
 	assert.doesNotMatch(on, /agents? running/, "the old status row text is gone");
 	row.dispose?.(); setScreenPart("subagents", undefined); fresh();

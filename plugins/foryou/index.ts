@@ -26,6 +26,8 @@ import { dropLive, readLive } from "./live-strip.ts";
 import { bindStripHost, onStripChange, stripValue, stripWidth } from "../shared/strip-registry.ts";
 import "./registrations.ts";
 import { wordCut } from "../shared/strip-render.ts";
+import { setStripPart } from "../shared/strip-line.ts";
+import { setOrderedWidget } from "../shared/widget-order.ts";
 /** "when new" in /strip: rows that arrived within this long. */
 const NEW_MS = 3_600_000;
 import { forYouStrip, summaryLine, CHIP_MARK, chipExpand, chipLabel, STRIP_RULE, stripRule, stripPartLines, forYouDetail, forYouLines, forYouOrder, forYouRows } from "./for-you-list.ts";
@@ -41,7 +43,6 @@ export interface ForYouDeps { dir?: string; cardPollMs?: number }
  *  folding of Phi's own loop prompts. The list, the tool, the strip above the input and its keys are plain Pi and need none of it. */
 export interface ForYouHost {
 	registerHub(): void;
-	setStripPart(id: string, part: [string, string] | null): void;
 	loopMessage(text: string): { customType: string; content: string; display: boolean; details: unknown } | undefined;
 	quietSummary(text: string): string | undefined;
 	loopPromptSummary(text: string): { title: string; you?: string } | undefined;
@@ -143,9 +144,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 	const visibleRows = () => forYouOrder(forYouRows(deps.dir));
 	const setWidget = (ui: ExtensionContext["ui"], body?: string[]) => {
 		const content = body ? () => ({ render: (w: number) => [stripRule(w), ...body.map(l => truncateToWidth(l, w))], invalidate() {} }) : undefined;
-		const ordered = hostServices(pi).setOrderedWidget;
-		if (ordered) ordered(ui, "foryou-live", content);
-		else ui.setWidget("foryou-live", content);
+		setOrderedWidget(ui, "foryou-live", content);
 	};
 	const liveWidget = (ctx: any) => {
 		const rows = visibleRows(), selected = liveFocus.selectedId;
@@ -201,7 +200,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		putInInput(ctx, `${text} `);
 	};
 	const check = async (ctx: any) => {
-		try { { const n = readOpen(deps.dir).filter(i => i.status === "pending").length; host().setStripPart?.("foryou", n ? ["foryou", summaryLine(n, readOpen(deps.dir).filter(i => i.status === "pending" && (i as { urgency?: number }).urgency).length)] : null); } } catch { /* the strip count is best effort */ }
+		try { { const n = readOpen(deps.dir).filter(i => i.status === "pending").length; setStripPart("foryou", n ? ["foryou", summaryLine(n, readOpen(deps.dir).filter(i => i.status === "pending" && (i as { urgency?: number }).urgency).length)] : null); } } catch { /* the strip count is best effort */ }
 		if (showsStrip(ctx)) liveWidget(ctx);
 	};
 	const focusForYou = async (ctx: ExtensionContext) => {

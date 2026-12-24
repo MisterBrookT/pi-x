@@ -9,9 +9,7 @@ type Options = Parameters<Send>[1];
 type HostSend = (message: Message, options?: Options) => void;
 type Injection = { kind: string; summary: string; text: string; passive?: boolean; details?: Record<string, unknown> };
 export interface HostServices {
-	AUTO_KEY?: string;
 	nativeComponent?: <T>(component: T) => T;
-	isOrderedWidget?: (key: string) => boolean;
 	injectionMessage?: (type: string, input: Injection & { details?: Record<string, unknown> }) => Parameters<Send>[0];
 	kvGet?: <T>(key: string, fallback?: T, home?: string) => T;
 	kvSet?: (key: string, value: unknown, home?: string) => void;
@@ -22,7 +20,6 @@ export interface HostServices {
 	stopSingle?: (name: string, handle?: ReturnType<typeof setInterval>) => void;
 	registerMessageRenderer?: (pi: Pick<ExtensionAPI, "registerMessageRenderer">, ...args: Parameters<ExtensionAPI["registerMessageRenderer"]>) => void;
 	setScreenPart?: (key: string, value: unknown) => void;
-	setOrderedWidget?: (ui: unknown, key: string, content: unknown) => void;
 	injector?: (pi: ExtensionAPI, customType: string, send?: Send) => (input: Injection, options?: Options) => void;
 	talkSend?: (send: HostSend, message: Message, options?: Options) => void;
 	talkSender?: (pi: Pick<ExtensionAPI, "sendMessage">) => Send;

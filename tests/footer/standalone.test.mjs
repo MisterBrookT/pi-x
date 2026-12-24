@@ -63,9 +63,9 @@ test("no host: the footer shows Pi's own folder, branch, tokens, context, model 
 
 test("no host: the strip row counts open questions from the question events and shows the waits", async t => {
 	const h = await plain(t, new Map([["phi-sessions", "Waiting on research"]]));
-	assert.match(h.row(), /Waiting on research/);
+	assert.match(h.row(), /waiting on research/);
 	h.events.emit("phi:question:open", { id: "q1" });
-	assert.match(h.row(), /1 question\s+Waiting on research/);
+	assert.match(h.row(), /1 question\s+waiting on research/);
 	h.events.emit("phi:question:close", { id: "q1" });
 	assert.doesNotMatch(h.row(), /question/);
 });
