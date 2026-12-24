@@ -7,8 +7,8 @@
 // paints its check time, so the Mac and phone strip show them with no job or subagent running. Chat stays pure messaging.
 import type { RunTmux } from "../shared/launch.ts";
 import { homedir } from "node:os";
-import { readFileSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { readFileSync, realpathSync } from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { StringEnum } from "@earendil-works/pi-ai";
@@ -73,11 +73,13 @@ const M = 60_000;
 export type FolderException = { cwd: string; lead: string };
 const full = (p: string, home: string) => resolve(p.replace(/^~(?=\/|$)/, home));
 const inside = (dir: string, lead: string) => { const r = relative(lead, dir); return r === "" || (!r.startsWith("..") && !r.startsWith("/")); };
+/** `path` with links resolved, also when its last folders are not there yet. Pi reports its own cwd this way; a typed one is not. */
+const real = (path: string): string => { try { return realpathSync(path); } catch { const up = dirname(path); return up === path ? path : join(real(up), basename(path)); } };
 /** Why `cwd` may not sit under `lead`, or undefined when it may. */
 export function folderProblem(cwd: string, lead: { name: string; cwd?: string } | undefined, name: string, home = homedir(), exceptions: readonly FolderException[] = []): string | undefined {
 	if (!lead?.cwd) return undefined;
 	const dir = full(cwd, home), top = full(lead.cwd, home);
-	if (inside(dir, top)) return undefined;
+	if (inside(dir, top) || inside(real(dir), real(top))) return undefined;
 	if (exceptions.some(x => full(x.cwd, home) === dir && x.lead === lead.name)) return undefined;
 	return `${cwd} is outside ${lead.name}'s folder ${lead.cwd}: a session sits inside its lead's folder. Use ${top}/${name} (or another folder inside ${top}).`;
 }

@@ -7,7 +7,7 @@
 // override or wrap `bash`)"; setting the next check moves to the check clock itself.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.PI_CODING_AGENT_DIR ??= await mkdtemp(join(tmpdir(), "phi-session-agent-"));
@@ -135,6 +135,19 @@ test("folder rule: a session's cwd sits inside its lead's; agent-config and kest
 	assert.ok(folderProblem("/Users/b/workspace/agent-config", ml, "agent-config", home, ex), "an exception holds only for its own lead");
 	assert.ok(folderProblem("/Users/b/workspace/mango/other", ml, "other", home, ex));
 	assert.equal(folderProblem("/anywhere", undefined, "desk", home), undefined, "a desk has no lead");
+});
+
+// 2026-12-25: Pi reports its own folder with links resolved (/tmp/x is /private/tmp/x on a Mac), and the folder typed was refused.
+test("folder rule: a folder reached through a link counts as the folder it is", async t => {
+	const { folderProblem } = await import("../../plugins/session/index.ts");
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "phi-folder-"))); t.after(() => rm(dir, { recursive: true, force: true }));
+	await mkdir(join(dir, "real/kid"), { recursive: true }); await mkdir(join(dir, "other")); await symlink(join(dir, "real"), join(dir, "link")); await symlink(join(dir, "other"), join(dir, "real/out"));
+	const lead = { name: "lead", cwd: join(dir, "real") }, linked = { name: "lead", cwd: join(dir, "link") };
+	assert.equal(folderProblem(join(dir, "link/kid"), lead, "kid"), undefined, "the new folder is typed through the link");
+	assert.equal(folderProblem(join(dir, "real/kid"), linked, "kid"), undefined, "the lead's folder is the link");
+	assert.equal(folderProblem(join(dir, "link/new/deep"), lead, "new"), undefined, "a folder that is not there yet");
+	assert.equal(folderProblem(join(dir, "real/out"), lead, "out"), undefined, "a link inside the lead's folder stays allowed");
+	assert.match(folderProblem(join(dir, "other"), linked, "other"), /outside lead's folder/);
 });
 
 test("session start refuses a cwd outside the starter's folder (a meta's lead is the desk) and starts nothing", async () => {
