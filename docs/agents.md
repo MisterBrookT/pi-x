@@ -204,15 +204,14 @@ Two tiers: **meta sessions lead sessions; any session orchestrates its own subag
   pi-subagents goes once nothing uses it.
 - **The board is the one source of truth** (hub data): groups (a meta session and the sessions whose parent it is),
   sessions, running subagents, each run's state, todos, what waits on brook. The sidebar and the inspector only show it.
-- **The sidebar is configurable in phi** (levels, row parts, sort and filter), shared by both pages, one code path;
-  phi's default is today's list. pi-x's `sidebar.config.ts` shows group -> sessions -> running subagents, with
-  the run state on the row (`phi · build: review 2/3`). Finished subagents leave the sidebar; their results stay in the run.
+- **The sidebar is phi's**, its group view included (group -> sessions -> running subagents, with the run state on the row): phi's
+  `docs/page-plugins.md`, Sidebar config. Finished subagents leave the sidebar; their results stay in the run.
 - **Drag a session onto a group** in the sidebar to set its parent; a meta session can also adopt or start sessions.
 - The inspector gets a **Board** tab: the selected group or session as a tree with roles, run states, todos, needs-you.
 
 Build order (replaces the one above from step 3): 3 hub runs subagents (start, finish, heartbeat, deadlines, replay,
 reattach); 4 `/run`, `run` tool, palette, `subagent` -> single, retire pi-subagents; 5 board data in the hub, then the
-configurable sidebar (phi) + pi-x's config + drag to group; 6 inspector Board tab; 7 one real `build` run in the
+configurable sidebar with its group view (phi) + drag to group; 6 inspector Board tab; 7 one real `build` run in the
 phi session with a subagent killed mid-run.
 
 ## How steps 3-4 are built (brook 12-14)
@@ -251,13 +250,6 @@ filtered batch brought back) goes, in this order (`plugins/foryou/route.ts`):
 3. else nowhere: the hub answers 503 and the item stays on the list.
 
 The `4u.md` rules card stays on the Memory page (brook edits it); no session loads it now.
-
-## Sidebar (brook 12-14)
-
-A meta session is its group, drawn once: its own row is the group's header (the base's `head: true` level), its sessions
-indented under it, sessions in no group after every group. No todo on rows or the Board tab; the todo bar and the
-inspector keep it. A session that comes back under a new id after `/reload` (no session file) keeps its links: the hub
-moves them by pid, or by name and cwd once the old id is gone (base `relinkParents`).
 
 ## Open (decide later)
 
