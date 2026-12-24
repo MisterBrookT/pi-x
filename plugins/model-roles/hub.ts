@@ -3,8 +3,8 @@
 // file (core/installed.ts); plain Pi never imports it. The logic is in seen.ts.
 import type { HubPlugin, RelayRule } from "../core/hub-plugin.ts";
 import { phiHome } from "../shared/phi-home.ts";
-import { bindRoleHome, clearRole, readRoleModels, setRole } from "../shared/role-models.ts";
-import { modelRolesBody, seenModels, validList } from "./seen.ts";
+import { bindRoleHome } from "../shared/role-models.ts";
+import { modelRolesBody, saveRole } from "./seen.ts";
 
 export { modelRolesBody, validList, seenFile, seenModels } from "./seen.ts";
 // The hub is a separate process; no Pi extension binds its home.
@@ -20,20 +20,8 @@ export const modelRolesHub = (): HubPlugin => ctx => ({
 		if (method === "GET") return modelRolesBody(sid).then(b => ({ status: 200, body: b }));
 		if (method !== "POST") return undefined;
 		return (async () => {
-			const input = await body().catch(() => undefined);
-			const role = input?.role;
-			if (typeof role !== "string" || !/^[\w-]{1,40}$/.test(role)) return { status: 400, body: { error: "role must be a role name" } };
-			const list = validList(input?.list);
-			if (typeof list === "string") return { status: 400, body: { error: list } };
-			try {
-				const existing = readRoleModels().table[role] ?? [];
-				const models = sid ? await seenModels(sid) : [];
-				const same = (a: { provider: string; id: string }, b: { provider: string; id: string }) => a.provider === b.provider && a.id === b.id;
-				const invalid = list?.find(m => !existing.some(e => same(e, m)) && !models.some(e => e.eligible === true && same(e, m)));
-				if (invalid) return { status: 400, body: { error: `${invalid.provider}/${invalid.id} is outside the available Pi model scope` } };
-				if (list) setRole(role, list); else clearRole(role); }
-			catch (e) { return { status: 400, body: { error: `Not saved: ${(e as Error).message}` } }; }
-			return { status: 200, body: await modelRolesBody(sid) };
+			const saved = await saveRole(await body().catch(() => undefined), sid);
+			return { status: "error" in saved && !("roles" in saved) ? 400 : 200, body: saved };
 		})();
 	},
 });

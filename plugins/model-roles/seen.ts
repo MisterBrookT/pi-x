@@ -6,7 +6,7 @@
 // session has written it, the hub asks Pi's ModelRuntime over ~/.pi/agent auth.json + models.json (built-ins only).
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { defaultList, readRoleModels, roleModelsFile, THINKING, type RoleModel } from "../shared/role-models.ts";
+import { clearRole, defaultList, readRoleModels, roleModelsFile, setRole, THINKING, type RoleModel } from "../shared/role-models.ts";
 import { rolesOf, shownEntry, type ModelInfo } from "./state.ts";
 import { modelScope } from "../shared/model-scope.ts";
 
@@ -64,4 +64,20 @@ function validEntry(e: Record<string, unknown> | null): RoleModel | string {
 	if (!e || !ok(e.provider, /[\s:/]/) || !ok(e.id, /\s/)) return "each entry needs provider and id";
 	if (e.thinking !== undefined && !(THINKING as readonly string[]).includes(e.thinking as string)) return `thinking must be one of ${THINKING.join("|")}`;
 	return { provider: e.provider, id: e.id, ...(e.thinking ? { thinking: e.thinking as RoleModel["thinking"] } : {}) };
+}
+
+/** Save {role, list} (list null = auto), for the page's route and scripts/model-roles.mjs. -> the new GET body, or only {error}. */
+export async function saveRole(input: { role?: unknown; list?: unknown } | undefined, sid?: string): Promise<Awaited<ReturnType<typeof modelRolesBody>> | { error: string }> {
+	const role = input?.role;
+	if (typeof role !== "string" || !/^[\w-]{1,40}$/.test(role)) return { error: "role must be a role name" };
+	const list = validList(input?.list);
+	if (typeof list === "string") return { error: list };
+	try {
+		const existing = readRoleModels().table[role] ?? [], models = sid ? await seenModels(sid) : [];
+		const same = (a: { provider: string; id: string }, b: { provider: string; id: string }) => a.provider === b.provider && a.id === b.id;
+		const invalid = list?.find(m => !existing.some(e => same(e, m)) && !models.some(e => e.eligible === true && same(e, m)));
+		if (invalid) return { error: `${invalid.provider}/${invalid.id} is outside the available Pi model scope` };
+		if (list) setRole(role, list); else clearRole(role);
+	} catch (e) { return { error: `Not saved: ${(e as Error).message}` }; }
+	return modelRolesBody(sid);
 }
