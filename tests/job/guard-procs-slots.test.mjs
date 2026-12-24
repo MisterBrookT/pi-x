@@ -57,7 +57,7 @@ test("slots: a third heavy waits, names the holders, takes the slot when one fre
 
 function harness(dir) {
 	const handlers = new Map();
-	registerJob({ events: createEventBus(), registerTool() {}, on(n, h) { handlers.set(n, h); }, sendMessage() {} }, globalThis, Date.now, { slotDir: dir, slotTickMs: 10, knobs: () => ({ ...JOB_DEFAULTS }) });
+	registerJob({ events: createEventBus(), registerMessageRenderer() {}, registerTool() {}, on(n, h) { handlers.set(n, h); }, sendMessage() {} }, globalThis, Date.now, { slotDir: dir, slotTickMs: 10, knobs: () => ({ ...JOB_DEFAULTS }) });
 	const ctx = { cwd: "/w/me", sessionManager: { getSessionName: () => "me" } };
 	return { call: (id, command, timeout) => handlers.get("tool_call")({ toolName: "bash", toolCallId: id, input: { command, timeout } }, ctx), result: (id, isError = false) => handlers.get("tool_result")({ toolName: "bash", toolCallId: id, content: [{ type: "text", text: "out" }], isError }) };
 }

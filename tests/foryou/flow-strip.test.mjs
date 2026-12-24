@@ -47,7 +47,7 @@ test("strip rules span the full width given (like the input box line)", () => {
 test("the todo list starts with its own full-width rule (divider between the 4u strip and the todo)", async () => {
 	const { default: todo } = await import("../../plugins/todo/index.ts");
 	const handlers = new Map(); let factory;
-	const pi = { on: (n, f) => handlers.set(n, f), events: { on() {}, emit() {} }, registerTool(t) { this.tool = t; }, registerCommand() {}, registerShortcut() {}, registerFlag() {}, getFlag() {}, sendMessage() {}, appendEntry() {} };
+	const pi = { on: (n, f) => handlers.set(n, f), events: { on() {}, emit() {} }, registerTool(t) { this.tool = t; }, registerMessageRenderer() {}, registerCommand() {}, registerShortcut() {}, registerFlag() {}, getFlag() {}, sendMessage() {}, appendEntry() {} };
 	todo(pi);
 	const ctx = { hasUI: true, ui: { setWidget: (k, f) => { if (k === "phi-todo") factory = f; }, setStatus() {}, notify() {} }, sessionManager: { getBranch: () => [], getEntries: () => [], buildContextEntries: () => [] } };
 	await handlers.get("session_start")?.({}, ctx);
