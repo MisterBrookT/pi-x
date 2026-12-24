@@ -87,7 +87,7 @@ test("a wrong value or an unknown key inside a key pi-x owns is refused with its
 	const bad = [
 		...ownedLeaves.map(l => nest(l.path, { bad: 1 })),
 		{ knobs: 5 }, { knobs: { health: { evenin: {} } } }, { knobs: { health: { days: ["Mon", "Mon"] } } }, { knobs: { health: { evening: { from: "6pm" } } } },
-		{ knobs: { subagents: { closeAfterSeconds: 1.5 } } }, { models: { mian: model("x") } }, { models: { main: { provider: "x", family: "y" } } },
+		{ knobs: { subagents: { closeAfterSeconds: 1.5 } } }, { models: { main: { provider: "x", family: "y" } } },
 		{ accounts: [{ label: "a" }] }, { accounts: [{ id: "a", nmae: "x" }] }, { foryou: { sources: [{ kind: "fax" }] } }, { agents: { x: 1 } }, { routing: { provider: {} } }, [],
 	];
 	for (const raw of bad) {
@@ -105,11 +105,12 @@ test("a wrong value or an unknown key inside a key pi-x owns is refused with its
 });
 
 test("phi's keys and keys nobody knows never stop it, whatever they hold", () => {
-	const h = home({ remote: 5, release: [], inspector: "x", later: { a: 1 }, knobs: { ui: 1, page: null, reload: "x", later: 2, jobs: { killGB: 9 } } });
+	const h = home({ remote: 5, release: [], inspector: "x", later: { a: 1 }, models: { "later-role": 3 }, knobs: { ui: 1, page: null, reload: "x", later: 2, jobs: { killGB: 9 } } });
 	assert.equal(configProblem(h), undefined);
 	const c = readConfig(h);
 	assert.equal(c.knobs.jobs.killGB, 9);
 	assert.deepEqual([Object.keys(c).sort(), Object.keys(c.knobs).sort()], [Object.keys(configDefaults()).sort(), Object.keys(configDefaults().knobs).sort()], "only pi-x's keys come back");
+	assert.deepEqual(c.models, configDefaults().models, "a model role of a plugin that is not installed");
 });
 
 test("a broken edit keeps the last good values and names the problem; the fix applies", () => {

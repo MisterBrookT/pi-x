@@ -2,7 +2,7 @@
 // `routing`, `models`, `foryou`, `agents` and its plugins' knobs; phi owns `remote`, `release`, `inspector` and the knobs `ui`,
 // `page` and `reload`. Each checks only its own keys and keeps the rest on a write (tests/shared/config.test.mjs runs both on
 // one file).
-// Strict for our keys: an unknown key, a wrong value or unreadable JSON is refused with the problem named, never read as "no
+// Strict for our keys: an unknown key inside one, a wrong value or unreadable JSON is refused with the problem named, never read as "no
 // accounts". A key left out takes the default. The keys and defaults live in each plugin's config.ts, listed here.
 // Code writes the file only through writeAccounts. Its text is compared on every read, so a hand edit applies at once.
 import { randomUUID } from "node:crypto";
@@ -52,12 +52,13 @@ const model = (role: string) => obj({
 }, `the model for ${role}`, true);
 const ROLES: Record<string, ModelRef> = Object.assign({}, ...configParts.map(p => p.roles));
 const KNOBS: Record<string, Node> = Object.assign({}, ...configParts.map(p => p.knobs));
-const FIELDS: Record<string, Node> = Object.assign({ models: obj(Object.fromEntries(Object.keys(ROLES).map(r => [r, model(r)]))) }, ...configParts.map(p => p.fields));
+const MODELS: Record<string, Node> = Object.fromEntries(Object.keys(ROLES).map(r => [r, model(r)]));
+const FIELDS: Record<string, Node> = Object.assign({}, ...configParts.map(p => p.fields));
 
-/** The keys pi-x owns, checked; what else the file holds is phi's. */
+/** The keys pi-x owns, checked. Anything else at the top, in `knobs` or in `models` is phi's or a plugin's that is not installed. */
 function own(raw: unknown): Record<string, unknown> {
-	const { knobs } = object(raw, "");
-	return { ...(knobs === undefined ? {} : { knobs: pick(KNOBS, knobs, "knobs") }), ...pick(FIELDS, raw, "") };
+	const { knobs, models } = object(raw, "");
+	return { ...(knobs === undefined ? {} : { knobs: pick(KNOBS, knobs, "knobs") }), ...(models === undefined ? {} : { models: pick(MODELS, models, "models") }), ...pick(FIELDS, raw, "") };
 }
 const DEFAULTS = own(configParts.reduce<unknown>((d, p) => merge(d, p.defaults), { models: ROLES })) as unknown as Config;
 /** The defaults (a copy). */
