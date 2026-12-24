@@ -80,9 +80,12 @@ const callLine = (args: Parameters<typeof askedList>[0], theme: Theme): string =
 	return theme.fg("toolTitle", theme.bold("question")) + (detail ? " " + theme.fg("accent", detail) : "");
 };
 
+/** phi restarts a session with this text as its first prompt; Pi reports it like typed input, but brook did not write it. */
+const RELOAD_RESUME = "[Phi reloaded mid-turn]";
+
 export default function question(pi: ExtensionAPI) {
 	// brook 11-11: his own typing on the Mac marks him online for every session; agent/injected input ("extension") does not.
-	pi.on?.("input", (event) => { if (event?.source === "interactive") markBrookMessage(); return { action: "continue" as const }; });
+	pi.on?.("input", (event) => { if (event?.source === "interactive" && !event.text?.startsWith(RELOAD_RESUME)) markBrookMessage(); return { action: "continue" as const }; });
 	pi.registerTool({
 		name: "question",
 		label: "Question",
