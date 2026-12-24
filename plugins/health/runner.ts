@@ -1,12 +1,11 @@
 // Checks record failures and route owned alerts to their sessions, never to 4u.
-import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { accounts, outcomes, type AccountOutcome } from "../account/accounts.ts";
-import { kvGet, kvSet, logAdd } from "../core/phidb.ts";
-import { configProblem, readConfig } from "../core/config.ts";
+import { kvGet, kvSet } from "../core/phidb.ts";
+import { configProblem } from "../core/config.ts";
 import { checkDisk, checkMemory, readFreeBytes, readMemory, readSwapBytes, type MemoryState } from "./resources.ts";
-import { quietly } from "../core/stale.ts";
 import { diskHints, indexRun } from "./child.ts";
+import { trackNightly, type Nightly } from "./nightly-issues.ts";
 
 export const HEALTH = "health";
 /** `run`: the source run the result is about (the nightly's `at`); its alert is sent once per run, never reminded. */
@@ -36,122 +35,14 @@ export function checkModel(streak: { error: string; n: number } | null | undefin
 	return streak && streak.n >= 3 ? { fail: `4u model step failed ${streak.n} rounds in a row: ${streak.error.slice(0, 200)}` } : {};
 }
 
-type NightlyFailure = { file: string; name: string; error?: string; culprit?: string };
-export type Nightly = { ok?: boolean; text?: string; lastGreen?: string; failures?: NightlyFailure[]; flaky?: string[]; at?: string; quarantined?: string[]; bump?: { from: string; to: string; kept: boolean; revertError?: string } };
-
-// Issue #204: a red nightly reached only the owner session; no issue was opened and a file red night after night was not
-// noticed (flow-ui-net-pixels: red on five of six nights, 12-15 to 12-20). Rule: each file red in a nightly gets one issue
-// (title = the file), commented on every further red night; a file red on 2 nights within 7 days is told to the owner and
-// the lead, saying how many nights. A file that failed and passed when rerun alone counts as a red night when it was red
-// on an earlier night that week. Each night is written once: the state row records the night its issue was written
-// (`written`) and the night its repeat was told (`told`), saved after every step, so a failed call repeats nothing.
-// 2026-12-24: a session restarted between creating an issue and saving its number. So GitHub is asked first: the oldest open
-// issue with the file's title is the file's issue, and one that already carries this night gets nothing more.
-type OpenIssue = { number: number; title: string; body: string };
-type NightlyIssueRow = { file: string; issue?: number; nights: string[]; written?: string; told?: string };
-type NightlyIssueState = NightlyIssueRow[];
-type NightlyIssueIo = {
-	openIssues: () => Promise<OpenIssue[]>;
-	load: () => NightlyIssueState; save: (state: NightlyIssueState) => void;
-	upsert: (u: { file: string; issue?: number; body: string }) => Promise<number>;
-	escalate: (r: { file: string; issue: number; nights: string[]; day: string }) => Promise<void>;
-};
-const WEEK_MS = 7 * 86_400_000;
-/** The night's plan: the state with tonight added, and per red file its issue text and whether it is a repeat. */
-export function nightlyIssueUpdates(n: Nightly, previous: NightlyIssueState = []) {
-	const day = n.at ?? "", state = previous.map(r => ({ ...r })), cutoff = Date.parse(day) - WEEK_MS;
-	const inWeek = (r: NightlyIssueRow) => r.nights.filter(x => Date.parse(x) >= cutoff);
-	const rerun = (n.flaky ?? []).filter(file => state.some(r => r.file === file && inWeek(r).some(x => x !== day)));
-	const failures = [...(n.ok ? [] : n.failures ?? []), ...rerun.map(file => ({ file, name: "failed, then passed when rerun alone" } as NightlyFailure))];
-	if (!day) return { day, state: previous, files: [] };
-	const files = [...new Set(failures.map(f => f.file))].map(file => {
-		let row = state.find(r => r.file === file);
-		if (!row) state.push(row = { file, nights: [] });
-		row.nights = [...new Set([...inWeek(row), day])].sort();
-		const lines = failures.filter(f => f.file === file).map(f => `- ${f.name}${f.error ? `: ${f.error}` : ""}${f.culprit ? ` (culprit: ${f.culprit})` : ""}`);
-		return { file, body: `Red in the nightly of ${day}.\n${lines.join("\n")}`, repeat: row.nights.length >= 2 };
-	});
-	return { day, state, files };
-}
-
-/** Write tonight's plan: one issue create or comment per file, one repeat alert per file, each at most once per night. */
-async function syncNightlyIssues(n: Nightly, io: NightlyIssueIo) {
-	const plan = nightlyIssueUpdates(n, io.load());
-	const open = plan.files.length ? (await io.openIssues()).sort((a, b) => a.number - b.number) : [];
-	for (const f of plan.files) {
-		const row = plan.state.find(r => r.file === f.file)!;
-		if (row.written !== plan.day) {
-			const found = open.find(i => i.title === f.file), issue = found?.number ?? row.issue;
-			row.issue = found?.body.includes(`Red in the nightly of ${plan.day}.`) ? found.number : await io.upsert({ file: f.file, issue, body: f.body });
-			row.written = plan.day; io.save(plan.state);
-		}
-		if (f.repeat && row.told !== plan.day) { await io.escalate({ file: f.file, issue: row.issue!, nights: row.nights, day: plan.day }); row.told = plan.day; io.save(plan.state); }
-	}
-	return plan.state;
-}
-
-const NIGHTLY_ISSUES = "health-nightly-issues", NIGHTLY_ISSUES_AT = "health-nightly-issues-at", NIGHTLY_ISSUES_BEGUN = "health-nightly-issues-begun";
-/** The repo the nightly's issues go to: config knobs.dev.issueRepo (PHI_HEALTH_REPO overrides). Unset = no issue is written (the failure stays in the local
- *  health log), so nightly logs can never land in a public repo by default. */
-export const issueRepo = (): string | undefined => {
-	const env = process.env.PHI_HEALTH_REPO?.trim();
-	if (env) return env;
-	try { return (readConfig().knobs as unknown as { dev?: { issueRepo?: string } }).dev?.issueRepo; } catch { return undefined; }
-};
-const ghJson = (args: string[]) => new Promise<unknown>((resolve, reject) => execFile("gh", args, { encoding: "utf8", timeout: 30_000, maxBuffer: 64 << 20 }, quietly((error: Error | null, stdout: string) => { try { if (error) throw error; resolve(JSON.parse(stdout)); } catch (e) { reject(e as Error); } })));
-/** GitHub's issue pages as rows; its issue list holds pull requests too. */
-export const openIssueRows = (pages: (Omit<OpenIssue, "body"> & { body: string | null; pull_request?: unknown })[][]): OpenIssue[] =>
-	pages.flat().filter(i => !i.pull_request).map(i => ({ number: i.number, title: i.title, body: i.body ?? "" }));
-/** The list, not the search: the search index lags behind an issue just created. */
-async function readOpenIssues(repo = issueRepo()): Promise<OpenIssue[]> {
-	if (!repo) throw new Error("knobs.dev.issueRepo is not set");
-	return openIssueRows(await ghJson(["api", "--paginate", "--slurp", `repos/${repo}/issues?state=open&per_page=100`]) as Parameters<typeof openIssueRows>[0]);
-}
-async function upsertIssue(u: { file: string; issue?: number; body: string }, repo = issueRepo()): Promise<number> {
-	if (!repo) throw new Error("knobs.dev.issueRepo is not set");
-	if (u.issue) { await ghJson(["api", "--method", "POST", `repos/${repo}/issues/${u.issue}/comments`, "-f", `body=${u.body}`, "--jq", ".id"]); return u.issue; }
-	const n = Number(await ghJson(["api", "--method", "POST", `repos/${repo}/issues`, "-f", `title=${u.file}`, "-f", `body=${u.body}`, "--jq", ".number"]));
-	if (!Number.isInteger(n)) throw new Error(`gh gave no issue number for ${u.file}`);
-	return n;
-}
-/** The repeat goes to the owner and to the lead: the area meta, as builds.ts routes an alert (recipients). */
-async function tellRepeat(r: { file: string; issue: number; nights: string[]; day: string }, repo = issueRepo()) {
-	if (!repo) return;
-	const lead = await (await import("./builds.ts")).recipients({ repo, kind: "nightly-repeat", text: "" }, async () => ({}));
-	const text = `${r.file} was red in ${r.nights.length} nightlies within 7 days (${r.nights.map(x => x.slice(0, 10)).join(", ")}); a pass when rerun alone does not close it. https://github.com/${repo}/issues/${r.issue}`;
-	for (const to of new Set([OWNER.nightly, ...lead])) await deliverDefault({ to, from: HEALTH, key: `nightly-repeat:${r.file}`, text, run: r.day });
-}
-type TrackIo = NightlyIssueIo & { repo: () => string | undefined; nightly: () => Nightly | undefined; done: () => string; markDone: (at: string) => void; begun: () => string; markBegun: (at: string) => void; log: (problem: string) => void };
-const trackIo = (): TrackIo => ({
-	repo: issueRepo,
-	nightly: () => kvGet<Nightly | undefined>("nightly", undefined), done: () => kvGet<string>(NIGHTLY_ISSUES_AT, ""), markDone: at => { kvSet(NIGHTLY_ISSUES_AT, at); },
-	begun: () => kvGet<string>(NIGHTLY_ISSUES_BEGUN, ""), markBegun: at => { kvSet(NIGHTLY_ISSUES_BEGUN, at); },
-	openIssues: () => readOpenIssues(),
-	load: () => kvGet<NightlyIssueState>(NIGHTLY_ISSUES, []), save: state => { kvSet(NIGHTLY_ISSUES, state); },
-	upsert: u => upsertIssue(u), escalate: r => tellRepeat(r), log: problem => { logAdd("health", { at: new Date().toISOString(), problem }); },
-});
-/** One nightly run (its `at`) is tracked once; a failed call is logged and the rest is tried again at the next tick.
- *  A red night on a reverted pi is the pi bump's failure (checkPiBump), not the tests'. -> whether it tracked the run. */
-export async function trackNightly(over: Partial<TrackIo> = {}): Promise<boolean> {
-	const io = { ...trackIo(), ...over }, n = io.nightly();
-	if (!n?.at || n.at === io.done() || (n.bump && !n.bump.kept)) return false;
-	if (!io.repo()) { io.log("nightly issues not written: knobs.dev.issueRepo is not set (the failures stay in this log)"); io.markDone(n.at); return false; }
-	// Still begun and not done: that run's process ended before it could log anything.
-	if (io.begun() === n.at) {
-		const { files } = nightlyIssueUpdates(n, io.load()), written = io.load().filter(r => r.written === n.at).length;
-		io.log(`nightly issues: the last run was cut off after ${written} of ${files.length} files; going on with the rest`);
-	}
-	io.markBegun(n.at);
-	try { await syncNightlyIssues(n, io); io.markDone(n.at); return true; }
-	catch (e) { io.markBegun(""); io.log(`nightly issues not written, trying again: ${(e as Error).message}`); return false; }
-}
 /** Last night's full run (kv nightly, written by scripts/nightly.mjs). No record yet = skip. */
 export function checkNightly(n: Nightly | undefined) {
 	if (!n || n.ok === undefined) return { skip: true };
-	const q = n.quarantined?.length ? `${n.quarantined.length} test file${n.quarantined.length === 1 ? "" : "s"} quarantined (flaky twice in 7 days): ${n.quarantined.join(", ")}; fix and remove from tests/quarantine.json` : "";
-	if (!n.ok && n.bump && !n.bump.kept) return {}; // a red night on a new pi is the pi bump's failure, not the tests'
-	const run = n.at ? { run: n.at } : {};
-	return !n.ok ? { fail: `nightly: ${n.text || "red, see ~/.phi/logs/nightly.log"}${q ? `; ${q}` : ""}`, ...run } : q ? { fail: `nightly: ${q}`, ...run } : {};
+	if (n.ok) return {};
+	// Every red file has an issue and an owner (nightly-issues.ts); the alert is for a red that names no file.
+	const crashed = (n.packages ?? []).some(x => x.code !== 0 && !x.breaks && !x.failed?.length);
+	if (!crashed && (n.failures?.length || n.packages?.some(x => x.breaks?.length || x.failed?.length))) return { skip: true };
+	return { fail: `nightly: ${n.text || "red, see ~/.phi/logs/nightly.log"}`, ...(n.at ? { run: n.at } : {}) };
 }
 /** The nightly's pi auto-update: a newer pi that broke tests was reverted. */
 export function checkPiBump(n: Nightly | undefined) {

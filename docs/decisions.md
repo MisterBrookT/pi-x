@@ -40,3 +40,10 @@ Why the personal plugins are the way they are. Same rules as the base's docs/dec
 - **Why:** brook 12-24: every phi fix waited for a bump PR here before it could go live.
 - **Cost:** a phi change merged in between can turn a PR here red. A pair that fails its check stays out: the last good pair stays live, and the refusal names the side that moved.
 - **Rollback:** `node scripts/release.mjs --rollback` in phi returns live to the previous pair.
+
+## 2026-12-25: a nightly failure goes to a session that owns the code
+
+- **Decision:** the health runner sends each file the nightly hands out (at most 2 a night) as one chat task to the live session that opened the culprit's PR, else to the repo's session, else to tools. The GitHub issue is the only record; it is reopened when the file breaks again. A new break open for 2 nights is told to tools once. Nothing goes on 4u.
+- **Why:** issues were filed and nobody took them (7 open on 12-24).
+- **Cost:** a wrong culprit sends the task to the wrong session; that session says so on the issue.
+- **Rollback:** revert the pull request; the issues are still written.
