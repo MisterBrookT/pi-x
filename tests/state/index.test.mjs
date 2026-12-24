@@ -58,3 +58,29 @@ test("started names the parent: helper path first, else the inherited PI_SESSION
 	assert.equal(h.parent, "lead-2", "the helper path wins");
 	assert.equal(h.child, 1);
 });
+
+// brook 2026-12-24: "sessions in Phi.app's sidebar come and go." A restart onto a new release (PHI_RESTARTING, same pid) and a
+// /reload wrote `ended`, so the terminal host hid a live session until it was back (545 times in 3 days, median 9.4 s).
+// Rule: only a real quit writes `ended`; a reload or restart writes `reload`, and `idle` when it cut a turn off.
+test("a reload or a restart in the same process never ends the session; a real quit does", async () => {
+	process.env.STATE_EVENTS = mkdtempSync(join(tmpdir(), "state-"));
+	const { read, sessions } = await import("../../state/index.ts");
+	const plugin = (await import("../../plugins/state/index.ts")).default;
+	const stop = (id, reason, restarting, busy) => {
+		const saved = process.env.PHI_RESTARTING;
+		if (restarting) process.env.PHI_RESTARTING = "1"; else delete process.env.PHI_RESTARTING;
+		try {
+			const h = {}, ctx = { sessionManager: { getSessionId: () => id } };
+			plugin({ events: hostEvents(), on: (n, f) => { (h[n] ??= []).push(f); } });
+			h.session_start[0]({ reason: "startup" }, ctx); if (busy) h.agent_start[0]({}, ctx);
+			h.session_shutdown[0]({ reason }, ctx);
+		} finally { if (saved === undefined) delete process.env.PHI_RESTARTING; else process.env.PHI_RESTARTING = saved; }
+		return read("session", id).map(e => e.event);
+	};
+	assert.deepEqual(stop("r1", "reload", false, false), ["started", "reload"]);
+	assert.deepEqual(stop("r2", "quit", true, false), ["started", "reload"], "a restart onto a new release");
+	assert.deepEqual(stop("r3", "quit", true, true), ["started", "busy", "idle", "reload"], "a cut-off turn does not stay busy");
+	assert.equal(read("session", "r3").find(e => e.event === "reload").midTurn, true);
+	assert.equal(sessions().r3.status, "idle");
+	assert.deepEqual(stop("q1", "quit", false, false), ["started", "ended"], "a real quit still ends it");
+});
