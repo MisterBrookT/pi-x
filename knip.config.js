@@ -12,5 +12,5 @@ export default {
 	entry: [...base.entry.filter(own), "plugins/*/host.ts"],
 	project: base.project.filter(own),
 	ignoreBinaries: ["sips", "codex"],
-	ignoreDependencies: ["eslint", "typescript-eslint"],
+	ignoreDependencies: ["eslint", "typescript-eslint", "typescript-native"],
 };
