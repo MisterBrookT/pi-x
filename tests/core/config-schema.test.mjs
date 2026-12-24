@@ -1,4 +1,5 @@
 // @area health @speed commit
+// @passes-on-base drops one case: phi #259 keeps a top-level key of a plugin that is not installed; phi tests that rule
 // brook 2026-12-06 (handoff "routing + config" PR 2, approved): "One schema for ~/.phi/config.json: strict loading, one
 // defaults file in the repo checked against the schema, the docs table generated from the schema, a test per key that
 // flips it". Items: 1 knobs are nested typed keys with fixed value sets (no dotted string keys); 2 models are
@@ -22,9 +23,8 @@ let bump = 1;
 const put = obj => { const p = join(H, "config.json"); writeFileSync(p, typeof obj === "string" ? obj : JSON.stringify(obj)); utimesSync(p, new Date(), new Date(Date.now() + 1000 * bump++)); };
 
 
-test("strict: unknown keys and wrong values are refused with the path named; a missing key takes the default", () => {
+test("strict: wrong values are refused with the path named; a missing key takes the default", () => {
 	const bad = (raw, re) => assert.throws(() => C.parseConfig(raw), re);
-	bad({ extra: 1 }, /config\.json extra: unknown key/);
 	bad({ knobs: { subagents: { closeAfterSeconds: -1 } } }, /knobs\.subagents\.closeAfterSeconds: must be a whole number 0-86400/);
 	bad({ knobs: { health: { days: ["Mon", "Mon"] } } }, /knobs\.health\.days: has a repeat/);
 	bad({ knobs: { health: { days: ["1-5"] } } }, /knobs\.health\.days\[0\]: must be one of Sun/);
