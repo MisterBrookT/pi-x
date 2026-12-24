@@ -11,6 +11,12 @@ Everything about which login a request runs on: the accounts, their usage readin
 
 A limit of one model blocks only that model on the account; when Auto stops over one, the message says which family is at its limit and which models still work.
 
+Network failures (dropped, timed out or refused connections) are not account failures: `network-log.ts` writes them to phi.db log `network-failure` (provider, host, cause, error code, proxy yes or no, count) and routing never reads them. Repeats within an hour are counted, not one row each. See them with:
+
+```sh
+sqlite3 -readonly ~/.phi/phi.db "select datetime(at/1000,'unixepoch','localtime'), data from log where kind='network-failure' order by at desc limit 20"
+```
+
 There is no account pin. Failures go to phi.db log `route-event` (`route-log.ts`); kv `route` is only a printout. `chain.ts` is the Pi extension that asks `decide()` on every request; `context-cap.ts` caps context to the model's window; `usage-recheck.ts` reads usage when a limit's time has passed with no newer reading; `default-guard.ts` reports an unknown default provider.
 
 ## Accounts

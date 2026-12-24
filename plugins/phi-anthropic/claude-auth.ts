@@ -5,6 +5,7 @@ import { homedir, platform, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { accounts, claudeKeychainService, forgetLoginStates, loginEnded, loginState, routable } from "../account/accounts.ts";
+import { noteNetworkFailure } from "../account/network-log.ts";
 import { RENEWAL_REQUEST_MS, withRenewalLock } from "../shared/renewal-lock.ts";
 
 
@@ -92,7 +93,10 @@ async function refreshDirect(configDir?: string, o: RenewOptions = {}): Promise<
 			res = await fetch(url, { method: "POST", signal,
 				headers: { "Content-Type": "application/json", Accept: "application/json, text/plain, */*", "User-Agent": `axios/${AXIOS_VERSION}` },
 				body: JSON.stringify({ grant_type: "refresh_token", refresh_token: oauth.refreshToken, client_id: CLIENT_ID, ...(scope ? { scope } : {}) }) });
-		} catch { throw new Error("phi-anthropic: Claude login refresh could not reach Anthropic; retry shortly."); }
+		} catch (cause) {
+			noteNetworkFailure("phi-anthropic", url, cause);
+			throw new Error("phi-anthropic: Claude login refresh could not reach Anthropic; retry shortly.", { cause });
+		}
 		const body = await res.json().catch(() => ({})) as Record<string, any>;
 		return { status: res.status, body };
 	};
