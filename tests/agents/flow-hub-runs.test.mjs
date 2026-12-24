@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import { testTmux } from "../helpers/tmux-socket.mjs";
+import { hubRequest } from "../../plugins/shared/hub-request.ts";
 
 const here = new URL(".", import.meta.url).pathname;
 const hasTmux = (() => { try { execFileSync("tmux", ["-V"]); return true; } catch { return false; } })();
@@ -35,7 +36,7 @@ function world(t) {
 			port = Number(/port (\d+)/.exec(out)[1]);
 		},
 		kill() { hub.kill("SIGKILL"); },
-		api: (method, path, body) => fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body && JSON.stringify(body) }).then(async r => ({ status: r.status, body: await r.json() })),
+		api: (method, path, body) => hubRequest(path, { port, token, body: method === "POST" ? body ?? {} : undefined, timeoutMs: 30_000 }),
 		/** Fake pi records: every session the hub started, in start order. */
 		started: () => readdirSync(fake).filter(f => f.endsWith(".json")).map(f => JSON.parse(readFileSync(join(fake, f), "utf8"))).sort((a, b) => a.pid - b.pid),
 		tmux: () => { try { return server.tmux("list-sessions", "-F", "#{session_name}").split("\n").filter(Boolean).sort(); } catch { return []; } },

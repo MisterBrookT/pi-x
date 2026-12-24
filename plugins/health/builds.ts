@@ -5,7 +5,8 @@
 // owner = the session id the PR recorded -> its board name, plus its board parent (the lead); no known owner -> the
 // area meta (AREA_META). Delivery is deliverAlert with `run`, so the same state is said once.
 import { kvGet, kvSet } from "../shared/phidb.ts";
-import { hubHost, hubPort, hubTokenPath } from "../shared/hub-address.ts";
+import { hubTokenPath } from "../shared/hub-address.ts";
+import { hubRequest } from "../shared/hub-request.ts";
 const HEALTH = "health"; // runner.ts HEALTH; not imported so this loads without the accounts plugin
 
 export type BuildAlert = { repo: string; number?: number; owner?: string; kind: string; text: string; run?: string };
@@ -32,10 +33,9 @@ const routeDefault: Route = async session => {
 	let lead: string | undefined;
 	try {
 		const { readFileSync } = await import("node:fs");
-		const port = Number(process.env.PHI_REMOTE_PORT) || hubPort;
-		const res = await fetch(`http://${hubHost}:${port}/api/groups`, { headers: { authorization: `Bearer ${readFileSync(hubTokenPath, "utf8").trim()}` }, signal: AbortSignal.timeout(5000) });
+		const res = await hubRequest("/api/groups", { token: readFileSync(hubTokenPath, "utf8").trim(), timeoutMs: 5000 });
 		// The board's parent (hub groups.ts BoardSession.parent: brook's link, else the session's own PHI parent).
-		const parent = (((await res.json()) as { sessions?: { id: string; parent?: string }[] }).sessions ?? []).find(s => s.id === session)?.parent;
+		const parent = ((res.body as { sessions?: { id: string; parent?: string }[] }).sessions ?? []).find(s => s.id === session)?.parent;
 		if (parent) lead = nameOfSession(parent);
 	} catch { /* hub down: the owner alone */ }
 	return { name, lead };

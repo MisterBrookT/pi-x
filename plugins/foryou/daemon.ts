@@ -11,6 +11,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hubPort, hubTokenPath } from "../shared/hub-address.ts";
+import { hubRequest } from "../shared/hub-request.ts";
 import { pageBack, newSince, firstSeen, recentSessions, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source, type WorkSession } from "./proactive.ts";
 import { memoryDir, memoryForPrompt } from "./proactive-memory.ts";
 import { ensureUnlocked } from "./unlock.ts";
@@ -79,8 +80,8 @@ async function judgeAsk(prompt: string, cfg: Config): Promise<string> {
 async function workSessions(): Promise<WorkSession[]> {
 	try {
 		const token = readFileSync(hubTokenPath, "utf8").trim();
-		const res = await fetch(`http://127.0.0.1:${hubPort}/api/sessions`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(2000) });
-		return recentSessions(res.ok ? await res.json() as Record<string, unknown>[] : []);
+		const res = await hubRequest("/api/sessions", { port: hubPort, token, timeoutMs: 2000 });
+		return recentSessions(res.ok ? res.body as Record<string, unknown>[] : []);
 	} catch { return []; }
 }
 
