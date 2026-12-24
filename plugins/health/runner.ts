@@ -197,7 +197,9 @@ export async function runChecks(checks: Check[] = CHECKS): Promise<Result[]> {
 }
 
 export const OWNER: Record<string, string> = { nightly: "phi", "pi-bump": "phi", release: "phi", memory: "hub", disk: "hub" };
-type Deliver = (r: { to: string; from: string; key: string; text: string; fixed?: boolean; run?: string }) => Promise<unknown>;
+/** Told at most once a day (brook 2026-12-24): their numbers move all the time. A release or nightly alert is news each time it changes. */
+const DAILY = new Set(["memory", "disk"]);
+type Deliver = (r: { to: string; from: string; key: string; text: string; fixed?: boolean; run?: string; daily?: boolean }) => Promise<unknown>;
 const deliverDefault: Deliver = async r => (await import("../chat/alert.ts")).deliverAlert(r);
 
 export async function applyResults(results: Result[], deliver: Deliver = deliverDefault): Promise<{ sent: string[] }> {
@@ -206,7 +208,7 @@ export async function applyResults(results: Result[], deliver: Deliver = deliver
 		const to = OWNER[x.id];
 		if (x.skip || !to) continue;
 		try {
-			await deliver({ to, from: HEALTH, key: x.id, text: x.fail ?? "", ...(x.fail ? {} : { fixed: true }), ...(x.run ? { run: x.run } : {}) });
+			await deliver({ to, from: HEALTH, key: x.id, text: x.fail ?? "", ...(x.fail ? {} : { fixed: true }), ...(x.run ? { run: x.run } : {}), ...(DAILY.has(x.id) ? { daily: true } : {}) });
 			if (x.fail) sent.push(x.id);
 		} catch { /* Owner may not be available yet; try again next run. */ }
 	}

@@ -71,3 +71,17 @@ test("fixed: one note for a key that was sent, nothing for one that was not; an 
 	await assert.rejects(deliverAlert({ to: "nobody", from: "x", key: "k", text: "t" }, { root }), AlertError);
 	await assert.rejects(deliverAlert({ to: "hub", from: "x", key: "", text: "t" }, { root }), /key needed/);
 });
+
+// brook 2026-12-24: "our alert tricks every 10 mins? that's bad, maybe each day at most once?" The disk alert's text carries
+// the free GB, so every health run looked like a new alert: 74 in one day.
+test("a daily alert is sent at most once per 24 h, whatever its text, also after it cleared and came back", async () => {
+	const root = room([{ name: "hub", cwd: "/w/hub", pid: process.pid, session: "s1" }]), launch = async () => {}, t = 1_800_000_000_000, H = 3_600_000;
+	const a = { to: "hub", from: "health", key: "disk", daily: true };
+	const at = async (h, o) => (await deliverAlert({ ...a, ...o }, { root, launch, now: t + h * H })).status;
+	assert.equal(await at(0, { text: "disk: 8.6 GB free" }), "sent");
+	for (let i = 1; i < 24; i++) assert.equal(await at(i, { text: `disk: ${i}.1 GB free` }), "unchanged");
+	assert.equal(await at(23.5, { text: "", fixed: true }), "fixed");
+	assert.equal(await at(23.8, { text: "disk: 9.9 GB free" }), "unchanged", "back within the day: quiet");
+	assert.equal(await at(24, { text: "disk: 9.8 GB free" }), "sent");
+	assert.equal(await at(25, { text: "disk: 9.7 GB free" }), "unchanged");
+});

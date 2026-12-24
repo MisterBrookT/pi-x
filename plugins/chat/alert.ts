@@ -11,8 +11,9 @@ import { join } from "node:path";
 import { PHI_TMUX } from "../core/launch.ts";
 import { requireNoLivePi } from "./live-session-id.ts";
 
-/** `run`: the source result the alert is about (a nightly run): the same text from the same run is sent once, never reminded. */
-export interface AlertReq { to: string; from: string; key: string; text: string; fixed?: boolean; run?: string }
+/** `daily`: at most one per key in 24 h, whatever the text (brook 2026-12-24: the free GB in the disk alert made each run a new one).
+ *  `run`: the source result the alert is about (a nightly run): the same text from the same run is sent once, never reminded. */
+export interface AlertReq { to: string; from: string; key: string; text: string; fixed?: boolean; run?: string; daily?: boolean }
 export type AlertReply = { status: "sent" | "unchanged" | "fixed" | "not_open"; to: string; started?: boolean };
 export class AlertError extends Error {}
 type Peer = { name: string; cwd: string; session?: string };
@@ -22,6 +23,7 @@ export interface AlertDeps { root?: string; launch?: (cwd: string, session?: str
 export const START_COOLDOWN_MS = 10 * 60_000;
 const SENT = "alert-sent", SENT_META = "alert-sender", STARTED = "alert-started", SENT_AT = "alert-sent-at", SENT_RUN = "alert-sent-run";
 export const REMIND_MS = 4 * 3_600_000; // an unchanged alert is sent again at most this often
+const DAY_MS = 24 * 3_600_000;
 const peerOf = (name: string, root: string): Peer | undefined => { try { return JSON.parse(readFileSync(join(dirOf(root, name), "me.json"), "utf8")); } catch { return undefined; } };
 
 /**
@@ -33,9 +35,12 @@ export async function deliverAlert(r: AlertReq, deps: AlertDeps = {}): Promise<A
 	const { to, from, key, text } = checked(r, root);
 	const id = `${to}\n${key}`;
 	if (r.fixed) return fixedNote(id, to, from, key, text, root);
-	if (!claimOnce(`alert-claim:${id}\n${r.text}\n${r.run ?? Math.floor(now / REMIND_MS)}`, now)) return { status: "unchanged", to };
+	if (r.daily) {
+		const last = kvGet<Record<string, number>>(SENT_AT, {})[id] ?? 0; // kept when the alert clears, so one that comes and goes stays quiet
+		if (now - last < DAY_MS || !claimOnce(`alert-claim:${id}\ndaily ${last}\n${Math.floor(now / DAY_MS)}`, now)) return { status: "unchanged", to };
+	} else if (!claimOnce(`alert-claim:${id}\n${r.text}\n${r.run ?? Math.floor(now / REMIND_MS)}`, now)) return { status: "unchanged", to };
 	const run = str(r.run);
-	if (alreadySaid(id, text, run, now)) return { status: "unchanged", to };
+	if (!r.daily && alreadySaid(id, text, run, now)) return { status: "unchanged", to };
 	send(from, to, `Alert (${key}), yours to handle: ${text}\nFix it or check it.`, root);
 	recordSent(id, text, run, now);
 	const started = isLive(to, root) ? false : await startAsleep(to, root, now, deps.launch);
