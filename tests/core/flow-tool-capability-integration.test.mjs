@@ -91,7 +91,7 @@ test("/tool fast on, off and status drive fast mode and its saved preference", a
 	const { tmpdir } = await import("node:os");
 	const home = mkdtempSync(`${tmpdir()}/phi-fast-`), oldHome = process.env.PHI_HOME;
 	process.env.PHI_HOME = home; // brook 11-20: the /fast choice is phi.db kv "fast"
-	const { kvGet } = await import("../../plugins/core/phidb.ts");
+	const { kvGet } = await import("../../plugins/shared/phidb.ts");
 	try {
 		const { default: fastMode } = await import(`../../plugins/fast-mode/index.ts?home=${Date.now()}`);
 		const { isFastModeEnabled, setFastModeEnabled } = await import("../../plugins/core/fast-mode.ts");

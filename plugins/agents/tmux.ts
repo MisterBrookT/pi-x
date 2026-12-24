@@ -4,7 +4,7 @@
 import { execFile, spawn } from "node:child_process";
 import { launchPi } from "../core/launch.ts";
 import { quietly } from "../core/stale.ts";
-import { tmuxServer } from "../core/tmux-server.ts";
+import { tmuxServer } from "../shared/tmux-server.ts";
 
 const SOCKET = "phi-agents";
 

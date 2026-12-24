@@ -3,7 +3,7 @@
 // item's area when that can be told, else to the session brook has open, else nowhere: the item stays on the 4u list.
 // The area: the item's line, source or adding session, matched to a live session by name; that session's top meta
 // session on the board (parents, brook's drag included, from base plugins/remote/hub/groups.ts) leads it.
-import { kvGet } from "../core/phidb.ts";
+import { kvGet } from "../shared/phidb.ts";
 import type { HubLiveSession } from "../core/hub-plugin.ts";
 import { buildBoard } from "../remote/hub/groups.ts";
 import { getItem, getLine } from "./db.ts";

@@ -3,12 +3,12 @@
 // always reaches the same session. A session that is not running gets the alert in its chat inbox and is started, so
 // nothing waits on someone opening it. The owning session handles it.
 // CLI: scripts/alert.mjs. State: phi.db kv `alert-sent` (key -> last text sent) and `alert-started` (session -> ms).
-import { kvGet, kvSet, open } from "../core/phidb.ts";
+import { kvGet, kvSet, writable } from "../shared/phidb.ts";
 import { launchPi } from "../core/launch.ts";
 import { chatRoot, dirOf, find, isLive, send } from "./chat.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmuxServer } from "../core/tmux-server.ts";
+import { tmuxServer } from "../shared/tmux-server.ts";
 import { requireNoLivePi } from "./live-session-id.ts";
 
 /** `daily`: at most one per key in 24 h, whatever the text (brook 2026-12-24: the free GB in the disk alert made each run a new one).
@@ -76,7 +76,7 @@ function recordSent(id: string, text: string, run: string, now: number) {
 /** dev-loop 12-21 ("one send"): several processes run the same health check; the first to insert the key sends, the rest
  * see it taken. One atomic INSERT OR IGNORE on phi.db kv; the key carries the text and the run (or reminder window). */
 function claimOnce(key: string, now: number): boolean {
-	return open().prepare("INSERT OR IGNORE INTO kv(key,value,updated) VALUES(?,?,?)").run(key, "1", now).changes === 1;
+	return writable().prepare("INSERT OR IGNORE INTO kv(key,value,updated) VALUES(?,?,?)").run(key, "1", now).changes === 1;
 }
 
 const str = (v: unknown) => typeof v === "string" ? v.trim() : "";

@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { readConfig } from "../core/config.ts";
 import { quietly } from "../core/stale.ts";
-import { kvGet, kvSet } from "../core/phidb.ts";
+import { kvGet, kvSet } from "../shared/phidb.ts";
 import { DEV_REPOS, type DevRepo } from "./dev-repos.ts";
 import { phiNightly, type DevCache, type RepoData } from "./dev.ts";
 

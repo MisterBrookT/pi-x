@@ -14,7 +14,7 @@ process.env.PI_CODING_AGENT_DIR ??= await mkdtemp(join(tmpdir(), "phi-session-ag
 import { createEventBus, SessionManager } from "@earendil-works/pi-coding-agent";
 import { validateToolArguments } from "@earendil-works/pi-ai";
 import { registerServices } from "../../plugins/remote/session/services.ts";
-import { tmuxServer } from "../../plugins/core/tmux-server.ts";
+import { tmuxServer } from "../../plugins/shared/tmux-server.ts";
 import registerJob from "../../plugins/job/index.ts";
 import registerSession from "../../plugins/session/index.ts";
 

@@ -4,7 +4,7 @@
 // build-scan), the latest refusal (kv release-refusal, written by the base's release check) and the routing:
 // owner = the session id the PR recorded -> its board name, plus its board parent (the lead); no known owner -> the
 // area meta (AREA_META). Delivery is deliverAlert with `run`, so the same state is said once.
-import { kvGet, kvSet } from "../core/phidb.ts";
+import { kvGet, kvSet } from "../shared/phidb.ts";
 const HEALTH = "health"; // runner.ts HEALTH; not imported so this loads without the accounts plugin
 
 export type BuildAlert = { repo: string; number?: number; owner?: string; kind: string; text: string; run?: string };

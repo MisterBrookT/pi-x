@@ -21,7 +21,7 @@ const NEON = "antigravity-acp/gemini-4-neon", FABLE = "phi-anthropic/claude-fabl
 writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }, { id: "cx", label: "cx", provider: "codex", dir: home }] }));
 writeFileSync(join(home, "auth.json"), "{}");
 const { seed } = await import("../helpers/phi-state.mjs");
-const { logClear } = await import("../../plugins/core/phidb.ts");
+const { logClear } = await import("../../plugins/shared/phidb.ts");
 const { default: register, config } = await import("../../plugins/account/chain.ts");
 const { setRole } = await import("../../plugins/shared/role-models.ts");
 const { agyOutcome } = await import("../../plugins/account/agy.ts");

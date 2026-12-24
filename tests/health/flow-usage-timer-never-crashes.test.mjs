@@ -10,7 +10,7 @@ import { mkdtempSync } from "node:fs";
 process.env.PHI_HOME = mkdtempSync("/tmp/phi-usage-timer-");
 const { startUsage } = await import("../../plugins/health/usage-store.ts");
 const { singleInterval, stopSingle } = await import("../../plugins/core/single-timer.ts");
-const db = await import("../../plugins/core/phidb.ts");
+const db = await import("../../plugins/shared/phidb.ts");
 
 test("the proc-usage tick whose write throws 'database is locked' does not crash Pi", async t => {
 	const crashes = []; const onCrash = e => crashes.push(e);

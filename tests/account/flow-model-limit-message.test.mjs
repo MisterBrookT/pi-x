@@ -16,7 +16,7 @@ writeFileSync(join(HOME, "config.json"), JSON.stringify({ accounts: [{ id: "one"
 const { setAutoList } = await import("../helpers/auto-list.mjs");
 const { default: register } = await import("../../plugins/account/chain.ts");
 const { accountOrder, reportAnswer } = await import("../../plugins/account/route-log.ts");
-const { logClear } = await import("../../plugins/core/phidb.ts");
+const { logClear } = await import("../../plugins/shared/phidb.ts");
 const { limited } = await import("../../plugins/account/chain.ts");
 const { isRetryableAssistantError } = await import("@earendil-works/pi-ai/compat");
 

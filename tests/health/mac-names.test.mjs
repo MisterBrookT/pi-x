@@ -12,7 +12,7 @@ import test from "node:test";
 
 const chat = mkdtempSync(join(tmpdir(), "phi-mac-chat-"));
 process.env.PHI_CHAT_DIR = chat;
-const { logAdd } = await import("../../plugins/core/phidb.ts");
+const { logAdd } = await import("../../plugins/shared/phidb.ts");
 const { readOwners, groupProcs, groupLine } = await import("../../plugins/health/mac.ts");
 const { phiParts } = await import("../../plugins/health/phi-parts.ts");
 // The Phi app supplies proc-usage rows through phiParts(); standalone health has none and owns only job shells.

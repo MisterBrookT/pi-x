@@ -2,7 +2,7 @@
 // The Phi hub's API for the roles page: GET /api/model-roles, POST {role, list} (null = auto). Phi only: the hub finds this
 // file (core/installed.ts); plain Pi never imports it. The logic is in seen.ts.
 import type { HubPlugin, RelayRule } from "../core/hub-plugin.ts";
-import { phiHome } from "../core/phi-home.ts";
+import { phiHome } from "../shared/phi-home.ts";
 import { bindRoleHome, clearRole, readRoleModels, setRole } from "../shared/role-models.ts";
 import { modelRolesBody, seenModels, validList } from "./seen.ts";
 

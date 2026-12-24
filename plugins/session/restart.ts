@@ -4,9 +4,9 @@ import { access, readFile, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { launchCommand, launchPi, PHI_TMUX } from "../core/launch.ts";  // restart is Phi-only: reached through host.ts
-import { tmuxServer } from "../core/tmux-server.ts";
+import { tmuxServer } from "../shared/tmux-server.ts";
 import { sessionRole } from "../core/session-parent.ts";
-import { kvGet } from "../core/phidb.ts";
+import { kvGet } from "../shared/phidb.ts";
 import { read } from "../../state/index.ts";
 import { livePiPid } from "../chat/live-session-id.ts";
 

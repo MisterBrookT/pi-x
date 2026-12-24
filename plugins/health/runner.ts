@@ -1,7 +1,7 @@
 // Checks record failures and route owned alerts to their sessions, never to 4u.
 import { homedir } from "node:os";
 import { accounts, outcomes, type AccountOutcome } from "../account/accounts.ts";
-import { kvGet, kvSet } from "../core/phidb.ts";
+import { kvGet, kvSet } from "../shared/phidb.ts";
 import { configProblem } from "../core/config.ts";
 import { checkDisk, checkMemory, readFreeBytes, readMemory, readSwapBytes, type MemoryState } from "./resources.ts";
 import { diskHints, indexRun } from "./child.ts";

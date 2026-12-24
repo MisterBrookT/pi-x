@@ -12,7 +12,7 @@ const { createPhiCodexStream } = await import('../../plugins/phi-codex/index.ts'
 const { host } = await import('../../plugins/fast-mode/host.ts');
 const { createPhiAnthropicStream } = await import('../../plugins/phi-anthropic/stream.ts');
 const { readEvents } = await import('../../plugins/account/route-log.ts');
-const { logClear } = await import('../../plugins/core/phidb.ts');
+const { logClear } = await import('../../plugins/shared/phidb.ts');
 const fresh = accounts => { logClear('route-event'); writeFileSync(join(process.env.PHI_HOME, 'config.json'), JSON.stringify({ accounts })); };
 const logged = () => readEvents(process.env.PHI_HOME).map(e => [e.account, e.scope]);
 const claude = { id: 'claude-fable-5-2', provider: 'phi-anthropic', api: 'anthropic-messages', baseUrl: 'https://example.invalid', maxTokens: 100, contextWindow: 200000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
