@@ -115,7 +115,9 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	type Ui = { notify?: (text: string, kind: "info") => void } | undefined;
 	const autoModels = async (ui?: Ui) => { const c = config(await eligible(), role); if (c.notice !== said) { said = c.notice; if (c.notice) ui?.notify?.(c.notice, "info"); } return c.models; };
 	let ui: Ui;
-	const now = async (recheck = true) => current({ home: home(), models: await autoModels(ui), spec: routingSpec(), ask: { parent: process.env.PI_SUBAGENT_PARENT_SESSION }, accounts: evidence(), seats: seats(), session: session ?? "", recheck, find: (p, id) => registry.find(p, id) });
+	/** Every model brook can pick now, for the stop message. */
+	const pickable = async (): Promise<Model[]> => (await eligible()).flatMap(m => { const model = `${m.provider}/${m.id}`, family = familyOf(model); return family ? [{ model, family }] : []; });
+	const now = async (recheck = true) => current({ home: home(), models: await autoModels(ui), known: await pickable(), spec: routingSpec(), ask: { parent: process.env.PI_SUBAGENT_PARENT_SESSION }, accounts: evidence(), seats: seats(), session: session ?? "", recheck, find: (p, id) => registry.find(p, id) });
 	/** brook 12-21 (#151): idle footers read `Auto: Sol 6.2` while the route was on Fable. Auto's model is re-decided while
 	 * idle too; a change is said on the bus, so the footer repaints and the hub's next heartbeat carries it. No request is sent. */
 	const follow = async (recheck = true) => {

@@ -1,4 +1,5 @@
 import { splitModelKey } from "./model-key.ts";
+import { familyVersion } from "../shared/models.ts";
 // The files around decide(): the failure log it reads and the printout it writes.
 // phi.db log rows of kind "route-event" (was route-events.jsonl, brook 11-20): one per failure, written by any session. Each carries the code
 //   version; lines of another version (an old session that has not reloaded) are ignored.
@@ -18,16 +19,39 @@ export const WAIT = { unknownMs: 30 * 60_000 };
 const KEEP_MS = 7 * 24 * 3600_000;
 const EXHAUSTED = "Auto stopped: no provider has a usable account.";
 const clock = (t?: number) => t ? new Date(t).toLocaleString("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "unknown";
-/** The stop message: which accounts are out, when each may reset, and how to switch. Names no model. */
-function stopMessage(accts: Acct[], events: Ev[], now: number, families: Family[], locked?: Model): string {
+/** "claude-fable-5-2" -> "fable"; an id with no family name -> itself. */
+const familyName = (id: string) => familyVersion(id)?.family ?? id;
+/** The models of `known` this account can still run: none of a family at its limit, the newest of each other family. */
+function stillWorks(a: Acct, limits: Ev[], known: Model[]): string[] {
+	const out = new Set(limits.map(e => familyName(splitModelKey(e.model)[1]!))), newest = new Map<string, string>();
+	const version = (id: string) => familyVersion(id)?.version ?? [];
+	const newer = (x: number[], y: number[]) => { for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0); return false; };
+	for (const m of known) {
+		const id = splitModelKey(m.model)[1]!, name = familyName(id), was = newest.get(name);
+		if (m.family === a.family && !out.has(name) && (!was || newer(version(id), version(was)))) newest.set(name, id);
+	}
+	return [...newest.values()];
+}
+/** One account's line. A limit of one model is said as that, with the models that still work (brook 12-24: a Fable-only limit
+ * read as the whole account being out until 28 Dec). */
+function accountLine(a: Acct, failed: Ev[], known: Model[]): { text: string; open: boolean } {
+	const shut = (why: string) => ({ text: `${a.id}: ${why}`, open: false });
+	if (!a.usable) return shut("not usable (signed out, switched off or wrong login)");
+	const mine = failed.filter(e => e.account === a.id), until = Math.max(0, ...mine.filter(e => e.scope === "account").map(e => e.until));
+	if (until) return shut(`out, may reset ${clock(Math.max(until, a.resetAt ?? 0))}`);
+	if (a.left === 0) return shut(`0% left, resets ${clock(a.resetAt)}`);
+	if (!mine.length) return shut("out");
+	const name = (e: Ev) => { const f = familyName(splitModelKey(e.model)[1]!); return f[0]!.toUpperCase() + f.slice(1); };
+	const works = stillWorks(a, mine, known);
+	return { text: `${a.id}: ${mine.map(e => `${name(e)} limit, may reset ${clock(e.until)}`).join("; ")}${works.length ? `; still works: ${works.join(", ")}` : ""}`, open: true };
+}
+/** The stop message: which accounts or models are out, when each may reset, what still works, and how to switch. */
+function stopMessage(accts: Acct[], events: Ev[], now: number, families: Family[], known: Model[], locked?: Model): string {
 	const failed = live(events, accts, now);
-	const lines = accts.filter(a => families.includes(a.family as Family)).map(a => {
-		const until = Math.max(0, ...failed.filter(e => e.account === a.id).map(e => e.until));
-		const why = !a.usable ? "not usable (signed out, switched off or wrong login)" : until ? `out, may reset ${clock(Math.max(until, a.resetAt ?? 0))}` : a.left === 0 ? `0% left, resets ${clock(a.resetAt)}` : "out";
-		return `${a.id}: ${why}`;
-	});
-	const head = locked ? `Stopped: every ${locked.family} account is out (${splitModelKey(locked.model)[0]} is locked by your pick).` : EXHAUSTED;
-	return [head, ...lines, "/model to switch."].join("\n");
+	const lines = accts.filter(a => families.includes(a.family as Family)).map(a => accountLine(a, failed, known));
+	const head = locked ? `Stopped: every ${locked.family} account is out (${splitModelKey(locked.model)[0]} is locked by your pick).`
+		: lines.some(l => l.open) ? "Auto stopped: no account can run this role's models now." : EXHAUSTED;
+	return [head, ...lines.map(l => l.text), "/model to switch."].join("\n");
 }
 
 /** When a failure may be over: the provider reset when known, otherwise a short default. */
@@ -47,7 +71,7 @@ export function readEvents(home: string, now = Date.now()): Ev[] {
 	return out;
 }
 
-export interface Inputs { home: string; models: Model[]; accounts: Acct[]; seats: Seat[]; session: string; now?: number; spec?: RoutingSpec; ask?: Ask; recheck?: boolean; find: (provider: string, id: string) => unknown }
+export interface Inputs { home: string; models: Model[]; /** every model that can be picked, to name what still works in a stop */ known?: Model[]; accounts: Acct[]; seats: Seat[]; session: string; now?: number; spec?: RoutingSpec; ask?: Ask; recheck?: boolean; find: (provider: string, id: string) => unknown }
 /** This session's decision, printed to phi.db kv "route" when it changed. Throws when a model is unknown or nothing is usable. */
 export function current(i: Inputs): Decision {
 	if (!i.models.length) throw new Error("Invalid routing policy: no Claude or Codex model in scope");
@@ -56,7 +80,7 @@ export function current(i: Inputs): Decision {
 	if (i.recheck !== false) void recheck(events, i.accounts, now)?.catch(() => undefined);
 	const d = decide(i.models, i.accounts, events, now, i.seats, i.session, i.spec ?? ROUTING_DEFAULTS, i.ask);
 	print(i.home, d, now);
-	if (!d) throw new Error(stopMessage(i.accounts, events, now, i.ask?.locked ? [i.ask.locked.family] : [...new Set(i.models.map(m => m.family))], i.ask?.locked));
+	if (!d) throw new Error(stopMessage(i.accounts, events, now, i.ask?.locked ? [i.ask.locked.family] : [...new Set(i.models.map(m => m.family))], i.known ?? [], i.ask?.locked));
 	return d;
 }
 

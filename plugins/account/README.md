@@ -9,6 +9,8 @@ Everything about which login a request runs on: the accounts, their usage readin
 1. Provider: Auto tries the current role’s entries in `~/.phi/models.yaml`, in role order, limited to Pi’s available models and native scope. Each entry’s `:thinking` wins, otherwise the session’s effort is kept. No eligible entry means Auto stops; it never guesses a default. A manual pick stays on that model, even when all its accounts are exhausted.
 2. Account: keep the session's account while working, spread new sessions and subagents over the fewest-sessions account, move only on a limit, skip accounts at or below `skip_below_percent`.
 
+A limit of one model blocks only that model on the account; when Auto stops over one, the message says which family is at its limit and which models still work.
+
 There is no account pin. Failures go to phi.db log `route-event` (`route-log.ts`); kv `route` is only a printout. `chain.ts` is the Pi extension that asks `decide()` on every request; `context-cap.ts` caps context to the model's window; `usage-recheck.ts` reads usage when a limit's time has passed with no newer reading; `default-guard.ts` reports an unknown default provider.
 
 ## Accounts
