@@ -100,21 +100,20 @@ export function createCheckClock(o: { send: (text: string, n: number) => void; t
 const SCHEDULES = Symbol.for("phi.check-schedules");
 export type CheckClock = ReturnType<typeof createCheckClock>;
 
-/** The session's one clock, shared by the plugins of one Pi process (keyed by its event bus). */
-const KEY = Symbol.for("phi.check-clock");
+/** Asked on the bus as { clock }: the plugin that made the session's clock answers. */
+const CLOCK_QUERY = "phi:check-clock:query";
 
+/** The session's one clock. The bus is what the plugins of a session share: Pi gives each plugin its own `pi.events` object,
+ *  so keying by that object gave jobs and sessions a clock each. A /reload drops the listener, and the new plugins make a new clock. */
 export function sharedClock(pi: ExtensionAPI, o: { timers?: Timers; now?: () => number } = {}): CheckClock {
-	const g = globalThis as unknown as Record<symbol, WeakMap<object, CheckClock> | undefined>;
-	const all = g[KEY] ??= new WeakMap();
-	const key = (pi.events ?? pi) as object;
-	let c = all.get(key);
-	if (!c) {
-		const inject = injection(pi, "phi-check", talkVia(pi));
-		c = createCheckClock({ ...o, send: (text, n) => inject({ kind: "check", summary: `${n} open wait${n === 1 ? "" : "s"}`, text }, { triggerTurn: true, deliverAs: "followUp" }),
-			changed: () => guard(() => pi.events?.emit?.(CHECK_CHANGED, {}), pi) });
-		all.set(key, c);
-	}
-	return c;
+	const q: { clock?: CheckClock } = {};
+	pi.events?.emit?.(CLOCK_QUERY, q);
+	if (q.clock) return q.clock;
+	const inject = injection(pi, "phi-check", talkVia(pi));
+	const clock = createCheckClock({ ...o, send: (text, n) => inject({ kind: "check", summary: `${n} open wait${n === 1 ? "" : "s"}`, text }, { triggerTurn: true, deliverAs: "followUp" }),
+		changed: () => guard(() => pi.events?.emit?.(CHECK_CHANGED, {}), pi) });
+	pi.events?.on?.(CLOCK_QUERY, (x: unknown) => { (x as { clock?: CheckClock }).clock ??= clock; });
+	return clock;
 }
 /** Emitted when the shared next check moves (status rows repaint). */
 export const CHECK_CHANGED = "phi:check-changed";
