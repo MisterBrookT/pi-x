@@ -17,6 +17,7 @@ import { registerServices } from "../../plugins/remote/session/services.ts";
 import { tmuxServer } from "../../plugins/shared/tmux-server.ts";
 import registerJob from "../../plugins/job/index.ts";
 import registerSession from "../../plugins/session/index.ts";
+import { backgroundState } from "../../plugins/shared/background-state.ts";
 
 const text = (r) => r.content.map((p) => p.text ?? "").join("\n");
 function fakeTimers() {
@@ -40,15 +41,15 @@ async function harness({ desk, live = [] } = {}) {
 		sendMessage: (m, o) => messages.push({ m, o }),
 		appendEntry: (customType, data) => { entries.push({ customType, data }); sm.appendCustomEntry(customType, data); },
 	};
-	const board = [...live];
+	const board = [...live], reads = { board: 0 };
 	registerServices(pi, [process.cwd()]);
 	registerJob(pi, timers, () => now);
-	registerSession(pi, { run: async args => { spawns.push({ args }); }, board: () => board, desk: () => desk, now: () => now });
+	registerSession(pi, { run: async args => { spawns.push({ args }); }, board: () => { reads.board++; return board; }, desk: () => desk, now: () => now });
 	const ctx = { cwd: "/tmp", mode: "tui", hasUI: false, sessionManager: sm, ui: { notify() {}, setStatus() {} } };
 	for (const h of handlers.get("session_start")) await h({}, ctx);
 	const call = (name, args) => { const t = tools.get(name); return t.execute("t", validateToolArguments(t, { type: "toolCall", id: "t", name, arguments: args }), undefined, undefined, ctx); };
 	const emit = (ev, e) => Promise.all((handlers.get(ev) ?? []).map((h) => h(e, ctx)));
-	return { tools, call, emit, spawns, board, timers, messages, entries, sm, me: sm.getSessionId(), setNow: (t) => { now = t; } };
+	return { pi, reads, tools, call, emit, spawns, board, timers, messages, entries, sm, me: sm.getSessionId(), setNow: (t) => { now = t; } };
 }
 const env = (args) => Object.fromEntries(args.flatMap((a, i) => args[i - 1] === "-e" ? [a.split(/=(.*)/s).slice(0, 2)] : []));
 
@@ -113,6 +114,26 @@ test("a started session that leaves the board stops being open", async () => {
 	assert.match(text(await h.call("session", { action: "list" })), /live/);
 	h.board.pop();
 	assert.match(text(await h.call("session", { action: "list" })), /stopped/);
+	await assert.rejects(h.call("check", { minutes: 5 }), /Nothing open/);
+});
+
+// 2026-12-25: the footer and the tab title ask for the background state at every repaint and once a second. Each question read every
+// session file on the chat board (1356), in every Pi, also with nothing tracked.
+test("asking for the background state never reads the board; a tracked session that left is still closed at the due check", async () => {
+	const h = await harness(), ask = () => { for (let i = 0; i < 100; i++) backgroundState(h.pi); };
+	assert.equal(h.reads.board, 0, "nothing tracked: not read at the start either");
+	ask();
+	assert.equal(h.reads.board, 0, "nothing tracked");
+	await h.call("session", { action: "start", name: "w3", cwd: "/tmp", brief: "x" });
+	h.board.push({ name: "w3" });
+	await h.call("session", { action: "list" });
+	const before = h.reads.board;
+	ask();
+	assert.equal(h.reads.board, before, "one tracked");
+	h.board.pop(); h.setNow(30 * 60_000);
+	const sent = h.messages.length;
+	h.timers.fire();
+	assert.equal(h.messages.length, sent, "no check about a session that is gone");
 	await assert.rejects(h.call("check", { minutes: 5 }), /Nothing open/);
 });
 
