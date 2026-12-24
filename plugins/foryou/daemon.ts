@@ -4,7 +4,6 @@
 // Usage: node plugins/foryou/daemon.ts [--once] [--dry-run]
 //        node plugins/foryou/daemon.ts list | db | update <id> <text> | remove <id> [why]
 import { quietly } from "../core/stale.ts";
-import { runParity } from "../../state/parity.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -110,7 +109,6 @@ async function tick(cfg: Config) {
 	// brook 11-20: cursors are foryou.db sources rows; a dry run reads them and writes nothing.
 	const tickStarted = new Date().toISOString(), lastTick = getMeta("tick", P.dir);
 	const rid = dry ? 0 : startRound();
-	{ const day = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10); if (getMeta("parity_day", P.dir) !== day) { try { runParity(); } catch { /* next tick */ } if (!dry) setMeta("parity_day", day, P.dir); } }
 	const failed: { source: string; error: string }[] = [], fine: string[] = [];
 	let sources = cfg.sources;
 	try {

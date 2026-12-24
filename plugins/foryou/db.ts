@@ -234,7 +234,7 @@ export function staleSources(dir?: string, nowMs = Date.now(), hours = 1): { tex
 		.map(s => ({ text: `${s.name}: no good read for ${Math.round((nowMs - Date.parse(s.last_ok ?? s.error_at!)) / 3_600_000)} h (${s.last_error})`, since: s.last_ok ?? s.error_at! }));
 }
 
-/** Small global values: last tick, memory seen, last prune, wechat fetch streaks, parity day. */
+/** Small global values: last tick, memory seen, last prune, wechat fetch streaks. */
 export const getMeta = (k: string, dir?: string): string | undefined => (db(dir).prepare("SELECT v FROM meta WHERE k=?").get(k) as any)?.v ?? undefined;
 export const setMeta = (k: string, v: string, dir?: string) => { db(dir).prepare("INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(k, v); };
 
