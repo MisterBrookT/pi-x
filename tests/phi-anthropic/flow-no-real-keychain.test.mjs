@@ -24,5 +24,5 @@ test("no phi-anthropic test touches the real keychain", () => {
 	const r = spawnSync(process.execPath, ["--test", "--test-concurrency=4", ...files.map(f => join(dir, f))], { env, encoding: "utf8", timeout: 300_000 });
 	const touched = existsSync(log) ? readFileSync(log, "utf8") : "";
 	assert.equal(touched, "", `real keychain read by a test:\n${touched}`);
-	assert.equal(r.status, 0, `phi-anthropic tests fail without real credentials:\n${(r.stdout + r.stderr).split("\n").filter(l => /✖|REAL KEYCHAIN|credentials/.test(l)).join("\n")}`);
+	assert.equal(r.status, 0, `phi-anthropic tests fail without real credentials:\n${(r.stdout + r.stderr).split("\n").filter(l => /✖|REAL KEYCHAIN|credentials|^\W*FAIL |Error/.test(l)).join("\n")}`);
 });

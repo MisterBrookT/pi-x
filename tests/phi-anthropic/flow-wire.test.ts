@@ -17,6 +17,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-ignore test helper
+import "../account/phi-host.mjs"; // accounts come from the config.json below, as in a phi session; plain Pi keeps its own list
+// @ts-ignore test helper
 import { fakeClaudeLogin } from "./fake-claude-login.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-wire-test-"));
 // Own account list with a fixture login: the default list reads the Mac's real Claude logins.
