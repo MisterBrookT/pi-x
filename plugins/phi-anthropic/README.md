@@ -13,7 +13,7 @@ The Claude model list is Pi's own catalog (`pi-ai dist/providers/data/anthropic.
 
 ## Login renewal
 
-`claude-auth.ts` refreshes a Claude login itself, as Claude Code does: within 5 minutes of expiry it POSTs the refresh token to `https://platform.claude.com/v1/oauth/token` (`PHI_CLAUDE_TOKEN_URL` overrides, for tests) and merges the new tokens into the same keychain item (or `.credentials.json`) Claude Code reads; no `claude` process runs. One renewal per account across processes (`claude-renew-<id>.lock`). `invalid_grant` (not `account_on_hold`) means the login ended: it is marked `loginEnded` and the account reads as signed out. Reference to re-check when this breaks: oh-my-pi (`can1357/oh-my-pi`), `packages/catalog/src/compat/rules/auth/anthropic.kdl`.
+`claude-auth.ts` refreshes a Claude login itself, as Claude Code does: within 5 minutes of expiry it POSTs the refresh token to `https://platform.claude.com/v1/oauth/token` (`PHI_CLAUDE_TOKEN_URL` overrides, for tests) and merges the new tokens into the same keychain item (or `.credentials.json`) Claude Code reads; no `claude` process runs. One renewal per account across processes (`claude-renew-<id>.lock`, `plugins/shared/renewal-lock.ts`, the same lock Codex uses). `invalid_grant` (not `account_on_hold`) means the login ended: it is marked `loginEnded` and the account reads as signed out. Reference to re-check when this breaks: oh-my-pi (`can1357/oh-my-pi`), `packages/catalog/src/compat/rules/auth/anthropic.kdl`.
 
 ## Ownership
 

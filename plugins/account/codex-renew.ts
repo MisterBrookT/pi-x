@@ -2,7 +2,7 @@
 // is skipped, and codexToken gets the account's email pin (else the account id already in the dir).
 // brook 12-19: phi is the only sign-in place and the only renewer of the Codex logins (~/.codex, ~/.codex-crew); a gateway
 // reads a stripped copy, so a login must never go stale. Once a day (and 1 min after the hub starts) the hub renews every
-// enabled Codex login whose access token ends within 2 days, through phi-codex's codexToken (its lock and re-read stay).
+// enabled Codex login whose access token ends within 2 days, through phi-codex's codexToken, whose lock (shared/renewal-lock.ts) every Pi process takes too.
 // phi.db kv "codex-renew" = { [id]: { at, status } }: the last failed renewal, cleared by a renewal or a new login.
 // One log line per renewal or failure; never a token.
 import { existsSync } from "node:fs";

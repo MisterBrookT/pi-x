@@ -5,6 +5,7 @@
 import crypto from "node:crypto";
 import { chmodSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { RENEWAL_REQUEST_MS, withRenewalLock } from "../shared/renewal-lock.ts";
 
 const CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann";
 const TOKEN_URL = "https://auth.openai.com/oauth/token";
@@ -51,43 +52,72 @@ function assertSameLogin(home: string, was: CodexAuthFile["tokens"], j: { access
 	assertLogin(home, { email: j.id_token ? after.email : before.email, accountId: after.accountId ?? before.accountId }, { email: want?.email, accountId: want?.accountId ?? before.accountId });
 }
 
-const inflight = new Map<string, Promise<string>>();
+interface Options { signal?: AbortSignal; now?: () => number; fetch?: typeof fetch; /** refresh when less than this is left (default 5 min) */ marginMs?: number; expect?: Expected }
+/** The stored login, refused when it is not the expected one, and its access token if that is good for long enough. */
+function usable(home: string, o: Options): { auth: CodexAuthFile; access?: string } {
+	const auth = readAuth(home), access = auth.tokens?.access_token;
+	assertLogin(home, loginOf(auth.tokens), o.expect);
+	return { auth, ...(access && expiresAt(access) - (o.now ?? Date.now)() > (o.marginMs ?? MARGIN_MS) ? { access } : {}) };
+}
 
-/** A valid ChatGPT access token for this Codex home, refreshed in place when it is about to expire. With `expect`, a home
- * holding another login is refused (nothing read out, nothing written), and so is a refresh answer for another login. */
-export async function codexToken(home: string, options: { signal?: AbortSignal; now?: () => number; fetch?: typeof fetch; /** refresh when less than this is left (default 5 min) */ marginMs?: number; expect?: Expected } = {}): Promise<string> {
-	const now = options.now ?? Date.now, MARGIN = options.marginMs ?? MARGIN_MS, want = options.expect;
-	const current = readAuth(home);
-	assertLogin(home, loginOf(current.tokens), want);
-	const access = current.tokens?.access_token;
-	if (current.auth_mode && current.auth_mode !== "chatgpt") throw new Error(`phi-codex: ${home} is not a ChatGPT login (no paid API keys)`);
-	if (access && expiresAt(access) - now() > MARGIN) return access;
-	const running = inflight.get(home);
-	if (running) return running;
-	const job = (async () => {
-		const fresh = readAuth(home); // another process (Codex CLI, another Pi) may have refreshed meanwhile
-		assertLogin(home, loginOf(fresh.tokens), want);
-		const a = fresh.tokens?.access_token;
-		if (a && expiresAt(a) - now() > MARGIN) return a;
-		const refresh = fresh.tokens?.refresh_token;
-		if (!refresh) throw new Error(`phi-codex: no refresh token in ${home}; sign in again with: CODEX_HOME=${home} codex login --device-auth`);
-		const res = await (options.fetch ?? fetch)(TOKEN_URL, {
-			method: "POST",
-			headers: { "Content-Type": "application/x-www-form-urlencoded" },
-			body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh, client_id: CLIENT_ID }),
-			signal: options.signal,
+/** One refresh. The Codex CLI does not take our lock, so a login it (or a new sign-in) wrote meanwhile wins. */
+async function refreshLogin(home: string, o: Options): Promise<void> {
+	const { auth } = usable(home, o), refresh = auth.tokens?.refresh_token, signIn = `sign in again with: CODEX_HOME=${home} codex login --device-auth`;
+	if (!refresh) throw new Error(`phi-codex: no refresh token in ${home}; ${signIn}`);
+	const replaced = () => { try { const t = readAuth(home).tokens; return !!t?.access_token && !!t.refresh_token && t.refresh_token !== refresh; } catch { return false; } };
+	const res = await (o.fetch ?? fetch)(TOKEN_URL, {
+		method: "POST",
+		headers: { "Content-Type": "application/x-www-form-urlencoded" },
+		body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh, client_id: CLIENT_ID }),
+		signal: AbortSignal.timeout(RENEWAL_REQUEST_MS),
+	});
+	if (!res.ok) {
+		if (replaced()) return;
+		throw new Error(`phi-codex: token refresh failed (${res.status}); ${signIn}`);
+	}
+	const j = await res.json() as { access_token?: string; refresh_token?: string; id_token?: string };
+	if (!j.access_token) throw new Error("phi-codex: token refresh returned no access token");
+	assertSameLogin(home, auth.tokens, { access_token: j.access_token, id_token: j.id_token }, o.expect);
+	if (replaced()) return;
+	writeAuth(home, {
+		...auth,
+		tokens: { ...auth.tokens, access_token: j.access_token, refresh_token: j.refresh_token ?? refresh, ...(j.id_token ? { id_token: j.id_token } : {}) },
+		last_refresh: new Date((o.now ?? Date.now)()).toISOString(),
+	});
+}
+
+const inflight = new Map<string, Promise<void>>();
+
+/** Wait for `job`, or stop waiting when the caller aborts. The job goes on: a refresh already sent has used up the old token,
+ * so its answer must still be saved. */
+async function unlessAborted(job: Promise<void>, signal?: AbortSignal): Promise<void> {
+	if (!signal) return job;
+	signal.throwIfAborted();
+	let stop!: () => void;
+	const aborted = new Promise<never>((_, reject) => { stop = () => reject(signal.reason); signal.addEventListener("abort", stop, { once: true }); });
+	try { await Promise.race([job, aborted]); } finally { signal.removeEventListener("abort", stop); }
+}
+
+/** A valid ChatGPT access token for this Codex home, refreshed in place when it is about to expire, by one process at a time
+ * (shared/renewal-lock.ts; the lock sits beside auth.json). With `expect`, a home holding another login is refused (nothing
+ * read out, nothing written), and so is a refresh answer for another login. */
+export async function codexToken(home: string, options: Options = {}): Promise<string> {
+	const { auth, access } = usable(home, options);
+	if (auth.auth_mode && auth.auth_mode !== "chatgpt") throw new Error(`phi-codex: ${home} is not a ChatGPT login (no paid API keys)`);
+	if (access) return access;
+	options.signal?.throwIfAborted();
+	let job = inflight.get(home);
+	if (!job) {
+		job = withRenewalLock(`${authPath(home)}.renew.lock`, {
+			fresh: () => !!usable(home, options).access,
+			renew: () => refreshLogin(home, options),
+			busy: "phi-codex: Codex login renewal is busy; retry after the other process finishes.",
 		});
-		if (!res.ok) throw new Error(`phi-codex: token refresh failed (${res.status}); sign in again with: CODEX_HOME=${home} codex login --device-auth`);
-		const j = await res.json() as { access_token?: string; refresh_token?: string; id_token?: string };
-		if (!j.access_token) throw new Error("phi-codex: token refresh returned no access token");
-		assertSameLogin(home, fresh.tokens, { access_token: j.access_token, id_token: j.id_token }, want);
-		writeAuth(home, {
-			...fresh,
-			tokens: { ...fresh.tokens, access_token: j.access_token, refresh_token: j.refresh_token ?? refresh, ...(j.id_token ? { id_token: j.id_token } : {}) },
-			last_refresh: new Date(now()).toISOString(),
-		});
-		return j.access_token;
-	})();
-	inflight.set(home, job);
-	try { return await job; } finally { inflight.delete(home); }
+		inflight.set(home, job);
+		void job.finally(() => { inflight.delete(home); }).catch(() => {});
+	}
+	await unlessAborted(job, options.signal);
+	const renewed = usable(home, options).auth.tokens?.access_token;
+	if (!renewed || expiresAt(renewed) <= (options.now ?? Date.now)()) throw new Error(`phi-codex: the login in ${home} is still expired after its renewal`);
+	return renewed;
 }
