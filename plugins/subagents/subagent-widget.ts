@@ -4,7 +4,7 @@
  * (config asyncWidget: false); Phi reads the runs' status.json files on its `subagent:jobs-changed` event.
  *
  * brook 11-09: "drop the Async agents header row; each running subagent is one line: name, what it's doing, time used, model".
- * The same rows go to the phone through the screen store (core/screen-state.ts setScreenPart("subagents")).
+ * The same rows go to the phone through the screen store (shared/screen-parts.ts).
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
@@ -111,8 +111,8 @@ export const forgetWidget = (ctx: object) => { drawn.delete(ctx); };
 export const uiShowsLine = (ctx: object): boolean => !!drawn.get(ctx) && !drawn.get(ctx)!.disposed;
 
 /** Draw the lines (TUI) and publish the phone rows. No jobs clears both. */
-export function renderWidget(ctx: WidgetCtx, jobs: Job[], setScreenPart?: (key: string, value: unknown) => void, strip?: { stripValue(id: string): string; stripWidth(id: string): number }): void {
-	const publish = (drawnOnMac?: boolean) => setScreenPart?.("subagents", jobs.length ? phoneRows(jobs).map(r => drawnOnMac === undefined ? r : { ...r, drawn: drawnOnMac }) : undefined);
+export function renderWidget(ctx: WidgetCtx, jobs: Job[], publishRows?: (key: "subagents", rows: SubagentRow[] | undefined) => void, strip?: { stripValue(id: string): string; stripWidth(id: string): number }): void {
+	const publish = (drawnOnMac?: boolean) => publishRows?.("subagents", jobs.length ? phoneRows(jobs).map(r => drawnOnMac === undefined ? r : { ...r, drawn: drawnOnMac }) : undefined);
 	if (!ctx.hasUI || ctx.mode === "rpc") return publish();
 	const shown = drawn.get(ctx);
 	if (!jobs.length) { drawn.delete(ctx); ctx.ui.setWidget(WIDGET_KEY, undefined); return publish(); }

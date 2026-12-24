@@ -1,29 +1,25 @@
 // brook 11-09 (Otty sidebar "Continue" list): "sidebar cannot show they are working". Phi tells Otty its live state
-// over OSC 7501 (program status) from the same liveActivity as every session list (core/live-line.ts).
+// over OSC 7501 (program status), in the words its session lists use (tests/core/flow-one-live-state.test.mjs compares them).
 // Phi is the only sender: Pi's own reporter (session name only, no waits or workers) is muted by wrapping the terminal.
 import type { ProgramStatus } from "@earendil-works/pi-tui";
 
-/** What the tab status reads. Plain Pi knows `busy` and `question`; the Phi host adds its live screen (waits, workers, jobs). */
-export interface LiveSession { busy?: boolean; question?: unknown; jobs?: number; [host: string]: unknown }
-/** What a session is doing, as words for the tab. Pi alone: "Thinking..." while a turn runs. */
-export type Activity = (s: LiveSession) => string;
-const piActivity: Activity = s => !s.question && s.busy ? "Thinking..." : "";
+/** What the tab status reads. */
+export interface TabState { busy?: boolean; question?: unknown; wait?: string; workers?: number; jobs?: number }
+const count = (n: number, what: string) => `${n} ${what}${n > 1 ? "s" : ""} running`;
 
-/** blocked (question) while a question waits for brook; working with the spinner text while a turn, a wait or workers
- *  run; idle otherwise. */
-function programStatusFor(s: LiveSession, activity: Activity): ProgramStatus {
+/** blocked while a question waits for brook; working, with what is going on, while a wait, a turn, workers or jobs run; idle otherwise. */
+function programStatusFor(s: TabState): ProgramStatus {
 	if (s.question) return { state: "blocked", kind: "question", app: "pi" };
-	const line = activity(s), jobs = s.jobs ?? 0;
-	if (line) return { state: "working", message: line, app: "pi" };
-	return jobs > 0 ? { state: "working", message: jobs + (jobs > 1 ? " jobs running" : " job running"), app: "pi" } : { state: "idle", app: "pi" };
+	const message = s.wait || (s.busy ? "Thinking..." : s.workers ? count(s.workers, "worker") : s.jobs ? count(s.jobs, "job") : "");
+	return message ? { state: "working", message, app: "pi" } : { state: "idle", app: "pi" };
 }
 
 type Terminal = { setProgramStatus(status: ProgramStatus): void };
 const OWN = Symbol.for("phi.programStatus");
 
 /** Take over the terminal's program status: Pi's own calls are dropped, report() sends only on change. */
-export function ownProgramStatus(terminal: Terminal): { report(s: LiveSession, activity?: Activity): void } {
-	const t = terminal as Terminal & { [OWN]?: { report(s: LiveSession, activity?: Activity): void } };
+export function ownProgramStatus(terminal: Terminal): { report(s: TabState): void } {
+	const t = terminal as Terminal & { [OWN]?: { report(s: TabState): void } };
 	if (t[OWN]) return t[OWN];
 	const send = terminal.setProgramStatus.bind(terminal);
 	let last = "", error = "";
@@ -34,8 +30,8 @@ export function ownProgramStatus(terminal: Terminal): { report(s: LiveSession, a
 		error = String(st.message || "error").split("\n")[0].trim() || "error";
 		put({ state: "error", message: error, app: "pi" });
 	};
-	const own = { report(s: LiveSession, activity: Activity = piActivity) {
-		const st = programStatusFor(s, activity);
+	const own = { report(s: TabState) {
+		const st = programStatusFor(s);
 		if (st.state === "idle" && error) return;
 		if (st.state !== "idle") error = "";
 		put(st);

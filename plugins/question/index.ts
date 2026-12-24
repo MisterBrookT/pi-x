@@ -20,15 +20,13 @@ import { hostPart } from "../shared/host-services.ts";
 import { QUESTION_OPEN, QUESTION_CLOSE, QUESTION_ANSWER, askQuestion, hideSpinner, sessionOf, keyChar, renderQuestion, type DisplayOption, type OptionWithDesc, type QuestionDetails, type Paint } from "../shared/ask-question.ts";
 export { askQuestion, hideSpinner, keyChar, renderQuestion, QUESTION_OPEN, QUESTION_CLOSE, QUESTION_ANSWER };
 
-/** What the Phi app lends this plugin (plugins/question/host.ts): brook's presence (offline picks the first option), the phone's
- *  open-question list and Settings page, and Phi's one-line tool summary. Plain Pi always waits for the click. */
+/** What the Phi app lends this plugin (plugins/question/host.ts): brook's presence (offline picks the first option) and the
+ *  phone's open-question list. Plain Pi always waits for the click. */
 export interface QuestionHost {
 	brookOnline(now?: number): boolean;
 	offlineNote(picked: string): string;
 	markBrookMessage(): void;
 	trackQuestion(q: { id: string; session?: string; question: string; context?: string; options: OptionWithDesc[]; questions?: Asked[]; answer(answer: string): void; cancel(): void }): () => void;
-	registerSettings(): void;
-	nativeCallText(name: string, args: unknown, theme: unknown): string;
 }
 /** Open pickers of this plugin instance, by tool call id, so a stopped turn closes its picker like Esc. */
 const pickers = new Map<string, () => void>();
@@ -93,10 +91,6 @@ export default function question(pi: ExtensionAPI) {
 	// brook 11-11: his own typing on the Mac marks him online for every session; agent/injected input ("extension") does not.
 	const host = () => hostPart<QuestionHost>(pi, "question");
 	pi.on?.("input", (event) => { if (event?.source === "interactive") host().markBrookMessage?.(); return { action: "continue" as const }; });
-	// Phi behavior settings (question auto-pick, idle close, 4u checks): phone Settings > Behavior, or "knobs" in ~/.phi/config.json by hand.
-	// The host may load after this plugin: ask again at each session start.
-	host().registerSettings?.();
-	pi.on?.("session_start", () => { host().registerSettings?.(); });
 	pi.registerTool({
 		name: "question",
 		label: "Question",
@@ -178,7 +172,7 @@ export default function question(pi: ExtensionAPI) {
 		},
 
 		// brook 11-17: Pi's call line, `question <question>`; the picker below shows the options.
-		renderCall(args, theme) { return new Text(host().nativeCallText?.("question", args, theme) ?? callLine(args, theme), 0, 0); },
+		renderCall(args, theme) { return new Text(callLine(args, theme), 0, 0); },
 
 		renderResult(result, _options, theme, _context) {
 			const answers = result.details as { many?: { header: string; answer: string }[] | null; offline?: boolean } | undefined;

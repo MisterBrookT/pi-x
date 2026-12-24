@@ -1,5 +1,6 @@
 // The status wording, one place (one screen state, brook 11-09): the row above the input and the footer slot are built
 // here from the plugin statuses and the placement table (screen-state.ts PLACE); footer/index.ts only renders them.
+import type { StatusPart } from "../shared/screen-parts.ts";
 import { hostBridge, hostServices } from "../shared/host-services.ts";
 import { CHECK_STATUS } from "../shared/check-clock.ts";
 
@@ -22,7 +23,7 @@ function place(): Record<PlaceItem, Slot> {
 }
 
 /** The status row as Phi's page draws it. A wait spins there; jobs are still text. While Pi works only a wait stays. */
-export function statusPart(text: string | undefined, working = false): { text: string; kind: "wait" | "jobs" | "other"; spin: boolean } | undefined {
+export function statusPart(text: string | undefined, working = false): StatusPart | undefined {
 	if (!text) return undefined;
 	const kind = /^Waiting on /.test(text) ? "wait" : /background job|next check/.test(text) ? "jobs" : "other";
 	return working && kind !== "wait" ? undefined : { text, kind, spin: kind === "wait" };
