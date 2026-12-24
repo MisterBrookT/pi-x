@@ -16,16 +16,16 @@ const wait = async (ok, ms = 8000) => { for (const end = Date.now() + ms; Date.n
 test("no phi: launchPi starts the server and a detached Pi with its folder, env, name and prompt", { skip }, async t => {
 	assert.equal(existsSync(hubTokenPath), false, "this test home has no phi hub");
 	const { socket, tmux } = testTmux(t), dir = realpathSync(mkdtempSync(join(tmpdir(), "pix-launch-"))), out = join(dir, "out.json"), path = process.env.PATH;
-	writeFileSync(join(dir, "pi"), `#!/usr/bin/env node\nconst fs = require("node:fs"), out = ${JSON.stringify(out)};\nfs.writeFileSync(out + ".tmp", JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), role: process.env.PHI_AGENT, flags: process.execArgv })); fs.renameSync(out + ".tmp", out); setTimeout(() => {}, 60_000);\n`);
+	writeFileSync(join(dir, "pi"), `#!/usr/bin/env node\nconst fs = require("node:fs"), out = ${JSON.stringify(out)};\nfs.writeFileSync(out + ".tmp", JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), passed: process.env.LAUNCH_TEST, flags: process.execArgv })); fs.renameSync(out + ".tmp", out); setTimeout(() => {}, 60_000);\n`);
 	chmodSync(join(dir, "pi"), 0o755);
 	process.env.PATH = `${dir}${delimiter}${path}`;
 	t.after(() => { process.env.PATH = path; rmSync(dir, { recursive: true, force: true }); });
-	await launchPi(dir, { socket, name: "a.b", prompt: "it's \"$HOME\" time", sessionId: "id-1", env: { PHI_AGENT: "meta" } });
+	await launchPi(dir, { socket, name: "a.b", prompt: "it's \"$HOME\" time", sessionId: "id-1", env: { LAUNCH_TEST: "yes" } });
 	assert.ok(await wait(() => existsSync(out)), "Pi started");
 	const got = JSON.parse(readFileSync(out, "utf8"));
 	assert.deepEqual(got.args, ["--session-id", "id-1", "--name", "a.b", "it's \"$HOME\" time"], "the prompt arrives as one untouched argument");
 	assert.equal(got.cwd, dir);
-	assert.equal(got.role, "meta");
+	assert.equal(got.passed, "yes");
 	assert.ok(got.flags.includes("--max-old-space-size=1792"));
 	tmux("has-session", "-t", "=a_b");
 	assert.match(String(tmux("show-options", "-g", "exit-empty")), /off/, "the server stays up when its last session ends");
