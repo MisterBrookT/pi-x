@@ -16,7 +16,7 @@ Delegate tracked work here; use `chat` for replies, fyi and coordination. Chat i
 
 Started and assigned work is one record (`kind`: started | assigned). Each is open on the check clock (`shared/check-clock.ts`, at +30 and +60 min, then the lead decides; `check minutes=N` sets the next) until that session sends this one a chat message starting with `done:`, or leaves the board (an assigned one at once, a started one after it joined or 3 min). Records are session entries, so they survive /reload.
 
-While any is open, the status `phi-sessions` says `Waiting on tools` / `Waiting on tools and research` / `Waiting on tools + 2` (no commas: `core/strip-line.ts` splits on them), and the clock paints `check HH:MM` (`phi-check-time`, written only by the clock). `footer/status-text.ts` puts both on the row, so the Mac and phone strip show them with no job or subagent running.
+While any is open, the status `phi-sessions` says `Waiting on tools` / `Waiting on tools and research` / `Waiting on tools + 2` (no commas: `shared/strip-line.ts` splits on them), and the clock paints `check HH:MM` (`phi-check-time`, written only by the clock). `footer/status-text.ts` puts both on the row, so the Mac and phone strip show them with no job or subagent running.
 
 ## Ownership
 

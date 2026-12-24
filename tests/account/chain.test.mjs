@@ -230,7 +230,7 @@ test('real runtime: a login failure mid-turn moves to the next account on the sa
 // brook 11-13: "i found current footer only show auto instead of auto(fable5-2) such feeling".
 test('the footer can name Auto\'s model right after a start or reload, before any request', async t => {
  order(DEFAULT_CHAIN); t.after(()=>order([]));
- const { modelLabel }=await import('../../plugins/core/model-auto.ts');
+ const { modelLabel }=await import('../../plugins/shared/auto-model.ts');
  for(const f of ['route.json']) rmSync(join(process.env.PHI_HOME,f),{force:true}); __lc('route-event');
  const handlers={}, bus={}, models=DEFAULT_CHAIN.map(k=>{const [provider,id]=k.split('/');return {provider,id,name:id};});
  register({on:(n,f)=>handlers[n]=f,registerVirtualModel:()=>{},events:{on:(n,f)=>bus[n]=f}});

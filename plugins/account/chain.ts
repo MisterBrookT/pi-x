@@ -4,6 +4,7 @@ import { Text } from "@earendil-works/pi-tui";
 import type { AgentBeforeSettleEvent, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { pluginEligibility } from "../shared/model-scope.ts";
 import { interval } from "../shared/timers.ts";
+import { AUTO_KEY } from "../shared/auto-model.ts";
 import { decide, familyOf, type Model } from "./route-decide.ts";
 import { entryFor, readRoleModels, resolveEntry, roleList, setModelUsable } from "../shared/role-models.ts";
 import { dataDir } from "./store.ts";
@@ -17,8 +18,6 @@ import { contextLimit, capAtRegistration, capContext, installContextCap, overLim
 export { capContext };
 
 const home = dataDir;
-/** Auto's own router key: the virtual model this plugin registers (the footer's AUTO_KEY is the same string). */
-const AUTO_KEY = "phi-auto/auto";
 /** The session's role: its newest `phi-agent` entry, else the role the process started with (same rule as the Phi host's). */
 function entryRole(entries: readonly { type?: string; customType?: string; data?: { role?: unknown } }[], startEnv: string | undefined): string | undefined {
 	for (let i = entries.length - 1; i >= 0; i--) { const e = entries[i], role = e?.data?.role; if (e?.type === "custom" && e.customType === "phi-agent" && typeof role === "string") return role.slice(0, 40); }

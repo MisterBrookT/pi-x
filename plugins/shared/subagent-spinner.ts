@@ -2,6 +2,7 @@ import { hostServices, quietly, type Host } from "./host-services.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Component, TUI } from "@earendil-works/pi-tui";
 import { tickSubscribe, tickUnsubscribe } from "./screen-tick.ts";
+import { isOrderedWidget, setOrderedWidget } from "./widget-order.ts";
 
 /** A Proxy must return read-only, non-configurable properties as they are (Pi 1.5 ctx.executeTool); bind only the rest. */
 function passThrough(target: object, property: PropertyKey, receiver: unknown) {
@@ -135,7 +136,7 @@ export function withAnimatedSubagentWidgets<C extends ExtensionContext>(ctx: C, 
             const wrapped = !own ? anim : typeof anim === "function" ? (...a: unknown[]) => nativeComponent((anim as (...x: unknown[]) => unknown)(...a))
               : anim;  // string-array widgets are left as given: they have no width to fit
             // The subagent lines take their fixed place, directly above the input (brook 11-09).
-            if (services.setOrderedWidget && services.isOrderedWidget?.(key) && (options as { placement?: string } | undefined)?.placement !== "belowEditor") return services.setOrderedWidget(uiTarget, key, wrapped);
+            if (isOrderedWidget(key) && (options as { placement?: string } | undefined)?.placement !== "belowEditor") return setOrderedWidget(uiTarget, key, wrapped);
             return (uiTarget.setWidget as (key: string, content: unknown, options?: unknown) => void)(key, wrapped, options);
           };
         },

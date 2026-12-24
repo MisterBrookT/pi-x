@@ -6,7 +6,7 @@ import { pluginEligibility } from "../shared/model-scope.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 /** The session's entries, read again only when its leaf moves (a render or a tick may ask often). Pi's own session manager,
- * no Phi host: the footer's memo (core/session-cache.ts) does the same under Phi. */
+ * no Phi host: shared/session-cache.ts does the same for context usage. */
 type Entries = ReturnType<ExtensionContext["sessionManager"]["getEntries"]>;
 const memo = new WeakMap<object, { leaf: unknown; value: Entries }>();
 function sessionEntries(ctx: ExtensionContext): Entries {

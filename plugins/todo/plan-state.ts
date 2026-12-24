@@ -1,7 +1,7 @@
 /**
  * The update_plan state shape (brook 11-10: "todo we also use update_plan, that's simpler way to understand").
- * Plain Pi needs only this: the plan text, the rows the widget draws, and the plan stored in a tool result.
- * The Phi app adds the one screen model every device reads and the migration of old `todo` snapshots (todo/host.ts).
+ * The plan text, the rows the widget draws, and the plan stored in a tool result; old `todo` snapshots migrate on read.
+ * Phi's page reads the same result shape: { plan: [{ step, status, after?, job? }], explanation? }.
  */
 type Status = "pending" | "in_progress" | "completed";
 /** One step. `after` holds 1-based step numbers that must finish first. */
@@ -32,8 +32,27 @@ export function planPart(plan: Step[]): PlanPart | undefined {
 	return { done: items.filter(i => i.status === "done").length, total: items.length, now: now?.text ?? "", items: items.slice(0, 60) };
 }
 
-/** The plan stored in an update_plan result (a thrown tool error has empty details). */
-export const planFromResult = (toolName: string, details: unknown): Step[] | undefined => {
-	const plan = (details as Partial<PlanDetails> | undefined)?.plan;
-	return toolName === "update_plan" && Array.isArray(plan) ? plan : undefined;
+/** Old `todo` items ({ id, text, status: pending|active|done, dependsOn: ids, parentId, agent }) as plan steps. */
+type OldTodo = { id?: unknown; text?: unknown; status?: unknown; dependsOn?: unknown; job?: unknown } | undefined;
+const migrateTodoItems = (items: OldTodo[]): Step[] => {
+  const index = new Map(items.map((item, i) => [String(item?.id), i + 1]));
+  return items.map(item => {
+    const after = (Array.isArray(item?.dependsOn) ? item.dependsOn : []).map((id: unknown) => index.get(String(id))).filter((n: unknown): n is number => typeof n === "number");
+    return {
+      step: String(item?.text ?? ""),
+      status: item?.status === "done" ? "completed" : item?.status === "active" ? "in_progress" : "pending",
+      ...(after.length ? { after } : {}),
+      ...(item?.job ? { job: String(item.job) } : {}),
+    };
+  });
 };
+
+/** The plan stored in a tool result: update_plan details, or an old todo snapshot migrated on read. */
+export const planFromResult = (toolName: string, result: unknown): Step[] | undefined => {
+  const details = result as { plan?: Step[]; items?: OldTodo[] } | undefined;
+  if (toolName === "update_plan" && Array.isArray(details?.plan)) return details.plan;
+  if (toolName === "todo" && Array.isArray(details?.plan)) return details.plan;
+  if (toolName === "todo" && Array.isArray(details?.items)) return migrateTodoItems(details.items);
+  return undefined;
+};
+

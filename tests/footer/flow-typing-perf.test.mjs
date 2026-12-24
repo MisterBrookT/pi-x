@@ -163,15 +163,16 @@ test("every plugin together: typing in a 30K-entry session stays under 16 ms per
 
 // brook 11-09: "how to ensure this consistency so later footer changes don't destroy it". A whole-session read
 // (getEntries / getBranch / getContextUsage, or reading a session .jsonl) costs milliseconds in a long session; inside a
-// render or key handler it runs on every keystroke. Plugins read the session through plugins/core/session-cache.ts
+// render or key handler it runs on every keystroke. Plugins read the session through plugins/shared/session-cache.ts
 // (memoized by leaf id + model). Any other call site must be listed here with why it is not on a render/key path;
 // a new call site fails until it is either moved to session-cache or listed.
 const SESSION_READ_ALLOWED = {
 	"todo/index.ts": "restore on session_start / tree change",
-	"footer/index.ts": "plain-Pi fallback when the Phi host gives no session-cache: entries read only when the leaf moves, context usage memoized by leaf and model",
+	"footer/index.ts": "the token sums read the entries only when the leaf moves",
 	"agents/index.ts": "restore the role once on session_start",
 	"agents/run.ts": "restore the subagent's run token once on session_start",
-	"core/session-cache.ts": "the one memoized helper",
+	"core/session-cache.ts": "Phi's own memoized helper",
+	"shared/session-cache.ts": "the one memoized helper",
 	"context/index.ts": "/context command and alt+e export, run on demand",
 	"core/capabilities.ts": "restore on session_start / tree change",
 	"core/tool.ts": "only when the user runs /tool restore",
@@ -184,31 +185,30 @@ const SESSION_READ_ALLOWED = {
 	"model-roles/apply.ts": "role apply checks cache entries by session leaf",
 	"session/repo-hold.ts": "whether the session is fresh, once on session_start",
 };
-test("plugins read the session only through core/session-cache.ts or a listed non-render call site (brook 11-09)", async () => {
+test("plugins read the session only through shared/session-cache.ts or a listed non-render call site (brook 11-09)", async () => {
 	const { readFileSync, readdirSync } = await import("node:fs");
 	const root = new URL("../../plugins/", import.meta.url).pathname;
 	const read = /\.(getEntries|getBranch|getContextUsage)\??\.?\(|readFileSync\([^)]*(getSessionFile|jsonl\b)/;
 	const found = new Set();
 	for (const file of readdirSync(root, { recursive: true }).filter((f) => f.endsWith(".ts")))
 		if (readFileSync(root + file, "utf8").split("\n").some((l) => read.test(l) && !/^\s*(\/\/|\*)/.test(l))) found.add(file);
-	assert.deepEqual([...found].sort(), Object.keys(SESSION_READ_ALLOWED).sort(), "move the read into core/session-cache.ts, or list a non-render call site with its reason");
+	assert.deepEqual([...found].sort(), Object.keys(SESSION_READ_ALLOWED).sort(), "move the read into shared/session-cache.ts, or list a non-render call site with its reason");
 });
 
 // brook 11-09: the 8 s remote heartbeat (push) read the whole branch and context every beat; through
 // session-cache it reads them again only when the leaf or the model moves.
 test("session-cache reads the session again only when the leaf or the model moves (brook 11-09)", async () => {
-	const { sessionBranch, sessionContextUsage, sessionEntries } = await jiti.import("../../plugins/core/session-cache.ts");
+	const { sessionContextUsage } = await jiti.import("../../plugins/shared/session-cache.ts");
 	const sm = bigSession(8);
-	const calls = { branch: 0, entries: 0, context: 0 };
-	const manager = { getLeafId: () => sm.getLeafId(), getBranch: () => (calls.branch++, sm.getBranch()), getEntries: () => (calls.entries++, sm.getEntries()) };
-	const ctx = { sessionManager: manager, model: { provider: "p", id: "m", contextWindow: 1 }, getContextUsage: () => (calls.context++, { tokens: 1 }) };
-	for (let i = 0; i < 5; i++) { sessionBranch(ctx); sessionEntries(ctx); sessionContextUsage(ctx); }
-	assert.deepEqual(calls, { branch: 1, entries: 1, context: 1 });
+	const calls = { branch: 0, context: 0 };
+	const manager = { getLeafId: () => sm.getLeafId(), getBranch: () => (calls.branch++, sm.getBranch()) };
+	const ctx = { sessionManager: manager, model: { provider: "phi-auto", id: "m", contextWindow: 1 }, getContextUsage: () => (calls.context++, { tokens: 1 }) };
+	for (let i = 0; i < 5; i++) sessionContextUsage(ctx);
+	assert.deepEqual(calls, { branch: 1, context: 1 });
 	ctx.model = { ...ctx.model, id: "n" };
 	sessionContextUsage(ctx);
 	assert.equal(calls.context, 2, "a model switch reads the context again");
 	sm.appendMessage({ role: "user", content: "new", timestamp: 9 });
-	assert.equal(sessionBranch(ctx).length, 9);
-	assert.equal(sessionEntries(ctx).length, 9);
-	assert.deepEqual(calls, { branch: 2, entries: 2, context: 2 });
+	sessionContextUsage(ctx);
+	assert.deepEqual(calls, { branch: 2, context: 3 });
 });

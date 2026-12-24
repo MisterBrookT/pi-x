@@ -4,7 +4,8 @@ import { Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { todoStripLines } from "./todo-list.ts";
 import { onStripChange, stripOn, stripValue, stripWidth } from "../shared/strip-registry.ts";
 import { capWidth } from "../shared/strip-render.ts";
-import { hostPart } from "../shared/host-services.ts";
+import { hostServices } from "../shared/host-services.ts";
+import { setOrderedWidget } from "../shared/widget-order.ts";
 import { Type } from "typebox";
 import { createStateReminder } from "./state-reminder.ts";
 import { injection } from "../shared/injection.ts";
@@ -14,15 +15,7 @@ import { BACKGROUND_JOB_END } from "../shared/background-state.ts";
  * update_plan, shaped like Codex's tool (brook 11-10: "todo we also use update_plan, that's simpler way to understand",
  * "we can also add explanation"). Every call sends the whole plan; there are no ids, actions, nesting or owners.
  */
-import { formatPlan, planFromResult, planPart, type PlanDetails, type PlanPart, type Step } from "./plan-state.ts";
-
-/** What the Phi app lends this plugin (plugins/todo/host.ts): the one screen model, its widget order and summaries, and old `todo` results. */
-export interface TodoHost {
-  setScreenPart(key: "todo", part: PlanPart | undefined): void;
-  setOrderedWidget(ui: unknown, key: string, content: unknown): void;
-  nativeCallText(name: string, args: unknown, theme: unknown): string;
-  planFromResult(toolName: string, details: unknown): Step[] | undefined;
-}
+import { formatPlan, planFromResult, planPart, type PlanDetails, type Step } from "./plan-state.ts";
 
 export const fitTodoWidgetLines = (lines: string[], width: number): string[] =>
   lines.map(line => truncateToWidth(line, width, ""));
@@ -49,7 +42,6 @@ export default function (pi: ExtensionAPI) {
   let plan: Step[] = [];
   let enabled = true;
   let hasHistory = false;
-  const host = () => hostPart<TodoHost>(pi, "todo");
   const reminder = createStateReminder(pi, "phi-todo-state", "todo reminder");
   // brook 11-09: the call and its result carry the plan. The full list is injected only after a compaction
   // (and a one-line note when tracking is turned off); job ends are one line each.
@@ -63,12 +55,10 @@ export default function (pi: ExtensionAPI) {
   const renderWidget = (ctx: ExtensionContext) => {
     // The Mac draws the same todo part every screen gets (the host's screen model, when there is one).
     const part = enabled ? planPart(plan) : undefined;
-    const h = host();
-    h.setScreenPart?.("todo", part);
-    const setWidget = h.setOrderedWidget ?? ((ui: ExtensionContext["ui"], key: string, content: Parameters<ExtensionContext["ui"]["setWidget"]>[1]) => ui.setWidget?.(key, content));
+    hostServices(pi).setScreenPart?.("todo", part);
     // brook 2026-11-22 (/strip): todo off hides it; "now" is one line, "3" the open rows capped at 3, "all" the list.
-    if (!part || part.done >= part.total || !stripOn("todo")) return setWidget(ctx.ui, "phi-todo", undefined);
-    setWidget(ctx.ui, "phi-todo", (_tui: unknown, theme: ExtensionContext["ui"]["theme"]) => ({
+    if (!part || part.done >= part.total || !stripOn("todo")) return setOrderedWidget(ctx.ui, "phi-todo", undefined);
+    setOrderedWidget(ctx.ui, "phi-todo", (_tui: unknown, theme: ExtensionContext["ui"]["theme"]) => ({
       render: (width: number) => todoStripLines(part, stripValue("todo"), capWidth(width, stripWidth("todo")), (tone, text) =>
         theme.fg(tone === "edge" ? "muted" : tone === "done" ? "success" : tone === "active" ? "accent" : "text", text), width),
       invalidate() {},
@@ -81,7 +71,7 @@ export default function (pi: ExtensionAPI) {
     for (const entry of ctx.sessionManager.getBranch()) {
       if (entry.type !== "message" || entry.message.role !== "toolResult") continue;
       // A thrown tool error has empty details; restore only from a complete snapshot.
-      const found = (host().planFromResult ?? planFromResult)(entry.message.toolName, entry.message.details);
+      const found = planFromResult(entry.message.toolName, entry.message.details);
       if (found) { hasHistory = true; plan = structuredClone(found); }
     }
     renderWidget(ctx);
@@ -121,7 +111,7 @@ export default function (pi: ExtensionAPI) {
     ],
     parameters: Params,
     async execute(_id, p, _signal, _update, ctx) { return apply(p.plan as Step[], p.explanation, ctx); },
-    renderCall(args, theme) { return new Text(host().nativeCallText?.("update_plan", args, theme) ?? planCall(args, theme), 0, 0); },
+    renderCall(args, theme) { return new Text(planCall(args, theme), 0, 0); },
     renderResult(r, _options, theme, context) {
       const t = r.content[0];
       return new Text(theme.fg(context.isError ? "error" : "muted", t?.type === "text" ? t.text : ""), 0, 0);

@@ -2,13 +2,13 @@
 // brook 2026-12-11: "every extra extension like subagents should move to phi-brook": these cases moved from phi's tests/core/model-auto.test.mjs with the plugins they test.
 // brook 11-04: the footer said only "(auto low)". It shows the real model behind Auto, by its short name since 12-21
 // (footer/short-name.ts): "Auto: Sol 6.1, low",
-// from one function (core/model-auto.ts modelLabel) on the Mac footer, the phone and the iPad.
+// from one function (shared/auto-model.ts modelLabel) on the Mac footer, the phone and the iPad.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createJiti } from "jiti";
 import { withPhiHost } from "../footer/phi-host.mjs";
 const j = createJiti(import.meta.url);
-const { modelLabel } = await j.import("../../plugins/core/model-auto.ts");
+const { modelLabel } = await j.import("../../plugins/shared/auto-model.ts");
 const auto = { provider: "phi-auto", id: "auto", name: "Auto" }, sol = { provider: "openai-codex", id: "gpt-6.1-sol", name: "GPT-6.1 Sol" };
 
 

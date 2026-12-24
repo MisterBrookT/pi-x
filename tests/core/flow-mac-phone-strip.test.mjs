@@ -13,7 +13,8 @@ import { createJiti } from "jiti";
 import { withPhiHost } from "../footer/phi-host.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-strip-"));
 const jiti = createJiti(import.meta.url);
-const { stripText, stripParts, setStripPart } = await jiti.import("../../plugins/core/strip-line.ts");
+const { stripText, stripParts, setStripPart } = await jiti.import("../../plugins/shared/strip-line.ts");
+const phone = await jiti.import("../../plugins/core/strip-line.ts"); // the copy Phi's page embeds
 const { statusRowText } = await jiti.import("../../plugins/footer/status-text.ts");
 const { default: strip36d } = await jiti.import("../../plugins/remote/web/features/workspace/js/36d-strip.ts");
 
@@ -28,10 +29,12 @@ test("one strip line: helpers, question, check, jobs, 4u; spaces only; empty whe
 	assert.doesNotMatch(stripText({ helpers: 1, status, extra: [["foryou", "2 4u"]] }), /[·,(]/);
 });
 
-test("the phone page embeds the very same function (one source)", () => {
+test("the phone page's strip says the same as the Mac strip", () => {
+	const status = "Waiting on phi (PR 1), 1 background job running, next check 14:36";
+	for (const n of [{}, { status }, { helpers: 1, questions: 1, jobs: 1, status }, { helpers: 2, questions: 3, jobs: 4, status, extra: [["foryou", "2 4u"]], todo: { done: 1, total: 3 } }])
+		assert.deepEqual(stripParts(n), phone.stripParts(n));
 	assert.ok(strip36d.includes("function stripParts(n)"), "36d-strip embeds core stripParts");
 	assert.ok(strip36d.includes("wsWorkLine(c){return stripParts(wsCounts(c))}"));
-	assert.ok(stripParts.toString().length > 100);
 });
 
 test("Mac: the working message is never set to a wait, helper count or check; the strip row says them", async () => {

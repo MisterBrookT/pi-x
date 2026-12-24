@@ -4,10 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { hostEvents } from "../helpers/host-events.mjs";
-import { widgetOrder } from "../../plugins/core/widget-order.ts";
-await import("../../plugins/foryou/phi-registrations.ts"); // 4u registers its row after the todo list (brook 12-10 repo split)
-const WIDGET_ORDER = widgetOrder();
+import { ORDER as WIDGET_ORDER, setOrderedWidget } from "../../plugins/shared/widget-order.ts";
 import { renderTodoList } from "../../plugins/todo/todo-list.ts";
 import * as __m1 from "../../plugins/foryou/for-you-list.ts";
 const { forYouLines } = __m1;
@@ -29,11 +26,9 @@ const stripRows = [row("a", "Ann", "Reply about the deck", { due: "2026-11-09" }
 test("11-05 brook: 'the todo widget is always above the 4u strip', whatever order the widgets were added", () => {
 	// The order itself (any sequence of sets) is the property in flow-widget-order-props.test.mjs; here: todo above 4u, and both go through it.
 	assert.ok(WIDGET_ORDER.indexOf("phi-todo") < WIDGET_ORDER.indexOf("foryou-live"));
-	const events = hostEvents(), todo = {}, shared = {}, ui = fakeUi();
-	events.emit("phi:host:todo", todo);
-	events.emit("phi:services:query", shared);
-	shared.setOrderedWidget(ui, "foryou-live", ["one"]);
-	todo.setOrderedWidget(ui, "phi-todo", ["plan"]);
+	const ui = fakeUi();
+	setOrderedWidget(ui, "foryou-live", ["one"]);
+	setOrderedWidget(ui, "phi-todo", ["plan"]);
 	assert.deepEqual([...ui.m.keys()], ["phi-todo", "foryou-live"]);
 });
 

@@ -87,7 +87,7 @@ export function sessionEnv(role: Role, starter: string | undefined, desk: string
 	return { ...(role === "plain" ? {} : { PHI_AGENT: role }), PI_SESSION_ID: parent };
 }
 
-/** The status row's wait words (brook 12-19). core/strip-line.ts splits the row on commas, so names never take one. */
+/** The status row's wait words (brook 12-19). shared/strip-line.ts splits the row on commas, so names never take one. */
 export function waitText(names: string[]): string | undefined {
 	if (!names.length) return undefined;
 	return `Waiting on ${names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names[0]} + ${names.length - 1}`}`;

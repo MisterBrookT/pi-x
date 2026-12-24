@@ -6,7 +6,7 @@
 // Wanted: "delegating to an already-live session -> arms 30/60 clock -> renders in Mac & phone strip with zero local
 // jobs -> clears on `done:` or session exit -> survives `/reload`." Decided: `session assign` (name, task) sends the task
 // through chat's send and tracks it like a started session; `drop` stops tracking without a done.
-// Steer (tools, 12-19): core/strip-line.ts splits the row on commas, so several names read "tools and research" or
+// Steer (tools, 12-19): shared/strip-line.ts splits the row on commas, so several names read "tools and research" or
 // "tools + 2", never "tools, research".
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -21,7 +21,7 @@ const { default: registerJob } = await import("../../plugins/job/index.ts");
 const { default: registerSession } = await import("../../plugins/session/index.ts");
 const { registerServices } = await import("../../plugins/remote/session/services.ts");
 const { statusRowText } = await import("../../plugins/footer/status-text.ts");
-const { stripParts } = await import("../../plugins/core/strip-line.ts");
+const { stripParts } = await import("../../plugins/shared/strip-line.ts");
 
 const text = (r) => r.content.map((p) => p.text ?? "").join("\n");
 function fakeTimers() {

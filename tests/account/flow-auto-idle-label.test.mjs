@@ -19,7 +19,7 @@ const { setRole } = await import("../../plugins/shared/role-models.ts");
 const { record } = await import("../../plugins/account/route-log.ts");
 const { logClear } = await import("../../plugins/core/phidb.ts");
 const { default: chain } = await import("../../plugins/account/chain.ts");
-const { effectiveAutoModel } = await import("../../plugins/core/model-auto.ts");
+const { autoRoute } = await import("../../plugins/shared/auto-model.ts");
 
 const model = id => ({ id, name: id, reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 1000 });
 const providers = pi => {
@@ -34,8 +34,7 @@ test("idle on Auto: the route moves, the label follows within one refresh, no tu
 	const h = await piSession(t, () => say("unused"), { extensions: [providers, pi => { api = pi; chain(pi, { followMs: 50 }); pi.events.on("phi:auto-model:changed", () => changed++); }] });
 	await h.session.setModel(h.session.modelRuntime.getModel("phi-auto", "auto"));
 	await h.session.reload(); // session_start with Auto selected, as on a real start
-	const ctx = { model: h.session.model };
-	const label = () => { const m = effectiveAutoModel(api, ctx); return m && `${m.provider}/${m.id}`; };
+	const label = () => { const m = autoRoute(api).model; return m && `${m.provider}/${m.id}`; };
 	assert.equal(label(), `phi-anthropic/${FABLE}`, "Auto starts on Fable");
 
 	record(home, `phi-anthropic/${FABLE}`, "own", { kind: "limit", scope: "account", reset: Date.now() + 3600_000 });
