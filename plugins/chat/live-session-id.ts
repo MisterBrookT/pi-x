@@ -6,12 +6,12 @@ const exec = promisify(execFile);
 const SESSION_ARG = /(?:^|\s)--session(?:-id)?\s+(['"]?)([^\s'"\\]+)\1/;
 const paneRows = /^(\d+)\s+(.+)$/;
 
-/** Find a live Pi in Phi's tmux (`socket`, the host's) by the session id, independent of the chat board. Plain Pi has no
- *  such tmux server, so no socket means no duplicate to find. */
-export async function livePiPid(sessionId: string | undefined, socket?: string): Promise<number | undefined> {
-	if (!sessionId || !socket) return undefined;
+/** Find a live Pi in Phi's tmux (`server`, the host's tmuxServer() arguments) by the session id, independent of the chat board. Plain Pi has no
+ *  such tmux server, so no `server` means no duplicate to find. */
+export async function livePiPid(sessionId: string | undefined, server?: string[]): Promise<number | undefined> {
+	if (!sessionId || !server) return undefined;
 	let output: string;
-	try { output = (await exec("tmux", ["-N", "-L", socket, "list-panes", "-a", "-F", "#{pane_pid} #{pane_start_command}"], { timeout: 3000 })).stdout; }
+	try { output = (await exec("tmux", ["-N", ...server, "list-panes", "-a", "-F", "#{pane_pid} #{pane_start_command}"], { timeout: 3000 })).stdout; }
 	catch { return undefined; }
 	for (const line of output.split("\n")) {
 		const match = paneRows.exec(line.trim()); if (!match) continue;
@@ -28,7 +28,7 @@ export async function livePiPid(sessionId: string | undefined, socket?: string):
 	return undefined;
 }
 
-export async function requireNoLivePi(sessionId: string | undefined, socket?: string): Promise<void> {
-	const pid = await livePiPid(sessionId, socket);
+export async function requireNoLivePi(sessionId: string | undefined, server?: string[]): Promise<void> {
+	const pid = await livePiPid(sessionId, server);
 	if (pid) throw new Error(`session ${sessionId} already has a live Pi (pid ${pid}); refusing a duplicate.`);
 }

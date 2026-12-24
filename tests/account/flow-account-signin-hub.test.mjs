@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { tmuxServer } from "../../plugins/core/tmux-server.ts";
 const T = mkdtempSync(join(tmpdir(), "signin-hub-"));
 process.env.HOME = T; process.env.PHI_HOME = T; process.env.PHI_HELM_SESSIONS = join(T, "helm");
 const bin = join(T, "bin"); mkdirSync(bin);
@@ -33,10 +34,10 @@ test("POST /api/accounts/signin creates signin-<id> on phi-hub, detached, in hom
 	const f = fakeTmux(), inst = H.accountsHub(f.deps)({});
 	const r = await inst.route("POST", "/api/accounts/signin", async () => ({ id: "cx" }));
 	assert.equal(r.status, 200);
-	assert.deepEqual(r.body, { attach: "tmux -L phi-hub attach -t =signin-cx", session: "signin-cx", created: true });
+	assert.deepEqual(r.body, { attach: `tmux ${tmuxServer().join(" ")} attach -t =signin-cx`, session: "signin-cx", created: true });
 	assert.deepEqual(f.ensured, ["phi-hub"], "the hub ensures its own server first");
 	const create = f.calls.find(a => a.includes("new-session"));
-	assert.deepEqual(create.slice(0, 9), ["-L", "phi-hub", "-f", "/dev/null", "new-session", "-d", "-s", "signin-cx", "-c"]);
+	assert.deepEqual(create.slice(0, 9), [...tmuxServer(), "-f", "/dev/null", "new-session", "-d", "-s", "signin-cx", "-c"]);
 	assert.equal(create[9], T);
 	assert.equal(create[10], K.signinScript({ provider: "codex", dir: cx })); assert.ok(create[10].startsWith(`${K.loginCommand({ provider: "codex", dir: cx })} --device-auth; rc=$?;`));
 	// A second click reuses the running session (no second new-session).
@@ -64,7 +65,7 @@ test("row signIn asks the hub, then only attaches; never creates a session itsel
 	assert.match(s, /^sh -c '/, "runs under sh: the hub terminal's login shell may be fish");
 	assert.ok(s.includes("/api/accounts/signin"), s);
 	assert.ok(s.includes("${PHI_REMOTE_PORT:-8787}"), s);
-	assert.ok(s.includes("exec tmux -L phi-hub attach -t =signin-cx"), s);
+	assert.ok(s.includes(`exec tmux ${tmuxServer().join(" ")} attach -t =signin-cx`), s);
 	assert.ok(s.includes(`{"id":"cx"}`), s);
 	assert.equal(s, K.signInCommand({ id: "cx" }));
 });

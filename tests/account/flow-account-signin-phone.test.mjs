@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { tmuxServer } from "../../plugins/core/tmux-server.ts";
 const T = mkdtempSync(join(tmpdir(), "signin-phone-"));
 process.env.HOME = T; process.env.PHI_HOME = T; process.env.PHI_HELM_SESSIONS = join(T, "helm");
 const bin = join(T, "bin"); mkdirSync(bin);
@@ -66,7 +67,7 @@ test("GET /api/accounts/signin/<id>: codex device text gives the URL and the one
 	assert.equal(r.body.url, "https://auth.openai.com/codex/device");
 	assert.equal(r.body.code, "99XC-KFROE");
 	assert.ok(r.body.tail.length <= 15 && r.body.tail.at(-1).startsWith("Continue only"));
-	assert.deepEqual(f.calls[0], ["-L", "phi-hub", "capture-pane", "-p", "-J", "-t", "=signin-cx:"]);
+	assert.deepEqual(f.calls[0], [...tmuxServer(), "capture-pane", "-p", "-J", "-t", "=signin-cx:"]);
 });
 
 test("agy no-browser and claude: the URL, no invented code, and a pasted secret is redacted from the tail", async () => {
@@ -88,8 +89,8 @@ test("POST /api/accounts/signin/<id>/input types one literal line then Enter; lo
 	const ok = await post(inst, "/api/accounts/signin/google-agy/input", { text: "4/0Ab-code; rm -rf ~" });
 	assert.equal(ok.status, 200);
 	assert.deepEqual(f.calls.slice(-2), [
-		["-L", "phi-hub", "send-keys", "-t", "=signin-google-agy:", "-l", "4/0Ab-code; rm -rf ~"],
-		["-L", "phi-hub", "send-keys", "-t", "=signin-google-agy:", "Enter"],
+		[...tmuxServer(), "send-keys", "-t", "=signin-google-agy:", "-l", "4/0Ab-code; rm -rf ~"],
+		[...tmuxServer(), "send-keys", "-t", "=signin-google-agy:", "Enter"],
 	]);
 	const n = f.calls.length;
 	assert.equal((await post(inst, "/api/accounts/signin/google-agy/input", { text: "a\nb" })).status, 400);

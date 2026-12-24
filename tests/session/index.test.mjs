@@ -14,6 +14,7 @@ process.env.PI_CODING_AGENT_DIR ??= await mkdtemp(join(tmpdir(), "phi-session-ag
 import { createEventBus, SessionManager } from "@earendil-works/pi-coding-agent";
 import { validateToolArguments } from "@earendil-works/pi-ai";
 import { registerServices } from "../../plugins/remote/session/services.ts";
+import { tmuxServer } from "../../plugins/core/tmux-server.ts";
 import registerJob from "../../plugins/job/index.ts";
 import registerSession from "../../plugins/session/index.ts";
 
@@ -63,11 +64,11 @@ for (const [role, parent] of [["plain", "starter"], ["meta", "desk-id"], ["desk"
 		const h = await harness({ desk: "desk-id" });
 		const r = await h.call("session", { action: "start", name: "news-infra", cwd: "/tmp", role, brief: "do the thing" });
 		assert.match(text(r), /Started news-infra/);
-		assert.match(text(r), /tmux -L phi-hub attach -t =news-infra/, "the attach hint names the hub's socket");
+		assert.ok(text(r).includes(`tmux ${tmuxServer().join(" ")} attach -t =news-infra`), "the attach hint names the hub's socket");
 		const [{ cmd, args }] = h.spawns;
 		assert.equal(cmd, "tmux");
 		// brook 12-18: one tmux server for every pi Phi starts, owned by the hub (phi#87: socket phi-hub), so quitting a terminal app kills none of them.
-		assert.deepEqual(args.slice(0, 8), ["-L", "phi-hub", "-f", "/dev/null", "new-session", "-d", "-s", "news-infra"]);
+		assert.deepEqual(args.slice(0, 8), [...tmuxServer(), "-f", "/dev/null", "new-session", "-d", "-s", "news-infra"]);
 		assert.equal(args.at(-1).includes("--name 'news-infra'"), true);
 		assert.match(args.at(-1), /'do the thing'$/);
 		assert.equal(args[args.indexOf("-c") + 1], "/tmp");

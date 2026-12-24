@@ -4,6 +4,7 @@ import { access, readFile, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { launchCommand, launchPi, PHI_TMUX } from "../core/launch.ts";  // restart is Phi-only: reached through host.ts
+import { tmuxServer } from "../core/tmux-server.ts";
 import { sessionRole } from "../core/session-parent.ts";
 import { kvGet } from "../core/phidb.ts";
 import { read } from "../../state/index.ts";
@@ -199,10 +200,10 @@ export async function restart(raw: string | undefined, caller: string | undefine
 		return { row, meta: (detail.body as { meta: Meta }).meta };
 	};
 	const socket = options.socket ?? PHI_TMUX;
-	const tmux = async (...args: string[]) => (await run("tmux", ["-N", "-L", socket, ...args], { timeout: STOP })).stdout.trim();
+	const tmux = async (...args: string[]) => (await run("tmux", ["-N", ...tmuxServer(socket), ...args], { timeout: STOP })).stdout.trim();
 	const old = first.status !== "gone" && alive(first.pid) ? first.pid : 0;
 	if (!sessionFile && old) throw new Error(`No saved session file for ${id}; restart it manually with session start --session-id ${id}.`);
-	const duplicate = await livePiPid(id, socket);
+	const duplicate = await livePiPid(id, tmuxServer(socket));
 	if (duplicate && duplicate !== old) throw new Error(`session ${id} already has a live Pi (pid ${duplicate}); refusing a duplicate.`);
 	if (board().some(p => p.session === id && p.pid !== old)) throw new Error(`Duplicate live session ${id}; not restarting.`);
 	const pane = await findPane(tmux, old, socket, name);

@@ -28,8 +28,8 @@ export type Spawner = (command: string, args: string[]) => Promise<void>;
  */
 export interface SessionHost {
 	launchPi(cwd: string, mode: "1", o: { hasOtty: false; spawn?: Spawner; sessionId: string; name: string; prompt: string; tmuxName: string; env: Record<string, string> }): Promise<unknown>;
-	/** The tmux socket of Phi's own server (PHI_TMUX). */
-	tmux: string;
+	/** The tmux arguments that pick Phi's own server (tmuxServer()). */
+	readonly tmux: string[];
 	/** Where the hub listens and its token file, for ending a session. */
 	hub: { host: string; port: number; tokenPath: string };
 	restart(name: string | undefined, caller: string | undefined, force?: boolean): Promise<string>;
@@ -240,7 +240,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		// launchPi's tmux path: Phi's own server (PHI_TMUX; launchPi asks the hub to start it), env via -e (it overrides tmux's stale global env).
 		await launch(cwd, "1", { hasOtty: false, spawn: deps.spawn, sessionId: id, name, prompt: params.brief, tmuxName: name, env });
 		track({ kind: "started", name, role, cwd, id, task: summary(params.brief), at: now() });
-		return text(`Started ${name} (${role}) in tmux: tmux -L ${host().tmux} attach -t =${name}. It is open on the check clock until it sends you "done: ..." or stops.`, { name, role, id });
+		return text(`Started ${name} (${role}) in tmux: tmux ${(host().tmux ?? []).join(" ")} attach -t =${name}. It is open on the check clock until it sends you "done: ..." or stops.`, { name, role, id });
 	};
 	pi.registerTool({
 		name: "session",

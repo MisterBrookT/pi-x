@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { quietly } from "../core/stale.ts";
 import { kvGet, kvSet } from "./store.ts";
 import { ensureTmuxServer, PHI_TMUX } from "../core/launch.ts"; // Phi-only: signin.ts is the hub service's (hub.ts), never loaded by plain Pi
+import { tmuxServer } from "../core/tmux-server.ts";
 import { agyBinary, inventory, noteAgyLogin, leftFromCodexUsage, ownCodexDir, pinCodexEmail, recordUsage, refreshUsage, signinScript, signinSession, wrongLogin, type Account, type AccountRow } from "./accounts.ts";
 
 export interface Check { at: number; ok: boolean; reason?: string; state?: "wrongLogin" }
@@ -26,7 +27,7 @@ const runTmux = (args: string[]) => new Promise<{ code: number; out: string }>(o
 	const code: unknown = e?.code; ok({ code: !e ? 0 : typeof code === "number" ? code : 1, out: String(out ?? "") });
 })));
 /** How a terminal views a sign-in session: attach only (phi#87: only the hub creates sessions on its server). */
-const signinAttach = (id: string) => `tmux -L ${PHI_TMUX} attach -t =${signinSession(id)}`;
+const signinAttach = (id: string) => `tmux ${tmuxServer().join(" ")} attach -t =${signinSession(id)}`;
 const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 /** brook 12-19 (phi#87: the hub owns Phi's tmux): the row's Sign in line, run by the page as a terminal tab command. It asks
  * the hub to create (or reuse) the login session (POST /api/accounts/signin), then attaches. Under sh: the hub's terminal
@@ -46,9 +47,9 @@ export async function startSignin(id: string, deps: SigninDeps = {}): Promise<{ 
 	if (a.provider === "codex") a = ownCodexDir(a as Account);
 	const tmux = T(deps), name = signinSession(id);
 	await (deps.ensure ?? ensureTmuxServer)(PHI_TMUX);
-	const running = (await tmux(["-L", PHI_TMUX, "has-session", "-t", `=${name}`])).code === 0;
+	const running = (await tmux([...tmuxServer(), "has-session", "-t", `=${name}`])).code === 0;
 	if (!running) {
-		if ((await tmux(["-L", PHI_TMUX, "-f", "/dev/null", "new-session", "-d", "-s", name, "-c", homedir(), signinScript(a)])).code !== 0) throw new Error("tmux new-session failed");
+		if ((await tmux([...tmuxServer(), "-f", "/dev/null", "new-session", "-d", "-s", name, "-c", homedir(), signinScript(a)])).code !== 0) throw new Error("tmux new-session failed");
 		put(id, { signinAt: (deps.now ?? Date.now)() });
 	}
 	return { attach: signinAttach(id), session: name, created: !running };
@@ -72,7 +73,7 @@ function parsePane(text: string): { url?: string; code?: string; done: boolean; 
 /** GET /api/accounts/signin/<id>: whether the login session runs, what it shows, and the check after it. */
 export async function signinStatus(id: string, deps: SigninDeps = {}): Promise<{ running: boolean; done: boolean; url?: string; code?: string; tail: string[]; check?: Check } | undefined> {
 	if (!account(id)) return undefined;
-	const r = await T(deps)(["-L", PHI_TMUX, "capture-pane", "-p", "-J", "-t", target(id)]);
+	const r = await T(deps)([...tmuxServer(), "capture-pane", "-p", "-J", "-t", target(id)]);
 	const pane = r.code === 0 ? parsePane(r.out) : { done: false, tail: [] as string[] };
 	if (r.code !== 0 || pane.done) await checkIfPending(id, deps);
 	const c = all()[id];
@@ -84,8 +85,8 @@ export async function signinInput(id: string, text: unknown, deps: SigninDeps = 
 	if (!account(id)) return { status: 404, body: { error: "Unknown account" } };
 	if (typeof text !== "string" || !text || Buffer.byteLength(text) > 4096 || /[\r\n]/.test(text)) return { status: 400, body: { error: "One line of text, at most 4 KB" } };
 	const tmux = T(deps);
-	if ((await tmux(["-L", PHI_TMUX, "send-keys", "-t", target(id), "-l", text])).code !== 0) return { status: 404, body: { error: "No sign-in is running for this account" } };
-	await tmux(["-L", PHI_TMUX, "send-keys", "-t", target(id), "Enter"]);
+	if ((await tmux([...tmuxServer(), "send-keys", "-t", target(id), "-l", text])).code !== 0) return { status: 404, body: { error: "No sign-in is running for this account" } };
+	await tmux([...tmuxServer(), "send-keys", "-t", target(id), "Enter"]);
 	return { status: 200, body: { sent: true } };
 }
 
@@ -111,7 +112,7 @@ function checkIfPending(id: string, deps: SigninDeps = {}): Promise<void> {
 export async function checkFinished(deps: SigninDeps = {}): Promise<void> {
 	for (const [id, c] of Object.entries(all())) {
 		if (!c.signinAt || (c.at ?? 0) >= c.signinAt || inflight.has(id)) continue;
-		const r = await T(deps)(["-L", PHI_TMUX, "capture-pane", "-p", "-J", "-t", target(id)]);
+		const r = await T(deps)([...tmuxServer(), "capture-pane", "-p", "-J", "-t", target(id)]);
 		if (r.code !== 0 || r.out.includes(DONE)) checkIfPending(id, deps).catch(() => {});
 	}
 }

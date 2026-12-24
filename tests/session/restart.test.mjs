@@ -6,15 +6,16 @@ import { realpathSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { testTmux } from "../helpers/tmux-socket.mjs";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "phi-restart-")));
 for (const k of ["HOME", "PHI_HOME", "PI_CODING_AGENT_DIR", "PHI_CHAT_DIR"]) { process.env[k] = join(root, k.toLowerCase()); mkdirSync(process.env[k]); }
 const { restart } = await import("../../plugins/session/restart.ts");
 process.env.PATH = `${root}:${process.env.PATH}`;
-const socket = `phi-restart-test-${process.pid}`;
-const tmux = (...args) => execFileSync("tmux", ["-L", socket, "-f", "/dev/null", ...args], { encoding: "utf8", env: { ...process.env, SHELL: "/bin/sh" } }).trim();
+process.env.SHELL = "/bin/sh";
+const { socket, tmux } = testTmux(test); // stops the server when the file is done
 const available = spawnSync("tmux", ["-V"]).status === 0;
-test.after(() => { if (available) spawnSync("tmux", ["-L", socket, "kill-server"]); rmSync(root, { recursive: true, force: true }); });
+test.after(() => { rmSync(root, { recursive: true, force: true }); });
 // Only the fake Pi can register a new PID. Never use the workstation's server, agent directory or Pi executable.
 writeFileSync(join(root, "pi"), `#!/usr/bin/env node
 const fs = require('node:fs');

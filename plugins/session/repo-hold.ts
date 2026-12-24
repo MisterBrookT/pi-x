@@ -19,19 +19,19 @@ export function parsePane(line: string): { pid: number; cwd: string; sessionId: 
  const token = a[2]; return { pid: Number(m[1]), cwd: m[2], sessionId: token, name: token };
 }
 export function shouldCheckStartup(e:{reason?:string;fresh?:boolean;restarting?:boolean}) { return e.reason === "startup" && e.fresh === true && !e.restarting; }
-export async function liveHolderFor(key: string, self: { pid?: number; sessionId?: string }, socket?: string) { const rows = await livePis(socket); for (const row of rows) row.cwd = await keyForCwd(row.cwd); return holderOf(rows, key, self); }
-/** The live Pis on Phi's tmux server (`socket`). Plain Pi has none: no socket, no other holder. */
-async function livePis(socket?: string) {
- if (!socket) return [];
+export async function liveHolderFor(key: string, self: { pid?: number; sessionId?: string }, server?: string[]) { const rows = await livePis(server); for (const row of rows) row.cwd = await keyForCwd(row.cwd); return holderOf(rows, key, self); }
+/** The live Pis on Phi's tmux server (`server`, the host's tmuxServer() arguments). Plain Pi has none: no server, no other holder. */
+async function livePis(server?: string[]) {
+ if (!server) return [];
  let output = "";
- try { output = (await exec("tmux", ["-N", "-L", socket, "list-panes", "-a", "-F", "#{pane_pid} #{pane_current_path} #{pane_start_command}"])).stdout; } catch { return []; }
+ try { output = (await exec("tmux", ["-N", ...server, "list-panes", "-a", "-F", "#{pane_pid} #{pane_current_path} #{pane_start_command}"])).stdout; } catch { return []; }
  return output.split("\n").flatMap(line => { const row = parsePane(line); return row ? [row] : []; });
 }
-export default function repoHold(pi: ExtensionAPI, socket: () => string | undefined = () => undefined) {
+export default function repoHold(pi: ExtensionAPI, server: () => string[] | undefined = () => undefined) {
  pi.on("session_start", async (event, ctx) => {
   if (process.env.PI_SUBAGENT_CHILD || process.env.PHI_RESTARTING || !shouldCheckStartup({reason:event.reason, fresh:ctx.sessionManager.getEntries().length===0})) return;
   const key=await keyForCwd(ctx.cwd), self={pid:process.pid,sessionId:ctx.sessionManager.getSessionId()};
-  const rows=await livePis(socket());
+  const rows=await livePis(server());
   for (const row of rows) row.cwd=await keyForCwd(row.cwd);
   const holder=holderOf(rows,key,self);
   if (holder) { ctx.ui.notify(`repo ${key} is held by ${holder.name} (${holder.sessionId}); give it the task or a worker`, "error"); ctx.shutdown(); }
