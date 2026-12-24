@@ -2,14 +2,15 @@
 // Everything here may import the Phi base (core/*) and the agents desk: tmux, the hub, restart.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { remoteDefaultPort, remoteHost, remoteTokenPath } from "../core/hub-paths.ts";
-import { launchPi, PHI_TMUX } from "../core/launch.ts";
+import { launchPi } from "../core/launch.ts";
+import { tmuxServer } from "../core/tmux-server.ts";
 import { deskNow } from "../agents/desk.ts";
 import { restart } from "./restart.ts";
 import type { SessionHost } from "./index.ts";
 
 export const host = (_pi: Pick<ExtensionAPI, "events">): SessionHost => ({
 	launchPi,
-	tmux: PHI_TMUX,
+	get tmux() { return tmuxServer(); },
 	hub: { host: remoteHost, port: remoteDefaultPort, tokenPath: remoteTokenPath },
 	restart: (name, caller, force) => restart(name, caller, force),
 	desk: deskNow,

@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
+import { tmuxServer } from "../../plugins/core/tmux-server.ts";
 const T = mkdtempSync(join(tmpdir(), "signin-"));
 process.env.HOME = T; process.env.PHI_HOME = T; process.env.PHI_HELM_SESSIONS = join(T, "helm");
 const bin = join(T, "bin"); mkdirSync(bin);
@@ -38,7 +39,7 @@ const byId = () => Object.fromEntries(hub.accountRows().map(r => [r.id, r]));
 test("signed-out codex and claude rows carry a sign-in line (phi#87: the hub creates the session, the tab attaches)", () => {
 	const r = byId();
 	assert.equal(r.cx.signIn, K.signInCommand({ id: "cx" }));
-	assert.match(r.cx.signIn, /exec tmux -L phi-hub attach -t =signin-cx/);
+	assert.ok(r.cx.signIn.includes(`exec tmux ${tmuxServer().join(" ")} attach -t =signin-cx`), r.cx.signIn);
 	assert.match(r.cl.signIn, /=signin-cl/);
 	assert.match(K.signinScript({ provider: "codex", dir: codexOut }), new RegExp(`^CODEX_HOME='${codexOut.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}' codex login --device-auth; rc=\\$\\?;`));
 	assert.match(K.signinScript({ configDir: claudeOut }), new RegExp(`CLAUDE_CONFIG_DIR=${claudeOut.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")} claude auth login`));

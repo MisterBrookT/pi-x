@@ -4,6 +4,7 @@
 import { execFile, spawn } from "node:child_process";
 import { launchPi } from "../core/launch.ts";
 import { quietly } from "../core/stale.ts";
+import { tmuxServer } from "../core/tmux-server.ts";
 
 const SOCKET = "phi-agents";
 
@@ -33,10 +34,10 @@ export function tmuxSessions(socket = SOCKET): Sessions {
 			await launchPi(l.cwd, "1", { hasOtty: false, spawn: spawner, sessionId: l.sessionId, name: l.title, prompt: l.prompt, socket, tmuxName: l.name, env: l.env });
 		},
 		async list() {
-			const r = await run(["-L", socket, "list-sessions", "-F", "#{session_name}"]);
+			const r = await run([...tmuxServer(socket), "list-sessions", "-F", "#{session_name}"]);
 			if (r.ok) return new Set(r.out.split("\n").filter(Boolean));
 			return /no server running|error connecting|No such file/i.test(r.err) ? new Set() : undefined;
 		},
-		async stop(name) { await run(["-L", socket, "kill-session", "-t", `=${name}`]); },
+		async stop(name) { await run([...tmuxServer(socket), "kill-session", "-t", `=${name}`]); },
 	};
 }

@@ -8,7 +8,7 @@ import { launchPi } from "../core/launch.ts";
 import { chatRoot, dirOf, find, isLive, send } from "./chat.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PHI_TMUX } from "../core/launch.ts";
+import { tmuxServer } from "../core/tmux-server.ts";
 import { requireNoLivePi } from "./live-session-id.ts";
 
 /** `daily`: at most one per key in 24 h, whatever the text (brook 2026-12-24: the free GB in the disk alert made each run a new one).
@@ -93,7 +93,7 @@ function checked(r: AlertReq, root: string) {
 export async function startAsleep(name: string, root: string, now: number, launch?: AlertDeps["launch"]): Promise<boolean> {
 	const p = peerOf(name, root), at = kvGet<Record<string, number>>(STARTED, {});
 	if (!p?.cwd || now - (at[name] ?? 0) < START_COOLDOWN_MS) return false;
-	try { await requireNoLivePi(p.session, PHI_TMUX); } catch (e) { throw new Error(`${e instanceof Error ? e.message : String(e)} Refusing to wake duplicate.`); }
+	try { await requireNoLivePi(p.session, tmuxServer()); } catch (e) { throw new Error(`${e instanceof Error ? e.message : String(e)} Refusing to wake duplicate.`); }
 	at[name] = now; kvSet(STARTED, at);
 	await (launch ?? ((cwd, session) => launchPi(cwd, "1", { session, focus: false }).then(() => undefined)))(p.cwd, p.session);
 	return true;
