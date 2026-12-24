@@ -1,4 +1,4 @@
-// @area models @speed commit @mac
+// @area models @speed commit
 // @passes-on-base dropped the removed account pin env; behavior unchanged
 /**
  * Wire-level test for the phi-anthropic port.
