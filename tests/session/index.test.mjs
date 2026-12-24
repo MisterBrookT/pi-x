@@ -43,7 +43,7 @@ async function harness({ desk, live = [] } = {}) {
 	const board = [...live];
 	registerServices(pi, [process.cwd()]);
 	registerJob(pi, timers, () => now);
-	registerSession(pi, { spawn: async (cmd, args) => { spawns.push({ cmd, args }); }, board: () => board, desk: () => desk, now: () => now });
+	registerSession(pi, { run: async args => { spawns.push({ args }); }, board: () => board, desk: () => desk, now: () => now });
 	const ctx = { cwd: "/tmp", mode: "tui", hasUI: false, sessionManager: sm, ui: { notify() {}, setStatus() {} } };
 	for (const h of handlers.get("session_start")) await h({}, ctx);
 	const call = (name, args) => { const t = tools.get(name); return t.execute("t", validateToolArguments(t, { type: "toolCall", id: "t", name, arguments: args }), undefined, undefined, ctx); };
@@ -65,8 +65,7 @@ for (const [role, parent] of [["plain", "starter"], ["meta", "desk-id"], ["desk"
 		const r = await h.call("session", { action: "start", name: "news-infra", cwd: "/tmp", role, brief: "do the thing" });
 		assert.match(text(r), /Started news-infra/);
 		assert.ok(text(r).includes(`tmux ${tmuxServer().join(" ")} attach -t =news-infra`), "the attach hint names the hub's socket");
-		const [{ cmd, args }] = h.spawns;
-		assert.equal(cmd, "tmux");
+		const [{ args }] = h.spawns;
 		// brook 12-18: one tmux server for every pi Phi starts, owned by the hub (phi#87: socket phi-hub), so quitting a terminal app kills none of them.
 		assert.deepEqual(args.slice(0, 8), [...tmuxServer(), "-f", "/dev/null", "new-session", "-d", "-s", "news-infra"]);
 		assert.equal(args.at(-1).includes("--name 'news-infra'"), true);

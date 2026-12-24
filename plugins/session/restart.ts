@@ -3,8 +3,8 @@ import { promisify } from "node:util";
 import { access, readFile, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { launchCommand, launchPi, PHI_TMUX } from "../core/launch.ts";  // restart is Phi-only: reached through host.ts
-import { tmuxServer } from "../shared/tmux-server.ts";
+import { launchPi, piCommand } from "../shared/launch.ts";
+import { PHI_TMUX, tmuxServer } from "../shared/tmux-server.ts";
 import { sessionRole } from "../shared/session-role.ts";
 import { kvGet } from "../shared/phidb.ts";
 import { read } from "../../state/index.ts";
@@ -133,7 +133,7 @@ async function replace(tmux: Tmux, pane: string, first: Peer, parent: string, se
 			}
 			await delay(POLL);
 		}
-		const command = launchCommand(cwd, "1", false, { session: sessionFile ?? id }).args.at(-1)!;
+		const command = piCommand({ session: sessionFile ?? id });
 		try { await tmux("respawn-pane", "-t", pane, "-c", cwd, "-e", "PHI_AGENT=", "-e", `PI_SESSION_ID=${parent}`, `exec ${command}`); }
 		catch { return false; }
 	} finally {
@@ -215,7 +215,7 @@ export async function restart(raw: string | undefined, caller: string | undefine
 	const workers = board().filter(p => p.parent === id).map(p => p.name);
 	const risks = guard(first, await peer(), old, state, workers, force);
 	const kept = pane && await replace(tmux, pane, { ...first, cwd: launchCwd }, env.PI_SESSION_ID, sessionFile);
-	if (!kept) await launchPi(launchCwd, "1", { socket, hasOtty: false, session: sessionFile ?? id, name, tmuxName, env, ...(options.socket ? { spawn: async (_cmd: string, args: string[]) => { await tmux(...args.slice(2)); } } : {}) });
+	if (!kept) await launchPi(launchCwd, { socket, session: sessionFile ?? id, name, tmuxName, env, ...(options.socket ? { run: async (args: string[]) => { await tmux(...args.slice(2)); } } : {}) });
 	const pid = await confirm(snapshot, peer, first, { role: saved.role, parent }, state.row?.name, options.timeoutMs ?? WAIT);
 	return report(name, id, saved.role, parent, old, pid, risks);
 }

@@ -12,7 +12,7 @@ Delegate tracked work here; use `chat` for replies, fyi and coordination. Chat i
 
 ## How it is built
 
-`index.ts` is the Pi extension (listed in package.json `pi.extensions`). Start runs `pi --name <name> '<brief>'` through `core/launch.ts` in a tmux session on Phi's own tmux server, which the hub owns (`PHI_TMUX` = `phi-hub`; view it with `tmux -L phi-hub attach -t =<name>`), with `PHI_AGENT=<role>` (none for plain) and `PI_SESSION_ID` = its parent: the starter, none for a desk, the desk for a meta.
+`index.ts` is the Pi extension (listed in package.json `pi.extensions`). Start runs `pi --name <name> '<brief>'` through `shared/launch.ts` in a tmux session on Phi's own tmux server, which the hub owns (`PHI_TMUX` = `phi-hub`; view it with `tmux -L phi-hub attach -t =<name>`), with `PHI_AGENT=<role>` (none for plain) and `PI_SESSION_ID` = its parent: the starter, none for a desk, the desk for a meta.
 
 Started and assigned work is one record (`kind`: started | assigned). Each is open on the check clock (`shared/check-clock.ts`, at +30 and +60 min, then the lead decides; `check minutes=N` sets the next) until that session sends this one a chat message starting with `done:`, or leaves the board (an assigned one at once, a started one after it joined or 3 min). Records are session entries, so they survive /reload.
 

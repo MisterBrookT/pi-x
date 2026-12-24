@@ -14,7 +14,7 @@ import session from "../../plugins/session/index.ts";
 for (const order of ["job first", "session first"]) test(`check covers an assigned session with no job open (${order})`, async t => {
 	const dir = mkdtempSync(join(tmpdir(), "pix-one-clock-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
-	const work = pi => session(pi, { board: () => [{ name: "phi" }], desk: () => undefined, send() {}, spawn: async () => {} });
+	const work = pi => session(pi, { board: () => [{ name: "phi" }], desk: () => undefined, send() {}, run: async () => {} });
 	const loader = new DefaultResourceLoader({ cwd: dir, agentDir: dir, settingsManager: SettingsManager.inMemory(), noExtensions: true,
 		extensionFactories: order === "job first" ? [job, work] : [work, job] });
 	await loader.reload();

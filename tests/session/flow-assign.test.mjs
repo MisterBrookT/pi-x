@@ -49,7 +49,7 @@ async function harness({ sm = SessionManager.inMemory(), board = [], sent = [] }
 	};
 	registerJob(pi, timers, () => now);
 	registerServices(pi, [process.cwd()]);
-	registerSession(pi, { spawn: async () => {}, board: () => board, desk: () => undefined, now: () => now, send: (from, to, t) => { sent.push({ from, to, text: t }); } });
+	registerSession(pi, { run: async () => {}, board: () => board, desk: () => undefined, now: () => now, send: (from, to, t) => { sent.push({ from, to, text: t }); } });
 	const ctx = { cwd: "/tmp", mode: "tui", hasUI: true, sessionManager: sm,
 		ui: { notify() {}, setStatus: (k, v) => { if (v === undefined) statuses.delete(k); else statuses.set(k, v); } } };
 	for (const h of handlers.get("session_start")) await h({}, ctx);
