@@ -6,8 +6,8 @@ import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { quietly } from "../shared/stale.ts";
 import { kvGet, kvSet } from "./store.ts";
-import { ensureTmuxServer, PHI_TMUX } from "../core/launch.ts"; // Phi-only: signin.ts is the hub service's (hub.ts), never loaded by plain Pi
-import { tmuxServer } from "../shared/tmux-server.ts";
+import { ensureTmuxServer } from "../shared/launch.ts";
+import { PHI_TMUX, tmuxServer } from "../shared/tmux-server.ts";
 import { agyBinary, inventory, noteAgyLogin, leftFromCodexUsage, ownCodexDir, pinCodexEmail, recordUsage, refreshUsage, signinScript, signinSession, wrongLogin, type Account, type AccountRow } from "./accounts.ts";
 
 export interface Check { at: number; ok: boolean; reason?: string; state?: "wrongLogin" }

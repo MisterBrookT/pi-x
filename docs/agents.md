@@ -44,7 +44,7 @@ flowchart LR
 2. **The engine is a pure function** `decide(state, event) -> { events, effects }` with no I/O (t3code). Events go to an
    append-only `~/.phi/runs/<id>.jsonl`; the run's state is a replay of it (Temporal). Effects run after the events are
    written, so a crash between the two replays safely.
-3. **Agents run as plain pi sessions**, started with `launchPi` (pi-x `core/launch.ts`) with `PHI_AGENT=<role>`
+3. **Agents run as plain pi sessions**, started with `launchPi` (`plugins/shared/launch.ts`) with `PHI_AGENT=<role>`
    and `PHI_RUN=<run>:<state>:<token>`. The `agents` extension applies the role (prompt, tools, model) at session start.
    The session's parent is the session that started the run, so it shows under it.
 4. **An agent reports through one tool**, `finish(result)`, whose shape is the state's `result` schema. The token ties

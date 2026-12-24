@@ -4,7 +4,7 @@
 // nothing waits on someone opening it. The owning session handles it.
 // CLI: scripts/alert.mjs. State: phi.db kv `alert-sent` (key -> last text sent) and `alert-started` (session -> ms).
 import { kvGet, kvSet, writable } from "../shared/phidb.ts";
-import { launchPi } from "../core/launch.ts";
+import { launchPi } from "../shared/launch.ts";
 import { chatRoot, dirOf, find, isLive, send } from "./chat.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -95,6 +95,6 @@ export async function startAsleep(name: string, root: string, now: number, launc
 	if (!p?.cwd || now - (at[name] ?? 0) < START_COOLDOWN_MS) return false;
 	try { await requireNoLivePi(p.session, tmuxServer()); } catch (e) { throw new Error(`${e instanceof Error ? e.message : String(e)} Refusing to wake duplicate.`); }
 	at[name] = now; kvSet(STARTED, at);
-	await (launch ?? ((cwd, session) => launchPi(cwd, "1", { session, focus: false }).then(() => undefined)))(p.cwd, p.session);
+	await (launch ?? ((cwd, session) => launchPi(cwd, { session })))(p.cwd, p.session);
 	return true;
 }

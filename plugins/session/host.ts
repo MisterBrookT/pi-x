@@ -2,7 +2,7 @@
 // Everything here may import the Phi base (core/*) and the agents desk: tmux, the hub, restart.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { hubTokenPath } from "../shared/hub-address.ts";
-import { launchPi } from "../core/launch.ts";
+import { launchPi } from "../shared/launch.ts";
 import { tmuxServer } from "../shared/tmux-server.ts";
 import { deskNow } from "../agents/desk.ts";
 import { restart } from "./restart.ts";

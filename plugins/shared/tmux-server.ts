@@ -5,7 +5,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 
 /** The server the phi hub starts and Phi's sessions run on. */
-const PHI_TMUX = "phi-hub";
+export const PHI_TMUX = "phi-hub";
 
 /** Throws unless `path` is a socket path a test may use: absolute, in a folder that exists, not named phi-hub, and not in a
  *  folder where tmux keeps this user's own servers. */

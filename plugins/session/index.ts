@@ -5,6 +5,7 @@
 // brook 12-19: `assign` hands a task to a session already on the board (sent with chat's send) and tracks it the same
 // way; `drop` stops tracking. While any is open the status row says "Waiting on <names>" (SESSION_STATUS) and the clock
 // paints its check time, so the Mac and phone strip show them with no job or subagent running. Chat stays pure messaging.
+import type { RunTmux } from "../shared/launch.ts";
 import { homedir } from "node:os";
 import { readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
@@ -21,15 +22,13 @@ import { interval, stopInterval } from "../shared/timers.ts";
 import { livePiPid, requireNoLivePi } from "../chat/live-session-id.ts";
 import repoHold, { keyForCwd, liveHolderFor } from "./repo-hold.ts";
 
-/** Runs the built command (tmux new-session ...). */
-export type Spawner = (command: string, args: string[]) => Promise<void>;
 /**
  * What the Phi app lends `session` (plugins/session/host.ts). Starting, ending and restarting a session are the Phi
  * app's: its tmux server (kept up by its hub), its hub's session list and its desk. Listing, assigning, dropping and the
  * check clock are plain Pi and need none of it.
  */
 export interface SessionHost {
-	launchPi(cwd: string, mode: "1", o: { hasOtty: false; spawn?: Spawner; sessionId: string; name: string; prompt: string; tmuxName: string; env: Record<string, string> }): Promise<unknown>;
+	launchPi(cwd: string, o: { run?: RunTmux; sessionId: string; name: string; prompt: string; tmuxName: string; env: Record<string, string> }): Promise<void>;
 	/** The tmux arguments that pick Phi's own server (tmuxServer()). */
 	readonly tmux: string[];
 	/** The hub's token file, for ending a session. */
@@ -48,7 +47,7 @@ type StatusUi = { setStatus(key: string, text?: string): void };
 type BoardRow = { name: string; session?: string; cwd?: string; pid?: number; busy?: boolean };
 export interface SessionDeps {
 	/** Runs the built command (tmux new-session ...). */
-	spawn?: Spawner;
+	run?: RunTmux;
 	/** Live board rows (the chat plugin's board). */
 	board?: () => BoardRow[];
 	/** The desk session id, if any (the agents plugin's desk). */
@@ -236,8 +235,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		const repoKey = await keyForCwd(cwd);
 		const holder = await liveHolderFor(repoKey, { sessionId: me, pid: process.pid }, host().tmux);
 		if (holder) throw new Error(`repo ${repoKey} is held by ${holder.name} (${holder.sessionId}); give it the task or a worker`);
-		// launchPi's tmux path: Phi's own server (PHI_TMUX; launchPi asks the hub to start it), env via -e (it overrides tmux's stale global env).
-		await launch(cwd, "1", { hasOtty: false, spawn: deps.spawn, sessionId: id, name, prompt: params.brief, tmuxName: name, env });
+		await launch(cwd, { run: deps.run, sessionId: id, name, prompt: params.brief, tmuxName: name, env });
 		track({ kind: "started", name, role, cwd, id, task: summary(params.brief), at: now() });
 		return text(`Started ${name} (${role}) in tmux: tmux ${(host().tmux ?? []).join(" ")} attach -t =${name}. It is open on the check clock until it sends you "done: ..." or stops.`, { name, role, id });
 	};
