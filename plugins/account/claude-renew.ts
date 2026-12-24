@@ -1,7 +1,7 @@
 // brook 12-19 (~/.phi/workers/claude-renew.md): the Mac gateway serves read-only copies of phi's Claude logins, so phi must
 // keep them current even when idle. Every 5 min (and 1 min after the hub starts) the hub renews each enabled Claude login
 // whose access token ends within 30 min, routable or not (dead, organization denied), through phi-anthropic's
-// renewClaudeLogin (renewWithClaude's lock and merge). A failure is retried on the next run, 5 min later. A login of another
+// renewClaudeLogin (the lock in shared/renewal-lock.ts, and its merge). A failure is retried on the next run, 5 min later. A login of another
 // email than the account's is refused and nothing is written. This is the one Claude renewal path outside requests.
 // phi.db kv "claude-renew" = { [id]: { at, status, expires } }: the last failed renewal and the stored login's end then; a
 // renewal or a new login (either changes that end; a keychain login has no file to date) clears it.

@@ -1,10 +1,11 @@
 import { execFile as execFileCallback } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, open, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir, platform, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { accounts, claudeKeychainService, forgetLoginStates, loginEnded, loginState, routable } from "../account/accounts.ts";
+import { RENEWAL_REQUEST_MS, withRenewalLock } from "../shared/renewal-lock.ts";
 
 
 const execFile = promisify(execFileCallback);
@@ -28,44 +29,17 @@ function profileAccountId(configDir?: string, anyState = false): string {
 	return account?.id ?? `profile-${createHash("sha256").update(target).digest("hex").slice(0, 16)}`;
 }
 
-/** Serialize token rotation across every Pi process (a refresh token is single-use). */
-async function withRenewalLock(configDir: string | undefined, renew: () => Promise<void>, o: RenewOptions): Promise<void> {
-	const isFresh = freshBy(o);
-	const id = profileAccountId(configDir, o.anyState);
+/** Renew under this account's lock, shared by every Pi process and the hub (shared/renewal-lock.ts). */
+async function renewLocked(configDir: string | undefined, o: RenewOptions): Promise<void> {
+	const isFresh = freshBy(o), id = profileAccountId(configDir, o.anyState);
 	const directory = process.env.PHI_HOME || join(homedir(), ".phi");
 	await mkdir(directory, { recursive: true, mode: 0o700 });
-	const path = join(directory, `claude-renew-${encodeURIComponent(id)}.lock`), owner = randomUUID();
-	const deadline = Date.now() + 65_000;
-	let acquired = false;
-	try {
-		while (!acquired) {
-			profileAccountId(configDir, o.anyState);
-			try {
-				const file = await open(path, "wx", 0o600);
-				acquired = true;
-				try { await file.writeFile(owner); } finally { await file.close(); }
-			} catch (error) {
-				if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-				// A winner may have rotated already (or found the login ended). Never refresh again for it.
-				if (isFresh(await readCredentialToken(configDir))) return;
-				try {
-					const before = await stat(path);
-					if (Date.now() - before.mtimeMs >= 60_000) {
-						const current = await stat(path);
-						if (current.ino === before.ino && current.mtimeMs === before.mtimeMs) await unlink(path);
-						continue;
-					}
-				} catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-				if (Date.now() >= deadline) throw new Error("phi-anthropic: Claude login renewal is busy; retry after the other process finishes.");
-				await new Promise(r => setTimeout(r, 100));
-			}
-		}
-		profileAccountId(configDir, o.anyState);
-		if (!isFresh(await readCredentialToken(configDir))) await renew();
-	} finally {
-		// Never remove a replacement owner's lock after a stale-lock takeover.
-		if (acquired && await readFile(path, "utf8").catch(() => "") === owner) await unlink(path).catch(() => {});
-	}
+	await withRenewalLock(join(directory, `claude-renew-${encodeURIComponent(id)}.lock`), {
+		// The account may be switched off, or its login end, while waiting.
+		fresh: async () => { profileAccountId(configDir, o.anyState); return isFresh(await readCredentialToken(configDir)); },
+		renew: () => refreshDirect(configDir, o),
+		busy: "phi-anthropic: Claude login renewal is busy; retry after the other process finishes.",
+	});
 }
 
 // Direct OAuth refresh, as Claude Code itself does it. Reference to re-check when this breaks: oh-my-pi
@@ -85,7 +59,7 @@ const renewals = new Map<string, Promise<void>>();
 async function renewWithClaude(configDir?: string, o: RenewOptions = {}): Promise<void> {
 	let renewal = renewals.get(configDir ?? "");
 	if (!renewal) {
-		renewal = withRenewalLock(configDir, () => refreshDirect(configDir, o), o);
+		renewal = renewLocked(configDir, o);
 		renewals.set(configDir ?? "", renewal);
 		void renewal.finally(() => { renewals.delete(configDir ?? ""); }).catch(() => {});
 	}
@@ -111,10 +85,11 @@ async function refreshDirect(configDir?: string, o: RenewOptions = {}): Promise<
 	const oauth = stored.claudeAiOauth ?? {};
 	if (loginEnded(oauth)) throw signedOut();
 	const url = process.env.PHI_CLAUDE_TOKEN_URL || TOKEN_URL;
+	const signal = AbortSignal.timeout(RENEWAL_REQUEST_MS); // both tries together
 	const exchange = async (scope?: string) => {
 		let res: Response;
 		try {
-			res = await fetch(url, { method: "POST", signal: AbortSignal.timeout(30_000),
+			res = await fetch(url, { method: "POST", signal,
 				headers: { "Content-Type": "application/json", Accept: "application/json, text/plain, */*", "User-Agent": `axios/${AXIOS_VERSION}` },
 				body: JSON.stringify({ grant_type: "refresh_token", refresh_token: oauth.refreshToken, client_id: CLIENT_ID, ...(scope ? { scope } : {}) }) });
 		} catch { throw new Error("phi-anthropic: Claude login refresh could not reach Anthropic; retry shortly."); }
