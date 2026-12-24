@@ -128,9 +128,20 @@ async function readCredential(configDir?: string): Promise<Record<string, any>> 
 	throw new Error("phi-anthropic: Claude Code credentials are malformed. Sign in again with Claude Code.");
 }
 
+/** `security` exits with this when the keychain has no such item: an answer, not a failed read. */
+const NO_ITEM = 44;
+/** brook 12-24: one failed read took the account out for 30 minutes (23 errors), so it is tried once more after a short wait. */
+async function readKeychain(service: string): Promise<string> {
+	const read = async (timeout: number) => (await execFile("security", ["find-generic-password", "-s", service, "-w"], { maxBuffer: 1024 * 1024, timeout })).stdout;
+	try { return await read(5000); }
+	catch (e) { if ((e as { code?: unknown }).code === NO_ITEM) throw e; }
+	await new Promise(r => setTimeout(r, 300));
+	return read(3000);
+}
+
 async function readRaw(configDir?: string): Promise<string> {
 	try {
-		if (platform() === "darwin") return (await execFile("security", ["find-generic-password", "-s", claudeKeychainService(configDir), "-w"], { maxBuffer: 1024 * 1024, timeout: 5000 })).stdout;
+		if (platform() === "darwin") return await readKeychain(claudeKeychainService(configDir));
 		return await readFile(join(configDir || join(homedir(), ".claude"), ".credentials.json"), "utf8");
 	} catch {
 		throw new Error("phi-anthropic: Claude Code credentials unavailable. Sign in with Claude Code, or set PHI_ANTHROPIC_API_KEY.");
@@ -215,10 +226,6 @@ export const claudeAuth = {
 			const ready = accounts().filter(a => routable(a));
 			for (const account of ready) {
 				try { await readCredentialToken(account.configDir); signal.throwIfAborted(); return { type: "api_key" as const, source: "Claude Code" }; } catch { signal.throwIfAborted(); }
-			}
-			await new Promise(r => setTimeout(r, 300)); // keychain hiccup: one more pass
-			for (const account of ready) {
-				try { await readCredentialToken(account.configDir); return { type: "api_key" as const, source: "Claude Code" }; } catch {}
 			}
 			return undefined;
 		} catch {

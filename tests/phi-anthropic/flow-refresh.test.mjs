@@ -114,7 +114,7 @@ test("security subprocess times out rather than hanging on a stalled Keychain", 
   t.after(() => { process.env.PATH = path; });
   const start = Date.now();
   await assert.rejects(readClaudeToken(), /credentials unavailable/);
-  assert.ok(Date.now() - start < 10000, "security must terminate within ten seconds");
+  assert.ok(Date.now() - start < 15000, "every security call ends by its own timeout (3 s in accounts.ts, then 5 s and one 3 s retry)");
 });
 
 test("missing, malformed and expired Claude credentials yield safe actionable errors", async (t) => {
