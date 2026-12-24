@@ -11,6 +11,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { openInspector } from "../helpers/inspector.mjs";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
 import { screenRows, statusPart, todoPart } from "../../plugins/core/screen-state.ts";
 
@@ -27,6 +28,7 @@ for (const [layout, viewport] of [["iPad", { width: 1180, height: 820 }], ["iPho
 		const page = await (await browser.newContext({ viewport, hasTouch: true })).newPage();
 		await page.addInitScript(() => { localStorage.phiWs = JSON.stringify({ insp: true }); /* brook 11-26: these rows live in the inspector now */ localStorage.phiRemoteSession = "phi-foryou"; localStorage.phiFyChat = "1"; localStorage.phiFyView = "chat"; });
 		await page.goto(`${base}/#token=${token}`); await page.getByText("edge fixture").waitFor();
+		await openInspector(page); // under 1000 px a fresh page starts with it closed, whatever phiWs says (phi #144)
 		await page.locator("#liveStrip .lv-fold").waitFor(); await page.waitForFunction(() => document.querySelector("#inspJobNote")?.textContent);
 		// brook 2026-12-09 (nightly red under load): the inspector shows the Todo section one animation frame after it fills
 		// (inspSections via requestAnimationFrame); a loaded Mac runs that frame late, so wait for it before measuring.

@@ -1,4 +1,4 @@
-// @area models @speed commit @mac
+// @area models @speed commit
 // @passes-on-base dropped the removed account pin env; behavior unchanged
 /**
  * Wire-level test for the phi-anthropic port.
@@ -8,15 +8,14 @@
  * that the outgoing request carries omp's fingerprint (not pi's) — then feeds
  * a real SSE stream back to check event parsing.
  *
- * Requires no credentials. Run:
- *   node --experimental-strip-types wire-test.ts
+ * Requires no credentials. Run it with scripts/test.mjs.
  */
 
 import http from "node:http";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-// @ts-ignore test helper
+import "../account/phi-host.mjs"; // accounts come from the config.json below, as in a phi session; plain Pi keeps its own list
 import { fakeClaudeLogin } from "./fake-claude-login.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-wire-test-"));
 // Own account list with a fixture login: the default list reads the Mac's real Claude logins.
@@ -24,7 +23,7 @@ writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accoun
 import { createPhiAnthropicStream } from "../../plugins/phi-anthropic/stream.ts";
 import { CLAUDE_BILLING_HEADER_PREFIX, xxHash64 } from "../../plugins/phi-anthropic/fingerprint.ts";
 
-let captured: { headers: Record<string, string>; body: any; rawBody: string } | null = null;
+let captured = null;
 
 const SSE = [
 	`event: message_start\ndata: ${JSON.stringify({ type: "message_start", message: { usage: { input_tokens: 12, output_tokens: 0, cache_read_input_tokens: 3, cache_creation_input_tokens: 4 } } })}\n\n`,
@@ -49,7 +48,7 @@ const server = http.createServer((req, res) => {
 	req.on("data", (c) => (raw += c));
 	req.on("end", () => {
 		captured = {
-			headers: req.headers as Record<string, string>,
+			headers: req.headers,
 			body: JSON.parse(raw),
 			rawBody: raw,
 		};
@@ -58,10 +57,10 @@ const server = http.createServer((req, res) => {
 	});
 });
 
-await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
-const port = (server.address() as any).port;
+await new Promise((r) => server.listen(0, "127.0.0.1", () => r()));
+const port = (server.address()).port;
 
-const model: any = {
+const model = {
 	id: "claude-opus-4-5",
 	name: "Claude Opus 4.5 (pi-sub)",
 	api: "anthropic-messages",
@@ -79,7 +78,7 @@ const model: any = {
 const PI_IDENTITY = "You are an expert coding assistant operating inside pi, a coding agent harness. You help users by reading files, executing commands, editing code, and writing new files.";
 const PI_DOCS = "<docs>\nPi documentation (read only when the user asks about pi itself):\n- Main documentation: /opt/pi/README.md\n</docs>";
 const WIRE_PROMPT = `${PI_IDENTITY}\n\n<rules>\n- wire test rule\n</rules>\n\n${PI_DOCS}\n\n<project_context>\nAGENTS wire test\n</project_context>`;
-const context: any = {
+const context = {
 	systemPrompt: WIRE_PROMPT,
 	messages: [
 		{ role: "user", content: "First user message used as fingerprint seed" },
@@ -98,10 +97,10 @@ const context: any = {
 const stream = createPhiAnthropicStream()(model, context, {
 	apiKey: "sk-ant-oat01-FAKE-TOKEN-FOR-WIRE-TEST",
 	reasoning: "high",
-} as any);
+});
 
-const events: string[] = [];
-let final: any;
+const events = [];
+let final;
 for await (const ev of stream) {
 	events.push(ev.type);
 	if (ev.type === "done") final = ev.message;
@@ -113,7 +112,7 @@ server.close();
 
 let pass = 0;
 let fail = 0;
-function check(label: string, cond: boolean, detail = "") {
+function check(label, cond, detail = "") {
 	if (cond) {
 		pass++;
 		console.log(`  PASS  ${label}`);
@@ -125,8 +124,8 @@ function check(label: string, cond: boolean, detail = "") {
 
 /* A run where the request never reaches the fake server says why (stream events and the error), not "null.headers". */
 if (!captured) throw new Error(`no request reached the fake server; events=${events.join(",")} final=${JSON.stringify(final)?.slice(0, 600)}`);
-const h = captured!.headers;
-const b = captured!.body;
+const h = captured.headers;
+const b = captured.body;
 
 console.log("\n=== REQUEST HEADERS (omp fingerprint) ===");
 check("User-Agent is current Claude Code CLI", h["user-agent"] === "claude-cli/2.1.322 (external, cli)", h["user-agent"]);
@@ -164,18 +163,18 @@ check("system[0] is the billing header", String(b.system?.[0]?.text).startsWith(
 check("system[1] is the Claude Code identity, verbatim", b.system?.[1]?.text === "You are Claude Code, Anthropic's official CLI for Claude.");
 check("system[2] is the caller prompt minus exactly <docs>, Pi identity line verbatim first",
 	b.system?.[2]?.text === `${PI_IDENTITY}\n\n<rules>\n- wire test rule\n</rules>\n\n<project_context>\nAGENTS wire test\n</project_context>`, JSON.stringify(b.system?.[2]?.text));
-check("no <docs> anywhere in the body", !captured!.rawBody.includes("<docs>"));
-check("no <system-reminder> relocation turn", !captured!.rawBody.includes("<system-reminder>"));
-check("no synthetic Understood. turn", !captured!.rawBody.includes("Understood."));
+check("no <docs> anywhere in the body", !captured.rawBody.includes("<docs>"));
+check("no <system-reminder> relocation turn", !captured.rawBody.includes("<system-reminder>"));
+check("no synthetic Understood. turn", !captured.rawBody.includes("Understood."));
 check("history is the caller's, unchanged in order", b.messages?.length === 3 && b.messages?.[0]?.role === "user" && JSON.stringify(b.messages?.[0]).includes("First user message") && b.messages?.[1]?.role === "assistant" && b.messages?.[2]?.role === "user");
 
 console.log("\n=== BODY: cch attestation patched on the wire ===");
-const cchMatch = /cch=([0-9a-f]{5})/.exec(captured!.rawBody);
+const cchMatch = /cch=([0-9a-f]{5})/.exec(captured.rawBody);
 check("cch present in transmitted body", !!cchMatch);
 check("cch is NOT the 00000 placeholder", cchMatch?.[1] !== "00000", `cch=${cchMatch?.[1]}`);
 if (cchMatch) {
 	// Recompute independently: restore placeholder, hash, compare.
-	const restored = captured!.rawBody.replace(/cch=[0-9a-f]{5}/, "cch=00000");
+	const restored = captured.rawBody.replace(/cch=[0-9a-f]{5}/, "cch=00000");
 	const expect = (xxHash64(new TextEncoder().encode(restored), 0x4d659218e32a3268n) & 0xfffffn)
 		.toString(16)
 		.padStart(5, "0");
@@ -185,24 +184,24 @@ if (cchMatch) {
 console.log("\n=== BODY: tool naming (omp prefixes, pi renames) ===");
 check("tools prefixed with _", b.tools?.[0]?.name === "_read_file", b.tools?.[0]?.name);
 check("second tool prefixed", b.tools?.[1]?.name === "_bash", b.tools?.[1]?.name);
-check("NOT renamed to Claude Code built-ins (Read/Bash)", !b.tools?.some((t: any) => t.name === "Read" || t.name === "Bash"));
+check("NOT renamed to Claude Code built-ins (Read/Bash)", !b.tools?.some((t) => t.name === "Read" || t.name === "Bash"));
 check("assistant tool_use replayed with prefix", b.messages?.[1]?.content?.[0]?.name === "_read_file", b.messages?.[1]?.content?.[0]?.name);
 check("metadata.user_id cloaked", /^user_[0-9a-f]{64}_account_/.test(b.metadata?.user_id ?? ""));
 
 console.log("\n=== HEADER ENFORCEMENT (model.headers must not clobber fingerprint) ===");
 {
-	let hijacked: Record<string, string> = {};
+	let hijacked = {};
 	const srv = http.createServer((req, res) => {
 		let raw = "";
 		req.on("data", (c) => (raw += c));
 		req.on("end", () => {
-			hijacked = req.headers as any;
+			hijacked = req.headers;
 			res.writeHead(200, { "Content-Type": "text/event-stream" });
 			res.end(SSE);
 		});
 	});
-	await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
-	const p2 = (srv.address() as any).port;
+	await new Promise((r) => srv.listen(0, "127.0.0.1", () => r()));
+	const p2 = (srv.address()).port;
 	const evilModel = {
 		...model,
 		baseUrl: `http://127.0.0.1:${p2}`,
@@ -212,10 +211,10 @@ console.log("\n=== HEADER ENFORCEMENT (model.headers must not clobber fingerprin
 			"X-Custom-Allowed": "keepme",
 		},
 	};
-	const s2 = createPhiAnthropicStream()(evilModel as any, context, {
+	const s2 = createPhiAnthropicStream()(evilModel, context, {
 		apiKey: "sk-ant-oat01-FAKE",
 		reasoning: "high",
-	} as any);
+	});
 	for await (const _ of s2) {
 		/* drain */
 	}
@@ -248,15 +247,15 @@ console.log("\n=== UNKNOWN stop_reason MUST NOT BECOME A SUCCESSFUL done ===");
 			res.end(stopReasonSse);
 		});
 	});
-	await new Promise<void>((r) => srv3.listen(0, "127.0.0.1", () => r()));
-	const p3 = (srv3.address() as any).port;
+	await new Promise((r) => srv3.listen(0, "127.0.0.1", () => r()));
+	const p3 = (srv3.address()).port;
 
 	const s3 = createPhiAnthropicStream()(
-		{ ...model, baseUrl: `http://127.0.0.1:${p3}` } as any,
+		{ ...model, baseUrl: `http://127.0.0.1:${p3}` },
 		context,
-		{ apiKey: "sk-ant-oat01-FAKE" } as any,
+		{ apiKey: "sk-ant-oat01-FAKE" },
 	);
-	const seen: string[] = [];
+	const seen = [];
 	let errorMessage = "";
 	for await (const ev of s3) {
 		seen.push(ev.type);
@@ -267,9 +266,9 @@ console.log("\n=== UNKNOWN stop_reason MUST NOT BECOME A SUCCESSFUL done ===");
 
 	stopReasonSse = badSse.replace("some_future_reason_2027", "refusal");
 	const refusal = createPhiAnthropicStream()(
-		{ ...model, baseUrl: `http://127.0.0.1:${p3}` } as any,
+		{ ...model, baseUrl: `http://127.0.0.1:${p3}` },
 		context,
-		{ apiKey: "sk-ant-oat01-FAKE" } as any,
+		{ apiKey: "sk-ant-oat01-FAKE" },
 	);
 	let refusalMessage = "";
 	for await (const ev of refusal) if (ev.type === "error") refusalMessage = ev.error.errorMessage ?? "";
@@ -282,7 +281,7 @@ console.log("\n=== API-KEY PATH IS UNAFFECTED BY THE OAUTH RELOCATION ===");
 	// The relocation exists only to keep subscription requests billable to the
 	// plan. API-key requests must keep the prompt in `system` and must not gain
 	// the synthetic turns.
-	let apiKeyBody: any;
+	let apiKeyBody;
 	const srv4 = http.createServer((req, res) => {
 		let raw = "";
 		req.on("data", (c) => (raw += c));
@@ -292,13 +291,13 @@ console.log("\n=== API-KEY PATH IS UNAFFECTED BY THE OAUTH RELOCATION ===");
 			res.end(SSE);
 		});
 	});
-	await new Promise<void>((r) => srv4.listen(0, "127.0.0.1", () => r()));
-	const p4 = (srv4.address() as any).port;
+	await new Promise((r) => srv4.listen(0, "127.0.0.1", () => r()));
+	const p4 = (srv4.address()).port;
 
 	const s4 = createPhiAnthropicStream()(
-		{ ...model, baseUrl: `http://127.0.0.1:${p4}` } as any,
+		{ ...model, baseUrl: `http://127.0.0.1:${p4}` },
 		context,
-		{ apiKey: "sk-ant-api03-NOT-AN-OAUTH-TOKEN" } as any,
+		{ apiKey: "fake-api-key" },
 	);
 	for await (const _ of s4) {
 		/* drain */

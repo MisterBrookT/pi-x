@@ -14,6 +14,7 @@ import { phiState, seed } from "../helpers/phi-state.mjs";
 const root = join(import.meta.dirname, "../..");
 const home = mkdtempSync(join(tmpdir(), "phi-usage-one-"));
 process.env.PHI_HOME = home;
+process.env.PHI_AGY = ""; // no Google CLI: a reading would run the real `agy` on this Mac and use up the 5 s below (nightly 2026-12-25)
 const kit = await import("../../plugins/account/accounts.ts");
 const { configProblem } = await import("../../plugins/shared/config.ts");
 const { startUsagePoll, usageFetch, readUsage } = await import("../../plugins/account/hub.ts");
