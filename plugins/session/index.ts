@@ -110,8 +110,10 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 	let me: string | undefined, myCwd: string | undefined, ui: StatusUi | undefined;
 	const checks = sharedClock(pi);
 
-	/** Closes what left the board: an assigned session at once, a started one after it joined (or JOIN_GRACE_MS). */
+	/** Closes what left the board: an assigned session at once, a started one after it joined (or JOIN_GRACE_MS).
+	 *  board() reads a file per session ever named (1356 on 2026-12-25), so: only with something open, and never from open() below. */
 	const refresh = () => {
+		if (!open().length) return;
 		const live = new Set(board().map(p => p.name));
 		for (const s of tracked.values()) {
 			if (s.done || s.gone) continue;
@@ -130,7 +132,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		checks.arm();
 	};
 	checks.source("sessions", {
-		open: () => { refresh(); return open().length; },
+		open: () => open().length, // asked at every repaint and once a second: no file reads; TICK and each change refresh
 		cover: (t) => { refresh(); return open().map(s => s.kind === "assigned"
 			? `Session ${s.name} (assigned ${clock(s.at)}: ${s.task}): no done: yet, ${Math.round((t - s.at) / M)} min.`
 			: `Session ${s.name} (${s.role}, ${s.cwd}): started ${clock(s.at)}, no done: yet, ${Math.round((t - s.at) / M)} min.`); },
