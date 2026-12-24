@@ -46,6 +46,6 @@ test("each event kind lands in the log: tool call, model time, waiting, reload, 
 	assert.deepEqual([t2.tool, t2.label, t2.ok], ["read", undefined, true]); assert.ok(t2.ms >= 0);
 	assert.equal(by("turn")[0].ms, 9100); assert.equal(by("turn")[0].model, "claude-fable-5-2");
 	assert.deepEqual(by("idle")[0].open, ["job", "subagent"]);
-	assert.equal(by("reload")[0].midTurn, false); assert.equal(by("ended").length, 1);
+	assert.equal(by("reload")[0].midTurn, false); assert.equal(by("ended").length, 0, "a reload does not end the session (brook 12-24)");
 	assert.doesNotMatch(readFileSync(pathOf("session", "helper-1"), "utf8"), /secret|hunter2|private|notes\.md/, "no prompt, answer, output, path or argument");
 });

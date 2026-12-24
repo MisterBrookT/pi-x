@@ -1,5 +1,5 @@
 // Writes this Pi session's events into the one system-wide log (state/, brook 11-06):
-// started (name, cwd, model), model on every switch, busy/idle per agent run, ended on shutdown.
+// started (name, cwd, model), model on every switch, busy/idle per agent run, ended on a real quit.
 // brook 11-13 (agent measurement): plus one `tool` line per tool call (tool, short label, ms, ok), what an idle agent
 // is waiting on, `reload`, and for a helper its run and parent. Never message text or a command's arguments.
 // Writing only; a failure never touches the session.
@@ -57,5 +57,11 @@ export default function state(pi: ExtensionAPI, opts: { emit?: StateHost["emit"]
 		const ms = typeof e?.durationMs === "number" ? Math.round(e.durationMs) : t0 ? Date.now() - t0.at : null, label = t0?.label;
 		put("tool", { tool: String(e?.toolName ?? "unknown").slice(0, 40), ...(label ? { label } : {}), ms, ok: !e?.isError });
 	});
-	pi.on("session_shutdown", (e: any) => { if (e?.reason === "reload") put("reload", { midTurn: busy }); put("ended"); id = undefined; started.clear(); });
+	// A /reload or a restart onto a new release (PHI_RESTARTING, plugins/remote restartProcess) keeps the process, so the session
+	// has not ended: readers would hide a live one (brook 12-24). A turn it cut off is no longer busy.
+	pi.on("session_shutdown", (e: any) => {
+		if (e?.reason === "reload" || process.env.PHI_RESTARTING === "1") { if (busy) put("idle"); put("reload", { midTurn: busy }); }
+		else put("ended");
+		id = undefined; started.clear();
+	});
 }
