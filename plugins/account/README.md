@@ -9,6 +9,14 @@ Everything about which login a request runs on: the accounts, their usage readin
 1. Provider: Auto tries the current role’s entries in `~/.phi/models.yaml`, in role order, limited to Pi’s available models and native scope. Each entry’s `:thinking` wins, otherwise the session’s effort is kept. No eligible entry means Auto stops; it never guesses a default. A manual pick stays on that model, even when all its accounts are exhausted.
 2. Account: keep the session's account while working, spread new sessions and subagents over the fewest-sessions account, move only on a limit, skip accounts at or below `skip_below_percent`.
 
+A limit of one model blocks only that model on the account; when Auto stops over one, the message says which family is at its limit and which models still work.
+
+Network failures (dropped, timed out or refused connections) are not account failures: `network-log.ts` writes them to phi.db log `network-failure` (provider, host, cause, error code, proxy yes or no, count) and routing never reads them. Repeats within an hour are counted, not one row each. See them with:
+
+```sh
+sqlite3 -readonly ~/.phi/phi.db "select datetime(at/1000,'unixepoch','localtime'), data from log where kind='network-failure' order by at desc limit 20"
+```
+
 There is no account pin. Failures go to phi.db log `route-event` (`route-log.ts`); kv `route` is only a printout. `chain.ts` is the Pi extension that asks `decide()` on every request; `context-cap.ts` caps context to the model's window; `usage-recheck.ts` reads usage when a limit's time has passed with no newer reading; `default-guard.ts` reports an unknown default provider.
 
 ## Accounts
@@ -51,6 +59,8 @@ Files in `~/.phi` (`PHI_HOME` overrides the directory):
 | `accounts-usage.json` | last usage reading per account: % left, reset times, when it was read | `recordUsage` only |
 | `accounts-health.json` | last status, classification and request ID per account; never tokens or bodies | `noteOutcome` |
 | `session-accounts.json` | the account each session's last request ran on, and when; decide() reads it to keep a session on its account and to count live sessions per account | `recordAccountUsed` |
+
+Each update of a shared record is one phi.db write transaction (`kvUpdate`, `store.ts` and `phi-host.ts`), so two processes keep each other's changes; plain Pi uses a lock per record.
 
 One process takes usage readings: the always-running hub service (`plugins/remote/hub/hub-service.ts`), every 5 minutes, each account at most once per 4 minutes; one failure does not stop the others. Sessions and Kaji only read the file. A reading matters beyond display: it is the only proof that an account which hit a limit has quota again. The poll only reads stored logins and never renews. Renewal (brook 12-19, `claude-renew.ts`; the Mac gateway serves read-only copies of these logins): a hub job 1 min after start and then every 5 min renews each enabled Claude login whose access token ends within 30 min, routable or not (dead, organization denied), through `renewClaudeLogin` in `phi-anthropic/claude-auth.ts` (the direct OAuth refresh with its per-account `claude-renew-<id>.lock` and merge over what is stored). A login whose `.claude.json` email differs from the account's `email` is refused and nothing is written, and so is a refresh answer naming another email. A failure is retried on the next run; phi.db kv `claude-renew` keeps it and the row shows `renewal failed: <status>` with Sign in until a renewal or a new login. One log line per renewal or failure, never a token. Codex logins have the same job daily (`codex-renew.ts`, kv `codex-renew`), under the same kind of lock (`shared/renewal-lock.ts`), kept beside each auth.json.
 

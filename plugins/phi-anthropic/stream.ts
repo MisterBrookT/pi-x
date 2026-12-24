@@ -41,7 +41,7 @@ import { quiet } from "../shared/host-services.ts";
 import { classifyClaude, isFastModeUnsupported } from "../shared/route-outcome.ts";
 import { accountOrder, reportAnswer } from "../account/route-log.ts";
 import { type Account, accounts } from "../account/accounts.ts";
-import { readClaudeToken } from "./claude-auth.ts"; import { withCause } from "./error-cause.ts";
+import { readClaudeToken } from "./claude-auth.ts"; import { failureText, networkCause } from "./error-cause.ts";
 import {
 	claudeCodeSystemInstruction,
 	applyClaudeToolPrefix,
@@ -676,7 +676,8 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 						try { res = await send(account); }
 						catch (e) {
 							if (!(e as { phiToken?: boolean })?.phiToken || options?.signal?.aborted) throw e;
-							reportAnswer(modelKey, "claude", options?.sessionId, account.id, { kind: "auth", scope: "account", reason: "token" });
+							// A login that could not be renewed because the network failed is no fault of the account.
+							if (!networkCause(e)) reportAnswer(modelKey, "claude", options?.sessionId, account.id, { kind: "auth", scope: "account", reason: "token" });
 							unread = e;
 							continue;
 						}
@@ -890,7 +891,7 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 				stream.end();
 			} catch (error) {
 				output.stopReason = options?.signal?.aborted ? "aborted" : "error";
-				output.errorMessage = error instanceof Error ? withCause(error) : String(error);
+				output.errorMessage = failureText(error, model, options?.signal?.aborted);
 				stream.push({ type: "error", reason: output.stopReason, error: output });
 				stream.end();
 			}

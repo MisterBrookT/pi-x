@@ -23,6 +23,8 @@ export interface AccountHost {
 	home: () => string;
 	kvGet: <T>(key: string, fallback?: T, home?: string) => T;
 	kvSet: (key: string, value: unknown, home?: string) => void;
+	/** kvGet, fn, kvSet as one step no other process can come between. */
+	kvUpdate: <T>(key: string, fallback: T, fn: (current: T) => T) => T;
 	logAdd: (kind: string, data: unknown, at?: number, home?: string) => void;
 	logRead: (kind: string, since?: number, home?: string) => { at: number; data: unknown }[];
 	accounts: () => AccountEntry[];
@@ -52,10 +54,11 @@ export const dataDir = (): string => accountHost().home?.() ?? nativeStore.dir()
 
 export const kvGet = <T>(key: string, fallback?: T, home?: string): T => { const h = accountHost(); return h.kvGet ? h.kvGet<T>(key, fallback, home) : nativeStore.kvGet<T>(key, fallback); };
 export const kvSet = (key: string, value: unknown, home?: string): void => { const h = accountHost(); if (h.kvSet) h.kvSet(key, value, home); else nativeStore.kvSet(key, value); };
-/** Read, change and write one record. Plain Pi holds the record's lock so concurrent sessions do not lose each other's change; under
- * Phi it is phi.db's get then set, as before. */
+/** Read, change and write one record so that concurrent processes do not lose each other's change: plain Pi holds the record's lock,
+ * Phi one phi.db transaction. `fn` is synchronous and only computes. A host with kvGet and kvSet alone gets a plain get then set. */
 export function kvUpdate<T>(key: string, fallback: T, fn: (current: T) => T): T {
 	const h = accountHost();
+	if (h.kvUpdate) return h.kvUpdate(key, fallback, fn);
 	if (h.kvGet && h.kvSet) { const next = fn(h.kvGet<T>(key, fallback)); h.kvSet(key, next); return next; }
 	return nativeStore.kvUpdate(key, fallback, fn);
 }

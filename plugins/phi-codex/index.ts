@@ -13,6 +13,7 @@ import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import { type Account, accounts, markAlive, markDead, routable } from "../account/accounts.ts";
 import { classifyCodex } from "../shared/route-outcome.ts";
 import { accountOrder, reportAnswer } from "../account/route-log.ts";
+import { networkCause, noteNetworkFailure } from "../account/network-log.ts";
 import { codexToken } from "./codex-auth.ts";
 
 export const PROVIDER_ID = "phi-codex";
@@ -54,13 +55,17 @@ export function createPhiCodexStream(deps: Partial<Deps> = {}) {
 				let apiKey: string;
 				try { apiKey = await d.token(homeOf(account), options?.signal); }
 				catch (e) {
-					if (!options?.signal?.aborted) report(account.id, { kind: "auth", scope: "account", reason: "token" });
+					// A login that could not be renewed because the network failed is no fault of the account.
+					if (options?.signal?.aborted) { /* cancelled: nothing to report */ }
+					else if (networkCause(e)) noteNetworkFailure(model.provider, "https://auth.openai.com", e);
+					else report(account.id, { kind: "auth", scope: "account", reason: "token" });
 					last = { type: "error", reason: "error", error: errorMessage(model, String((e as Error).message)) }; continue;
 				}
 				// With another account left, a usage limit fails fast here instead of sleeping in Pi's retry loop.
 				const inner = (d.inner ?? await loadCodexStream())({ ...model, provider: "openai-codex" }, context, { ...options, apiKey, ...(more ? { maxRetries: 0 } : {}) });
 				let forwarded = false, rotate = false;
 				for await (const ev of inner as AsyncIterable<any>) {
+					if (ev.type === "error" && !options?.signal?.aborted) noteNetworkFailure(model.provider, model.baseUrl ?? BASE_URL, ev.error?.errorMessage);
 					if (!forwarded && ev.type === "error") {
 						const outcome = classifyCodex(String(ev.error?.errorMessage ?? ""));
 						if (!options?.signal?.aborted && (outcome.kind === "limit" || outcome.kind === "auth")) {
