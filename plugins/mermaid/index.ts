@@ -2,15 +2,12 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { createRequire } from "node:module";
-import { hostPart } from "../shared/host-services.ts";
+import { colorize, renderFitted } from "./render.ts";
 
 type Render = (src: string, width: number) => string[] | undefined;
-const nativeRender: Render = (src, width) => {
-  const { render, toAnsi } = createRequire(import.meta.url)("lovely-mermaid") as typeof import("lovely-mermaid");
-  const art = render(src);
-  if (!art || art.warnings.length || !art.plain.length || art.width > width) return;
-  return toAnsi(art);
+const fitted: Render = (src, width) => {
+  const art = renderFitted(src, width);
+  return art.warnings.length || !art.plain.length || art.width > width ? undefined : colorize(art);
 };
 
 /**
@@ -31,7 +28,7 @@ const nativeRender: Render = (src, width) => {
 
 const FENCE = /^(\s*)(`{3,}|~{3,})\s*mermaid\b[^\n]*\n([\s\S]*?)\n\1\2[ \t]*$/gm;
 
-export function transformMermaidBlocks(markdown: string, availableWidth: number, render: Render = nativeRender): string {
+export function transformMermaidBlocks(markdown: string, availableWidth: number, render: Render = fitted): string {
   if (!markdown.includes("mermaid")) return markdown;
   return markdown.replace(FENCE, (raw, indent: string, _fence: string, src: string) => {
     const lines = render(src, availableWidth);
@@ -60,6 +57,6 @@ export default function (pi: ExtensionAPI) {
     if (messageType === "assistant-thinking") return markdown;
     if (mode === "off") return markdown;
     if (isStreaming && mode !== "streaming") return markdown;
-    return transformMermaidBlocks(markdown, availableWidth, hostPart<{ render: Render }>(pi, "mermaid").render);
+    return transformMermaidBlocks(markdown, availableWidth);
   });
 }
