@@ -58,6 +58,7 @@ test("an ended claude login and an auth-failed account get signIn; an ok one has
 });
 
 test("google row: signed out while `agy login --status` says so, ok once it says signed in; routing never sees it", () => {
+	assert.equal(K.agySignedIn(), false); // the hub job asks agy and saves the answer; the row only reads it
 	let g = byId()["google-agy"];
 	assert.deepEqual({ ...g, signIn: undefined }, { id: "google-agy", label: "Google (Antigravity)", provider: "google", state: "signedOut", signIn: undefined });
 	assert.match(g.signIn, /=signin-google-agy/);
