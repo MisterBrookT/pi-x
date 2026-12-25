@@ -6,7 +6,6 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { toBoolean, toFiniteNumber, toOptionalString } from "./coerce.ts";
-import type { PixApp } from "../../apps/pix/client.ts";
 import type { PlatformDiagnostics } from "./platform-types.ts";
 
 const COMMAND_TIMEOUT_MS = 15_000;
@@ -14,21 +13,8 @@ const HELPER_PROTOCOL_VERSION = 6;
 const HELPER_SETUP_TIMEOUT_MS = 60_000;
 
 export const HELPER_APP_PATH = path.join(os.homedir(), "Applications", "pi-computer-use.app");
-
-/** The app the backend runs in: it holds the permissions. */
-interface HelperHome { app: string; executable: string; socket: string; launch(signal?: AbortSignal): Promise<void> }
-
-const helperApp: HelperHome = {
-	app: HELPER_APP_PATH,
-	executable: path.join(HELPER_APP_PATH, "Contents", "MacOS", "bridge"),
-	socket: path.join(os.homedir(), "Library", "Caches", "pi-computer-use", "bridge.sock"),
-	async launch(signal) {
-		await mkdir(path.dirname(this.socket), { recursive: true });
-		// Open the resolved bundle directly so a legacy system-wide copy with the
-		// same bundle id cannot win LaunchServices resolution.
-		await runProcess("open", ["-n", "-g", this.app, "--args", "serve", "--socket", this.socket], COMMAND_TIMEOUT_MS, signal);
-	},
-};
+const HELPER_APP_EXECUTABLE_PATH = path.join(HELPER_APP_PATH, "Contents", "MacOS", "bridge");
+const HELPER_SOCKET_PATH = path.join(os.homedir(), "Library", "Caches", "pi-computer-use", "bridge.sock");
 
 class HelperTransportError extends Error {
 	constructor(message: string) {
@@ -72,11 +58,11 @@ async function isExecutable(filePath: string): Promise<boolean> {
 	}
 }
 
-async function isResolvedHelperExecutable(executable: string, filePath?: string): Promise<boolean> {
+async function isResolvedHelperExecutable(filePath?: string): Promise<boolean> {
 	if (!filePath) return true;
 	const [actualPath, expectedPath] = await Promise.all([
 		realpath(filePath).catch(() => path.resolve(filePath)),
-		realpath(executable).catch(() => path.resolve(executable)),
+		realpath(HELPER_APP_EXECUTABLE_PATH).catch(() => path.resolve(HELPER_APP_EXECUTABLE_PATH)),
 	]);
 	return actualPath === expectedPath;
 }
@@ -147,23 +133,6 @@ class MacosHelperClient {
 	private daemonAvailable = false;
 	private requestSequence = 0;
 	private diagnosticsCache?: PlatformDiagnostics;
-	private home = helperApp;
-
-	/** Run the backend inside pix.app, or (undefined) in the older helper app. */
-	async use(pix: PixApp | undefined): Promise<void> {
-		let next = helperApp;
-		if (pix) {
-			const { socket, program } = await pix.backend();
-			next = { app: pix.path, executable: program, socket, launch: async () => { await pix.backend(); } };
-		}
-		if (next.socket !== this.home.socket) this.daemonAvailable = false;
-		this.home = next;
-	}
-
-	/** The app to grant permissions to. */
-	get appPath(): string {
-		return this.home.app;
-	}
 
 	get diagnostics(): PlatformDiagnostics | undefined {
 		return this.diagnosticsCache;
@@ -173,18 +142,25 @@ class MacosHelperClient {
 		// Installation is a deployment/repair operation, not part of every new
 		// agent process's hot path. Protocol compatibility is checked against the
 		// live daemon immediately afterwards.
-		if (await isExecutable(this.home.executable)) {
+		if (await isExecutable(HELPER_APP_EXECUTABLE_PATH)) {
 			return;
 		}
 
 		// No signed app ships in this repo: the helper is installed once from a trusted build (helper/README.md).
-		throw new Error(`pi-computer-use helper missing at ${this.home.app}; build or install it once (plugins/computer/helper/README.md). Nothing was installed.`);
+		throw new Error(`pi-computer-use helper missing at ${HELPER_APP_PATH}; build or install it once (plugins/computer/helper/README.md). Nothing was installed.`);
+	}
+
+	async launchDaemon(signal?: AbortSignal): Promise<void> {
+		await mkdir(path.dirname(HELPER_SOCKET_PATH), { recursive: true });
+		// Open the resolved bundle directly so a legacy system-wide copy with the
+		// same bundle id cannot win LaunchServices resolution.
+		await runProcess("open", ["-n", "-g", HELPER_APP_PATH, "--args", "serve", "--socket", HELPER_SOCKET_PATH], COMMAND_TIMEOUT_MS, signal);
 	}
 
 	async daemonCommand<T>(cmd: string, args: Record<string, unknown>, timeoutMs: number, signal?: AbortSignal): Promise<T> {
 		return await new Promise<T>((resolve, reject) => {
 			const id = `req_${++this.requestSequence}`;
-			const socket = net.createConnection(this.home.socket);
+			const socket = net.createConnection(HELPER_SOCKET_PATH);
 			let buffer = "";
 			const timer = setTimeout(quietly(() => { socket.destroy(); reject(new HelperTransportError(`Daemon command '${cmd}' timed out after ${timeoutMs}ms.`)); }), timeoutMs);
 			const cleanup = () => { clearTimeout(timer); signal?.removeEventListener("abort", onAbort); };
@@ -217,7 +193,7 @@ class MacosHelperClient {
 			this.daemonAvailable = true;
 			return true;
 		} catch {}
-		await this.home.launch(signal).catch(() => undefined);
+		await this.launchDaemon(signal).catch(() => undefined);
 		for (let index = 0; index < 30; index += 1) {
 			try {
 				await this.daemonCommand("diagnostics", {}, 1_000, signal);
@@ -233,7 +209,7 @@ class MacosHelperClient {
 	async command<T>(cmd: string, args: Record<string, unknown> = {}, options?: { timeoutMs?: number; signal?: AbortSignal }): Promise<T> {
 		const timeoutMs = options?.timeoutMs ?? COMMAND_TIMEOUT_MS;
 		if (!(await this.ensureDaemon(options?.signal))) {
-			throw new HelperTransportError(`pi-computer-use helper app daemon is unavailable at ${this.home.app}.`);
+			throw new HelperTransportError(`pi-computer-use helper app daemon is unavailable at ${HELPER_APP_PATH}.`);
 		}
 		try {
 			return await this.daemonCommand<T>(cmd, args, timeoutMs, options?.signal);
@@ -248,7 +224,7 @@ class MacosHelperClient {
 		this.daemonAvailable = false;
 		await sleep(400, signal);
 		if (!(await this.ensureDaemon(signal))) {
-			throw new Error(`pi-computer-use helper did not come back after restart. Helper app: ${this.home.app}`);
+			throw new Error(`pi-computer-use helper did not come back after restart. Helper app: ${HELPER_APP_PATH}`);
 		}
 	}
 
@@ -275,7 +251,7 @@ class MacosHelperClient {
 
 	async ensureProtocol(signal?: AbortSignal): Promise<PlatformDiagnostics> {
 		let diagnostics = await this.diagnosticsCommand(signal);
-		const executableMatches = await isResolvedHelperExecutable(this.home.executable, diagnostics.executablePath);
+		const executableMatches = await isResolvedHelperExecutable(diagnostics.executablePath);
 		if (diagnostics.protocolVersion === HELPER_PROTOCOL_VERSION && executableMatches) return diagnostics;
 
 		// The helper daemon outlives Pi, so restarting/reloading Pi alone does not
@@ -284,11 +260,11 @@ class MacosHelperClient {
 		// the exact app bundle that ensureInstalled() resolved.
 		await this.restart(signal);
 		diagnostics = await this.diagnosticsCommand(signal);
-		const relaunchedExecutableMatches = await isResolvedHelperExecutable(this.home.executable, diagnostics.executablePath);
+		const relaunchedExecutableMatches = await isResolvedHelperExecutable(diagnostics.executablePath);
 		if (diagnostics.protocolVersion !== HELPER_PROTOCOL_VERSION || !relaunchedExecutableMatches) {
 			this.daemonAvailable = false;
 			throw new Error(
-				`pi-computer-use helper mismatch after relaunch: expected protocol ${HELPER_PROTOCOL_VERSION} and executable ${this.home.executable}; got protocol ${diagnostics.protocolVersion} and executable ${diagnostics.executablePath ?? "unknown"}. Reinstall or rebuild the helper app at ${this.home.app}.`,
+				`pi-computer-use helper mismatch after relaunch: expected protocol ${HELPER_PROTOCOL_VERSION} and executable ${HELPER_APP_EXECUTABLE_PATH}; got protocol ${diagnostics.protocolVersion} and executable ${diagnostics.executablePath ?? "unknown"}. Reinstall or rebuild the helper app at ${HELPER_APP_PATH}.`,
 			);
 		}
 		return diagnostics;

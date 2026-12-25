@@ -7,10 +7,9 @@
  * Exit: 0 ok, 2 blocked (locked / no window), 3 refused (no exact match).
  */
 
-import { choosePix } from "./pix-app.ts";
 import { createCuaRuntime } from "./computer-script.ts";
 import type { CuaApi, ComputerOperations } from "./computer-api.ts";
-import { type ScreenCapture, type ScreenOperations, headerLines, macDesk, macScreenOperations, nearMisses, normalizeName, pickExactResult } from "./computer-screen.ts";
+import { type ScreenCapture, type ScreenOperations, headerLines, macScreenOperations, nearMisses, normalizeName, pickExactResult } from "./computer-screen.ts";
 
 const APP = "WeChat";
 
@@ -106,10 +105,18 @@ export const runWeChat = async (argv: string[], screen: ScreenOperations, out: (
 };
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-	const mac = macDesk((await choosePix()).app);
-	const previous = await mac.front().catch(() => "");
-	const code = await runWeChat(process.argv.slice(2), macScreenOperations(mac), (line) => console.log(line));
-	const pid = Number(previous.split(", ").at(-1));
-	if (pid && !previous.startsWith(`${APP},`)) await mac.raise(pid).catch(() => {});
+	const screen = macScreenOperations();
+	let previous = "";
+	try {
+		const { execFileSync } = await import("node:child_process");
+		previous = execFileSync("osascript", ["-e", 'tell application "System Events" to get name of first process whose frontmost is true']).toString().trim();
+	} catch {}
+	const code = await runWeChat(process.argv.slice(2), screen, (line) => console.log(line));
+	if (previous && previous !== APP) {
+		const { execFileSync } = await import("node:child_process");
+		try {
+			execFileSync("osascript", ["-e", `tell application ${JSON.stringify(previous)} to activate`]);
+		} catch {}
+	}
 	process.exit(code);
 }
