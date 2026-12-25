@@ -7,14 +7,12 @@ function numericRef(ref: string): number {
 
 function rebuildIndexes(outline: Outline): void {
 	outline.nodes = [];
-	outline.refToWireRef = new Map();
 	outline.wireRefToRef = new Map();
 	const queue = [outline.root];
 	while (queue.length > 0) {
 		const node = queue.shift()!;
 		outline.nodes.push(node);
 		if (node.wireRef) {
-			outline.refToWireRef.set(node.ref, node.wireRef);
 			outline.wireRefToRef.set(node.wireRef, node.ref);
 		}
 		queue.push(...node.children);

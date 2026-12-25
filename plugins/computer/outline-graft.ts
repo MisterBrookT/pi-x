@@ -16,7 +16,6 @@ function clearScopedRects(node: OutlineNode): void {
 
 function rebuildIndexes(outline: Outline): void {
 	outline.nodes = [];
-	outline.refToWireRef = new Map();
 	outline.wireRefToRef = new Map();
 	const queue = [outline.root];
 	let index = 0;
@@ -24,7 +23,6 @@ function rebuildIndexes(outline: Outline): void {
 		const node = queue[index++];
 		outline.nodes.push(node);
 		if (node.wireRef) {
-			outline.refToWireRef.set(node.ref, node.wireRef);
 			outline.wireRefToRef.set(node.wireRef, node.ref);
 		}
 		queue.push(...node.children);

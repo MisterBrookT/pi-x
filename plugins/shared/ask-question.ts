@@ -3,7 +3,7 @@
  * remember asks through askQuestion. Lives in core because plugins never import plugins.
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Editor, type EditorTheme, Key, matchesKey, Text, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { Editor, type EditorTheme, Key, matchesKey, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { trackQuestion } from "./open-questions.ts";
 import { brookOnline, offlineNote } from "./presence.ts";
 

@@ -56,17 +56,13 @@ function modelRefForRootDelta(delta: NonNullable<HelperActResult["rootDelta"]>[n
 	return ref;
 }
 
-function executionTraceFromAct(result: HelperActResult, policy: DeliveryPolicy = "default"): ExecutionTrace {
+function executionTraceFromAct(result: HelperActResult): ExecutionTrace {
 	const rootDelta = result.rootDelta?.map((delta) => ({ ...delta, ref: modelRefForRootDelta(delta) }));
 	return executionTrace("act", result.performed?.delivery === "ax" ? "stealth" : "default", {
 		outcome: result.outcome,
 		performed: result.performed,
-		evidence: result.evidence,
 		error: result.error,
-		stoppedAt: result.stoppedAt,
 		rootDelta,
-		delivery: result.performed?.delivery,
-		deliveryPolicy: policy,
 	});
 }
 
@@ -85,34 +81,20 @@ export async function helperAct(
 	const timeoutMs = Math.max(COMMAND_TIMEOUT_MS, textTimeout);
 	if (action.usesCurrentFocus || action.needsForeground) {
 		const foreground = checked(await currentPlatformBackend.act(helperActRequest(target, action, "foreground"), { signal, timeoutMs }));
-		const trace = executionTraceFromAct(foreground, "foreground");
-		trace.backgroundFirst = false;
-		return trace;
+		return executionTraceFromAct(foreground);
 	}
 	try {
 		const result = checked(await currentPlatformBackend.act(helperActRequest(target, action, "background"), { signal, timeoutMs }));
 		if (canRetryInForeground(action, result.outcome)) {
 			const foreground = checked(await currentPlatformBackend.act(helperActRequest(target, action, "foreground"), { signal, timeoutMs }));
-			const trace = executionTraceFromAct(foreground, "foreground");
-			trace.backgroundFirst = true;
-			trace.escalatedToForeground = true;
-			trace.escalationReason = "side_effect_free_didnt";
-			trace.backgroundAttempt = { outcome: "didnt", reason: "Background input produced no observable value change; a foreground retry was safe." };
-			return trace;
+			return executionTraceFromAct(foreground);
 		}
-		const trace = executionTraceFromAct(result, "background");
-		trace.backgroundFirst = true;
-		return trace;
+		return executionTraceFromAct(result);
 	} catch (error) {
 		const code = (error as Error & { code?: string })?.code;
 		if (code !== "foreground_required") throw error;
 		const foreground = checked(await currentPlatformBackend.act(helperActRequest(target, action, "foreground"), { signal, timeoutMs }));
-		const trace = executionTraceFromAct(foreground, "foreground");
-		trace.backgroundFirst = true;
-		trace.escalatedToForeground = true;
-		trace.escalationReason = code;
-		trace.backgroundAttempt = { outcome: "foreground_required", reason: error instanceof Error ? error.message : String(error) };
-		return trace;
+		return executionTraceFromAct(foreground);
 	}
 }
 

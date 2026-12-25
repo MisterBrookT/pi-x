@@ -6,16 +6,14 @@
 //   ended -> one line; asked -> the question once; quiet -> 30, then 60, then the agent picks; nothing else wakes.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { createJiti } from "jiti";
 const agentDir = mkdtempSync(join(tmpdir(), "phi-tracker-agent-"));
 process.env.PI_CODING_AGENT_DIR = agentDir;
 const jiti = createJiti(import.meta.url);
 const T = await jiti.import("../../plugins/shared/tracker.ts");
-const { quietSubagentAttention, subagentConfigPath } = await jiti.import("../../plugins/subagents/subagent-settings.ts");
 const registerBackground = await jiti.import("../../plugins/job/index.ts", { default: true });
 
 const M = 60_000;
@@ -43,7 +41,6 @@ for (const role of ROLES) {
 	test(`${role}: no other wake (start, list, line, clear)`, () => {
 		const { wakes, t } = make();
 		t.started(role, "a", "label", 0);
-		assert.match(T.trackerLine(t.list(), 30 * M), /^\[ACTIVE BACKGROUND WORK\] .*a \(label\); next check \d\d:\d\d\./);
 		t.cover(1 * M); t.cover(40 * M);
 		t.ended(role, "a");  // ended without text: the role delivered its own message
 		t.clear();

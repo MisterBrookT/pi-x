@@ -7,7 +7,7 @@ import { performListWindows } from "./bridge-find.ts";
 import { performExpandUi, performInspectUi, performObserve, performSearchUi } from "./bridge-observe.ts";
 import { performReadText, performWaitFor } from "./bridge-read.ts";
 import { ensureReady, persistOperation, resetSession, resourceScheduler, savedStates, throwIfAborted, trimOrUndefined } from "./bridge-session.ts";
-import type { BrowserObservationDetails, ComputerUseDetails, TerminalDesktopActionDetails } from "./bridge-types.ts";
+import type { StateDetails } from "./bridge-types.ts";
 export type { ActParams, EvaluateBrowserParams, ExpandUiParams, ImageMode, InspectUiParams, LaunchBrowserParams, FindParams, MouseButtonName, NavigateBrowserParams, ObserveParams, ObserveTargetParams, ReadTextParams, RootSelector, SearchUiParams, StateTargetParams, UiAction, WaitForParams } from "./contract.ts";
 
 /** Install the helper, start it and check macOS permissions (asks the user when one is missing). */
@@ -60,7 +60,7 @@ export const executeObserve = makeToolExecutor("observe_ui", performObserve);
 export const executeSearchUi = makeToolExecutor("search_ui", performSearchUi);
 export const executeExpandUi = makeToolExecutor("expand_ui", performExpandUi);
 export const executeInspectUi = makeToolExecutor("inspect_ui", performInspectUi);
-export const executeAct = makeToolExecutor<ActParams, ComputerUseDetails | TerminalDesktopActionDetails | BrowserObservationDetails>("act_ui", performAct);
+export const executeAct = makeToolExecutor<ActParams, StateDetails>("act_ui", performAct);
 export const executeNavigateBrowser = makeToolExecutor("navigate_browser", performNavigateBrowser);
 export const executeEvaluateBrowser = makeToolExecutor("evaluate_browser", performEvaluateBrowser);
 export const executeLaunchBrowser = makeToolExecutor("launch_browser", performLaunchBrowser);

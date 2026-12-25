@@ -3,8 +3,7 @@
 // automatically, so this is a good case for testing it." (log in to gitlab.acme.dev behind Cloudflare Access with his
 // real, already signed-in Chrome).
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { createJiti } from "jiti";
@@ -26,7 +25,7 @@ const fake = () => {
 	let n = 0;
 	const ops = {
 		find: async (p) => { calls.push(["find", p]); return { content: [{ type: "text", text: ROOTS }] }; },
-		observe: async (p) => { calls.push(["observe", p]); return { content: [{ type: "text", text: `@e1 AXWindow "${p.root}"` }], details: { capture: { stateId: `S${++n}` } } }; },
+		observe: async (p) => { calls.push(["observe", p]); return { content: [{ type: "text", text: `@e1 AXWindow "${p.root}"` }], details: { stateId: `S${++n}` } }; },
 	};
 	for (const k of ["search", "expand", "inspect", "act", "readText", "waitFor", "launchBrowser", "navigateBrowser", "evaluateBrowser"]) ops[k] = async (p) => { calls.push([k, p]); return { content: [{ type: "text", text: "@e1 x" }], details: { stateId: `S${++n}` } }; };
 	return { ops, calls };
@@ -64,7 +63,7 @@ test("fix 1: pickRoot with no process info still prefers a window whose pid is u
 test("fix 1: a stale window is re-found by its pid and windowId, not its name", async () => {
 	const { ops, calls } = fake();
 	let stale = 1;
-	ops.act = async (p) => { calls.push(["act", p]); if (stale-- > 0) throw new Error("Root is not owned by a running app"); return { content: [{ type: "text", text: `@e1 AXWindow "@r1"` }], details: { capture: { stateId: "S9" } } }; };
+	ops.act = async (p) => { calls.push(["act", p]); if (stale-- > 0) throw new Error("Root is not owned by a running app"); return { content: [{ type: "text", text: `@e1 AXWindow "@r1"` }], details: { stateId: "S9" } }; };
 	const { cua } = createCuaRuntime({ operations: ops, processArgs: async (pid) => ARGS[pid] ?? "" });
 	const s = await cua.look({ app: "Google Chrome" });
 	await s.act({ action: "keypress", keys: ["cmd", "l"] });

@@ -2,16 +2,16 @@ import path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { cdpSnapshotForContext } from "./cdp.ts";
 import { noteRegionKeyForRef, renderNote } from "./note.ts";
-import { foldToBudget, nodeByRef, outlineNodePath, serializeOutlineNodeShallow, type Outline, type OutlineNode, type OutlineSearchMatch } from "./outline.ts";
+import { foldToBudget, nodeByRef, outlineNodePath, type Outline, type OutlineNode, type OutlineSearchMatch } from "./outline.ts";
 import { graftScopedOutline } from "./outline-graft.ts";
-import { searchOutlineRanked, serializeOutlineSearchMatch } from "./outline-search.ts";
+import { searchOutlineRanked } from "./outline-search.ts";
 import type { ExpandUiParams, InspectUiParams, ObserveParams, ObserveTargetParams, SearchUiParams } from "./contract.ts";
 import { toFiniteNumber } from "./coerce.ts";
 import type { CurrentTarget } from "./state.ts";
 import { browserObservationResult, isBrowserContextId, normalizeImageMode } from "./bridge-browser.ts";
 import { buildToolResult, captureCurrentTarget, performLook } from "./bridge-look.ts";
 import { AUTO_IMAGE_MAX_DIMENSION, BROWSER_CONTEXT_PREFIX, EXPLICIT_IMAGE_MAX_DIMENSION, desktopResourceKey, executionTrace, formatOutlineNodeLabel, normalizeText, operationState, persistOperation, resourceScheduler, runtimeState, trimOrUndefined, validateStateId, wireRefForNode } from "./bridge-session.ts";
-import type { BrowserObservationDetails, ComputerUseDetails, OutlineToolDetails } from "./bridge-types.ts";
+import type { StateDetails } from "./bridge-types.ts";
 import { ensureTargetWindowId, matchesObserveSelection, normalizeWindowSelector, resolveCurrentTarget, resolveTargetByWindowSelector, resolveTargetForObserve } from "./bridge-windows.ts";
 
 export function sameRootIdentity(a: CurrentTarget, b: CurrentTarget): boolean {
@@ -22,7 +22,7 @@ export function sameRootIdentity(a: CurrentTarget, b: CurrentTarget): boolean {
 }
 
 /** Side effects: captures/updates current target, capture state, look, and parsed outline. */
-export async function performObserve(params: ObserveParams, signal?: AbortSignal): Promise<AgentToolResult<ComputerUseDetails | BrowserObservationDetails>> {
+export async function performObserve(params: ObserveParams, signal?: AbortSignal): Promise<AgentToolResult<StateDetails>> {
 	const requestedRoot = typeof params.root === "string" ? params.root : undefined;
 	if (requestedRoot && !/^@r\d+$/.test(requestedRoot)) throw new Error("observe_ui.root must be an exact @r ref issued by find_roots.");
 	const browserContextId = requestedRoot ? runtimeState.browserContextByRoot.get(requestedRoot) : undefined;
@@ -81,7 +81,7 @@ function shouldEscalateSearchOCR(matches: OutlineSearchMatch[], _text?: string):
 }
 
 /** Pure outline query unless a window selector is supplied, in which case current target selection may change. */
-export async function performSearchUi(params: SearchUiParams, signal?: AbortSignal): Promise<AgentToolResult<OutlineToolDetails>> {
+export async function performSearchUi(params: SearchUiParams, signal?: AbortSignal): Promise<AgentToolResult<StateDetails>> {
 	const state = operationState();
 	let outline = currentOutlineOrThrow(params.stateId);
 	const text = trimOrUndefined(params.text);
@@ -109,18 +109,16 @@ export async function performSearchUi(params: SearchUiParams, signal?: AbortSign
 		matches = ranked.matches;
 		escalatedOCR = true;
 	}
-	const detailMatches = matches.map(serializeOutlineSearchMatch);
-	const details: OutlineToolDetails = { tool: "search_ui", stateId: state.currentCapture?.stateId, lookId: outline.lookId, matches: detailMatches, totalMatches: ranked.totalMatches, returned: matches.length, hasMore: ranked.totalMatches > matches.length, note: state.currentNote };
 	const lines = matches.map((match) => `${match.ref} ${match.role || "Unknown"} ${JSON.stringify(match.label || "(unlabeled)")} [${match.matchReason}${match.matchReason === "fuzzy" ? ` ${match.score?.toFixed(2)}` : ""}]\n  path: ${match.path}`);
 	const noteHeader = renderNote(state.currentNote);
 	const noteText = noteHeader ? `${noteHeader}\n\n` : "";
 	const escalationText = escalatedOCR ? " OCR text was escalated for this search after the cached outline had no matches." : "";
 	const moreText = ranked.totalMatches > matches.length ? ` Refine the query to inspect ${ranked.totalMatches - matches.length} additional matches.` : "";
-	return { content: [{ type: "text", text: `${noteText}Found ${ranked.totalMatches} outline match${ranked.totalMatches === 1 ? "" : "es"}; returned ${matches.length}.${moreText}${escalationText}\n${lines.join("\n")}` }], details };
+	return { content: [{ type: "text", text: `${noteText}Found ${ranked.totalMatches} outline match${ranked.totalMatches === 1 ? "" : "es"}; returned ${matches.length}.${moreText}${escalationText}\n${lines.join("\n")}` }], details: { stateId: state.currentCapture?.stateId } };
 }
 
 /** Reads cached outline; truncated refs trigger a scoped look. */
-export async function performExpandUi(params: ExpandUiParams, signal?: AbortSignal): Promise<AgentToolResult<OutlineToolDetails>> {
+export async function performExpandUi(params: ExpandUiParams, signal?: AbortSignal): Promise<AgentToolResult<StateDetails>> {
 	const state = operationState();
 	let outline = currentOutlineOrThrow(params.stateId);
 	const ref = trimOrUndefined(params.ref);
@@ -149,19 +147,17 @@ export async function performExpandUi(params: ExpandUiParams, signal?: AbortSign
 		persistOperation(state);
 	}
 	const folded = foldToBudget(outline, { maxDepth: depth, maxNodes: 150 }, [target.ref]);
-	const details: OutlineToolDetails = { tool: "expand_ui", stateId: state.currentCapture?.stateId, lookId: outline.lookId, target: serializeOutlineNodeShallow(target), renderedOutline: folded.text, note: state.currentNote };
-	return { content: [{ type: "text", text: `${formatOutlineNodeLabel(target)}\npath: ${outlineNodePath(target)}\n\n${folded.text}` }], details };
+	return { content: [{ type: "text", text: `${formatOutlineNodeLabel(target)}\npath: ${outlineNodePath(target)}\n\n${folded.text}` }], details: { stateId: state.currentCapture?.stateId } };
 }
 
 /** Pure cached-outline inspection. */
-export async function performInspectUi(params: InspectUiParams): Promise<AgentToolResult<OutlineToolDetails>> {
+export async function performInspectUi(params: InspectUiParams): Promise<AgentToolResult<StateDetails>> {
 	const state = operationState();
 	const outline = currentOutlineOrThrow(params.stateId);
 	const ref = trimOrUndefined(params.ref);
 	if (!ref) throw new Error("inspect_ui.ref is required.");
 	const target = nodeByRef(outline, ref);
 	if (!target) throw new Error(`Outline ref '${ref}' is not available in the current outline.`);
-	const details: OutlineToolDetails = { tool: "inspect_ui", stateId: state.currentCapture?.stateId, lookId: outline.lookId, target: serializeOutlineNodeShallow(target), note: state.currentNote };
 	const fields = [
 		formatOutlineNodeLabel(target),
 		`path: ${outlineNodePath(target)}`,
@@ -183,5 +179,5 @@ export async function performInspectUi(params: InspectUiParams): Promise<AgentTo
 			target.scrollExtent ? `scrollable ${target.scrollExtent.seen}/${target.scrollExtent.total}` : undefined,
 		].filter(Boolean).join(",") || "none"}`,
 	];
-	return { content: [{ type: "text", text: fields.join("\n") }], details };
+	return { content: [{ type: "text", text: fields.join("\n") }], details: { stateId: state.currentCapture?.stateId } };
 }

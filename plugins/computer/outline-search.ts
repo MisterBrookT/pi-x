@@ -1,4 +1,4 @@
-import { outlineNodeLabel, outlineNodePath, type Outline, type OutlineNode, type OutlineSearchMatch, type SerializedOutlineSearchMatch } from "./outline.ts";
+import { outlineNodeLabel, outlineNodePath, type Outline, type OutlineNode, type OutlineSearchMatch } from "./outline.ts";
 
 function actionMatches(node: OutlineNode, action: string): boolean {
 	const query = action.toLowerCase();
@@ -88,7 +88,3 @@ export function searchOutline(outline: Outline, text?: string, role?: string, ac
 	return matches;
 }
 
-export function serializeOutlineSearchMatch(match: OutlineSearchMatch): SerializedOutlineSearchMatch {
-	const { node: _node, ...serialized } = match;
-	return serialized;
-}

@@ -13,19 +13,10 @@ export const textOf = (result: ToolResultLike | undefined): string =>
 		.filter(Boolean)
 		.join("\n");
 
-/**
- * Locate the successor state id in a backend result.
- *
- * Desktop observations report it as `details.capture.stateId` while browser
- * observations use a top-level `details.stateId`. Both shapes are real and both
- * are checked; falling back to the previous id would silently act against a
- * stale state, so a missing id is an error at the call site instead.
- */
+/** The state a backend call made. A missing id is an error at the call site: falling back to the previous one would act on a stale state. */
 export const stateIdOf = (result: ToolResultLike | undefined): string | undefined => {
-	const details = result?.details as { stateId?: unknown; capture?: { stateId?: unknown } } | undefined;
-	if (typeof details?.stateId === "string") return details.stateId;
-	if (typeof details?.capture?.stateId === "string") return details.capture.stateId;
-	return undefined;
+	const id = (result?.details as { stateId?: unknown } | undefined)?.stateId;
+	return typeof id === "string" ? id : undefined;
 };
 
 export const summarizeActions = (actions: UiAction[]): string =>

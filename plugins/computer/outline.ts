@@ -50,7 +50,6 @@ export interface Outline {
 	lookId: string;
 	root: OutlineNode;
 	nodes: OutlineNode[];
-	refToWireRef: Map<string, string>;
 	wireRefToRef: Map<string, string>;
 }
 
@@ -95,13 +94,10 @@ export interface OutlineSearchMatch {
 	node: OutlineNode;
 }
 
-export type SerializedOutlineSearchMatch = Omit<OutlineSearchMatch, "node"> & { node?: never };
-
 export interface FoldResult {
 	text: string;
 	renderedRefs: string[];
 	nodeCount: number;
-	fullUnfoldLineCount: number;
 	truncated: boolean;
 }
 
@@ -249,7 +245,6 @@ export function parseLookResponse(raw: unknown): LookResponse {
 
 function buildOutline(lookId: string, root: OutlineNode): Outline {
 	const nodes: OutlineNode[] = [];
-	const refToWireRef = new Map<string, string>();
 	const wireRefToRef = new Map<string, string>();
 	const queue = [root];
 	let index = 0;
@@ -258,12 +253,11 @@ function buildOutline(lookId: string, root: OutlineNode): Outline {
 		node.ref = `@e${nodes.length + 1}`;
 		nodes.push(node);
 		if (node.wireRef) {
-			refToWireRef.set(node.ref, node.wireRef);
 			wireRefToRef.set(node.wireRef, node.ref);
 		}
 		queue.push(...node.children);
 	}
-	return { lookId, root, nodes, refToWireRef, wireRefToRef };
+	return { lookId, root, nodes, wireRefToRef };
 }
 
 export function nodeByRef(outline: Outline, ref: string): OutlineNode | undefined {
@@ -401,7 +395,6 @@ export function foldToBudget(outline: Outline, budget: Partial<typeof DEFAULT_BU
 		text: lines.join("\n"),
 		renderedRefs,
 		nodeCount: outline.nodes.length,
-		fullUnfoldLineCount: outline.nodes.length,
 		truncated,
 	};
 }
@@ -415,25 +408,18 @@ export function serializeOutlineNode(node: OutlineNode): SerializedOutlineNode {
 	return { ...rest, children: children.map(serializeOutlineNode) };
 }
 
-export function serializeOutlineNodeShallow(node: OutlineNode): SerializedOutlineNode {
-	const { parent: _parent, children: _children, ...rest } = node;
-	return { ...rest, children: [] };
-}
-
 export function restoreOutline(serialized: SerializedOutline): Outline {
 	const nodes: OutlineNode[] = [];
-	const refToWireRef = new Map<string, string>();
 	const wireRefToRef = new Map<string, string>();
 	const restoreNode = (raw: SerializedOutlineNode, parent?: OutlineNode): OutlineNode => {
 		const node: OutlineNode = { ...raw, children: [], parent };
 		nodes.push(node);
 		if (node.wireRef) {
-			refToWireRef.set(node.ref, node.wireRef);
 			wireRefToRef.set(node.wireRef, node.ref);
 		}
 		node.children = raw.children.map((child) => restoreNode(child, node));
 		return node;
 	};
 	const root = restoreNode(serialized.root);
-	return { lookId: serialized.lookId, root, nodes, refToWireRef, wireRefToRef };
+	return { lookId: serialized.lookId, root, nodes, wireRefToRef };
 }
