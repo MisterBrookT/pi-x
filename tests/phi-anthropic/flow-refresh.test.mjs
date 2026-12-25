@@ -1,5 +1,6 @@
 // @area models @speed nightly @real (12-02: needs real pi, keychain, ffmpeg or live runtime; fails without them on the DGX runner)
 // @passes-on-base config PR 2a: fixture moved from the old accounts.json/knobs form to config.json (strict schema), behavior unchanged
+import "../helpers/real-temp.mjs";
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

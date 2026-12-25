@@ -3,6 +3,7 @@
 // the child's session with the message. bf17437 missed it on real children: the real tool THROWS its
 // "cannot be steered" error (finalizeToolResult) instead of returning isError, so the fallback never ran.
 // Real async children through the installed pi-subagents and Pi's extension loader; the model is the local fake.
+import '../helpers/real-temp.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
