@@ -57,14 +57,19 @@ export function checkPiBump(n: Nightly | undefined) {
 	return { fail: `pi ${b.to} broke tests; staying on ${b.from} (see ~/.phi/logs/nightly.log)${b.revertError ? `; the revert failed: ${b.revertError}` : ""}`, ...(n.at ? { run: n.at } : {}) };
 }
 
+/** phi 2026-12-25: a rollback's notice was a 4u add, always refused. Now a row (kv release-rolled-back), cleared when a later release held up. */
+function rolledBackText(row: unknown): string {
+	const r = row && typeof row === "object" ? row as { release?: string; to?: string; why?: string } : undefined;
+	return r?.release ? `${r.release} was rolled back to ${r.to ?? "the release before"}: ${r.why || "no reason given"}` : "";
+}
 /** phi release: git fetch failing in a row, or the relay deploy given up for a sha (scripts/release.mjs records both). */
 // brook 2026-12-21 (dev-loop): a broken upgrade check (kv release-upgrade-broken, set by the base's release.mjs, cleared
 // when one passes) went unseen 51 times: its 4u add was refused. It is part of this check now.
 const FETCH_ALERT_AT = 5;
-export function checkRelease(o: { fetchFails: number; deployFailed: unknown; upgradeBroken?: unknown }, fetchAlertAt = FETCH_ALERT_AT, tries = 3) {
+export function checkRelease(o: { fetchFails: number; deployFailed: unknown; upgradeBroken?: unknown; rolledBack?: unknown }, fetchAlertAt = FETCH_ALERT_AT, tries = 3) {
 	const d = o.deployFailed && typeof o.deployFailed === "object" ? o.deployFailed as { sha?: string; tries?: number } : undefined;
 	const u = o.upgradeBroken && typeof o.upgradeBroken === "object" ? o.upgradeBroken as { sha?: string; why?: string } : undefined;
-	const parts = [o.fetchFails >= fetchAlertAt ? `git fetch failed ${fetchAlertAt} or more times in a row, nothing new goes live (check the proxy: mls net)` : "",
+	const parts = [rolledBackText(o.rolledBack), o.fetchFails >= fetchAlertAt ? `git fetch failed ${fetchAlertAt} or more times in a row, nothing new goes live (check the proxy: mls net)` : "",
 		d && (d.tries ?? 0) >= tries ? `the relay did not deploy for ${d.sha} after ${d.tries} tries; the phone gets an older build (node scripts/deploy-relay.mjs)` : "",
 		u ? `the upgrade check is broken (${u.why ?? "no reason"}); ${u.sha} went live without it` : ""].filter(Boolean);
 	return parts.length ? { fail: `phi release: ${parts.join("; ")}; see ~/.phi/logs/release.log` } : {};
@@ -94,7 +99,7 @@ export const CHECKS: Check[] = [
 	{ id: "pi-bump", run: () => checkPiBump(kvGet<Nightly | undefined>("nightly", undefined)) },
 	{ id: "memory", run: () => checkMemory({ read: readMemory, state: () => kvGet<MemoryState | undefined>("health-memory", undefined), save: st => kvSet("health-memory", st) }) },
 	{ id: "disk", run: () => checkDisk({ freeBytes: readFreeBytes, hints: started => diskHints(started), swapBytes: readSwapBytes, alerting: () => kvGet<boolean>("health-disk-alert", false) === true, save: a => kvSet("health-disk-alert", a) }) },
-	{ id: "release", run: () => checkRelease({ fetchFails: fetchFails(), deployFailed: kvGet("relay-deploy-failed", ""), upgradeBroken: kvGet("release-upgrade-broken", "") }) },
+	{ id: "release", run: () => checkRelease({ fetchFails: fetchFails(), deployFailed: kvGet("relay-deploy-failed", ""), upgradeBroken: kvGet("release-upgrade-broken", ""), rolledBack: kvGet("release-rolled-back", "") }) },
 	{ id: "release-checks", run: () => checkReleaseChecks({ last: kvGet("release-checked", undefined), wokeAt: readWakeMs(), fetchFails: fetchFails() }) },
 ];
 
