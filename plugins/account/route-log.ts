@@ -11,6 +11,7 @@ import type { Outcome } from "../shared/route-outcome.ts";
 import { decide, live, type Acct, type Ask, type Decision, type Ev, type Family, type Model, type Seat } from "./route-decide.ts";
 import { recheck } from "./usage-recheck.ts";
 import { ROUTING_DEFAULTS, routingSpec, type RoutingSpec } from "./routing-spec.ts";
+import { currentKey } from "../shared/provider-ids.ts";
 
 /** Bump when the meaning of an event line changes. */
 export const ROUTER_V = 1;
@@ -66,7 +67,7 @@ export function readEvents(home: string, now = Date.now()): Ev[] {
 	for (const { data } of logRead("route-event", now - KEEP_MS, home)) {
 		const e = data as Ev & { v?: number } | undefined; // a row of another version or shape is skipped by the checks below
 		if (e?.v === ROUTER_V && typeof e.account === "string" && typeof e.model === "string" && (e.kind === "limit" || e.kind === "auth")
-			&& (e.scope === "model" || e.scope === "account") && Number.isFinite(e.at) && Number.isFinite(e.until) && e.at > now - KEEP_MS) out.push(e);
+			&& (e.scope === "model" || e.scope === "account") && Number.isFinite(e.at) && Number.isFinite(e.until) && e.at > now - KEEP_MS) out.push({ ...e, model: currentKey(e.model) });
 	}
 	return out;
 }
@@ -95,7 +96,7 @@ function print(home: string, d: Decision | undefined, now: number): void {
 
 /** Record one reported failure of an account on a model. `reset` = the time the provider's answer named, if any. */
 export function record(home: string, model: string, account: string, f: { kind: Ev["kind"]; scope: Ev["scope"]; reset?: number }, now = Date.now()): void {
-	appendEvent(home, { at: now, account, model, kind: f.kind, scope: f.scope, until: untilFor(now, f.reset) });
+	appendEvent(home, { at: now, account, model: currentKey(model), kind: f.kind, scope: f.scope, until: untilFor(now, f.reset) });
 }
 
 const phiHome = dataDir;

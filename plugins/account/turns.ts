@@ -5,6 +5,7 @@ import { classify, fromMessage, record, type Trigger } from "./usage.ts";
 import { lastAccountUsed } from "./accounts.ts";
 import { accountHost } from "./store.ts";
 import { registerCacheWatch } from "../shared/cache-watch.ts";
+import { currentProvider, PROVIDERS } from "../shared/provider-ids.ts";
 
 export default function usage(pi: ExtensionAPI, opts: { write?: typeof record } = {}) {
 	const write = opts.write ?? record;
@@ -20,7 +21,7 @@ export default function usage(pi: ExtensionAPI, opts: { write?: typeof record } 
 		if (m?.role !== "assistant") return;
 		const session = String(pi.getSessionName?.() ?? ctx?.sessionManager?.getSessionId?.() ?? "unknown");
 		const id = ctx?.sessionManager?.getSessionId?.();
-		const account = id && (m.provider === "phi-anthropic" || m.provider === "phi-codex") ? lastAccountUsed(id, m.provider === "phi-codex" ? "codex" : "claude") : undefined;
+		const own = currentProvider(String(m.provider)), account = id && (own === PROVIDERS.anthropic.current || own === PROVIDERS.codex.current) ? lastAccountUsed(id, own === PROVIDERS.codex.current ? "codex" : "claude") : undefined;
 		try {
 			const r = fromMessage(m, { session, trigger, turn: turn++, account });
 			write(r);
