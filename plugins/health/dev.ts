@@ -11,7 +11,8 @@ export type Run = { databaseId?: number; workflowName: string; headBranch: strin
 type Pr = { number: number; title: string; createdAt: string; mergedAt?: string | null; state: string };
 type Commit = { at: string };
 export type Nightly = { at: number; ok: boolean; ms?: number; failed: string[] };
-export type RepoData = { runs: Run[]; prs: Pr[]; commits: Commit[]; nightly?: Nightly; error?: string };
+/** `slug`: the GitHub repo the data is from; `branch`: its default branch. */
+export type RepoData = { slug?: string; branch?: string; runs: Run[]; prs: Pr[]; commits: Commit[]; nightly?: Nightly; error?: string };
 export type DevCache = { at: number; repos: Record<string, RepoData> };
 
 const t = (s: string | null | undefined) => s ? Date.parse(s) : NaN;
@@ -23,7 +24,7 @@ const dot = (r: Run) => r.status !== "completed" ? "◌" : green(r) ? "●" : re
 const newest = (a: Run[]) => [...a].sort((x, y) => t(y.createdAt) - t(x.createdAt));
 
 /** The numbers of one repo's row. */
-export function repoStats(d: RepoData, now: number, main = "main") {
+export function repoStats(d: RepoData, now: number, main = d.branch ?? "main") {
 	const ci = newest(d.runs.filter(r => !isNightly(r) && now - t(r.createdAt) < 30 * DAY)); // a workflow idle for a month says nothing about now
 	const week = ci.filter(r => now - t(r.createdAt) < 7 * DAY);
 	const done = week.filter(r => r.status === "completed").map(runMs).filter(Number.isFinite);
