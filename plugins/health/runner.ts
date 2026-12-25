@@ -1,10 +1,13 @@
 // Checks record failures and route owned alerts to their sessions, never to 4u.
+import { existsSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { accounts, outcomes, type AccountOutcome } from "../account/accounts.ts";
 import { kvGet, kvSet } from "../shared/phidb.ts";
 import { configProblem } from "../shared/config.ts";
 import { checkDisk, checkMemory, readFreeBytes, readMemory, readSwapBytes, readWakeMs, type MemoryState } from "./resources.ts";
-import { diskHints, indexRun } from "./child.ts";
+import { diskHints, indexRun, viewsRun } from "./child.ts";
 import { trackNightly, type Nightly } from "./nightly-issues.ts";
 
 export const HEALTH = "health";
@@ -122,15 +125,17 @@ export async function applyResults(results: Result[], deliver: Deliver = deliver
 }
 
 /** One run, at most every `everyMs` across all Phi processes (phi.db kv health-run-at). */
-export async function healthRun(o: { now?: Date; everyMs?: number; force?: boolean } = {}) {
+export async function healthRun(o: { now?: Date; everyMs?: number; force?: boolean; folder?: string } = {}) {
+	// A session still on a release that was deleted cannot start the background work: leave the turn to another one (2026-12-25: 36 lost runs a day).
+	if (!existsSync(o.folder ?? dirname(fileURLToPath(import.meta.url)))) return undefined;
 	const now = o.now ?? new Date(), last = Number(kvGet("health-run-at", 0)) || 0;
 	if (!o.force && now.getTime() - last < (o.everyMs ?? 9 * 60_000)) return undefined;
 	kvSet("health-run-at", now.getTime());
 	const results = await runChecks();
 	await trackNightly();
 	// brook 12-19: /health dev's cache (dev.ts), refreshed here in the background; a failure leaves the last data.
-	void import("./dev-store.ts").then(d => d.refreshDev()).catch(() => {});
-	void indexRun().catch(() => { /* tried again at the next tick */ });
+	// Then the /health views are worked out from both and saved (saved-views.ts).
+	void Promise.allSettled([import("./dev-store.ts").then(d => d.refreshDev()), indexRun()]).then(() => viewsRun()).catch(() => { /* tried again at the next tick */ });
 	return { results, ...await applyResults(results) };
 }
 

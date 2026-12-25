@@ -1,6 +1,6 @@
 // /health home (brook 12-19: one home with subviews, replacing /pulse): the summary, dev, <repo>, agents, mac, and the
 // rhythm report (the old /health [days]). Each view is sections (view.ts), shared by the terminal and the phone page.
-import { columns, parseArgs, render, sessionLines } from "./time-report.ts";
+import { columns, parseArgs, render, sessionLines, type Opts } from "./time-report.ts";
 import { indexAll, rowsSince } from "./time-store.ts";
 import { devSections, devSummary, repoSections, type DevCache } from "./dev.ts";
 import { DEV_REPOS, type DevRepo } from "./dev-repos.ts";
@@ -18,11 +18,17 @@ export const VIEWS = ["dev", "agents", "mac", "rhythm"] as const;
 export type HealthParts = { dev?: () => DevCache | undefined; repos?: () => DevRepo[]; procUsage?: ProcUsage; usage?: () => string };
 export type Sources = { dev: () => DevCache | undefined; mac: () => MacSample; repos?: () => DevRepo[]; usage?: () => string; agents: (args: string, now: number) => string[]; sessions: (now: number) => string[]; cores: number; host?: () => { running?: string; live?: string } };
 const agentsLines = (args: string, now: number) => {
-	const o = parseArgs(args), from = Math.min(columns(o.span, now)[0]!, now - DAY);
-	let missing: string[] = [];
-	try { indexAll(undefined, from); } catch (e) { missing = ["", `Incomplete: ${(e as Error).message}`]; } // only files touched in range; the first full index runs as a background job
-	return [...render(rowsSince(from, o.repo), o, now), ...missing];
+	const o = parseArgs(args);
+	return agentsTexts([o], now)[0]!;
 };
+/** The agents text for each of `asked`, from one read of the calls (it is the slow part). */
+export function agentsTexts(asked: Opts[], now: number): string[][] {
+	const from = Math.min(now - DAY, ...asked.map(o => columns(o.span, now)[0]!));
+	let missing: string[] = [];
+	try { indexAll(undefined, from); } catch (e) { missing = ["", `Incomplete: ${(e as Error).message}`]; } // only files touched in range
+	const rows = rowsSince(from);
+	return asked.map(o => [...render(rows.filter(r => r.cwd.toLowerCase().includes(o.repo.toLowerCase())), o, now), ...missing]);
+}
 /** The summary's session lines, from the index as it is (the health runner indexes the last day every ~10 min). */
 const sessions24 = (now: number): string[] => sessionLines(rowsSince(now - DAY), { span: "month", repo: "" }, now);
 /** The terminal host's release (from its command line in ps) and the live release (~/.phi/live): they differ until the host swaps

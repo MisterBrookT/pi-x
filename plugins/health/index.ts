@@ -4,7 +4,9 @@ import { readKnobs } from "../shared/config.ts";
 import { hostBridge, needsHost, quietly } from "../shared/host-services.ts";
 import { registerRenderer } from "../shared/message-renderer.ts";
 import { interval, stopInterval } from "../shared/timers.ts";
-import { usage, view, realSources, type HealthParts, type Sources } from "./home.ts";
+import { usage, type HealthParts } from "./home.ts";
+import { savedAt, savedView } from "./saved-views.ts";
+import { viewsRun } from "./child.ts";
 import { renderText } from "./view.ts";
 import { isBrookText, isEvening, hourKey, warnText, fileWarned, loadConfig, type HealthConfig, type WarnStore } from "./rules.ts";
 import { promptRecap, realPromptRecapSources, type ReleaseRow } from "./prompt-recap.ts";
@@ -35,7 +37,7 @@ export const MSG = "phi-health";
 const ONLY_BROOK = new Set([MSG, "phi-time"]);
 const ONLY_YOU = "only you";
 // The evening is by the minute (HH:MM), so check once a minute.
-const TICK_MS = 60_000;
+const TICK_MS = 60_000, SAVE_EVERY_MS = 10 * 60_000;
 /** The footer's evening mark: one moon (the page adds the tooltip "evening", health/web.ts). Empty outside the evening. */
 export const MOON = "☾";
 export function healthStatus(d: Date, c: HealthConfig): string {
@@ -59,7 +61,6 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
   let timer: ReturnType<typeof setInterval> | undefined, ui: ExtensionContext | undefined;
   const say = (text: string) => pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
   const tick = () => { setStatus(ui?.ui, MSG, healthStatus(now(), config()) || undefined); };
-  const sources = (): Sources => realSources(host().parts?.());
   pi.on("session_start", (_e, ctx) => {
     bridge.bind(pi);
     ui = ctx;
@@ -74,9 +75,10 @@ export default function health(pi: ExtensionAPI, opts: { now?: () => Date; confi
     tick(); clearInterval(timer); timer = setInterval(quietly(tick, pi), TICK_MS); timer.unref?.();
   });
   // brook 12-19: /health is one home with subviews (home.ts), replacing /pulse: summary, dev, <repo>, agents, mac, rhythm.
-  // Display only, read from caches so it opens at once.
+  // Display only: the last saved result (saved-views.ts), so it opens at once. Plain Pi has no health runner: there, asking starts a new one.
   pi.registerCommand?.("health", { description: `Health home: summary; ${usage()}`, handler: async (args: string) => {
-    const text = renderText(view(args, sources()));
+    const text = renderText(savedView(args));
+    if (!opts.now && !host().run && Date.now() - savedAt() > SAVE_EVERY_MS) viewsRun(true).catch(() => { /* logged by runChild */ });
     pi.sendMessage({ customType: MSG, content: text, display: true, details: { text } }, { triggerTurn: false });
   } });
   pi.registerCommand?.("prompt-recap", { description: "Read-only recap of local jobs, sessions, cached PR/CI, release state, blockers and today's local git evidence", handler: async (_args: string, ctx: ExtensionContext) => {

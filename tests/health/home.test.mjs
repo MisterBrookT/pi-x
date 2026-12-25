@@ -106,7 +106,7 @@ test("summary: one line per part, red first, subcommands named", () => {
 });
 
 test("hub route: GET /api/health[/view[/args]] answers the same sections as JSON; the relay forwards only those GETs", async () => {
-	const h = healthHub(() => src(), () => NOW)({});
+	const h = healthHub(args => view(args, src(), NOW))({});
 	const r = await h.route("GET", "/api/health/dev", async () => ({}));
 	assert.equal(r.status, 200);
 	assert.equal(r.body.view, "dev");
