@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Source copy of ~/Library/LaunchAgents/dev.brook.pix-nightly.plist: pi-x's own night run (scripts/nightly.mjs) at 05:30, after
      phi's (04:00, done by 04:58 on the six nights to 2026-12-25). Install: replace __HOME__, copy it there, then
-     launchctl bootstrap gui/$(id -u) <that file>. It runs pi-x's own live version, else the one inside phi's release. -->
+     launchctl bootstrap gui/$(id -u) <that file>. It runs pi-x's own live version. -->
 <plist version="1.0">
 <dict>
 	<key>Label</key>
@@ -20,7 +20,7 @@
 	<array>
 		<string>/bin/sh</string>
 		<string>-c</string>
-		<string>[ -f "$HOME/.mlschedule/net-init.sh" ] &amp;&amp; . "$HOME/.mlschedule/net-init.sh"; for d in "$HOME/.pix/live" "$HOME/.phi/live/personal"; do [ -f "$d/scripts/nightly.mjs" ] &amp;&amp; exec nice -n 10 /opt/homebrew/bin/node "$d/scripts/nightly.mjs"; done; echo "pix-nightly: no pi-x version found"; exit 1</string>
+		<string>[ -f "$HOME/.mlschedule/net-init.sh" ] &amp;&amp; . "$HOME/.mlschedule/net-init.sh"; for d in "$HOME/.pix/live"; do [ -f "$d/scripts/nightly.mjs" ] &amp;&amp; exec nice -n 10 /opt/homebrew/bin/node "$d/scripts/nightly.mjs"; done; echo "pix-nightly: no pi-x version found"; exit 1</string>
 	</array>
 	<key>StartCalendarInterval</key>
 	<dict>
