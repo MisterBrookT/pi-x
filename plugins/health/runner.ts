@@ -3,11 +3,12 @@ import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { kvGet, kvSet, logAdd } from "../shared/phidb.ts";
-import { configProblem } from "../shared/config.ts";
+import { configDefaults, configProblem, readConfig } from "../shared/config.ts";
 import { checkDisk, checkMemory, readFreeBytes, readMemory, readSwapBytes, readWakeMs, type MemoryState } from "./resources.ts";
 import { diskHints, indexRun, viewsRun } from "./child.ts";
 import { handOutIssues } from "./issue-tasks.ts";
 import { checkLostMessages } from "./lost-messages.ts";
+import { checkDaemon, checkMsgsync } from "./services.ts";
 import { devRepos } from "./dev-store.ts";
 import { githubLate, githubNight, readGithubNights } from "./github-nightly.ts";
 import { nightSources, trackNightly, type Nightly, type NightSource } from "./nightly-issues.ts";
@@ -92,12 +93,16 @@ export function checkReleaseChecks(o: { last: unknown; wokeAt: number; fetchFail
 }
 
 const fetchFails = () => Number(kvGet("release-fetch-fails", "0")) || 0;
+/** The 4u interval; the default when config.json does not load (the config check names that). */
+const roundMs = () => { try { return 1000 * readConfig().foryou.intervalSec; } catch { return 1000 * configDefaults().foryou.intervalSec; } };
 // No check for a signed-out account (brook 2026-12-25): he handles accounts himself, and /account shows it.
 export const CHECKS: Check[] = [
 	// brook 12-06: a config.json edit that breaks the schema while Phi runs: the running processes keep the last good one; say what to fix.
 	{ id: "config", run: () => { const p = configProblem(); return p ? { fail: `${p}; running sessions keep the last good config, a new one will not start` } : {}; } },
 	{ id: "sources", run: async () => checkSources((await store()).sourceRows()) },
 	{ id: "4u-model", run: async () => { const m = (await store()).getMeta("model_error"); return checkModel(m ? JSON.parse(m) : null); } },
+	{ id: "4u-daemon", run: async () => checkDaemon({ tick: (await store()).getMeta("tick"), everyMs: roundMs(), wokeAt: readWakeMs() }) },
+	{ id: "msgsync", run: () => checkMsgsync({ wokeAt: readWakeMs() }) },
 	{ id: "lost-messages", run: () => checkLostMessages() },
 	{ id: "nightly", run: () => checkNights(nights()) },
 	{ id: "pi-bump", run: () => checkPiBump(kvGet<Nightly | undefined>("nightly", undefined)) },
