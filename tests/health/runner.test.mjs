@@ -92,6 +92,14 @@ test("release: a broken upgrade check fails the release check, naming why", () =
 	assert.equal(checkRelease({ fetchFails: 0, deployFailed: "", upgradeBroken: "" }).fail, undefined);
 });
 
+// phi 2026-12-25: 57 notices in release.log never arrived (a 4u add, always refused). A rollback is a row now; no row or "" is nothing to report.
+test("a release that was rolled back is told, with both releases and the reason; it clears with the row", () => {
+	const ok = { fetchFails: 0, deployFailed: "" }, row = { release: "b65e5d6a+personal-01e204d1", to: "601c9d33+personal-3fb71655", why: "1 of 15 sessions not back within 2 min", at: 1 };
+	assert.match(checkRelease({ ...ok, rolledBack: row }).fail, /b65e5d6a\+personal-01e204d1 was rolled back to 601c9d33\+personal-3fb71655: 1 of 15 sessions not back within 2 min; see/);
+	assert.match(checkRelease({ ...ok, fetchFails: 5, rolledBack: row }).fail, /was rolled back.*git fetch failed/);
+	for (const none of [undefined, "", null, {}]) assert.equal(checkRelease({ ...ok, rolledBack: none }).fail, undefined);
+});
+
 // Since brook 12-06 the failures come from main as pinned, run before the bump; a reverted pi no longer hides them (12-25).
 test("a red night on a reverted pi: main's own failure and the bump each say their part", () => {
 	const n = { ok: false, text: "ratchet red", bump: { from: "1.6.0", to: "1.8.0", kept: false } };
