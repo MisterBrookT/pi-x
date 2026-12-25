@@ -19,6 +19,7 @@ session takes a new one by itself.
 - It only takes part when pi-x runs from `~/.pix/releases/<version>`.
 - It moves 15 seconds after `~/.pix/live` changed. An open question or a waiting message holds it in every mode.
 - phi and pi-x never both restart a session: the first one leaves the note `Symbol.for("pi.reload-asked")`, valid for 2 minutes.
+- A new version goes live only when it finds the newest model of every Claude and Codex family the running Pi lists (`scripts/newest-models.mjs`); otherwise the version before stays and the owner is told.
 - Each session records when it loaded; the last one to reach a new version writes `~/.pix/logs/merge-to-sessions.jsonl` (`times.ts`). `node scripts/update.mjs --status` prints the median of the last 20, red over 3 minutes. A version replaced by the next one before every session ran it has `replaced`: it counts as the slowest when that was over 3 minutes after its merge, else it is told next to the median. An update started by hand has `hand` and is left out.
 - A restart passes on the id that finished helpers report to (`shared/subagent-owner.ts`), so no result is lost.
 
