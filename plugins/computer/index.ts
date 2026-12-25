@@ -11,8 +11,6 @@
  */
 
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import type { AgentToolResult, AgentToolUpdateCallback, ExtensionAPI, ExtensionContext, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type, type Static } from "typebox";
@@ -23,7 +21,6 @@ import { type ComputerOperations, DEFAULT_BUDGET } from "./computer-api.ts";
 import { renderOutcome, runScript } from "./computer-runner.ts";
 import { boundScriptResult } from "./output.ts";
 import { hostServices, withSpecialistExposure } from "../shared/host-services.ts";
-import { checkPermissions, renderReport } from "./computer-permissions.ts";
 
 const BACKEND = "plugins/computer/bridge.ts";
 
@@ -64,7 +61,8 @@ interface BackendModule {
 	executeLaunchBrowser: BackendExecutor;
 	executeNavigateBrowser: BackendExecutor;
 	executeEvaluateBrowser: BackendExecutor;
-	ensureComputerUseSetup: (ctx: ExtensionContext, signal?: AbortSignal) => Promise<void>;
+	ensureComputerUseReady: (signal?: AbortSignal) => Promise<void>;
+	setupComputerUse: (ctx: ExtensionContext) => Promise<void>;
 	/** Kills the managed browser and clears cached state; absent in older backends. */
 	shutdownComputerUseSession?: () => Promise<void>;
 }
@@ -112,20 +110,6 @@ const bindOperations = (
 		evaluateBrowser: call(backend.executeEvaluateBrowser),
 	} as ComputerOperations;
 };
-
-const helperPath = () => join(homedir(), "Applications", "pi-computer-use.app");
-
-/** Reads the SIP-protected system TCC database. Read-only by construction. */
-const tccOperations = (pi: ExtensionAPI) => ({
-	platform: process.platform,
-	async query(sql: string) {
-		const result = await pi.exec("sqlite3", ["/Library/Application Support/com.apple.TCC/TCC.db", sql], {
-			timeout: 5000,
-		});
-		if (result.code !== 0) throw new Error(result.stderr.trim() || `sqlite3 exited ${result.code}`);
-		return result.stdout;
-	},
-});
 
 /**
  * Point the backend at a Chrome shim that adds `--use-mock-keychain`.
@@ -189,13 +173,14 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 	};
 
 	const check = async (ctx: ExtensionContext) => {
-		const report = await checkPermissions(tccOperations(pi));
 		const backend = await backendOnce();
-		const text = [
-			backend ? `\u2713 Backend ${BACKEND} loaded` : `\u2717 Backend ${BACKEND} not found`,
-			renderReport(report, helperPath()),
-		].join("\n");
-		ctx.ui.notify(text, report.ready && backend ? "info" : "warning");
+		if (!backend) return ctx.ui.notify(`Backend ${BACKEND} failed to load; run npm install in the Phi folder.`, "warning");
+		try {
+			await backend.setupComputerUse(ctx);
+			ctx.ui.notify("Computer use is ready.", "info");
+		} catch (error) {
+			ctx.ui.notify(error instanceof Error ? error.message : String(error), "warning");
+		}
 	};
 
 	/**
@@ -237,18 +222,8 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 				};
 			}
 
-			const report = await checkPermissions(tccOperations(pi));
-			// Pi may not be allowed to read the TCC database at all; then the helper's own check (ensureComputerUseSetup) decides.
-			if (!report.ready && !report.error) {
-				return {
-					content: [{ type: "text", text: renderReport(report, helperPath()) }],
-					details: { value: null, actions: 0, events: [], error: renderReport(report, helperPath()) },
-					isError: true,
-				};
-			}
-
 			suppressChromeKeychainPrompt();
-			await backend.ensureComputerUseSetup(ctx, signal);
+			await backend.ensureComputerUseReady(signal);
 
 			const runtime = createCuaRuntime({
 				operations: bindOperations(backend, toolCallId, signal, ctx),

@@ -201,7 +201,10 @@ export interface PlatformWaitForResponse {
 }
 
 export interface ComputerUsePlatformBackend {
-	ensureReady(ctx: ExtensionContext, state: PlatformReadyState, signal?: AbortSignal): Promise<PlatformReadyState>;
+	/** Throws when a permission is missing; never asks. */
+	ensureReady(state: PlatformReadyState, signal?: AbortSignal): Promise<PlatformReadyState>;
+	/** Asks the person at the screen for each missing permission. */
+	setupPermissions(ctx: ExtensionContext, signal?: AbortSignal): Promise<void>;
 	listApps(signal?: AbortSignal): Promise<PlatformApp[]>;
 	listRoots(query: PlatformRootQuery, signal?: AbortSignal): Promise<PlatformRoot[]>;
 	getFrontmost(signal?: AbortSignal): Promise<PlatformFrontmostResult>;

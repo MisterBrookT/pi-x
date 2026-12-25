@@ -1,7 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { ensurePermissions, type PermissionKind, type PermissionStatus } from "./permissions.ts";
 import { toBoolean, toFiniteNumber, toOptionalString } from "./coerce.ts";
-import type { PlatformReadyState } from "./platform-types.ts";
+import type { PlatformDiagnostics, PlatformReadyState } from "./platform-types.ts";
 import { HELPER_APP_PATH, macosHelper } from "./macos-helper.ts";
 import { assertPlatformArchitecture } from "./architecture.ts";
 
@@ -86,61 +86,69 @@ async function registerPermissions(signal?: AbortSignal): Promise<void> {
 	await macosHelper.command("registerPermissions", {}, { signal, timeoutMs: 15_000 });
 }
 
-export async function ensureMacosReady(
-	ctx: ExtensionContext,
-	state: PlatformReadyState,
-	signal?: AbortSignal,
-): Promise<PlatformReadyState> {
+async function startHelper(signal?: AbortSignal): Promise<PlatformDiagnostics> {
 	await macosHelper.ensureInstalled(signal);
 	if (!(await macosHelper.ensureDaemon(signal))) {
 		throw new Error(`pi-computer-use helper app daemon did not start. Helper app: ${HELPER_APP_PATH}`);
 	}
 	const helperDiagnostics = await macosHelper.ensureProtocol(signal);
 	assertPlatformArchitecture("macOS", helperDiagnostics);
+	return helperDiagnostics;
+}
 
-	const now = Date.now();
-	const cachedStatus = state.permissionStatus;
-	const canUseCachedPermissions =
-		cachedStatus?.accessibility &&
-		cachedStatus.screenRecording &&
-		now - state.lastPermissionCheckAt < 2_000;
-	if (canUseCachedPermissions) {
-		return { ...state, helperDiagnostics };
-	}
+const missingNames = (status: PermissionStatus): string[] =>
+	[...(status.accessibility ? [] : ["Accessibility"]), ...(status.screenRecording ? [] : ["Screen Recording"])];
+
+/** Before every computer call. A missing permission fails at once and never asks on screen: the call would wait for an answer nobody gives. */
+export async function ensureMacosReady(state: PlatformReadyState, signal?: AbortSignal): Promise<PlatformReadyState> {
+	const helperDiagnostics = await startHelper(signal);
+	const cached = state.permissionStatus;
+	if (cached && missingNames(cached).length === 0 && Date.now() - state.lastPermissionCheckAt < 2_000) return { ...state, helperDiagnostics };
 
 	let permissionStatus = await checkPermissions(signal);
-	let lastPermissionCheckAt = now;
-
-	if (!permissionStatus.accessibility || !permissionStatus.screenRecording) {
-		// Attribution "caller" means the helper is not running as the
-		// canonical installed app — grants would attach to the wrong identity.
-		const attributionHint = permissionStatus.source?.attribution === "caller"
-			? `Warning: the helper is not running as the installed pi-computer-use.app (executable: ${permissionStatus.source?.executablePath ?? "unknown"}). Grants made now would attach to the launching app instead. Restart Pi so the canonical helper is used.`
-			: undefined;
-		permissionStatus = await ensurePermissions(
-			ctx,
-			{
-				kinds: macosPermissionKinds,
-				copy: {
-					nonInteractiveError: (helperPath) => `pi-computer-use setup requires an interactive session. Start pi in interactive mode. ${GRANT_INSTRUCTIONS}\nHelper path: ${helperPath}`,
-					prompt: permissionPrompt,
-					incompleteError: (helperPath) => `pi-computer-use setup is incomplete. ${GRANT_INSTRUCTIONS} Helper path: ${helperPath}`,
-					readyMessage: "pi-computer-use is ready.",
-					stillMissing: missingPermissionMessage,
-				},
-				checkPermissions: (permissionSignal) => checkPermissions(permissionSignal ?? signal),
-				registerPermissions: (permissionSignal) => registerPermissions(permissionSignal ?? signal),
-				openPermissionPane: async (kind, permissionSignal) => {
-					await macosHelper.command("openPermissionPane", { kind }, { signal: permissionSignal ?? signal });
-				},
-				restartHelper: (permissionSignal) => macosHelper.restart(permissionSignal ?? signal),
-				permissionHint: attributionHint,
-			},
-			HELPER_APP_PATH,
-			signal,
-		);
-		lastPermissionCheckAt = Date.now();
+	if (missingNames(permissionStatus).length > 0) {
+		// A running helper keeps its old answer after the user turned a switch on; a new one reads it again.
+		await macosHelper.restart(signal);
+		permissionStatus = await checkPermissions(signal);
 	}
+	const missing = missingNames(permissionStatus);
+	if (missing.length > 0) {
+		throw new Error(
+			`The computer tool cannot run: ${missing.join(" and ")} ${missing.length > 1 ? "are" : "is"} off for pi-computer-use.app (${HELPER_APP_PATH}) in System Settings → Privacy & Security. ` +
+			"Only the user can turn this on. Do not retry: use another way (opencli, a CLI or an API).",
+		);
+	}
+	return { permissionStatus, lastPermissionCheckAt: Date.now(), helperDiagnostics };
+}
 
-	return { permissionStatus, lastPermissionCheckAt, helperDiagnostics };
+/** The setup dialog, only for a person who runs the check action: asks for each missing permission until it is on or he cancels. */
+export async function setupMacosPermissions(ctx: ExtensionContext, signal?: AbortSignal): Promise<void> {
+	await startHelper(signal);
+	const status = await checkPermissions(signal);
+	// Attribution "caller" means the helper is not running as the
+	// canonical installed app — grants would attach to the wrong identity.
+	const permissionHint = status.source?.attribution === "caller"
+		? `Warning: the helper is not running as the installed pi-computer-use.app (executable: ${status.source?.executablePath ?? "unknown"}). Grants made now would attach to the launching app instead. Restart Pi so the canonical helper is used.`
+		: undefined;
+	await ensurePermissions(
+		ctx,
+		{
+			kinds: macosPermissionKinds,
+			copy: {
+				nonInteractiveError: (helperPath) => `pi-computer-use setup requires an interactive session. Start pi in interactive mode. ${GRANT_INSTRUCTIONS}\nHelper path: ${helperPath}`,
+				prompt: permissionPrompt,
+				incompleteError: (helperPath) => `pi-computer-use setup is incomplete. ${GRANT_INSTRUCTIONS} Helper path: ${helperPath}`,
+				stillMissing: missingPermissionMessage,
+			},
+			checkPermissions: (permissionSignal) => checkPermissions(permissionSignal ?? signal),
+			registerPermissions: (permissionSignal) => registerPermissions(permissionSignal ?? signal),
+			openPermissionPane: async (kind, permissionSignal) => {
+				await macosHelper.command("openPermissionPane", { kind }, { signal: permissionSignal ?? signal });
+			},
+			restartHelper: (permissionSignal) => macosHelper.restart(permissionSignal ?? signal),
+			permissionHint,
+		},
+		HELPER_APP_PATH,
+		signal,
+	);
 }
