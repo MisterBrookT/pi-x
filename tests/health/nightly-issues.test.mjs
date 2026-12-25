@@ -163,7 +163,7 @@ test("a closed issue is reopened when its file breaks again, and its 2 nights st
 
 test("the task: to the live session of the culprit's PR, else the repo's owner, else the lead; its text has the record and the limits", async () => {
 	const sent = [], deliver = async r => { sent.push(r); }, h = { repo: "phi", file: PIXELS, title: PIXELS, kind: "break", issue: 7, day: "d", culprit: { sha: "abc1234", pr: 9, title: "colors" } };
-	const owners = { lead: "main", repos: { phi: "app", "pi-x": "ext" }, checks: { memory: "ops", nightly: "app" }, skip: [], atOnce: 1 };
+	const owners = { asks: {}, lead: "main", repos: { phi: "app", "pi-x": "ext" }, checks: { memory: "ops", nightly: "app" }, skip: [], atOnce: 1 };
 	await assignTask(h, { issues: "o/r", owners, deliver, prSession: async () => "worker-1" });
 	await assignTask({ ...h, repo: "personal" }, { issues: "o/r", owners, deliver, prSession: async () => undefined });
 	await assignTask(h, { issues: "o/r", owners, prSession: async () => undefined, deliver: async r => { if (r.to === "app") throw new Error("gone"); sent.push(r); } });

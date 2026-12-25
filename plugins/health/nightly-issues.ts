@@ -14,7 +14,7 @@ import { execFile } from "node:child_process";
 import { kvGet, kvSet, logAdd } from "../shared/phidb.ts";
 import { readKnobs } from "../shared/config.ts";
 import { quietly } from "../shared/stale.ts";
-import { readOwners, repoOwner, type Owners } from "./owners.ts";
+import { ifStuck, readOwners, repoOwner, type Owners } from "./owners.ts";
 
 const HEALTH = "health"; // runner.ts HEALTH; not imported (runner imports this file)
 type Culprit = { sha?: string; pr?: number; title?: string; unknown?: string };
@@ -149,11 +149,11 @@ async function prSession(repo: string, pr?: number): Promise<string | undefined>
 }
 const culpritText = (c?: Culprit) => c?.sha ? `${c.pr ? `#${c.pr}` : c.sha.slice(0, 7)}${c.title ? ` (${c.title})` : ""}` : `unknown${c?.unknown ? ` (${c.unknown})` : ""}`;
 /** The one task message: what broke, the evidence and the limits (tools 12-25). */
-export function taskText(h: Handout & { title: string; issue: number }, issues: string, lead: string): string {
+export function taskText(h: Handout & { title: string; issue: number }, issues: string, stuck: string): string {
 	return [h.kind === "break" ? `${h.title} broke in the nightly; culprit: ${culpritText(h.culprit)}.` : `${h.title} is flaky${h.at ? `, in quarantine since ${h.at}` : ""}; make it reliable and remove its entry from tests/quarantine.json.`,
 		`Issue: https://github.com/${issues}/issues/${h.issue}. Rerun: ${REPOS[h.repo]?.rerun(h.file) ?? h.file}.`,
 		"Limits: a failing test first, the normal gate, never skip, loosen or delete a test.",
-		`Put "Fixes ${issues}#${h.issue}" in the PR. If you are on brook's work, start one worker for it. If stuck or unsure, say so on the issue and send ${lead} one message.`].join(" ");
+		`Put "Fixes ${issues}#${h.issue}" in the PR or commit. If you are on brook's work, start one worker for it. ${stuck}`].join(" ");
 }
 /** One handed-out file to its owner; a session that cannot be reached or started leaves it to the lead. Without an owners list it throws: the task waits for the next tick. */
 export async function assignTask(h: Handout & { title: string; issue: number; day: string }, o: { issues?: string; deliver?: Deliver; prSession?: typeof prSession; owners?: Owners } = {}): Promise<void> {
@@ -161,7 +161,7 @@ export async function assignTask(h: Handout & { title: string; issue: number; da
 	if (!issues) return;
 	const owners = o.owners ?? readOwners(), { lead } = owners;
 	const owner = await (o.prSession ?? prSession)(h.repo, h.culprit?.pr) ?? repoOwner(owners, REPOS[h.repo]?.name);
-	const alert = { from: HEALTH, key: `nightly-task:${h.title}`, text: taskText(h, issues, lead), run: h.day };
+	const alert = { from: HEALTH, key: `nightly-task:${h.title}`, text: taskText(h, issues, ifStuck(owners, owner)), run: h.day };
 	try { await deliver({ to: owner, ...alert }); }
 	catch (e) { if (owner === lead) throw e; await deliver({ to: lead, ...alert, text: `${owner} could not be started (${(e as Error).message}). ${alert.text}` }); }
 }

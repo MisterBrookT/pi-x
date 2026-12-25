@@ -33,7 +33,7 @@ test("a repo's owner, else the lead; a check that is not listed has none", () =>
 });
 
 test("a broken list says what is wrong", () => {
-	for (const [v, why] of [["{", /cannot be read/], [[], /must be an object/], [{ repos: {} }, /lead must be/], [{ ...LIST, repos: { app: 1 } }, /repos\.app must be/], [{ ...LIST, skip: "x" }, /skip must be/], [{ ...LIST, atOnce: 0 }, /atOnce must be/]]) {
+	for (const [v, why] of [["{", /cannot be read/], [[], /must be an object/], [{ repos: {} }, /lead must be/], [{ ...LIST, repos: { app: 1 } }, /repos\.app must be/], [{ ...LIST, skip: "x" }, /skip must be/], [{ ...LIST, atOnce: 0 }, /atOnce must be/], [{ ...LIST, send: "no" }, /send must be/], [{ ...LIST, asks: { app: 1 } }, /asks\.app must be/]]) {
 		put(v); assert.match(ownersProblem() ?? "", why, JSON.stringify(v));
 	}
 });
@@ -41,4 +41,14 @@ test("a broken list says what is wrong", () => {
 test("the health code names no session of its own", () => {
 	const dir = new URL("../../plugins/health/", import.meta.url);
 	for (const f of readdirSync(dir).filter(f => f.endsWith(".ts"))) assert.doesNotMatch(readFileSync(new URL(f, dir), "utf8"), /"(tools|phi-personal|hub)"/, f);
+});
+
+test("the off switch stops alerts, nightly tasks and issues, and /health says so", async () => {
+	put({ ...LIST, send: false }); const never = async () => assert.fail("sent");
+	const { applyResults } = await import("../../plugins/health/runner.ts"), { assignTask } = await import("../../plugins/health/nightly-issues.ts"), { handOutIssues } = await import("../../plugins/health/issue-tasks.ts");
+	assert.deepEqual(await applyResults([{ id: "disk", fail: "full" }], never), { sent: [] });
+	await assert.rejects(assignTask({ repo: "phi", file: "f", title: "f", kind: "break", issue: 1, day: "d" }, { issues: "o/r", deliver: never, prSession: async () => undefined }), /switched off/);
+	await assert.rejects(handOutIssues({ read: never, deliver: never }), /switched off/);
+	assert.match(ownersProblem(), /go to nobody: switched off in owners\.json/);
+	put({ ...LIST, send: true }); assert.equal(ownersProblem(), undefined);
 });
