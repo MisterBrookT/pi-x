@@ -5,9 +5,7 @@ import type { AgentBeforeSettleEvent, ExtensionAPI } from "@earendil-works/pi-co
 import { pluginEligibility } from "../shared/model-scope.ts";
 import { interval } from "../shared/timers.ts";
 import { isAuto } from "../shared/auto-model.ts";
-import { PROVIDERS } from "../shared/provider-ids.ts";
-/** pi-auto first whichever name is current, so the model list keeps showing the new name. */
-const AUTO_PROVIDERS = [PROVIDERS.auto.current, PROVIDERS.auto.other].sort((a, b) => Number(b.startsWith("pi-")) - Number(a.startsWith("pi-")));
+import { PROVIDERS, bothNames } from "../shared/provider-ids.ts";
 import { sessionRole } from "../shared/session-role.ts";
 import { decide, familyOf, type Model } from "./route-decide.ts";
 import { entryFor, readRoleModels, resolveEntry, roleList, setModelUsable } from "../shared/role-models.ts";
@@ -129,9 +127,9 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	// The footer reads the routed entry's level here too: only this file knows the session's role.
 	pi.events?.on("phi:auto-model:query", (q: any) => { q.model = effective; if (effective) q.thinking = autoThinking(key(effective), role); });
 	capAtRegistration();
-	// Auto answers under both provider names, pi-auto first (phi's model list shows the first): a session saved on either
-	// resumes as Auto; an unregistered one would silently fall back to the last real model.
-	for (const provider of AUTO_PROVIDERS) pi.registerVirtualModel?.({ provider, id: "auto", name: "Auto", contextWindow: contextLimit(), thinkingLevels: ["off", "low", "medium", "high"],
+	// Both provider names are registered when a session opens, so one saved on either resumes as Auto (without its name Pi
+	// silently takes the last real model). session_start then drops the name this session does not use: one Auto in the list.
+	for (const provider of bothNames(PROVIDERS.auto.current)) pi.registerVirtualModel?.({ provider, id: "auto", name: "Auto", contextWindow: contextLimit(), thinkingLevels: ["off", "low", "medium", "high"],
 		async route(request, ctx) {
 			registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; role = roleOf(ctx);
 			const d = await now(), [provider, id] = splitModelKey(d.model);
@@ -158,6 +156,8 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	for (const ev of ["turn_start", "turn_end", "message_end", "agent_end"] as const) pi.on(ev as any, (_e: any, ctx: any) => { fresh(ctx?.model, ctx?.modelRegistry); });
 
 	pi.on("session_start", async (_e, ctx) => {
+		const used = isAuto(ctx.model) ? ctx.model!.provider : PROVIDERS.auto.current;
+		for (const name of bothNames(used)) if (name !== used) pi.unregisterVirtualModel?.(name, "auto");
 		// Already in place since Auto was registered (capAtRegistration); this is the check, and the fallback if Pi changes shape.
 		const wrapped = installContextCap(ctx.modelRegistry);
 		// The session's own model object may still carry an older cap (it was lowered in place): take the catalog's value.

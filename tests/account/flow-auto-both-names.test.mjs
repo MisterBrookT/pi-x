@@ -37,7 +37,7 @@ for (const provider of ["phi-auto", "pi-auto"]) {
 		const m = h.session.model;
 		assert.equal(`${m?.provider}/${m?.id}`, `${provider}/auto`, "resumes on Auto, not the last real model");
 		assert.ok(isAuto(m));
-		assert.deepEqual(h.session.modelRuntime.getModels().filter(x => x.id === "auto" && isAuto(x)).map(x => x.provider), ["pi-auto", "phi-auto"], "pi-auto is listed first");
+		assert.deepEqual(h.session.modelRuntime.getModels().filter(isAuto).map(x => x.provider), [provider], "one Auto in the list, the session's own");
 	});
 }
 

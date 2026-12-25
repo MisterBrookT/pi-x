@@ -11,6 +11,8 @@ const shellTail = "~/w/t/phi\n$ ls\nREADME.md package.json\nphi  main (base) is 
 test("a pane whose last lines are Pi's (resume hint or footer) and has no agent is dead; a running Pi or a shell is not", () => {
 	assert.equal(deadPiPane({ agent: "" }, quitTail), true);
 	assert.equal(deadPiPane({ agent: "" }, crashTail), true);
+	const autoRow = p => `──────\n${p}\nphi  main (base)\n`; // only Auto's name tells
+	for (const p of ["(phi-auto) auto", "(pi-auto) auto"]) assert.equal(deadPiPane({ agent: "" }, autoRow(p)), true, p);
 	assert.equal(deadPiPane({ agent: "Pi" }, quitTail), false, "a live Pi");
 	assert.equal(deadPiPane({ agent: "" }, shellTail), false, "plain shell work");
 	assert.equal(deadPiPane({ agent: "" }, quitTail + "\n$ git status\nOn branch main\nnothing to commit\n$ ls\na b c\n$ pwd\n/x\n"), false, "brook used the shell after Pi");
