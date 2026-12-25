@@ -43,7 +43,6 @@
       "./plugins/subagents/index.ts",
       "./plugins/web/index.ts",
       "./plugins/resume/index.ts",
-      "./plugins/state/index.ts",
       "./plugins/chat/index.ts",
       "./plugins/phi-anthropic/index.ts",
       "./plugins/phi-codex/index.ts",

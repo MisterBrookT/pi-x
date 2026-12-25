@@ -4,32 +4,30 @@
 import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, utimesSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const events = mkdtempSync(join(tmpdir(), "agents-"));
 process.env.STATE_EVENTS = events;
-const { emit, read, pathOf } = await import("../../state/index.ts");
-const { commandLabel, isTest, report, reportLines, find, todayLines, prune, KEEP_DAYS } = await import("../../state/agents.ts");
-const { run, when } = await import("../../scripts/agents.mjs");
+const { read, pathOf } = await import("../../state/index.ts");
+
 const fake = () => {
 	const h = {}, bus = {};
 	const pi = { on: (n, f) => { (h[n] ??= []).push(f); }, getSessionName: () => "phi-ui", events: { emit: (n, d) => (bus[n] ?? []).forEach(f => f(d)), on: (n, f) => { (bus[n] ??= []).push(f); } } };
 	return { pi, h, bus };
 };
 
-
 test("each event kind lands in the log: tool call, model time, waiting, reload, a helper's run and parent", async () => {
-	const state = (await import("../../plugins/state/index.ts")).default, usage = (await import("../../plugins/account/turns.ts")).default;
+	const { registerSessionEvents } = await import("../../plugins/remote/session/session-events.ts"), usage = (await import("../../plugins/account/turns.ts")).default;
 	const { BACKGROUND_STATE_QUERY } = await import("../../plugins/shared/background-state.ts");
 	const { pi, h } = fake();
 	const { registerServices } = await import("../../plugins/remote/session/services.ts");
 	registerServices(pi, [process.cwd()]);
-	state(pi); usage(pi);
+	registerSessionEvents(pi); usage(pi); // phi writes the session events, pi-x the `turn` event, into one file
 	pi.events.on(BACKGROUND_STATE_QUERY, s => { s.running = 1; s.subagents = 1; });
 	const file = "/s/--w--/2026-10-27T09-17-56-395Z_01a17ca6-eb29-711a-b6c6-db09ddee9aab/22e7747b-5ef0-499e-9a29-eb2a06825458/run-0/session.jsonl";
-	const ctx = { cwd: "/w/phi", model: { id: "auto", provider: "phi-auto" }, sessionManager: { getSessionId: () => "helper-1", getSessionFile: () => file } };
+	const ctx = { cwd: "/w/phi", model: { id: "auto", provider: "phi-auto" }, sessionManager: { getSessionId: () => "helper-1", getSessionName: () => "phi-ui", getSessionFile: () => file } };
 	const fire = (n, e = {}) => (h[n] ?? []).forEach(f => f({ type: n, ...e }, ctx));
 	fire("session_start", { reason: "startup" }); fire("before_agent_start", { prompt: "the secret prompt text" }); fire("agent_start");
 	fire("tool_execution_start", { toolCallId: "t1", toolName: "bash", args: { command: "cd /tmp/x && npm run check -- --token=hunter2" } });

@@ -217,11 +217,6 @@
       "count": 1
     }
   },
-  "plugins/state/index.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "plugins/subagents/open-runs.ts": {
     "complexity": {
       "count": 2
