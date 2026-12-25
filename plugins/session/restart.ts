@@ -49,7 +49,7 @@ export async function findSessionFile(id: string, sessionsDir?: string): Promise
 }
 
 // Read only role entries, not a whole long conversation into memory. Check that --session can resume before stopping Pi.
-async function savedIdentity(id: string): Promise<Saved> {
+export async function savedIdentity(id: string): Promise<Saved> {
 	const agentDir = process.env.PI_CODING_AGENT_DIR;
 	const file = await findSessionFile(id, process.env.PI_CODING_AGENT_SESSION_DIR ?? (agentDir ? join(agentDir, "sessions") : undefined));
 	if (!file) throw new Error(`No saved session file for ${id}: no file name or header id matches.`);
