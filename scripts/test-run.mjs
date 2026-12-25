@@ -12,10 +12,10 @@ const root = join(import.meta.dirname, "..");
 const HANG_MS = 180_000, QUARANTINED_HANG_MS = 60_000;
 // Force-exit: a teardown that threw left a server listening, and node waited on it for ever (2026-12-09).
 const TEST_FLAGS = ["--test-force-exit", `--test-timeout=${HANG_MS}`];
-/** The whole suite runs only in a night job; phi's still runs it until pi-x's own does. */
-const NIGHT_JOBS = ["dev.brook.pix-nightly", "dev.brook.phi-nightly"];
+/** On the Mac the whole suite runs only in phi's night job; pi-x's own night is a GitHub workflow (nightly.yml). */
+const NIGHT_JOB = "dev.brook.phi-nightly";
 export const FULL_RUN_REFUSED = "full run is nightly only; npm test runs the tests your change touches";
-export const fullRunAllowed = (env = process.env) => NIGHT_JOBS.includes(env.XPC_SERVICE_NAME);
+export const fullRunAllowed = (env = process.env) => env.XPC_SERVICE_NAME === NIGHT_JOB;
 const hermeticArgs = () => ["--import", join(root, "tests/helpers/hermetic.mjs")];
 const BROWSER_JOBS = 2;
 const BROWSER = /from ["']playwright["']|import\(["']playwright["']\)|chromium\.launch|webkit\.launch/;

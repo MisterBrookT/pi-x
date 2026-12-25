@@ -1,0 +1,143 @@
+name: nightly
+# brook 2026-12-26: the whole nightly tier runs here, not on his Mac. The shards and caches are test.yml's; the @mac files run on
+# macOS. The last job makes one result, artifact `nightly` (nightly.json, scripts/nightly.mjs); the health runner on the Mac
+# reads it, opens the issues and sends the alerts (plugins/health/github-nightly.ts).
+on:
+  schedule:
+    - cron: "43 19 * * *"  # 03:43 in China
+  workflow_dispatch:
+concurrency:
+  group: nightly-${{ github.ref }}
+permissions:
+  contents: read
+jobs:
+  shard:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # `name`: the last job is given the same names and reports one that is missing.
+        include:
+          - { name: own-1, args: --own --shard 1/3, os: ubuntu-latest }
+          - { name: own-2, args: --own --shard 2/3, os: ubuntu-latest }
+          - { name: own-3, args: --own --shard 3/3, os: ubuntu-latest }
+          - { name: phi-1, args: --phi --shard 1/2, os: ubuntu-latest, phi: true }
+          - { name: phi-2, args: --phi --shard 2/2, os: ubuntu-latest, phi: true }
+          - { name: mac, args: --mac, os: macos-latest, phi: true }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: nm
+        uses: actions/cache/restore@v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
+      - if: steps.nm.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+      - if: steps.nm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: node_modules
+          key: ${{ steps.nm.outputs.cache-primary-key }}
+      - if: matrix.phi
+        uses: actions/checkout@v4
+        with:
+          repository: MisterBrookT/phi
+          ref: main
+          path: .base
+          persist-credentials: false
+      - if: matrix.phi
+        run: npm ci --prefix .base --ignore-scripts --omit=dev --no-audit --no-fund
+      - if: matrix.phi
+        run: npm run link-base
+      - id: sel
+        run: |
+          n=$(node scripts/test.mjs ${{ matrix.args }} --tier nightly --browser --list-browser | tail -1)
+          echo "browser=$n" >> "$GITHUB_OUTPUT"; echo "browser files: $n"
+      - id: pw
+        if: steps.sel.outputs.browser != '0'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - if: steps.sel.outputs.browser != '0'
+        run: npx playwright install --with-deps chromium
+      - if: steps.sel.outputs.browser != '0' && steps.pw.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
+          key: ${{ steps.pw.outputs.cache-primary-key }}
+      # A failed file is in the result; the last job decides whether the night is red. A job that fails has another problem.
+      - run: node scripts/test.mjs ${{ matrix.args }} --tier nightly --browser --result ${{ runner.temp }}/result.json
+        continue-on-error: true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ matrix.name }}
+          path: ${{ runner.temp }}/result.json
+          if-no-files-found: ignore
+          overwrite: true
+  # The checks test.yml runs, each to its end.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      standalone: ${{ steps.standalone.outcome }}
+      checks: ${{ steps.checks.outcome }}
+      eslint-typed: ${{ steps.typed.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: nm
+        uses: actions/cache/restore@v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
+      - if: steps.nm.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+      - id: standalone
+        run: npm run test:standalone
+        continue-on-error: true
+      - id: checks
+        run: node scripts/checks.mjs
+        continue-on-error: true
+      - id: typed
+        run: node scripts/checks.mjs eslint-typed
+        continue-on-error: true
+  night:
+    if: always()
+    needs: [shard, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # As test.yml's last job: the quarantine PR.
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: result-*
+          path: ${{ runner.temp }}/results
+      - run: node scripts/nightly.mjs $RUNNER_TEMP/results $RUNNER_TEMP/nightly.json own-1 own-2 own-3 phi-1 phi-2 mac
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly
+          path: ${{ runner.temp }}/nightly.json
+          if-no-files-found: ignore
+          overwrite: true

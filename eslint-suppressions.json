@@ -252,11 +252,6 @@
       "count": 3
     }
   },
-  "scripts/nightly.mjs": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "scripts/smoke-live.mjs": {
     "complexity": {
       "count": 1

@@ -47,3 +47,10 @@ Why the personal plugins are the way they are. Same rules as the base's docs/dec
 - **Why:** issues were filed and nobody took them (7 open on 12-24).
 - **Cost:** a wrong culprit sends the task to the wrong session; that session says so on the issue.
 - **Rollback:** revert the pull request; the issues are still written.
+
+## 2026-12-26: pi-x's night runs on GitHub, not on the Mac
+
+- **Decision:** `.github/workflows/nightly.yml` runs the whole nightly tier at 03:43 China time in test.yml's shards, plus the checks, plus the `@mac` files on a macOS machine. Its last job writes one `nightly.json` and keeps `tests/quarantine.json` current by a pull request. The health runner on the Mac reads the result; issues, tasks and alerts still start there. The Mac's own job for pi-x is gone.
+- **Why:** a full suite loads brook's Mac for up to an hour and needs it awake.
+- **Cost:** no culprit search. A test that skips itself off macOS but has no `@mac` tag runs in no pi-x night.
+- **Rollback:** revert the pull request; phi's Mac night still runs this suite until phi moves too.
