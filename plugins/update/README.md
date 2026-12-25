@@ -19,6 +19,7 @@ session takes a new one by itself.
 - It only takes part when pi-x runs from `~/.pix/releases/<version>`.
 - It moves 15 seconds after `~/.pix/live` changed. An open question or a waiting message holds it in every mode.
 - phi and pi-x never both restart a session: the first one leaves the note `Symbol.for("pi.reload-asked")`, valid for 2 minutes.
+- Each session records when it loaded; the last one to reach a new version writes `~/.pix/logs/merge-to-sessions.jsonl` (`times.ts`). `node scripts/update.mjs --status` prints the median of the last 20, red over 3 minutes.
 - A restart passes on the id that finished helpers report to (`shared/subagent-owner.ts`), so no result is lost.
 
 ## Ownership
