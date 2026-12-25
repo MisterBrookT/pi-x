@@ -5,7 +5,7 @@ Outside senders cannot add or update 4u items. They can resolve an existing noti
 ## CLI
 
 ```
-node ~/.phi/live/personal/scripts/4u.mjs resolve --source <s> --key <k> [--why "..."]
+node ~/.pix/live/scripts/4u.mjs resolve --source <s> --key <k> [--why "..."]
 ```
 
 Stdout is one JSON line: `{"id": "...", "status": "resolved|not_found"}`. For `not_found`, `id` is empty. Exit codes: `0` for either result, `2` for bad arguments or a refused add, and `1` for a Phi failure.

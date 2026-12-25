@@ -17,7 +17,7 @@
     "test:slow": "node scripts/test.mjs --slow",
     "smoke:anthropic": "node scripts/smoke-phi-anthropic.mjs",
     "smoke:live": "node scripts/smoke-live.mjs",
-    "people:install": "mkdir -p ~/.local/bin && ln -sf ~/.phi/live/personal/plugins/foryou/people-cli.ts ~/.local/bin/people",
+    "people:install": "mkdir -p ~/.local/bin && ln -sf ~/.pix/live/plugins/foryou/people-cli.ts ~/.local/bin/people",
     "check": "node scripts/checks.mjs --changed",
     "test:standalone": "node --test tests/core/standalone-package.test.mjs \"tests/*/standalone.test.mjs\""
   },

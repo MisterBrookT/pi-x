@@ -10,8 +10,8 @@ set where the alert is made; the same alert always reaches the same session.
 
 ## Delivery
 
-`node ~/.phi/live/personal/scripts/alert.mjs send --to <session> --from <sender> --key <check:subject> --text "<line>"`
-`node ~/.phi/live/personal/scripts/alert.mjs fixed --to <session> --from <sender> --key <check:subject> [--text "<line>"]`
+`node ~/.pix/live/scripts/alert.mjs send --to <session> --from <sender> --key <check:subject> --text "<line>"`
+`node ~/.pix/live/scripts/alert.mjs fixed --to <session> --from <sender> --key <check:subject> [--text "<line>"]`
 
 - stdout one JSON line `{"status": "sent|unchanged|fixed|not_open", "to": "<session>", "started"?: true}`; exit 0 ok, 2 bad args (unknown session included), 1 phi failure.
 - The message goes to the owner's chat inbox (`plugins/chat/chat.ts` `send`). Same key and same text: sent once. `fixed` sends one note, only for a key that was sent.
