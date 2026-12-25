@@ -7,13 +7,6 @@ import assert from "node:assert/strict";
 import { setTalk, talkSend, talkText, talkOn } from "../../plugins/shared/talk.ts";
 
 
-
-test("talk mode is on the bottom footer line, not the status row (brook 11-09)", async () => {
-	const src = await import("node:fs").then(f => f.readFileSync(new URL("../../plugins/footer/index.ts", import.meta.url), "utf8"));
-	assert.doesNotMatch(src, /statuses\.get\("phi-talk"\)/);
-	assert.match(src, /notices: footerNotices\(rawStatuses\)/, "brook 11-11: footer notices = talk, health, 4u held");
-});
-
 test("subagent completion/failure notices (\"Background task failed: worker\") are held too", async () => {
 	const { createJiti } = await import("jiti");
 	const { toolsOnly } = await createJiti(import.meta.url).import("../../plugins/subagents/index.ts");

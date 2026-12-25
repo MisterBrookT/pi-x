@@ -13,7 +13,7 @@ import test from "node:test";
 const { refreshDev, readDev } = await import("../../plugins/health/dev-store.ts");
 const { repoStats, devSections, repoSections, phiNightly, devSummary } = await import("../../plugins/health/dev.ts");
 const { groupProcs, groupLine, macSections, parsePsTree } = await import("../../plugins/health/mac.ts");
-const { view, hostLine } = await import("../../plugins/health/home.ts");
+const { view, hostLine, claudeLine } = await import("../../plugins/health/home.ts");
 const { healthHub, relay } = await import("../../plugins/health/hub.ts");
 const { renderText, quantile } = await import("../../plugins/health/view.ts");
 
@@ -127,4 +127,14 @@ test("summary: one red line when the terminal host runs an older build than live
 	assert.equal(hostLine({ live: "a" }), undefined);
 	const [same] = view("", { ...src(), host: () => ({ running: "a", live: "a" }) }, NOW);
 	assert.ok(!same.lines.some(l => l.includes("terminal host")));
+});
+
+// brook 11-12: Fable 5.2 failed with 400 claude_code_version_too_old: phi-anthropic named an older Claude Code than the servers
+// took. OVER-TESTS.md row 6 (2026-12-25): a test of the Mac's own `claude` went red on every CLI update; it is a warning now.
+test("summary: a red line when the installed claude is newer than the version phi-anthropic sends, none otherwise", () => {
+	const line = "✗ claude is 2.1.330, phi-anthropic says 2.1.322: requests may fail with 400 claude_code_version_too_old; raise claudeCodeVersion in plugins/phi-anthropic/fingerprint.ts";
+	assert.ok(view("", src({ claude: () => ({ installed: "2.1.330", sent: "2.1.322" }) }), NOW)[0].lines.includes(line));
+	for (const [installed, sent] of [["2.1.322", "2.1.322"], ["2.1.99", "2.1.322"], ["2.1.322", "2.2.0"], [undefined, "2.1.322"]]) assert.equal(claudeLine({ installed, sent }), undefined, `${installed} ${sent}`);
+	assert.ok(claudeLine({ installed: "2.10.0", sent: "2.9.9" }), "compared as numbers");
+	assert.ok(!view("", src({ claude: () => { throw new Error("x"); } }), NOW)[0].lines.some(l => l.includes("claude")));
 });

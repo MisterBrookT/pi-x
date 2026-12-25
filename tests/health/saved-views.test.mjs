@@ -4,13 +4,16 @@
 // most once an hour, also after a failure, which keeps the old numbers.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 
 const dir = mkdtempSync(join(tmpdir(), "saved-views-")), sessions = join(dir, "sessions"); mkdirSync(sessions);
 process.env.PHI_HOME = dir; process.env.PHI_SESSIONS_DIR = sessions; process.env.PHI_HISTORY_DB = join(dir, "history.db");
+// A made-up `claude` first on PATH: the summary asks its version, and a test never runs the real one.
+const bin = join(dir, "bin"); mkdirSync(bin); process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
+writeFileSync(join(bin, "claude"), "#!/bin/sh\n[ \"$*\" = --version ] && echo '999.0.1 (Claude Code)'\n"); chmodSync(join(bin, "claude"), 0o755);
 const S = await import("../../plugins/health/saved-views.ts"), { kvSet, logRead } = await import("../../plugins/shared/phidb.ts"), { viewsRun } = await import("../../plugins/health/child.ts");
 const { render, parseArgs } = await import("../../plugins/health/time-report.ts"), { rowsSince } = await import("../../plugins/health/time-store.ts"), { agentsTexts } = await import("../../plugins/health/home.ts");
 const lines = a => S.savedView(a)[0].lines, kept = v => logRead(`health-view/${v}`);
@@ -38,6 +41,7 @@ test("the background worker saves every view; within the hour it leaves agents a
 	try {
 		assert.equal(await run(), "");
 		for (const v of ["", "dev", "mac", "phi", "agents", "agents day phi", "agents usage", "rhythm", "rhythm 7"]) assert.notDeepEqual(lines(v), ["First numbers are being collected."], v);
+		assert.match(lines("").join("\n"), /✗ claude is 999\.0\.1, phi-anthropic says \d+\.\d+\.\d+: /);
 		assert.match(lines("agents").join("\n"), /other/); assert.doesNotMatch(lines("agents phi").join("\n"), /other/);
 		await run(); assert.equal(kept("agents month").length, 1); assert.equal(kept("rhythm 14").length, 1); assert.equal(kept("mac").length, 2);
 		for (const v of ["agents", "rhythm"]) kvSet(`health-view-tried/${v}`, 0);

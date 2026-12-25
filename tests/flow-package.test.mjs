@@ -2,64 +2,52 @@
 // brook 2026-12-11: "every extra extension like subagents should move to phi-brook": these cases moved from phi's tests/flow-package.test.mjs with the plugins they test.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile, readdir, access } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { EventEmitter } from "node:events";
 const root=new URL("../",import.meta.url);
 // brook 2026-11-24/25: goal and pin go; todo stays ("todo is absolutely good").
 test("Phi exposes only its focused capability set",async()=>{const j=JSON.parse(await readFile(new URL("package.json",root)));const e=j.pi.extensions.join("\n");for(const x of ["./plugins/subagents/index.ts","./plugins/job/index.ts","./plugins/todo/index.ts"]) assert.ok(e.includes(x));for(const gone of ["goal","artifacts"]) assert.ok(!e.includes(`./plugins/${gone}/`),gone);assert.equal(j["pi-subagents"],undefined);assert.equal(j.pi.skills,undefined);});
 
-test("slash commands stay minimal", async () => {
-  const capabilities = await readFile(new URL("plugins/core/capabilities.ts", root), "utf8");
-  const fast = await readFile(new URL("plugins/fast-mode/index.ts", root), "utf8");
-  const upstream = await readFile(new URL("plugins/subagents/index.ts", root), "utf8");
-  const todo = await readFile(new URL("plugins/todo/index.ts", root), "utf8");
-  const smartEditor = await readFile(new URL("plugins/editor/index.ts", root), "utf8");
-  for (const dependency of ["pi-subagents", "@narumitw/pi-lsp"]) assert.match(upstream, new RegExp(dependency));
-  // Web access is Phi's own engine now, not a bundled upstream package.
-  assert.match(await readFile(new URL("plugins/web/index.ts", root), "utf8"), /registerWebTools/);
-  assert.doesNotMatch(upstream, /pi-web-access/);
-  assert.match(upstream, /property === "registerCommand"/);
-  assert.match(upstream, /PI_SUBAGENT_MAX_DEPTH/);
-  // Tool on/off lives in /tool alone. The per-family toggles were removed
-  // because they duplicated it and wrote to a record that could contradict it.
-  const toolPanel = await readFile(new URL("plugins/core/tool.ts", root), "utf8");
-  assert.match(toolPanel, /registerCommand\("tool"/);
-  for (const removed of ["websearch", "computer", "mcp"]) {
-    assert.doesNotMatch(capabilities, new RegExp(`registerCommand\\("${removed}"`));
-  }
-  assert.doesNotMatch(capabilities, /registerCommand\("subagent-config"/);
-  // Fast mode is a /tool row: /tool fast on|off|status (tests/tool-capability-integration).
-  // Plain Pi exposes /fast to explain why the provider controls need Phi.
-  assert.match(fast, /registerCommand\("fast"/);
-  for (const verb of ["on", "off", "status"]) assert.match(fast, new RegExp(`registerCapabilityAction\\(pi, "fast", \\{ verb: "${verb}"`));
-  assert.match(toolPanel, /getArgumentCompletions/);
-  // brook 11-09: roles inherit the parent's model and effort, so the per-role picker is gone.
-  assert.doesNotMatch(upstream, /configureSubagentRoles|registerCapabilityAction\(pi, "subagent"/);
-  assert.doesNotMatch(capabilities, /critic/);
-  assert.match(todo, /registerCommand\("todo"/);
-  assert.doesNotMatch(todo, /registerCommand\("todos"/);
-  assert.match(todo, /Usage: \/todo \[on\|off\]/);
-  assert.match(todo, /name: "update_plan"/);
-  assert.match(todo, /getArgumentCompletions/);
-  assert.doesNotMatch(smartEditor, /registerHistoryCompletion|historySuggestion/, "no history-based suggestions");
-  assert.match(smartEditor, /CURSOR_MARKER/);
-  assert.match(smartEditor, /editorTheme\.selectList\.description/);
-  assert.doesNotMatch(smartEditor, /uiTheme\.fg/);
-  assert.match(smartEditor, /super\(tui, editorTheme, keybindings\)/);
-  await access(new URL("plugins/question/index.ts", root));
+/** What a plugin registers on a fake Pi. `host`: what the Phi app adds for that plugin; without it, plain Pi. */
+async function registered(name, host) {
+  const { default: plugin } = await import(`../plugins/${name}/index.ts`);
+  const tools = new Map(), commands = new Map(), bus = new EventEmitter();
+  const events = { on: (n, f) => { bus.on(n, f); }, emit: (n, d) => { bus.emit(n, d); } }; // Pi's own bus would load all of Pi
+  if (host) events.on(`phi:host:${name}`, part => Object.assign(part, host));
+  const known = { events, registerTool: t => tools.set(t.name, t), registerCommand: (n, c) => commands.set(n, c) };
+  const pi = new Proxy(known, { get: (o, k) => o[k] ?? (() => {}) });
+  plugin(pi);
+  return { pi, commands, names: { commands: [...commands.keys()].sort(), tools: [...tools.keys()].sort() } };
+}
+
+// brook 2026-12-25 (OVER-TESTS.md row 10): "rewrite as behaviour first". Subagents: tests/subagents/flow-upstream-wait.test.mjs;
+// phi's own /tool: tests/core/flow-tool-capability-integration.test.mjs;
+// the editor: tests/editor/smart-editor.test.mjs.
+test("slash commands stay minimal: each plugin registers only these commands and tools", async () => {
+  const want = {
+    "fast-mode": { commands: ["fast"], tools: [] },
+    question: { commands: [], tools: ["question"] },
+    todo: { commands: ["todo"], tools: ["update_plan"] },
+    web: { commands: [], tools: ["fetch_content", "web_search"] },
+  };
+  for (const [name, names] of Object.entries(want)) assert.deepEqual((await registered(name)).names, names, name);
 });
 
-/**
- * The command list is the user-facing surface, so its size is a contract, not
- * an implementation detail. Verbs live under a parent command instead of
- * claiming another top-level name.
- */
+test("under the Phi app fast mode has no command of its own: on, off and status are actions of its /tool row", async () => {
+  const { host } = await import("../plugins/fast-mode/host.ts"), actions = [];
+  const { pi, names } = await registered("fast-mode", host());
+  assert.deepEqual(names, { commands: [], tools: [] });
+  pi.events.emit("phi:capability-actions:query", { capabilityId: "fast", actions }); // what /tool asks
+  assert.deepEqual(actions.map(a => a.verb).sort(), ["off", "on", "status"]);
+});
 
-/**
- * Computer use is a `/tool` capability, so its maintenance actions are verbs on
- * that row. A second top-level command would name one optional capability in
- * the command list twice over.
- */
-
+test("/todo completes on and off and answers anything else with its usage", async () => {
+  const { commands } = await registered("todo"), todo = commands.get("todo"), said = [];
+  assert.deepEqual(todo.getArgumentCompletions("o").map(o => o.value), ["on", "off"]);
+  assert.equal(todo.getArgumentCompletions("x"), null);
+  await todo.handler("maybe", { ui: { notify: (...a) => said.push(a) } });
+  assert.deepEqual(said, [["Usage: /todo [on|off]", "error"]]);
+});
 
 // tools 12-24: "THIRD_PARTY_NOTICES.md on main only links to projects": copied code needs its copyright and licence text.
 test("copied code carries its upstream copyright and licence text", async () => {
