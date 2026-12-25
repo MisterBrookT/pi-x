@@ -23,7 +23,9 @@ test("each view answers the body of today's route", async () => {
 		const still = b => JSON.parse(JSON.stringify(b).replace(/mac: [^"]*/g, "mac")); // load and memory change between two reads
 		assert.equal(r.code, 0, r.err); assert.deepEqual(still(r.body), still(want), a.join(" "));
 	}
-	const mac = run(env, "mac"); assert.equal(mac.code, 0); assert.ok(mac.body.sections.length && !mac.body.sections.some(s => s.title === "Error"), JSON.stringify(mac.body.sections).slice(0, 300));
+	const mac = run(env, "mac"); assert.equal(mac.code, 0); assert.ok(mac.body.sections.length);
+	// Its values come from macOS; elsewhere (CI is Linux) they cannot be read, which is a red section, not a crash.
+	assert.equal(mac.body.sections.some(s => s.title === "Error" && s.red), process.platform !== "darwin", JSON.stringify(mac.body.sections).slice(0, 300));
 });
 
 test("more than two arguments are refused with only an error", () => {
