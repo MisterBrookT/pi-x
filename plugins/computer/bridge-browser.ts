@@ -214,6 +214,7 @@ export async function performEvaluateBrowser(params: EvaluateBrowserParams): Pro
 		const successor = await refreshBrowserSnapshot(contextId, "evaluate_browser", { stateId: baseSnapshot.snapshotId, outline: baseSnapshot.outline });
 		const details: EvaluateBrowserDetails = {
 			tool: "evaluate_browser",
+			value: result.value,
 			baseStateId: baseSnapshot.snapshotId,
 			stateId: successor.details.stateId,
 			view: successor.details.view,
@@ -221,6 +222,6 @@ export async function performEvaluateBrowser(params: EvaluateBrowserParams): Pro
 			outline: successor.details.outline,
 			renderedOutline: successor.details.renderedOutline,
 		};
-		return { content: [...successor.content, { type: "text", text: `Evaluation value: ${JSON.stringify(result.value)}` }], details };
+		return { content: successor.content, details };
 	});
 }

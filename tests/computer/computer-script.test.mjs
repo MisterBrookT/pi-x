@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BudgetExceededError, DEFAULT_BUDGET, ScriptHaltedError, labelForRef } from "../../plugins/computer/computer-api.ts";
 import { createCuaRuntime } from "../../plugins/computer/computer-script.ts";
-import { extractEvaluationValue, renderOutcome } from "../../plugins/computer/computer-outcome.ts";
+import { renderOutcome } from "../../plugins/computer/computer-outcome.ts";
 import { stateIdOf, summarizeActions } from "../../plugins/computer/computer-terms.ts";
 import { ScriptCompileError, compileScript, runScript } from "../../plugins/computer/computer-runner.ts";
 
@@ -33,8 +33,8 @@ const createFakeOperations = (overrides = {}) => {
 		evaluateBrowser: (params) => {
 			calls.push({ name: "evaluateBrowser", params });
 			return Promise.resolve({
-				content: [{ type: "text", text: `@e1 page\nEvaluation value: ${JSON.stringify(["a", "b"])}` }],
-				details: { stateId: "S99" },
+				content: [{ type: "text", text: "@e1 page" }],
+				details: { stateId: "S99", value: ["a", "b"] },
 			});
 		},
 		...overrides,
@@ -156,16 +156,10 @@ test("summarizeActions produces a stable, human-readable summary", () => {
 	);
 });
 
-test("eval returns the parsed value, not the outline text", async () => {
+test("eval returns the value, not the outline text", async () => {
 	const { runtime } = runtimeFor();
 	const state = await runtime.cua.observe();
 	assert.deepEqual(await state.eval("[...document.links].map(a => a.href)"), ["a", "b"]);
-});
-
-test("extractEvaluationValue falls back to raw text for non-JSON", () => {
-	assert.deepEqual(extractEvaluationValue("x\nEvaluation value: {\"a\":1}"), { a: 1 });
-	assert.equal(extractEvaluationValue("x\nEvaluation value: undefined"), "undefined");
-	assert.equal(extractEvaluationValue("no marker here"), undefined);
 });
 
 test("every backend call and log line lands in the trace in order", async () => {
@@ -360,8 +354,8 @@ test("repeated eval on one binding follows the advancing epoch", async () => {
 				}
 				n += 1;
 				return Promise.resolve({
-					content: [{ type: "text", text: `Evaluation value: ${n}` }],
-					details: { tool: "evaluate_browser", stateId: `P${n}` },
+					content: [{ type: "text", text: "@e1 page" }],
+					details: { tool: "evaluate_browser", stateId: `P${n}`, value: n },
 				});
 			},
 		},
@@ -381,7 +375,7 @@ test("navigate also advances the binding so a following eval works", async () =>
 			navigateBrowser: () => Promise.resolve({ content: [{ type: "text", text: "@e1 page" }], details: { stateId: "P1" } }),
 			evaluateBrowser: (params) => {
 				seen.push(params.stateId);
-				return Promise.resolve({ content: [{ type: "text", text: "Evaluation value: true" }], details: { stateId: "P2" } });
+				return Promise.resolve({ content: [{ type: "text", text: "@e1 page" }], details: { stateId: "P2", value: true } });
 			},
 		},
 	});

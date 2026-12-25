@@ -88,6 +88,14 @@ export function applyOutputEnvelope<T>(tool: string, result: AgentToolResult<T>)
 	return { ...result, content: [{ type: "text", text: `${preview}\n\n${trailer}` }, ...images] };
 }
 
+/** A script's own result, cut for the model only: the script worked with whole values, and the whole text stays in a file. */
+export function boundScriptResult(text: string): { text: string; cut: boolean } {
+	if (new TextEncoder().encode(text).byteLength <= MODEL_TEXT_MAX_BYTES && text.split("\n").length <= MODEL_TEXT_MAX_LINES) return { text, cut: false };
+	const entry = storeOutput(text), preview = boundedPrefix(text, MODEL_PREVIEW_BYTES, MODEL_TEXT_MAX_LINES - 4);
+	const kept = entry.complete ? "whole text" : `first ${entry.storedBytes} bytes`;
+	return { cut: true, text: `${preview}\n\nresult cut: ${new TextEncoder().encode(preview).byteLength} of ${entry.totalBytes} bytes shown; ${kept}: ${entry.filePath}. Return only the fields you need.` };
+}
+
 export function boundToolError(tool: string, error: unknown): Error {
 	const message = error instanceof Error ? error.message : String(error);
 	const bytes = new TextEncoder().encode(message).byteLength;

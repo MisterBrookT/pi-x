@@ -162,6 +162,8 @@ export interface BrowserObservationDetails {
 
 export interface EvaluateBrowserDetails {
 	tool: "evaluate_browser";
+	/** What the expression returned, whole: it goes to the script, and only what the script returns goes to the model. */
+	value: unknown;
 	baseStateId: string;
 	stateId: string;
 	view: "full" | "diff";
