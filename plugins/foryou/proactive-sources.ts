@@ -11,8 +11,9 @@ import type { DingChat } from "./dingtalk-local.ts";
 // Same path as dingtalk-local.ts; not imported so this module never loads node:sqlite (the reader runs in a worker).
 const dingRoot = join(homedir(), "Library/Containers/5ZSL2CJU2T.com.dingtalk.mac/Data/Library/Application Support/DingTalkMac");
 import { readDingTalkIsolated } from "./dingtalk-worker.ts";
-import { hasFullDiskAccess, probeApp, reapWxDaemons, sealedReason } from "./access.ts";
+import { hasFullDiskAccess, probeApp, sealedReason } from "./access.ts";
 import { isLocked } from "./unlock.ts";
+import { wechatChats, wechatHowToRead, wechatMessages } from "./wechat-db.ts";
 
 const run = promisify(execFile);
 
@@ -132,100 +133,9 @@ const feishuAll: Adapter = {
 	},
 };
 
-/** WeChat session list -> one wechat source per recent group/private chat (no official accounts or folders). */
-export function parseWechatChats(json: unknown, o: { sinceSec: number; exclude?: string[]; max?: number }): Source[] {
-	const list = (json as { data?: { sessions?: any[] } })?.data?.sessions ?? [];
-	const skip = new Set(o.exclude ?? []);
-	return list
-		.filter(s => s?.username && (s.chat_type === "group" || s.chat_type === "private") && !/^gh_|holder$|^@|^notifymessage$/.test(String(s.username)) && !/holder$/.test(String(s.chat ?? "")) && Number(s.timestamp ?? 0) >= o.sinceSec && !skip.has(s.chat) && !skip.has(s.username))
-		.slice(0, o.max ?? 30)
-		.map(s => ({ kind: "wechat", id: String(s.username), name: `WeChat: ${String(s.chat ?? s.username).trim()}`, chat: s.chat_type }));
-}
-
-/** WeChat history -> Msg[], oldest first. In private chats the other side has an empty sender. */
-export function parseWechat(json: unknown): Msg[] {
-	const d = (json as { data?: { chat?: string; messages?: any[] } })?.data ?? {};
-	return (d.messages ?? [])
-		.filter(m => m && m.local_id != null)
-		.map(m => ({ id: String(m.local_id), time: String(m.time ?? ""), sender: String(m.sender || d.chat || "?").trim(), text: String(m.content ?? "").slice(0, 1500) }));
-}
-
-/**
- * Read WeChat. When a read fails or hangs, stop the wx daemon so the next check starts a fresh one
- * (a stuck daemon otherwise fails every check). Locked Macs read fine with Full Disk Access.
- */
-/**
- * One wechat-cli read. Sporadic failures (one chat at a time, about once a day) come from the wx daemon rebuilding its
- * decrypted message cache mid-read; a second try a moment later works. So: retry twice with backoff, then restart
- * the daemon and try once more. The thrown error keeps wechat-cli's own stderr, not just "Command failed".
- */
-export async function wechatRead(args: string[], deps: { exec?: (cmd: string, a: string[], o: object) => Promise<{ stdout: string }>; sleep?: (ms: number) => Promise<void> } = {}) {
-	const exec = deps.exec ?? run, sleep = deps.sleep ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)));
-	const once = async () => JSON.parse((await exec("wechat-cli", args, { maxBuffer: 1 << 24, timeout: 45_000 })).stdout);
-	let last: unknown;
-	for (const wait of [0, 1500, 4000]) {
-		if (wait) await sleep(wait);
-		try { return await once(); } catch (e) { last = e; }
-	}
-	await exec("wx", ["daemon", "stop"], { timeout: 10_000 }).catch(() => {});
-	try { return await once(); } catch (e) { last = e; }
-	const e = last as Error & { stderr?: string };
-	const why = String(e.stderr ?? "").trim().split("\n").filter(Boolean).at(-1);
-	throw new Error(why ? `${e.message.split("\n")[0]}: ${why.slice(0, 200)}` : e.message);
-}
-const wechatCli = (args: string[]) => wechatRead(args);
-
-const wechat: Adapter = {
-	fetch: src => wechat.fetchN!(src, 30),
-	fetchN: async (src, n) => parseWechat(await wechatCli(["msg", "get_message", JSON.stringify({ talker: src.id, limit: n })])),
-	howToRead: (src, refs) => `WeChat chat ${src.name} (${src.id}), read-only. Read with: wechat-cli msg get_message '{"talker":"${src.id}","limit":50}' (local_ids ${refs.join(",") || "n/a"}). Never send from the CLI; replies go through the desktop app after brook confirms.`,
-};
-
-const ordinaryChat = (s: any) => s?.username && (s.chat_type === "group" || s.chat_type === "private") && !/^gh_|holder$|^@|^notifymessage$/.test(String(s.username));
-/**
- * Names guard for the WeChat chat list. After some wx-daemon restarts, every chat comes back as its raw id
- * (10-28 12:00: 0 of 20 named), and judging then runs blind. Degraded = at least 2 ordinary chats that had a
- * name before now show only their id, and no ordinary chat has a name. A chat that never had a name is fine.
- * Recovery: one `wx daemon stop` (it restarts on the next read), at most once per cooldown, then one re-read.
- * Still degraded: throw, so this check reads no WeChat chat (cursors stay; the next check retries) and the
- * error goes to source health.
- */
-export function wechatNamesGuard(o: { cooldownMs?: number; now?: () => number } = {}) {
-	const named = new Set<string>();
-	let lastRecovery = -Infinity;
-	const degraded = (json: unknown) => {
-		const list = ((json as any)?.data?.sessions ?? []).filter(ordinaryChat);
-		const lost = list.filter((s: any) => named.has(s.username) && String(s.chat ?? s.username) === s.username);
-		const anyNamed = list.some((s: any) => s.chat && s.chat !== s.username);
-		return lost.length >= 2 && !anyNamed;
-	};
-	const learn = (json: unknown) => { for (const s of ((json as any)?.data?.sessions ?? []).filter(ordinaryChat)) if (s.chat && s.chat !== s.username) named.add(s.username); };
-	return async (read: () => Promise<unknown>, stopDaemon: () => Promise<unknown>) => {
-		let json = await read();
-		if (degraded(json)) {
-			const now = (o.now ?? Date.now)();
-			if (now - lastRecovery < (o.cooldownMs ?? 30 * 60_000)) throw new Error("WeChat chat names missing (wx-daemon lost contacts); recovery on cooldown, skipped this check");
-			lastRecovery = now;
-			await stopDaemon().catch(() => {});
-			json = await read();
-			if (degraded(json)) throw new Error("WeChat chat names missing (wx-daemon lost contacts) after one daemon restart; skipped this check");
-		}
-		learn(json);
-		return json;
-	};
-}
-const namesGuard = wechatNamesGuard();
-
-/** Recently active WeChat chats. Options: days (default 2), max (30), exclude (chat names or ids), me. */
-const wechatAll: Adapter = {
-	fetch: async () => [],
-	howToRead: () => "",
-	async expand(src) {
-		const days = Number(src.days ?? 2);
-		const list = parseWechatChats(await namesGuard(() => wechatCli(["msg", "get_msg_chat_list", "{}"]), () => run("wx", ["daemon", "stop"], { timeout: 10_000 })), { sinceSec: Date.now() / 1000 - days * 86400, exclude: src.exclude as string[] | undefined, max: Number(src.max ?? 30) });
-		return list.map(s => ({ ...s, ...(src.me ? { me: src.me } : {}) }));
-	},
-};
+/** WeChat chats and messages come from msg.db (wechat-db.ts). Options: file, days (default 2), max (30), exclude (chat names or ids), me. */
+const wechat: Adapter = { fetch: async src => wechatMessages(src, 30), fetchN: async (src, n) => wechatMessages(src, n), howToRead: wechatHowToRead };
+const wechatAll: Adapter = { fetch: async () => [], howToRead: () => "", expand: async src => wechatChats(src) };
 
 /** Gmail list+metadata responses -> Msg[], oldest first. */
 export function parseGmail(msgs: any[]): Msg[] {
@@ -434,10 +344,9 @@ export async function expandSources(sources: Source[], hooks: ExpandHooks = {}):
 	const out: Source[] = [];
 	const access = new Map<string, Promise<string | undefined>>();
 	const guard = hooks.guard ?? guardApp;
-	if (sources.some(x => /^wechat/.test(x.kind))) await reapWxDaemons().catch(() => 0);
 	for (const src of sources) {
 		const a = adapterFor(src);
-		const app = /^wechat/.test(src.kind) ? "wechat" : /^dingtalk/.test(src.kind) ? "dingtalk" : undefined;
+		const app = /^dingtalk/.test(src.kind) ? "dingtalk" : undefined;
 		if (app) {
 			if (!access.has(app)) access.set(app, guard(app));
 			const why = await access.get(app);

@@ -1,5 +1,5 @@
 /**
- * WeChat and DingTalk data is sealed while the Mac is locked, so the checker unlocks it first,
+ * DingTalk data is sealed while the Mac is locked, so the checker unlocks it first,
  * typing the Mac login brook saved in Keychain for the phone's Mac screen. The password only
  * goes through an environment variable to osascript; it is never logged or put in a prompt.
  */

@@ -18,6 +18,7 @@ flowchart LR
   db --> hub[hub.ts: phone 4u view] & mac[index.ts: Mac strip]
 ```
 
+- WeChat: `wechat-db.ts` reads msgsync's `msg.db` read-only (default `~/data/msg/msg.db`; another path: `file` on the WeChat source in `config.json`). No file: said once in the log, the other sources go on.
 - Store: `db.ts` (only writer), `proactive-store.ts`, `items.ts`
 - Filters and rules: `source-rules.ts`, `filter*.ts`, `fast-lane.ts`, `who.ts`
 - Memory: `proactive-memory.ts`, `memory-*.ts`

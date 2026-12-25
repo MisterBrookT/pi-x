@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { feishuAskChats, wechatAskChats, toUnix, underBudget, fromKnown } from "../../plugins/foryou/fast-lane.ts";
+import { feishuAskChats, toUnix, underBudget, fromKnown } from "../../plugins/foryou/fast-lane.ts";
 import { addLive } from "../helpers/fy-live.mjs";
 import { openInspector } from "../helpers/inspector.mjs";
 import { readLive } from "../../plugins/foryou/live-strip.ts";
@@ -27,19 +27,6 @@ test("fast lane, Feishu: one source per chat with an @/DM newer than its cursor"
 	] } };
 	const cur = { "feishu:oc_old@t": "2026-10-28 15:10" };
 	assert.deepEqual(feishuAskChats(json, k => cur[`${k}@t`]).map(s => [s.id, s.name, s.chat]), [["oc_g", "News", undefined], ["oc_dm", "Rook", "private"]]);
-});
-
-test("fast lane, WeChat: private chats and @-me groups with something new not from brook; plain groups wait", () => {
-	const sessions = [
-		{ username: "wxid_a", chat: "Reese", chat_type: "private", timestamp: 2000, last_sender: "" },
-		{ username: "wxid_b", chat: "seen", chat_type: "private", timestamp: 1000, last_sender: "" },
-		{ username: "wxid_c", chat: "mine", chat_type: "private", timestamp: 3000, last_sender: "brookzz" },
-		{ username: "1@chatroom", chat: "team", chat_type: "group", timestamp: 3000, summary: "[有人@我] 看一下" },
-		{ username: "2@chatroom", chat: "chat", chat_type: "group", timestamp: 3000, summary: "哈哈" },
-		{ username: "gh_x", chat: "official", chat_type: "private", timestamp: 3000 },
-	];
-	const out = wechatAskChats({ data: { sessions } }, k => (k === "wechat:wxid_b" ? 1000 : 0), ["brookzz"]);
-	assert.deepEqual(out.map(s => s.id), ["wxid_a", "1@chatroom"]);
 });
 
 test("fast lane: time parse, judge budget, Gmail only from known people", () => {

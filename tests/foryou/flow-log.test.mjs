@@ -32,7 +32,7 @@ const tmp = () => {
 	};
 	const c2 = db.insertItem({ title: "Review due Fri", source: "Gmail", sourceKey: "gmail:inbox" }, d, { kind: "direct-prompt" });
 	round("2026-11-15T10:01:00.000Z", [{ id: "1", source: "Feishu: G", sourceKey: "feishu:oc_1", time: "", sender: "B", text: "can you review?", verdict: "drop" }, { id: "2", source: "WeChat: A", sourceKey: "wechat:a@chatroom", time: "", sender: "x", text: "hi", verdict: "drop" }]);
-	round("2026-11-15T10:20:00.000Z", [{ id: "5", source: "Feishu: Bugs", sourceKey: "feishu:oc_2", time: "", sender: "bot", text: '<card title="Updated">**fixed** [log](https://x.y/z)</card>', verdict: "drop" }], [{ source: "WeChat: C", error: "Command failed: wechat-cli msg get_message {\"talker\":\"c\"}\n" }]);
+	round("2026-11-15T10:20:00.000Z", [{ id: "5", source: "Feishu: Bugs", sourceKey: "feishu:oc_2", time: "", sender: "bot", text: '<card title="Updated">**fixed** [log](https://x.y/z)</card>', verdict: "drop" }], [{ source: "WeChat: C", error: "Command failed: lark-cli im chat-messages {\"talker\":\"c\"}\n" }]);
 	round("2026-11-15T10:40:00.000Z", [{ id: "6", source: "Gmail", sourceKey: "gmail:inbox", time: "", sender: "PC", text: "review due", verdict: "pass", itemId: c2.id }]);
 	return d;
 };
@@ -41,7 +41,7 @@ test("log: one row per chat per round, readable text, short errors, the item 4u 
 	const { rows, stats } = filterLog(tmp(), { now: NOW });
 	assert.deepEqual(rows.map(r => [r.source, r.kind]), [["Gmail", "passed"], ["Feishu: Bugs", "model"], ["WeChat: C", "error"], ["Feishu: G", "model"], ["WeChat: A", "model"]]);
 	assert.deepEqual(rows[0].acts.map(a => [a.title, a.did, a.exact]), [["Review due Fri", "new", true]]);
-	assert.equal(rows[2].why, "wechat-cli msg get_message failed");
+	assert.equal(rows[2].why, "lark-cli im chat-messages failed");
 	assert.equal(readableText('<msg><appmsg><title>Art class</title><des>Sunday 2pm</des></appmsg></msg>'), "[link] Art class - Sunday 2pm");
 	assert.equal(rows[1].msgs[0].text, "[Updated] fixed log");
 	assert.equal(shortError("pi exited 143"), "model run killed");

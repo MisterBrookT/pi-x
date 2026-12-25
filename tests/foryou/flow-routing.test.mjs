@@ -147,22 +147,6 @@ test("regression: the judge is told to close a loop brook already answered himse
 	assert.match(p, /acted on: 整理44个事件类别 \(2026-10-15: Finished: replied with the list\)/, "the judge sees what was done, so it recognises the repeat");
 });
 
-test("regression: WeChat reads even while the Mac is locked, and a failed read restarts the stuck wx daemon", async () => {
-	const src = await import("../../plugins/foryou/proactive-sources.ts");
-	assert.equal(src.Paused, undefined, "no lock pause: with Full Disk Access a locked Mac reads fine");
-	const calls = [];
-	const sleep = async () => {};
-	await assert.rejects(src.wechatRead(["msg", "x"], { sleep, exec: async (c, a) => { calls.push([c, ...a]); if (c === "wechat-cli") throw Object.assign(new Error("Command failed: wechat-cli msg x"), { stderr: "Traceback...\nKeyError: 'data'\n" }); return { stdout: "" }; } }), /Command failed: wechat-cli msg x: KeyError: 'data'/, "the real cause is kept");
-	assert.deepEqual(calls.map(c => c.slice(0, 3).join(" ")), ["wechat-cli msg x", "wechat-cli msg x", "wechat-cli msg x", "wx daemon stop", "wechat-cli msg x"], "retry twice, then restart the daemon and try once more");
-	let n = 0;
-	assert.deepEqual(await src.wechatRead(["a"], { sleep, exec: async () => { if (n++ === 0) throw new Error("flake"); return { stdout: '{"ok":1}' }; } }), { ok: 1 }, "a one-off flake is retried away");
-	assert.deepEqual(await src.wechatRead(["a"], { exec: async () => ({ stdout: '{"code":0}' }) }), { code: 0 });
-});
-
-
-
-
-
 test("silence watch: a source kind with no good read for 6+ h shows as a problem", async () => {
 	const { silentSources, sourceKind } = await import("../../plugins/foryou/proactive.ts");
 	assert.deepEqual(["WeChat: 盟军四人帮", "Feishu", "Feishu meetings", "Gmail", "DingTalk: x", "model"].map(sourceKind), ["WeChat", "Feishu", "Feishu meetings", "Gmail", "DingTalk", ""]);

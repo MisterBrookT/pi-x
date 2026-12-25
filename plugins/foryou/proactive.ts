@@ -317,7 +317,7 @@ export function updateLine(it: Item, u: LoopUpdate, now = Date.now()): Record<st
 
 
 const PERMISSION = "Mac permission required";
-/** WeChat/DingTalk data blocked while the Mac is unlocked: the app's Full Disk Access grant is gone. One warning for all. */
+/** DingTalk data blocked while the Mac is unlocked: the app's Full Disk Access grant is gone. */
 export const FDA = "Phi lost Full Disk Access";
 export interface Problem { source: string; since: string; times: number; error: string }
 /** Plain words for a fetch error: a login that expired reads differently from a flaky network. */
@@ -351,8 +351,8 @@ export function healthSummary(state: Record<string, Problem>, after = 3): { text
 	const groups = new Map<string, Problem[]>();
 	const fda = Object.values(state).filter(p => p.error === FDA);
 	const out: { text: string; since: string }[] = [];
-	// One line, whatever the number of chats or apps: the fix is one switch in System Settings.
-	if (fda.length) out.push({ text: `${FDA}: ${[...new Set(fda.map(p => p.source.startsWith("WeChat") ? "WeChat" : "DingTalk"))].join(", ")} paused`, since: fda.map(p => p.since).sort()[0] });
+	// One line, whatever the number of chats: the fix is one switch in System Settings.
+	if (fda.length) out.push({ text: `${FDA}: DingTalk paused`, since: fda.map(p => p.since).sort()[0] });
 	for (const p of Object.values(state)) if (p.error !== FDA && p.times >= (p.error === PERMISSION ? 1 : after)) { const kind = p.source.startsWith("WeChat") ? "WeChat" : p.source.startsWith("DingTalk") ? "DingTalk" : p.source === "Gmail" ? "Gmail" : /model|pile|tidy/.test(p.source) ? "4u" : "Feishu"; const k = `${kind}: ${p.error}`; groups.set(k, [...(groups.get(k) ?? []), p]); }
 	return [...out, ...[...groups].map(([k, ps]) => ({ text: `${k} (${ps.length === 1 ? ps[0].source.replace(/^(WeChat|DingTalk): /, "") : `${ps.length} chats`})`, since: ps.map(p => p.since).sort()[0] }))];
 }
