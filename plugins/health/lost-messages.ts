@@ -9,7 +9,7 @@ import { kvGet, kvSet } from "../shared/phidb.ts";
 
 const HOUR_MS = 3_600_000, DAY_MS = 24 * HOUR_MS, SETTLE_MS = HOUR_MS / 2, CHUNK = 4 << 20;
 interface Sent { at: string; from: string; to: string; text: string }
-interface State { ran: number; upTo: string; waiting: Sent[]; lost: Sent[] }
+interface State { ran: number; upTo: string; waiting: Sent[]; lost: Sent[]; text?: string }
 const KEY = "health-lost-messages";
 /** The log's own time format, to the second. */
 const stamp = (ms: number) => new Date(ms).toLocaleString("sv-SE");
@@ -79,17 +79,26 @@ async function lookUp(list: Sent[], o: { root: string; sessions: string }): Prom
 	return { lost, waiting };
 }
 
-export async function checkLostMessages(o: { now?: number; root?: string; sessions?: string } = {}): Promise<{ fail?: string }> {
-	const now = o.now ?? Date.now(), root = o.root ?? chatRoot(), day = stamp(now - DAY_MS);
+function tellOf(lost: Sent[]): string {
+	const shown = lost.slice(-5).map(m => `${m.at.slice(5)} ${m.from} to ${m.to}`).join(", ");
+	return `${lost.length} chat message${lost.length === 1 ? "" : "s"} of the last 24 h never reached the receiver's session: ${shown}; the text is in ~/.pi/agent/chat/log.md`;
+}
+
+/** The next look: what was sent since the last one, and what still waited then. */
+async function look(s: State | undefined, now: number, o: { root: string; sessions: string }): Promise<State> {
+	const day = stamp(now - DAY_MS), upTo = stamp(now - SETTLE_MS), fresh = await sentSince(join(o.root, "log.md"), s && s.upTo > day ? s.upTo : day).catch(() => []);
+	const r = await lookUp([...s?.waiting ?? [], ...fresh.filter(m => m.at <= upTo)], o), lost = [...s?.lost ?? [], ...r.lost].filter(m => m.at > day);
+	// 2026-12-26: the alert came again each time an old message left the 24 h and the count fell. Only a newly lost one is news.
+	return { ran: now, upTo, waiting: r.waiting, lost, text: !r.lost.length && s?.text ? s.text : tellOf(lost) };
+}
+
+export async function checkLostMessages(o: { now?: number; root?: string; sessions?: string } = {}): Promise<{ fail?: string; run?: string }> {
+	const now = o.now ?? Date.now(), day = stamp(now - DAY_MS);
 	let s = kvGet<State | undefined>(KEY, undefined);
 	if (!s || now - s.ran >= HOUR_MS) {
-		const upTo = stamp(now - SETTLE_MS), fresh = await sentSince(join(root, "log.md"), s && s.upTo > day ? s.upTo : day).catch(() => []);
-		const r = await lookUp([...s?.waiting ?? [], ...fresh.filter(m => m.at <= upTo)], { root, sessions: o.sessions ?? join(homedir(), ".pi/agent/sessions") });
-		s = { ran: now, upTo, waiting: r.waiting, lost: [...s?.lost ?? [], ...r.lost].filter(m => m.at > day) };
+		s = await look(s, now, { root: o.root ?? chatRoot(), sessions: o.sessions ?? join(homedir(), ".pi/agent/sessions") });
 		kvSet(KEY, s);
 	}
-	const lost = s.lost.filter(m => m.at > day);
-	if (!lost.length) return {};
-	const shown = lost.slice(-5).map(m => `${m.at.slice(5)} ${m.from} to ${m.to}`).join(", ");
-	return { fail: `${lost.length} chat message${lost.length === 1 ? "" : "s"} of the last 24 h never reached the receiver's session: ${shown}; the text is in ~/.pi/agent/chat/log.md` };
+	const newest = s.lost.map(m => m.at).sort().at(-1);
+	return newest && newest > day ? { fail: s.text ?? tellOf(s.lost), run: newest } : {};
 }
