@@ -137,6 +137,7 @@ export function prune(home) {
 	return gone;
 }
 
+const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 /** The 4u service, only when its launchd entry runs from this link. -> what happened, or undefined. */
 export function restartDaemon(home, o = {}) {
 	const plist = o.plist ?? join(homedir(), "Library/LaunchAgents", `${DAEMON}.plist`), sh = o.spawn ?? spawnSync;
@@ -146,7 +147,8 @@ export function restartDaemon(home, o = {}) {
 	const before = pid(), r = sh("launchctl", ["kickstart", "-k", target], { encoding: "utf8", timeout: 30_000 });
 	if (r.status === 0) return "4u service restarted";
 	// kickstart can take longer than its limit on a busy Mac while the service did restart (2026-12-25): the process id says.
-	const now = pid();
+	let now = pid();
+	for (let i = 0; i < 15 && (!now || now === before); i++) { (o.sleep ?? pause)(2000); now = pid(); } // launchd starts the new one a moment later
 	return now && now !== before ? "4u service restarted (slowly)" : `4u service NOT restarted: ${(r.stderr || r.error?.message || "").trim()}`;
 }
 
