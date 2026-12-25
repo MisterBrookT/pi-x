@@ -70,3 +70,12 @@ test("read again right before sending: closed, not ready, paid, assigned, moved 
 	assert.equal(await readIssue(t, async () => JSON.stringify({ ...raw, state: "closed" })), undefined);
 	assert.equal((await readIssue(t, async () => JSON.stringify({ ...raw, state: "open" }))).assigned, true);
 });
+
+test("the counts of the last run are one line in /health", async () => {
+	const { kvGet, kvSet } = await import("../../plugins/shared/phidb.ts"), { issuesLine } = await import("../../plugins/health/issue-tasks.ts"), { view } = await import("../../plugins/health/home.ts");
+	assert.equal(issuesLine(), undefined); let got;
+	await handOutIssues({ owners: () => O, read: async () => [repo("app", issue(1), issue(2, "ready", "costs"))], load: () => ({}), save() {}, count: c => { got = c; } });
+	kvSet("health-issue-counts", got); assert.ok(kvGet("health-issue-counts"));
+	const src = { dev: () => undefined, mac: () => { throw new Error("no"); }, sessions: () => [], cores: 1, repos: () => [], issues: () => issuesLine() };
+	assert.match(view("", src)[0].lines.join("\n"), /- issues: 0 ready, 1 waiting for a lead, 1 blocked by a label/);
+});

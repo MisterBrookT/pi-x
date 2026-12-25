@@ -4,10 +4,11 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { accounts, outcomes, type AccountOutcome } from "../account/accounts.ts";
-import { kvGet, kvSet } from "../shared/phidb.ts";
+import { kvGet, kvSet, logAdd } from "../shared/phidb.ts";
 import { configProblem } from "../shared/config.ts";
 import { checkDisk, checkMemory, readFreeBytes, readMemory, readSwapBytes, readWakeMs, type MemoryState } from "./resources.ts";
 import { diskHints, indexRun, viewsRun } from "./child.ts";
+import { handOutIssues } from "./issue-tasks.ts";
 import { trackNightly, type Nightly } from "./nightly-issues.ts";
 import { checkOwner, readOwners, type Owners } from "./owners.ts";
 
@@ -135,6 +136,8 @@ export async function healthRun(o: { now?: Date; everyMs?: number; force?: boole
 	kvSet("health-run-at", now.getTime());
 	const results = await runChecks();
 	await trackNightly();
+	// No list or switched off: /health shows it in red (owners.ts ownersProblem). Anything else is tried again at the next run.
+	await handOutIssues().catch(e => { logAdd("health", { at: now.toISOString(), problem: `issues not handed out: ${(e as Error).message}` }); });
 	// brook 12-19: /health dev's cache (dev.ts), refreshed here in the background; a failure leaves the last data.
 	// Then the /health views are worked out from both and saved (saved-views.ts).
 	void Promise.allSettled([import("./dev-store.ts").then(d => d.refreshDev()), indexRun()]).then(() => viewsRun()).catch(() => { /* tried again at the next tick */ });

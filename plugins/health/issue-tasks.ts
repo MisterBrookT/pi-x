@@ -12,7 +12,7 @@ import type { DevRepo } from "./dev-repos.ts";
 import { devRepos } from "./dev-store.ts";
 import { ifStuck, readOwners, repoOwner, type Owners } from "./owners.ts";
 
-const READY = "ready", COSTS = "costs", OWNER = "owner:", STATE = "health-issue-tasks";
+const READY = "ready", COSTS = "costs", OWNER = "owner:", STATE = "health-issue-tasks", COUNTS = "health-issue-counts";
 export interface Issue { number: number; title: string; labels: string[]; createdAt: string; assigned?: boolean }
 /** `issues` undefined: the repo could not be read this time, so nothing about it changes. */
 export interface RepoIssues extends DevRepo { public?: boolean; issues?: Issue[]; error?: string }
@@ -85,9 +85,9 @@ async function stillDue(t: Task, o: Owners, again: TaskIo["again"]): Promise<boo
 }
 
 type Deliver = (r: { to: string; from: string; key: string; text: string; run?: string }) => Promise<unknown>;
-export interface TaskIo { owners: () => Owners; read: () => Promise<RepoIssues[]>; again: (t: Task) => Promise<Issue | undefined>; load: () => Given; save: (g: Given) => void; deliver: Deliver; now: () => number }
+export interface TaskIo { owners: () => Owners; read: () => Promise<RepoIssues[]>; again: (t: Task) => Promise<Issue | undefined>; load: () => Given; count?: (c: Plan["counts"]) => void; save: (g: Given) => void; deliver: Deliver; now: () => number }
 const realIo = (): TaskIo => ({
-	owners: readOwners, again: t => readIssue(t), load: () => kvGet<Given>(STATE, {}), save: g => { kvSet(STATE, g); }, now: Date.now,
+	owners: readOwners, again: t => readIssue(t), load: () => kvGet<Given>(STATE, {}), save: g => { kvSet(STATE, g); }, count: c => { kvSet(COUNTS, c); }, now: Date.now,
 	read: () => { const o = readOwners(); return Promise.all(devRepos().filter(r => Object.hasOwn(o.repos, r.name)).map(r => readRepo(r))); },
 	deliver: async r => (await import("../chat/alert.ts")).deliverAlert(r),
 });
@@ -95,10 +95,10 @@ const realIo = (): TaskIo => ({
 /** Send what is due. Each one is saved as soon as it is sent; one that reaches neither its owner nor the lead is tried again next time. */
 export async function handOutIssues(over: Partial<TaskIo> = {}): Promise<Plan> {
 	const io = { ...realIo(), ...over }, owners = io.owners(), plan = planTasks(await io.read(), owners, io.load());
-	io.save(plan.given);
+	io.save(plan.given); io.count?.(plan.counts);
 	for (const t of plan.send) {
 		if (!await stillDue(t, owners, io.again)) continue;
-		const at = io.now(), msg = { from: "health", key: `issue:${t.key}`, text: issueText(t, owners), run: String(at) };
+		const at = io.now(), msg = { from: "health", key: `issue:${t.key}`, text: issueText(t, owners), run: new Date(at).toISOString().slice(0, 10) }; // two processes at once: the same text on one day is delivered once
 		let to = t.to;
 		try { await io.deliver({ to, ...msg }); }
 		catch (e) {
@@ -111,11 +111,16 @@ export async function handOutIssues(over: Partial<TaskIo> = {}): Promise<Plan> {
 	return plan;
 }
 
+/** The summary's line: open issues by whom they wait for. */
+export function issuesLine(c = kvGet<Plan["counts"] | undefined>(COUNTS, undefined)): string | undefined {
+	return c && `issues: ${c.ready} ready, ${c.lead} waiting for a lead, ${c.brook} blocked by a label (costs, question)`;
+}
+
 /** What handOutIssues would do now, as text. Reads only. */
 export async function dryRun(over: Partial<TaskIo> = {}): Promise<string> {
 	const io = { ...realIo(), ...over }, owners = io.owners(), repos = await io.read(), p = planTasks(repos, owners, io.load());
 	return ["Would be sent now:", ...p.send.map(t => `- to ${t.to}: ${issueText(t, owners)}`), "", "Ready, waiting for its owner's earlier one:", ...p.wait.map(t => `- ${t.to}: ${t.key} ${t.title} (after ${t.behind.join(", ")})`), "",
-		`Already given: ${Object.entries(p.given).map(([k, v]) => `${k} (${v.to})`).join(", ") || "none"}`, `Counts: ${p.counts.ready} ready, ${p.counts.lead} waiting for a lead, ${p.counts.brook} waiting for brook`,
+		`Already given: ${Object.entries(p.given).map(([k, v]) => `${k} (${v.to})`).join(", ") || "none"}`, `Counts: ${p.counts.ready} ready, ${p.counts.lead} waiting for a lead, ${p.counts.brook} blocked by a label`,
 		...repos.filter(r => r.error).map(r => `NOT read: ${r.name}: ${r.error}`)].join("\n");
 }
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\/plugins\//, "/plugins/"))) void dryRun().then(t => console.log(t)).catch(error => { console.error(error); process.exitCode = 1; });
