@@ -4,7 +4,7 @@
 // (plain fields in Pi 1.3/1.4). Footer, compaction and dispatch all resolve models through it.
 // The number lives in the hub (brook 11-15: "base is 220k, codex and pi use it, claude use 1.5x"): hub/context.json,
 // linked to <pi dir>/context-limit.json by `./hub setup`. Without the file: DEFAULT below.
-import { PROVIDERS, currentProvider } from "../shared/provider-ids.ts";
+import { PROVIDERS, bothNames, currentProvider } from "../shared/provider-ids.ts";
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -37,7 +37,8 @@ function policy(): ContextPolicy {
   return value;
 }
 export function contextLimit(model?: { provider?: string; id?: string }, p = policy()): number {
-  return p.overrides[`${model?.provider}/${model?.id}`] ?? p.base;
+  // An override set for one name of a provider holds for its other name; the exact one first.
+  return [model?.provider ?? "", ...bothNames(model?.provider ?? "")].map(name => p.overrides[`${name}/${model?.id}`]).find(n => n !== undefined) ?? p.base;
 }
 const WRAPPED = Symbol.for("phi.contextCap");
 const GENERATION = Symbol("all-physical-context-cap");

@@ -4,9 +4,10 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { PROVIDERS, sameProvider } from "../plugins/shared/provider-ids.ts";
 
 /** Pi's provider -> the one of ours that serves the same models. */
-const PAIRS = { anthropic: "phi-anthropic", "openai-codex": "phi-codex" };
+const PAIRS = { anthropic: PROVIDERS.anthropic.current, "openai-codex": PROVIDERS.codex.current };
 const FORMS = { anthropic: /^claude-(?<family>[a-z]+)-(?<version>\d{1,2}(?:-\d{1,2})*)$/, "openai-codex": /^gpt-(?<version>\d+(?:\.\d+)*)-(?<family>[a-z]+)$/ };
 const order = (a, b) => a.localeCompare(b, "en", { numeric: true });
 
@@ -25,7 +26,7 @@ export function expected(all) {
 /** What is wrong, one text per family; a Pi that lists none of its own models is wrong too. pi-x resolves a family in two places:
  *  `resolve` (resolveEntry: models.yaml's roles, from the registered models) and `named` (resolveModel: web search, 4u, from the catalog). */
 export function outdated(all, resolve, named) {
-	const want = expected(all), ours = all.filter(m => Object.values(PAIRS).includes(m.provider));
+	const want = expected(all), ours = all.filter(m => Object.values(PAIRS).some(p => sameProvider(p, m.provider)));
 	const none = Object.keys(PAIRS).filter(pi => !want.some(w => w.provider === PAIRS[pi])).map(pi => `Pi lists no ${pi} model`);
 	const wrong = (w, got) => got === w.id ? [] : [`${w.provider}/${w.family} is ${got && got !== w.family ? got : "no model"}, Pi has ${w.id}`];
 	return [...new Set([...none, ...want.flatMap(w => [...wrong(w, resolve({ provider: w.provider, id: w.family }, ours).id),

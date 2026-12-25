@@ -4,6 +4,7 @@
 // usable account. A model brook picked locks its provider; when all its accounts are out it moves on only if
 // switch_when_locked_out, else it stops.
 // ACCOUNT: the same rules for every provider, each a spec.account key.
+import { currentKey } from "../shared/provider-ids.ts";
 import { ROUTING_DEFAULTS, type Family, type RoutingSpec } from "./routing-spec.ts";
 export type { Family };
 type Scope = "model" | "account";
@@ -47,7 +48,7 @@ export function live(events: Ev[], accounts: Acct[], now: number): Ev[] {
 
 /** The model's usable accounts in try order: fewest live sessions first when spreading (this session not counted), ties and no-spread in config.json order. */
 function pool(m: Model, accounts: Acct[], failed: Ev[], seats: Seat[], session: string, now: number, spread: boolean): string[] {
-	const out = (id: string) => failed.some(e => e.account === id && (e.scope === "account" || e.model === m.model));
+	const out = (id: string) => failed.some(e => e.account === id && (e.scope === "account" || currentKey(e.model) === currentKey(m.model)));
 	const count = new Map<string, number>();
 	if (spread) for (const s of seats) if (s.family === m.family && s.session !== session && now - s.at < LIVE_MS) count.set(s.account, (count.get(s.account) ?? 0) + 1);
 	return accounts.filter(a => a.family === m.family && a.usable && a.left !== 0 && !out(a.id))

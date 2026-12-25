@@ -1,6 +1,7 @@
 // account's config part (shared/config.ts): the `accounts` list, the `routing` section and the roles Auto falls back to when
 // the scope names no model (main, fallback). The rule's keys and defaults are one spec in routing-spec.ts; this builds the
 // schema nodes from it.
+import { PROVIDERS } from "../shared/provider-ids.ts";
 import { bool, list, num, obj, oneOf, str, type ConfigPart, type Node } from "../shared/config-nodes.ts";
 import { ROUTING_DEFAULTS, ROUTING_KEYS } from "./routing-spec.ts";
 
@@ -19,5 +20,5 @@ const ACCOUNTS_NODE = list(obj({
 export const config: ConfigPart = {
 	fields: { accounts: ACCOUNTS_NODE, routing: ROUTING_NODE },
 	defaults: { accounts: [{ id: "own", label: "brook" }], routing: ROUTING_DEFAULTS },
-	roles: { main: { provider: "phi-anthropic", family: "opus", version: "newest" }, fallback: { provider: "phi-codex", family: "sol", version: "newest" } },
+	roles: { main: { provider: PROVIDERS.anthropic.current, family: "opus", version: "newest" }, fallback: { provider: PROVIDERS.codex.current, family: "sol", version: "newest" } },
 };

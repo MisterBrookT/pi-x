@@ -30,7 +30,7 @@ import type { host } from "../fast-mode/host.ts";
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { piCatalog } from "../shared/pi-catalog.ts";
-import { PROVIDERS, bothNames, sameProvider } from "../shared/provider-ids.ts";
+import { PROVIDERS, bothNames, registerNames, sameProvider } from "../shared/provider-ids.ts";
 import { claudeAuth } from "./claude-auth.ts";
 import { createPhiAnthropicStream } from "./stream.ts";
 
@@ -111,15 +111,6 @@ export async function moveRetiredProvider(pi: ExtensionAPI, ctx: any): Promise<v
 	if (await pi.setModel(next)) { try { ctx.ui.notify(`Moved from ${from}${retired ? " (retired)" : ""} to ${PROVIDER_ID}/${id}`, "info"); } catch {} }
 }
 
-/** `pi --model claude-opus-5-5`: Pi refuses an id without a provider when two signed-in providers have it. So at such a start
- *  the other name waits until Pi has picked its model (session_start); every later load in the process registers both. */
-const STARTED = Symbol.for("pix.anthropic.started");
-const started = globalThis as { [STARTED]?: boolean };
-function bareModelStart(argv = process.argv): boolean {
-	const at = argv.indexOf("--model");
-	return !started[STARTED] && at >= 0 && !argv.includes("--provider") && !(argv[at + 1] ?? "").includes("/");
-}
-
 export default async function (pi: ExtensionAPI) {
 	bindAccountHost(pi);
 	const fast = hostPart<ReturnType<typeof host>>(pi, "fast-mode");
@@ -127,7 +118,7 @@ export default async function (pi: ExtensionAPI) {
 	const stream = createPhiAnthropicStream({ debug, fastModeActiveFor: fast.fastModeActiveFor, recordFastModeFallback: fast.recordFastModeFallback });
 
 	const auth = { apiKey: claudeAuth };
-	const register = (id: string) => pi.registerProvider({
+	registerNames(pi, PROVIDER_ID, id => pi.registerProvider({
 		id,
 		name: "Anthropic Subscription (phi)",
 		baseUrl: BASE_URL,
@@ -149,16 +140,10 @@ export default async function (pi: ExtensionAPI) {
 			maxTokens: m.maxTokens,
 			compat: m.compat as any,
 		})),
-	});
-	const waits = bareModelStart();
-	for (const id of bothNames(PROVIDER_ID)) if (id === PROVIDER_ID || !waits) register(id);
+	}));
 
 	// Usage is read by the always-running hub service (remote/hub/hub-service.ts), not by each session.
-	if (typeof pi.on === "function") pi.on("session_start", (_e, ctx) => {
-		if (waits && !started[STARTED]) register(PROVIDERS.anthropic.other);
-		started[STARTED] = true;
-		void quiet(() => moveRetiredProvider(pi, ctx), pi);
-	});
+	if (typeof pi.on === "function") pi.on("session_start", (_e, ctx) => { void quiet(() => moveRetiredProvider(pi, ctx), pi); });
 
 	if (debug) {
 		process.stderr.write(

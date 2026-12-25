@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type * as Yaml from "yaml";
 import { familyVersion, resolveModel } from "./models.ts";
-import { sameProvider } from "./provider-ids.ts";
+import { currentKey, sameProvider } from "./provider-ids.ts";
 
 // Where models.yaml and its stamps live: PHI_HOME when set, else the Phi host's home (hostServices(pi).phiHome, bound by the
 // plugin entry through bindRoleHome so a Phi session with PHI_HOME unset keeps ~/.phi/models.yaml), else Pi's agent dir
@@ -136,6 +136,11 @@ export function resolveEntry<T extends Named>(m: T, models: readonly Named[]): T
 	const hit = resolveModel({ provider: m.provider, family: m.id, version: "newest" }, models as Named[]);
 	return hit ? { ...m, id: hit.slice(m.provider.length + 1) } : m;
 }
+/** The entry under the provider name `models` lists it by: the other name of a provider resolves but is not listed. */
+export function listed<T extends Named>(m: T, models: readonly Named[]): T {
+	const same = models.filter(x => sameProvider(x.provider, m.provider) && x.id === m.id);
+	return !same.length || same.some(x => x.provider === m.provider) ? m : { ...m, provider: same[0]!.provider };
+}
 /** The entry of `list` a model came from: its exact id, else its family. */
 export function entryFor<T extends Named>(list: readonly T[] | undefined, model: Named): T | undefined {
 	const mine = list?.filter(x => sameProvider(x.provider, model.provider));
@@ -145,7 +150,7 @@ export function entryFor<T extends Named>(list: readonly T[] | undefined, model:
 /** The role's first entry present in `available` and not out of quota; when every signed-in entry is out, the first
  * signed-in one (its own error then says why). undefined = no list or none signed in. */
 export function pickForRole(role: string, available: { provider: string; id: string }[]): RoleModel | undefined {
-	const signed = (roleList(role) ?? []).map(m => resolveEntry(m, available)).filter(m => available.some(a => sameProvider(a.provider, m.provider) && a.id === m.id));
+	const signed = (roleList(role) ?? []).map(m => listed(resolveEntry(m, available), available)).filter(m => available.some(a => sameProvider(a.provider, m.provider) && a.id === m.id));
 	return signed.find(usable) ?? signed[0];
 }
 
@@ -212,7 +217,7 @@ export function setRole(role: string, list: RoleModel[]): RoleTable {
 	// brook 12-19: one row per model in a role; effort is set on that row.
 	const seen = new Set<string>();
 	for (const m of list) {
-		const key = `${m.provider}/${m.id}`;
+		const key = currentKey(`${m.provider}/${m.id}`);
 		if (seen.has(key)) throw new Error(`${key} is already in ${role}; change its effort instead`);
 		seen.add(key);
 	}

@@ -59,10 +59,10 @@ test("`pi --model claude-opus-5-5` still finds one provider; the other name foll
 	const argv = process.argv;
 	const load = async args => {
 		process.argv = ["node", "pi", ...args];
-		const ids = [], on = {}; await anthropic({ events: {}, on: (n, f) => { on[n] = f; }, registerProvider: c => ids.push(c.id) });
-		return { ids, start: () => on.session_start({}, {}) };
+		const ids = [], on = []; await anthropic({ events: {}, on: (n, f) => { if (n === "session_start") on.push(f); }, registerProvider: c => ids.push(c.id) });
+		return { ids, start: () => on.forEach(f => f({}, {})) };
 	};
-	delete globalThis[Symbol.for("pix.anthropic.started")]; // the sessions opened above
+	delete globalThis[Symbol.for("pix.providers.started")]; // the sessions opened above
 	try {
 		for (const args of [["--model", `pi-anthropic/${ID}`], ["--provider", "pi-anthropic", "--model", ID], ["-c"]]) assert.deepEqual((await load(args)).ids, NAMES, args.join(" "));
 		for (const args of [["--model", ID], ["--model", "opus-5-5:high"]]) {
@@ -71,9 +71,9 @@ test("`pi --model claude-opus-5-5` still finds one provider; the other name foll
 			pi.start(); assert.deepEqual(pi.ids, NAMES);
 			// The same process opens another session (/resume, /reload): a saved pi-anthropic must resolve then.
 			assert.deepEqual((await load(args)).ids, NAMES);
-			delete globalThis[Symbol.for("pix.anthropic.started")];
+			delete globalThis[Symbol.for("pix.providers.started")];
 		}
-	} finally { process.argv = argv; delete globalThis[Symbol.for("pix.anthropic.started")]; }
+	} finally { process.argv = argv; delete globalThis[Symbol.for("pix.providers.started")]; }
 });
 
 test("both names have the same models, login and stream, and send the same login", async () => {

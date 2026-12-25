@@ -7,7 +7,8 @@ import { subagentKnobs } from "./defaults.ts";
 import type { Job } from "./subagent-widget.ts";
 import { familyOf } from "../account/route-decide.ts";
 import { isAuto } from "../shared/auto-model.ts";
-import { pickForRole } from "../shared/role-models.ts";
+import { listed, pickForRole } from "../shared/role-models.ts";
+import { sameProvider } from "../shared/provider-ids.ts";
 import { childRoleBinding } from "../shared/session-role.ts";
 
 type Tool = Parameters<ExtensionAPI["registerTool"]>[0];
@@ -53,15 +54,16 @@ export function childModel(requested: string | undefined, parent: SubagentParent
   if (requested !== undefined) {
     const slash = requested.indexOf("/"), prov = slash > 0 ? requested.slice(0, slash) : undefined;
     const wanted = normalized(slash > 0 ? requested.slice(slash + 1) : requested);
-    const pool = [...parent.available, parent.model].filter(m => !prov || m.provider === prov);
+    const pool = [...parent.available, parent.model].filter(m => !prov || sameProvider(m.provider, prov));
     const hits = [...pool.filter(m => normalized(m.id) === wanted), ...pool.filter(m => normalized(m.id).endsWith(`-${wanted}`))];
-    const match = hits.find(m => m.provider === parent.model.provider) ?? hits[0];
+    const match = hits.find(m => sameProvider(m.provider, parent.model.provider)) ?? hits[0];
     if (!match) throw new Error(`model ${requested} is not a signed-in model; e.g. ${[...new Set(parent.available.map(m => `${m.provider}/${m.id}`))].slice(0, 8).join(", ")}`);
     chosen = match;
   } else if (agent) {
     const pick = pickForRole(agent, parent.available);
     chosen = pick ? autoFor(pick, parent.available) ?? pick : parent.model;
   }
+  chosen = listed(chosen, parent.available); // pi-subagents checks the child's model against the available list
   const knob = subagentKnobs(parent.knobs).thinking ?? "low";
   const thinking = chosen.thinking ?? (knob === "same" ? parent.thinking : knob);
   return `${chosen.provider}/${chosen.id}:${thinking}`;

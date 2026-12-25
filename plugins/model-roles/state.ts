@@ -3,6 +3,7 @@
 // Levels: roles (every role and its list) -> role (one role's ordered list: change, effort, add, remove, reorder, auto)
 // -> models (search all models, signed-in first) -> sign-in (an unsigned provider) | effort (off..xhigh) -> back to role.
 // brook 12-19: one row per model in a role. A model already in the role is `in list`; picking it edits that row's effort.
+import { sameProvider } from "../shared/provider-ids.ts";
 import { resolveEntry, STANDARD_ROLES, THINKING, type RoleModel, type RoleTable } from "../shared/role-models.ts";
 
 /** The roles shown: the standard ones, then any other key in the file. */
@@ -60,7 +61,7 @@ export class RolesState {
 	isAuto(role: string): boolean { return !this.table[role]; }
 	/** The entry with its family resolved to the model it means now. */
 	resolve<T extends { provider: string; id: string }>(m: T): T { return shownEntry(m, this.models); }
-	private same(entry: { provider: string; id: string }, m: { provider: string; id: string }): boolean { const r = this.resolve(entry); return r.provider === m.provider && r.id === m.id; }
+	private same(entry: { provider: string; id: string }, m: { provider: string; id: string }): boolean { const r = this.resolve(entry); return sameProvider(r.provider, m.provider) && r.id === m.id; }
 	signed(m: { provider: string; id: string }): boolean { return this.models.some(x => x.signed && this.same(m, x)); }
 	/** The first signed-in entry of a list (the active one). */
 	activeIndex(list: RoleModel[] | null | undefined): number { return list?.findIndex(m => this.signed(m)) ?? -1; }
@@ -157,8 +158,8 @@ export class RolesState {
 
 	private pickEffort(thinking: RoleModel["thinking"]): undefined {
 		const list = this.draft ?? [], old = list[this.target], picked = this.picked!;
-		// The row's own model picked again is an effort change: a family entry stays a family.
-		const m: RoleModel = { provider: picked.provider, id: old && this.same(old, picked) ? old.id : picked.id, thinking };
+		// The row's own model picked again is an effort change: a family entry stays a family, under the name it was written with.
+		const { provider, id } = old && this.same(old, picked) ? old : picked, m: RoleModel = { provider, id, thinking };
 		if (old) list[this.target] = m;
 		else list.push(m);
 		this.draft = list;

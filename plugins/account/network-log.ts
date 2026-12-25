@@ -3,6 +3,7 @@
 // Repeats are counted: per hour and cause, the first failure is written at once and the others as one row with their count when
 // that hour is over (until then they are in kv "network-failures-open"). Only fixed words, an error code and the host name are
 // kept, never a message, URL, header or proxy address.
+import { currentProvider } from "../shared/provider-ids.ts";
 import { kvUpdate, logAdd } from "./store.ts";
 
 const HOUR_MS = 3600_000;
@@ -54,7 +55,7 @@ export function noteNetworkFailure(provider: string, url: string, error: unknown
 	if (!why || errors.some(e => noted.has(e))) return;
 	for (const e of errors) noted.add(e);
 	try {
-		const u = new URL(url), what = { provider, host: u.hostname, ...why, proxy: proxied(u) }, key = JSON.stringify(what);
+		const u = new URL(url), what = { provider: currentProvider(provider), host: u.hostname, ...why, proxy: proxied(u) }, key = JSON.stringify(what);
 		const write: { row: Row; at: number }[] = [];
 		kvUpdate<Record<string, { from: number; row: Row }>>(OPEN, {}, open => {
 			write.length = 0;

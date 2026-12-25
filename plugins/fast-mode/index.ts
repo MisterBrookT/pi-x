@@ -1,3 +1,4 @@
+import { currentKey } from "../shared/provider-ids.ts";
 import { hostPart, needsHost } from "../shared/host-services.ts";
 import type { host } from "./host.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -51,8 +52,8 @@ export default function (pi: ExtensionAPI) {
   pi.on("model_select", (event, ctx) => {
     if (!isFastModeEnabled() || fastModeTarget(event.model) !== "anthropic" || fastModeActiveFor(event.model)) return;
     if (isRoleApply() || (event as { source?: string }).source === "restore") return;
-    const key = `${event.model.provider}/${event.model.id}`;
-    const said = (ctx.sessionManager?.getEntries?.() ?? []).some(e => e.type === "custom" && e.customType === WARNED && (e.data as { key?: string } | undefined)?.key === key);
+    const key = currentKey(`${event.model.provider}/${event.model.id}`);
+    const said = (ctx.sessionManager?.getEntries?.() ?? []).some(e => e.type === "custom" && e.customType === WARNED && currentKey((e.data as { key?: string } | undefined)?.key ?? "") === key);
     if (said) return;
     try { pi.appendEntry(WARNED, { key }); } catch { /* still say it */ }
     ctx.ui.notify(fastModeFellBack(event.model) ? `Anthropic rejected fast mode for ${event.model.id}; using normal speed` : `${event.model.id} does not support Anthropic fast mode; using normal speed`, "warning");
