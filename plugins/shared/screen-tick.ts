@@ -1,7 +1,7 @@
 // brook 11-20: "on the screen there should always be one spinner; every code change moves it back."
 // One clock for everything that repaints the Mac screen. While Pi's working loader runs (it repaints every 80 ms), Phi
 // rides it: no Phi timer repaints, frames come from Date.now(). Idle, one shared interval drives every subscriber at
-// the fastest period asked (80 ms with a spinner, 1 s for the time column / side chat), with one requestRender per tick.
+// the fastest period asked (80 ms with a spinner, 1 s for the time column), with one requestRender per tick.
 // Data work (subagent status reads, the Otty tab report) runs on the same interval, so there is never a second timer.
 import { interval, stopInterval } from "./timers.ts";
 

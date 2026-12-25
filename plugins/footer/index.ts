@@ -200,7 +200,7 @@ export default function (pi: ExtensionAPI) {
     const text = statusRowText(liveStatuses());
     // Jobs show only when idle.
     setPart(pi, "status", statusPart(text, working));
-    // The row's text even while working (statusPart is idle-only), for /btw's job line.
+    // The row's text even while working (statusPart is idle-only), for Phi's phone footer.
     setPart(pi, "statusText", text);
     refreshFooter();
   };
