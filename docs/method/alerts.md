@@ -6,7 +6,7 @@ set where the alert is made; the same alert always reaches the same session.
 | Sender | Rule | Owner |
 |---|---|---|
 | mlinfra watch (`watch*.toml`) | per check `notify = "<session>"` | runs, DGX, disk, dashboard -> mlinfra; merge-gate / CI -> the repo's session; kestrel-nightly -> kestrel |
-| health runner (`plugins/health/runner.ts` `OWNER`) | per check id | nightly, pi-bump, release -> phi; memory, disk -> hub. config, accounts, sources, and 4u-model have no alert recipient |
+| health runner (`plugins/health/runner.ts` `OWNER`) | per check id | nightly, pi-bump, release, release-checks -> phi; memory, disk -> hub. config, accounts, sources, and 4u-model have no alert recipient |
 
 ## Delivery
 

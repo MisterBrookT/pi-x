@@ -25,7 +25,7 @@ test("health alerts never change the 4u list", async () => {
 
 // brook 12-06 (config PR 2): + config, a config.json that breaks the schema while Phi runs.
 test("the checks are the small agreed list, Mac load is not one of them", () => {
-	assert.deepEqual(CHECKS.map(c => c.id), ["config", "accounts", "sources", "4u-model", "nightly", "pi-bump", "memory", "disk", "release"]);
+	assert.deepEqual(CHECKS.map(c => c.id), ["config", "accounts", "sources", "4u-model", "nightly", "pi-bump", "memory", "disk", "release", "release-checks"]);
 	assert.ok(!existsSync(new URL("../../plugins/health/load-watch.ts", import.meta.url)), "load-watch is gone");
 	assert.ok(!existsSync(new URL("../../plugins/foryou/account-alert.ts", import.meta.url)), "account-alert folded into the runner");
 });
@@ -78,7 +78,7 @@ test("runChecks: a check that throws becomes its own failure, the rest still run
 
 // The phi release script wrote its own 4u items (fetch failing, relay deploy given up); it now only records them.
 test("release: git fetch failing 5 times in a row or a relay deploy given up fails; otherwise ok", () => {
-	assert.match(checkRelease({ fetchFails: 5, deployFailed: "" }).fail, /git fetch failed 5 times in a row/);
+	assert.match(checkRelease({ fetchFails: 5, deployFailed: "" }).fail, /git fetch failed 5 or more times in a row/);
 	// mlinfra #606 renamed mk to mls; the alert named the old command (brook 12-18).
 	assert.match(checkRelease({ fetchFails: 5, deployFailed: "" }).fail, /check the proxy: mls net\)/);
 	assert.match(checkRelease({ fetchFails: 0, deployFailed: { sha: "abc", tries: 3 } }).fail, /relay did not deploy for abc after 3 tries/);
@@ -102,7 +102,7 @@ test("a red night on a reverted pi: main's own failure and the bump each say the
 // brook 12-10 (approved plan): "health check goes directly to corresponding agents, deterministic, by rule match".
 test("an owned check goes to its agent, not the 4u list; a pass sends 'fixed'", async () => {
 	const { OWNER } = await import("../../plugins/health/runner.ts");
-	assert.deepEqual(OWNER, { nightly: "phi", "pi-bump": "phi", release: "phi", memory: "hub", disk: "hub" });
+	assert.deepEqual(OWNER, { nightly: "phi", "pi-bump": "phi", release: "phi", "release-checks": "phi", memory: "hub", disk: "hub" });
 	const sent = [], deliver = async r => { sent.push(r); };
 	const r = await applyResults([{ id: "memory", fail: "swap 4 of 5 GB" }, { id: "nightly" }, { id: "accounts", fail: "apple is signed out" }], deliver);
 	assert.deepEqual(sent, [{ to: "hub", from: HEALTH, key: "memory", text: "swap 4 of 5 GB", daily: true }, { to: "phi", from: HEALTH, key: "nightly", text: "", fixed: true }]);
