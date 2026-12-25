@@ -4,12 +4,12 @@
  * Incremental per file by byte offset, like history/store.ts; calls still waiting for their result are kept in
  * time_pending so a result in a later read still pairs.
  */
-import { closeSync, mkdirSync, openSync, readdirSync, readSync, statSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
+import type { DatabaseSync } from "node:sqlite";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { category, RULES, type Row } from "./time-classify.ts";
-import { useWal } from "../shared/phidb.ts";
+import { locked, openIndex } from "../shared/index-db.ts";
 
 const MODEL_MAX_S = 600, CALL_MAX_S = 3600;
 const sessionsDir = () => process.env.PHI_SESSIONS_DIR ?? join(homedir(), ".pi", "agent", "sessions");
@@ -20,23 +20,8 @@ function open(): DatabaseSync {
 	const p = dbPath();
 	if (db && opened === p) return db;
 	db?.close(); db = undefined;
-	mkdirSync(dirname(p), { recursive: true });
-	const d = new DatabaseSync(p);
-	try { setup(d); } catch (e) { d.close(); throw e; } // never keep one that is only half set up
-	db = d; opened = p;
-	return d;
-}
-
-/** The terminal, the hub and the background runner write here at the same time: read what decides a write under the write lock. */
-function locked<T>(d: DatabaseSync, work: () => T): T {
-	d.exec("BEGIN IMMEDIATE");
-	try { const r = work(); d.exec("COMMIT"); return r; } catch (e) { d.exec("ROLLBACK"); throw e; }
-}
-
-function setup(d: DatabaseSync) {
-	d.exec("PRAGMA busy_timeout=5000");
-	useWal(d);
-	locked(d, () => tables(d));
+	db = openIndex(p, tables); opened = p;
+	return db;
 }
 function tables(db: DatabaseSync) {
 	db.exec(`CREATE TABLE IF NOT EXISTS time_files(path TEXT PRIMARY KEY, offset INTEGER, ino INTEGER, session TEXT, cwd TEXT, last_role TEXT, last_at INTEGER);
