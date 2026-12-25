@@ -2,7 +2,7 @@ import { quiet, hostPart, hostServices, quietly } from "../shared/host-services.
 import { sessionContextUsage } from "../shared/session-cache.ts";
 import { stripExtra, stripText } from "../shared/strip-line.ts";
 import { setOrderedWidget } from "../shared/widget-order.ts";
-import { AUTO_KEY, autoRoute, modelLabel } from "../shared/auto-model.ts";
+import { isAuto, autoRoute, modelLabel } from "../shared/auto-model.ts";
 import { setLoaderBusy } from "../shared/screen-tick.ts";
 import { bindStatusHost, footerNotices, statusPart, statusRowText } from "./status-text.ts";
 import { homedir } from "node:os";
@@ -125,7 +125,7 @@ export default function (pi: ExtensionAPI) {
     const context = sessionContextUsage(ctx);
     if (options.context && context) parts.push(contextPart = `${context.percent === null ? "?" : context.percent.toFixed(1).padStart(4) + "%"}/${formatTokens(context.contextWindow)}`);
     const model = ctx.model;
-    const auto = !!model && `${model.provider}/${model.id}` === AUTO_KEY;
+    const auto = isAuto(model);
     const routed = auto ? autoRoute(pi) : {}, route = auto ? routed.model ?? model : undefined;
     builtRoute = route;
     // brook 12-21: Auto shows the level its routed entry sends (the session's role entry, `neon:high`), else the session's.

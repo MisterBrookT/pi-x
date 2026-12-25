@@ -1,0 +1,51 @@
+// @area models @speed pr
+// brook 2026-12-25 (milestone 5, provider rename): "an old session saying phi-auto/auto and a new one saying pi-auto/auto
+// both resume as Auto". Real Pi runtime, resume from a made-up session file: with only one Auto name registered, the other
+// session silently falls back to the last real model.
+import "./phi-host.mjs";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+delete process.env.PI_SUBAGENT_CHILD; delete process.env.PHI_AGENT;
+const home = process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-auto-names-"));
+process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "phi-auto-names-agent-"));
+writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }] }));
+writeFileSync(join(home, "auth.json"), "{}");
+const FABLE = "claude-fable-5-2";
+const { SessionManager } = await import("@earendil-works/pi-coding-agent");
+const { piSession } = await import("../helpers/pi-session.mjs");
+const { setRole } = await import("../../plugins/shared/role-models.ts");
+const { default: chain } = await import("../../plugins/account/chain.ts");
+const { isAuto, modelLabel, AUTO_KEY } = await import("../../plugins/shared/auto-model.ts");
+
+const model = id => ({ id, name: id, reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 1000 });
+const providers = pi => pi.registerProvider("phi-anthropic", { api: "openai-completions", baseUrl: "https://example.invalid", apiKey: "test", models: [model(FABLE)] });
+
+for (const provider of ["phi-auto", "pi-auto"]) {
+	test(`a session saved on ${provider}/auto resumes as Auto`, { timeout: 30000 }, async t => {
+		setRole("plain", [{ provider: "phi-anthropic", id: FABLE }]);
+		const dir = mkdtempSync(join(tmpdir(), "phi-auto-names-session-"));
+		const saved = SessionManager.create(dir, dir);
+		saved.appendModelChange("phi-anthropic", FABLE);
+		saved.appendMessage({ role: "user", content: "hi", timestamp: 1 });
+		saved.appendModelChange(provider, "auto");
+		saved.appendMessage({ role: "assistant", provider: "phi-anthropic", model: FABLE, api: "openai-completions", stopReason: "stop", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, timestamp: 2, content: [{ type: "text", text: "hello" }] });
+		const sm = SessionManager.open(saved.getSessionFile(), dir);
+		const h = await piSession(t, () => ({ content: [{ type: "text", text: "x" }] }), { resume: true, sessionManager: sm, extensions: [providers, pi => chain(pi, { followMs: 60_000 })] });
+		const m = h.session.model;
+		assert.equal(`${m?.provider}/${m?.id}`, `${provider}/auto`, "resumes on Auto, not the last real model");
+		assert.ok(isAuto(m));
+		assert.deepEqual(h.session.modelRuntime.getModels().filter(isAuto).map(x => x.provider), [provider], "one Auto in the list, the session's own");
+	});
+}
+
+test("isAuto and the label accept both names", () => {
+	for (const p of ["phi-auto", "pi-auto"]) {
+		assert.ok(isAuto(`${p}/auto`)); assert.ok(isAuto({ provider: p, id: "auto" }));
+		assert.equal(modelLabel({ provider: p, id: "auto" }, { provider: "phi-anthropic", id: FABLE, name: "Fable" }, "low"), "Auto: Fable, low");
+	}
+	assert.ok(!isAuto("phi-anthropic/auto")); assert.ok(!isAuto(undefined));
+	assert.equal(AUTO_KEY, "phi-auto/auto", "current is not flipped here");
+});

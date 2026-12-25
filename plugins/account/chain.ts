@@ -4,7 +4,8 @@ import { Text } from "@earendil-works/pi-tui";
 import type { AgentBeforeSettleEvent, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { pluginEligibility } from "../shared/model-scope.ts";
 import { interval } from "../shared/timers.ts";
-import { AUTO_KEY } from "../shared/auto-model.ts";
+import { isAuto } from "../shared/auto-model.ts";
+import { PROVIDERS, bothNames } from "../shared/provider-ids.ts";
 import { sessionRole } from "../shared/session-role.ts";
 import { decide, familyOf, type Model } from "./route-decide.ts";
 import { entryFor, readRoleModels, resolveEntry, roleList, setModelUsable } from "../shared/role-models.ts";
@@ -29,7 +30,7 @@ const byProvider = (models: Model[]): Model[] => [...new Set(models.map(m => m.f
  * `catalog` is the available, scoped catalogue, not the full registry. */
 export function config(catalog: readonly Ref[] = [], role = PLAIN_ROLE): { chain: string[]; models: Model[]; notice?: string; skipped: string[] } {
 	const { table, error } = readRoleModels();
-	const keys = [...new Set((table[role] ?? []).map(m => resolveEntry(m, catalog)).map(m => `${m.provider}/${m.id}`))].filter(k => k !== AUTO_KEY);
+	const keys = [...new Set((table[role] ?? []).map(m => resolveEntry(m, catalog)).map(m => `${m.provider}/${m.id}`))].filter(k => !isAuto(k));
 	const available = new Set(catalog.map(m => `${m.provider}/${m.id}`));
 	const skipped = keys.filter(k => !familyOf(k) || !available.has(k));
 	const models = byProvider(keys.filter(k => !skipped.includes(k)).map(k => ({ model: k, family: familyOf(k)! })));
@@ -63,7 +64,7 @@ function reportAgy(modelKey: string, errorMessage: string | undefined, session: 
 
 /** brook 12-20: a role session on agy reports its quota answer too, so the role's re-pick sees the limit. */
 function reportPicked(ctx: { model?: Ref; sessionManager?: { getSessionId?: () => string } }, m: { role?: string; stopReason?: string; errorMessage?: string }): void {
-	if (!ctx.model || key(ctx.model) === AUTO_KEY || m.role !== "assistant" || m.stopReason !== "error") return;
+	if (!ctx.model || isAuto(ctx.model) || m.role !== "assistant" || m.stopReason !== "error") return;
 	reportAgy(`${ctx.model.provider}/${ctx.model.id}`, m.errorMessage, ctx.sessionManager?.getSessionId?.() ?? "");
 }
 
@@ -126,7 +127,9 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	// The footer reads the routed entry's level here too: only this file knows the session's role.
 	pi.events?.on("phi:auto-model:query", (q: any) => { q.model = effective; if (effective) q.thinking = autoThinking(key(effective), role); });
 	capAtRegistration();
-	pi.registerVirtualModel?.({ provider: "phi-auto", id: "auto", name: "Auto", contextWindow: contextLimit(), thinkingLevels: ["off", "low", "medium", "high"],
+	// Both provider names are registered when a session opens, so one saved on either resumes as Auto (without its name Pi
+	// silently takes the last real model). session_start then drops the name this session does not use: one Auto in the list.
+	for (const provider of bothNames(PROVIDERS.auto.current)) pi.registerVirtualModel?.({ provider, id: "auto", name: "Auto", contextWindow: contextLimit(), thinkingLevels: ["off", "low", "medium", "high"],
 		async route(request, ctx) {
 			registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; role = roleOf(ctx);
 			const d = await now(), [provider, id] = splitModelKey(d.model);
@@ -153,6 +156,8 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	for (const ev of ["turn_start", "turn_end", "message_end", "agent_end"] as const) pi.on(ev as any, (_e: any, ctx: any) => { fresh(ctx?.model, ctx?.modelRegistry); });
 
 	pi.on("session_start", async (_e, ctx) => {
+		const used = isAuto(ctx.model) ? ctx.model!.provider : PROVIDERS.auto.current;
+		for (const name of bothNames(used)) if (name !== used) pi.unregisterVirtualModel?.(name, "auto");
 		// Already in place since Auto was registered (capAtRegistration); this is the check, and the fallback if Pi changes shape.
 		const wrapped = installContextCap(ctx.modelRegistry);
 		// The session's own model object may still carry an older cap (it was lowered in place): take the catalog's value.
@@ -168,12 +173,12 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 		try { registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; const [provider, id] = splitModelKey((await now()).model); const found = ctx.modelRegistry.find(provider!, id!); effective = found && capContext(found); } catch { /* no route now: plain "Auto" */ }
 		idleCtx = ctx;
 		// Idle only: a turn already routes each request. No usage recheck from here (no network on a timer).
-		interval("auto-route-follow", () => { const c = idleCtx; if (c && registry && key(c.model) === AUTO_KEY && c.isIdle?.() !== false) void follow(false).catch(() => { /* no route now: keep the label */ }); }, followMs, pi);
+		interval("auto-route-follow", () => { const c = idleCtx; if (c && registry && isAuto(c.model) && c.isIdle?.() !== false) void follow(false).catch(() => { /* no route now: keep the label */ }); }, followMs, pi);
 	});
 	// brook 12-21: an agy request with no tools while the session has some never runs (agy-tools.ts). The refusal is a
 	// one-minute model limit for Neon, so Auto's failover below moves to the next model; a picked agy model shows the error.
 	const agySeen = new Set<string>();
-	const agyModel = (ctx: { model?: Ref }) => ctx.model?.provider === AGY_PROVIDER ? key(ctx.model) : key(ctx.model) === AUTO_KEY ? active?.modelKey : undefined;
+	const agyModel = (ctx: { model?: Ref }) => ctx.model?.provider === AGY_PROVIDER ? key(ctx.model) : isAuto(ctx.model) ? active?.modelKey : undefined;
 	pi.on("before_provider_request", (e, ctx) => {
 		const m = agyModel(ctx);
 		if (!m?.startsWith(`${AGY_PROVIDER}/`)) return;
@@ -187,7 +192,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	pi.on("turn_end", (e, ctx) => {
 		const m = e.message as any;
 		reportPicked(ctx, m);
-		if (key(ctx.model) !== AUTO_KEY) return warnPicked(ctx.ui, m);
+		if (!isAuto(ctx.model)) return warnPicked(ctx.ui, m);
 		if (m.role !== "assistant") return;
 		const was = active;
 		active = undefined;
@@ -203,7 +208,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	pi.on("agent_before_settle", async (e, ctx) => {
 		const was = failed;
 		failed = undefined;
-		if (key(ctx.model) !== AUTO_KEY || !was || !registry || !canRetry(e, was.id, ctx.signal)) return;
+		if (!isAuto(ctx.model) || !was || !registry || !canRetry(e, was.id, ctx.signal)) return;
 		// Only an error before any output moves on, and one turn can never move more often than the rule has accounts.
 		if (was.output || hops >= (await autoModels()).length * evidence().length) return;
 		const notice = (content: string) => ({ type: "custom_message" as const, customType: "phi-model-chain", content, display: true });
