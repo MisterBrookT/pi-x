@@ -9,13 +9,13 @@ import { diskHints, indexRun, viewsRun } from "./child.ts";
 import { handOutIssues } from "./issue-tasks.ts";
 import { checkLostMessages } from "./lost-messages.ts";
 import { devRepos } from "./dev-store.ts";
-import { githubNight, readGithubNights } from "./github-nightly.ts";
+import { githubLate, githubNight, readGithubNights } from "./github-nightly.ts";
 import { nightSources, trackNightly, type Nightly, type NightSource } from "./nightly-issues.ts";
-import { checkOwner, readOwners, type Owners } from "./owners.ts";
+import { checkOwner, readOwners, repoOwner, type Owners } from "./owners.ts";
 
 export const HEALTH = "health";
-/** `run`: the source run the result is about (the nightly's `at`); its alert is sent once per run, never reminded. */
-export type Result = { id: string; fail?: string; skip?: boolean; run?: string };
+/** `run`: the source run the result is about (the nightly's `at`); its alert is sent once per run, never reminded. `repo`: it goes to that repo's owner. */
+export type Result = { id: string; fail?: string; skip?: boolean; run?: string; repo?: string };
 export type Check = { id: string; run: () => Omit<Result, "id"> | Promise<Omit<Result, "id">> };
 // foryou.db is 4u's store; loaded lazily so health loads without the 4u plugin (and no static cross-plugin import).
 const store = () => import("../foryou/db.ts");
@@ -49,6 +49,9 @@ export function checkNights(nights: NightSource[]): Omit<Result, "id"> {
 	const run = bad.flatMap(r => r.run ?? []).join(" ");
 	return { fail: bad.map(r => r.fail).join("; "), ...(run ? { run } : {}) };
 }
+/** A schedule that started nothing for 26 h, per repo: its owner is told, at most once a day. */
+export const checkLate = (repos: { name: string; slug: string }[], late = githubLate): Result[] =>
+	repos.map(r => { const text = late(r.slug); return { id: `nightly-late:${r.name}`, repo: r.name, ...(text ? { fail: `${r.name}: ${text}` } : {}) }; });
 const nights = () => nightSources(devRepos(), githubNight, kvGet<Nightly | undefined>("nightly", undefined));
 /** The nightly's pi auto-update: a newer pi that did not go in. `why` since phi #317: broken tests, a closed PR or no result in time. */
 export function checkPiBump(n: Nightly | undefined) {
@@ -123,10 +126,10 @@ export async function applyResults(results: Result[], deliver: Deliver = deliver
 	let list: Owners;
 	try { list = owners(); } catch { return { sent }; } // /health shows it in red (owners.ts ownersProblem)
 	for (const x of results) {
-		const to = checkOwner(list, x.id);
+		const to = x.repo ? repoOwner(list, x.repo) : checkOwner(list, x.id);
 		if (x.skip || !to) continue;
 		try {
-			await deliver({ to, from: HEALTH, key: x.id, text: x.fail ?? "", ...(x.fail ? {} : { fixed: true }), ...(x.run ? { run: x.run } : {}), ...(DAILY.has(x.id) ? { daily: true } : {}) });
+			await deliver({ to, from: HEALTH, key: x.id, text: x.fail ?? "", ...(x.fail ? {} : { fixed: true }), ...(x.run ? { run: x.run } : {}), ...(x.repo || DAILY.has(x.id) ? { daily: true } : {}) });
 			if (x.fail) sent.push(x.id);
 		} catch { /* Owner may not be available yet; try again next run. */ }
 	}
@@ -141,7 +144,7 @@ export async function healthRun(o: { now?: Date; everyMs?: number; force?: boole
 	if (!o.force && now.getTime() - last < (o.everyMs ?? 9 * 60_000)) return undefined;
 	kvSet("health-run-at", now.getTime());
 	await readGithubNights(devRepos(), now.getTime());
-	const results = await runChecks();
+	const results = [...await runChecks(), ...checkLate(devRepos())];
 	for (const { source, night } of nights()) await trackNightly({ nightly: () => night }, source);
 	// No list or switched off: /health shows it in red (owners.ts ownersProblem). Anything else is tried again at the next run.
 	await handOutIssues().catch(e => { logAdd("health", { at: now.toISOString(), problem: `issues not handed out: ${(e as Error).message}` }); });
