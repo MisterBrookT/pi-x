@@ -8,12 +8,11 @@
 //    display name she changed; (b) a WeChat 1:1 he is writing in himself raises no row, unless urgent.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CHIP_MARK, chipExpand, chipItem, chipLabel } from "../../plugins/foryou/for-you-list.ts";
-import { addPerson, personForSource, personText, relevantPeople } from "../../plugins/foryou/people.ts";
-import { exchangeVerdict, inExchange } from "../../plugins/foryou/source-rules.ts";
+import { addPerson } from "../../plugins/foryou/people.ts";
 import { createImageLabel } from "../../plugins/editor/smart-editor.ts";
 
 const row = { id: "e9785e05", who: "鲨鱼 212", gist: "asks Brook to review paper wording", full: "鲨鱼 212 sent the paper Brook agreed to review.", source: "WeChat" };
@@ -48,19 +47,3 @@ const people = () => {
 const src = { kind: "wechat", id: "wxid_testfriend01", name: "WeChat: 鲨鱼 212", chat: "private" };
 const m = (id, time, sender, text = "hi") => ({ id, time, sender, text });
 
-test("(b) a WeChat 1:1 he wrote in a few minutes ago: no row for the same exchange; urgent still passes", () => {
-	const msgs = [m("1", "2026-11-13 18:30", "鲨鱼 212"), m("2", "2026-11-13 18:46", "小 brook", "发我看看"), m("3", "2026-11-13 18:47", "鲨鱼 212", "论文发你了"), m("4", "2026-11-13 18:47", "鲨鱼 212", "帮我看看措辞")];
-	const fresh = msgs.slice(2), o = { src, msgs, fresh, me: "brook", tzHours: 8 };
-	assert.equal(inExchange(o), true);
-	assert.equal(inExchange({ ...o, msgs: [msgs[0], m("2", "2026-11-13 17:00", "小 brook"), ...fresh] }), false, "his last message was long ago: a new ask");
-	assert.equal(inExchange({ ...o, msgs: [msgs[0], ...fresh] }), false, "he never wrote");
-	assert.equal(inExchange({ ...o, src: { ...src, chat: "group" } }), false, "groups: unchanged");
-	assert.equal(inExchange({ ...o, src: { kind: "feishu", chat: "private" } }), false, "work chat (Feishu): unchanged");
-	const pass = { pass: true, why: "asks Brook to review paper wording", ids: ["3", "4"], who: "鲨鱼 212", gist: "asks Brook to review paper wording" };
-	const v = exchangeVerdict(pass, true);
-	assert.equal(v.pass, false); assert.deepEqual(v.ids, []); assert.match(v.why, /in this chat himself/);
-	assert.deepEqual(exchangeVerdict({ ...pass, urgent: true }, true), { ...pass, urgent: true }, "due today / someone blocked: still through");
-	assert.deepEqual(exchangeVerdict(pass, false), pass);
-	const drop = { pass: false, why: "chit-chat", ids: [] };
-	assert.deepEqual(exchangeVerdict(drop, true), drop);
-});

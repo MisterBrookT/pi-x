@@ -3,13 +3,12 @@
 import { fyItems, fyClose, fySeed } from "../helpers/fy-db.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CombinedAutocompleteProvider } from "@earendil-works/pi-tui";
 import { expandForYou, forYouSuggestions, withForYou } from "../../plugins/foryou/foryou-mention.ts";
-import { readPending } from "../../plugins/foryou/proactive-store.ts";
-import { parseInbox } from "../../plugins/foryou/proactive.ts";
+import { readOpen } from "../../plugins/foryou/proactive-store.ts";
 
 const item = { id: "251a4abe", at: "2026-10-06T08:21:22Z", title: "Noel 提醒核对回测设置", why: "W", action: "A", refs: [], source: "Decision Model", sourceKey: "feishu:c", howToRead: "HOW", status: "pending" };
 const inboxDir = () => { const d = mkdtempSync(join(tmpdir(), "phi-foryou-")); fySeed(d, JSON.stringify(item) + "\n"); return d; };
@@ -33,7 +32,7 @@ test("submitting a mention expands the task and moves the loop to \"on it\" ever
 	const dir = inboxDir();
 	const out = expandForYou("please @foryou:251a4abe now", "sess-1", dir);
 	assert.match(out, /Noel 提醒核对回测设置/); assert.match(out, /may go out directly[\s\S]*new recipient/);
-	assert.deepEqual(readPending(dir), []);
+	assert.deepEqual(readOpen(dir).filter(i => i.status === "pending"), []);
 	const [it] = fyItems(dir);
 	assert.equal(it.status, "onit", "@ means \"on it\", not done"); assert.equal(it.session, "sess-1");
 	assert.match(expandForYou("again @foryou:251a4abe", "s", dir), /Picked up again; earlier work is in Pi session sess-1/);

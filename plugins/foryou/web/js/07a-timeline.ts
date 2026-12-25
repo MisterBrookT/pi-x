@@ -24,36 +24,29 @@ const tlImg=(q,cls)=>'<img class="'+cls+'" data-tl-img="'+esc(q)+'" alt="" hidde
 function tlFace(i){const w=i.who,src=tlSrc(i),badge=src==='pi'?'':'<span class="tl-badge">'+tlImg('badge='+src,'')+'</span>';
 if(!w)return '<div class="tl-av pi">π'+badge+'</div>';const q=new URLSearchParams({name:w.name,...(w.source?{source:w.source}:{}),...(w.id?{id:w.id}:{})});
 return '<div class="tl-av" style="background:'+tlHue(w.name)+'">'+esc(tlIni(w.name))+tlImg(String(q),'tl-photo')+badge+'</div>'}
-function tlPost(i,CS,mode){mode=mode||'';const c=CS.find(x=>x.id===i.id),ch=c?.choices||[],L=(forYou.lines||[]).find(l=>l.id===i.line),d=tlDue(i.due),w=i.latest;
+function tlPost(i,CS,mode){mode=mode||'';const c=CS.find(x=>x.id===i.id),ch=c?.choices||[],L=(forYou.lines||[]).find(l=>l.id===i.line),d=tlDue(i.due);
 /* Fixed row on every post: the item's own main action(s), then Later, Done, Discuss. Choices that duplicate the fixed ones are folded in. */
 /* Same four on every post: Do it (4u decides how), Later, Done, Discuss. */
 /* After he taps, the post says it is being done instead of offering the same tap again. */const busy=i.status==='onit'||!!fyReplied[i.id];const acts=(busy?'<span class="tl-act main tl-doing">On it…</span>':'<button type="button" class="tl-act main" data-fy-do="do">'+esc(i.status==='pending'&&i.button||'Do it')+'</button>')+'<button type="button" class="tl-act" data-fy-act="dismiss">Close</button>';
 return '<article class="tl-post'+(mode?' tl-'+mode:'')+'" data-fy="'+esc(i.id)+'"><div class="tl-row">'+tlFace(i)+'<div class="tl-body">'
 +'<div class="tl-meta"><b>'+esc(i.who?.name||(/^[^:]+:\s*(.{1,24})$/.exec(i.source||'')||[])[1]||'Pi')+'</b><span class="tl-via">via '+TLV[tlSrc(i)]+'</span>'+(L&&mode!=='sub'?'<span class="tl-line">'+tlDot(tlLK(L))+esc(L.name)+'</span>':'')+'<span>'+tlAgo(i.at)+'</span>'+(d?'<span>due '+esc(d)+'</span>':'')+'</div>'
 +'<div class="tl-title"'+(mode?'':' data-fy-detail="i:'+esc(i.id)+'"')+'>'+esc(i.title)+'</div>'+(mode==='full'?(i.action&&i.action!==i.why&&i.action.trim()!==String(i.title).trim()?'<div class="tl-ctx">'+fyLink(i.action)+'</div>':''):(i.why||i.action)&&String(i.why||i.action).trim()!==String(i.title).trim()?'<div class="tl-ctx">'+esc(i.why||i.action)+'</div>':'')
-+(mode!=='full'&&(i.status==='onit'||fyReplied[i.id])?tlLive(i):'')+(w&&mode!=='full'&&!(i.status==='onit'||fyReplied[i.id])?(()=>{const you=/^(brook|he) (said|chose|tapped|asked|replied)/i.test(w.text);return tlCom({by:you?'You':'Pi',kind:you?'you':w.by==='prepared'?'prepared':'note',at:w.at,text:w.text},i)})():'')
++(mode!=='full'&&(i.status==='onit'||fyReplied[i.id])?tlLive(i):'')
 +'<div class="tl-acts">'+acts+(mode==='full'&&i.autonomy?'<button type="button" class="fj-auto fp-auto" data-fy-iauto="'+esc(i.id)+'" title="do / prepare / discuss. Tap to change.">'+esc(i.autonomy)+'</button>':'')+(mode?'</div></div></div></article>':'</div>'
 +'<div class="tl-reply" hidden><textarea rows="1" maxlength="2000" placeholder="Talk it through with Pi" aria-label="Discuss"></textarea><button type="button" data-fy-comment>Send</button></div></div></div></article>')}
-/* A loop's comments on its post page, oldest first (forYouView builds item.thread). The draft folds to 2 lines. */
 /* Each comment has a face: You = brook's photo (avatar alias "me"), Pi = π, the sender = their face. Only his and the sender's words show; Pi's notes become the progress card. */
 const tlMini=(by,kind,i)=>{if(kind==='you')return '<div class="tl-mav" style="background:'+tlHue('brook')+'">B'+tlImg('name=me','tl-photo')+'</div>';if(kind==='source'&&i.who){const q=new URLSearchParams({name:i.who.name,...(i.who.source?{source:i.who.source}:{}),...(i.who.id?{id:i.who.id}:{})});return '<div class="tl-mav" style="background:'+tlHue(i.who.name)+'">'+esc(tlIni(i.who.name))+tlImg(String(q),'tl-photo')+'</div>'}return '<div class="tl-mav pi">π</div>'};
 const tlCom=(e,i)=>'<div class="tl-comment tl-c-'+esc(e.kind||'note')+'">'+tlMini(e.by,e.kind,i)+'<div class="tl-cb"><div class="tl-t">'+esc(e.kind==='you'?'You':e.kind==='prepared'?'Draft for '+(i.who?.name||'them'):e.by||'Pi')+(e.at&&tlAgo(e.at)?', '+tlAgo(e.at)+' ago':'')+'</div><p>'+fyLink(e.text||'')+'</p>'+(e.kind==='prepared'?'<button type="button" class="tl-more" data-tl-more>▸ show</button>':'')+'</div></div>';
-function tlThread(i){const T=[...(i.thread||[])].filter(e=>e.kind==='you'||e.kind==='source'||e.kind==='prepared'),mine=fyReplied[i.id];if(mine&&!T.some(e=>e.kind==='you'&&e.text===mine.text))T.push({by:'You',at:mine.at||new Date().toISOString(),text:mine.text,kind:'you'});
-return tlProgress(i)+(T.length?'<div class="tl-thread">'+T.map(e=>tlCom(e,i)).join('')+'</div>':'')}
-/* What the agent did, as one small card: who works on it, state, the latest line, how many steps. Tap = open that session. */
-/* Receipt on the feed post after brook decides: his move as a "You" line, then one live status line (who works on it, state, latest step). */
-function tlLive(i){const T=[...(i.thread||[])].filter(e=>e.kind==='you'),mine=fyReplied[i.id];if(mine&&!T.some(e=>e.text===mine.text))T.push({by:'You',at:mine.at,text:mine.text,kind:'you'});const you=T.at(-1);
-return '<div class="tl-thread">'+(you?tlCom(you,i):'')+'</div>'+(tlProgress(i)||'<div class="tl-prog"><span class="tl-pdot working"></span><span class="tl-pmain"><span class="tl-ph"><b>4u</b> Received</span><span class="tl-pl">Deciding who does it…</span></span></div>')}
-function tlProgress(i){const N=(i.thread||[]).filter(e=>e.kind==='note'||e.kind==='status'),sid=i.session||'',ses=sid?sessions.find(s=>s.id===sid):null;if(!ses)return'';
-const last=N.at(-1),st=ses?.busy?'working':i.status==='pending'?'you':i.status==='onit'?'waiting':'quiet',lbl={working:'Working',you:'Needs you',waiting:'Waiting',quiet:'Idle'}[st];
-return '<button type="button" class="tl-prog" data-fy-open="'+esc(sid)+'"><span class="tl-pdot '+st+'"></span><span class="tl-pmain"><span class="tl-ph"><b>'+esc(ses.name||sid)+'</b> '+lbl+(N.length?', '+N.length+' update'+(N.length>1?'s':''):'')+(last?.at&&tlAgo(last.at)?', '+tlAgo(last.at)+' ago':'')+'</span>'+(last?'<span class="tl-pl">'+esc(last.text)+'</span>':'')+'</span><span class="tl-pgo" aria-hidden="true">›</span></button>'}
+/* What he just answered on this page, as his comment. */
+const tlMine=i=>{const m=fyReplied[i.id];return m?tlCom({by:'You',at:m.at,text:m.text,kind:'you'},i):''};
+function tlThread(i){const you=tlMine(i);return tlProgress(i)+(you?'<div class="tl-thread">'+you+'</div>':'')}
+/* Who works on it and its state, as one small card. Tap = open that session. */
+/* Receipt on the feed post after brook decides: his move as a "You" line, then one live status line (who works on it, state). */
+function tlLive(i){return '<div class="tl-thread">'+tlMine(i)+'</div>'+(tlProgress(i)||'<div class="tl-prog"><span class="tl-pdot working"></span><span class="tl-pmain"><span class="tl-ph"><b>4u</b> Received</span><span class="tl-pl">Deciding who does it…</span></span></div>')}
+function tlProgress(i){const sid=i.session||'',ses=sid?sessions.find(s=>s.id===sid):null;if(!ses)return'';
+const st=ses?.busy?'working':i.status==='pending'?'you':i.status==='onit'?'waiting':'quiet',lbl={working:'Working',you:'Needs you',waiting:'Waiting',quiet:'Idle'}[st];
+return '<button type="button" class="tl-prog" data-fy-open="'+esc(sid)+'"><span class="tl-pdot '+st+'"></span><span class="tl-pmain"><span class="tl-ph"><b>'+esc(ses.name||sid)+'</b> '+lbl+'</span></span><span class="tl-pgo" aria-hidden="true">›</span></button>'}
 const tlReplyBox=(id,ph)=>'<div class="tl-reply tl-bottom" data-fy="'+esc(id)+'"><textarea rows="1" maxlength="2000" placeholder="'+esc(ph)+'" aria-label="Reply"></textarea><button type="button" data-fy-comment>Reply</button></div>';
-/* A line with 2+ open loops is one post: the line's face and name, the newest loop as the body, the rest as "Also". */
-function tlGroup(l,T){const n=T[0],w=n.latest,last=fyTs(n.at);
-/* The card leads with the newest item, so it wears that item's face and name (like a single post); the job name follows. */
-return '<article class="tl-post tl-group" data-fy-detail="l:'+esc(l.id)+'"><div class="tl-row">'+tlFace(n)+'<div class="tl-body"><div class="tl-meta"><b>'+esc(n.who?.name||'Pi')+'</b><span class="tl-via">via '+TLV[tlSrc(n)]+'</span><span>'+esc(l.name)+'</span><span>'+tlAgo(new Date(last).toISOString())+'</span></div>'
-+'<div class="tl-title">'+esc(n.title)+'</div>'+(w?'<div class="tl-ctx">'+esc(w.text)+'</div>':n.why?'<div class="tl-ctx">'+esc(n.why)+'</div>':'')
-+'<div class="tl-also">Also: '+T.slice(1).map(i=>esc(i.title)).join(', ')+'</div></div></div></article>'}
 function tlFeed(CS){const items=[...(forYou.pending||[]),...(forYou.onit||[])].filter(i=>!['done','dismissed','resolved'].includes(i.status)),ls=Object.keys(TLK).filter(k=>items.some(i=>tlKindOf(i)===k)).map(k=>({id:k,name:TLK[k][0]}));
 if(fyLine!=='all'&&!ls.some(l=>l.id===fyLine))fyLine='all';const show=items.filter(i=>fyLine==='all'||tlKindOf(i)===fyLine).sort((a,b)=>fyTs(b.at)-fyTs(a.at));
 return (ls.length?'<div class="tl-chips">'+[['all','All'],...ls.map(l=>[l.id,l.name])].map(([k,t])=>'<button type="button" class="tl-chip'+(fyLine===k?' on':'')+'" data-tl-line="'+esc(k)+'">'+(k==='all'?'':tlDot(k))+esc(t)+'</button>').join('')+'</div>':'')

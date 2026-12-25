@@ -84,9 +84,6 @@ export function matchPerson(o: { ids?: string[]; names?: string[] }, dir?: strin
 	return hit ? row(db(dir).prepare("SELECT * FROM people WHERE id=?").get(hit.id)) : undefined;
 }
 
-/** Every name a person goes by (for cross-channel matching). */
-export const peopleNames = (dir?: string): string[][] => listPeople(dir).map(p => [p.name, ...p.aliases.filter(a => !/^(ou|oc|wxid)_/.test(a))]);
-
 /** One person as the prompts show them. */
 export const personText = (p: Person) => `${p.name}${p.aliases.length ? ` (also ${p.aliases.join(", ")})` : ""}: ${p.background || "(no background)"}${p.last_at ? ` Last: ${p.last_at} ${p.last_note}` : ""}`;
 

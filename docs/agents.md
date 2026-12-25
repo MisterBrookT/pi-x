@@ -241,7 +241,7 @@ phi session with a subagent killed mid-run.
 ## The 4u list without a 4u session (brook 12-14)
 
 The 4u session (`phi-foryou`) is gone; nothing starts it. The 4u daemon keeps reading mail and chats onto the 4u list, and
-the list's page and strip stay. A prompt from the list (Reply now or Show on an ask, Do all, a multi-select answer, a
+the list's page and strip stay. A prompt from the list (Reply now or Show on an ask, a multi-select answer, a
 filtered batch brought back) goes, in this order (`plugins/foryou/route.ts`):
 
 1. the meta session over the item's area: the item's line, source, adding session or intake sender, matched by name to a

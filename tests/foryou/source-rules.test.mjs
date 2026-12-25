@@ -9,21 +9,16 @@
 // (brook 12-13: the strip cap stripMax is gone; the Mac strip at rest is one summary line.)
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pastDue, isBacklog, meetingsForBrook, wechatGroupMuted, crossReplies } from "../../plugins/foryou/source-rules.ts";
+import { isBacklog, meetingsForBrook, wechatGroupMuted } from "../../plugins/foryou/source-rules.ts";
 import { configDefaults } from "../../plugins/shared/config.ts";
 import { addItem, listItems, backlogItems } from "../../plugins/foryou/items.ts";
 import { stripPartLines, forYouStrip } from "../../plugins/foryou/for-you-list.ts";
 
 const now = Date.parse("2026-11-12T04:00:00Z"); // 12:00 Shanghai
 const it = (o) => ({ id: "x", at: "2026-10-01T00:00:00Z", title: "t", status: "pending", source: "s", sourceKey: "k", ...o });
-
-test("1. only items with an explicit due date before today close; old items without a date never do", () => {
-	const items = [it({ id: "past", due: "2026-11-11" }), it({ id: "today", due: "2026-11-12" }), it({ id: "old", at: "2026-01-01T00:00:00Z" }), it({ id: "gone", due: "2026-11-01", status: "resolved" })];
-	assert.deepEqual(pastDue(items, now).map(i => i.id), ["past"]);
-});
 
 test("3. items made by 4u or a session go to the backlog, not brook's list; a person's message stays", () => {
 	const d = mkdtempSync(join(tmpdir(), "fy-bl-")); 	addItem({ text: "Parker asks for the demo", source: "WeChat: Parker", sourceKey: "wechat:a" }, d, undefined, { kind: "direct-prompt" });
@@ -54,22 +49,6 @@ test("5. WeChat groups are muted unless opted in; private chats and other kinds 
 	assert.equal(wechatGroupMuted({ kind: "wechat", id: "w", name: "WeChat: 胡军", chat: "private" }), false);
 	assert.equal(wechatGroupMuted({ kind: "feishu", id: "f", name: "x", chat: "group" }), false);
 	assert.deepEqual(configDefaults().foryou.wechatWorkGroups, [], "the user's list lives in their config.json foryou.wechatWorkGroups");
-});
-
-test("2. brook's reply in another channel marks open items about the same person (name or people-table alias)", async () => {
-	const { addPerson, peopleNames } = await import("../../plugins/foryou/people.ts");
-	const d = mkdtempSync(join(tmpdir(), "fy-names-"));
-	addPerson({ name: "Noel", aliases: ["徐涛", "ou_00000000000000000000000000000001"] }, d); addPerson({ name: "Quinn", aliases: ["马超"] }, d);
-	const people = peopleNames(d);
-	assert.ok(people.every(p => !p.some(a => a.startsWith("ou_"))), "ids are not names");
-	assert.ok(people.some(p => p.includes("Noel") && p.includes("徐涛")));
-	assert.ok(people.some(p => p.includes("Quinn") && p.includes("马超")));
-	const items = [it({ id: "k1", title: "徐涛 asks for the CSV", sourceKey: "feishu:g" }), it({ id: "o", title: "Oak: demo", sourceKey: "feishu:g" }), it({ id: "same", title: "Noel: x", sourceKey: "wechat:Noel" })];
-	const src = { kind: "wechat", id: "Noel", name: "WeChat: Noel.eth（想变成INTP的INTJ）", chat: "private" };
-	const fresh = [{ id: "1", time: "2026-11-12T03:00:00Z", sender: "小 brook", text: "CSV 发你了" }];
-	assert.deepEqual(crossReplies({ items, src, key: "wechat:Noel", fresh, me: "小 brook", people }).map(c => c.id), ["k1"]);
-	assert.deepEqual(crossReplies({ items, src, key: "wechat:Noel", fresh: [{ ...fresh[0], sender: "Noel" }], me: "小 brook", people }), [], "only his own reply counts");
-	assert.deepEqual(crossReplies({ items, src: { ...src, chat: "group" }, key: "wechat:Noel", fresh, me: "小 brook", people }), [], "groups are not one person");
 });
 
 // brook 2026-12-13: "Remove foryou.stripMax and the '+N more' code." The Mac strip at rest is one summary line.

@@ -35,12 +35,6 @@ export function clearLive(sourceKey: string, dir?: string): number {
 	return ids.length;
 }
 
-/** "Do all": one 4u turn for every row. Rows stay until handled (auto-clear) so nothing vanishes unseen. */
-export function doAllPrompt(list: LiveAsk[]): string {
-	return `[4u: brook tapped Do all] Handle every waiting ask now, per his rules: reply (routine, in an existing thread), or route it to the session on that work. Use the loops tool for that chat (create / done / drop) so each one clears from the strip.
-${list.map((a, i) => `${i + 1}. ${a.who ? `${a.who}: ` : ""}${a.gist ?? a.why} — ${a.source} (source key ${a.sourceKey})`).join("\n")}`;
-}
-
 /** "2026-10-28 17:08" (local, chat tools) or ISO -> ms; NaN when unknown. */
 const msgMs = (t: string, tz = -new Date().getTimezoneOffset() / 60) => {
 	const m = t.match(/^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)(?::(\d\d))?$/);

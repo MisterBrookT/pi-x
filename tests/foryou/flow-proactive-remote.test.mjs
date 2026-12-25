@@ -1,18 +1,14 @@
 // @area 4u @speed pr
 // @passes-on-base repo split 1b: the test-only feed view (fyChat=false) is gone, rewritten to the real 4u chat; the failing-first check is tests/remote/web/flow-base-no-4u.test.mjs
-import { fyItems, fyStatus, fyClose, fyAdd, fySeed } from "../helpers/fy-db.mjs";
+import { fyItems, fySeed } from "../helpers/fy-db.mjs";
 import test from "node:test";
 import { forYouHub, forYouRelayAllowed } from "../../plugins/foryou/hub.ts";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, devices } from "playwright";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
-import { dismissItem, readPending } from "../../plugins/foryou/proactive-store.ts";
-import { relayAllowed } from "../../plugins/remote/transports/cloudflare/relay-agent.ts";
-import { parseInbox } from "../../plugins/foryou/proactive.ts";
 
 const token = "foryou-token-1234567890";
 const item = (id, extra = {}) => ({ id, at: new Date().toISOString(), source: "Group", sourceKey: "feishu:c", title: `Title ${id}`, why: `Why ${id}`, action: "Draft a reply", refs: [], howToRead: "lark-cli ...", status: "pending", ...extra });
@@ -27,16 +23,6 @@ async function folder(t) {
 
 // The card feed: one quiet line; tap it for the rows, tap a row for the full card.
 const openCard = async (page, i = 0) => { const head = page.locator(".feed-head"); await head.waitFor({ timeout: 8000 }); if (await head.getAttribute("aria-expanded") !== "true") await head.click(); await page.locator(".feed-row").nth(i).click(); };
-
-// brook 11-10 flat rewrite: no main button, no handoff (actItem removed). × still leaves the list, newest first.
-test("store: × leaves the list; a handled item cannot be dropped twice", async t => {
-  const dir = await folder(t);
-  fySeed(dir, [item("a"), item("b")].map(x => JSON.stringify(x)).join("\n") + "\n");
-  assert.deepEqual(readPending(dir).map(i => i.id), ["b", "a"], "newest first");
-  assert.equal(dismissItem("b", dir), true);
-  assert.equal(dismissItem("b", dir), false, "already handled");
-  assert.deepEqual(readPending(dir).map(i => i.id), ["a"]);
-});
 
 test("relay lets the phone use 4u, and nothing broader", () => {
   assert.ok(forYouRelayAllowed("/api/foryou", "GET"));
@@ -93,9 +79,3 @@ test("phone composer: typing @ suggests 4u items and a tap inserts the mention t
 
 const launch = async () => chromium.launch({ headless: true, ...(process.env.PHI_TEST_BROWSER_PATH ? { executablePath: process.env.PHI_TEST_BROWSER_PATH } : {}) });
 
-test("judge prompt: a question @-addressed to someone else is theirs; already-tracked work updates its line instead of a new loop", async () => {
-  const { judgePrompt } = await import("../../plugins/foryou/proactive.ts");
-  const p = judgePrompt({ me: "brook", memory: "", source: { name: "g", kind: "feishu" }, context: [], fresh: [], pending: [], now: "x" });
-  assert.match(p, /@mentions someone else[\s\S]*that question is\s+theirs/);
-  assert.match(p, /already tracked or already done[\s\S]*do not create a new loop/);
-});

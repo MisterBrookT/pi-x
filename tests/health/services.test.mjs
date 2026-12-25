@@ -24,7 +24,8 @@ test("msgsync: its own check decides; the text names what failed, never an age",
 	assert.deepEqual(await run(fake("print('wechat  OK   last good sync 9 min ago')")), {});
 	const late = n => fake(`import sys\nprint('backup  OK   newest 7 h ago')\nprint('wechat  FAIL last good sync ${n} min ago')\nprint('feishu  FAIL last good sync never')\nsys.exit(1)`);
 	const r = await run(late(95));
-	assert.match(r.fail, /wechat, feishu/); assert.doesNotMatch(r.fail, /backup|95/); assert.equal((await run(late(140))).fail.replace(/\S*workspace/, ""), r.fail.replace(/\S*workspace/, ""));
+	assert.match(r.fail, /wechat, feishu/); const said = x => x.fail.replace(/\S*workspace/, ""); // the random folder name can hold any digits
+	assert.doesNotMatch(said(r), /backup|95/); assert.equal(said(await run(late(140))), said(r));
 	assert.deepEqual(await run(late(600), { wokeAt: T - 40 * MIN }), { skip: true }, "after a night asleep, two syncs get their chance first");
 	assert.match((await run(late(600), { wokeAt: T - 46 * MIN })).fail, /wechat, feishu/);
 });

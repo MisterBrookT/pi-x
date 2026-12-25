@@ -8,21 +8,20 @@
 ```mermaid
 flowchart LR
   S[Sources<br/>Feishu, WeChat, Gmail,<br/>DingTalk, docs comments] --> D[daemon]
-  D --> F{cheap filter<br/>involves brook?}
-  F -- drop --> J[(judgments.jsonl<br/>Filtered view)]
-  F -- pass --> L[(the 4u list<br/>live.json, inbox.jsonl)]
+  D --> F{one model round<br/>all new messages + open items}
+  F -- add, merge, update, close --> L[(the 4u list<br/>foryou.db)]
   L --> M[Mac] & P[phone]
-  L -- "Reply, Do all, batch (route.ts)" --> M2[area's meta session<br/>else the open session<br/>else stays on the list]
+  L -- "Reply, batch (route.ts)" --> M2[area's meta session<br/>else the open session<br/>else stays on the list]
 ```
 
 | Part | File | Job |
 |---|---|---|
-| Daemon | `plugins/foryou/daemon.ts` (launchd `dev.brook.phi-proactive`) | Poll sources (sweep ~10 min, fast lane ~1 min for @mentions/DMs), filter, forward |
+| Daemon | `plugins/foryou/daemon.ts` (launchd `dev.brook.phi-proactive`) | One round every `foryou.intervalSec` (default 10 min): read every source, then one model call |
 | Sources | `proactive-sources.ts`, `wechat-db.ts` (msgsync's msg.db, read-only), `imap.ts`, `dingtalk-*` | One adapter per channel; a `command` adapter takes any script that prints JSON |
-| Filter | `forward.ts`, `model-call.ts` | One cheap call per batch: pass becomes a 4u list row (`live-strip.ts`), drop goes to judgments; quota errors fall back to another model |
+| Round | `round.ts`, `model-call.ts` | One model call with all new messages and every open item; quota errors fall back to another model |
 | List in every session | `index.ts` | The `foryou` tool (list, add, update, remove, remember), the strip and its keys |
 | Routing | `route.ts`, `hub.ts` | A prompt from the list goes to the item's area meta session, else the open session, else nowhere (503, the item stays) |
-| List | `items.ts`, `inbox-log.ts`, `proactive-store.ts` | An item is text + source + refs. `inbox-log.ts` is the only writer (append-only) |
+| List | `db.ts`, `items.ts`, `proactive-store.ts` | An item is text + source + refs. `db.ts` is the only writer |
 | Memory | `memory-ask.ts` | The foryou `remember` action asks a normal question: Save / Don't save. Agents' direct edits to hub or memory files are not gated (memory guard removed 11-20) |
 
 ## Rules that matter
