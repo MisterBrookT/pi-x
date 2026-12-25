@@ -3,8 +3,9 @@
 // build-scan.ts scanBuilds; this side gives it the repos, the stored state (phi.db kv
 // build-scan), the latest refusal (kv release-refusal, written by the base's release check) and the routing:
 // owner = the session id the PR recorded -> its board name, plus its board parent (the lead); no known owner -> the
-// area meta (AREA_META). Delivery is deliverAlert with `run`, so the same state is said once.
+// lead in owners.json (owners.ts). Delivery is deliverAlert with `run`, so the same state is said once.
 import { kvGet, kvSet } from "../shared/phidb.ts";
+import { readOwners } from "./owners.ts";
 import { hubTokenPath } from "../shared/hub-address.ts";
 import { hubRequest } from "../shared/hub-request.ts";
 const HEALTH = "health"; // runner.ts HEALTH; not imported so this loads without the accounts plugin
@@ -18,8 +19,6 @@ export type Route = (session: string) => Promise<{ name?: string; lead?: string 
 
 /** The repos scanned: phi and pi-x, slugs from knobs.dev.repos. */
 const BUILD_REPOS = ["phi", "pi-x"];
-/** A PR with no known owner goes to the meta of the phi area (both repos live there); board name "phi". */
-const FALLBACK_META = "tools";
 export const STATE = "build-scan", REFUSAL = "release-refusal";
 const AT = "build-scan-at", SEEN = "build-refusal-seen";
 /** Scans at most this often across processes; a new refusal skips the wait. */
@@ -61,11 +60,11 @@ async function slugs(): Promise<string[]> {
 	return devRepos().filter(r => BUILD_REPOS.includes(r.name)).map(r => r.slug);
 }
 
-/** Who hears an alert: owner + lead, else the area meta. Deduplicated. */
-export async function recipients(a: BuildAlert, route: Route): Promise<string[]> {
+/** Who hears an alert: owner + its lead, else the lead of the owners list. Deduplicated. */
+export async function recipients(a: BuildAlert, route: Route, lead = () => readOwners().lead): Promise<string[]> {
 	let to: string[] = [];
 	if (a.owner) { try { const r = await route(a.owner); to = [r.name, r.lead].filter((x): x is string => !!x); } catch { /* unknown */ } }
-	if (!to.length) to = [FALLBACK_META];
+	if (!to.length) to = [lead()];
 	return [...new Set(to)];
 }
 

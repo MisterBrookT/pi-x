@@ -9,6 +9,7 @@ import { configProblem } from "../shared/config.ts";
 import { checkDisk, checkMemory, readFreeBytes, readMemory, readSwapBytes, readWakeMs, type MemoryState } from "./resources.ts";
 import { diskHints, indexRun, viewsRun } from "./child.ts";
 import { trackNightly, type Nightly } from "./nightly-issues.ts";
+import { checkOwner, readOwners, type Owners } from "./owners.ts";
 
 export const HEALTH = "health";
 /** `run`: the source run the result is about (the nightly's `at`); its alert is sent once per run, never reminded. */
@@ -105,16 +106,17 @@ export async function runChecks(checks: Check[] = CHECKS): Promise<Result[]> {
 	return out;
 }
 
-export const OWNER: Record<string, string> = { nightly: "phi", "pi-bump": "phi", release: "phi", "release-checks": "phi", memory: "hub", disk: "hub" };
 /** Told at most once a day (brook 2026-12-24): their numbers move all the time. A release or nightly alert is news each time it changes. */
 const DAILY = new Set(["memory", "disk"]);
 type Deliver = (r: { to: string; from: string; key: string; text: string; fixed?: boolean; run?: string; daily?: boolean }) => Promise<unknown>;
 const deliverDefault: Deliver = async r => (await import("../chat/alert.ts")).deliverAlert(r);
 
-export async function applyResults(results: Result[], deliver: Deliver = deliverDefault): Promise<{ sent: string[] }> {
+export async function applyResults(results: Result[], deliver: Deliver = deliverDefault, owners: () => Owners = readOwners): Promise<{ sent: string[] }> {
 	const sent: string[] = [];
+	let list: Owners;
+	try { list = owners(); } catch { return { sent }; } // /health shows it in red (owners.ts ownersProblem)
 	for (const x of results) {
-		const to = OWNER[x.id];
+		const to = checkOwner(list, x.id);
 		if (x.skip || !to) continue;
 		try {
 			await deliver({ to, from: HEALTH, key: x.id, text: x.fail ?? "", ...(x.fail ? {} : { fixed: true }), ...(x.run ? { run: x.run } : {}), ...(DAILY.has(x.id) ? { daily: true } : {}) });

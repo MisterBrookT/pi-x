@@ -161,14 +161,15 @@ test("a closed issue is reopened when its file breaks again, and its 2 nights st
 	assert.deepEqual(t.told, [[[PIXELS], "2026-12-20"]]);
 });
 
-test("the task: to the live session of the culprit's PR, else the repo's session, else tools; its text has the record and the limits", async () => {
+test("the task: to the live session of the culprit's PR, else the repo's owner, else the lead; its text has the record and the limits", async () => {
 	const sent = [], deliver = async r => { sent.push(r); }, h = { repo: "phi", file: PIXELS, title: PIXELS, kind: "break", issue: 7, day: "d", culprit: { sha: "abc1234", pr: 9, title: "colors" } };
-	await assignTask(h, { issues: "o/r", deliver, prSession: async () => "worker-1" });
-	await assignTask({ ...h, repo: "personal" }, { issues: "o/r", deliver, prSession: async () => undefined });
-	await assignTask(h, { issues: "o/r", prSession: async () => undefined, deliver: async r => { if (r.to === "phi") throw new Error("gone"); sent.push(r); } });
-	assert.deepEqual(sent.map(r => r.to), ["worker-1", "phi-personal", "tools"]);
-	assert.match(sent[2].text, /^phi could not be started \(gone\)/);
-	const text = taskText(h, "o/r");
+	const owners = { lead: "main", repos: { phi: "app", "pi-x": "ext" }, checks: { memory: "ops", nightly: "app" }, skip: [], atOnce: 1 };
+	await assignTask(h, { issues: "o/r", owners, deliver, prSession: async () => "worker-1" });
+	await assignTask({ ...h, repo: "personal" }, { issues: "o/r", owners, deliver, prSession: async () => undefined });
+	await assignTask(h, { issues: "o/r", owners, prSession: async () => undefined, deliver: async r => { if (r.to === "app") throw new Error("gone"); sent.push(r); } });
+	assert.deepEqual(sent.map(r => r.to), ["worker-1", "ext", "main"]);
+	assert.match(sent[2].text, /^app could not be started \(gone\)/);
+	const text = taskText(h, "o/r", "main");
 	for (const part of [/culprit: #9 \(colors\)/, /issues\/7/, /Rerun: node .*flow-ui-net-pixels/, /failing test first/, /never skip, loosen or delete a test/, /Fixes o\/r#7/]) assert.match(text, part);
 	assert.match(taskText({ ...h, culprit: { unknown: "over the bisect bound" } }, "o/r"), /culprit: unknown \(over the bisect bound\)/);
 });
