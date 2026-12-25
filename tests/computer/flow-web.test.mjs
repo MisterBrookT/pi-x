@@ -24,7 +24,7 @@ const fakeBackend = ({ staleTimes = 1 } = {}) => {
 		find: async (p) => { calls.push(["find", p]); rootN++; return { content: [{ type: "text", text: `@r${rootN} window "Notes" main` }] }; },
 		observe: async (p) => { calls.push(["observe", p]); if (p.root === "@r1" && stale-- > 0) throw new Error(STALE); return st(`@e1 window "Notes"\n@e2 button "OK"`); },
 		act: async (p) => { if (hook.act) return hook.act(p); calls.push(["act", p]); if (p.stateId === "S1" && stale-- > 0) throw new Error(`Root ref '@r1' is stale. Call find_roots again and choose a current window.`); return st(`@e1 window "Notes"\n@e2 button "OK"\n@e3 text "done"`); },
-		evaluateBrowser: async (p) => { if (hook.eval) return hook.eval(p); calls.push(["eval", p]); if (stale-- > 0) throw new Error("Browser root 'b1' is no longer available. Call find_roots and observe_ui again."); return { content: [{ type: "text", text: "Evaluation value: \"t\"" }], details: { stateId: `S${++n}` } }; },
+		evaluateBrowser: async (p) => { if (hook.eval) return hook.eval(p); calls.push(["eval", p]); if (stale-- > 0) throw new Error("Browser root 'b1' is no longer available. Call find_roots and observe_ui again."); return { content: [{ type: "text", text: "@e1 x" }], details: { stateId: `S${++n}`, value: "t" } }; },
 		launchBrowser: async (p) => { calls.push(["launch", p]); return st(`@e1 webarea "Page"`); },
 	};
 	for (const k of ["search", "expand", "inspect", "readText", "waitFor", "navigateBrowser"]) ops[k] = async (p) => { calls.push([k, p]); return st("@e1 x"); };
@@ -68,7 +68,7 @@ test("browser eval on a stale page re-finds the window by url and retries", asyn
 	const { cua } = createCuaRuntime({ operations: ops });
 	const page = await cua.look({ url: "https://example.com/" });
 	let fail = 1;
-	hook.eval = async (p) => { calls.push(["eval", p]); if (fail-- > 0) throw new Error("Browser root 'b1' is no longer available. Call find_roots and observe_ui again."); return { content: [{ type: "text", text: "Evaluation value: \"t\"" }], details: { stateId: "S50" } }; };
+	hook.eval = async (p) => { calls.push(["eval", p]); if (fail-- > 0) throw new Error("Browser root 'b1' is no longer available. Call find_roots and observe_ui again."); return { content: [{ type: "text", text: "@e1 x" }], details: { stateId: "S50", value: "t" } }; };
 	assert.equal(await page.eval("document.title"), "t");
 	assert.deepEqual(calls.find(([k, p]) => k === "find" && p.text)?.[1], { text: "https://example.com/" });
 	assert.equal(calls.filter(([k]) => k === "launch").length, 1, "no second browser");

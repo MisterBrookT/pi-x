@@ -50,19 +50,6 @@ export const stringify = (value: unknown): string => {
 	}
 };
 
-/** The backend appends `Evaluation value: <json>`; recover the value. */
-export const extractEvaluationValue = (text: string): unknown => {
-	const marker = "Evaluation value: ";
-	const index = text.lastIndexOf(marker);
-	if (index === -1) return undefined;
-	const raw = text.slice(index + marker.length).trim();
-	try {
-		return JSON.parse(raw);
-	} catch {
-		return raw;
-	}
-};
-
 export interface ScriptOutcome {
 	value: unknown;
 	events: ScriptEvent[];

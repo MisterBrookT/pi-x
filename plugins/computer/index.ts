@@ -21,6 +21,7 @@ import { CHROME_CANDIDATES, installWrapper } from "./chrome-wrapper.ts";
 import { createCuaRuntime } from "./computer-script.ts";
 import { type ComputerOperations, DEFAULT_BUDGET } from "./computer-api.ts";
 import { renderOutcome, runScript } from "./computer-runner.ts";
+import { boundScriptResult } from "./output.ts";
 import { hostServices, withSpecialistExposure } from "../shared/host-services.ts";
 import { checkPermissions, renderReport } from "./computer-permissions.ts";
 
@@ -256,11 +257,12 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 			});
 
 			const outcome = await runScript(params.script, runtime, signal);
+			const shown = boundScriptResult(renderOutcome(outcome));
 			return {
-				content: [{ type: "text", text: renderOutcome(outcome) }],
+				content: [{ type: "text", text: shown.text }],
 				details: {
 					// Plain data only: a script can return live objects (an un-awaited Promise), which break session cloning.
-					value: plainValue(outcome.value),
+					value: shown.cut ? "[cut: see the text]" : plainValue(outcome.value),
 					actions: outcome.actions,
 					events: outcome.events,
 					error: outcome.error?.message,

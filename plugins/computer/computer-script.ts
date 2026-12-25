@@ -10,7 +10,7 @@
  */
 
 import { BudgetExceededError, DEFAULT_BUDGET, MAX_BROWSER_LAUNCHES, MUTATING, SETTLE_GRACE_MS, ScriptHaltedError, describeOcclusion, labelForRef, type CuaApi, type CuaApiOptions, type CuaRuntime, type CuaState, type LookOptions, type ScriptEvent, type ToolResultLike } from "./computer-api.ts";
-import { diffOutline, extractEvaluationValue, stringify } from "./computer-outcome.ts";
+import { diffOutline, stringify } from "./computer-outcome.ts";
 import { isAutomationProcess, parseRoots, pickRoot, type Origin, type RootRow } from "./computer-roots.ts";
 import { MISSING_TARGET_RE, STALE_RE, psArgs, speakCua, stateIdOf, summarizeActions, textOf } from "./computer-terms.ts";
 
@@ -240,7 +240,7 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 				const run = async (stateId: string) => {
 					const result = await operations.evaluateBrowser({ stateId, expression });
 					current = stateIdOf(result) ?? stateId;
-					return extractEvaluationValue(textOf(result));
+					return (result.details as { value?: unknown } | undefined)?.value;
 				};
 				return withRecovery(origin, () => run(current), (fresh) => run(fresh.id));
 			},

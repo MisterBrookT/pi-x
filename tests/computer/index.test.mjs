@@ -1,4 +1,5 @@
 // @area tools @speed commit @mac
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { validateToolArguments } from "@earendil-works/pi-ai";
@@ -42,8 +43,8 @@ const createFakeBackend = () => {
 			executeEvaluateBrowser: (toolCallId, params) => {
 				seen.push({ name: "evaluate_browser", params });
 				return Promise.resolve({
-					content: [{ type: "text", text: `@e1 page\nEvaluation value: 42` }],
-					details: { stateId: "S99" },
+					content: [{ type: "text", text: "@e1 page" }],
+					details: { stateId: "S99", value: 42 },
 				});
 			},
 			ensureComputerUseSetup: async () => {
@@ -328,4 +329,20 @@ test("an executable the user set themselves is left alone", async () => {
 		if (previous === undefined) delete process.env.PI_COMPUTER_USE_CHROME_EXECUTABLE;
 		else process.env.PI_COMPUTER_USE_CHROME_EXECUTABLE = previous;
 	}
+});
+
+// tools 2026-12-26 (audit): a page value over 48 KB reached the script cut, with a notice mixed into it. Rule: the script gets the
+// whole value; only what the script returns to the model is cut, and the whole text is in a file.
+test("eval gives the script the whole value; a huge return is cut for the model and kept in a file", async () => {
+	const { applyOutputEnvelope, clearStoredOutputs } = await import("../../plugins/computer/output.ts");
+	const backend = createFakeBackend(), big = "x".repeat(60_000), outline = "@e1 page ".repeat(8_000);
+	backend.module.executeEvaluateBrowser = async () => applyOutputEnvelope("evaluate_browser", { content: [{ type: "text", text: outline }], details: { stateId: "S99", value: big } });
+	const { tool, ctx } = harness({ backend: backend.module });
+	const run = script => tool.execute("call-1", { script }, undefined, undefined, ctx);
+	const page = `const s = await cua.observe({ root: "@r1" }); const v = await s.eval("document.body.innerText");`;
+	assert.equal((await run(`${page} return v.length + v.replaceAll("x", "");`)).details.value, "60000");
+	const text = (await run(`${page} return v;`)).content[0].text;
+	assert.ok(text.length < 20_000, `${text.length} characters went to the model`);
+	assert.ok(readFileSync(/whole text: (\S+\.txt)/.exec(text)[1], "utf8").includes(big));
+	clearStoredOutputs();
 });
