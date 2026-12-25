@@ -129,7 +129,9 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	capAtRegistration();
 	// Both provider names are registered when a session opens, so one saved on either resumes as Auto (without its name Pi
 	// silently takes the last real model). session_start then drops the name this session does not use: one Auto in the list.
-	for (const provider of bothNames(PROVIDERS.auto.current)) pi.registerVirtualModel?.({ provider, id: "auto", name: "Auto", contextWindow: contextLimit(), thinkingLevels: ["off", "low", "medium", "high"],
+	// `pi --list-models` opens no session, so nothing would drop the second name there: it gets the current one only.
+	const names = process.argv.includes("--list-models") ? [PROVIDERS.auto.current] : bothNames(PROVIDERS.auto.current);
+	for (const provider of names) pi.registerVirtualModel?.({ provider, id: "auto", name: "Auto", contextWindow: contextLimit(), thinkingLevels: ["off", "low", "medium", "high"],
 		async route(request, ctx) {
 			registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; role = roleOf(ctx);
 			const d = await now(), [provider, id] = splitModelKey(d.model);

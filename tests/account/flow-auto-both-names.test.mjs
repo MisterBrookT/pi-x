@@ -49,3 +49,11 @@ test("isAuto and the label accept both names", () => {
 	assert.ok(!isAuto("phi-anthropic/auto")); assert.ok(!isAuto(undefined));
 	assert.equal(AUTO_KEY, "phi-auto/auto", "current is not flipped here");
 });
+
+// 2026-12-26: #87 went live and `pi --list-models` showed Auto twice: it opens no session, so session_start dropped neither name.
+test("`pi --list-models` gets one Auto; a session start gets both names to resume on", () => {
+	const names = () => { const out = []; chain({ on() {}, registerVirtualModel: m => out.push(m.provider), events: { on() {}, emit() {} } }, { followMs: 60_000 }); return out; };
+	assert.deepEqual(names(), ["phi-auto", "pi-auto"]);
+	process.argv.push("--list-models");
+	try { assert.deepEqual(names(), ["phi-auto"]); } finally { process.argv.pop(); }
+});
