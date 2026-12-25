@@ -12,6 +12,8 @@ import { FULL_RUN_REFUSED, fullRunAllowed } from "./test-run.mjs";
 
 const REPO = "https://github.com/MisterBrookT/pi-x.git", ROW = "pix-nightly";
 const RUN_MS = 3_600_000, ALONE_MS = 360_000;
+// Two full suites at once overload the Mac. Half an hour of waiting still ends this run by 07:00, when merges start again.
+const WAIT_MS = 1_800_000, WAIT_STEP_MS = 30_000;
 const list = (out, re) => re.exec(out)?.[1].split(", ").map(f => f.trim()).filter(Boolean) ?? [];
 /** scripts/test.mjs's last line -> {files, failed, flaky}, or undefined when the run did not get that far. */
 export function readResult(out) {
@@ -19,10 +21,20 @@ export function readResult(out) {
 	return line && { files: Number(/: (\d+) files/.exec(line)[1]), failed: list(line, /; failed: ([^;]+)/), flaky: list(line, /flaky \(passed alone\): ([^;]+)/) };
 }
 
+/** Waits until phi's night run has ended; throws when it has not by then. */
+export async function afterPhi(d) {
+	for (let waited = 0; d.phiRuns(); waited += WAIT_STEP_MS) {
+		if (waited >= WAIT_MS) throw new Error(`phi's night run was still going after ${WAIT_MS / 60_000} min`);
+		if (!waited) d.log("waiting for phi's night run to end");
+		await d.sleep(WAIT_STEP_MS);
+	}
+}
+
 /** One night. `d` = the outside world (real() below). -> the row it saved. A night that could not run is red and says why. */
 export async function night(d) {
 	const last = d.load(), row = { at: d.now(), ok: false };
 	try {
+		await afterPhi(d);
 		row.sha = d.prepare();
 		const quarantined = d.quarantined(), run = d.suite(), r = readResult(run.out);
 		if (!r?.files) throw new Error(`the suite did not finish (exit ${run.code})`);
@@ -46,6 +58,9 @@ async function real() {
 	const test = (args, o) => spawnSync(process.execPath, ["scripts/test.mjs", "--browser", ...args], { cwd: dir, encoding: "utf8", maxBuffer: 256 << 20, ...o });
 	return {
 		now: () => new Date().toISOString(), load: () => kvGet(ROW, undefined), save: row => { kvSet(ROW, row); }, log: m => console.log(`[pix-nightly ${new Date().toISOString()}] ${m}`),
+		// No such job (phi is not installed): launchctl fails and says nothing on stdout.
+		phiRuns: () => /^\tstate = running$/m.test(spawnSync("launchctl", ["print", `gui/${process.getuid()}/dev.brook.phi-nightly`], { encoding: "utf8", timeout: 10_000 }).stdout ?? ""),
+		sleep: ms => new Promise(done => setTimeout(done, ms)),
 		prepare: () => {
 			execFileSync("git", ["clone", "-q", "--depth", "1", process.env.PIX_REPO || REPO, dir], { stdio: "inherit", timeout: 300_000 });
 			execFileSync("npm", ["ci", "--prefer-offline", "--no-audit", "--no-fund"], { cwd: dir, stdio: ["ignore", "ignore", "inherit"], timeout: 900_000 });
