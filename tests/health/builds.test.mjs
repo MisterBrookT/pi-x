@@ -1,7 +1,7 @@
 // @area health @speed commit
 // brook 2026-12-21 (root-causes item 3, "A red build is loud"): "A PR red or blocked for 15 min, or a release the check
 // refused, sends one chat line to the owning session and its lead, once per state change ... A PR with no known owner
-// goes to the area's meta." The base's wait.mjs scanBuilds decides states; this side routes and stores. Scan and alert injected.
+// goes to the area's meta." build-scan.ts decides states; builds.ts routes and stores. Scan and alert injected.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -53,7 +53,7 @@ test("the scan gets repos, previous state and refusal; its state is stored; a ne
 // brook 2026-12-21 (issue #155): "Draft and closed PRs raise nothing; one alert per red state, to the owner, then the
 // lead; a PR opened by a worker has an owner record." phi#183/#184 were opened with a plain `gh pr create` (a worker and
 // its lead), never through agent-config/bin/pr, so no pr-owner row existed and the alert said "(no owner recorded)".
-const { scanBuilds } = await import("../../scripts/build-alert.mjs");
+const { scanBuilds } = await import("../../plugins/health/build-scan.ts");
 const red = (number, extra = {}) => ({ number, headRefOid: `sha${number}`, isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED", statusCheckRollup: [{ name: "page 1/3", conclusion: "FAILURE", description: "FAIL x" }], ...extra });
 const fakeGh = prs => async args => args[0] === "pr" && args.includes("--state") && args[args.indexOf("--state") + 1] === "open" ? prs.filter(p => p.state !== "CLOSED") : [];
 
