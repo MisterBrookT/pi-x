@@ -6,7 +6,7 @@ set where the alert is made; the same alert always reaches the same session.
 | Sender | Rule | Owner |
 |---|---|---|
 | mlinfra watch (`watch*.toml`) | per check `notify = "<session>"` | runs, DGX, disk, dashboard -> mlinfra; merge-gate / CI -> the repo's session; kestrel-nightly -> kestrel |
-| health runner (`plugins/health/runner.ts` `OWNER`) | per check id | nightly, pi-bump, release, release-checks -> phi; memory, disk -> hub. config, sources, and 4u-model have no alert recipient. A signed-out account is no alert: `/account` shows it |
+| health runner (`plugins/health/runner.ts` `OWNER`) | per check id | nightly, pi-bump, release, release-checks -> phi; memory, disk -> hub. lost-messages goes to whoever owns chat (`owners.json`). config, sources, and 4u-model have no alert recipient. A signed-out account is no alert: `/account` shows it |
 
 ## Delivery
 
