@@ -269,7 +269,7 @@ export const forgetLoginStates = () => loginCache.clear();
 /** Disabled/unready profiles and a recent OAuth organization denial are not usable logins. */
 export function routable(a: Account, now = Date.now()): boolean {
 	const health = outcomes()[a.id];
-	if (health?.reason === "dead" && health.loginMtime === loginMtime(a)) return false;
+	if (loginRefused(a, health)) return false;
 	return ready(a) && wrongLogin(a) === undefined && !(health?.reason === "oauth_org_denied" && Number.isFinite(health.at) && now < health.at + 6 * 3600_000);
 }
 
@@ -303,7 +303,9 @@ export function markDead(a: Account): void {
 	const mtime = loginMtime(a);
 	update<Record<string, AccountOutcome>>("accounts-health", all => { all[a.id] = { status: 401, reason: "dead", at: Date.now(), loginMtime: mtime }; return all; });
 }
-/** Clears the dead mark after the account answered; true when it was dead (its alert can close). */
+/** Its login was refused and its login file has not changed since. */
+export const loginRefused = (a: Account, last: AccountOutcome | undefined = outcomes()[a.id]): boolean => last?.reason === "dead" && last.loginMtime === loginMtime(a);
+/** Clears the dead mark after the account answered; true when it was dead. */
 export function markAlive(id: string): boolean {
 	let was = false;
 	update<Record<string, AccountOutcome>>("accounts-health", all => {

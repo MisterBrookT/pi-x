@@ -156,7 +156,7 @@ test("stream: a 401 / invalidated token on account 1 moves to account 2, marks 1
   assert.deepEqual(routeEvents(H).map(e => [e.account, e.kind]), [["crew", "auth"]]);
   const a = kit.accounts("codex").find(x => x.id === "crew");
   assert.equal(kit.routable(a), false, "dead until re-login");
-  assert.deepEqual(Object.entries(kit.outcomes()).filter(([, v]) => v.reason === "dead").map(([id]) => id), ["crew"], "only the refused account is recorded dead (the health runner alerts on it)");
+  assert.deepEqual(Object.entries(kit.outcomes()).filter(([, v]) => v.reason === "dead").map(([id]) => id), ["crew"], "only the refused account is recorded dead (/account shows it signed out)");
   writeFileSync(join(crew, "auth.json"), readFileSync(join(crew, "auth.json"), "utf8"));
   const { utimesSync } = await import("node:fs"); utimesSync(join(crew, "auth.json"), new Date(), new Date(Date.now() + 5000));
   assert.equal(kit.routable(a), true, "a new login file makes it routable again");

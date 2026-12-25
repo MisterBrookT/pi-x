@@ -2,8 +2,6 @@
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { homedir } from "node:os";
-import { accounts, outcomes, type AccountOutcome } from "../account/accounts.ts";
 import { kvGet, kvSet, logAdd } from "../shared/phidb.ts";
 import { configProblem } from "../shared/config.ts";
 import { checkDisk, checkMemory, readFreeBytes, readMemory, readSwapBytes, readWakeMs, type MemoryState } from "./resources.ts";
@@ -18,14 +16,6 @@ export type Result = { id: string; fail?: string; skip?: boolean; run?: string }
 export type Check = { id: string; run: () => Omit<Result, "id"> | Promise<Omit<Result, "id">> };
 // foryou.db is 4u's store; loaded lazily so health loads without the 4u plugin (and no static cross-plugin import).
 const store = () => import("../foryou/db.ts");
-
-const tilde = (p: string, home: string) => p.startsWith(home) ? `~${p.slice(home.length)}` : p;
-/** Dead logins (phi-codex marks them on a refused token) with the command that signs each in again. */
-export function checkAccounts(o: { outcomes: Record<string, Pick<AccountOutcome, "reason">>; homes?: Record<string, string | undefined>; home?: string }) {
-	const home = o.home ?? homedir();
-	const dead = Object.entries(o.outcomes).filter(([, v]) => v?.reason === "dead").map(([id]) => `${id} is signed out (token refused); sign in again: CODEX_HOME=${tilde(o.homes?.[id] ?? `${home}/.codex-${id}`, home)} codex login --device-auth`);
-	return dead.length ? { fail: `ChatGPT account ${dead.join("; ")}` } : {};
-}
 
 type SourceRow = { name: string; last_ok: string | null; last_error: string | null; error_at: string | null };
 /** A source (a chat, the Feishu chat list, Gmail…) that failed and has had no good read for over an hour. */
@@ -88,11 +78,10 @@ export function checkReleaseChecks(o: { last: unknown; wokeAt: number; fetchFail
 }
 
 const fetchFails = () => Number(kvGet("release-fetch-fails", "0")) || 0;
-const codexHomes = () => Object.fromEntries(accounts("codex").map(a => [a.id, a.dir]));
+// No check for a signed-out account (brook 2026-12-25): he handles accounts himself, and /account shows it.
 export const CHECKS: Check[] = [
 	// brook 12-06: a config.json edit that breaks the schema while Phi runs: the running processes keep the last good one; say what to fix.
 	{ id: "config", run: () => { const p = configProblem(); return p ? { fail: `${p}; running sessions keep the last good config, a new one will not start` } : {}; } },
-	{ id: "accounts", run: () => checkAccounts({ outcomes: outcomes(), homes: codexHomes() }) },
 	{ id: "sources", run: async () => checkSources((await store()).sourceRows()) },
 	{ id: "4u-model", run: async () => { const m = (await store()).getMeta("model_error"); return checkModel(m ? JSON.parse(m) : null); } },
 	{ id: "nightly", run: () => checkNightly(kvGet<Nightly | undefined>("nightly", undefined)) },

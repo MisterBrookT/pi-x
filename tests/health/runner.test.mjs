@@ -7,18 +7,18 @@
 // key=check id (count+1, last_seen, newest detail); ok -> auto-close it with "passed <time>". Delete Mac load."
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const owners = () => ({ lead: "main", repos: { phi: "app", "pi-x": "ext" }, checks: { memory: "ops", nightly: "app" }, skip: [], atOnce: 1 });
 const tmp = () => mkdtempSync(join(tmpdir(), "health-run-"));
 const db = await import("../../plugins/foryou/db.ts");
-const { applyResults, runChecks, CHECKS, checkAccounts, checkSources, checkModel, checkNightly, checkPiBump, checkRelease, HEALTH } = await import("../../plugins/health/runner.ts");
+const { applyResults, runChecks, CHECKS, checkSources, checkModel, checkNightly, checkPiBump, checkRelease, HEALTH } = await import("../../plugins/health/runner.ts");
 
 test("health alerts never change the 4u list", async () => {
-	const dir = tmp(), old = db.insertItem({ title: "old health notice", source: HEALTH, sourceKey: "health:accounts" }, dir, { kind: "direct-prompt" });
-	await applyResults([{ id: "accounts", fail: "signed out" }, { id: "4u-model", fail: "model failed" }], async () => assert.fail("unowned alerts are not delivered"), owners);
+	const dir = tmp(), old = db.insertItem({ title: "old health notice", source: HEALTH, sourceKey: "health:sources" }, dir, { kind: "direct-prompt" });
+	await applyResults([{ id: "sources", fail: "no good read" }, { id: "4u-model", fail: "model failed" }], async () => assert.fail("unowned alerts are not delivered"), owners);
 	assert.deepEqual(db.openItems(dir).map(i => i.id), [old.id]);
 	assert.equal(db.getItem(old.id, dir).title, "old health notice");
 	db.closeDb(dir);
@@ -26,15 +26,28 @@ test("health alerts never change the 4u list", async () => {
 
 // brook 12-06 (config PR 2): + config, a config.json that breaks the schema while Phi runs.
 test("the checks are the small agreed list, Mac load is not one of them", () => {
-	assert.deepEqual(CHECKS.map(c => c.id), ["config", "accounts", "sources", "4u-model", "nightly", "pi-bump", "memory", "disk", "release", "release-checks"]);
+	assert.deepEqual(CHECKS.map(c => c.id), ["config", "sources", "4u-model", "nightly", "pi-bump", "memory", "disk", "release", "release-checks"]);
 	assert.ok(!existsSync(new URL("../../plugins/health/load-watch.ts", import.meta.url)), "load-watch is gone");
 	assert.ok(!existsSync(new URL("../../plugins/foryou/account-alert.ts", import.meta.url)), "account-alert folded into the runner");
 });
 
-test("accounts: a dead login fails with its re-login command; none dead is ok", () => {
-	const r = checkAccounts({ outcomes: { apple: { reason: "dead" }, x: { reason: "ok" } }, homes: { apple: "/Users/b/.codex-apple" }, home: "/Users/b" });
-	assert.match(r.fail, /apple is signed out .*CODEX_HOME=~\/\.codex-apple codex login --device-auth/);
-	assert.equal(checkAccounts({ outcomes: { x: { reason: "ok" } } }).fail, undefined);
+// brook 2026-12-25 (OVER-TESTS.md): "Health check accounts: stop sending an alert for a signed-out account. /account still shows it."
+test("a signed-out account is no alert, whoever owns the check; /account shows it until it is signed in again", async t => {
+	const home = tmp(), dir = join(home, "codex-demo"), file = join(dir, "auth.json"), was = { PHI_HOME: process.env.PHI_HOME, PHI_AGY: process.env.PHI_AGY };
+	t.after(() => { for (const [k, v] of Object.entries(was)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
+	process.env.PHI_HOME = home; process.env.PHI_AGY = "";
+	mkdirSync(dir); writeFileSync(file, "{}"); writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "demo", label: "Demo", provider: "codex", dir }] }));
+	const { bindAccountHost } = await import("../../plugins/account/store.ts"), { phiStore } = await import("../../plugins/account/phi-host.ts"); bindAccountHost(phiStore());
+	const { inventory, markDead } = await import("../../plugins/account/accounts.ts"), { accountTable, tableRows } = await import("../../plugins/account/account-table.ts");
+	const table = () => accountTable(tableRows());
+	assert.match(table(), /^demo\s+codex\s+-\s+ok/m);
+	markDead(inventory()[0]);
+	const quick = CHECKS.filter(c => ["config", "accounts"].includes(c.id)), sent = [];
+	await applyResults(await runChecks(quick), async r => { if (!r.fixed) sent.push(r); }, () => ({ ...owners(), checks: { accounts: "ops", config: "ops" } }));
+	assert.deepEqual(sent, []);
+	assert.match(table(), /^demo\s+codex\s+-\s+signed out/m); assert.match(table(), /^Sign in demo: CODEX_HOME=\S+codex-demo codex login/m);
+	utimesSync(file, 1, 1); // a new login writes the file
+	assert.match(table(), /^demo\s+codex\s+-\s+ok/m);
 });
 
 test("sources: a source with no good read for over an hour fails (Feishu chat-list timeout included); fresh reads are ok", () => {
@@ -111,7 +124,7 @@ test("a red night on a reverted pi: main's own failure and the bump each say the
 // brook 12-10 (approved plan): "health check goes directly to corresponding agents, deterministic, by rule match".
 test("an owned check goes to its agent, not the 4u list; a pass sends 'fixed'", async () => {
 	const sent = [], deliver = async r => { sent.push(r); };
-	const r = await applyResults([{ id: "memory", fail: "swap 4 of 5 GB" }, { id: "nightly" }, { id: "accounts", fail: "apple is signed out" }], deliver, owners);
+	const r = await applyResults([{ id: "memory", fail: "swap 4 of 5 GB" }, { id: "nightly" }, { id: "sources", fail: "no good read" }], deliver, owners);
 	assert.deepEqual(sent, [{ to: "ops", from: HEALTH, key: "memory", text: "swap 4 of 5 GB", daily: true }, { to: "app", from: HEALTH, key: "nightly", text: "", fixed: true }]);
 	assert.deepEqual(r.sent, ["memory"]);
 });
