@@ -98,4 +98,9 @@ export function renderReport(rows: Rows, n = 14, now = Date.now()): string[] {
 	return lines;
 }
 
+/** The report for each number of days, from one read of the messages (it is the slow part). */
+export function reportTexts(ns: number[], now = Date.now()): string[][] {
+	const from = (n: number) => localMidnight(now) - (n + 1) * DAY, all = readRows(from(Math.max(...ns)));
+	return ns.map(n => renderReport({ mine: all.mine.filter(t => t >= from(n)), agent: all.agent.filter(t => t >= from(n)) }, n, now));
+}
 export const reportText = (n = 14, now = Date.now()) => renderReport(readRows(localMidnight(now) - (n + 1) * DAY), n, now).join("\n");

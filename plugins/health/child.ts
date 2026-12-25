@@ -35,7 +35,7 @@ function takeLock(name: string): DatabaseSync | undefined {
 const isWorker = (file: string, flag: string) => process.argv[2] === flag && !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(file);
 
 const self = fileURLToPath(import.meta.url), WORKER = "--health-worker";
-const DISK_LIMIT_MS = 60_000, INDEX_LIMIT_MS = 5 * 60_000, DISK_EVERY_MS = 6 * 3_600_000, DISK_DIRS = "health-disk-dirs";
+const DISK_LIMIT_MS = 60_000, INDEX_LIMIT_MS = 5 * 60_000, VIEWS_LIMIT_MS = 8 * 60_000, DISK_EVERY_MS = 6 * 3_600_000, DISK_DIRS = "health-disk-dirs";
 type DiskDirs = { at: number; dirs: string[] };
 
 /** The biggest Phi-owned dirs (~/.phi subdirs and sibling phi-* worktrees), largest first, from one `du`; it throws at the limit. */
@@ -63,7 +63,12 @@ export async function diskHints(started: boolean, o: { now?: number; limitMs?: n
 /** Bring the agents index (time-store.ts) up to date with the last day's sessions. */
 export const indexRun = () => runChild({ what: "session index", file: self, args: [WORKER, "index"], killMs: INDEX_LIMIT_MS });
 
+/** Work out and save the /health views (saved-views.ts). `plain`: without what the Phi app adds. */
+export const viewsRun = (plain = false) => runChild({ what: "health views", file: self, args: [WORKER, "views", ...(plain ? ["plain"] : [])], killMs: VIEWS_LIMIT_MS });
+
+const NAMES: Record<string, string> = { disk: "disk sizes", index: "session index", views: "health views" };
 const WORK: Record<string, () => unknown> = {
+	views: async () => (await import("./saved-views.ts")).collect(process.argv[4] === "plain" ? {} : (await import("./phi-parts.ts")).phiParts()),
 	disk: () => {
 		const at = Date.now(), had = kvGet<DiskDirs | undefined>(DISK_DIRS, undefined);
 		if (had && had.at >= Number(process.argv[5])) return; // another session measured while this one started
@@ -77,7 +82,7 @@ async function worker(name: string) {
 	if (!lock) return;
 	setPriority(10); // `du` inherits it
 	try { await WORK[name](); }
-	catch (e) { logProblem(`${name === "disk" ? "disk sizes" : "session index"} failed: ${(e as { code?: string }).code === "ETIMEDOUT" ? "stopped at the time limit" : String((e as Error).message ?? e).split("\n")[0]}`); }
+	catch (e) { logProblem(`${NAMES[name]} failed: ${(e as { code?: string }).code === "ETIMEDOUT" ? "stopped at the time limit" : String((e as Error).message ?? e).split("\n")[0]}`); }
 	finally { lock.close(); }
 }
 // No top-level await: the Phi host loads the health plugin with require(). A failure ends the process with 1, which runChild logs.

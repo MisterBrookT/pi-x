@@ -1,6 +1,7 @@
 # health
 
 `/health` (brook 12-19: one home with subviews, replacing `/pulse`). Display only ("only you", never sent to the model); the same views on the page (+ menu > Health, `web/view.ts`, from GET `/api/health[/<view>[/<args>]]` served by `hub.ts`, relayed for the phone).
+- Every view is read from its last saved result and shows its time ("as of 14:50"). The background health run works them out (`saved-views.ts`): summary, dev, mac and repos about every 10 min, agents and rhythm once an hour. phi.db keeps the last 3 per view. Agents is kept for all repos and each configured one; rhythm for 7, 14, 30 and 90 days.
 - `/health`: one line each for dev, agents and mac, red first, with the subcommands.
 - `/health dev`: one row per repo in `knobs.dev.repos` (`config.ts`; name and GitHub slug): CI (last 8 runs as dots, median/p90 duration and red count over 7 days, current state), PR open-to-merge median and merged per day (7 days), commits per day on main (7 days), nightly (phi: kv `nightly` plus its start line in ~/.phi/logs/nightly.log; others: a workflow named nightly, else `-`), main (red since the first red push run after the last green). From kv `health-dev`, refreshed by the health runner (`dev-store.ts refreshDev`, `gh run list`, `gh pr list`, `gh api commits`) every ~10 min; the title shows the cache age. `node plugins/health/dev-store.ts` refreshes now.
 - `/health <repo>`: the last 15 runs, open PRs with age, the last merged with time to merge, a 14-day commit sparkline, the nightly's failed tests.

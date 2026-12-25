@@ -7,7 +7,7 @@ import { accounts, outcomes, type AccountOutcome } from "../account/accounts.ts"
 import { kvGet, kvSet } from "../shared/phidb.ts";
 import { configProblem } from "../shared/config.ts";
 import { checkDisk, checkMemory, readFreeBytes, readMemory, readSwapBytes, readWakeMs, type MemoryState } from "./resources.ts";
-import { diskHints, indexRun } from "./child.ts";
+import { diskHints, indexRun, viewsRun } from "./child.ts";
 import { trackNightly, type Nightly } from "./nightly-issues.ts";
 
 export const HEALTH = "health";
@@ -134,8 +134,8 @@ export async function healthRun(o: { now?: Date; everyMs?: number; force?: boole
 	const results = await runChecks();
 	await trackNightly();
 	// brook 12-19: /health dev's cache (dev.ts), refreshed here in the background; a failure leaves the last data.
-	void import("./dev-store.ts").then(d => d.refreshDev()).catch(() => {});
-	void indexRun().catch(() => { /* tried again at the next tick */ });
+	// Then the /health views are worked out from both and saved (saved-views.ts).
+	void Promise.allSettled([import("./dev-store.ts").then(d => d.refreshDev()), indexRun()]).then(() => viewsRun()).catch(() => { /* tried again at the next tick */ });
 	return { results, ...await applyResults(results) };
 }
 
