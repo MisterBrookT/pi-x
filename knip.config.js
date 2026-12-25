@@ -14,7 +14,7 @@ export default {
 	// phi's files, named by the tests that need phi (scripts/needs-phi.mjs); CI's phi job runs those with phi linked in.
 	"ignoreUnresolved": [
 		"^(\\.\\./)+(plugins/(core|remote)|state)/",
-		"^(\\.\\./)+scripts/(agents|doctor)\\.mjs$",
+		"^(\\.\\./)+scripts/(agents\\.mjs|doctor\\.mjs|release-status\\.ts)$",
 		"^\\.\\./helpers/session-hub\\.mjs$"
 	],
 	"ignoreBinaries": [
