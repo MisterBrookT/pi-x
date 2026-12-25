@@ -42,8 +42,8 @@ function modelInfos(ctx: ExtensionContext, allowed: readonly { provider: string;
 }
 
 
-/** brook 12-19 (page picker): the hub has no Pi registry, so each session writes what it sees (models and signed-in) for
- * GET /api/model-roles (hub.ts). Written at start and when /model opens; atomic. */
+/** brook 12-19 (page picker): phi's page has no Pi registry, so each session writes what it sees (models and signed-in) for
+ * scripts/model-roles.mjs. Written at start and when /model opens; atomic. */
 export async function writeSeen(ctx: ExtensionContext) {
 	try {
 		const sid = ctx.sessionManager.getSessionId();

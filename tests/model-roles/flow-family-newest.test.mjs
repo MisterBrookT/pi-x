@@ -15,7 +15,7 @@ const { config } = await import("../../plugins/account/chain.ts");
 const { resolvePluginScope } = await import("../../plugins/shared/model-scope.ts");
 const { RolesState } = await import("../../plugins/model-roles/state.ts");
 const { RoleApplier } = await import("../../plugins/model-roles/apply.ts");
-const { modelRolesHub } = await import("../../plugins/model-roles/hub.ts");
+const { modelRolesBody, saveRole } = await import("../../plugins/model-roles/seen.ts");
 
 const ref = k => { const [provider, id] = k.split("/"); return { provider, id }; };
 const OLD = ["phi-anthropic/claude-opus-5-5", "phi-anthropic/claude-opus-5-6", "phi-codex/gpt-6.2-sol", "phi-codex/gpt-6.3-astra", "antigravity-acp/gemini-4-neon"].map(ref);
@@ -66,12 +66,11 @@ test("/model roles: the family is active as its resolved model, and an effort ch
 test("page: the resolved id is sent beside the entry, and saving keeps the family", async () => {
 	write(YAML);
 	writeFileSync(join(home, "models-seen.json"), JSON.stringify({ models: NEW.map(m => ({ ...m, signed: true })) }));
-	const route = (method, body) => modelRolesHub()({}).route(method, "/api/model-roles", async () => body);
-	const { body } = await route("GET");
+	const body = await modelRolesBody();
 	assert.deepEqual(body.roles.plain[0], { provider: "phi-anthropic", id: "opus", thinking: "medium", signedIn: true });
 	assert.equal(body.families["phi-anthropic/opus"], "claude-opus-5-10");
-	const r = await route("POST", { role: "plain", list: [{ ...ref("phi-anthropic/opus"), thinking: "high" }] });
-	assert.equal(r.status, 200);
+	const r = await saveRole({ role: "plain", list: [{ ...ref("phi-anthropic/opus"), thinking: "high" }] });
+	assert.equal(r.error, undefined);
 	assert.match(readFileSync(file, "utf8"), /- phi-anthropic\/opus:high # newest/);
 });
 

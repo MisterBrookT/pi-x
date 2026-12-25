@@ -1,9 +1,9 @@
 // brook 12-19 (/model roles tab, page part): "Page model picker (Ctrl+L, Mac and phone): same three tabs, same file."
-// GET /api/model-roles -> {roles, models, defaults}; POST /api/model-roles {role, list} (null = auto) writes through the
+// phi draws the page and runs scripts/model-roles.mjs, which prints and saves through this file. A save goes through the
 // one writer (shared/role-models.ts setRole/clearRole, which stamps models-apply.json like the TUI's Ctrl+S).
 // Signed-in state: what Pi itself sees. Each Pi session writes its registry (Pi's built-ins plus the extension providers,
-// phi-anthropic, phi-codex, antigravity-acp...) to <phi home>/models-seen.json (index.ts); the hub reads that. Before any
-// session has written it, the hub asks Pi's ModelRuntime over ~/.pi/agent auth.json + models.json (built-ins only).
+// phi-anthropic, phi-codex, antigravity-acp...) to <phi home>/models-seen.json (index.ts); this reads that. Before any
+// session has written it, it asks Pi's ModelRuntime over ~/.pi/agent auth.json + models.json (built-ins only).
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { clearRole, defaultList, readRoleModels, roleModelsFile, setRole, THINKING, type RoleModel } from "../shared/role-models.ts";
@@ -14,7 +14,7 @@ export interface PageModel { provider: string; id: string; name?: string; signed
 export const seenFile = (sid?: string) => join(dirname(roleModelsFile()), sid ? `models-seen-${sid}.json` : "models-seen.json");
 
 /** The models Pi sees and whether each is signed in. */
-export async function seenModels(sid?: string): Promise<PageModel[]> {
+async function seenModels(sid?: string): Promise<PageModel[]> {
 	try {
 		const s = JSON.parse(readFileSync(seenFile(sid), "utf8")) as { models?: ModelInfo[]; scope?: string };
 		const currentScope = JSON.stringify(modelScope(undefined, []));
@@ -27,7 +27,7 @@ export async function seenModels(sid?: string): Promise<PageModel[]> {
 	return rt.getModels().map(m => ({ provider: m.provider, id: m.id, name: m.name, signedIn: signed.has(`${m.provider}/${m.id}`) }));
 }
 
-/** The GET body: each role's list (its key, else the default list) with signed-in per entry. `auto` is metadata naming roles that use defaults. */
+/** What `read` prints: each role's list (its key, else the default list) with signed-in per entry. `auto` is metadata naming roles that use defaults. */
 export async function modelRolesBody(sid?: string) {
 	const { table, error } = readRoleModels(), models = await seenModels(sid);
 	const infos = models.map(m => ({ provider: m.provider, id: m.id, signed: m.signedIn, eligible: m.eligible }));
@@ -47,8 +47,8 @@ export async function modelRolesBody(sid?: string) {
 	return { roles, auto, defaults, families, models, thinking: THINKING, ...(error ? { error } : {}) };
 }
 
-/** A POST body's list: null (auto) or provider/id/thinking entries; a string names the problem. */
-export function validList(list: unknown): RoleModel[] | null | string {
+/** A list to save: null (auto) or provider/id/thinking entries; a string names the problem. */
+function validList(list: unknown): RoleModel[] | null | string {
 	if (list === null) return null;
 	if (!Array.isArray(list) || list.length > 20) return "list must be an array of up to 20 models, or null for auto";
 	const out: RoleModel[] = [];
@@ -66,7 +66,7 @@ function validEntry(e: Record<string, unknown> | null): RoleModel | string {
 	return { provider: e.provider, id: e.id, ...(e.thinking ? { thinking: e.thinking as RoleModel["thinking"] } : {}) };
 }
 
-/** Save {role, list} (list null = auto), for the page's route and scripts/model-roles.mjs. -> the new GET body, or only {error}. */
+/** Save {role, list} (list null = auto), for scripts/model-roles.mjs. -> the new state, or only {error}. */
 export async function saveRole(input: { role?: unknown; list?: unknown } | undefined, sid?: string): Promise<Awaited<ReturnType<typeof modelRolesBody>> | { error: string }> {
 	const role = input?.role;
 	if (typeof role !== "string" || !/^[\w-]{1,40}$/.test(role)) return { error: "role must be a role name" };

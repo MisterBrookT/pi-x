@@ -13,7 +13,7 @@ import { codeRelayAllowed } from "../../../../plugins/remote/hub/code-server.ts"
 import { inspectorRelayAllowed } from "../../../../plugins/remote/hub/inspector-routes.ts";
 import { groupsRelayAllowed } from "../../../../plugins/remote/hub/groups.ts";
 import { relay as agentsRelayAllowed } from "../../../../plugins/agents/hub.ts";
-import { relay as modelRolesRelayAllowed } from "../../../../plugins/model-roles/hub.ts";
+import { modelRolesRelayAllowed } from "../../../../plugins/remote/hub/model-roles.ts";
 import { openQuicklyRelayAllowed } from "../../../../plugins/remote/hub/open-quickly.ts"; // base 9caf3be9: the switcher's Open quickly
 
 // The plugins register these when Pi loads them (foryou, question, phi-anthropic, remote index.ts); the hub service reads

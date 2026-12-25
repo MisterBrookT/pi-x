@@ -60,3 +60,32 @@ test("a refused call exits 2 with only the page's error text, and saves nothing"
 	}
 	assert.equal(readFileSync(file, "utf8"), before);
 });
+
+// The next three came with the page's old route (2026-12-25): the command is the only way in now.
+test("one row per model in a role: a second entry for the same model is refused", t => {
+	const { file, run } = scratch(t), before = readFileSync(file, "utf8"), opus = { provider: "phi-anthropic", id: "claude-opus-5-5" };
+	const r = run("set", "--role", "worker", "--list", JSON.stringify([{ ...opus, thinking: "low" }, { ...opus, thinking: "high" }]));
+	assert.equal(r.code, 2);
+	assert.match(r.body.error, /phi-anthropic\/claude-opus-5-5 is already in worker; change its effort instead/);
+	assert.equal(readFileSync(file, "utf8"), before);
+});
+
+test("--session: a role takes only models that session may use, by its current model scope", t => {
+	const { home, file, run } = scratch(t), before = readFileSync(file, "utf8");
+	const snapshot = (sid, eligible, scope) => writeFileSync(join(home, `models-seen-${sid}.json`), JSON.stringify({ scope, models: SEEN.map(m => ({ ...m, eligible })) }));
+	snapshot("allowed", true, "{}"); snapshot("not", false, "{}"); snapshot("stale", true, '{"patterns":[]}');
+	const add = sid => run("set", "--role", "scout", "--list", JSON.stringify([{ provider: "phi-codex", id: "gpt-6.3-astra" }]), "--session", sid);
+	for (const sid of ["not", "stale", "missing"]) assert.equal(add(sid).code, 2, sid);
+	assert.equal(readFileSync(file, "utf8"), before);
+	assert.equal(add("allowed").code, 0);
+	assert.match(readFileSync(file, "utf8"), /scout:\n {2}- phi-codex\/gpt-6.3-astra\n/);
+});
+
+test("no session has written the models yet: Pi's own registry over this agent dir's auth.json", t => {
+	const { home, run } = scratch(t);
+	rmSync(join(home, "models-seen.json"));
+	writeFileSync(join(home, "agent/auth.json"), JSON.stringify({ anthropic: { type: "api_key", key: "sk-test" } }));
+	const r = run("read");
+	assert.equal(r.code, 0, r.stderr);
+	assert.ok(r.body.models.some(m => m.provider === "anthropic" && m.signedIn));
+});
