@@ -67,3 +67,9 @@ test("a home reached through a link: the version in use is still recognised", as
 	for (let n = 2; n <= 5; n++) { t.commit(n); await update(link, undefined, t.o); }
 	assert.ok(t.kept().includes(first));
 });
+
+test("called through a link, as ~/.pix/live is one, it still runs", () => {
+	const t = setup(), link = join(t.base, "live"); symlinkSync(new URL("../..", import.meta.url).pathname, link);
+	const r = spawnSync(process.execPath, [join(link, "scripts/update.mjs"), "--status"], { encoding: "utf8", env: { HOME: t.home, PIX_HOME: t.home, PATH: "/nowhere" } });
+	assert.match(r.stdout, /live: none/);
+});

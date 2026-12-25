@@ -198,4 +198,5 @@ async function main(args) {
 	if (!flags.includes("--status")) await withLock(home, () => flags.includes("--back") ? finish(home, backTarget(home, words[0]), { back: true }) : update(home, words[0]));
 	status(home);
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv.slice(2)).catch(e => { console.error(`[update] nothing was switched: ${e.message}`); process.exitCode = 1; });
+// The real path: this script is called through ~/.pix/live, which is a link.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await main(process.argv.slice(2)).catch(e => { console.error(`[update] nothing was switched: ${e.message}`); process.exitCode = 1; });
