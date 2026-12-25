@@ -106,11 +106,17 @@ test("merge to sessions: the last session to load writes one row; a version left
 	// 2026-12-26: a subagent cannot reload; one still working on the old version made a 62 s move count as 497 s.
 	writeFileSync(join(run, `${process.ppid}.json`), JSON.stringify({ pid: process.ppid, root: join(t.home, "releases/old"), name: "s/worker", loadedAt: 1, child: true }));
 	assert.equal(noteAllOn(t.home), true); assert.equal(noteAllOn(t.home), false, "one row per version");
-	assert.deepEqual(mergeToSessions(t.home), { n: 1, median: 90_000, red: false });
+	assert.deepEqual(mergeToSessions(t.home), { n: 1, median: 90_000, red: false, replaced: 0 });
 	t.commit(2); await update(t.home, undefined, t.o); t.commit(3); await update(t.home, undefined, t.o); // 2 replaced before anyone ran it
 	const rows = readFileSync(join(t.home, "logs/merge-to-sessions.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l));
 	assert.deepEqual(rows.map(r => [r.sha, r.allOn === null]), [[basename(dir), false], [rows[1].sha, true]]);
-	assert.deepEqual(mergeToSessions(t.home), { n: 2, median: 90_000, red: false });
+	// tools 2026-12-26: a replaced version says so, and is not dropped silently.
+	assert.ok(rows[1].replaced >= rows[1].live); const log = rs => writeFileSync(join(t.home, "logs/merge-to-sessions.jsonl"), rs.map(r => JSON.stringify(r)).join("\n") + "\n");
+	log([rows[0], { ...rows[1], replaced: rows[1].merged + 60_000 }]); assert.deepEqual(mergeToSessions(t.home), { n: 1, median: 90_000, red: false, replaced: 1 });
+	log([{ ...rows[1], replaced: rows[1].merged + 200_000 }]); assert.deepEqual(mergeToSessions(t.home), { n: 1, median: null, red: true, replaced: 0 });
+	log([rows[0], { ...rows[0], allOn: rows[0].merged + 900_000, hand: true }]); assert.equal(mergeToSessions(t.home).n, 1, "an update by hand is left out");
+	t.commit(4); await update(t.home, undefined, { ...t.o, hand: true }); t.commit(5); await update(t.home, undefined, t.o);
+	assert.equal(JSON.parse(readFileSync(join(t.home, "logs/merge-to-sessions.jsonl"), "utf8").trim().split("\n").at(-1)).hand, true);
 	writeFileSync(join(t.home, "logs/merge-to-sessions.jsonl"), rows.map(r => JSON.stringify({ ...r, allOn: r.merged + 200_000 })).join("\n") + "\n");
 	assert.equal(mergeToSessions(t.home).red, true);
 });

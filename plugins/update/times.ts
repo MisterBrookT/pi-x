@@ -1,6 +1,7 @@
 // Merge to sessions (tools 2026-12-25: "merge to live in 3 min" counts until brook's open sessions run it). scripts/update.mjs marks a
 // version with when it was merged (.merged) and went live (.live-at); each session records when it loaded (~/.pix/run/<pid>.json).
 // The last session to arrive writes one row to logs/merge-to-sessions.jsonl: {sha, merged, live, allOn, n}, the shape phi uses too.
+// `replaced`: when the next version went live before every session ran this one (then allOn is null). `hand`: started by a person, not follow.mjs.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
@@ -9,10 +10,10 @@ const num = (file: string) => { try { const n = Number(readFileSync(file, "utf8"
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code !== "ESRCH"; } };
 
 /** One row per version, written once: the marker is taken first, so two sessions arriving together write one row. */
-export function writeRow(home: string, dir: string, row: { merged: number; live: number; allOn: number | null; n?: number }): boolean {
+export function writeRow(home: string, dir: string, row: { merged: number; live: number; allOn: number | null; n?: number; replaced?: number }): boolean {
 	try { writeFileSync(join(dir, ".measured"), "", { flag: "wx" }); } catch { return false; }
 	mkdirSync(dirname(timesLog(home)), { recursive: true });
-	writeFileSync(timesLog(home), `${JSON.stringify({ sha: basename(dir), ...row })}\n`, { flag: "a" });
+	writeFileSync(timesLog(home), `${JSON.stringify({ sha: basename(dir), ...row, ...(existsSync(join(dir, ".by-hand")) ? { hand: true } : {}) })}\n`, { flag: "a" });
 	return true;
 }
 

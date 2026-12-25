@@ -179,25 +179,27 @@ export function renewHub(home, o = {}) {
 
 // Merge to sessions: the rows are written by plugins/update/times.ts; this side marks each version and reads the median.
 const num = file => { try { const n = Number(readFileSync(file, "utf8")); return Number.isFinite(n) && n > 0 ? n : undefined; } catch { return undefined; } };
-/** A version replaced before every session ran it counts as over the goal. */
+/** The next version went live before every session ran this one. */
 function leftUnmeasured(home, dir) {
 	const merged = num(join(dir, ".merged")), at = num(join(dir, ".live-at"));
-	if (merged && at && !existsSync(join(dir, ".measured"))) writeRow(home, dir, { merged, live: at, allOn: null });
+	if (merged && at && !existsSync(join(dir, ".measured"))) writeRow(home, dir, { merged, live: at, allOn: null, replaced: Date.now() });
 }
-/** Median of the last 20 rows (one that never had every session on it counts as the slowest); red over 3 min. */
+/** Median of the last 20 versions that went live by themselves; red over 3 min. One started by hand (`hand`) says nothing about that.
+ *  One replaced after the goal had passed counts as the slowest; one replaced sooner could still have made it: not in the median, but told. */
 export function mergeToSessions(home) {
-	let rows = []; try { rows = readFileSync(timesLog(home), "utf8").trim().split("\n").filter(Boolean).map(l => JSON.parse(l)).slice(-LAST); } catch { /* none yet */ }
-	const d = rows.map(r => r.allOn === null ? Infinity : r.allOn - r.merged).sort((a, b) => a - b), m = d[Math.floor((d.length - 1) / 2)];
-	return { n: d.length, median: d.length && Number.isFinite(m) ? m : null, red: d.length > 0 && m > GOAL_MS };
+	let rows = []; try { rows = readFileSync(timesLog(home), "utf8").trim().split("\n").filter(Boolean).map(l => JSON.parse(l)).filter(r => !r.hand).slice(-LAST); } catch { /* none yet */ }
+	const early = r => r.allOn === null && r.replaced - r.merged <= GOAL_MS, counted = rows.filter(r => !early(r));
+	const d = counted.map(r => r.allOn === null ? Infinity : r.allOn - r.merged).sort((a, b) => a - b), m = d[Math.floor((d.length - 1) / 2)];
+	return { n: d.length, median: d.length && Number.isFinite(m) ? m : null, red: d.length > 0 && m > GOAL_MS, replaced: rows.length - d.length };
 }
 
 /** Live -> `dir`. The version left is what --back goes to, unless we are going back. */
-export function switchTo(home, dir, { back = false } = {}) {
+export function switchTo(home, dir, { back = false, hand = false } = {}) {
 	const p = places(home), was = target(p.live);
 	if (was === dir) return was;
 	if (!back && was && existsSync(was)) { point(p.previous, was); leftUnmeasured(home, was); }
 	// Only a step forward is measured: going back is no merge.
-	if (!back && existsSync(join(dir, ".merged"))) { try { writeFileSync(join(dir, ".live-at"), String(Date.now()), { flag: "wx" }); } catch { /* live before */ } }
+	if (!back && existsSync(join(dir, ".merged"))) { try { writeFileSync(join(dir, ".live-at"), String(Date.now()), { flag: "wx" }); if (hand) writeFileSync(join(dir, ".by-hand"), ""); } catch { /* live before */ } }
 	point(p.live, dir);
 	if (back) rmSync(p.previous, { force: true });
 	return was;
@@ -218,7 +220,8 @@ function status(home) {
 	let others = []; try { others = sessionsOf(home).filter(s => s.root !== live); } catch (e) { say(e.message); }
 	if (others.length) say(`still on another version: ${others.map(s => `${s.name} (${basename(s.root)})`).join(", ")}. /reload moves one by hand.`);
 	const m = mergeToSessions(home);
-	if (m.n) say(`merge to every session: median ${m.median === null ? "never all" : `${Math.round(m.median / 1000)} s`} over the last ${m.n} versions${m.red ? " (red: over 180 s)" : ""}`);
+	const early = m.replaced ? `; ${m.replaced} more replaced by the next version within 180 s` : "";
+	if (m.n || early) say(`merge to every session: median ${m.median === null ? m.n ? "never all" : "none yet" : `${Math.round(m.median / 1000)} s`} over the last ${m.n} versions${m.red ? " (red: over 180 s)" : ""}${early}`);
 }
 
 export async function update(home, want, o = {}) {
@@ -230,7 +233,7 @@ export async function update(home, want, o = {}) {
 		try { await (o.check ?? check)(dir); } catch (e) { rmSync(dir, { recursive: true, force: true }); throw e; }
 		writeFileSync(join(dir, ".checked"), `${new Date().toISOString()}\n`);
 	}
-	finish(home, dir, {}, o);
+	finish(home, dir, { hand: o.hand }, o);
 	return dir;
 }
 function finish(home, dir, how, o = {}) {
@@ -246,7 +249,7 @@ async function main(args) {
 	if (unknown || words.length > 1) throw new Error(`usage: update.mjs [commit] | --back [commit] | --status`);
 	if (!flags.includes("--status")) {
 		const before = target(places(home).live);
-		await withLock(home, () => flags.includes("--back") ? finish(home, backTarget(home, words[0]), { back: true }) : update(home, words[0]));
+		await withLock(home, () => flags.includes("--back") ? finish(home, backTarget(home, words[0]), { back: true }) : update(home, words[0], { hand: !process.env.PIX_FOLLOW }));
 		// After the lock: it can take minutes, and --back must stay possible meanwhile.
 		if (target(places(home).live) !== before) { const h = renewHub(home); if (h) say(h); }
 	}

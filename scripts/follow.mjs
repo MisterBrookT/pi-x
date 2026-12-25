@@ -43,7 +43,7 @@ async function real() {
 		newest: () => execFileSync("git", ["ls-remote", process.env.PIX_REPO || REPO, "refs/heads/main"], { encoding: "utf8", timeout: 20_000 }).split("\t")[0],
 		load: () => existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {},
 		save: s => { mkdirSync(home, { recursive: true }); writeFileSync(`${file}.new`, JSON.stringify(s)); renameSync(`${file}.new`, file); },
-		update: sha => { const r = spawnSync(process.execPath, [join(here, "update.mjs"), sha], { encoding: "utf8", timeout: UPDATE_MS }); return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error?.message ?? ""}` }; },
+		update: sha => { const r = spawnSync(process.execPath, [join(here, "update.mjs"), sha], { encoding: "utf8", timeout: UPDATE_MS, env: { ...process.env, PIX_FOLLOW: "1" } }); return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error?.message ?? ""}` }; },
 		tell: async (sha, text) => {
 			const { deliverAlert } = await import("../plugins/chat/alert.ts"), { readOwners, repoOwner } = await import("../plugins/health/owners.ts");
 			await deliverAlert({ to: repoOwner(readOwners(), "pi-x"), from: "pix-follow", key: `pix-update:${sha.slice(0, 12)}`, text });
