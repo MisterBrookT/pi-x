@@ -19,3 +19,17 @@ test("the checks and the own test job name no phi checkout; the phi job links it
 	assert.ok(phi.includes("npm run link-base") && phi.includes("scripts/test.mjs --phi"));
 	assert.ok(ci.includes("needs: [shard, phi]"));
 });
+
+// tools 2026-12-26 (audit): 465 lines of dead code stayed because knip counts a test as a user. Rule: a file only tests use is named.
+test("the dead code check names a file that only its test uses", async () => {
+	const { testOnlyFiles } = await import("../../scripts/checks.mjs");
+	const { mkdtempSync, mkdirSync, symlinkSync, writeFileSync, rmSync, copyFileSync } = await import("node:fs"), { tmpdir } = await import("node:os"), { join } = await import("node:path");
+	const top = new URL("../../", import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), "knip-prod-"));
+	try {
+		for (const d of ["plugins/a", "tests/a"]) mkdirSync(join(dir, d), { recursive: true });
+		for (const f of ["knip.config.js", "knip.production.config.js"]) copyFileSync(join(top, f), join(dir, f));
+		symlinkSync(join(top, "node_modules"), join(dir, "node_modules"));
+		for (const [f, text] of Object.entries({ "package.json": '{"type":"module","scripts":{"test":"node --test"}}', "plugins/a/index.ts": 'import "./used.ts";\n', "plugins/a/used.ts": "export {};\n", "plugins/a/dead.ts": "export const x = 1;\n", "tests/a/dead.test.mjs": 'import "../../plugins/a/dead.ts";\n' })) writeFileSync(join(dir, f), text);
+		assert.deepEqual(testOnlyFiles(dir), ["plugins/a/dead.ts"]);
+	} finally { rmSync(dir, { recursive: true, force: true }); }
+});

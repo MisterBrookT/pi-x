@@ -69,13 +69,13 @@ An `accounts.json` that exists but cannot be read means no accounts, never the b
 ## Usage readings
 
 - Account % left: `accounts-usage.json` above (`node accounts-cli.ts usage`).
-- Tokens per agent turn, tagged by what started it: `turns.ts` writes `~/.phi/usage-turns.jsonl` through `usage.ts`. Report: `node usage-cli.ts`; rebuild from session logs: `node usage-backfill.ts`.
+- Tokens per agent turn, tagged by what started it: `turns.ts` writes `~/.phi/usage-turns.jsonl` through `usage.ts`.
 - API call cost and latency (Python, `mk usage`): lives in mlkit (`opskit/usagekit`, import `mlkit.usagekit`), its only user.
 
 ## Ownership
 
 - **Writes:** ~/.phi/config.json accounts (CLI), phi.db kv accounts-usage, account-check and account-poll (signin.ts), accounts-health.json, session-accounts.json (accounts.ts); ~/.phi/usage-turns.jsonl (usage.ts); ~/.phi/route-events.jsonl and route.json (route-log.ts).
 - **For phi:** `scripts/accounts.mjs` (`list`, `remove --id <id>`) prints the account rows as JSON, never a credential; its header has the arguments and exit codes.
-- **Check:** `node scripts/test-run.mjs --area models`; CLIs `node plugins/account/accounts-cli.ts list`, `node plugins/account/usage-cli.ts`.
+- **Check:** `node scripts/test-run.mjs --area models`; CLI `node plugins/account/accounts-cli.ts list`.
 
 Google (agy, brook 12-19, `agy.ts`): /account and the Accounts row show it with its state, plan (pi-agy-acp's catalog.json `tier.name`, e.g. Google AI Pro) and Gemini quota from `agy usage --output-format json` (5h and weekly remaining with reset times; read by the hub's usage poll and by /account, at most once a minute; an old reading shows "-" with its age).

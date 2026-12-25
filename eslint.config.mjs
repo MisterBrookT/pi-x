@@ -79,7 +79,7 @@ export default [
 			// Migration list: remove each path with its sweep. agy-idle #163 and groups have concurrent owners.
 			"plugins/core/agy-idle.ts", "plugins/remote/hub/groups.ts",
 			"plugins/account/{claude-renew,codex-renew,hub}.ts", "plugins/agents/runner.ts", "plugins/chat/chat.ts",
-			"plugins/foryou/{docs-watch,hub}.ts", "plugins/health/index.ts", "plugins/job/memory.ts", "plugins/shared/subagent-spinner.ts",
+			"plugins/foryou/hub.ts", "plugins/health/index.ts", "plugins/job/memory.ts", "plugins/shared/subagent-spinner.ts",
 		],
 		rules: { "no-restricted-syntax": ["error", ...MIDDOT, RAW_TIMER, ...ARMED, {
 			selector: "CallExpression[callee.name=/^(setInterval|watch)$/], CallExpression[callee.object.name=/^(fs|globalThis)$/][callee.property.name=/^(watch|setInterval)$/], CallExpression[callee.object.name=process][callee.property.name=on]",

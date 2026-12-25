@@ -62,8 +62,8 @@ export function findings(report) {
 }
 
 /** knip findings of the repo (its knip.json); `cache` reuses node_modules/.cache/knip (local runs). */
-export function knipFindings(dir, { cache = false } = {}) {
-	const r = spawnSync(process.execPath, [bin(dir, "knip", "bin/knip.js"), "--reporter", "json", "--no-progress", ...(cache ? ["--cache", "--cache-location", "node_modules/.cache/knip"] : [])], { cwd: dir, encoding: "utf8", maxBuffer: 64 << 20 });
+export function knipFindings(dir, { cache = false, args = [] } = {}) {
+	const r = spawnSync(process.execPath, [bin(dir, "knip", "bin/knip.js"), "--reporter", "json", "--no-progress", ...args, ...(cache ? ["--cache", "--cache-location", `node_modules/.cache/knip${args.length ? "-production" : ""}`] : [])], { cwd: dir, encoding: "utf8", maxBuffer: 64 << 20 });
 	if (!r.stdout.trim().startsWith("{")) throw new Error(`knip: ${r.stderr || r.stdout}`);
 	return findings(JSON.parse(r.stdout));
 }
@@ -72,6 +72,12 @@ export function knipFindings(dir, { cache = false } = {}) {
 export function knipCheck(dir, opts) {
 	const base = JSON.parse(readFileSync(join(dir, "tests/knip-baseline.json"), "utf8")).findings, now = knipFindings(dir, opts);
 	return { added: now.filter(f => !base.includes(f)), fixed: base.filter(f => !now.includes(f)) };
+}
+
+/** Files only tests use, by the repo's knip.production.config.js; a repo without one has no such check. */
+export function testOnlyFiles(dir, opts) {
+	const config = "knip.production.config.js";
+	return existsSync(join(dir, config)) ? knipFindings(dir, { ...opts, args: ["--config", config, "--include", "files"] }).map(f => f.split(" ")[1]) : [];
 }
 
 /** tsc -p <dir>: strict errors and every `any` written (AnyKeyword nodes) in the repo's own files. TypeScript 7's native
@@ -118,7 +124,7 @@ const CHECKS = {
 	"eslint-typed": dir => { const r = eslintTypedCheck(dir); return r.ok ? [] : [`eslint-typed:\n${r.out.trim()}`]; },
 	// Only files in the baseline (over 500 lines) are measured; when no changed file is one, skip loading a second ESLint (~3.5 s).
 	"file-size": async (dir, files) => { if (files && !baselined(dir, files).length) return []; const { check } = await import("./file-size.mjs"); return (await check(files, dir)).map(x => `file-size: ${x}`); },
-	"knip": (dir, _f, cache) => { const { added, fixed } = knipCheck(dir, cache); return [...added.length ? [`knip: new dead code (remove it, or add a real entry point to knip.json):\n${added.join("\n")}`] : [], ...fixed.length ? [`knip: fixed, delete from tests/knip-baseline.json:\n${fixed.join("\n")}`] : []]; },
+	"knip": (dir, _f, cache) => { const { added, fixed } = knipCheck(dir, cache), unused = testOnlyFiles(dir, cache); return [...unused.length ? [`knip: only tests use these files (delete them with their tests, or add a real entry to knip.production.config.js):\n${unused.join("\n")}`] : [], ...added.length ? [`knip: new dead code (remove it, or add a real entry point to knip.json):\n${added.join("\n")}`] : [], ...fixed.length ? [`knip: fixed, delete from tests/knip-baseline.json:\n${fixed.join("\n")}`] : []]; },
 	"types": dir => typesCheck(dir).map(x => `types: ${x}`),
 };
 
