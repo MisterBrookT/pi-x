@@ -8,7 +8,7 @@ import { dirname, join, normalize, sep } from "node:path";
 const LINKED = /^(plugins\/(core|remote)|state|apps|assets|scripts|tests\/(helpers|fixtures))\//;
 const RELATIVE = /["'`]((?:\.\.?\/)+[\w./-]+\.\w+)["'`]/g;
 /** A file beside the test, started by path: join(here, "fixtures/hub.mjs"). */
-const BESIDE = /["'`]([\w-]+(?:\/[\w.-]+)*\.(?:mjs|js|ts))["'`]/g;
+const BESIDE = /["'`]([\w-][\w.-]*(?:\/[\w.-]+)*\.(?:mjs|js|ts))["'`]/g;
 const NAMED = /["'`]((?:plugins\/(?:core|remote)|state|apps|assets)\/[\w./-]+\.\w+)["'`]/g;
 
 /** -> the phi files `file` needs (repo-relative), through its own test helpers. `root` = the repo. */

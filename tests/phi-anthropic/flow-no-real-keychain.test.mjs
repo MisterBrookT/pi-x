@@ -16,6 +16,8 @@ const dir = dirname(fileURLToPath(import.meta.url));
 const files = readdirSync(dir).filter(f => /\.test\.(mjs|ts)$/.test(f) && f !== "flow-no-real-keychain.test.mjs");
 
 test("no phi-anthropic test touches the real keychain", () => {
+	// Named, so scripts/needs-phi.mjs sees that this file needs phi too: this one starts phi's hub.
+	assert.ok(files.includes("flow-disabled-routing.test.mjs"));
 	const jail = mkdtempSync(join(tmpdir(), "phi-nokeychain-")), bin = join(jail, "bin"), log = join(jail, "security.log");
 	spawnSync("mkdir", ["-p", bin]);
 	writeFileSync(join(bin, "security"), `#!/bin/sh\necho "$*" >> "${log}"\necho "REAL KEYCHAIN TOUCHED: security $*" >&2\nexit 1\n`);
