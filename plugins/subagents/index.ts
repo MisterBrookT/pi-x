@@ -1,7 +1,7 @@
 import { hostPart, hostServices, quietly, withSpecialistExposure } from "../shared/host-services.ts";
 import { readKnobs } from "../shared/config.ts";
 import { registerRenderer } from "../shared/message-renderer.ts";
-import { AUTO_KEY } from "../shared/auto-model.ts";
+import { isAuto } from "../shared/auto-model.ts";
 import { injectionMessage } from "../shared/injection.ts";
 import { talkVia } from "../shared/talk-send.ts";
 import { setPart } from "../shared/screen-parts.ts";
@@ -46,7 +46,7 @@ function boundedSubagentTool(pi: ExtensionAPI, tool: RegisteredTool) {
   }
   // Auto is a virtual model; the child runs the model Auto routes to (effort: knobs.subagents.thinking).
   tool = simplifySubagent(tool, () => pi.getThinkingLevel(), selected => {
-    if (`${selected.provider}/${selected.id}` !== AUTO_KEY) return selected;
+    if (!isAuto(selected)) return selected;
     const q: { model?: { provider: string; id: string } } = {};
     pi.events.emit("phi:auto-model:query", q);
     return q.model;

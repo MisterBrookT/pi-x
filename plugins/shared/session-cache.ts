@@ -3,6 +3,7 @@
 // timers read the session through here: reads refresh when the leaf, the model or
 // the window usage is measured against moves.
 // tests/footer/flow-typing-perf.test.mjs fails any other call site that is not on its allow-list.
+import { PROVIDERS, currentProvider } from "./provider-ids.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 type Session = Pick<ExtensionContext, "sessionManager"> & Partial<Pick<ExtensionContext, "model" | "modelRegistry" | "getContextUsage">>;
@@ -38,7 +39,7 @@ function answeredWindow(ctx: Session): number | undefined {
 /** Context usage keyed by leaf, model and (under Auto) the answering model's window. */
 export function sessionContextUsage(ctx: Session): ReturnType<ExtensionContext["getContextUsage"]> {
 	const m = memoOf(ctx), leaf = ctx.sessionManager.getLeafId();
-	const model = `${ctx.model?.provider}/${ctx.model?.id}/${ctx.model?.contextWindow}/${ctx.model?.provider === "phi-auto" ? answeredWindow(ctx) : ""}`;
+	const model = `${ctx.model?.provider}/${ctx.model?.id}/${ctx.model?.contextWindow}/${currentProvider(ctx.model?.provider ?? "") === PROVIDERS.auto.current ? answeredWindow(ctx) : ""}`;
 	if (!m.context || m.context.leaf !== leaf || m.context.model !== model) {
 		m.context = { leaf, model, value: ctx.getContextUsage?.() };
 	}

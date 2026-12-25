@@ -4,6 +4,7 @@
 // (plain fields in Pi 1.3/1.4). Footer, compaction and dispatch all resolve models through it.
 // The number lives in the hub (brook 11-15: "base is 220k, codex and pi use it, claude use 1.5x"): hub/context.json,
 // linked to <pi dir>/context-limit.json by `./hub setup`. Fallback 220K if the file is missing or bad.
+import { PROVIDERS, currentProvider } from "../shared/provider-ids.ts";
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -59,7 +60,7 @@ export function capContext<T extends { contextWindow?: number }>(model: T): T {
   if (shouldCap(model)) { (model as any)[OWN] = Math.max((model as any)[OWN] ?? 0, model.contextWindow!); model.contextWindow = contextLimit(model as { id?: string; provider?: string }); }
   // Auto is a virtual model whose window IS the limit (registered with the number of its time): follow it both ways,
   // or a raised limit (220k -> 250k) never reaches it, since the cap only lowers.
-  else if ((model as any)?.provider === "phi-auto") model.contextWindow = contextLimit(model as { id?: string; provider?: string });
+  else if (currentProvider((model as { provider?: string })?.provider ?? "") === PROVIDERS.auto.current) model.contextWindow = contextLimit(model as { id?: string; provider?: string });
   return model;
 }
 const capped = (m: any) => (remember(m), shouldCap(m) ? { ...m, contextWindow: contextLimit(m) } : m);
