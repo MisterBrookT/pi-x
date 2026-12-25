@@ -32,8 +32,8 @@ export function loginOf(tokens: CodexAuthFile["tokens"]): { email?: string; acco
 export interface Expected { email?: string; accountId?: string }
 /** Throws "login in <dir> is <got>, expected <want>; not renewed" when the login is not the expected one. */
 function assertLogin(home: string, got: { email?: string; accountId?: string }, want: Expected | undefined): void {
-	if (want?.email && got.email?.toLowerCase() !== want.email.toLowerCase()) throw new Error(`phi-codex: login in ${home} is ${got.email ?? "unreadable"}, expected ${want.email}; not renewed`);
-	if (want?.accountId && got.accountId !== want.accountId) throw new Error(`phi-codex: login in ${home} is ${got.accountId ?? "unreadable"}, expected ${want.accountId}; not renewed`);
+	if (want?.email && got.email?.toLowerCase() !== want.email.toLowerCase()) throw new Error(`pi-codex: login in ${home} is ${got.email ?? "unreadable"}, expected ${want.email}; not renewed`);
+	if (want?.accountId && got.accountId !== want.accountId) throw new Error(`pi-codex: login in ${home} is ${got.accountId ?? "unreadable"}, expected ${want.accountId}; not renewed`);
 }
 
 const authPath = (home: string) => join(home, "auth.json");
@@ -63,7 +63,7 @@ function usable(home: string, o: Options): { auth: CodexAuthFile; access?: strin
 /** One refresh. The Codex CLI does not take our lock, so a login it (or a new sign-in) wrote meanwhile wins. */
 async function refreshLogin(home: string, o: Options): Promise<void> {
 	const { auth } = usable(home, o), refresh = auth.tokens?.refresh_token, signIn = `sign in again with: CODEX_HOME=${home} codex login --device-auth`;
-	if (!refresh) throw new Error(`phi-codex: no refresh token in ${home}; ${signIn}`);
+	if (!refresh) throw new Error(`pi-codex: no refresh token in ${home}; ${signIn}`);
 	const replaced = () => { try { const t = readAuth(home).tokens; return !!t?.access_token && !!t.refresh_token && t.refresh_token !== refresh; } catch { return false; } };
 	const res = await (o.fetch ?? fetch)(TOKEN_URL, {
 		method: "POST",
@@ -73,10 +73,10 @@ async function refreshLogin(home: string, o: Options): Promise<void> {
 	});
 	if (!res.ok) {
 		if (replaced()) return;
-		throw new Error(`phi-codex: token refresh failed (${res.status}); ${signIn}`);
+		throw new Error(`pi-codex: token refresh failed (${res.status}); ${signIn}`);
 	}
 	const j = await res.json() as { access_token?: string; refresh_token?: string; id_token?: string };
-	if (!j.access_token) throw new Error("phi-codex: token refresh returned no access token");
+	if (!j.access_token) throw new Error("pi-codex: token refresh returned no access token");
 	assertSameLogin(home, auth.tokens, { access_token: j.access_token, id_token: j.id_token }, o.expect);
 	if (replaced()) return;
 	writeAuth(home, {
@@ -103,7 +103,7 @@ async function unlessAborted(job: Promise<void>, signal?: AbortSignal): Promise<
  * read out, nothing written), and so is a refresh answer for another login. */
 export async function codexToken(home: string, options: Options = {}): Promise<string> {
 	const { auth, access } = usable(home, options);
-	if (auth.auth_mode && auth.auth_mode !== "chatgpt") throw new Error(`phi-codex: ${home} is not a ChatGPT login (no paid API keys)`);
+	if (auth.auth_mode && auth.auth_mode !== "chatgpt") throw new Error(`pi-codex: ${home} is not a ChatGPT login (no paid API keys)`);
 	if (access) return access;
 	options.signal?.throwIfAborted();
 	let job = inflight.get(home);
@@ -111,13 +111,13 @@ export async function codexToken(home: string, options: Options = {}): Promise<s
 		job = withRenewalLock(`${authPath(home)}.renew.lock`, {
 			fresh: () => !!usable(home, options).access,
 			renew: () => refreshLogin(home, options),
-			busy: "phi-codex: Codex login renewal is busy; retry after the other process finishes.",
+			busy: "pi-codex: Codex login renewal is busy; retry after the other process finishes.",
 		});
 		inflight.set(home, job);
 		void job.finally(() => { inflight.delete(home); }).catch(() => {});
 	}
 	await unlessAborted(job, options.signal);
 	const renewed = usable(home, options).auth.tokens?.access_token;
-	if (!renewed || expiresAt(renewed) <= (options.now ?? Date.now)()) throw new Error(`phi-codex: the login in ${home} is still expired after its renewal`);
+	if (!renewed || expiresAt(renewed) <= (options.now ?? Date.now)()) throw new Error(`pi-codex: the login in ${home} is still expired after its renewal`);
 	return renewed;
 }

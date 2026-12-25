@@ -136,12 +136,23 @@ test("poller records % left per account from wham/usage, sending that account's 
   assert.equal(kit.usage().apple.left, 0); assert.equal(kit.usage().crew.left, 80);
 });
 
-test("registers phi-codex with Pi's Codex models under its own provider id", async () => {
-  let reg; await registerPhiCodex({ events: {}, registerProvider: c => { reg = c; }, on() {} });
-  assert.equal(reg.id, PROVIDER_ID);
-  const models = reg.getModels();
-  assert.ok(models.some(m => m.id === "gpt-6-astra"));
-  assert.ok(models.every(m => m.provider === PROVIDER_ID && m.api === "openai-codex-responses"));
+// brook 2026-12-25 (milestone 5 rename): "phi-codex registers its provider under BOTH names, same models, same auth and
+// stream, so an old session saying phi-codex and a new one saying pi-codex both resolve."
+test("registers Pi's Codex models under both provider names; a session saying either name resolves", async () => {
+  const regs = new Map(); await registerPhiCodex({ events: {}, registerProvider: c => { regs.set(c.id, c); }, on() {} });
+  assert.ok(regs.has(PROVIDER_ID));
+  const find = (provider, id) => regs.get(provider)?.getModels().find(m => m.id === id);
+  for (const provider of ["phi-codex", "pi-codex"]) {
+    // A made-up session's last model, as Pi reads it back on resume.
+    const session = { model: { provider, modelId: "gpt-6-astra" } };
+    const m = find(session.model.provider, session.model.modelId);
+    assert.ok(m, `${provider}/gpt-6-astra resolves`);
+    assert.equal(m.provider, provider); assert.equal(m.api, "openai-codex-responses");
+    assert.ok(regs.get(provider).getModels().every(x => x.provider === provider));
+  }
+  const [a, b] = ["phi-codex", "pi-codex"].map(n => regs.get(n));
+  assert.equal(a.stream, b.stream, "one stream"); assert.equal(a.auth, b.auth, "one auth");
+  assert.deepEqual(a.getModels().map(m => m.id), b.getModels().map(m => m.id), "same models");
 });
 
 // brook 2026-12-05: "classifyCodex gets an 'auth' kind (401, token invalidated, expired, refresh failed). On auth before any
