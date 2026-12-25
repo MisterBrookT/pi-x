@@ -31,8 +31,8 @@ const clearRoles = () => rmSync(join(process.env.PHI_HOME, 'models.yaml'), { for
 const parent = thinking => ({ model: opus, thinking, available: family, knobs: readConfig().knobs });
 const start = (extra = {}) => ({ action: 'start', tasks: [{ agent: 'worker', task: 'Fix tests', ...extra }] });
 
-// brook's machine. pi-subagents 0.87 applies settings defaults and agentOverrides to package roles (the 0.63 inheritParent
-// patch is gone), so settings.json carries no role overrides and no subagent model/thinking/extension defaults (checked below).
+// A made-up agent dir. pi-subagents 0.87 applies settings defaults and agentOverrides to package roles (the 0.63 inheritParent
+// patch is gone), so its settings.json carries no worker or scout override and no subagent model/thinking/extension default.
 function home(t) {
   const dir = mkdtempSync(join(tmpdir(), 'phi-roles-'));
   const cwd = join(dir, 'project'); mkdirSync(cwd);
@@ -47,11 +47,6 @@ function home(t) {
   t.after(() => { if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = previous; rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); });
   return cwd;
 }
-test("brook's settings.json carries no role overrides or subagent defaults (0.87 would apply them to the roles)", () => {
-  let settings; try { settings = JSON.parse(readFileSync(join(process.env.HOME, '.pi/agent/settings.json'), 'utf8')); } catch { return; }
-  for (const name of ['worker', 'scout']) assert.equal(settings.subagents?.agentOverrides?.[name], undefined, name);
-  for (const key of ['defaultModel', 'defaultThinking', 'defaultExtensions']) assert.equal(settings.subagents?.[key], undefined, key);
-});
 const role = (cwd, name) => discoverAgents(cwd, 'both', 'phi-anthropic').agents.find(a => a.name === name);
 
 // brook 12-14: the child's effort is knobs.subagents.thinking (default low; flow-scout-model.test.mjs); `same` = the parent's.

@@ -7,6 +7,7 @@ import { DEV_REPOS, type DevRepo } from "./dev-repos.ts";
 import { macSections, macSummary, readMac, type MacSample, type ProcUsage } from "./mac.ts";
 import { reportText } from "./report.ts";
 import type { Section } from "./view.ts";
+import { claudeCodeVersion } from "../phi-anthropic/fingerprint.ts";
 import { execFileSync } from "node:child_process";
 import { readlinkSync } from "node:fs";
 import { cpus, homedir } from "node:os";
@@ -16,7 +17,8 @@ const DAY = 86400_000;
 export const VIEWS = ["dev", "agents", "mac", "rhythm"] as const;
 /** What the Phi app adds to /health: the dev cache the runner fills, the configured repos, the per-session CPU rows, slash-command counts. */
 export type HealthParts = { dev?: () => DevCache | undefined; repos?: () => DevRepo[]; procUsage?: ProcUsage; usage?: () => string; owners?: () => string | undefined; issues?: () => string | undefined };
-export type Sources = { dev: () => DevCache | undefined; mac: () => MacSample; repos?: () => DevRepo[]; usage?: () => string; owners?: () => string | undefined; issues?: () => string | undefined; agents: (args: string, now: number) => string[]; sessions: (now: number) => string[]; cores: number; host?: () => { running?: string; live?: string } };
+export type Sources = { dev: () => DevCache | undefined; mac: () => MacSample; repos?: () => DevRepo[]; usage?: () => string; owners?: () => string | undefined; issues?: () => string | undefined; agents: (args: string, now: number) => string[]; sessions: (now: number) => string[]; cores: number; host?: () => { running?: string; live?: string }; claude?: () => ClaudeVersions };
+type ClaudeVersions = { installed?: string; sent: string };
 const agentsLines = (args: string, now: number) => {
 	const o = parseArgs(args);
 	return agentsTexts([o], now)[0]!;
@@ -40,12 +42,23 @@ function readHost(): { running?: string; live?: string } {
 	let live: string | undefined; try { live = basename(readlinkSync(join(homedir(), ".phi", "live"))); } catch {}
 	return { running: rel(line), live };
 }
-export const realSources = (p: HealthParts = {}): Sources => ({ dev: p.dev ?? (() => undefined), mac: () => readMac(p.procUsage), repos: p.repos, usage: p.usage, owners: p.owners, issues: p.issues, agents: agentsLines, sessions: sessions24, cores: cpus().length, host: readHost });
+/** The installed `claude` (none on PATH or no answer: undefined) and the Claude Code version phi-anthropic names in its requests. */
+function readClaude(): ClaudeVersions {
+	let out = ""; try { out = execFileSync("claude", ["--version"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }); } catch {}
+	return { installed: /\d+\.\d+\.\d+/.exec(out)?.[0], sent: claudeCodeVersion };
+}
+export const realSources = (p: HealthParts = {}): Sources => ({ dev: p.dev ?? (() => undefined), mac: () => readMac(p.procUsage), repos: p.repos, usage: p.usage, owners: p.owners, issues: p.issues, agents: agentsLines, sessions: sessions24, cores: cpus().length, host: readHost, claude: readClaude });
 const NO_DEV = "No dev data: it is filled by the Phi app's health runner (GitHub CI and PR rows cached in phi.db); plain Pi does not run it.";
 const NO_USAGE = "Slash-command usage counts are the Phi app's (phi.db); plain Pi does not count them.";
 /** One line only when the terminal host runs an older build than live. */
 export function hostLine(h: { running?: string; live?: string } | undefined): { red: boolean; text: string } | undefined {
 	return h?.running && h.live && h.running !== h.live ? { red: true, text: `terminal host: on ${h.running}, live is ${h.live} (swaps when no tab is open)` } : undefined;
+}
+
+/** One line only when phi-anthropic names an older Claude Code than the installed one (brook 11-12: Fable 5.2 answered 400 to 2.1.280). */
+export function claudeLine(v: ClaudeVersions | undefined): { red: boolean; text: string } | undefined {
+	if (!v?.installed || v.installed.localeCompare(v.sent, "en", { numeric: true }) <= 0) return undefined;
+	return { red: true, text: `claude is ${v.installed}, phi-anthropic says ${v.sent}: requests may fail with 400 claude_code_version_too_old; raise claudeCodeVersion in plugins/phi-anthropic/fingerprint.ts` };
 }
 
 /** The agents line for the summary: sessions under 60% agent time in the last 24 h. */
@@ -72,6 +85,7 @@ export function view(args: string, src: Sources = realSources(), now = Date.now(
 		(() => { const text = src.owners?.(); return text ? { red: true, text } : undefined; })(),
 		(() => { const text = src.issues?.(); return text ? { red: false, text } : undefined; })(),
 		(() => { try { return hostLine(src.host?.()); } catch { return undefined; } })(),
+		(() => { try { return claudeLine(src.claude?.()); } catch { return undefined; } })(),
 	].filter((p): p is { red: boolean; text: string } => !!p).sort((a, b) => Number(b.red) - Number(a.red));
 	return [{ title: "Health", lines: [...parts.map(p => `${p.red ? "✗" : "-"} ${p.text}`), "", usage(devRepos())] }];
 }

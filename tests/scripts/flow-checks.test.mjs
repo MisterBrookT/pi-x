@@ -1,9 +1,8 @@
 // @area tools @speed pr
-// pi-x's lint, dead code, type and file-size checks are its own (separate.md, 2026-12-25) and pass on a checkout without
-// phi, against its baselines (eslint-suppressions.json, tests/{file-size,knip,types}-baseline.json).
+// pi-x's lint, dead code, type and file-size checks are its own (separate.md, 2026-12-25). CI runs them (test.yml); this file
+// only checks that they and the own test job need no phi.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -19,9 +18,4 @@ test("the checks and the own test job name no phi checkout; the phi job links it
 	assert.match(phi, /repository: MisterBrookT\/phi\n\s+ref: main\n/, "the pair a release would take");
 	assert.ok(phi.includes("npm run link-base") && phi.includes("scripts/test.mjs --phi"));
 	assert.ok(ci.includes("needs: [shard, phi]"));
-});
-
-test("the checks pass on this repo", () => {
-	const r = spawnSync(process.execPath, ["scripts/checks.mjs"], { cwd: root, encoding: "utf8" });
-	assert.equal(r.status, 0, r.stdout + r.stderr);
 });

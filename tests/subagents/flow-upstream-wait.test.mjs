@@ -2,7 +2,7 @@
 // brook 11-10 "do them all" (flaky tests): run from inside a Pi subagent, PI_SUBAGENT_CHILD=1 leaked in and the plugin
 // under test acted as a child (health lets children through; subagents registers no subagent tool), so these failed
 // whenever the suite ran from a worker. This file tests a top-level session: clear it before any plugin loads.
-delete process.env.PI_SUBAGENT_CHILD;
+delete process.env.PI_SUBAGENT_CHILD; delete process.env.PI_SUBAGENT_MAX_DEPTH;
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -28,6 +28,11 @@ test("real upstream registration omits bg_wait but retains delegation and other 
 		t.after(() => loaded.runtime.invalidate());
 		assert.deepEqual(loaded.errors, []);
 		const tools = loaded.extensions.flatMap((extension) => [...extension.tools.keys()]);
+		// OVER-TESTS.md row 10 (2026-12-25): was a regex over the plugin's source in flow-package.test.mjs.
+		assert.deepEqual(loaded.extensions.flatMap(extension => [...extension.commands.keys()]), [], "upstream's slash commands are left out");
+		assert.equal(process.env.PI_SUBAGENT_MAX_DEPTH, "1", "a subagent starts no subagents of its own");
+		const query = { capabilityId: "subagent", actions: [] }; bus.emit("phi:capability-actions:query", query);
+		assert.deepEqual(query.actions, [], "no per-role picker (brook 11-09)");
 		assert.ok(!tools.includes("bg_wait"), "removed rather than merely disabled by default");
 		for (const name of ["subagent", "web_search", "lsp_diagnostics"]) assert.ok(tools.includes(name), name);
 		const definitions = loaded.extensions.flatMap(extension => [...extension.tools.values()].map(tool => tool.definition));

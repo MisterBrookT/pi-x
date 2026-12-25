@@ -81,8 +81,10 @@ const harness = ({ all = ALL, active = ["read", "bash"], sessionManager = Sessio
 	};
 };
 
-
-
+// OVER-TESTS.md row 10 (2026-12-25): was regexes over phi's source in flow-package.test.mjs.
+test("tool on/off lives in /tool alone: no command per capability", () => {
+	assert.deepEqual(harness().commandNames(), ["tool"]);
+});
 
 // brook 11-10: /fast moved under /tool. `/tool fast on|off|status` runs fast mode's actions, keeps the saved
 // preference, refuses providers without fast mode, and still warns when a selected model cannot use it.
