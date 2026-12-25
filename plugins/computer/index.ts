@@ -11,8 +11,6 @@
  */
 
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import type { AgentToolResult, AgentToolUpdateCallback, ExtensionAPI, ExtensionContext, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type, type Static } from "typebox";
@@ -20,7 +18,9 @@ import { callTitle, resultLines, scriptSummary } from "./computer-render.ts";
 import { CHROME_CANDIDATES, installWrapper } from "./chrome-wrapper.ts";
 import { createCuaRuntime } from "./computer-script.ts";
 import { type ComputerOperations, DEFAULT_BUDGET } from "./computer-api.ts";
-import { macScreenOperations } from "./computer-screen.ts";
+import { macDesk, macScreenOperations } from "./computer-screen.ts";
+import { choosePix } from "./pix-app.ts";
+import { HELPER_APP_PATH, macosHelper } from "./macos-helper.ts";
 import { renderOutcome, runScript } from "./computer-runner.ts";
 import { hostServices, withSpecialistExposure } from "../shared/host-services.ts";
 import { checkPermissions, renderReport } from "./computer-permissions.ts";
@@ -116,8 +116,6 @@ const bindOperations = (
 	} as ComputerOperations;
 };
 
-const helperPath = () => join(homedir(), "Applications", "pi-computer-use.app");
-
 /** Reads the SIP-protected system TCC database. Read-only by construction. */
 const tccOperations = (pi: ExtensionAPI) => ({
 	platform: process.platform,
@@ -192,13 +190,14 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 	};
 
 	const check = async (ctx: ExtensionContext) => {
-		const report = await checkPermissions(tccOperations(pi));
+		const pix = await choosePix();
+		const report = pix.app ? undefined : await checkPermissions(tccOperations(pi));
 		const backend = await backendOnce();
 		const text = [
 			backend ? `\u2713 Backend ${BACKEND} loaded` : `\u2717 Backend ${BACKEND} not found`,
-			renderReport(report, helperPath()),
+			...(report ? [renderReport(report, HELPER_APP_PATH), pix.app ? "" : pix.why] : ["Computer use is ready, through pix.app."]),
 		].join("\n");
-		ctx.ui.notify(text, report.ready && backend ? "info" : "warning");
+		ctx.ui.notify(text, (!report || report.ready) && backend ? "info" : "warning");
 	};
 
 	/**
@@ -240,21 +239,22 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 				};
 			}
 
-			const report = await checkPermissions(tccOperations(pi));
-			if (!report.ready) {
-				return {
-					content: [{ type: "text", text: renderReport(report, helperPath()) }],
-					details: { value: null, actions: 0, events: [], error: renderReport(report, helperPath()) },
-					isError: true,
-				};
+			const pix = await choosePix();
+			if (!pix.app) {
+				const report = await checkPermissions(tccOperations(pi));
+				if (!report.ready) {
+					const text = `${renderReport(report, HELPER_APP_PATH)}\n${pix.why}`;
+					return { content: [{ type: "text", text }], details: { value: null, actions: 0, events: [], error: text }, isError: true };
+				}
 			}
+			await macosHelper.use(pix.app);
 
 			suppressChromeKeychainPrompt();
 			await backend.ensureComputerUseSetup(ctx, signal);
 
 			const runtime = createCuaRuntime({
 				operations: bindOperations(backend, toolCallId, signal, ctx),
-				screen: process.platform === "darwin" ? macScreenOperations() : undefined,
+				screen: process.platform === "darwin" ? macScreenOperations(macDesk(pix.app)) : undefined,
 				signal,
 				budget: { ...DEFAULT_BUDGET, maxActions: params.maxActions ?? DEFAULT_BUDGET.maxActions },
 				confirm:
