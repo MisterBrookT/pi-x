@@ -120,11 +120,16 @@ function readLines(path: string, offset: number, each: (line: Buffer) => void): 
 	return offset;
 }
 
-/** Index every session file changed since `sinceMs` (mtime). */
+/** Index every session file changed since `sinceMs` (mtime). A file that fails does not stop the others; then it throws, saying how many failed and why. */
 export function indexAll(root = sessionsDir(), sinceMs = 0): number {
-	let n = 0;
-	const walk = (dir: string) => { let es; try { es = readdirSync(dir, { withFileTypes: true }); } catch { return; } for (const e of es) { const p = join(dir, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".jsonl")) { try { if (statSync(p).mtimeMs >= sinceMs) n += indexFile(p); } catch {} } } };
+	let n = 0; const failed: string[] = [];
+	const one = (p: string) => {
+		try { if (statSync(p).mtimeMs >= sinceMs) n += indexFile(p); }
+		catch (e) { if ((e as { code?: string }).code !== "ENOENT") failed.push(`${basename(p)}: ${String((e as Error).message ?? e).split("\n")[0]}`); } // ENOENT: removed meanwhile
+	};
+	const walk = (dir: string) => { let es; try { es = readdirSync(dir, { withFileTypes: true }); } catch { return; } for (const e of es) { const p = join(dir, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".jsonl")) one(p); } };
 	walk(root);
+	if (failed.length) throw new Error(`${failed.length} session file${failed.length === 1 ? "" : "s"} not indexed, first ${failed[0]}`);
 	return n;
 }
 
