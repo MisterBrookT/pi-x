@@ -7,6 +7,7 @@ import { configProblem } from "../shared/config.ts";
 import { checkDisk, checkMemory, readFreeBytes, readMemory, readSwapBytes, readWakeMs, type MemoryState } from "./resources.ts";
 import { diskHints, indexRun, viewsRun } from "./child.ts";
 import { handOutIssues } from "./issue-tasks.ts";
+import { checkLostMessages } from "./lost-messages.ts";
 import { trackNightly, type Nightly } from "./nightly-issues.ts";
 import { checkOwner, readOwners, type Owners } from "./owners.ts";
 
@@ -84,6 +85,7 @@ export const CHECKS: Check[] = [
 	{ id: "config", run: () => { const p = configProblem(); return p ? { fail: `${p}; running sessions keep the last good config, a new one will not start` } : {}; } },
 	{ id: "sources", run: async () => checkSources((await store()).sourceRows()) },
 	{ id: "4u-model", run: async () => { const m = (await store()).getMeta("model_error"); return checkModel(m ? JSON.parse(m) : null); } },
+	{ id: "lost-messages", run: () => checkLostMessages() },
 	{ id: "nightly", run: () => checkNightly(kvGet<Nightly | undefined>("nightly", undefined)) },
 	{ id: "pi-bump", run: () => checkPiBump(kvGet<Nightly | undefined>("nightly", undefined)) },
 	{ id: "memory", run: () => checkMemory({ read: readMemory, state: () => kvGet<MemoryState | undefined>("health-memory", undefined), save: st => kvSet("health-memory", st) }) },
