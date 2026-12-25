@@ -8,8 +8,8 @@ import { ago, dur, median, quantile, spark, type Section } from "./view.ts";
 const DAY = 86400_000;
 const DEV_KEY = "health-dev";
 export type Run = { databaseId?: number; workflowName: string; headBranch: string; status: string; conclusion: string; createdAt: string; updatedAt: string; startedAt?: string; event?: string };
-type Pr = { number: number; title: string; createdAt: string; mergedAt?: string | null; state: string };
-type Commit = { at: string };
+export type Pr = { number: number; title: string; createdAt: string; mergedAt?: string | null; state: string };
+export type Commit = { at: string };
 export type Nightly = { at: number; ok: boolean; ms?: number; failed: string[] };
 /** `slug`: the GitHub repo the data is from; `branch`: its default branch. */
 export type RepoData = { slug?: string; branch?: string; runs: Run[]; prs: Pr[]; commits: Commit[]; nightly?: Nightly; error?: string };

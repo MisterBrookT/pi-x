@@ -7,23 +7,26 @@ import { readKnobs } from "../shared/config.ts";
 import { quietly } from "../shared/stale.ts";
 import { kvGet, kvSet } from "../shared/phidb.ts";
 import type { DevRepo } from "./dev-repos.ts";
-import { phiNightly, type DevCache, type RepoData } from "./dev.ts";
+import { phiNightly, type Commit, type DevCache, type Pr, type RepoData, type Run } from "./dev.ts";
 
 const DAY = 86400_000;
 const DEV_KEY = "health-dev";
 export const devRepos = (): DevRepo[] => readKnobs().dev.repos;
 
 const ghRun = (args: string[]) => new Promise<string>((ok, no) => execFile("gh", args, { timeout: 60_000, maxBuffer: 16 << 20 }, quietly((e, out) => e ? no(e) : ok(String(out)))));
+/** The newest `keep` rows and every row of the last 8 days: a busy week is counted whole, a quiet repo keeps its last ones. */
+const recent = <T extends { createdAt: string; mergedAt?: string | null }>(rows: T[], keep: number, now: number) =>
+	rows.filter((x, i) => i < keep || now - Date.parse(x.mergedAt ?? x.createdAt) < 8 * DAY);
 /** One repo from GitHub, on its default branch (not every repo calls it main). */
 export async function fetchRepo(r: DevRepo, now: number, gh = ghRun): Promise<RepoData> {
 	const since = new Date(now - 14 * DAY).toISOString();
 	const [branch, runs, prs, commits] = await Promise.all([
 		gh(["api", `repos/${r.slug}`, "--jq", ".default_branch"]).then(s => s.trim()),
-		gh(["run", "list", "-R", r.slug, "-L", "100", "--json", "databaseId,workflowName,headBranch,status,conclusion,createdAt,updatedAt,startedAt,event"]).then(JSON.parse),
-		gh(["pr", "list", "-R", r.slug, "--state", "all", "-L", "60", "--json", "number,title,createdAt,mergedAt,state"]).then(JSON.parse),
-		gh(["api", `repos/${r.slug}/commits?since=${since}&per_page=100`, "--jq", "[.[] | {at: .commit.committer.date}]"]).then(JSON.parse),
+		gh(["run", "list", "-R", r.slug, "-L", "800", "--json", "databaseId,workflowName,headBranch,status,conclusion,createdAt,updatedAt,startedAt,event"]).then(JSON.parse),
+		gh(["pr", "list", "-R", r.slug, "--state", "all", "-L", "400", "--json", "number,title,createdAt,mergedAt,state"]).then(JSON.parse),
+		gh(["api", "--paginate", `repos/${r.slug}/commits?since=${since}&per_page=100`, "--jq", ".[] | {at: .commit.committer.date}"]).then(s => s.split("\n").filter(Boolean).map(l => JSON.parse(l) as Commit)),
 	]);
-	return { slug: r.slug, branch, runs, prs, commits };
+	return { slug: r.slug, branch, runs: recent(runs as Run[], 100, now), prs: recent(prs as Pr[], 60, now), commits };
 }
 
 /** Refresh every repo's raw data into kv (the health runner calls it; a repo that fails keeps its last data, unless its entry now names another repo). */

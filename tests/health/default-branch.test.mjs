@@ -11,7 +11,7 @@ process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "default-branch-"));
 const { fetchRepo, refreshDev } = await import("../../plugins/health/dev-store.ts"), { repoStats } = await import("../../plugins/health/dev.ts");
 const NOW = Date.parse("2026-12-25T12:00:00Z"), at = new Date(NOW - 3600_000).toISOString();
 const run = { workflowName: "ci", headBranch: "paper-v2", event: "push", status: "completed", conclusion: "failure", createdAt: at, startedAt: at, updatedAt: at };
-const gh = async a => a[0] === "run" ? JSON.stringify([run]) : a[0] === "pr" ? "[]" : a[1] === "repos/o/new" ? "paper-v2\n" : /sha=main/.test(a[1]) ? Promise.reject(new Error("HTTP 404")) : JSON.stringify([{ at }]);
+const gh = async a => a[0] === "run" ? JSON.stringify([run]) : a[0] === "pr" ? "[]" : a[1] === "repos/o/new" ? "paper-v2\n" : /sha=main/.test(a.join(" ")) ? Promise.reject(new Error("HTTP 404")) : JSON.stringify({ at }) + "\n";
 
 test("commits and main red come from the repo's own default branch", async () => {
 	const d = await fetchRepo({ name: "x", slug: "o/new" }, NOW, gh), s = repoStats(d, NOW);
