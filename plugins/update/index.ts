@@ -13,7 +13,7 @@ import { quietly } from "../shared/host-services.ts";
 import { openQuestions } from "../shared/open-questions.ts";
 import { interval, stopInterval } from "../shared/timers.ts";
 
-const TICK = "pix-update", TICK_MS = 30_000, QUIET_MS = 120_000;
+const TRIED = "PIX_UPDATE_TRIED", TICK = "pix-update", TICK_MS = 30_000, QUIET_MS = 120_000;
 /** Shared with phi: when a reload was asked for in this process. It counts for QUIET_MS. */
 const ASKED = Symbol.for("pi.reload-asked"), OPEN = Symbol.for("pix.run-file.sessions");
 const shared = globalThis as unknown as { [ASKED]?: number; [OPEN]?: Set<object> };
@@ -49,9 +49,12 @@ export default function update(pi: ExtensionAPI, o: UpdateOptions = {}) {
 		if (!live || live === root) { moved = undefined; return; }
 		if (live !== moved) { moved = live; since = now(); return; }
 		if (now() - since < QUIET_MS || now() - (shared[ASKED] ?? -Infinity) < QUIET_MS || !free(ctx)) return;
+		// A Pi whose settings name one version folder comes back unchanged: each move is tried once (the environment survives a restart).
+		const move = `${root} ${live}`;
+		if (process.env[TRIED] === move) return;
 		const file = ctx.sessionManager.getSessionFile();
 		if (!file || !existsSync(file)) return; // nothing said yet, so nothing to come back to
-		shared[ASKED] = now();
+		shared[ASKED] = now(); process.env[TRIED] = move;
 		(o.restart ?? restartOn)(ctx, file);
 	};
 

@@ -11,7 +11,7 @@ import { sessionsOf } from "../../scripts/update.mjs";
 
 const ASKED = Symbol.for("pi.reload-asked"), MIN = 60_000;
 function setup(t, { root = "v1", mode = "tui" } = {}) {
-	t.mock.timers.enable({ apis: ["setInterval"] }); delete globalThis[ASKED];
+	t.mock.timers.enable({ apis: ["setInterval"] }); delete globalThis[ASKED]; delete process.env.PIX_UPDATE_TRIED;
 	const base = realpathSync(mkdtempSync(join(tmpdir(), "pix-self-"))), home = join(base, "pix"), file = join(base, "s.jsonl");
 	for (const v of ["v1", "v2"]) mkdirSync(join(home, "releases", v), { recursive: true });
 	writeFileSync(file, "");
@@ -61,4 +61,10 @@ test("a checkout takes no part; a print session is recorded but never moves", t 
 	const c = setup(t, { root: "checkout" }); assert.ok(!existsSync(c.record));
 	t.mock.timers.reset();
 	const p = setup(t, { mode: "print" }); assert.ok(existsSync(p.record)); p.link("v2"); p.wait(5 * MIN); assert.deepEqual(p.restarts, []);
+});
+
+test("a Pi pinned to one version comes back unchanged, so the same move is tried once; the next version again", t => {
+	const x = setup(t); x.link("v2"); x.wait(3 * MIN); assert.equal(x.restarts.length, 1);
+	x.main.stop("quit"); x.main.start(); x.wait(10 * MIN); assert.equal(x.restarts.length, 1, "no restart loop");
+	mkdirSync(join(x.home, "releases/v3")); x.link("v3"); x.wait(5 * MIN); assert.equal(x.restarts.length, 2);
 });
