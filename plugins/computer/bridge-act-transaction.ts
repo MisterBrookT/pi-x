@@ -301,5 +301,9 @@ export async function performAct(params: ActParams, signal?: AbortSignal): Promi
 	if (actions.length > 20) throw new Error("act_ui supports at most 20 actions per transaction.");
 	for (const action of actions) validateActionTarget(action);
 	if (operationState().contextId) return await performBrowserTransaction(params, actions, signal);
-	return await performDesktopTransaction(params, actions, signal);
+	const result = await performDesktopTransaction(params, actions, signal);
+	// Thrown here, not inside the transaction: its catch would report a window that could not be observed.
+	const failed = result.details.execution.error;
+	if (failed?.code === "postcondition_failed") throw new Error(`${failed.message} Look again before acting: the action itself was sent.`);
+	return result;
 }
