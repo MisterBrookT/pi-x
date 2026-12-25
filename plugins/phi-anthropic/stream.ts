@@ -37,7 +37,7 @@ import {
 	type ToolCall,
 	type ToolResultMessage,
 } from "@earendil-works/pi-ai";
-import { quiet } from "../shared/host-services.ts";
+import { quiet } from "../shared/host-services.ts"; import { currentKey, sameProvider } from "../shared/provider-ids.ts";
 import { classifyClaude, isFastModeUnsupported } from "../shared/route-outcome.ts";
 import { accountOrder, reportAnswer } from "../account/route-log.ts";
 import { type Account, accounts } from "../account/accounts.ts";
@@ -227,7 +227,7 @@ function convertMessages(messages: Message[], model: Model<any>, isOAuth: boolea
 			}
 		} else if (msg.role === "assistant") {
 			const blocks: any[] = [];
-			const sameDeployment = msg.provider === model.provider && msg.api === model.api && msg.model === model.id;
+			const sameDeployment = sameProvider(msg.provider, model.provider) && msg.api === model.api && msg.model === model.id;
 			for (const block of msg.content) {
 				if (block.type === "text" && block.text.trim()) {
 					blocks.push({ type: "text", text: sanitizeSurrogates(block.text) });
@@ -652,10 +652,10 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 				};
 				// The account layer: which accounts, in which order, is decided outside this file (account/route-log.ts
 				// accountOrder), the same for Auto and a picked model. This file only sends and reports the answer.
-				const modelKey = `${model.provider}/${model.id}`;
+				const modelKey = currentKey(`${model.provider}/${model.id}`);
 				const known = new Map(accounts("claude").map(a => [a.id, a]));
 				const order = [...new Set(accountOrder(modelKey, "claude", options?.sessionId))].flatMap(id => known.get(id) ?? []);
-				const unavailable = "phi-anthropic: no Claude account ready (see /account)";
+				const unavailable = "pi-anthropic: no Claude account ready (see /account)";
 				if (!order.length) throw new Error(unavailable);
 				// The account that gave the answer. The fast-mode retry goes back to it: a retry is not a new attempt,
 				// and spending a second account on it emptied a one-account stage ("this stage's accounts are used up").

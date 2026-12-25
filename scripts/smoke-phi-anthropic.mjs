@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { PROVIDERS } from "../plugins/shared/provider-ids.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const extension = resolve(root, "plugins/phi-anthropic/index.ts");
@@ -13,7 +14,7 @@ for (const model of models) {
     "--no-extensions",
     "--extension", extension,
     "--print",
-    "--provider", "phi-anthropic",
+    "--provider", PROVIDERS.anthropic.current,
     "--model", model,
     "--thinking", "minimal",
     "Reply with exactly: OK",

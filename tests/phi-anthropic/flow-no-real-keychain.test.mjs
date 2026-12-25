@@ -23,7 +23,7 @@ test("no phi-anthropic test touches the real keychain", () => {
 	writeFileSync(join(bin, "security"), `#!/bin/sh\necho "$*" >> "${log}"\necho "REAL KEYCHAIN TOUCHED: security $*" >&2\nexit 1\n`);
 	chmodSync(join(bin, "security"), 0o700);
 	const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
-	delete env.CLAUDE_CONFIG_DIR; delete env.PHI_ANTHROPIC_API_KEY; delete env.NODE_TEST_CONTEXT;
+	delete env.CLAUDE_CONFIG_DIR; delete env.PHI_ANTHROPIC_API_KEY; delete env.PI_ANTHROPIC_API_KEY; delete env.NODE_TEST_CONTEXT;
 	const r = spawnSync(process.execPath, ["--import", join(dir, "../helpers/hermetic.mjs"), "--test", "--test-concurrency=4", ...files.map(f => join(dir, f))], { env, encoding: "utf8", timeout: 300_000 });
 	const touched = existsSync(log) ? readFileSync(log, "utf8") : "";
 	assert.equal(touched, "", `real keychain read by a test:\n${touched}`);

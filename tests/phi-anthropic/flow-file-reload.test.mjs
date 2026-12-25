@@ -20,6 +20,7 @@ test("file-based Pi session reload refreshes phi-anthropic's changed auth module
 		.replace('"./stream.ts"', JSON.stringify(stream))
 		.replace('"../account/store.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/account/store.ts", import.meta.url))))
 		.replaceAll('"../shared/host-services.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/shared/host-services.ts", import.meta.url))))
+		.replace('"../shared/provider-ids.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/shared/provider-ids.ts", import.meta.url))))
 		.replace('"../shared/pi-catalog.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/shared/pi-catalog.ts", import.meta.url))));
 	await writeFile(entry, source);
 	// Polling is tested separately; this fixture isolates transitive auth-module reloading.

@@ -10,7 +10,7 @@ import type { host } from "../fast-mode/host.ts";
  *
  * Reads Claude Code's existing subscription credential for each request, without
  * refreshing or storing it in Pi. The built-in anthropic provider is unchanged.
- * Set PHI_ANTHROPIC_API_KEY to use API credits instead.
+ * Set PI_ANTHROPIC_API_KEY (or the older PHI_ANTHROPIC_API_KEY) to use API credits instead.
  *
  * WHY THIS EXISTS
  * omp ships raw .ts under node_modules and targets bun, so a pi extension
@@ -30,10 +30,12 @@ import type { host } from "../fast-mode/host.ts";
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { piCatalog } from "../shared/pi-catalog.ts";
+import { PROVIDERS, bothNames, sameProvider } from "../shared/provider-ids.ts";
 import { claudeAuth } from "./claude-auth.ts";
 import { createPhiAnthropicStream } from "./stream.ts";
 
-const PROVIDER_ID = "phi-anthropic";
+// The current name; the provider is registered under both names (shared/provider-ids.ts) so old and new sessions resolve.
+const PROVIDER_ID: string = PROVIDERS.anthropic.current;
 // Account usage moves slowly and the endpoint is rate limited: refresh every 5 minutes.
 const BASE_URL = "https://api.anthropic.com";
 
@@ -90,7 +92,7 @@ export function retiredTarget(model: { provider: string; id: string } | undefine
 export function lostPickTarget(model: { provider: string; id: string } | undefined, branch: readonly { type?: string; provider?: string; modelId?: string }[] = [], ids = MODELS.map(m => m.id)): string | undefined {
 	if (!model || model.provider !== "anthropic" || !ids.includes(model.id)) return undefined;
 	const pick = [...branch].reverse().find(e => e?.type === "model_change");
-	return pick?.provider === PROVIDER_ID && pick.modelId === model.id ? model.id : undefined;
+	return pick?.provider && sameProvider(pick.provider, PROVIDER_ID) && pick.modelId === model.id ? model.id : undefined;
 }
 const branchOf = (ctx: { sessionManager?: { getBranch?: () => never[] } } | undefined): never[] => { try { return ctx?.sessionManager?.getBranch?.() ?? []; } catch { return []; } };
 /** pi.setModel refuses a provider whose auth check has not finished yet; run that check for phi-anthropic first. */
@@ -109,22 +111,33 @@ export async function moveRetiredProvider(pi: ExtensionAPI, ctx: any): Promise<v
 	if (await pi.setModel(next)) { try { ctx.ui.notify(`Moved from ${from}${retired ? " (retired)" : ""} to ${PROVIDER_ID}/${id}`, "info"); } catch {} }
 }
 
+/** `pi --model claude-opus-5-5`: Pi refuses an id without a provider when two signed-in providers have it. So at such a start
+ *  the other name waits until Pi has picked its model (session_start); every later load in the process registers both. */
+const STARTED = Symbol.for("pix.anthropic.started");
+const started = globalThis as { [STARTED]?: boolean };
+function bareModelStart(argv = process.argv): boolean {
+	const at = argv.indexOf("--model");
+	return !started[STARTED] && at >= 0 && !argv.includes("--provider") && !(argv[at + 1] ?? "").includes("/");
+}
+
 export default async function (pi: ExtensionAPI) {
 	bindAccountHost(pi);
 	const fast = hostPart<ReturnType<typeof host>>(pi, "fast-mode");
 	const debug = process.env.PHI_ANTHROPIC_DEBUG === "1";
 	const stream = createPhiAnthropicStream({ debug, fastModeActiveFor: fast.fastModeActiveFor, recordFastModeFallback: fast.recordFastModeFallback });
 
-	pi.registerProvider({
-		id: PROVIDER_ID,
+	const auth = { apiKey: claudeAuth };
+	const register = (id: string) => pi.registerProvider({
+		id,
 		name: "Anthropic Subscription (phi)",
 		baseUrl: BASE_URL,
-		auth: { apiKey: claudeAuth },
+		auth,
 		streamSimple: stream,
 		stream,
-
+		// The other name resolves (a saved session, a setting) but is not offered: the model list shows each model once.
+		...(id === PROVIDER_ID ? {} : { filterModels: () => [] }),
 		getModels: () => MODELS.map((m) => ({
-			provider: PROVIDER_ID,
+			provider: id,
 			id: m.id,
 			name: m.name,
 			api: "anthropic-messages" as const,
@@ -137,13 +150,19 @@ export default async function (pi: ExtensionAPI) {
 			compat: m.compat as any,
 		})),
 	});
+	const waits = bareModelStart();
+	for (const id of bothNames(PROVIDER_ID)) if (id === PROVIDER_ID || !waits) register(id);
 
 	// Usage is read by the always-running hub service (remote/hub/hub-service.ts), not by each session.
-	if (typeof pi.on === "function") pi.on("session_start", (_e, ctx) => { void quiet(() => moveRetiredProvider(pi, ctx), pi); });
+	if (typeof pi.on === "function") pi.on("session_start", (_e, ctx) => {
+		if (waits && !started[STARTED]) register(PROVIDERS.anthropic.other);
+		started[STARTED] = true;
+		void quiet(() => moveRetiredProvider(pi, ctx), pi);
+	});
 
 	if (debug) {
 		process.stderr.write(
-			`[phi-anthropic] registered provider "${PROVIDER_ID}" with ${MODELS.length} models\n`,
+			`[phi-anthropic] registered provider ${bothNames(PROVIDER_ID).join(" and ")} with ${MODELS.length} models\n`,
 		);
 	}
 }

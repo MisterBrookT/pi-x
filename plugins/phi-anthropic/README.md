@@ -11,6 +11,10 @@ Files: `account-usage.ts`, `claude-auth.ts`, `fingerprint.ts`, `index.ts`, `stre
 
 The Claude model list is Pi's own catalog (`pi-ai dist/providers/data/anthropic.json`, dated snapshots left out): a Pi update brings new Claude models with no code change. `index.ts` keeps only Phi's differences (`OVERRIDES` by id, `EXTRA` models the catalog lacks) and adds the " (phi)" name suffix.
 
+## Two names
+
+The provider answers as `phi-anthropic` (new data gets it) and `pi-anthropic`, with the same models, login and stream (`plugins/shared/provider-ids.ts`). The second name resolves but is not in the model list. Pi refuses `--model <id>` without a provider when two signed-in providers have that id, so at such a start the second name is registered only once the session has begun. Logins belong to accounts, never to a provider name.
+
 ## Login renewal
 
 A keychain read that fails (not "no such item") is tried once more after 0.3 s before the login counts as unreadable, which rests the account for 30 minutes.

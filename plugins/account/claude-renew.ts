@@ -18,7 +18,7 @@ type Result = { id: string; status: "renewed" | "fresh" | "failed"; error?: stri
 
 /** "HTTP 500", "signed out", "login is x, expected y; not renewed": short, never a token. */
 function short(e: unknown): string {
-	const msg = String((e as Error)?.message ?? e).replace(/^phi-anthropic: /, "");
+	const msg = String((e as Error)?.message ?? e).replace(/^pi-anthropic: /, "");
 	return /\(HTTP \d{3}/.exec(msg)?.[0].slice(1) ?? (/signed out/i.test(msg) ? "signed out" : msg.replace(/^login in \S+ is /, "login is ").replace(/\.$/, "").slice(0, 80));
 }
 
