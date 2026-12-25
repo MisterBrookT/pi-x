@@ -103,7 +103,7 @@ export default function update(pi: ExtensionAPI, o: UpdateOptions = {}) {
 		const main = ctx.mode !== "print" || open.size === 0;
 		open.add(self);
 		if (!main) return;
-		try { mkdirSync(dirname(record), { recursive: true }); writeFileSync(record, JSON.stringify({ pid: process.pid, root, name: pi.getSessionName() ?? "", loadedAt: now() })); noteAllOn(home); } catch { /* the next start writes it */ }
+		try { mkdirSync(dirname(record), { recursive: true }); writeFileSync(record, JSON.stringify({ pid: process.pid, root, name: pi.getSessionName() ?? "", loadedAt: now(), ...(process.env.PI_SUBAGENT_CHILD === "1" ? { child: true } : {}) })); noteAllOn(home); } catch { /* the next start writes it */ }
 		if (ctx.mode !== "tui" || typeof process.execve !== "function") return;
 		restoreDraft(ctx);
 		ticking = true;
