@@ -23,7 +23,7 @@ const dbs = new Map<string, DatabaseSync>();
 const userVersion = (db: DatabaseSync) => Number(db.prepare("PRAGMA user_version").get()?.user_version);
 
 /** WAL can report "locked" at once, without the busy wait, while another process makes the same new file. */
-function useWal(db: DatabaseSync) {
+export function useWal(db: DatabaseSync) {
 	for (let i = 0; ; i++) try { db.exec("PRAGMA journal_mode=WAL"); return; }
 	catch (e) { if (i > 50) throw e; const t = Date.now() + 20; while (Date.now() < t) { /* brief wait */ } }
 }
