@@ -1,6 +1,7 @@
 // pi-x's own copy of phi's plugins/core/fast-mode.ts (2026-12-25): the same shared keys, so both see one state when phi is there.
 import { kvGet, kvSet } from "./phidb.ts";
 import { configParts } from "./config.ts";
+import { currentProvider } from "./provider-ids.ts";
 export type FastModeTarget = "openai" | "anthropic" | "google";
 
 const stateKey = Symbol.for("@brooktang/pi-x/fast-mode");
@@ -9,7 +10,7 @@ const feedbackKey = Symbol.for("@brooktang/pi-x/fast-mode-feedback");
 type FastModeGlobal = typeof globalThis & { [stateKey]?: boolean; [fallbackKey]?: Set<string>; [feedbackKey]?: Set<string> };
 
 function modelKey(model: { provider?: string; id?: string }): string {
-  return `${model.provider ?? ""}/${model.id ?? ""}`;
+  return `${currentProvider(model.provider ?? "")}/${model.id ?? ""}`;
 }
 
 export function isFastModeEnabled(): boolean {
@@ -57,7 +58,7 @@ export function fastModeFellBack(model: { provider?: string; id?: string }): boo
 export function fastModeTarget(model: { provider?: string; api?: string } | undefined): FastModeTarget | undefined {
   if (!model) return undefined;
   // A provider plugin names its own fast target (fastProviders in its config part).
-  const own = configParts.find(p => p.fastProviders?.[model.provider ?? ""])?.fastProviders?.[model.provider ?? ""];
+  const name = currentProvider(model.provider ?? ""), own = configParts.find(p => p.fastProviders?.[name])?.fastProviders?.[name];
   if ((model.provider === "anthropic" || own === "anthropic") && model.api === "anthropic-messages") return "anthropic";
   if (model.provider === "google" && model.api === "google-generative-ai") return "google";
   if (model.provider === "openai" || model.provider === "openai-codex") return "openai";

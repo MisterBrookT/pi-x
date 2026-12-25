@@ -5,6 +5,7 @@
 // Tiers like astra/pro are their own family, so family sol never lands on them.
 import { configDefaults, configParts, readConfig } from "./config.ts";
 import type { CatalogModel, ModelRef } from "./config-nodes.ts";
+import { sameProvider } from "./provider-ids.ts";
 
 /** The models the provider plugins serve (each config part's catalog). */
 const defaultCatalog = (): CatalogModel[] => configParts.flatMap(p => p.catalog?.() ?? []);
@@ -25,7 +26,7 @@ export function resolveModel(ref: ModelRef, catalog: CatalogModel[] = defaultCat
 	let best: { id: string; version: number[] } | undefined;
 	for (const m of catalog) {
 		const f = familyVersion(m.id);
-		if (m.provider === ref.provider && f?.family === ref.family && (!best || newer(f.version, best.version))) best = { id: m.id, version: f.version };
+		if (sameProvider(m.provider, ref.provider) && f?.family === ref.family && (!best || newer(f.version, best.version))) best = { id: m.id, version: f.version };
 	}
 	return best && `${ref.provider}/${best.id}`;
 }
