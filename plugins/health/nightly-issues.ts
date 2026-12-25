@@ -24,7 +24,7 @@ type NightlyFailure = { file: string; name: string; error?: string; culprit?: st
 type Handout = { repo: string; file: string; kind: "break" | "flaky"; at?: string; culprit?: Culprit };
 type PackageNight = { name: string; code: number; sha?: string; failed?: string[]; breaks?: string[]; known?: { file: string }[] };
 /** `problem`: `text` is about a red that names no file, also when other files are red. */
-export type Nightly = { ok?: boolean; text?: string; problem?: boolean; lastGreen?: string; failures?: NightlyFailure[]; known?: { file: string }[]; flaky?: string[]; at?: string; packages?: PackageNight[]; handout?: Handout[]; bump?: { from: string; to: string; kept: boolean; revertError?: string } };
+export type Nightly = { ok?: boolean; text?: string; problem?: boolean; lastGreen?: string; failures?: NightlyFailure[]; known?: { file: string }[]; flaky?: string[]; at?: string; packages?: PackageNight[]; handout?: Handout[]; bump?: { from: string; to: string; kept: boolean; url?: string; why?: string } };
 
 /** The repos a night tests, by its name for them ("phi", "pi-x", or phi's Mac night's "personal" for pi-x): title prefix, /health name (its owner: owners.ts), rerun. */
 const REPOS: Record<string, { prefix: string; name: string; rerun: (file: string) => string }> = {
