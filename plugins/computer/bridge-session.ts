@@ -1,7 +1,7 @@
 import { quietly } from "../shared/host-services.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { disconnectCdp } from "./cdp.ts";
-import { nodeByRef, outlineNodeLabel, type Outline, type OutlineNode } from "./outline.ts";
+import { nodeByRef, outlineNodeLabel, type OutlineNode } from "./outline.ts";
 import { clearStoredOutputs } from "./output.ts";
 import type { ImageMode, UiAction } from "./contract.ts";
 import { currentPlatformBackend } from "./platform.ts";
@@ -9,7 +9,7 @@ import type { NativeInputDelivery } from "./platform-types.ts";
 import { ResourceScheduler } from "./runtime.ts";
 import { SavedStates, type CurrentCapture, type CurrentTarget, type OperationState } from "./state.ts";
 import type { CaptureResult } from "./bridge-look.ts";
-import type { ActivationFlags, ComputerUseDetails, DeliveryPolicy, ExecutionTrace, ExecutionVariant, ResolvedTarget, RuntimeState } from "./bridge-types.ts";
+import type { DeliveryPolicy, ExecutionTrace, ExecutionVariant, ResolvedTarget, RuntimeState } from "./bridge-types.ts";
 
 const MISSING_TARGET_ERROR = "No current controlled window. Call observe_ui first to choose a target window.";
 export const CURRENT_TARGET_GONE_ERROR =
@@ -105,14 +105,7 @@ export function settleMsForExecution(execution: ExecutionTrace): number {
 	// Any deltaSource means the helper already awaited UI quiescence; the
 	// bridge must not double-pay with its own settle sleep.
 	if (execution.performed?.deltaSource) return 0;
-	if (execution.variant === "stealth") {
-		switch (execution.strategy) {
-			case "browser_open_location":
-				return 120;
-			default:
-				return 120;
-		}
-	}
+	if (execution.variant === "stealth") return 120;
 	return ACTION_SETTLE_MS;
 }
 
@@ -157,7 +150,6 @@ export async function withWindowWriteLock<T>(target: ResolvedTarget | CurrentTar
 	});
 	return result.value;
 }
-
 
 export function trimOrUndefined(value: string | undefined): string | undefined {
 	if (typeof value !== "string") return undefined;
@@ -230,19 +222,19 @@ export function imageFallbackReason(
 	tool: string,
 	result: CaptureResult,
 	imageMode: ImageMode = "auto",
-): { reason: NonNullable<ComputerUseDetails["imageReason"]>; message: string } | undefined {
+): string | undefined {
 	if (imageMode === "never") return undefined;
-	if (imageMode === "always") return { reason: "fallback_recovery", message: "An image was requested explicitly for visual verification." };
+	if (imageMode === "always") return "An image was requested explicitly for visual verification.";
 	const outline = result.outline;
 	const labeled = outline.nodes.filter((node) => outlineNodeLabel(node)).length;
 	if (outline.nodes.length < 3) {
-		return { reason: "sparse_ax_targets", message: "Only a few outline nodes were found, so the look image is attached for context." }
+		return "Only a few outline nodes were found, so the look image is attached for context.";
 	}
 	if (labeled * 3 < outline.nodes.length) {
-		return { reason: "unlabeled_ax_targets", message: "Most outline nodes are unlabeled, so the look image is attached for context." }
+		return "Most outline nodes are unlabeled, so the look image is attached for context.";
 	}
 	if (tool === "wait" && currentPlatformBackend.isBrowserApp(result.target.appName, result.target.bundleId)) {
-		return { reason: "browser_wait_verification", message: "Browser content may have changed visually during wait, so an image is attached for fallback." }
+		return "Browser content may have changed visually during wait, so an image is attached for fallback.";
 	}
 	return undefined
 }
@@ -253,10 +245,6 @@ export function currentTargetOrThrow(): CurrentTarget {
 		throw new Error(MISSING_TARGET_ERROR);
 	}
 	return target;
-}
-
-export function emptyActivation(): ActivationFlags {
-	return { activated: false, unminimized: false, raised: false };
 }
 
 export async function ensureReady(ctx: ExtensionContext, signal?: AbortSignal): Promise<void> {

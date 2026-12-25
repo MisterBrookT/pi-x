@@ -291,11 +291,7 @@ test("a batched transaction reaches the backend as one call", async () => {
 	assert.equal(runtime.actionCount(), 2, "both steps count against the budget");
 });
 
-test("desktop observations report the state id under details.capture", () => {
-	assert.equal(stateIdOf({ details: { capture: { stateId: "uuid-1" } } }), "uuid-1");
-});
-
-test("browser observations report the state id at the top level", () => {
+test("a backend call reports the state it made", () => {
 	assert.equal(stateIdOf({ details: { stateId: "S3" } }), "S3");
 });
 
@@ -305,8 +301,6 @@ test("a result carrying no state id yields undefined rather than a stale guess",
 });
 
 test("a desktop-shaped observation drives the loop end to end", async () => {
-	// Shapes copied from a real backend response: desktop results nest the id
-	// under `capture`, which an earlier version of this module missed.
 	const seen = [];
 	let n = 0;
 	const { runtime } = runtimeFor({
@@ -315,7 +309,7 @@ test("a desktop-shaped observation drives the loop end to end", async () => {
 				seen.push({ name: "observe", params });
 				return Promise.resolve({
 					content: [{ type: "text", text: '@e1 AXWindow "Notes"\n@e9 AXButton "Save draft"' }],
-					details: { tool: "observe_ui", capture: { stateId: "uuid-a" } },
+					details: { stateId: "uuid-a" },
 				});
 			},
 			act: (params) => {
@@ -323,7 +317,7 @@ test("a desktop-shaped observation drives the loop end to end", async () => {
 				n += 1;
 				return Promise.resolve({
 					content: [{ type: "text", text: "Successor diff" }],
-					details: { tool: "act_ui", capture: { stateId: `uuid-${n}` } },
+					details: { stateId: `uuid-${n}` },
 				});
 			},
 		},

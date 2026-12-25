@@ -10,7 +10,7 @@ import { foldToBudget, restoreOutline, type SerializedOutline } from "./outline.
 import type { EvaluateBrowserParams, ImageMode, LaunchBrowserParams, NavigateBrowserParams } from "./contract.ts";
 import { changesBetween, renderChanges } from "./view.ts";
 import { BROWSER_CONTEXT_PREFIX, MANAGED_BROWSER_READY_TIMEOUT_MS, operationState, resourceScheduler, runtimeState, savedStates, sleep, trimOrUndefined } from "./bridge-session.ts";
-import type { BrowserObservationDetails, EvaluateBrowserDetails } from "./bridge-types.ts";
+import type { StateDetails } from "./bridge-types.ts";
 import { storeBrowserRootRef } from "./bridge-windows.ts";
 
 export function normalizeImageMode(value: unknown): ImageMode {
@@ -48,21 +48,20 @@ export async function withBrowserWrite<T>(contextId: string, work: () => Promise
 	return result.value;
 }
 
-export function browserObservationResult(browser: CdpPageSnapshot, resourceKey: string, epoch: number, tool: string, base?: { stateId: string; outline: SerializedOutline }): AgentToolResult<BrowserObservationDetails> {
+export function browserObservationResult(browser: CdpPageSnapshot, resourceKey: string, epoch: number, tool: string, base?: { stateId: string; outline: SerializedOutline }): AgentToolResult<StateDetails> {
 	savedStates.set({ stateId: browser.snapshotId, resourceKey, epoch, value: { kind: "browser", snapshot: browser, outline: browser.outline } });
 	const currentOutline = restoreOutline(browser.outline);
 	const transition = base ? changesBetween(restoreOutline(base.outline), currentOutline) : undefined;
 	const useDiff = Boolean(transition && !transition.useFullView);
 	const folded = foldToBudget(currentOutline);
 	const root = { ref: storeBrowserRootRef(browser.contextId), kind: "browser_page" as const, title: browser.title, url: browser.url };
-	const details: BrowserObservationDetails = { tool, kind: "browser_page", stateId: browser.snapshotId, baseStateId: base?.stateId, view: useDiff ? "diff" : "full", changes: useDiff ? transition?.changes : undefined, root, outline: browser.outline, renderedOutline: folded.text };
 	const viewText = useDiff
 		? `Changes (${transition!.changedNodeCount}, ${base!.stateId} → ${browser.snapshotId}):\n${renderChanges(transition!.changes) || "(no element changes)"}\nUse stateId ${browser.snapshotId} for subsequent actions and queries.`
 		: folded.text;
-	return { content: [{ type: "text", text: `${tool} completed for ${root.ref} ${JSON.stringify(browser.title)}. State ${browser.snapshotId}.\n${viewText}` }], details };
+	return { content: [{ type: "text", text: `${tool} completed for ${root.ref} ${JSON.stringify(browser.title)}. State ${browser.snapshotId}.\n${viewText}` }], details: { stateId: browser.snapshotId } };
 }
 
-export async function refreshBrowserSnapshot(contextId: string, tool: string, base?: { stateId: string; outline: SerializedOutline }): Promise<AgentToolResult<BrowserObservationDetails>> {
+export async function refreshBrowserSnapshot(contextId: string, tool: string, base?: { stateId: string; outline: SerializedOutline }): Promise<AgentToolResult<StateDetails>> {
 	const browser = await cdpSnapshotForContext(contextId);
 	if (!browser) throw new Error(`Browser root '${contextId}' is no longer available. Call find_roots and observe_ui again.`);
 	const state = operationState();
@@ -140,7 +139,7 @@ async function waitForCdpPort(port: number, signal?: AbortSignal): Promise<void>
 
 // Side effects: starts a Pi-managed browser process, replaces any previous managed browser,
 // and sets PI_COMPUTER_USE_CDP_PORT for subsequent CDP context discovery.
-export async function performLaunchBrowser(params: LaunchBrowserParams, signal?: AbortSignal): Promise<AgentToolResult<BrowserObservationDetails>> {
+export async function performLaunchBrowser(params: LaunchBrowserParams, signal?: AbortSignal): Promise<AgentToolResult<StateDetails>> {
 	const executable = await managedBrowserExecutable();
 	const port = await freeTcpPort();
 	const requestedUrl = trimOrUndefined(params.url);
@@ -187,7 +186,7 @@ export async function performLaunchBrowser(params: LaunchBrowserParams, signal?:
 	return browserObservationResult(scheduled.value, resourceKey, scheduled.epoch, "launch_browser");
 }
 
-export async function performNavigateBrowser(params: NavigateBrowserParams): Promise<AgentToolResult<BrowserObservationDetails>> {
+export async function performNavigateBrowser(params: NavigateBrowserParams): Promise<AgentToolResult<StateDetails>> {
 	const contextId = browserContextForOperation();
 	const url = trimOrUndefined(params.url);
 	if (!contextId) throw new Error("navigate_browser.stateId must belong to a CDP browser-page observation. Native browser windows use act_ui.");
@@ -201,7 +200,7 @@ export async function performNavigateBrowser(params: NavigateBrowserParams): Pro
 	});
 }
 
-export async function performEvaluateBrowser(params: EvaluateBrowserParams): Promise<AgentToolResult<EvaluateBrowserDetails>> {
+export async function performEvaluateBrowser(params: EvaluateBrowserParams): Promise<AgentToolResult<StateDetails>> {
 	const contextId = browserContextForOperation();
 	const expression = typeof params.expression === "string" ? params.expression : "";
 	if (!contextId) throw new Error("evaluate_browser.stateId must belong to a browser observation.");
@@ -212,16 +211,6 @@ export async function performEvaluateBrowser(params: EvaluateBrowserParams): Pro
 		const result = await cdpEvaluateForContext(contextId, expression);
 		if (!result) throw new Error(`Browser context '${contextId}' is no longer available. Observe it again.`);
 		const successor = await refreshBrowserSnapshot(contextId, "evaluate_browser", { stateId: baseSnapshot.snapshotId, outline: baseSnapshot.outline });
-		const details: EvaluateBrowserDetails = {
-			tool: "evaluate_browser",
-			value: result.value,
-			baseStateId: baseSnapshot.snapshotId,
-			stateId: successor.details.stateId,
-			view: successor.details.view,
-			changes: successor.details.changes,
-			outline: successor.details.outline,
-			renderedOutline: successor.details.renderedOutline,
-		};
-		return { content: successor.content, details };
+		return { content: successor.content, details: { stateId: successor.details.stateId, value: result.value } };
 	});
 }

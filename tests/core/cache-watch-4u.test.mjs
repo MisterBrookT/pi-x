@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import "../account/phi-host.mjs";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createJiti } from "jiti";
 import { join } from "node:path";
-import { registerCacheWatch, readCacheLine, cacheEvents, cacheDaily, appendEvent } from "../../plugins/shared/cache-watch.ts";
+import { registerCacheWatch, cacheEvents, appendEvent } from "../../plugins/shared/cache-watch.ts";
 import { kvSet, closePhiDb } from "../../plugins/shared/phidb.ts";
 
 function fakePi() {
@@ -30,14 +30,12 @@ const seed = (home, events, daily) => { for (const e of events) appendEvent(e, h
 const ev = (h) => ({ type: "prompt-changed", time: new Date(2025, 10, 9, h).toISOString(), session: "s1", name: "4u", sections: ["Open loops"], cacheRead: 10, cacheWrite: 5 });
 const setup = () => { const dir = mkdtempSync(join(tmpdir(), "cw-")); const pi = fakePi(); registerCacheWatch(pi, { home: dir }); return { dir, pi, events: () => cacheEvents(dir) }; };
 
-
 test("brook 11-09: the daily script flags >2 mid-session changes with one line, exit 1, and the footer leaves it out", async () => {
 	const home = mkdtempSync(join(tmpdir(), "cwh-"));
 	seed(home, [ev(9), ev(10), ev(11)], { "2025-11-09": { s1: { name: "4u", cacheRead: 10000, cacheWrite: 100 } } });
 	const r = run(home, "2025-11-09");
 	assert.equal(r.status, 1);
 	assert.equal(r.stdout.trim(), "cache: 4u prompt changed 3x today, Open loops");
-	assert.equal(readCacheLine(join(home, "cache-watch.txt")), "cache: 4u prompt changed 3x today, Open loops");
 	process.env.PHI_HOME = home;
 	const { placed } = await createJiti(import.meta.url).import("../../plugins/footer/status-text.ts");
 	const { PLACE } = await import("../../plugins/core/screen-state.ts");

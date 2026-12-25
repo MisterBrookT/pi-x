@@ -6,10 +6,10 @@ import { currentPlatformBackend } from "./platform.ts";
 import type { PlatformApp as HelperApp, PlatformRoot as HelperWindow } from "./platform-types.ts";
 import { scoreWindow } from "./root-selection.ts";
 import { normalizeText, trimOrUndefined } from "./bridge-session.ts";
-import type { ListWindowsDetails } from "./bridge-types.ts";
+import type { StateDetails, WindowDetails } from "./bridge-types.ts";
 import { appMatchesWindowQuery, formatWindowLine, listApps, listWindows, platformRootPairing, platformRootSheetCount, storeBrowserRootRef, storeWindowRefForAppWindow } from "./bridge-windows.ts";
 
-function windowDetails(app: HelperApp, window: HelperWindow): ListWindowsDetails["windows"][number] {
+function windowDetails(app: HelperApp, window: HelperWindow): WindowDetails {
 	const storedRef = storeWindowRefForAppWindow(app, window);
 	return {
 		app: app.appName,
@@ -36,18 +36,18 @@ function windowDetails(app: HelperApp, window: HelperWindow): ListWindowsDetails
 	};
 }
 
-function sortWindowDetails(windows: ListWindowsDetails["windows"]): ListWindowsDetails["windows"] {
+function sortWindowDetails(windows: WindowDetails[]): WindowDetails[] {
 	return windows.sort((a, b) => b.score - a.score || a.app.localeCompare(b.app) || a.windowTitle.localeCompare(b.windowTitle));
 }
 
 // Side effect: stores stable @r refs for discovered windows in runtimeState.
-export async function collectWindowDetails(apps: HelperApp[], signal?: AbortSignal): Promise<ListWindowsDetails["windows"]> {
+export async function collectWindowDetails(apps: HelperApp[], signal?: AbortSignal): Promise<WindowDetails[]> {
 	const perApp = await Promise.all(apps.map(async (app) => ({ app, windows: await listWindows(app.pid, signal) })));
 	return sortWindowDetails(perApp.flatMap(({ app, windows }) => windows.map((window) => windowDetails(app, window))));
 }
 
-function collectBroadWindowDetails(roots: HelperWindow[]): ListWindowsDetails["windows"] {
-	const windows: ListWindowsDetails["windows"] = [];
+function collectBroadWindowDetails(roots: HelperWindow[]): WindowDetails[] {
+	const windows: WindowDetails[] = [];
 	for (const window of roots) {
 		if (!window.pid) continue;
 		windows.push(windowDetails({ appName: window.appName ?? "Unknown App", bundleId: window.bundleId, pid: window.pid }, window));
@@ -55,7 +55,7 @@ function collectBroadWindowDetails(roots: HelperWindow[]): ListWindowsDetails["w
 	return sortWindowDetails(windows);
 }
 
-async function windowDetailsForFind(query: FindParams, signal?: AbortSignal): Promise<ListWindowsDetails["windows"]> {
+async function windowDetailsForFind(query: FindParams, signal?: AbortSignal): Promise<WindowDetails[]> {
 	if (!query.app && !query.bundleId && !Number.isFinite(query.pid)) {
 		return collectBroadWindowDetails(await currentPlatformBackend.listRoots({}, signal));
 	}
@@ -63,7 +63,7 @@ async function windowDetailsForFind(query: FindParams, signal?: AbortSignal): Pr
 	return await collectWindowDetails(apps, signal);
 }
 
-export async function performListWindows(params: FindParams, signal?: AbortSignal): Promise<AgentToolResult<ListWindowsDetails>> {
+export async function performListWindows(params: FindParams, signal?: AbortSignal): Promise<AgentToolResult<StateDetails>> {
 	const rawParams = params ?? {};
 	const query: FindParams = {
 		text: trimOrUndefined(rawParams.text),
@@ -74,7 +74,7 @@ export async function performListWindows(params: FindParams, signal?: AbortSigna
 	};
 	const desktopForest = await windowDetailsForFind(query, signal);
 	const includeBrowserPages = !query.pid && !query.bundleId && (!query.app || normalizeText(query.app) === "browser");
-	const browserForest: ListWindowsDetails["windows"] = !includeBrowserPages ? [] : (await listCdpPageContexts().catch(() => []))
+	const browserForest: WindowDetails[] = !includeBrowserPages ? [] : (await listCdpPageContexts().catch(() => []))
 		.map((page) => ({
 			app: "Browser",
 			pid: 0,
@@ -99,12 +99,11 @@ export async function performListWindows(params: FindParams, signal?: AbortSigna
 		.sort((a, b) => b.match!.score - a.match!.score || Number(b.root.isFocused) - Number(a.root.isFocused) || a.root.zOrder - b.root.zOrder || a.order - b.order);
 	const totalMatches = ranked.length;
 	const windows = ranked.slice(0, 12).map((entry) => entry.root);
-	const details: ListWindowsDetails = { tool: "find_roots", query, windows, totalMatches, returned: windows.length, hasMore: totalMatches > windows.length };
 	const lines = windows.map(formatWindowLine);
 	const text = lines.length
 		? `Found ${totalMatches} matching root${totalMatches === 1 ? "" : "s"}; returned ${windows.length}${totalMatches > windows.length ? ". Refine the filters for additional roots" : ""}. Use @r refs with observe_ui({ root: "@rN" }).\n${lines.join("\n")}`
 		: query.text || query.app || query.bundleId || query.pid || query.kind
 			? "No roots matched the supplied filters."
 			: "No roots are currently visible to pi-computer-use.";
-	return { content: [{ type: "text", text }], details };
+	return { content: [{ type: "text", text }], details: {} };
 }

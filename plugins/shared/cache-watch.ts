@@ -2,7 +2,7 @@
 // change rewrites the prompt cache. A watch, never a gate: it reads the outgoing request and never changes or blocks it.
 // The daily check is scripts/cache-watch.mjs (svkit service `cache-watch`); it writes the one line the footer shows.
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dataDir as home, kvGet, kvSet, logAdd, logRead } from "../account/store.ts";
 import { dirname, join } from "node:path";
 
@@ -50,10 +50,6 @@ function addDaily(day: string, session: string, name: string, read: number, writ
   s.name = name; s.cacheRead += read; s.cacheWrite += write;
   for (const d of Object.keys(all).sort().slice(0, -14)) delete all[d];
   kvSet("cache-daily", all, h);
-}
-/** The daily check's line when it is under two days old, else "". */
-export function readCacheLine(path = cacheLinePath(), now = Date.now()): string {
-  try { if (now - statSync(path).mtimeMs > 48 * 3600_000) return ""; return readFileSync(path, "utf8").trim(); } catch { return ""; }
 }
 
 /** Calls in a row reading only about the system prompt before the watch alerts. */

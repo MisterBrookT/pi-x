@@ -51,16 +51,6 @@ export function bindStripHost(pi: Host): void {
 const storage = () => { const pi = st().host; return pi ? hostServices(pi) : {}; };
 const kvGet = <T>(key: string, fallback: T): T => storage().kvGet?.(key, fallback) ?? fallback;
 const kvSet = (key: string, value: unknown) => storage().kvSet?.(key, value);
-const kvDel = (key: string) => storage().kvDel?.(key);
-
-/** Old kv "footer" ({input: true, cost: false, ...}) -> strip values; only metric ids it named. */
-function migrate(): Record<string, string> | undefined {
-	const old = kvGet<Record<string, unknown> | undefined>("footer", undefined);
-	if (!old || typeof old !== "object") return undefined;
-	const out: Record<string, string> = {};
-	for (const [k, v] of Object.entries(old)) if (piece(k)?.group === "session" && typeof v === "boolean") out[k] = v ? "on" : "off";
-	return out;
-}
 
 /** UI value -> stored value: "on"/"off" -> boolean, "40" -> 40; and back. */
 const toDb = (id: string, v: string): unknown => piece(id)?.values === ONOFF ? v === "on" : /^\d+$/.test(v) ? Number(v) : v;
@@ -75,8 +65,7 @@ function stripValues(): Record<string, string> {
 		try {
 			const raw = kvGet<Record<string, unknown> | undefined>("strip", undefined);
 			saved = raw && Object.fromEntries(Object.entries(raw).map(([k, x]) => [k, fromDb(x)]));
-			if (!saved) { const m = migrate(); if (m) { saved = m; kvSet("strip", dbValues(m)); kvDel("footer"); } }
-			else if (Object.values(raw!).some(x => typeof x === "string" && (x === "on" || x === "off" || /^\d+$/.test(x)))) kvSet("strip", dbValues(saved));
+			if (saved && Object.values(raw!).some(x => typeof x === "string" && (x === "on" || x === "off" || /^\d+$/.test(x)))) kvSet("strip", dbValues(saved));
 		} catch { saved = undefined; }
 		// Saved values of pieces a plugin registers later are kept; stripValue checks them against the piece.
 		s.values = { ...presetValues("lean"), ...saved };

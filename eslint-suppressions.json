@@ -46,7 +46,7 @@
   },
   "plugins/computer/bridge-read.ts": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "plugins/computer/bridge-windows.ts": {

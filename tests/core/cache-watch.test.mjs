@@ -4,11 +4,10 @@ import assert from "node:assert/strict";
 import "../account/phi-host.mjs";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { createJiti } from "jiti";
 import { join } from "node:path";
-import { registerCacheWatch, readCacheLine, cacheEvents, cacheDaily, appendEvent } from "../../plugins/shared/cache-watch.ts";
+import { registerCacheWatch, cacheEvents, cacheDaily, appendEvent } from "../../plugins/shared/cache-watch.ts";
 import { kvSet, closePhiDb } from "../../plugins/shared/phidb.ts";
 
 function fakePi() {

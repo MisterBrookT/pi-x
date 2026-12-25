@@ -24,8 +24,6 @@ interface NoteWindowInput {
 
 interface NoteRefreshOutcome {
 	window: NoteWindowInput;
-	windowChanged?: boolean;
-	newWindowLabel?: string;
 	rootDelta?: Array<{ change: string; kind: string; title?: string; ref?: string }>;
 }
 
@@ -156,17 +154,6 @@ export function noteAfterAct(prev: WindowNote | undefined, targetRef: string | u
 			label: `${delta.kind}${delta.title ? ` ${delta.title}` : ""}`,
 			status: delta.change === "closed" ? "changed" : "never-looked",
 			detail: `root ${delta.change}`,
-		});
-	}
-	if (refreshOutcome.windowChanged) {
-		for (const region of note.regions) {
-			if (region.status === "seen") region.status = "changed";
-		}
-		note.regions.push({
-			key: `window:changed:${note.lastLookId ?? "unknown"}`,
-			label: refreshOutcome.newWindowLabel ?? "new sheet/window",
-			status: "never-looked",
-			detail: "appeared after act",
 		});
 	}
 	return { ...note, regions: uniqueRegions(note.regions) };

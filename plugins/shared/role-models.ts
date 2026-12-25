@@ -2,7 +2,7 @@
 // list, the first signed-in model wins. The table is <phi home>/models.yaml; missing = written with the defaults below.
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type * as Yaml from "yaml";
 import { familyVersion, resolveModel } from "./models.ts";
@@ -112,9 +112,6 @@ export function readRoleModels(): { table: RoleTable; error?: string } {
 		return cache;
 	} catch (e) { return { table: cache?.path === path ? cache.table : {}, error: `${path}: ${(e as Error).message}; keeping the last valid roles` }; }
 }
-
-/** @public the table (role -> ordered list). */
-export const roleModels = (): RoleTable => readRoleModels().table;
 
 /** The roles every table shows, in this order; other keys in the file follow. */
 export const STANDARD_ROLES = ["desk", "meta", "plain", "worker", "scout"] as const;

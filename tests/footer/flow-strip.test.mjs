@@ -30,13 +30,11 @@ const plain = { fg: (_c, s) => s, bold: s => s };
 const SLOP = /[·•▸●⎿…]/;
 const fresh = () => { R.resetStripCache(); R.applyStripPreset("lean"); };
 
-test("registry: old kv 'footer' folds into kv 'strip' once and the old key is dropped", () => {
-	kvSet("footer", { cost: true, provider: false, bogus: true });
-	R.resetStripCache();
+test("registry: values are stored as booleans and numbers; old string values are rewritten once", () => {
+	kvSet("strip", { cost: true, provider: false }); R.resetStripCache();
 	assert.equal(R.stripValue("cost"), "on");
 	assert.equal(R.stripValue("provider"), "off");
 	assert.equal(R.stripValue("todo"), "now", "unnamed pieces take the lean default");
-	assert.equal(kvGet("footer", null), null, "old key gone");
 	assert.deepEqual(kvGet("strip"), { cost: true, provider: false }, "brook 12-06: on/off stored as booleans");
 	R.setStripValue("todo.width", "60");
 	assert.equal(kvGet("strip")["todo.width"], 60, "brook 12-06: widths stored as numbers");

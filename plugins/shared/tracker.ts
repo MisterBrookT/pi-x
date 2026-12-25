@@ -60,9 +60,3 @@ export function createTracker(wake: (w: Wake) => void, onChange: () => void = ()
 }
 export type Tracker = ReturnType<typeof createTracker>;
 
-/** The one prompt line: "[ACTIVE BACKGROUND WORK] job 1 (rerun), subagent r1 (worker); next check 14:30". @public */
-export function trackerLine(list: Item[], next?: number): string | undefined {
-	if (!list.length) return undefined;
-	const word: Record<Role, string> = { background: "job", subagent: "subagent" };
-	return `[ACTIVE BACKGROUND WORK] ${list.map(x => `${word[x.role]} ${x.id} (${x.label})`).join(", ")}${next ? `; next check ${clock(next)}` : ""}. Ends and questions wake you; no polling.`;
-}

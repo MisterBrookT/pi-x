@@ -2,15 +2,15 @@ import { randomUUID } from "node:crypto";
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { cdpTabForWindow } from "./cdp.ts";
 import { noteFromLook, renderNote } from "./note.ts";
-import { foldToBudget, serializeOutline, type LookResponse, type Outline } from "./outline.ts";
+import { foldToBudget, type LookResponse, type Outline } from "./outline.ts";
 import type { ImageMode } from "./contract.ts";
 import { currentPlatformBackend } from "./platform.ts";
 import type { CurrentCapture, CurrentTarget } from "./state.ts";
 import { changesBetween, renderChanges, stabilizeRefs } from "./view.ts";
 import { rootDeltaLines } from "./bridge-act.ts";
 import { sameRootIdentity } from "./bridge-observe.ts";
-import { AUTO_IMAGE_MAX_DIMENSION, LOOK_TIMEOUT_MS, desktopResourceKey, emptyActivation, imageFallbackReason, operationState, resourceScheduler, runtimeState } from "./bridge-session.ts";
-import type { ActivationFlags, ComputerUseDetails, ExecutionTrace, ResolvedTarget } from "./bridge-types.ts";
+import { AUTO_IMAGE_MAX_DIMENSION, LOOK_TIMEOUT_MS, desktopResourceKey, imageFallbackReason, operationState, resourceScheduler } from "./bridge-session.ts";
+import type { ExecutionTrace, ResolvedTarget, StateDetails } from "./bridge-types.ts";
 import { ensureTargetWindowId, nativeWindowRequest, resolveCurrentTarget, setCurrentTarget } from "./bridge-windows.ts";
 
 export interface CaptureResult {
@@ -18,7 +18,6 @@ export interface CaptureResult {
 	capture: CurrentCapture;
 	look: LookResponse;
 	outline: Outline;
-	activation: ActivationFlags;
 }
 
 function captureForLook(look: LookResponse): CurrentCapture {
@@ -78,7 +77,6 @@ export async function captureCurrentTarget(signal?: AbortSignal, readText: "auto
 		capture,
 		look,
 		outline,
-		activation: emptyActivation(),
 	};
 }
 
@@ -90,47 +88,13 @@ export async function buildToolResult(
 	_signal?: AbortSignal,
 	imageMode: ImageMode = operationState().currentImageMode ?? "auto",
 	base?: { stateId: string; outline: Outline },
-): Promise<AgentToolResult<ComputerUseDetails>> {
+): Promise<AgentToolResult<StateDetails>> {
 	const state = operationState();
 	const fallbackReason = imageFallbackReason(tool, result, imageMode);
 	const transition = base ? changesBetween(base.outline, result.outline) : undefined;
 	const useDiff = Boolean(transition && !transition.useFullView);
 	const folded = foldToBudget(result.outline);
 	const renderedNote = renderNote(state.currentNote);
-
-	const details: ComputerUseDetails = {
-		tool,
-		target: {
-			app: result.target.appName,
-			bundleId: result.target.bundleId,
-			pid: result.target.pid,
-			windowTitle: result.target.windowTitle,
-			windowId: result.target.windowId,
-			windowRef: result.target.windowRef ?? state.currentTarget?.windowRef,
-			nativeWindowRef: result.target.nativeWindowRef ?? state.currentTarget?.nativeWindowRef,
-		},
-		capture: {
-			stateId: result.capture.stateId,
-			width: result.capture.width,
-			height: result.capture.height,
-			scaleFactor: result.capture.scaleFactor,
-			timestamp: result.capture.timestamp,
-			coordinateSpace: "window-relative-screenshot-pixels",
-		},
-		lookId: result.look.lookId,
-		view: useDiff ? "diff" : "full",
-		baseStateId: transition ? base?.stateId : undefined,
-		changes: useDiff ? transition?.changes : undefined,
-		viewReason: transition?.useFullView ? transition.reason : undefined,
-		renderedOutline: folded.text,
-		outline: serializeOutline(result.outline),
-		note: state.currentNote,
-		activation: result.activation,
-		execution,
-		status: "ok",
-		helper: runtimeState.helperDiagnostics,
-		imageReason: fallbackReason?.reason,
-	};
 
 	// Console piggyback: when a CDP connection is active for this browser
 	// window, surface console output collected since the last tool result.
@@ -139,7 +103,6 @@ export async function buildToolResult(
 		const tab = await cdpTabForWindow(result.target.windowTitle, result.target.framePoints);
 		const entries = tab?.drainConsole() ?? [];
 		if (entries.length > 0) {
-			details.console = entries;
 			consoleText = `\n\nBrowser console since the last action:\n${entries.map((entry) => `[${entry.level}] ${entry.text}`).join("\n")}`;
 		}
 	}
@@ -151,12 +114,12 @@ export async function buildToolResult(
 	const outlineText = useDiff
 		? `\n\nChanges (${transition!.changedNodeCount}, ${base!.stateId} → ${result.capture.stateId}):\n${renderedChanges || "(no element changes)"}\nUse stateId ${result.capture.stateId} for subsequent actions and queries.`
 		: `\n\nOutline (${folded.nodeCount} nodes, stateId ${result.capture.stateId}${transition?.reason ? `, full view: ${transition.reason}` : ""}${folded.truncated ? ", folded output truncated" : ""}):\n${folded.text}`;
-	const fallbackText = fallbackReason ? `\n\n${fallbackReason.message}` : "";
+	const fallbackText = fallbackReason ? `\n\n${fallbackReason}` : "";
 	const deltaText = rootDeltaLines(execution).join("\n");
-	const content: AgentToolResult<ComputerUseDetails>["content"] = [{ type: "text", text: `${summary}${deltaText ? `\n${deltaText}` : ""}${consoleText}${noteText}${outlineText}${fallbackText}` }];
+	const content: AgentToolResult<StateDetails>["content"] = [{ type: "text", text: `${summary}${deltaText ? `\n${deltaText}` : ""}${consoleText}${noteText}${outlineText}${fallbackText}` }];
 	if (fallbackReason && result.look.image?.jpegBase64) {
 		content.push({ type: "image", data: result.look.image.jpegBase64, mimeType: result.look.image.mimeType ?? "image/jpeg" });
 	}
 
-	return { content, details };
+	return { content, details: { stateId: result.capture.stateId, error: execution.error } };
 }

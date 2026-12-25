@@ -14,7 +14,7 @@ import { browserContextForOperation, browserSnapshotTarget, refreshBrowserSnapsh
 import { buildToolResult, captureCurrentTarget, noteWindowForTarget } from "./bridge-look.ts";
 import { conditionScopeNode, outlineConditionPresent, platformRole, validateCondition } from "./bridge-read.ts";
 import { AUTO_IMAGE_MAX_DIMENSION, BROWSER_TRANSACTION_ACTIONS, executionTrace, operationState, outlineNodeByRef, outlineNodeCenter, settleMsForExecution, sleep, trimOrUndefined, validateStateId, wireRefForNode, withWindowWriteLock } from "./bridge-session.ts";
-import type { ActOutcome, BrowserObservationDetails, ComputerUseDetails, ExecutionTrace, ResolvedTarget, TerminalDesktopActionDetails } from "./bridge-types.ts";
+import type { ActOutcome, ExecutionTrace, ResolvedTarget, StateDetails } from "./bridge-types.ts";
 import { ensureTargetWindowId, nativeWindowRequest, resolveCurrentTarget } from "./bridge-windows.ts";
 
 function prepareUiAction(action: UiAction, state: ActionState, look: LookResponse): PreparedAction {
@@ -53,16 +53,10 @@ async function dispatchUiTransaction(actions: UiAction[], target: ResolvedTarget
 function aggregateExecutions(steps: ExecutionTrace[]): ExecutionTrace {
 	const outcomes = steps.map((step) => step.outcome);
 	const outcome: ActOutcome = outcomes.includes("didnt") ? "didnt" : outcomes.includes("unknown") ? "unknown" : "worked";
-	const fallback = steps.find((step) => step.escalatedToForeground);
 	return executionTrace("act", steps.every((step) => step.variant === "stealth") ? "stealth" : "default", {
 		outcome,
-		steps,
 		actionCount: steps.length,
 		rootDelta: steps.flatMap((step) => step.rootDelta ?? []),
-		backgroundFirst: true,
-		escalatedToForeground: Boolean(fallback),
-		escalationReason: fallback?.escalationReason,
-		backgroundAttempt: fallback?.backgroundAttempt,
 	});
 }
 
@@ -84,11 +78,10 @@ function clearDesktopOperationState(state: OperationState): void {
 
 async function terminalDesktopActionResult(
 	target: ResolvedTarget,
-	baseStateId: string,
 	execution: ExecutionTrace,
 	error: unknown,
 	condition?: ReturnType<typeof validateCondition>,
-): Promise<AgentToolResult<TerminalDesktopActionDetails>> {
+): Promise<AgentToolResult<StateDetails>> {
 	let exactRootAvailable: boolean | undefined;
 	try {
 		for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -132,36 +125,18 @@ async function terminalDesktopActionResult(
 			};
 		}
 	}
-	const status = targetClosed ? "target_closed" : "post_action_observation_failed";
-	const code = targetClosed ? "target_closed" : "post_action_observation_failed";
 	const message = error instanceof Error ? error.message : String(error);
 	clearDesktopOperationState(operationState());
-	const details: TerminalDesktopActionDetails = {
-		tool: "act_ui",
-		status,
-		baseStateId,
-		target: {
-			app: target.appName,
-			bundleId: target.bundleId,
-			pid: target.pid,
-			windowTitle: target.windowTitle,
-			windowId: target.windowId,
-			windowRef: target.windowRef,
-			nativeWindowRef: target.nativeWindowRef,
-		},
-		execution,
-		error: { code, message },
-	};
 	const result = targetClosed
 		? `The action was delivered, and its source root ${target.appName} — ${target.windowTitle} closed before a successor observation could be captured.`
 		: `The action was delivered, but its source root ${target.appName} — ${target.windowTitle} could not be observed afterward: ${message}`;
 	return {
 		content: [{ type: "text", text: `${result}\nNo successor state was created. Call find_roots, then observe_ui to continue.` }],
-		details,
+		details: { error: execution.error },
 	};
 }
 
-async function performDesktopTransaction(params: ActParams, actions: UiAction[], signal?: AbortSignal): Promise<AgentToolResult<ComputerUseDetails | TerminalDesktopActionDetails>> {
+async function performDesktopTransaction(params: ActParams, actions: UiAction[], signal?: AbortSignal): Promise<AgentToolResult<StateDetails>> {
 	const state = operationState();
 	state.currentImageMode = "auto";
 	validateStateId(params.stateId);
@@ -219,12 +194,12 @@ async function performDesktopTransaction(params: ActParams, actions: UiAction[],
 				clearDesktopOperationState(state);
 				throw error;
 			}
-			return await terminalDesktopActionResult(target, baseView.stateId, execution, error, condition);
+			return await terminalDesktopActionResult(target, execution, error, condition);
 		}
 	});
 }
 
-async function performBrowserTransaction(params: ActParams, actions: UiAction[], signal?: AbortSignal): Promise<AgentToolResult<BrowserObservationDetails>> {
+async function performBrowserTransaction(params: ActParams, actions: UiAction[], signal?: AbortSignal): Promise<AgentToolResult<StateDetails>> {
 	const contextId = browserContextForOperation();
 	if (!contextId) throw new Error("Browser transaction requires a browser observation state.");
 	const baseSnapshot = operationState().browserSnapshot;
@@ -295,7 +270,7 @@ function validateActionTarget(action: UiAction): void {
 	if (action.clickCount !== undefined && (!Number.isInteger(action.clickCount) || action.clickCount < 1 || action.clickCount > 3)) throw new Error("clickCount must be an integer from 1 to 3.");
 }
 
-export async function performAct(params: ActParams, signal?: AbortSignal): Promise<AgentToolResult<ComputerUseDetails | TerminalDesktopActionDetails | BrowserObservationDetails>> {
+export async function performAct(params: ActParams, signal?: AbortSignal): Promise<AgentToolResult<StateDetails>> {
 	const actions = Array.isArray(params.actions) ? params.actions : [];
 	if (actions.length === 0) throw new Error("act_ui.actions must contain at least one action.");
 	if (actions.length > 20) throw new Error("act_ui supports at most 20 actions per transaction.");
@@ -303,7 +278,7 @@ export async function performAct(params: ActParams, signal?: AbortSignal): Promi
 	if (operationState().contextId) return await performBrowserTransaction(params, actions, signal);
 	const result = await performDesktopTransaction(params, actions, signal);
 	// Thrown here, not inside the transaction: its catch would report a window that could not be observed.
-	const failed = result.details.execution.error;
+	const failed = result.details.error;
 	if (failed?.code === "postcondition_failed") throw new Error(`${failed.message} Look again before acting: the action itself was sent.`);
 	return result;
 }

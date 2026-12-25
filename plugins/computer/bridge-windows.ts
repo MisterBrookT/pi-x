@@ -5,7 +5,7 @@ import { scoreWindow, shouldPreferForegroundModalWindow } from "./root-selection
 import type { CurrentTarget } from "./state.ts";
 import { collectWindowDetails } from "./bridge-find.ts";
 import { CURRENT_TARGET_GONE_ERROR, currentTargetOrThrow, normalizeText, operationState, runtimeState, trimOrUndefined } from "./bridge-session.ts";
-import type { ListWindowsDetails, ResolvedTarget, WindowRefRecord } from "./bridge-types.ts";
+import type { ResolvedTarget, WindowDetails, WindowRefRecord } from "./bridge-types.ts";
 
 export async function listApps(signal?: AbortSignal): Promise<HelperApp[]> {
 	return await currentPlatformBackend.listApps(signal);
@@ -39,7 +39,7 @@ export function platformRootPairing(window: Pick<HelperWindow, "metadata">): { c
 	return { confidence: pairing.confidence, score: typeof pairing.score === "number" && Number.isFinite(pairing.score) ? pairing.score : Number.NEGATIVE_INFINITY };
 }
 
-export function formatWindowLine(window: ListWindowsDetails["windows"][number]): string {
+export function formatWindowLine(window: WindowDetails): string {
 	if (window.kind === "browser_page") return `- ${window.windowRef} browser_page ${JSON.stringify(window.windowTitle)}${window.url ? ` — ${window.url}` : ""}`;
 	const flags = [
 		window.isFocused ? "focused" : undefined,

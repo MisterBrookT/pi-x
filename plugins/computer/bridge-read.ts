@@ -1,7 +1,7 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { cdpSnapshotForContext, type CdpPageSnapshot } from "./cdp.ts";
-import { foldToBudget, nodeByRef, outlineNodeLabel, restoreOutline, serializeOutline, type Outline, type OutlineNode } from "./outline.ts";
-import { searchOutline, serializeOutlineSearchMatch } from "./outline-search.ts";
+import { foldToBudget, nodeByRef, outlineNodeLabel, restoreOutline, type Outline, type OutlineNode } from "./outline.ts";
+import { searchOutline } from "./outline-search.ts";
 import { readStoredOutput, UI_TEXT_PAGE_CHARS } from "./output.ts";
 import type { ActParams, ReadTextParams, WaitForParams } from "./contract.ts";
 import { toFiniteNumber } from "./coerce.ts";
@@ -10,33 +10,24 @@ import { changesBetween, renderChanges } from "./view.ts";
 import { isBrowserContextId } from "./bridge-browser.ts";
 import { captureCurrentTarget } from "./bridge-look.ts";
 import { COMMAND_TIMEOUT_MS, normalizeText, operationState, outlineNodeByRef, resourceScheduler, savedStates, sleep, trimOrUndefined, validateStateId, wireRefForNode } from "./bridge-session.ts";
-import type { ReadTextDetails, WaitForDetails } from "./bridge-types.ts";
+import type { StateDetails } from "./bridge-types.ts";
 import { ensureTargetWindowId, nativeWindowRequest, resolveCurrentTarget } from "./bridge-windows.ts";
 
-function sliceText(value: string, offsetValue: unknown, _limitValue?: unknown): Pick<ReadTextDetails, "offset" | "limit" | "totalChars" | "hasMore" | "text"> {
+/** One page of `value` from `offset`, in characters. */
+function sliceText(value: string, offsetValue: unknown): string {
 	const offset = Math.max(0, Math.trunc(toFiniteNumber(offsetValue, 0)));
-	const limit = UI_TEXT_PAGE_CHARS;
-	const characters = Array.from(value);
-	const end = Math.min(characters.length, offset + limit);
-	return {
-		offset,
-		limit,
-		totalChars: characters.length,
-		hasMore: end < characters.length,
-		text: offset >= characters.length ? "" : characters.slice(offset, end).join(""),
-	};
+	return Array.from(value).slice(offset, offset + UI_TEXT_PAGE_CHARS).join("");
 }
 
-export async function performReadText(params: ReadTextParams, signal?: AbortSignal): Promise<AgentToolResult<ReadTextDetails>> {
+export async function performReadText(params: ReadTextParams, signal?: AbortSignal): Promise<AgentToolResult<StateDetails>> {
 	const ref = trimOrUndefined(params.ref);
 	if (ref?.startsWith("@o")) {
 		const page = readStoredOutput(ref, params.offset);
 		if (!page) throw new Error(`Output ref '${ref}' is unavailable or was evicted. Rerun the focused query.`);
-		const details: ReadTextDetails = { tool: "read_text", ref, ...page };
 		const suffix = page.hasMore
 			? `\n\ncontinue: read_text({ ref: "${ref}", offset: ${page.offset + page.limit} })`
 			: page.complete ? "" : "\n\ncontinuation storage limit reached; rerun a more focused query for the remainder";
-		return { content: [{ type: "text", text: `${page.text || "(empty output page)"}${suffix}` }], details };
+		return { content: [{ type: "text", text: `${page.text || "(empty output page)"}${suffix}` }], details: {} };
 	}
 	const contextId = operationState().contextId;
 	if (isBrowserContextId(contextId)) {
@@ -49,8 +40,7 @@ export async function performReadText(params: ReadTextParams, signal?: AbortSign
 		const collect = (current: OutlineNode): string[] => [outlineNodeLabel(current), ...current.text.map((item) => item.string), ...current.children.flatMap(collect)].filter(Boolean);
 		const value = node === outline.root ? snapshot.text : [...new Set(collect(node))].join("\n");
 		const sliced = sliceText(value, params.offset);
-		const details: ReadTextDetails = { tool: "read_text", ref, ...sliced };
-		return { content: [{ type: "text", text: sliced.text || "(empty text slice)" }], details };
+		return { content: [{ type: "text", text: sliced || "(empty text slice)" }], details: {} };
 	}
 
 	validateStateId(params.stateId);
@@ -65,16 +55,7 @@ export async function performReadText(params: ReadTextParams, signal?: AbortSign
 		limit: UI_TEXT_PAGE_CHARS,
 	}, { signal, timeoutMs: COMMAND_TIMEOUT_MS }))).value;
 	const text = raw.text;
-	const details: ReadTextDetails = {
-		tool: "read_text",
-		ref,
-		offset: raw.offset,
-		limit: raw.limit,
-		totalChars: raw.totalChars,
-		hasMore: raw.hasMore,
-		text,
-	};
-	return { content: [{ type: "text", text: text || "(empty text slice)" }], details };
+	return { content: [{ type: "text", text: text || "(empty text slice)" }], details: {} };
 }
 
 function normalizeWaitTimeoutMs(value: unknown): number {
@@ -130,7 +111,7 @@ export function conditionScopeNode(outline: Outline, condition: ReturnType<typeo
 	return scopeNode;
 }
 
-export async function performWaitFor(params: WaitForParams, signal?: AbortSignal): Promise<AgentToolResult<WaitForDetails>> {
+export async function performWaitFor(params: WaitForParams, signal?: AbortSignal): Promise<AgentToolResult<StateDetails>> {
 	const contextId = operationState().contextId;
 	const condition = validateCondition(params);
 	const { text, role, value, scopeRef, scopeExact, gone, timeoutMs } = condition;
@@ -144,17 +125,16 @@ export async function performWaitFor(params: WaitForParams, signal?: AbortSignal
 		const deadline = Date.now() + timeoutMs;
 		let lastSnapshot: CdpPageSnapshot | undefined;
 		let lastEpoch = state.epoch ?? resourceScheduler.epoch(state.resourceKey);
-		const finish = (found: boolean, timedOut?: boolean): AgentToolResult<WaitForDetails> => {
+		const finish = (found: boolean, timedOut?: boolean): AgentToolResult<StateDetails> => {
 			if (!lastSnapshot) throw new Error("Browser wait completed without an observation.");
 			savedStates.set({ stateId: lastSnapshot.snapshotId, resourceKey: state.resourceKey!, epoch: lastEpoch, value: { kind: "browser", snapshot: lastSnapshot, outline: lastSnapshot.outline } });
 			const successorOutline = restoreOutline(lastSnapshot.outline);
 			const transition = changesBetween(restoreOutline(baseSnapshot.outline), successorOutline);
 			const useDiff = !transition.useFullView;
 			const renderedOutline = foldToBudget(successorOutline).text;
-			const details: WaitForDetails = { tool: "wait_for", stateId: lastSnapshot.snapshotId, baseStateId: baseSnapshot.snapshotId, view: useDiff ? "diff" : "full", changes: useDiff ? transition.changes : undefined, found, gone: found && gone || undefined, timedOut, nodeCount: lastSnapshot.targets.length, text, role, value, scopeRef, outline: lastSnapshot.outline, renderedOutline };
 			const message = found ? (gone ? "Condition disappeared." : "Condition appeared.") : `Timed out after ${timeoutMs}ms waiting for condition.`;
 			const viewText = useDiff ? `${renderChanges(transition.changes) || "(no element changes)"}\nUse stateId ${lastSnapshot.snapshotId} for subsequent actions and queries.` : renderedOutline;
-			return { content: [{ type: "text", text: `${message}\n${viewText}` }], details };
+			return { content: [{ type: "text", text: `${message}\n${viewText}` }], details: { stateId: lastSnapshot.snapshotId } };
 		};
 		do {
 			const scheduled = await resourceScheduler.read(state.resourceKey, async () => await cdpSnapshotForContext(contextId));
@@ -188,27 +168,7 @@ export async function performWaitFor(params: WaitForParams, signal?: AbortSignal
 	const refreshed = (await resourceScheduler.readAt(state.resourceKey, state.epoch, async () => await captureCurrentTarget(signal, "auto"))).value;
 	const transition = changesBetween(baseView.outline, refreshed.outline);
 	const useDiff = !transition.useFullView;
-	const matches = searchOutline(refreshed.outline, text, role, undefined, 1);
-	const foundTarget = matches[0];
-	const details: WaitForDetails = {
-		tool: "wait_for",
-		stateId: refreshed.capture.stateId,
-		baseStateId: baseView.stateId,
-		view: useDiff ? "diff" : "full",
-		changes: useDiff ? transition.changes : undefined,
-		found: raw.found,
-		gone: raw.gone || undefined,
-		timedOut: raw.timedOut || undefined,
-		target: foundTarget ? serializeOutlineSearchMatch(foundTarget) : undefined,
-		nodeCount: Number.isFinite(raw.nodeCount) ? Number(raw.nodeCount) : refreshed.outline.nodes.length,
-		text,
-		role,
-		value,
-		scopeRef,
-		outline: serializeOutline(refreshed.outline),
-		renderedOutline: foldToBudget(refreshed.outline).text,
-	};
-	const message = details.found ? (details.gone ? "Condition disappeared." : "Condition appeared.") : `Timed out after ${timeoutMs}ms waiting for condition.`;
-	const viewText = useDiff ? `${renderChanges(transition.changes) || "(no element changes)"}\nUse stateId ${refreshed.capture.stateId} for subsequent actions and queries.` : details.renderedOutline;
-	return { content: [{ type: "text", text: `${message}\n${viewText}` }], details };
+	const message = raw.found ? (raw.gone ? "Condition disappeared." : "Condition appeared.") : `Timed out after ${timeoutMs}ms waiting for condition.`;
+	const viewText = useDiff ? `${renderChanges(transition.changes) || "(no element changes)"}\nUse stateId ${refreshed.capture.stateId} for subsequent actions and queries.` : foldToBudget(refreshed.outline).text;
+	return { content: [{ type: "text", text: `${message}\n${viewText}` }], details: { stateId: refreshed.capture.stateId } };
 }
