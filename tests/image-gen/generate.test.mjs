@@ -8,7 +8,7 @@ process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "imggen-phi-"));
 const { generateImages, buildPrompt, imageSize } = await import("../../plugins/image-gen/generate.ts");
 const { default: register } = await import("../../plugins/image-gen/index.ts");
 
-const png = (w, h) => { const b = Buffer.alloc(33); b.writeUInt32BE(0x89504e47, 0); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b; };
+const png = (w, h) => { const b = Buffer.alloc(33); b.writeUInt32BE(0x89504e47, 0); b.writeUInt32BE(0x0d0a1a0a, 4); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b; };
 function fakeCodex({ files = [[1024, 1024]], code = 0 } = {}) {
   const home = mkdtempSync(join(tmpdir(), "imggen-codex-")), calls = [];
   const run = async (args, env) => {

@@ -3,8 +3,9 @@
 // image_generation tool, and saves files under <CODEX_HOME>/generated_images/<thread_id>/.
 // No API key, no OpenRouter, no paid fallback: if the CLI fails, the tool fails.
 import { quietly } from "../shared/host-services.ts";
+import { imageSizeOf } from "../shared/image-size.ts";
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, readdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, join } from "node:path";
 
@@ -27,14 +28,7 @@ export function buildPrompt(r: ImageRequest): string {
   ].filter(Boolean).join("\n");
 }
 
-/** PNG/WebP/JPEG pixel size from the file header, without decoding. */
-export function imageSize(path: string): { width?: number; height?: number } {
-  const b = Buffer.alloc(64), fd = openSync(path, "r");
-  try { readSync(fd, b, 0, 64, 0); } finally { closeSync(fd); }
-  if (b.readUInt32BE(0) === 0x89504e47) return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
-  if (b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 12, 16) === "VP8X") return { width: 1 + b.readUIntLE(24, 3), height: 1 + b.readUIntLE(27, 3) };
-  return {};
-}
+export const imageSize = (path: string): { width?: number; height?: number } => imageSizeOf(readFileSync(path, "base64")) ?? {};
 
 const defaultRunner: Runner = (args, env, timeoutMs) => new Promise(resolve => {
   const child = spawn("codex", args, { env, stdio: ["ignore", "pipe", "ignore"] });
