@@ -103,6 +103,9 @@ export class ResourceScheduler {
 		this.resources.clear();
 	}
 
+	/** After close(): take work again, with every epoch back at 0. */
+	reopen(): void { this.closed = false; }
+
 	private resource(resourceKey: string): ResourceRecord {
 		let record = this.resources.get(resourceKey);
 		if (!record) {

@@ -36,7 +36,8 @@ export const runtimeState: RuntimeState = {
 };
 
 export const savedStates = new SavedStates();
-export let resourceScheduler = new ResourceScheduler();
+// One object for good: under jiti (Pi's loader) an importing file never sees a new value of an `export let`.
+export const resourceScheduler = new ResourceScheduler();
 
 export function operationState(): OperationState {
 	return savedStates.current();
@@ -56,7 +57,7 @@ export function persistOperation(state: OperationState): void {
 /** Release handles and state owned by the current Pi session. */
 export async function resetSession(): Promise<void> {
 	await resourceScheduler.close();
-	resourceScheduler = new ResourceScheduler();
+	resourceScheduler.reopen();
 	disconnectCdp();
 
 	const managedBrowser = runtimeState.managedBrowser;
