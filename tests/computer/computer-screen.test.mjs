@@ -214,7 +214,7 @@ test("key chords map to background key codes", async () => {
 test("screen capture reads the app's own windows, so the Phi privacy cover cannot blank it (WeChat OCR read the wallpaper, 10-28)", async () => {
 	const { readFileSync } = await import("node:fs");
 	const src = readFileSync(new URL("../../plugins/computer/computer-screen.ts", import.meta.url), "utf8");
-	assert.match(src, /helper\("appshot"\)/, "capture goes through the per-app helper first");
+	assert.match(src, /mac\.helper\("appshot"/, "capture goes through the per-app helper first");
 	const swift = readFileSync(new URL("../../plugins/computer/native/appshot.swift", import.meta.url), "utf8");
 	assert.match(swift, /kCGWindowOwnerPID/, "only the app's windows");
 	assert.match(swift, /"-l\\\(part\.id\)"/, "each captured by window id, pop-ups included");

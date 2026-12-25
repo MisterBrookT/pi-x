@@ -1,5 +1,5 @@
 import { macosBackend } from "./macos-backend.ts";
-import { isBrowserApp, isChromeFamilyApp, openBrowserLocationWithAppleScript } from "./macos-browser.ts";
+import { isBrowserApp, isChromeFamilyApp } from "./macos-browser.ts";
 import { ensureMacosReady } from "./macos-permissions.ts";
 import type { ComputerUsePlatformBackend } from "./platform-types.ts";
 
@@ -16,5 +16,4 @@ export const currentPlatformBackend: ComputerUsePlatformBackend = {
 	waitFor: macosBackend.waitFor,
 	isBrowserApp,
 	isChromeFamilyApp,
-	openBrowserLocation: openBrowserLocationWithAppleScript,
 };
