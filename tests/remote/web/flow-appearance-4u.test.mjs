@@ -9,29 +9,43 @@ import { remoteAppHtml } from "../../../plugins/remote/web/build.ts";
 
 const serve = () => new Promise(resolve => { const server = createServer((req, res) => { res.setHeader("content-type", "text/html"); res.end(req.url === "/" ? remoteAppHtml : ""); }); server.listen(0, "127.0.0.1", () => resolve(server)); });
 
-test("post page: every comment has a face, only brook's, the sender's words and the draft show, Pi's work is one progress card that opens the session", async () => {
+// Issue my-agent-config#165 (2026-12-26): "post page: every comment has a face ... 0 !== 2". Pi-x #108 took the stored history off
+// the items (no stored item had any), so the comment on a post is what brook just answered. This goes through the real reply.
+test("post page: brook's reply shows as his comment with his face, Pi's notes never show, and the work is one progress card that opens the session", async () => {
   const server = await serve(); const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
-    const html = await page.evaluate(() => {
+    const r = await page.evaluate(async () => {
+      const sent = [];
+      window.fetch = async (path, o) => { if (String(path).includes("/api/foryou/batch")) sent.push(JSON.parse(o.body)); return new Response(JSON.stringify({ sent: 1, to: "mango" }), { status: 200, headers: { "content-type": "application/json" } }); };
       sessions = [{ id: "s1", name: "mango", busy: true }];
-      const now = new Date().toISOString();
-      return tlThread({ id: "a1", session: "s1", status: "onit", who: { name: "Noel", source: "feishu" }, thread: [
-        { by: "Noel", at: now, text: "Can you send the curves?", kind: "source" },
-        { by: "Pi", at: now, text: "internal note one", kind: "note" },
-        { by: "mango", at: now, text: "Chart rendered, 3 of 4 done", kind: "status" },
-        { by: "You", at: now, text: "use the v2 numbers", kind: "you" },
-      ] });
+      const item = { id: "a1", session: "s1", status: "pending", title: "Send the curves", at: new Date().toISOString(), who: { name: "Noel", source: "feishu" }, note: "internal note one" };
+      forYou = { lines: [], pending: [item], onit: [], cards: [] };
+      const detail = () => { fyDetail = "i:a1"; fyDetailWas = false; return fyDetailHtml(() => "the list, not the post"); };
+      const before = detail();
+      await fyAct("a1", { text: "use the v2 numbers" });
+      return { before, after: detail(), feed: tlFeed([]), sent };
     });
-    await page.setContent(`<div id="x">${html}</div>`);
-    assert.equal(await page.locator(".tl-thread .tl-comment").count(), 2, "only the sender's and brook's comments");
-    assert.equal(await page.locator(".tl-thread .tl-comment .tl-mav").count(), 2, "each comment has an avatar");
-    assert.match(await page.locator(".tl-c-you .tl-mav img").getAttribute("data-tl-img"), /name=me/, "brook's own photo");
-    assert.doesNotMatch(await page.locator(".tl-thread").innerText(), /internal note/);
-    const prog = page.locator(".tl-prog");
-    assert.equal(await prog.getAttribute("data-fy-open"), "s1", "tap opens the owner session");
-    assert.match(await prog.innerText(), /mango Working, 2 updates[\s\S]*Chart rendered, 3 of 4 done/);
+    assert.deepEqual(r.sent, [{ items: [{ id: "a1", kind: "card" }], text: "use the v2 numbers" }], "the reply was sent once");
+    const progress = async () => {
+      const prog = page.locator(".tl-prog");
+      assert.equal(await prog.count(), 1, "one progress card");
+      assert.equal(await prog.getAttribute("data-fy-open"), "s1", "tap opens the owner session");
+      assert.match(await prog.innerText(), /mango Working/);
+      assert.doesNotMatch(await page.locator("#x").innerText(), /internal note/);
+    };
+    await page.setContent(`<div id="x">${r.before}</div>`);
+    assert.equal(await page.locator(".tl-comment").count(), 0, "no comment before he answers");
+    await progress();
+    for (const [where, html] of [["post page", r.after], ["feed", r.feed]]) {
+      await page.setContent(`<div id="x">${html}</div>`);
+      assert.equal(await page.locator(".tl-thread .tl-comment").count(), 1, `${where}: only brook's comment`);
+      assert.equal(await page.locator(".tl-thread .tl-comment .tl-mav").count(), 1, `${where}: the comment has an avatar`);
+      assert.match(await page.locator(".tl-c-you .tl-mav img").getAttribute("data-tl-img"), /name=me/, `${where}: brook's own photo`);
+      assert.match(await page.locator(".tl-c-you").innerText(), /You[\s\S]*use the v2 numbers/, `${where}: his words`);
+      await progress();
+    }
   } finally { await browser.close(); server.close(); }
 });
 
