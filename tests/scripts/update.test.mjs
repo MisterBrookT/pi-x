@@ -7,7 +7,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { backTarget, prune, restartDaemon, sessionsOf, update, withLock } from "../../scripts/update.mjs";
+import { backTarget, prune, renewHub, restartDaemon, sessionsOf, update, withLock } from "../../scripts/update.mjs";
 
 const script = new URL("../../scripts/update.mjs", import.meta.url).pathname;
 function setup() {
@@ -72,4 +72,15 @@ test("called through a link, as ~/.pix/live is one, it still runs", () => {
 	const t = setup(), link = join(t.base, "live"); symlinkSync(new URL("../..", import.meta.url).pathname, link);
 	const r = spawnSync(process.execPath, [join(link, "scripts/update.mjs"), "--status"], { encoding: "utf8", env: { HOME: t.home, PIX_HOME: t.home, PATH: "/nowhere" } });
 	assert.match(r.stdout, /live: none/);
+});
+
+test("phi's hub is renewed only when Pi's settings use this link; its failure is told, never thrown", () => {
+	const t = setup(), agent = join(t.base, "agent"), phi = join(t.base, "phi.mjs"), calls = []; mkdirSync(agent); mkdirSync(t.home); writeFileSync(phi, "");
+	const run = (packages, r = { status: 0 }, o = {}) => { writeFileSync(join(agent, "settings.json"), JSON.stringify({ packages })); return renewHub(t.home, { agent, phi, spawn: (...a) => { calls.push(a[1]); return r; }, ...o }); };
+	for (const packages of [[], ["../other/live"], [join(t.home, "releases/abc")], ["npm:x"]]) assert.equal(run(packages), undefined);
+	assert.equal(run(["../pix/live"], { status: 0 }, { phi: join(t.base, "none") }), undefined); assert.equal(calls.length, 0);
+	assert.match(run([{ source: "../pix/live", extensions: ["-x"] }]), /serves this version/); assert.deepEqual(calls[0].slice(1), ["hub", "renew"]);
+	assert.match(run(["../pix/live"], { status: 1, stderr: "hub did not answer\nmore" }), /NOT renewed: hub did not answer$/);
+	assert.match(run(["../pix/live"], { status: 2 }), /does not know/); assert.match(run(["../pix/live"], { status: null, error: new Error("ETIMEDOUT") }), /ETIMEDOUT/);
+	assert.equal(renewHub(t.home, { agent: join(t.base, "no-agent"), phi }), undefined);
 });

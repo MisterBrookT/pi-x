@@ -9,10 +9,10 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const REPO = "https://github.com/MisterBrookT/pi-x.git", KEEP = 3, CHECK_MS = 90_000;
+const REPO = "https://github.com/MisterBrookT/pi-x.git", KEEP = 3, CHECK_MS = 90_000, RENEW_MS = 8 * 60_000;
 const DAEMON = "dev.brook.phi-proactive";
 const say = m => console.log(`[update] ${m}`);
 export const pixHome = (env = process.env) => env.PIX_HOME || join(homedir(), ".pix");
@@ -146,6 +146,22 @@ export function restartDaemon(home, o = {}) {
 	return r.status === 0 ? "4u service restarted" : `4u service NOT restarted: ${(r.stderr || r.error?.message || "").trim()}`;
 }
 
+/** phi's hub loads pi-x's web parts at its start. When Pi runs pi-x from this link and phi is there, phi renews its hub. A scratch
+ *  home is not in Pi's settings, so it never touches the real hub. -> what happened, or undefined. A failure never fails the update. */
+export function renewHub(home, o = {}) {
+	const agent = o.agent ?? process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), phi = o.phi ?? join(homedir(), ".phi/live/scripts/phi.mjs");
+	const real = p => { try { return realpathSync(p); } catch { return undefined; } };
+	let listed = [];
+	try { listed = JSON.parse(readFileSync(join(agent, "settings.json"), "utf8")).packages ?? []; } catch { return undefined; }
+	// The link itself is compared, not its target: a release folder named directly does not follow it.
+	const live = places(home).live, same = path => basename(path) === "live" && real(dirname(path)) === dirname(live);
+	if (!existsSync(phi) || !listed.some(p => same(resolve(agent, String(p?.source ?? p).replace(/^~(?=\/)/, homedir()))))) return undefined;
+	const r = (o.spawn ?? spawnSync)(process.execPath, [phi, "hub", "renew"], { encoding: "utf8", timeout: RENEW_MS });
+	if (r.status === 0) return "phi's hub serves this version";
+	if (r.status === 2) return "phi's hub NOT renewed: this phi does not know `hub renew`";
+	return `phi's hub NOT renewed: ${(r.stderr || r.error?.message || `exit ${r.status}`).trim().split("\n")[0]}`;
+}
+
 /** Live -> `dir`. The version left is what --back goes to, unless we are going back. */
 export function switchTo(home, dir, { back = false } = {}) {
 	const p = places(home), was = target(p.live);
@@ -195,7 +211,12 @@ async function main(args) {
 	const home = pixHome(), words = args.filter(a => !a.startsWith("--")), flags = args.filter(a => a.startsWith("--"));
 	const unknown = flags.find(f => !["--back", "--status"].includes(f));
 	if (unknown || words.length > 1) throw new Error(`usage: update.mjs [commit] | --back [commit] | --status`);
-	if (!flags.includes("--status")) await withLock(home, () => flags.includes("--back") ? finish(home, backTarget(home, words[0]), { back: true }) : update(home, words[0]));
+	if (!flags.includes("--status")) {
+		const before = target(places(home).live);
+		await withLock(home, () => flags.includes("--back") ? finish(home, backTarget(home, words[0]), { back: true }) : update(home, words[0]));
+		// After the lock: it can take minutes, and --back must stay possible meanwhile.
+		if (target(places(home).live) !== before) { const h = renewHub(home); if (h) say(h); }
+	}
 	status(home);
 }
 // The real path: this script is called through ~/.pix/live, which is a link.
