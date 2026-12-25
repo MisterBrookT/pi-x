@@ -103,6 +103,8 @@ test("merge to sessions: the last session to load writes one row; a version left
 	mkdirSync(run); const session = (pid, root, loadedAt) => writeFileSync(join(run, `${pid}.json`), JSON.stringify({ pid, root, name: "s", loadedAt }));
 	session(process.pid, join(t.home, "releases/old"), merged + 1000); assert.equal(noteAllOn(t.home), false, "one session still on the old version");
 	session(process.pid, dir, merged + 90_000); session(2 ** 30, join(t.home, "releases/old"), 1); // a dead pid does not count
+	// 2026-12-26: a subagent cannot reload; one still working on the old version made a 62 s move count as 497 s.
+	writeFileSync(join(run, `${process.ppid}.json`), JSON.stringify({ pid: process.ppid, root: join(t.home, "releases/old"), name: "s/worker", loadedAt: 1, child: true }));
 	assert.equal(noteAllOn(t.home), true); assert.equal(noteAllOn(t.home), false, "one row per version");
 	assert.deepEqual(mergeToSessions(t.home), { n: 1, median: 90_000, red: false });
 	t.commit(2); await update(t.home, undefined, t.o); t.commit(3); await update(t.home, undefined, t.o); // 2 replaced before anyone ran it

@@ -16,18 +16,19 @@ export function writeRow(home: string, dir: string, row: { merged: number; live:
 	return true;
 }
 
+type Load = { root?: string; loadedAt?: number; child?: boolean };
+/** The records of the sessions alive now, without subagents: one cannot reload, it ends on the version it started with. Undefined when one cannot be read. */
+function sessionLoads(run: string): Load[] | undefined {
+	const pids = (existsSync(run) ? readdirSync(run) : []).map(f => Number(/^(\d+)\.json$/.exec(f)?.[1])).filter(pid => pid && alive(pid));
+	try { return pids.map(pid => JSON.parse(readFileSync(join(run, `${pid}.json`), "utf8")) as Load).filter(row => !row.child); } catch { return undefined; }
+}
+
 /** After a session wrote its record: when every alive session runs the live version, log merge -> last load. */
 export function noteAllOn(home: string): boolean {
 	let live: string; try { live = realpathSync(join(home, "live")); } catch { return false; }
 	const merged = num(join(live, ".merged")), at = num(join(live, ".live-at"));
 	if (!merged || !at || existsSync(join(live, ".measured"))) return false;
-	const run = join(home, "run"), loads: number[] = [];
-	for (const f of existsSync(run) ? readdirSync(run) : []) {
-		const pid = Number(/^(\d+)\.json$/.exec(f)?.[1]);
-		if (!pid || !alive(pid)) continue;
-		let row: { root?: string; loadedAt?: number } | undefined; try { row = JSON.parse(readFileSync(join(run, f), "utf8")); } catch { return false; }
-		if (row?.root !== live || !Number.isFinite(row.loadedAt)) return false;
-		loads.push(row.loadedAt!);
-	}
-	return loads.length > 0 && writeRow(home, live, { merged, live: at, allOn: Math.max(...loads), n: loads.length });
+	const rows = sessionLoads(join(home, "run"));
+	if (!rows?.length || rows.some(r => r.root !== live || !Number.isFinite(r.loadedAt))) return false;
+	return writeRow(home, live, { merged, live: at, allOn: Math.max(...rows.map(r => r.loadedAt!)), n: rows.length });
 }
