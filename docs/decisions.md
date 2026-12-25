@@ -52,5 +52,5 @@ Why the personal plugins are the way they are. Same rules as the base's docs/dec
 
 - **Decision:** `apps/pix` builds pix.app, bundle id `dev.brook.pix`. It runs the computer-use backend, the screen helpers and background jobs (`--run`) as its own children, so macOS asks for each permission once, for one app. An update is signed with the installed app's certificate and refused when its designated requirement differs. Computer use takes pix.app only when it has Accessibility and Screen Recording; before that the older helper app is used.
 - **Why:** the permissions were split over a helper app, whatever program had started Pi, and Phi.app. macOS ties a grant to bundle id and certificate, so a change of either loses it.
-- **Cost:** a certificate to keep, and one grant by hand for each permission. Any program of the same user can ask the app to act, as with the apps before it.
+- **Cost:** a certificate to keep, and one grant by hand for each permission. Any program of the same user can ask the app to act, as with the apps before it. `pix --run` gives Full Disk Access to any command it starts; accepted, because Phi.app's `--run` does the same today.
 - **Rollback:** `node apps/pix/app.mjs back`, or remove the app: computer use goes back to the older helper app.
