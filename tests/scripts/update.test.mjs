@@ -60,9 +60,11 @@ test("the 4u service is restarted only when it runs from this link", () => {
 
 test("a kickstart that runs out of time but did restart the 4u service is no failure; one that did not restart is", () => {
 	const t = setup(), plist = join(t.base, "x.plist"); writeFileSync(plist, `${t.home}/live/a.ts`);
-	const world = after => { let pid = "11"; return (_c, a) => a[0] === "print" ? { status: 0, stdout: `\tpid = ${pid}\n` } : (pid = after, { status: null, error: new Error("spawnSync launchctl ETIMEDOUT") }); };
-	assert.equal(restartDaemon(t.home, { plist, spawn: world("12") }), "4u service restarted (slowly)");
-	assert.match(restartDaemon(t.home, { plist, spawn: world("11") }), /NOT restarted: spawnSync launchctl ETIMEDOUT/);
+	// The new process shows up only a few looks after kickstart gave up (seen twice on 2026-12-25).
+	const world = (after, late = 3) => { let pid = "11", looks = 0; return (_c, a) => a[0] === "print" ? { status: 0, stdout: `\tpid = ${++looks > late && after ? after : pid}\n` } : { status: null, error: new Error("spawnSync launchctl ETIMEDOUT") }; };
+	const sleep = () => {};
+	assert.equal(restartDaemon(t.home, { plist, spawn: world("12"), sleep }), "4u service restarted (slowly)");
+	assert.match(restartDaemon(t.home, { plist, spawn: world(undefined), sleep }), /NOT restarted: spawnSync launchctl ETIMEDOUT/);
 });
 
 test("--back refuses a version that is not kept", () => { assert.throws(() => backTarget(setup().home, "abc"), /is not kept/); });
