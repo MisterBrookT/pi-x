@@ -9,11 +9,3 @@ export function closeOwnPaneLater(paneId = process.env.OTTY_PANE_ID, cli = "otty
 	return true;
 }
 
-/** Pi's own last lines: its resume hint, its crash note (4u 11-13: a crashed Pi's tab stayed open), or its footer (token/cost row, model chain). */
-const PI_TAIL = /To resume this session: pi\b|To report this crash: run `pi -r`|\((?:phi|pi)-auto\)|^↑[\d.]+[kM]? ↓[\d.]+[kM]? .*\$[\d.]+ /m;
-/** A pane a Pi left behind: no agent runs in it and its last lines are Pi's (the shell prompt follows). */
-export function deadPiPane(p: { agent?: string }, capture: string): boolean {
-	if (p.agent) return false;
-	const tail = capture.split("\n").filter(l => l.trim()).slice(-6).join("\n");
-	return PI_TAIL.test(tail);
-}

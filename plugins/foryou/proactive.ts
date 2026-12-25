@@ -19,8 +19,6 @@ export interface Source { kind: string; id: string; name: string; project?: stri
 export type Config = ForyouSettings & { sources: Source[]; model: string };
 
 export interface Msg { id: string; time: string; sender: string; text: string }
-/** Memory edits proposed by the judge: lines to add, and existing lines (exact text) to remove. */
-interface MemoryEdit { add: string[]; remove: string[] }
 /**
  * One open loop: something unfinished between brook and someone else. `button` names the prepared
  * next step ("Draft reply"); `due` is a date when something is owed.
@@ -41,23 +39,8 @@ interface Alert { title: string; why: string; action: string; refs: string[]; bu
  * `prompt` is what that session is told to do (default: the loop's next step).
  */
 interface Choice { label: string; run: string; prompt?: string }
-/** Keep only well-formed buttons: short label, a known kind of target, at most 3. */
-function cleanChoices(x: unknown): Choice[] | undefined {
-	if (!Array.isArray(x)) return undefined;
-	const out = x.filter((c: any) => c && typeof c.label === "string" && c.label.trim() && typeof c.run === "string" && /^[\w.-]{1,80}$/.test(c.run) && c.run !== "la" + "ter")
-		.slice(0, 3).map((c: any) => ({ label: c.label.trim().slice(0, 40), run: c.run, ...(typeof c.prompt === "string" && c.prompt.trim() ? { prompt: c.prompt.trim().slice(0, 600) } : {}) }));
-	return out.length ? out : undefined;
-}
 /** One Pi session open right now, as the judge sees it: what brook is working on. */
 export interface WorkSession { id: string; name: string; cwd: string; busy?: boolean; todo?: string; preview?: string }
-/** Where a loop stands, as the judge sees it. Every open loop is shown to brook (brook 11-09: "no later shit. Only simple: do it or delete it. They should all seen by me"). */
-type LoopState = "needs";
-/** A change to an existing loop (any source), e.g. after brook replied or a duplicate showed up elsewhere. */
-export interface LoopUpdate extends Partial<Omit<Alert, "refs">> { id: string; state?: LoopState }
-/** The judge's answer for one batch: new loops, updated loops, finished loops, and memory edits. */
-export interface Verdict { alerts: (Alert & { state?: LoopState })[]; update: LoopUpdate[]; close: string[]; memory: MemoryEdit;
-	/** Card edits (memory/people/*, memory/projects/*, memory/index). */
-	cards: { card: string; add: string[]; remove: string[] }[] }
 /**
  * Status: pending = needs brook; onit = a Pi session took it; done/dismissed/resolved = closed. Nothing is ever parked
  * or hidden (brook 11-09: "do it or delete it. They should all seen by me"). `quiet` = kept but not pushed.
@@ -146,176 +129,6 @@ export function isMe(sender: string, me: string, aliases: string[] = defaultMeAl
 	return s === "me" || s.endsWith("(me)") || names.some(n => s === n || s.split(/\s+/).includes(n) || n.split(/\s+/).every(w => s.split(/\s+/).includes(w)));
 }
 
-export function planBatch(msgs: Msg[], lastId: string | undefined, me: string, openHere: number, lastTime?: string, direct = false): { fresh: Msg[]; context: Msg[]; judge: boolean } {
-	const fresh = newSince(msgs, lastId, lastTime);
-	const context = msgs.slice(0, msgs.length - fresh.length).slice(-15);
-	const fromOthers = fresh.some(m => !isMe(m.sender, me, defaultMeAliases));
-	// In a direct chat his own words are often a promise ("我今天光速搞一下"): always judge them.
-	return { fresh, context, judge: fromOthers || (fresh.length > 0 && (openHere > 0 || direct)) };
-}
-
-const loopLine = (p: Item) => `- id=${p.id}: ${p.title} [${p.status === "onit" ? "Pi is on it" : "needs him"}${p.due ? `, due ${p.due}` : ""}]${p.source ? ` (from ${p.source})` : ""}${p.project ? ` project=${p.project}` : ""}${p.line ? ` line=${p.line}` : ""}${p.note ? `\n  progress: ${p.note.split("\n").at(-1)}` : ""}`;
-
-export function judgePrompt(o: { lines?: string; me: string; memory: string; source: Source; context: Msg[]; fresh: Msg[]; pending: Item[]; feedback?: Item[]; now: string; work?: WorkSession[]; cards?: boolean }): string {
-	const fmt = (m: Msg) => `[${m.time} id=${m.id}] ${m.sender}${isMe(m.sender, o.me, defaultMeAliases) ? " (me)" : ""}: ${m.text}`;
-	return `You are ${o.me}'s proactive assistant. You watch his channels (chats, mail, ...) and keep track of his open loops:
-things still unfinished between ${o.me} and someone else. He should only see what needs him now.
-A loop is worth tracking when:
-- someone asks ${o.me} something, @mentions him, replies to him, or waits on him (a direct chat counts as asking him)
-- something he asked for is delivered, or a blocker/decision/deadline appears
-- it changes what he should do next in his project (see memory)
-- he promised something and it is still open
-Never track chit-chat, FYI, or anything that needs nothing from him. If your suggested action would be "no follow-up", do not create it.
-Messages marked (me) are ${o.me}'s own.
-In a group chat, a question or request is for ${o.me} only with evidence: it @mentions or names him, quotes/replies to his message,
-answers something he just said, or memory says it is his job. A question that follows someone else's share or message
-(e.g. "你接入claude是用cli吗？" after another person posted their bot workflow) is for that person, not him: no loop.
-Read each question separately: when a message @mentions someone else (e.g. "@薛凯 训练时是不是这样"), that question is
-theirs, even if an earlier message in the same burst was addressed to ${o.me}. Only the part addressed to him can be his loop.
-Before creating a loop, check the lines and open loops: if the same work is already tracked or already done there (its state
-or notes say so), do not create a new loop; update that line's state instead.
-When unsure who it is for, create nothing. Project updates, deadlines, and promises that matter to his projects (see memory) still count.
-
-Now: ${o.now}
-Source: ${o.source.name} [${o.source.kind}${o.source.chat ? `, ${o.source.chat} chat` : ""}]${o.source.project ? ` (project: ${o.source.project})` : ""}
-
-## Memory
-${o.memory || "(empty)"}
-
-## ${o.me}'s lines of work (the map: read this first)
-${o.lines ?? "(none yet)"}
-
-## What ${o.me} is working on now (open Pi sessions)
-${(o.work ?? []).map(w => `- id=${w.id} "${w.name}" in ${w.cwd}${w.busy ? " (busy)" : ""}${w.todo ? `; doing: ${w.todo}` : ""}${w.preview ? `; last: ${w.preview.replace(/\s+/g, " ").slice(0, 120)}` : ""}`).join("\n") || "(none known)"}
-
-## Open loops (all sources; already known, never create a duplicate)
-${o.pending.map(loopLine).join("\n") || "(none)"}
-
-## How ${o.me} reacted to recent loops
-${(o.feedback ?? []).map(f => `- ${f.status === "done" || f.status === "onit" ? "acted on" : f.status === "resolved" ? "resolved" : "dismissed"}: ${f.title}${f.note ? ` (${f.note.split("\n").at(-1)!.replace(/^- /, "").slice(0, 140)})` : ""}`).join("\n") || "(none yet)"}
-
-## Earlier messages (context only)
-${o.context.map(fmt).join("\n") || "(none)"}
-
-## New messages
-${o.fresh.map(fmt).join("\n")}
-
-Decide, in this order:
-1. Do the new messages move an existing loop (from any source)? Then put it in "update", never a new alert.
-   Example: someone asked ${o.me} to test X; he replied "ok, by next week" -> update that loop:
-   {"id": "...", "state": "needs", "title": "Test X for Y", "due": "2026-10-16", "action": "...", "button": "Start test"}.
-   A task card or mail about the same thing as an open loop is the same loop: update it.
-   When a step is finished and the loop moves on, give the next step's "button" and "action"
-   (e.g. the test is done -> "button": "Send results to Parker", "state": "needs").
-   If ${o.me} already did it himself, close it. A message marked (me) that answers or delivers what a loop asks
-   (e.g. he posted the list someone asked for) means it is done: close it, never alert it again.
-   Every open loop is on brook's list until he does it or closes it; there is no parked or hidden state.
-2. Is a loop finished (done, answered, cancelled, no longer needed)? Put its id in "close".
-3. Only then, a truly new loop goes in "alerts" (usually none, never more than 3).
-   Not new: the same ask again (a reminder, "再问一次") when a loop for it is open or was recently done/resolved
-   (see reactions below). Update or close that loop instead.
-4. The map. Every new or updated loop gets "line": the id of the line it belongs to. Omit it when none truly fits: personal and social asks (friends, family, tickets, errands) never go in a work line.
-   Loops of the same job (same project or topic, e.g. deploy, docs and landing page of one launch) share one line:
-   brook sees one card per line with the loops as its tasks, and decides once per job.
-   Progress on a line (a result, a delivery, a decision) moves that line's "state" in "lines", often with no alert at all:
-   e.g. Noel posted backtest numbers that need nothing from him -> {"id": "backtest", "state": "NewsLiquid backtest v2 done: +3.1% after fees"}.
-   A new lasting thread of his work (not a one-off ask) may become a new line: {"id": "short-id", "name": "2-4 words", "state": "...", "next": "...", "project": "~/path"}.
-   Retire a line that has ended: {"id": "...", "retire": true}. Most batches change no line. Keep the map short (about 3-8 lines).
-5. Who should do the next step? If one open Pi session above is clearly already working on this exact thing
-   (same project folder and its "doing"/"last" matches), set "to" to that session id: his card in 4u will offer
-   "Send to <that session>". Otherwise omit "to".
-
-${o.cards ? `You also keep the memory, as cards: "index" (about ${o.me}, what to notify), one card per person
-("people/<name>", e.g. "people/Noel"). Lines of work have no card: each line is a folder and its AGENTS.md holds its rules.
-Put a lasting fact on the card it is about: roles, who works on what, decisions, project state, what he cares about or ignores.
-Open loops (promises, waiting, deadlines) live in the loop list, not memory.
-- add a short line (no date; it is added for you); remove a line (copy its text) when it is no longer true
-- a new person or project that matters to him gets a new card: first line "who/what they are"
-- learn from his reactions: if he keeps dismissing a kind of loop, add a line to "index" saying he does not care about it
-Most of the time, change nothing.` : `You also keep the memory: short bullet lines of lasting facts about ${o.me}'s world: people and their roles,
-projects, decisions, and what he cares about or ignores. Open loops (promises, waiting, deadlines) live in the loop list, not memory.
-- add a line when a new lasting fact appears; remove a line (copy its exact text) when it is no longer true
-- learn from his reactions: if he keeps dismissing a kind of loop, add a line saying he does not care about it
-Most of the time, change nothing.`}
-
-"button" is 1-3 words: the outcome ${o.me} wants, as a verb, in the language of the loop. Name the result, not the preparation;
-never start with "Draft" or "Prepare". Good: "Reply to 彭博", "Send wallet address", "Start Databento test", "Check backtest", "Ask 薛凯".
-"choices" are the buttons on his card: the 1-3 moves that fit THIS loop best, best first (as many as make sense).
-Each has "label" (<=4 words, in the loop's language), "run" (what happens: "here" = his 4u assistant does it,
-"discuss" = talk it through with him first, an open Pi session id from above when that session is the right place,
-"new" = a fresh session in the project), and optionally "prompt"
-(one plain line brook reads under the button: the outcome, e.g. "Mango checks the curve, then you send the reply";
-never internal steps, option numbers, file paths or instructions to the agent). Three buttons are always added after yours, do not repeat
-them: "Not important" (drop it), "Send to a session" (he picks any open session), "Something else" (he writes his own). Example: [{"label": "Fix in mango", "run": "<session id>"}, {"label": "Ask Oak for steps",
-"run": "here", "prompt": "Draft a reply asking Oak for repro steps"}].
-"due" is YYYY-MM-DD when there is a deadline, else omit.
-"project" is the folder of the project this loop belongs to, taken from memory (e.g. "~/workspace/mango/newsapp"); omit if none is clear.
-Every alert needs "for" and "evidence": "me" = addressed to him, "project" = changes his project (memory), "promise" = he owes or is owed it.
-If you cannot fill "evidence", it is not his loop: leave it out.
-Reply with JSON only, no prose:
-{"alerts": [{"title": "<=60 chars, the loop", "who": "the one person who needs him (name as they appear, e.g. Oak, 谢琳); omit for group/system notices", "why": "<=120 chars, why it matters to ${o.me}", "action": "one concrete next step an agent could prepare", "button": "<outcome verb>", "state": "needs", "due": "YYYY-MM-DD", "project": "~/path or omit", "for": "me|project|promise", "evidence": "<=120 chars: the @mention, reply, name, or memory line showing it is his", "refs": ["message ids"], "to": "session id or omit", "choices": [{"label": "...", "run": "here|discuss|<session id>|new|no", "prompt": "optional"}], "line": "line id or omit"}], "update": [{"id": "open loop id", "line": "line id or omit", "state": "needs|waiting", "title": "...", "why": "...", "action": "...", "button": "...", "due": "YYYY-MM-DD", "project": "...", "choices": [...]}], "close": ["open loop id"], "lines": [{"id": "line id", "state": "where it stands now", "next": "optional"}], ${o.cards ? `"cards": [{"card": "people/Noel", "add": ["..."], "remove": ["existing line text"]}]` : `"memory": {"add": ["- ..."], "remove": ["exact existing line"]}`}}`;
-}
-
-export function parseVerdict(raw: string): Verdict | null {
-	const m = raw.match(/\{[\s\S]*\}/);
-	if (!m) return null;
-	try {
-		const v = JSON.parse(m[0]);
-		const lines = (x: unknown) => (Array.isArray(x) ? x.map(l => String(l).trim()).filter(Boolean).slice(0, 10).map(l => l.slice(0, 200)) : []);
-		// Older one-alert shape: {"notify": true, "title": ...}
-		const list = Array.isArray(v.alerts) ? v.alerts : typeof v.notify === "boolean" ? (v.notify ? [v] : []) : null;
-		if (!list) return null;
-		const str = (x: unknown, n: number) => (typeof x === "string" && x.trim() ? x.trim().slice(0, n) : undefined);
-		// One open state (brook 11-09): any state word from the judge means "on brook's list".
-		const state = (x: unknown): LoopState | undefined => (typeof x === "string" && x ? "needs" : undefined);
-		const project = (x: unknown) => { const p = str(x, 300); return p && /^(~\/|\/)/.test(p) ? p : undefined; };
-		const due = (x: unknown) => { const d = str(x, 10); return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : undefined; };
-		const clean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined)) as T;
-		// "No follow-up" is not a loop: drop it (the judge sometimes says so in the action).
-		const noop = (a: any) => /无需跟进|no (follow[- ]?up|action)( needed)?|nothing to do/i.test(String(a.action ?? ""));
-		// Recipient guard: an alert the judge says is for someone else, or with no evidence it is his, is dropped.
-		// A verdict without "for" (older shape) is kept.
-		const unaddressed = (a: any) => a.for !== undefined && (!["me", "project", "promise"].includes(String(a.for)) || !str(a.evidence, 200));
-		const line = (x: unknown) => { const l = str(x, 40); return l && /^[\p{L}\p{N}-]+$/u.test(l) ? l : undefined; };
-		const alerts = list.filter((a: any) => a && String(a.title ?? "").trim() && !noop(a) && a.fyi !== true && !unaddressed(a)).slice(0, 3).map((a: any) => clean({ ...(str(a.who, 40) ? { who: { name: str(a.who, 40)! } } : {}), title: String(a.title).slice(0, 80), why: String(a.why ?? "").slice(0, 200), action: String(a.action ?? "").slice(0, 400), refs: Array.isArray(a.refs) ? a.refs.map(String) : [], button: str(a.button, 24), due: due(a.due), state: state(a.state), project: project(a.project), to: typeof a.to === "string" && /^[\w.-]{1,80}$/.test(a.to) ? a.to : undefined, choices: cleanChoices(a.choices), line: line(a.line) }));
-		const update = (Array.isArray(v.update) ? v.update : []).filter((u: any) => u && typeof u.id === "string").slice(0, 10).map((u: any) => clean({ id: u.id, state: state(u.state), title: str(u.title, 80), why: str(u.why, 200), action: str(u.action, 400), button: str(u.button, 24), due: due(u.due), project: project(u.project), choices: cleanChoices(u.choices), line: line(u.line) }));
-		const cards = (Array.isArray(v.cards) ? v.cards : []).filter((c: any) => c && typeof c.card === "string").slice(0, 8).map((c: any) => ({ card: c.card.trim().slice(0, 80), add: lines(c.add), remove: lines(c.remove) })).filter((c: any) => c.add.length || c.remove.length);
-		return { alerts, update, close: lines(v.close), memory: { add: lines(v.memory?.add), remove: lines(v.memory?.remove) }, cards };
-	} catch { return null; }
-}
-
-/** Rate limit: at most `max` notifications in the last hour. */
-export function underLimit(items: Item[], max: number, now = Date.now()): boolean {
-	return items.filter(i => !i.quiet && now - Date.parse(i.at) < 3600_000).length < max;
-}
-
-export function parseInbox(text: string): Item[] {
-	const byId = new Map<string, Item>();
-	for (const line of text.split("\n")) {
-		if (!line.trim()) continue;
-		try { const it = JSON.parse(line); if (it?.id) byId.set(it.id, { ...byId.get(it.id), ...it }); } catch { /* skip */ }
-	}
-	// A status line whose item was lost (cut file, bad line) is not an item.
-	// Old parked states from before 11-09 read as open and shown (brook 11-09: "They should all seen by me").
-	return [...byId.values()].filter(i => i.title !== undefined).map(i => ["la" + "ter", "waiting"].includes(i.status as string) ? { ...i, status: "pending" as const } : i);
-}
-
-/** Loops that need brook now, newest first: what every view (Mac 4u list, iPhone, hub API) shows. */
-export function pendingItems(text: string, now = Date.now()): Item[] {
-	return parseInbox(text).filter(i => needsYou(i, now)).reverse();
-}
-
-/** Status line for a judge's update. Nothing parks: a loop stays on brook's list (or with its session). */
-export function updateLine(it: Item, u: LoopUpdate, now = Date.now()): Record<string, unknown> {
-	const { id, state, ...fields } = u;
-	const line: Record<string, unknown> = { id, ...fields, at_status: new Date(now).toISOString() };
-	if (state && it.status !== "onit") line.status = "pending";
-	return line;
-}
-
-
-
-
 const PERMISSION = "Mac permission required";
 /** DingTalk data blocked while the Mac is unlocked: the app's Full Disk Access grant is gone. */
 export const FDA = "Phi lost Full Disk Access";
@@ -366,7 +179,6 @@ export function silentSources(seen: Record<string, string>, kinds: string[], now
 		.map(k => ({ text: `${k}: no good read for ${Math.round((now - Date.parse(seen[k])) / 3_600_000)} h`, since: seen[k] }));
 }
 export const sourceKind = (name: string) => /^WeChat/.test(name) ? "WeChat" : /^DingTalk/.test(name) ? "DingTalk" : /meeting/i.test(name) ? "Feishu meetings" : /^Gmail/.test(name) ? "Gmail" : /^model$/.test(name) ? "" : "Feishu";
-
 
 /** Public view of one item for the phone: no internal paths or commands. */
 export const publicItem = (i: Item) => ({ autonomy: i.autonomy ?? "", prepared: i.prepared ?? "", line: i.line ?? "", session: i.session ?? "", quiet: !!i.quiet, id: i.id, ...(i.who ? { who: i.who } : {}), title: i.title, why: i.why, action: i.action, source: i.source, kind: String(i.sourceKey ?? "").split(":")[0], project: i.project ?? "", at: i.at, status: i.status, handledAt: i.at_status ?? "", button: i.button ?? "", due: i.due ?? "", note: i.note ?? "", suggest: i.suggest && !i.suggest.answer ? { session: i.suggest.session, name: i.suggest.name ?? "" } : undefined });

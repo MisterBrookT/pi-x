@@ -30,15 +30,4 @@ export function formatTokens(count: number): string {
   return `${Math.round(count / 1_000_000)}M`;
 }
 
-/** Session cache hit since the last compaction/branch summary (Pi core cache-stats.js reset rule). */
-export function cacheHitAverage(entries: readonly any[]): number | undefined {
-  let read = 0, prompt = 0;
-  for (const e of entries) {
-    if (e.type === "compaction" || e.type === "branch_summary") { read = 0; prompt = 0; continue; }
-    const u = e.type === "message" && e.message?.role === "assistant" ? e.message.usage : undefined;
-    if (!u) continue;
-    read += u.cacheRead; prompt += u.input + u.cacheRead + u.cacheWrite;
-  }
-  return prompt > 0 ? read / prompt * 100 : undefined;
-}
 export const cacheHitPart = (hit: number) => `CH${hit.toFixed(1).padStart(5)}%`;

@@ -2,21 +2,18 @@
 // @passes-on-base 12-05 B v2: only tests of removed code (card prefill, trackTurn, fetch streak, card fields) were deleted
 // 4u redesign: memory cards, work context + "to" routing, job cards (nothing runs without brook's tap),
 // the daily pile check, and the judgment log.
-import { fyItems, fyStatus, fyClose, fyAdd, fySeed } from "../helpers/fy-db.mjs";
+import { fyItems, fySeed } from "../helpers/fy-db.mjs";
 import { addLive } from "../helpers/fy-live.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { host } from "../../plugins/foryou/host.ts";
 import * as __m8 from "../../plugins/foryou/hub.ts";
-const { forYouHub, forYouRelayAllowed } = __m8;
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { judgePrompt, parseInbox, parseVerdict, publicItem } from "../../plugins/foryou/proactive.ts";
 import { applyCardEdits, cardName } from "../../plugins/foryou/proactive-memory.ts";
 import * as __m9 from "../../plugins/foryou/proactive-store.ts";
-const { answerCard, cardChoices, currentCard, sendTargets, suggestItem } = __m9;
 import register, * as __fy from "../../plugins/foryou/index.ts";
 // brook 2026-11-22 (/strip): these rules describe the full strip; lean (the default) folds it to one line each.
 { const { createJiti: cj } = await import("jiti"); (await cj(import.meta.url).import("../../plugins/shared/strip-registry.ts")).applyStripPreset("full", false); }
@@ -39,20 +36,6 @@ test("memory: card edits are dated and sourced, dedupe, remove by text, and reje
 	assert.equal(cardName("notes/x"), undefined);
 });
 
-test("judge: sees what brook is working on, may route a loop to a session, and edits cards", () => {
-	const p = judgePrompt({ me: "brook", memory: "", source: { kind: "feishu", id: "c", name: "G" }, context: [], fresh: [], pending: [], now: "n", cards: true,
-		work: [{ id: "s1", name: "backtest", cwd: "/nd", busy: true, todo: "Switch loader to fmp", preview: "running" }] });
-	assert.match(p, /id=s1 "backtest" in \/nd \(busy\); doing: Switch loader to fmp; last: running/);
-	assert.match(p, /"to": "session id or omit"/);
-	assert.match(p, /"cards": \[\{"card": "people\/Noel"/);
-	const v = parseVerdict(JSON.stringify({ alerts: [{ title: "Use fmp doc", for: "project", evidence: "Noel delivered", to: "s1" }, { title: "Bad", for: "me", evidence: "x", to: "../x" }], cards: [{ card: "people/Noel", add: ["fmp doc done"] }, { card: "x", add: [] }] }));
-	assert.equal(v.alerts[0].to, "s1");
-	assert.equal(v.alerts[1].to, undefined, "unsafe session id dropped");
-	assert.deepEqual(v.cards, [{ card: "people/Noel", add: ["fmp doc done"], remove: [] }]);
-});
-
-
-
 test("health: a source failing 3 checks in a row shows in 4u; one success clears it", async () => {
 	const { trackHealth, healthSummary, problemText } = await import("../../plugins/foryou/proactive.ts");
 	const { forYouView } = await import("../../plugins/foryou/proactive-store.ts");
@@ -71,18 +54,8 @@ test("health: a source failing 3 checks in a row shows in 4u; one success clears
 	assert.deepEqual(forYouView(d).problems, [{ text: "Feishu: login expired (2 chats)", since: "t0" }]);
 });
 
-
 const inbox = d => fyItems(d);
 const live = [{ id: "phi-foryou", name: "4u", cwd: "/h" }, { id: "s1", name: "backtest", cwd: "/w/nd" }, { id: "s2", name: "mango", cwd: "/w/other" }, { id: "s3", name: "phi", cwd: "/w/phi" }];
-
-
-
-
-
-
-
-
-
 
 function fakePi() {
 	const handlers = {}, sent = [], deliveries = [];
@@ -115,7 +88,6 @@ test("Mac transcript: Phi's loop prompt is stored as a folded phi-loop message; 
 	assert.match(lines, /↳ loop 确认是否加入这两个, you: Draft reply/); assert.doesNotMatch(lines, /proactive-daemon/);
 });
 
-
 test("regression: after the agent asks something, a short reply like 'done' goes to the agent, not the card", async () => {
 	const d = tmp(loop("a"));
 	const pi = fakePi(), answers = [];
@@ -138,15 +110,6 @@ test("Mac: old loop prompts stored as plain user messages are folded when drawn"
 	assert.equal(pi.renderers.md(md, { messageType: "assistant" }), md);
 });
 
-
-test("regression: the judge is told to close a loop brook already answered himself, and not to re-alert a repeat ask", async () => {
-	const { judgePrompt } = await import("../../plugins/foryou/proactive.ts");
-	const p = judgePrompt({ me: "王小明", memory: "", source: { kind: "feishu", id: "x", name: "G" }, context: [], fresh: [{ id: "1", time: "t", sender: "徐涛", text: "再问一次：44个类别？" }], pending: [], feedback: [loop("d", { status: "done", title: "整理44个事件类别", note: "- 2026-10-15: Finished: replied with the list" })], now: "n" });
-	assert.match(p, /\(me\) that answers or delivers what a loop asks[\s\S]*close it/);
-	assert.match(p, /same ask again[\s\S]*recently done\/resolved/);
-	assert.match(p, /acted on: 整理44个事件类别 \(2026-10-15: Finished: replied with the list\)/, "the judge sees what was done, so it recognises the repeat");
-});
-
 test("silence watch: a source kind with no good read for 6+ h shows as a problem", async () => {
 	const { silentSources, sourceKind } = await import("../../plugins/foryou/proactive.ts");
 	assert.deepEqual(["WeChat: 盟军四人帮", "Feishu", "Feishu meetings", "Gmail", "DingTalk: x", "model"].map(sourceKind), ["WeChat", "Feishu", "Feishu meetings", "Gmail", "DingTalk", ""]);
@@ -167,7 +130,6 @@ test("regression: DingTalk is started when closed (its local DB only updates whi
 	assert.equal(src.dingNewest.at, "2026-10-19T02:00:00Z");
 });
 
-
 async function liveKeyboard(t, dir, draft = "", batchHub = async () => "nohub") {
  const pi = fakePi(), widgets = [], notes = [];
  const answers = [];
@@ -182,9 +144,6 @@ async function liveKeyboard(t, dir, draft = "", batchHub = async () => "nohub") 
  return { pi, ctx, widgets, notes, answers, key: data => input?.(data), open: () => cardCmd(pi, ctx), installed: () => typeof input === "function", removed: () => removed };
 }
 
-
-
-
 test("Mac stale strip selection never replies to another row; shutdown releases the terminal hook", async t => {
  const { takeLive } = await import("../../plugins/foryou/live-strip.ts");
  const d=tmp();addLive(d,{source:"B",sourceKey:"wechat:b",why:"Still waiting"});const first=addLive(d,{source:"A",sourceKey:"wechat:a",why:"Already handled"});
@@ -192,8 +151,6 @@ test("Mac stale strip selection never replies to another row; shutdown releases 
  assert.deepEqual(f.pi.sent,[]);
  f.pi.handlers.session_shutdown.forEach(fn=>fn({},f.ctx));assert.equal(f.removed(),1);
 });
-
-
 
 // brook 12-05 "it should be general": another TUI session keeps the strip keys; only RPC drops them.
 test("switching to RPC removes terminal input ownership; another TUI session keeps it", async t => {
@@ -217,9 +174,6 @@ test("Mac 4u list: one line '4u N' at rest; ↓ opens every row, newest first; c
  f.key("\x1c");assert.deepEqual(live(),["4u 7"]);
 });
 
-
-
-
 test("Mac list s shows the card's plain detail (title, source, prepared, notes), no option list; Esc back to the 2-line list", async t => {
  const d=tmp(loop("c"));
  const f=await liveKeyboard(t,d);
@@ -229,8 +183,6 @@ test("Mac list s shows the card's plain detail (title, source, prepared, notes),
  for (const l of v) assert.ok(l.length<=72);
  f.key("\x1b");assert.deepEqual(live(),list);assert.deepEqual(f.pi.sent,[]);assert.equal(f.notes.find(n=>n.title),undefined);
 });
-
-
 
 test("4u strip (brook 11-03): 4u's own cards show the text alone; other senders keep their name", async () => {
  const { forYouLines } = await import("../../plugins/foryou/for-you-list.ts");

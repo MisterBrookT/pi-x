@@ -1,7 +1,7 @@
 // @area 4u @speed commit
 import assert from "node:assert/strict";
 import test from "node:test";
-import { actPrompt, judgePrompt, newSince, parseInbox, parseVerdict, underLimit } from "../../plugins/foryou/proactive.ts";
+import { newSince } from "../../plugins/foryou/proactive.ts";
 import { adapterFor, adapters, parseFeishu, parseFeishuThreads, withThreads } from "../../plugins/foryou/proactive-sources.ts";
 
 const raw = { data: { messages: [
@@ -24,76 +24,12 @@ test("newSince: only after cursor; unknown cursor returns all", () => {
 	assert.equal(newSince(m, "gone").length, 2);
 });
 
-test("parseVerdict: tolerant of prose, rejects bad shapes", () => {
-	assert.equal(parseVerdict('ok {"notify":true,"title":"t","why":"w","action":"a","refs":["m3"]}').alerts[0].title, "t", "old one-alert shape still reads");
-	assert.equal(parseVerdict("no json"), null);
-	assert.equal(parseVerdict('{"notify":"yes"}'), null);
-});
-
-test("underLimit: counts last hour only", () => {
-	const now = Date.parse("2026-10-05T12:00:00Z");
-	const items = [{ at: "2026-10-05T11:30:00Z" }, { at: "2026-10-05T10:00:00Z" }];
-	assert.equal(underLimit(items, 1, now), false);
-	assert.equal(underLimit(items, 2, now), true);
-});
-
-test("parseInbox: later status lines override", () => {
-	const t = '{"id":"a","title":"x","status":"pending"}\n{"id":"a","status":"done"}\nbad\n';
-	const [it] = parseInbox(t);
-	assert.equal(it.status, "done");
-	assert.equal(it.title, "x");
-});
-
-// Rule (docs/proactive.md before 11-09): nothing is sent without brook; anything outbound is drafted for his approval first.
-test("prompts carry memory, pending, and a no-send guard", () => {
-	const p = judgePrompt({ me: "brook", memory: "MEM", source: { kind: "feishu", id: "c", name: "G" }, context: [], fresh: parseFeishu(raw), pending: [{ title: "OLD" }], now: "now" });
-	assert.match(p, /MEM/); assert.match(p, /OLD/); assert.match(p, /id=m3\] Noel: doc ready/);
-	assert.match(actPrompt({ source: "G", title: "T", why: "W", action: "A", howToRead: "HOW", refs: [] }), /may go out directly[\s\S]*new recipient/);
-});
-
 test("sources are pluggable: unknown kind errors, command adapter reads JSON", async () => {
 	assert.throws(() => adapterFor({ kind: "pigeon", id: "x", name: "x" }), /unknown source kind "pigeon"/);
 	assert.ok(adapters.feishu && adapters.command);
 	const cmd = `echo '[{"id":"e1","time":"t","sender":" Ann ","text":"hi"}]'`;
 	const msgs = await adapterFor({ kind: "command", id: "mail", name: "Mail", command: cmd }).fetch({ kind: "command", id: "mail", name: "Mail", command: cmd });
 	assert.deepEqual(msgs, [{ id: "e1", time: "t", sender: "Ann", text: "hi" }]);
-});
-
-test("parseVerdict: memory edits default to empty and are capped", () => {
-	assert.deepEqual(parseVerdict('{"notify":false}').memory, { add: [], remove: [] });
-	const v = parseVerdict(JSON.stringify({ notify: false, memory: { add: Array(20).fill("x"), remove: ["  y  "] } }));
-	assert.equal(v.memory.add.length, 10);
-	assert.deepEqual(v.memory.remove, ["y"]);
-});
-
-test("judgePrompt shows how brook reacted, so the judge can learn", () => {
-	const p = judgePrompt({ me: "brook", memory: "", source: { kind: "feishu", id: "c", name: "G" }, context: [], fresh: [], pending: [], feedback: [{ title: "Lunch poll", status: "dismissed" }], now: "now" });
-	assert.match(p, /dismissed: Lunch poll/);
-	assert.match(p, /"memory": \{"add"/);
-});
-
-test("parseInbox: a status line without its item is ignored, not a broken item", () => {
-	const items = parseInbox(JSON.stringify({ id: "x", status: "dismissed" }) + "\n" + JSON.stringify({ id: "y", title: "T", sourceKey: "feishu:c", status: "pending" }));
-	assert.deepEqual(items.map(i => i.id), ["y"]);
-});
-
-test("parseVerdict: several alerts (max 3), close ids, untitled alerts dropped", () => {
-	const v = parseVerdict(JSON.stringify({ alerts: [{ title: "a" }, { title: "" }, { title: "b" }, { title: "c" }, { title: "d" }], close: ["x1"] }));
-	assert.deepEqual(v.alerts.map(a => a.title), ["a", "b", "c"]);
-	assert.deepEqual(v.close, ["x1"]);
-	assert.deepEqual(parseVerdict('{"alerts":[]}').alerts, []);
-});
-
-test("judgePrompt lists pending ids so the judge can close them", () => {
-	const p = judgePrompt({ me: "b", memory: "", source: { kind: "feishu", id: "c", name: "G" }, context: [], fresh: [], pending: [{ id: "ab12", title: "Doc" }], now: "n" });
-	assert.match(p, /id=ab12: Doc/);
-	assert.match(p, /"close"/);
-});
-
-test("underLimit ignores quiet items, so they never block a real push", () => {
-	const now = Date.now(), at = new Date(now).toISOString();
-	assert.equal(underLimit([{ at, quiet: true }, { at, quiet: true }], 1, now), true);
-	assert.equal(underLimit([{ at }], 1, now), false);
 });
 
 test("feishu-all expands to every chat; explicit entries keep their project; no duplicates", async () => {
@@ -106,21 +42,6 @@ test("feishu-all expands to every chat; explicit entries keep their project; no 
     assert.deepEqual(out.map(s => s.id), ["oc_2", "oc_1"]);
     assert.equal(out[0].project, "~/p");
   } finally { adapters["feishu-all"].expand = real; }
-});
-
-// Rule (docs/proactive.md before 11-09): the agent keeps the books, not brook: when a chat moves on, the loop changes with it.
-test("regression: the user's own reply re-judges a chat with pending alerts so it can close them", async () => {
-	const { planBatch, judgePrompt } = await import("../../plugins/foryou/proactive.ts");
-	const msgs = [{ id: "a", sender: "Noel", time: "", text: "q?" }, { id: "b", sender: "brook", time: "", text: "收到" }, { id: "c", sender: "brook", time: "", text: "checking" }];
-	const p = planBatch(msgs, "a", "brook", 1);
-	assert.equal(p.judge, true);
-	assert.deepEqual(p.fresh.map(m => m.id), ["b", "c"]);
-	assert.deepEqual(p.context.map(m => m.id), ["a"]);
-	assert.equal(planBatch(msgs, "a", "brook", 0).judge, false, "own chatter with nothing pending costs no call");
-	assert.equal(planBatch(msgs, "c", "brook", 1).judge, false);
-	const prompt = judgePrompt({ me: "brook", memory: "", source: { kind: "feishu", id: "x", name: "G" }, context: p.context, fresh: p.fresh, pending: [], now: "" });
-	assert.match(prompt, /brook \(me\): 收到/);
-	assert.doesNotMatch(prompt, /Noel \(me\)/);
 });
 
 test("Feishu thread replies (missing from chat history) are merged into their chat by time", () => {
@@ -141,15 +62,6 @@ test("newSince: when the cursor message is gone (old thread reply), only message
 	const msgs = [{ id: "a", time: "2026-10-14 10:00" }, { id: "b", time: "2026-10-14 12:00" }];
 	assert.deepEqual(newSince(msgs, "gone", "2026-10-14 11:00").map(m => m.id), ["b"]);
 	assert.deepEqual(newSince(msgs, "a", "x").map(m => m.id), ["b"]);
-});
-
-test("direct chats judge his own promises", async () => {
-	const { planBatch } = await import("../../plugins/foryou/proactive.ts");
-	const { parseFeishuChats } = await import("../../plugins/foryou/proactive-sources.ts");
-	const msgs = [{ id: "a", time: "1", sender: "x", text: "" }, { id: "b", time: "2", sender: "brook", text: "我今天光速搞一下" }];
-	assert.equal(planBatch(msgs, "a", "brook", 0).judge, false);
-	assert.equal(planBatch(msgs, "a", "brook", 0, undefined, true).judge, true);
-	assert.deepEqual(parseFeishuChats({ data: { chats: [{ chat_id: "p", name: "王", chat_mode: "p2p" }, { chat_id: "g", name: "G", chat_mode: "group" }] } }).map(s => s.chat), ["private", undefined]);
 });
 
 test("regression: one failing expansion (DingTalk) keeps the other expansions and explicit projects", async () => {

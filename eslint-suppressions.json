@@ -16,7 +16,7 @@
   },
   "plugins/account/usage.ts": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "plugins/chat/index.ts": {
@@ -152,11 +152,6 @@
   "plugins/foryou/proactive-sources.ts": {
     "complexity": {
       "count": 3
-    }
-  },
-  "plugins/foryou/proactive-store.ts": {
-    "complexity": {
-      "count": 1
     }
   },
   "plugins/foryou/round.ts": {

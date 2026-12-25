@@ -9,7 +9,7 @@ const i=t==='i'?all.find(x=>x.id===id):null,l=t==='l'?(forYou.lines||[]).find(x=
 const CS=forYou.cards||[],sid=i?.session||l?.owner?.id||l?.owner?.session,ses=sid?sessions.find(s=>s.id===sid):null;
 let h='<div class="fd"><button type="button" class="fd-back" data-fy-back aria-label="Back to the feed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Back</span></button>';
 if(i)h+=tlPost(i,CS,'full')+tlThread(i)+tlReplyBox(i.id,ses?'Reply, '+(ses.name||'the session')+' sees it':'Reply to Pi');
-else{/* Same order and lead as the feed card that was tapped (tlGroup): the newest loop leads, the rest follow as "Also"; the line's own status is a quiet footnote. */const T=all.filter((x,n,A)=>x.line===l.id&&A.findIndex(y=>y.id===x.id)===n&&!['done','dismissed','resolved'].includes(x.status)).sort((a,b)=>fyTs(b.at)-fyTs(a.at));
+else{/* The newest loop leads, the rest follow as "Also"; the line's own status is a quiet footnote. */const T=all.filter((x,n,A)=>x.line===l.id&&A.findIndex(y=>y.id===x.id)===n&&!['done','dismissed','resolved'].includes(x.status)).sort((a,b)=>fyTs(b.at)-fyTs(a.at));
 if(T.length){h+=tlPost(T[0],CS,'full')+tlThread(T[0]);if(T.length>1)h+='<p class="tl-also-h">Also in '+esc(l.name)+'</p><div class="tl-subs">'+T.slice(1).map(x=>tlPost(x,CS,'sub')).join('')+'</div>'}
 const st=l.state&&!/^ongoing$/i.test(l.state)?l.state:'';if(st||l.next)h+='<div class="tl-linenote">'+(st?'<p>'+fyLink(st)+'</p>':'')+(l.next?'<p>Next: '+fyLink(l.next)+'</p>':'')+'</div>'}
 if(ses&&!i)h+='<button type="button" class="tl-act fd-open" data-fy-open="'+esc(ses.id)+'">Open '+esc(ses.name||'session')+' ›</button>';

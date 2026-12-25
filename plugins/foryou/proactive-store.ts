@@ -1,11 +1,7 @@
 // The one list, with IO. Every view (Mac 4u list, iPhone via the Remote hub)
 // reads and changes items only through here, so they always agree.
 import { allItems, closeItem, lastProblems, reopenItem, setOwner, type DbItem } from "./db.ts";
-import { isOpen, needsYou, paths, publicItem as basePublic, type Item } from "./proactive.ts";
-
-export function readPending(dir?: string): Item[] {
-	return readAll(dir).filter(i => needsYou(i)).reverse();
-}
+import { isOpen, needsYou, paths, publicItem, type Item } from "./proactive.ts";
 
 // brook 11-20: the one list is foryou.db items (db.ts); this maps a row to the old Item shape the views use.
 // Open with an owner session = "onit"; open = "pending"; closed = "done" (or "dismissed" when brook removed it).
@@ -22,56 +18,6 @@ export function readOpen(dir?: string, now = Date.now()): Item[] {
 }
 
 /**
- * What the phone's 4u page shows: loops that need brook; loops Pi is on; what closed in the last day; how many sources are watched.
- */
-/**
- * The loop's latest word, for its one comment: a fresh draft, else the loop's last note.
- */
-export function latestWord(i: Item): { text: string; at: string; by: string } | undefined {
-	const notes = String(i.note ?? "").split("\n").filter(Boolean), last = notes.at(-1);
-	const m = last?.match(/^- (\d{4}-\d{2}-\d{2}): (.*)$/);
-	const note = last ? { text: (m ? m[2] : last.replace(/^- /, "")).replace(/^\d\d-\d\d:?\s+/, ""), at: m ? `${m[1]}T00:00:00Z` : "", by: "note" } : undefined;
-	// A draft written after the last step is what brook needs to see: it is the newest comment.
-	if (i.prepared && i.preparedAt && i.status === "pending" && [note?.at].every(t => !t || Date.parse(i.preparedAt!) >= Date.parse(t))) return { text: i.prepared, at: i.preparedAt, by: "prepared" };
-	return note ?? (i.prepared ? { text: i.prepared, at: "", by: "prepared" } : undefined);
-}
-
-/** One comment on a loop's post page: who said it, when, what. Kinds: source (the original message), prepared (Pi's draft), note, you (brook's own move). */
-export interface ThreadEntry { by: string; at: string; text: string; kind: "source" | "prepared" | "note" | "you" }
-
-/**
- * A loop's whole history as one comment list, oldest first, built from what the inbox already keeps: the source
- * message, the draft, each dated note, and brook's own answers and closing move.
- * Shared by the phone post page and the Mac. Capped (30 entries, 600 chars each) to keep the payload small.
- */
-export function loopThread(i: Item): ThreadEntry[] {
-	const clip = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 600);
-	const sender = i.who?.name || (/^[^:]+:\s*(.{1,40})$/.exec(i.source ?? "") ?? [])[1] || i.source || "Source";
-	const start = Date.parse(i.at) || 0, iso = (t: number) => new Date(t).toISOString();
-	const out: ThreadEntry[] = [];
-	const source = clip([i.why, i.howToRead && !/^[\w-]+-cli\b|^lark-cli|^Feishu meeting/i.test(i.howToRead) ? i.howToRead : ""].filter(Boolean).join(" "));
-	if (source) out.push({ by: sender, at: i.at, text: source, kind: "source" });
-	if (i.prepared) out.push({ by: "Pi", at: i.preparedAt || i.at, text: i.preparedAt ? i.prepared.trim().slice(0, 4000) : clip(i.prepared), kind: "prepared" });
-	for (const raw of String(i.note ?? "").split("\n")) {
-		const m = raw.match(/^- (\d{4}-\d{2}-\d{2}): (.*)$/), body = (m ? m[2] : raw.replace(/^- /, "")).trim();
-		if (!body || /^Prepared: /.test(body) || /^ongoing$/i.test(body)) continue;
-		const at = iso(Math.max(start, m ? Date.parse(`${m[1]}T00:00:00Z`) : start));
-		const you = body.match(/^brook (?:said|chose|tapped|asked|replied):?\s*(.*)$/i), who = body.match(/^([\w.-]{1,30}): (.+)$/);
-		if (you) out.push({ by: "You", at, text: clip(you[1] || body), kind: "you" });
-		else if (who && !/^(Finished|Reminder|Step done|Same card|Handled with)$/i.test(who[1])) out.push({ by: who[1], at, text: clip(who[2]), kind: "note" });
-		else out.push({ by: "Pi", at, text: clip(body), kind: "note" });
-	}
-	const a = i.suggest?.answer;
-	if (a) out.push({ by: "You", at: i.suggest!.answeredAt || i.suggest!.at, text: clip(a === "else" ? i.suggest!.text || "Replied" : { do: "Do it", discuss: "Discuss", no: "No", notnow: "Not now" }[a]), kind: "you" });
-	const closed = { done: "Done", dismissed: "Removed" }[i.status as string];
-	if (closed && i.at_status) out.push({ by: "You", at: i.at_status, text: closed, kind: "you" });
-	// A repeated tap ("Do it" three times) is one comment.
-	for (let k = out.length - 1; k > 0; k--) if (out[k].kind === "you" && out.slice(0, k).some(e => e.kind === "you" && e.text === out[k].text)) out.splice(k, 1);
-	const sorted = out.map((e, n) => [e, n] as const).sort(([x, n], [y, k]) => (Date.parse(x.at) || 0) - (Date.parse(y.at) || 0) || n - k).map(([e]) => e);
-	return sorted.length > 30 ? [sorted[0], ...sorted.slice(-29)] : sorted;
-}
-
-/**
  * Every open loop, ungrouped: needs-you first (oldest first), then the ones a session is on.
  * The single source for the strip and the line cards, so their totals always match.
  */
@@ -84,10 +30,10 @@ export function openLoops(dir?: string, now = Date.now()): { id: string; title: 
 	return [...you, ...onit].map(i => ({ id: i.id, title: i.title, ...(i.line ? { line: i.line } : {}), status: i.status, you: needsYou(i, now), at: i.at, ...(i.session ? { session: i.session } : {}) }));
 }
 
+/** What the phone's 4u page shows: loops that need brook, loops Pi is on, what closed in the last day, how many sources are watched. */
 export function forYouView(dir?: string, now = Date.now(), watching = 0) {
 	const P = paths(dir);
 	const all = readAll(dir);
-	const publicItem = (i: Item) => { const w = latestWord(i); return { ...basePublic(i), ...(w ? { latest: w } : {}), thread: loopThread(i) }; };
 	const newest = (a: Item, b: Item) => Date.parse(b.at) - Date.parse(a.at);
 	const handled = all.filter(i => !isOpen(i) && now - Date.parse(i.at_status ?? i.at) < 86_400_000).reverse().slice(0, 20);
 	const onit = all.filter(i => i.status === "onit");
@@ -115,12 +61,6 @@ export function loopEvent(line: Record<string, unknown>, event?: "created"): voi
 	const f: Record<string, unknown> = {};
 	for (const k of ["status", "line", "title", "closedWhy"]) if (line[k] !== undefined) f[k] = line[k];
 	try { loopSink?.(line.id, ev, f); } catch { /* the inbox is the record; the log is a mirror */ }
-}
-/** ✕: drop a loop for good. Works on any open loop. */
-export function dismissItem(id: string, dir?: string): boolean {
-	if (!closeItem(id, "brook removed", dir)) return false;
-	loopEvent({ id, status: "dismissed" });
-	return true;
 }
 
 /** Undo a drop. */

@@ -5,16 +5,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ORDER as WIDGET_ORDER, setOrderedWidget } from "../../plugins/shared/widget-order.ts";
-import { renderTodoList } from "../../plugins/todo/todo-list.ts";
 import * as __m1 from "../../plugins/foryou/for-you-list.ts";
-const { forYouLines } = __m1;
-import { parseVerdict, judgePrompt } from "../../plugins/foryou/proactive.ts";
 import * as __m2 from "../../plugins/foryou/proactive-store.ts";
-const { cardChoices } = __m2;
 import * as __m3 from "../../plugins/foryou/index.ts";
 // brook 2026-11-22 (/strip): these rules describe the full strip; lean (the default) folds it to one line each.
 { const { createJiti: cj } = await import("jiti"); (await cj(import.meta.url).import("../../plugins/shared/strip-registry.ts")).applyStripPreset("full", false); }
-const { unfinishedLines } = __m3;
 
 
 // Pi's widget map: insertion order, every set re-inserts the key at the end.

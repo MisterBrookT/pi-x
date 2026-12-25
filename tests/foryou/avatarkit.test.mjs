@@ -8,13 +8,6 @@ import { join } from "node:path";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
 const kit = await jiti.import("../../plugins/foryou/avatarkit.ts");
-const { parseVerdict, publicItem } = await jiti.import("../../plugins/foryou/proactive.ts");
-
-test("the judge's 'who' reaches the loop and the phone feed", () => {
-	const v = parseVerdict(JSON.stringify({ alerts: [{ title: "Reply to Oak", why: "asked", action: "reply", who: "Oak", for: "me", evidence: "@brook" }] }));
-	assert.deepEqual(v.alerts[0].who, { name: "Oak" });
-	assert.deepEqual(publicItem({ id: "1", title: "t", why: "w", action: "a", refs: [], source: "s", sourceKey: "", howToRead: "", status: "pending", at: "", who: { name: "Oak", source: "feishu" } }).who, { name: "Oak", source: "feishu" });
-});
 
 test("avatarkit caches a found photo and remembers a miss (initials) without refetching", () => {
 	process.env.PHI_HOME_OVERRIDE = mkdtempSync(join(tmpdir(), "ak-"));
@@ -27,12 +20,6 @@ test("avatarkit caches a found photo and remembers a miss (initials) without ref
 	assert.equal(calls, 2);
 	delete process.env.PHI_HOME_OVERRIDE;
 });
-
-test("a card's comment is its last note (no session status lines; brook 11-18)", async () => {
-	const { latestWord } = await jiti.import("../../plugins/foryou/proactive-store.ts");
-	assert.equal(latestWord({ id: "y", session: "s1", note: "- 2026-10-22: 10-22: done X" }).text, "done X");
-});
-
 
 test("aliases map an ambiguous or photo-less name to a real account", async () => {
 	const { writeFileSync, mkdirSync } = await import("node:fs");

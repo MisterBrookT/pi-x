@@ -1,7 +1,7 @@
 // 4u's side of the phone hub: its list event and /api/foryou routes. brook 12-14: no 4u session; a prompt from the list
 // goes to the meta session of the item's area, else the session brook has open, else the item stays (route.ts).
 import { quietly } from "../shared/stale.ts";
-import { doAllPrompt, dropLive, livePrompt, readLive, restoreLive, takeLive } from "./live-strip.ts";
+import { dropLive, livePrompt, readLive, restoreLive, takeLive } from "./live-strip.ts";
 import { bringBack, filteredView, isRule, setRule } from "./filtered.ts";
 import { addFeedback, filterLog } from "./filter-log.ts";
 import { watchFile, unwatchFile } from "node:fs";
@@ -44,7 +44,7 @@ const batchPrompt = (ids: string[], own: string, parts: string[]) =>
 	parts.map((p, i) => `--- ${i + 1}/${parts.length} ${ids[i]}\n${p}`).join("\n\n");
 
 export const forYouRelayAllowed = (path: string, method: string) =>
-	method === "POST" && (path === "/api/foryou/live/all/do" || path === "/api/foryou/batch" || /^\/api\/foryou\/live\/[A-Za-z0-9_-]{1,40}\/(reply|show|close|drop|restore)$/.test(path) || /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(dismiss|restore)$/.test(path)) ||
+	method === "POST" && (path === "/api/foryou/batch" || /^\/api\/foryou\/live\/[A-Za-z0-9_-]{1,40}\/(reply|show|close|drop|restore)$/.test(path) || /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(dismiss|restore)$/.test(path)) ||
 	method === "GET" && (path === "/api/foryou/filtered" || path === "/api/filter-log") || method === "POST" && path === "/api/filter-log/feedback" || method === "POST" && (path === "/api/foryou/filtered/rule" || /^\/api\/foryou\/filtered\/[A-Za-z0-9_-]{1,300}\/back$/.test(path)) ||
 	method === "GET" && (path === "/api/foryou" || path === "/api/foryou/memory" || path === "/api/foryou/people" || /^\/api\/foryou\/avatar\/[A-Za-z0-9_-]{1,400}$/.test(path)) || method === "POST" && (path === "/api/foryou/memory/seen" || path === "/api/foryou/memory/remove" || path === "/api/foryou/memory/edit") || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/(dismiss|done|card)$/.test(path) || method === "POST" && /^\/api\/foryou\/[A-Za-z0-9_-]{1,40}\/autonomy$/.test(path);
 
@@ -107,14 +107,6 @@ export const forYouHub = (options: ForYouHubOptions = {}): HubPlugin => hub => {
 				catch (e) { return e instanceof IntakeError ? { status: 400, body: { error: e.message } } : { status: 500, body: { error: String((e as Error)?.message ?? e) } }; }
 			}
 			// Live strip: asks that came in mid-thread. reply/show go to the routed session; close drops it (undoable).
-			// Do all: one turn for every waiting ask; rows clear as each is handled (loop made/closed, his reply).
-			if (method === "POST" && path === "/api/foryou/live/all/do") {
-				const list = readLive(dir), input = await body().catch(() => ({})) as any;
-				if (!list.length) return { status: 200, body: { ok: true, count: 0 } };
-				const t = target(list.map(a => a.id), input?.session);
-				if (!t || !hub.queue(t.id, doAllPrompt(list))) return kept;
-				return sent(t, { count: list.length });
-			}
 			// Drop on brook's word (long-press select on the phone): the item is closed ("brook ×"), restore reopens it.
 			const dropMatch = method === "POST" && path.match(/^\/api\/foryou\/live\/([A-Za-z0-9_-]{1,40})\/(drop|restore)$/);
 			if (dropMatch) {

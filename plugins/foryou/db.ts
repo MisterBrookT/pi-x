@@ -69,7 +69,6 @@ export function db(dir?: string): DatabaseSync {
 		CREATE UNIQUE INDEX IF NOT EXISTS people_name ON people(name COLLATE NOCASE);
 		CREATE TABLE IF NOT EXISTS people_alias(alias TEXT NOT NULL COLLATE NOCASE, person_id INTEGER NOT NULL, PRIMARY KEY(alias, person_id));
 		CREATE INDEX IF NOT EXISTS people_alias_person ON people_alias(person_id);`);
-	migrate1205(d);
 	dbs.set(p, d);
 	return d;
 }
@@ -290,44 +289,4 @@ export function prune(dir?: string, nowMs = Date.now()): { messages: number; tra
 	const traces = Number(d.prepare("UPDATE rounds SET prompt=NULL, raw=NULL WHERE started < ? AND (prompt IS NOT NULL OR raw IS NOT NULL)").run(ago(30)).changes);
 	const rounds = Number(d.prepare("DELETE FROM rounds WHERE started < ?").run(ago(90)).changes);
 	return { messages, traces, rounds };
-}
-
-// brook 12-05 (4u alerts B v2): one time, fold the old system alerts on foryou.db into the health runner's keys.
-//   - Mac load items (health-load, health-sim, health-launchd-*) close as "check removed".
-//   - The old self-reports get the runner's key: alert:4u-model -> health:4u-model, phi-nightly-pi -> health:pi-bump,
-//     phi-nightly(-flaky|-quarantine|-git) -> health:nightly, account:<id> -> health:accounts, phi-release-* -> health:release,
-//     alert:<chat> -> health:sources; phi-nightly-tests (the test-cost card, now a log line) closes as "check removed".
-//   - Duplicates since 11-20 (one per health key, and the 4u line notes per line) merge into the newest row: extra.count =
-//     how many there were, the others are deleted. An open one stays open (the next health run closes it if its check passes).
-const RENAME: [RegExp, string | null][] = [
-	[/^health-(load|sim|launchd-.*)$/, null], [/^phi-nightly-tests$/, null],
-	[/^alert:4u-model$/, "health:4u-model"], [/^phi-nightly-pi$/, "health:pi-bump"], [/^phi-nightly(-flaky|-quarantine|-git)?$/, "health:nightly"],
-	[/^account:/, "health:accounts"], [/^phi-release-/, "health:release"], [/^alert:/, "health:sources"],
-];
-export const newKey = (key: string): string | null | undefined => RENAME.find(([re]) => re.test(key))?.[1];
-
-export function migrate1205(d: DatabaseSync, at = new Date().toISOString()): { removed: number; renamed: number; merged: number } | undefined {
-	if (d.prepare("SELECT v FROM meta WHERE k='migrated_1205'").get()) return undefined;
-	const r = { removed: 0, renamed: 0, merged: 0 };
-	d.exec("BEGIN");
-	try {
-		for (const it of d.prepare("SELECT id, source_key, status FROM items WHERE source_key != ''").all() as { id: string; source_key: string; status: string }[]) {
-			const k = newKey(it.source_key);
-			if (k === undefined) continue;
-			if (k === null) { if (it.status === "open") { d.prepare("UPDATE items SET status='done', closed=?, closed_why='check removed', updated=? WHERE id=?").run(at, at, it.id); r.removed++; } continue; }
-			d.prepare("UPDATE items SET source='health', source_key=?, source_keys=? WHERE id=?").run(k, JSON.stringify([k]), it.id); r.renamed++;
-		}
-		const groups = d.prepare("SELECT source_key FROM items WHERE created >= '2026-11-20' AND (source_key LIKE 'health:%' OR source_key LIKE 'line:%') GROUP BY source_key HAVING count(*) > 1").all() as { source_key: string }[];
-		for (const { source_key } of groups) {
-			const rows = d.prepare("SELECT id, status, extra FROM items WHERE source_key=? AND created >= '2026-11-20' ORDER BY (status='open') DESC, created DESC").all(source_key) as { id: string; status: string; extra: string }[];
-			const [keep, ...rest] = rows;
-			let extra: Record<string, unknown> = {}; try { extra = JSON.parse(keep.extra || "{}"); } catch { /* */ }
-			d.prepare("UPDATE items SET extra=? WHERE id=?").run(JSON.stringify({ ...extra, count: rows.length, last_seen: at }), keep.id);
-			for (const x of rest) d.prepare("DELETE FROM items WHERE id=?").run(x.id);
-			r.merged += rest.length;
-		}
-		d.prepare("INSERT INTO meta(k,v) VALUES('migrated_1205', ?)").run(JSON.stringify({ at, ...r }));
-		d.exec("COMMIT");
-	} catch (e) { d.exec("ROLLBACK"); throw e; }
-	return r;
 }

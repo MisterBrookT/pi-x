@@ -15,7 +15,6 @@ import { DatabaseSync } from "node:sqlite";
 const tmp = () => mkdtempSync(join(tmpdir(), "fy-writers-"));
 const db = await import("../../plugins/foryou/db.ts");
 const round = await import("../../plugins/foryou/round.ts");
-const { addItem } = await import("../../plugins/foryou/items.ts");
 
 test("the round model cannot close a health item or a session note; it closes channel items", () => {
 	const dir = tmp();
@@ -56,30 +55,3 @@ test("an item row has no card columns any more; an old db loses them on open, ro
 	db.closeDb(dir);
 });
 
-// brook 2026-12-05 (item 5): "One-time migration on foryou.db: merge duplicate open/recent items (pi 1.x broke tests, 4u
-// model step failed, line note x7 on 11-21) into one per key; close Mac load items as 'check removed'; health items
-// whose check still fails stay open as one."
-test("migration: old alert keys become health keys, duplicates merge into one (count), Mac load closes as 'check removed'", () => {
-	const dir = tmp();
-	const old = new DatabaseSync(join(dir, "foryou.db"));
-	old.exec(`CREATE TABLE items(id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', urgency INTEGER NOT NULL DEFAULT 0,
-		owner TEXT NOT NULL DEFAULT '', owner_cwd TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', source_key TEXT NOT NULL DEFAULT '', source_keys TEXT NOT NULL DEFAULT '[]',
-		who TEXT NOT NULL DEFAULT '', verb TEXT NOT NULL DEFAULT '', refs TEXT NOT NULL DEFAULT '[]', created TEXT NOT NULL, closed TEXT NOT NULL DEFAULT '', closed_why TEXT NOT NULL DEFAULT '',
-		updated TEXT NOT NULL DEFAULT '', extra TEXT NOT NULL DEFAULT '{}');
-		CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT);`);
-	const add = (id, source, key, status, created) => old.prepare("INSERT INTO items(id,title,source,source_key,status,created) VALUES(?,?,?,?,?,?)").run(id, id, source, key, status, created);
-	add("p1", "phi nightly", "phi-nightly-pi", "done", "2026-11-30T00:00:00Z"); add("p2", "phi nightly", "phi-nightly-pi", "open", "2026-12-05T00:00:00Z");
-	add("m1", "4u", "alert:4u-model", "done", "2026-12-02T00:00:00Z"); add("m2", "4u", "alert:4u-model", "open", "2026-12-04T00:00:00Z");
-	add("l1", "phi health", "health-load", "open", "2026-12-05T08:00:00Z"); add("l2", "phi health", "health-load", "open", "2026-12-05T09:00:00Z");
-	for (let i = 0; i < 7; i++) add(`n${i}`, "4u", "line:mango", "done", `2026-11-21T0${i}:00:00Z`);
-	add("c1", "WeChat: K", "wechat:k", "done", "2026-11-21T00:00:00Z"); add("c2", "WeChat: K", "wechat:k", "done", "2026-11-22T00:00:00Z");
-	old.close();
-	const open = db.openItems(dir);
-	assert.deepEqual(open.map(i => [i.id, i.source, i.source_key]).sort(), [["m2", "health", "health:4u-model"], ["p2", "health", "health:pi-bump"]]);
-	assert.equal(open.find(i => i.id === "p2").extra.count, 2);
-	const all = db.allItems(dir);
-	assert.deepEqual(all.filter(i => i.source_key === "line:mango").map(i => i.extra.count), [7], "line notes x7 -> one");
-	assert.deepEqual(all.filter(i => /^l/.test(i.id)).map(i => i.closed_why), ["check removed", "check removed"], "Mac load: closed");
-	assert.equal(all.filter(i => i.source_key === "wechat:k").length, 2, "chat items are never merged");
-	db.closeDb(dir);
-});
