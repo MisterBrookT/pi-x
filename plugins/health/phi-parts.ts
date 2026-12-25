@@ -3,9 +3,10 @@ import { kvGet, logRead } from "../shared/phidb.ts";
 import { listItems } from "../foryou/items.ts";
 import { renderUsage, usageRows } from "./usage-counts.ts";
 import { devRepos, readDev } from "./dev-store.ts";
+import { ownersProblem } from "./owners.ts";
 import type { HealthParts } from "./home.ts";
 
-export const phiParts = (): HealthParts => ({ dev: readDev, repos: devRepos, procUsage: since => logRead("proc-usage", since), usage: () => renderUsage(usageRows()) });
+export const phiParts = (): HealthParts => ({ dev: readDev, repos: devRepos, procUsage: since => logRead("proc-usage", since), usage: () => renderUsage(usageRows()), owners: () => ownersProblem() });
 
 const line = (value: unknown) => String(value ?? "").replace(/\s+/g, " ").trim();
 /** The blockers /prompt-recap lists: open 4u items and the release state in phi.db. */

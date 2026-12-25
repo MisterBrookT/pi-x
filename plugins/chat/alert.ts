@@ -1,5 +1,5 @@
 // brook 12-10 (approved plan): a watchdog or health alert goes to the agent that owns it, not to brook's 4u list.
-// One fixed rule per alert, set by the sender (watch.toml `notify = "<session>"`, health runner OWNER): the same alert
+// One fixed rule per alert, set by the sender (watch.toml `notify = "<session>"`, health/owners.ts): the same alert
 // always reaches the same session. A session that is not running gets the alert in its chat inbox and is started, so
 // nothing waits on someone opening it. The owning session handles it.
 // CLI: scripts/alert.mjs. State: phi.db kv `alert-sent` (key -> last text sent) and `alert-started` (session -> ms).

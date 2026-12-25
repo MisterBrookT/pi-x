@@ -19,10 +19,10 @@ test("build scans use the app and extension repositories, not the config repo", 
 
 const route = async id => id === "s1" ? { name: "dev-loop", lead: "phi" } : {};
 
-test("an owned alert goes to the owner and its lead; an unowned one to the area meta", async () => {
+test("an owned alert goes to the owner and its lead; an unowned one to the lead of the list", async () => {
 	assert.deepEqual(await recipients({ repo: "MisterBrookT/phi", owner: "s1", kind: "red", text: "x" }, route), ["dev-loop", "phi"]);
-	assert.deepEqual(await recipients({ repo: "MisterBrookT/pi-x", owner: "gone", kind: "red", text: "x" }, route), ["tools"]);
-	assert.deepEqual(await recipients({ repo: "MisterBrookT/phi", kind: "red", text: "x" }, route), ["tools"]);
+	assert.deepEqual(await recipients({ repo: "MisterBrookT/pi-x", owner: "gone", kind: "red", text: "x" }, route, () => "main"), ["main"]);
+	assert.deepEqual(await recipients({ repo: "MisterBrookT/phi", kind: "red", text: "x" }, route, () => "main"), ["main"]);
 });
 
 test("a build alert is one line; a failed delivery throws so the scan does not mark it sent", async () => {

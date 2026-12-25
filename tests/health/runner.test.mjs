@@ -11,13 +11,14 @@ import { mkdtempSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+const owners = () => ({ lead: "main", repos: { phi: "app", "pi-x": "ext" }, checks: { memory: "ops", nightly: "app" }, skip: [], atOnce: 1 });
 const tmp = () => mkdtempSync(join(tmpdir(), "health-run-"));
 const db = await import("../../plugins/foryou/db.ts");
 const { applyResults, runChecks, CHECKS, checkAccounts, checkSources, checkModel, checkNightly, checkPiBump, checkRelease, HEALTH } = await import("../../plugins/health/runner.ts");
 
 test("health alerts never change the 4u list", async () => {
 	const dir = tmp(), old = db.insertItem({ title: "old health notice", source: HEALTH, sourceKey: "health:accounts" }, dir, { kind: "direct-prompt" });
-	await applyResults([{ id: "accounts", fail: "signed out" }, { id: "4u-model", fail: "model failed" }], async () => assert.fail("unowned alerts are not delivered"));
+	await applyResults([{ id: "accounts", fail: "signed out" }, { id: "4u-model", fail: "model failed" }], async () => assert.fail("unowned alerts are not delivered"), owners);
 	assert.deepEqual(db.openItems(dir).map(i => i.id), [old.id]);
 	assert.equal(db.getItem(old.id, dir).title, "old health notice");
 	db.closeDb(dir);
@@ -101,16 +102,14 @@ test("a red night on a reverted pi: main's own failure and the bump each say the
 
 // brook 12-10 (approved plan): "health check goes directly to corresponding agents, deterministic, by rule match".
 test("an owned check goes to its agent, not the 4u list; a pass sends 'fixed'", async () => {
-	const { OWNER } = await import("../../plugins/health/runner.ts");
-	assert.deepEqual(OWNER, { nightly: "phi", "pi-bump": "phi", release: "phi", "release-checks": "phi", memory: "hub", disk: "hub" });
 	const sent = [], deliver = async r => { sent.push(r); };
-	const r = await applyResults([{ id: "memory", fail: "swap 4 of 5 GB" }, { id: "nightly" }, { id: "accounts", fail: "apple is signed out" }], deliver);
-	assert.deepEqual(sent, [{ to: "hub", from: HEALTH, key: "memory", text: "swap 4 of 5 GB", daily: true }, { to: "phi", from: HEALTH, key: "nightly", text: "", fixed: true }]);
+	const r = await applyResults([{ id: "memory", fail: "swap 4 of 5 GB" }, { id: "nightly" }, { id: "accounts", fail: "apple is signed out" }], deliver, owners);
+	assert.deepEqual(sent, [{ to: "ops", from: HEALTH, key: "memory", text: "swap 4 of 5 GB", daily: true }, { to: "app", from: HEALTH, key: "nightly", text: "", fixed: true }]);
 	assert.deepEqual(r.sent, ["memory"]);
 });
 
 test("a nightly alert carries its run to delivery, so it is sent once per run", async () => {
 	const sent = [], deliver = async r => { sent.push(r); };
-	await applyResults([{ id: "nightly", fail: "nightly: red", run: "2026-12-16T20:12:14Z" }], deliver);
-	assert.deepEqual(sent, [{ to: "phi", from: HEALTH, key: "nightly", text: "nightly: red", run: "2026-12-16T20:12:14Z" }]);
+	await applyResults([{ id: "nightly", fail: "nightly: red", run: "2026-12-16T20:12:14Z" }], deliver, owners);
+	assert.deepEqual(sent, [{ to: "app", from: HEALTH, key: "nightly", text: "nightly: red", run: "2026-12-16T20:12:14Z" }]);
 });

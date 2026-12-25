@@ -21,7 +21,7 @@ async function outageTick() {
 	}, new Map<string, Record<string, unknown>>());
 	await scanOutages({ sessions: [...rows.values()] as import("./outages.ts").SessionHealth[], notify: async a => {
 		const { makeNotify } = await import("./builds.ts");
-		await makeNotify((await import("../chat/alert.ts")).deliverAlert, async () => ({ name: "tools", lead: undefined }))(a);
+		await makeNotify((await import("../chat/alert.ts")).deliverAlert, async () => ({}))(a);
 	} });
 }
 

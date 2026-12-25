@@ -43,7 +43,7 @@ test("phi is told once per outage and once when checks are back, also with a sle
 	const root = join(process.env.PHI_HOME, "chat"), dir = join(root, "phi"); mkdirSync(dir, { recursive: true });
 	writeFileSync(join(dir, "me.json"), JSON.stringify({ name: "phi", cwd: "/work/phi", pid: process.pid, session: "s1", at: Date.now(), status: "idle", doing: "" }));
 	const said = [];
-	const scan = async (at, now, o) => { await applyResults([{ id: "release-checks", ...check(at, now, o) }], async r => { assert.equal(r.from, HEALTH); const a = await deliverAlert(r, { root, now, launch: async () => {} }); if (a.status === "sent" || a.status === "fixed") said.push(a.status); }); };
+	const scan = async (at, now, o) => { await applyResults([{ id: "release-checks", ...check(at, now, o) }], async r => { assert.equal(r.from, HEALTH); const a = await deliverAlert(r, { root, now, launch: async () => {} }); if (a.status === "sent" || a.status === "fixed") said.push(a.status); }, () => ({ lead: "phi", repos: {}, checks: { "release-checks": "phi" }, skip: [], atOnce: 1 })); };
 	await scan(T, T + 10 * MIN); assert.deepEqual(said, []);
 	for (let m = 40; m <= 10 * 60; m += 10) await scan(T, T + m * MIN);
 	assert.deepEqual(said, ["sent"], "57 scans over 9 hours");
