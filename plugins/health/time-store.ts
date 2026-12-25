@@ -137,8 +137,9 @@ export type DbRow = Row & { cwd: string; file: string; name: string };
 /** Rows since `from` (ms), optional repo filter (substring of cwd), each with its session's name. */
 export function rowsSince(from: number, repo = ""): DbRow[] {
 	const d = open();
-	// Files indexed before names were kept: read the name once (only files with rows in range).
-	for (const { path } of d.prepare("SELECT DISTINCT f.path FROM time_files f JOIN time_calls c ON c.file = f.path WHERE f.name IS NULL AND c.at >= ?").all(from) as { path: string }[]) d.prepare("UPDATE time_files SET name=? WHERE path=?").run(nameOf(path), path);
+	// Files indexed before names were kept: read the name once. last_at is never before a file's newest row, so this small table is enough
+	// (2026-12-25: finding them through time_calls took 27 to 31 s from a cold disk, and found none).
+	for (const { path } of d.prepare("SELECT path FROM time_files WHERE name IS NULL AND last_at >= ?").all(from) as { path: string }[]) d.prepare("UPDATE time_files SET name=? WHERE path=?").run(nameOf(path), path);
 	const q = "SELECT c.file, c.session, c.cwd, COALESCE(f.name, '') AS name, c.at, c.tool, c.cat, c.kind, c.cmd, c.sec, c.out FROM time_calls c LEFT JOIN time_files f ON f.path = c.file WHERE c.at >= ?" + (repo ? " AND c.cwd LIKE ?" : "") + " ORDER BY c.at"; // the at index; callers group by file (the file index made this a full scan, ~60 s)
 	return (repo ? d.prepare(q).all(from, `%${repo}%`) : d.prepare(q).all(from)) as any;
 }
