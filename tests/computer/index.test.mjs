@@ -255,6 +255,23 @@ test("a failing script still returns the trace of what already ran", async () =>
 	assert.match(result.content[0].text, /Error: late failure/);
 });
 
+test("an unreadable TCC database does not block: the helper's own permission check decides", async () => {
+	const backend = createFakeBackend();
+	let tool;
+	registerComputer(
+		{
+			events: createEventBus(),
+			registerTool: (v) => { tool = v; },
+			registerCommand: () => {},
+			on: () => {},
+			exec: async () => ({ code: 1, stdout: "", stderr: "unable to open database file" }),
+		},
+		{ backend: backend.module },
+	);
+	await tool.execute("c1", { script: "return 1;" }, undefined, undefined, { mode: "tui", ui: {} });
+	assert.equal(backend.setupCalls(), 1, "the helper's setup runs and checks the permissions itself");
+});
+
 test("a missing permission blocks the script before the backend is touched", async () => {
 	const backend = createFakeBackend();
 	let tool;

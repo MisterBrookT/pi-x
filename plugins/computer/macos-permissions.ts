@@ -86,14 +86,6 @@ async function registerPermissions(signal?: AbortSignal): Promise<void> {
 	await macosHelper.command("registerPermissions", {}, { signal, timeoutMs: 15_000 });
 }
 
-/** pix.app has both permissions, or it would not be in use: a backend started before the grant keeps its old answer. */
-async function recheckInPix(signal?: AbortSignal): Promise<PermissionStatus> {
-	await macosHelper.restart(signal);
-	const status = await checkPermissions(signal);
-	if (status.accessibility && status.screenRecording) return status;
-	throw new Error(`pix.app says it has its permissions, but its computer-use backend does not (${permissionStatusSummary(status)}).`);
-}
-
 export async function ensureMacosReady(
 	ctx: ExtensionContext,
 	state: PlatformReadyState,
@@ -101,7 +93,7 @@ export async function ensureMacosReady(
 ): Promise<PlatformReadyState> {
 	await macosHelper.ensureInstalled(signal);
 	if (!(await macosHelper.ensureDaemon(signal))) {
-		throw new Error(`pi-computer-use helper app daemon did not start. Helper app: ${macosHelper.appPath}`);
+		throw new Error(`pi-computer-use helper app daemon did not start. Helper app: ${HELPER_APP_PATH}`);
 	}
 	const helperDiagnostics = await macosHelper.ensureProtocol(signal);
 	assertPlatformArchitecture("macOS", helperDiagnostics);
@@ -118,11 +110,6 @@ export async function ensureMacosReady(
 
 	let permissionStatus = await checkPermissions(signal);
 	let lastPermissionCheckAt = now;
-
-	if (macosHelper.appPath !== HELPER_APP_PATH && !(permissionStatus.accessibility && permissionStatus.screenRecording)) {
-		permissionStatus = await recheckInPix(signal);
-		lastPermissionCheckAt = Date.now();
-	}
 
 	if (!permissionStatus.accessibility || !permissionStatus.screenRecording) {
 		// Attribution "caller" means the helper is not running as the

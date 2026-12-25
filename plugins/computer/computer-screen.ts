@@ -16,7 +16,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from "node
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { PixApp, Tool } from "../../apps/pix/client.ts";
 
 export interface ScreenLine {
 	text: string;
@@ -142,7 +141,7 @@ export const mainWindow = (flat: string): [number, number, number, number] => {
 };
 
 /** Build a small Swift helper once (rebuilt when its source changes). */
-const helper = async (name: Exclude<Tool, "desk">): Promise<string> => {
+const helper = async (name: "ocr" | "click" | "keys" | "clip" | "appshot"): Promise<string> => {
 	const src = join(NATIVE, `${name}.swift`);
 	const bin = join(CACHE, name);
 	if (!existsSync(bin) || statSync(src).mtimeMs > statSync(bin).mtimeMs) {
@@ -184,99 +183,53 @@ export const keystrokeScript = (keys: string[]): string => {
 
 const pngWidth = (path: string): number => readFileSync(path).readUInt32BE(16);
 
-/** What screen mode asks of macOS. Two ways: started from Pi (its permissions), or inside pix.app (the app's own). */
-export interface MacDesk {
-	helper(name: Exclude<Tool, "desk">, args: string[]): Promise<string>;
-	/** `<name>, <pid>` of the app in front. */
-	front(): Promise<string>;
-	pid(app: string): Promise<string>;
-	/** Open the app, or bring its window back. */
-	open(app: string): Promise<void>;
-	raise(pid: number): Promise<void>;
-	/** Position and size of every window: the flat list mainWindow() reads. */
-	windows(app: string, pid?: number): Promise<string>;
-	/** A chord for the app in front. */
-	chord(keys: string[]): Promise<void>;
-	/** A picture of a screen rect when the app's own windows gave none; absent = no second way. */
-	region?(rect: string, image: string): Promise<void>;
-}
-
-/** System Events process specifier: by exact pid when known (two "Google Chrome" processes), else by name. */
-const proc = (app: string, pid?: number) => (pid ? `(first process whose unix id is ${pid})` : `process ${JSON.stringify(app)}`);
-
-const piDesk: MacDesk = {
-	helper: async (name, args) => run(await helper(name), args),
-	front: async () => (await osa('tell application "System Events" to tell (first process whose frontmost is true) to get {name, unix id}')).trim(),
-	pid: async (app) => (await osa(`tell application "System Events" to get unix id of first process whose name is ${JSON.stringify(app)}`)).trim(),
-	async open(app) { await osa(`tell application ${JSON.stringify(app)} to reopen`, `tell application ${JSON.stringify(app)} to activate`); },
-	async raise(pid) { await osa(`tell application "System Events" to set frontmost of ${proc("", pid)} to true`); },
-	windows: async (app, pid) => (await osa(`tell application "System Events" to tell ${proc(app, pid)} to get {position, size} of every window`)).replace(/\s/g, ""),
-	async chord(keys) { await osa(keystrokeScript(keys)); },
-	async region(rect, image) { await run("screencapture", ["-x", `-R${rect}`, image]); },
-};
-
-/** Through pix.app, without AppleScript: that would need one more permission (Automation). */
-export const pixDesk = (app: Pick<PixApp, "tool">): MacDesk => {
-	const desk = async (...args: string[]) => (await app.tool("desk", args)).trim();
-	return {
-		helper: (name, args) => app.tool(name, args),
-		front: () => desk("front"),
-		pid: (name) => desk("pid", name),
-		async open(name) { await desk("open", name); },
-		async raise(pid) { await desk("raise", String(pid)); },
-		async windows(name, pid) {
-			const rows = (await desk("windows", pid ? String(pid) : await desk("pid", name))).split("\n").filter(Boolean).map((row) => row.split(","));
-			if (!rows.length) throw new Error(`${name} has no window.`);
-			return [...rows.map((r) => r.slice(0, 2)), ...rows.map((r) => r.slice(2))].flat().join(",");
-		},
-		async chord(keys) { await app.tool("keys", [(await desk("front")).split(", ").at(-1) ?? "", ...keyArgs(keys)]); },
-	};
-};
-
-export const macDesk = (app?: PixApp): MacDesk => (app ? pixDesk(app) : piDesk);
-
-export const macScreenOperations = (mac: MacDesk): ScreenOperations => {
+export const macScreenOperations = (): ScreenOperations => {
 	const dir = mkdtempSync(join(tmpdir(), "phi-screen-"));
 	let shots = 0;
 	const pids = new Map<string, string>();
 	const pidOf = async (app: string) => {
 		const known = pids.get(app);
 		if (known) return known;
-		const pid = await mac.pid(app);
+		const pid = (await osa(`tell application "System Events" to get unix id of first process whose name is ${JSON.stringify(app)}`)).trim();
 		if (!/^\d+$/.test(pid)) throw new Error(`${app} is not running.`);
 		pids.set(app, pid);
 		return pid;
 	};
 	/** Keys go to the app's process (works while it is behind; verified with WeChat 4.x), else the front app. */
 	const chord = async (keys: string[], app?: string) => {
-		if (app) await mac.helper("keys", [await pidOf(app), ...keyArgs(keys)]);
-		else await mac.chord(keys);
+		if (app) await run(await helper("keys"), [await pidOf(app), ...keyArgs(keys)]);
+		else await osa(keystrokeScript(keys));
 	};
+	/** System Events process specifier: by exact pid when known (two "Google Chrome" processes), else by name. */
+	const proc = (app: string, pid?: number) => (pid ? `(first process whose unix id is ${pid})` : `process ${JSON.stringify(app)}`);
 	return {
 		background: true,
 		pidAware: true,
 		async activate(app, pid) {
-			const locked = await mac.helper("click", ["locked"]).then(() => true, () => false);
+			const click = await helper("click");
+			const locked = await run(click, ["locked"]).then(() => true, () => false);
 			if (locked) throw new Error("The Mac screen is locked; screen-mode apps cannot be read.");
-			if (pid) await mac.raise(pid);
-			else await mac.open(app);
+			if (pid) await osa(`tell application "System Events" to set frontmost of ${proc(app, pid)} to true`);
+			else await osa(`tell application ${JSON.stringify(app)} to reopen`, `tell application ${JSON.stringify(app)} to activate`);
 			for (let i = 0; i < 10; i += 1) {
-				const front = await mac.front();
-				if (pid ? front.endsWith(`, ${pid}`) : front.startsWith(`${app},`) || front.endsWith(`, ${await pidOf(app).catch(() => "not started yet")}`)) return;
+				const front = (await osa('tell application "System Events" to tell (first process whose frontmost is true) to get {name, unix id}')).trim();
+				if (pid ? front.endsWith(`, ${pid}`) : front.startsWith(`${app},`)) return;
 				await new Promise((r) => setTimeout(r, 300));
 			}
 			throw new Error(`${app} did not come to the front.`);
 		},
 		async capture(app, pid) {
 			// A background window captures blank, so read the region while the app is frontmost.
-			const [x, y, w, h] = mainWindow(await mac.windows(app, pid));
+			const all = (await osa(`tell application "System Events" to tell ${proc(app, pid)} to get {position, size} of every window`)).replace(/\s/g, "");
+			const [x, y, w, h] = mainWindow(all);
 			shots += 1;
 			const image = join(dir, `shot-${shots}.png`);
 			// The app's own windows, so the Phi privacy cover (which hides the screen) cannot blank the picture; else the region.
-			const own = mac.helper("appshot", [pid ? String(pid) : await pidOf(app), String(x), String(y), String(w), String(h), image]);
-			await (mac.region ? own.catch(() => mac.region?.([x, y, w, h].join(","), image)) : own);
+			const own = await run(await helper("appshot"), [pid ? String(pid) : await pidOf(app), String(x), String(y), String(w), String(h), image]).then(() => true, () => false);
+			if (!own) await run("screencapture", ["-x", `-R${x},${y},${w},${h}`, image]);
 			const scale = pngWidth(image) / w;
-			const lines = (await mac.helper("ocr", [image]))
+			const ocr = await helper("ocr");
+			const lines = (await run(ocr, [image]))
 				.split("\n")
 				.filter((l) => l.trim())
 				.map((l) => JSON.parse(l) as ScreenLine)
@@ -286,21 +239,22 @@ export const macScreenOperations = (mac: MacDesk): ScreenOperations => {
 		},
 		async click(x, y) {
 			// System Events "click at" is refused by some apps (WeChat: -25208); post a real HID click.
-			await mac.helper("click", [String(Math.round(x)), String(Math.round(y))]);
+			await run(await helper("click"), [String(Math.round(x)), String(Math.round(y))]);
 		},
 		async keys(keys, app) {
 			await chord(keys, app);
 		},
 		async paste(text, app) {
 			// Save every pasteboard item and type (images, files, rich text), not just plain text.
+			const clip = await helper("clip");
 			const saved = join(dir, `clip-${Date.now()}.plist`);
-			const kept = await mac.helper("clip", ["save", saved]).then(() => true, () => false);
+			const kept = await run(clip, ["save", saved]).then(() => true, () => false);
 			try {
 				await run("pbcopy", [], text);
 				await chord(["cmd", "v"], app);
 				await new Promise((r) => setTimeout(r, 400));
 			} finally {
-				if (kept) await mac.helper("clip", ["restore", saved]).catch(() => {});
+				if (kept) await run(clip, ["restore", saved]).catch(() => {});
 			}
 		},
 		sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
