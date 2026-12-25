@@ -37,7 +37,7 @@ test("brook 11-09: chat action=board returns the open sessions (with session id)
 	t.after(() => peer.close());
 	const handlers = {}, tools = {};
 	registerChat({ events: { on() {}, emit() {} }, on: (e, f) => { (handlers[e] ??= []).push(f); }, registerTool: x => { tools[x.name] = x; }, registerMessageRenderer() {}, sendMessage() {}, getSessionName: () => "for-you" });
-	const ctx = { cwd: "/for-you", hasUI: false, ui: { setStatus() {} } };
+	const ctx = { cwd: "/for-you", hasUI: false, sessionManager: { getSessionId: () => "FY1" }, ui: { setStatus() {} } };
 	for (const f of handlers.session_start) f({}, ctx);
 	t.after(() => { for (const f of handlers.session_shutdown) f({}, ctx); });
 	const r = (await tools.chat.execute("1", { action: "board" }, undefined, undefined, ctx)).content[0].text;

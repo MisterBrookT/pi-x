@@ -172,6 +172,7 @@ const SESSION_READ_ALLOWED = {
 	"agents/index.ts": "restore the role once on session_start",
 	"agents/run.ts": "restore the subagent's run token once on session_start",
 	"core/session-cache.ts": "Phi's own memoized helper",
+	"shared/kept.ts": "which kept messages the session has: on session_start, when a turn has ended, and per message sent",
 	"shared/session-cache.ts": "the one memoized helper",
 	"context/index.ts": "/context command and alt+e export, run on demand",
 	"core/capabilities.ts": "restore on session_start / tree change",
