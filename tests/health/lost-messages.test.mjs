@@ -31,3 +31,21 @@ test("a message that is nowhere is lost; arrived, waiting, kept and talk-mode on
 	assert.match((await check(at + 3 * HOUR)).fail, /^2 chat messages/);
 	assert.deepEqual(await check(at + 26 * HOUR), {}, "a day later it is no news");
 });
+
+test("an old lost message that leaves the 24 h does not change the alert; a newly lost one does", async () => {
+	const base = mkdtempSync(join(tmpdir(), "lost-")), root = join(base, "chat"), sessions = join(base, "sessions"), dir = join(sessions, "--w-c--");
+	mkdirSync(dir, { recursive: true }); mkdirSync(join(root, "c"), { recursive: true });
+	writeFileSync(join(root, "c/me.json"), JSON.stringify({ name: "c", cwd: "/w/c", pid: 1, session: "S2", at: 0 }));
+	writeFileSync(join(dir, "x_S2.jsonl"), "{\"type\":\"session\"}\n");
+	const stamp = ms => new Date(ms).toLocaleString("sv-SE"), now = Date.now(), log = [now - 23 * HOUR, now - 2 * HOUR], check = at => checkLostMessages({ now: at, root, sessions });
+	const write = () => writeFileSync(join(root, "log.md"), log.map((ms, i) => `### ${stamp(ms)}, a → c\n\ntext ${i}\n\n`).join(""));
+	kvSet("health-lost-messages", null); write();
+	const first = await check(now);
+	assert.match(first.fail, /^2 chat messages/);
+	const aged = await check(now + 2 * HOUR);
+	assert.equal(aged.fail, first.fail, "one aged out: the same text");
+	assert.deepEqual([first.run, aged.run], [stamp(log[1]), stamp(log[1])]);
+	log.push(now + 2 * HOUR); write();
+	const later = await check(now + 4 * HOUR);
+	assert.match(later.fail, /^2 chat messages/); assert.equal(later.run, stamp(log[2])); assert.notEqual(later.fail, first.fail);
+});
