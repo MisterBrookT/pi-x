@@ -3,6 +3,7 @@
 // real keychain item 'Claude Code-credentials' (malformed) although the test passed a fake key. Rule: every other test in
 // tests/phi-anthropic passes with a `security` that fails loudly and logs each call; a test needing a login
 // uses fake-claude-login.mjs (its own PHI_HOME-scoped profile and stub).
+import "../helpers/real-temp.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
