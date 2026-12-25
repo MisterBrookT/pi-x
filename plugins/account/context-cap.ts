@@ -35,15 +35,14 @@ function policy(): ContextPolicy {
   cached = { file, stamp, value };
   return value;
 }
-export function contextLimit(model?: { provider?: string; id?: string }): number {
-  const p = policy();
+export function contextLimit(model?: { provider?: string; id?: string }, p = policy()): number {
   return p.overrides[`${model?.provider}/${model?.id}`] ?? p.base;
 }
 const WRAPPED = Symbol.for("phi.contextCap");
 const GENERATION = Symbol("all-physical-context-cap");
 
 const mtime = (f: string) => { try { return `${f}:${statSync(f).mtimeMs}`; } catch { return `${f}:missing`; } };
-const shouldCap = (m: any) => (m?.contextWindow ?? 0) > contextLimit(m);
+const shouldCap = (m: any, p = policy()) => (m?.contextWindow ?? 0) > contextLimit(m, p);
 
 // Real windows by provider/id, kept the first time a model is seen: the catalog can hand out the same object the session
 // holds, so after a cap is written in place the catalog no longer knows the real value.
@@ -63,7 +62,7 @@ export function capContext<T extends { contextWindow?: number }>(model: T): T {
   else if (currentProvider((model as { provider?: string })?.provider ?? "") === PROVIDERS.auto.current) model.contextWindow = contextLimit(model as { id?: string; provider?: string });
   return model;
 }
-const capped = (m: any) => (remember(m), shouldCap(m) ? { ...m, contextWindow: contextLimit(m) } : m);
+const capped = (m: any, p = policy()) => (remember(m), shouldCap(m, p) ? { ...m, contextWindow: contextLimit(m, p) } : m);
 
 /** Wrap the catalog so every lookup is capped. Returns true when the wrap is in place.
  * The catalog object outlives /reload, and so did the first wrap with the limit it was built with (brook 11-14: the
@@ -71,7 +70,8 @@ const capped = (m: any) => (remember(m), shouldCap(m) ? { ...m, contextWindow: c
 const ORIG = Symbol.for("phi.contextCap.orig");
 // brook 12-19: getModel returns one model (or undefined), the others a list. The getAvailable pair is async and reads the
 // providers directly, past getModels; the model picker and the available list come from it.
-const capResult = (r: unknown): unknown => r instanceof Promise ? r.then(capResult) : Array.isArray(r) ? r.map(capped) : r ? capped(r) : r;
+const cappedAll = (list: unknown[]) => { const p = policy(); return list.map(m => capped(m, p)); };
+const capResult = (r: unknown): unknown => r instanceof Promise ? r.then(capResult) : Array.isArray(r) ? cappedAll(r) : r ? capped(r) : r;
 const wrap = (models: object, orig: (...a: unknown[]) => unknown) => (...a: unknown[]) => capResult(orig.apply(models, a));
 export function installContextCap(registry: any): boolean {
   const models = registry?.runtime?.models;
