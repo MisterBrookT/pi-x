@@ -7,7 +7,7 @@ import { launchPi, piCommand } from "../shared/launch.ts";
 import { PHI_TMUX, tmuxServer } from "../shared/tmux-server.ts";
 import { sessionRole } from "../shared/session-role.ts";
 import { kvGet } from "../shared/phidb.ts";
-import { read } from "../../state/index.ts";
+import { read } from "../shared/event-log.ts";
 import { livePiPid } from "../chat/live-session-id.ts";
 
 const run = promisify(execFile);
@@ -22,7 +22,7 @@ type Options = { socket?: string; hub?: Hub; timeoutMs?: number; saved?: (id: st
 
 // A name match wins; else read only the first line of each file and match the header id (names can carry another id).
 export async function findSessionFile(id: string, sessionsDir?: string): Promise<string | undefined> {
-	const { sessionFileById, remoteSessionsDir } = await import("../remote/mac/remote-mac.ts");
+	const { sessionFileById, remoteSessionsDir } = await import("../shared/session-file.ts");
 	const dir = sessionsDir ?? remoteSessionsDir;
 	const named = await sessionFileById(id, dir);
 	if (named) return named;

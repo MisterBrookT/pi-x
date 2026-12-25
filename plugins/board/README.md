@@ -1,7 +1,7 @@
 # board
 
 A whiteboard tab on the new phi page (brook 12-12: "web and file are in phi, board is a plugin"). It is a tab kind
-(`tabKind`, base `docs/page-plugins.md`), opened from the sidebar's + menu (New Board).
+(`tabKind`, base `phi/docs/page-plugins.md`), opened from the sidebar's + menu (New Board).
 
 - Drawing: perfect-freehand (npm, MIT, vendored as `web/freehand.ts`) on a plain canvas. Apple Pencil pressure from
   pointer events (`pointerType` pen, `pressure`); mouse and finger get simulated pressure.

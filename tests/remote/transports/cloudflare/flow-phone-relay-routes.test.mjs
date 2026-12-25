@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { pageRoutes, sessionRoutes } from "../../../../plugins/remote/api/session-routes.ts";
 import { remoteAppHtml } from "../../../../plugins/remote/web/build.ts";
 import { relayAllowed } from "../../../../plugins/remote/transports/cloudflare/relay-agent.ts";
-import { registerHubPlugin } from "../../../../plugins/core/hub-plugin.ts";
+import { registerHubPlugin } from "../../../../plugins/shared/hub-plugin.ts";
 import { forYouRelayAllowed } from "../../../../plugins/foryou/hub.ts";
 import { behaviorRelayAllowed } from "../../../../plugins/question/behavior.ts";
 import { relay as accountsRelayAllowed } from "../../../../plugins/account/hub.ts";

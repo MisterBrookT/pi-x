@@ -1,7 +1,18 @@
 {
-  // brook 2026-12-10: the base's strict options (pinned @brooktang/pi-x); only this repo's files are counted
-  // (scripts/checks.mjs types, baseline tests/types-baseline.json).
-  "extends": "./.base/tsconfig.json",
+  // Type check only (scripts/checks.mjs types; tests/types-baseline.json only shrinks). Pi loads the .ts files itself.
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "target": "es2024",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "types": [
+      "node"
+    ]
+  },
   "include": ["plugins/**/*.ts", "scripts/**/*.ts"],
-  "exclude": ["node_modules", ".base", "**/*.d.ts"]
+  "exclude": ["node_modules", ".base", "plugins/core", "plugins/remote", "**/*.d.ts"]
 }

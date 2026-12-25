@@ -21,7 +21,7 @@ writeFileSync(join(T, "config.json"), JSON.stringify({ accounts: [{ id: "cx", la
 const K = await import("../../plugins/account/accounts.ts");
 const H = await import("../../plugins/account/hub.ts");
 const { accountRows } = await import("../../plugins/account/account-rows.ts");
-const { registerHubPlugin } = await import("../../plugins/core/hub-plugin.ts");
+const { registerHubPlugin } = await import("../../plugins/shared/hub-plugin.ts");
 const { relayAllowed } = await import("../../plugins/remote/transports/cloudflare/relay-agent.ts");
 
 /** A fake tmux: records each call; has-session answers from `live`. */

@@ -25,7 +25,7 @@ test("session events with model land in the log; folding gives model and status"
 	fire("turn_end", { message: { role: "assistant", model: "claude-opus-4-6", provider: "phi-anthropic" } });
 	fire("turn_end", { message: { role: "assistant", model: "claude-opus-4-6", provider: "phi-anthropic" } });
 	assert.equal(sessions()["sess-1"].model, "claude-opus-4-6", "an alias selection is replaced by the model that answered");
-	const { read } = await import("../../state/index.ts");
+	const { read } = await import("../../plugins/shared/event-log.ts");
 	assert.equal(read("session", "sess-1").filter(e => e.event === "model").length, 2, "only changes are events");
 	fire("session_shutdown");
 	assert.equal(sessions()["sess-1"].status, "ended");
@@ -42,7 +42,7 @@ test("a writer failure never throws into Pi", async () => {
 // tool; a session's own id is never its parent.
 test("started names the parent: helper path first, else the inherited PI_SESSION_ID, never its own id", async () => {
 	process.env.STATE_EVENTS = mkdtempSync(join(tmpdir(), "state-"));
-	const { read } = await import("../../state/index.ts");
+	const { read } = await import("../../plugins/shared/event-log.ts");
 	const plugin = (await import("../../plugins/state/index.ts")).default;
 	const start = (id, file, env) => {
 		const saved = process.env.PI_SESSION_ID;

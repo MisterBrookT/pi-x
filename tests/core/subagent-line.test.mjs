@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { subagentLine } from "../../plugins/core/subagent-line.ts";
 import { clock, createTracker } from "../../plugins/shared/tracker.ts";
 import { phoneRows, widgetLines } from "../../plugins/subagents/subagent-widget.ts";
-import { publishSubagentChecks } from "../../plugins/core/subagent-line.ts";
+import { publishSubagentChecks } from "../../plugins/shared/subagent-line.ts";
 
 const at = (h, m) => new Date(2026, 10, 10, h, m).getTime();
 

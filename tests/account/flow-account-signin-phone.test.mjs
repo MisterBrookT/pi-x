@@ -24,7 +24,7 @@ const K = await import("../../plugins/account/accounts.ts");
 const H = await import("../../plugins/account/hub.ts");
 const { accountRows } = await import("../../plugins/account/account-rows.ts");
 const { checkFinished } = await import("../../plugins/account/signin.ts");
-const { registerHubPlugin } = await import("../../plugins/core/hub-plugin.ts");
+const { registerHubPlugin } = await import("../../plugins/shared/hub-plugin.ts");
 const { relayAllowed } = await import("../../plugins/remote/transports/cloudflare/relay-agent.ts");
 
 // What the logins print (captured 12-19 on this Mac: codex 0.163 --device-auth, claude auth login; agy from its --help text).

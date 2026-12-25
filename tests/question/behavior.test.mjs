@@ -37,7 +37,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 		const { startRemoteHub } = await import("../../plugins/remote/hub/remote-hub.ts");
 		const { behaviorHub, behaviorRelayAllowed } = await import("../../plugins/question/behavior.ts");
 		const { relayAllowed } = await import("../../plugins/remote/transports/cloudflare/relay-agent.ts");
-		const { registerHubPlugin } = await import("../../plugins/core/hub-plugin.ts");
+		const { registerHubPlugin } = await import("../../plugins/shared/hub-plugin.ts");
 		setKnobs({});
 		registerHubPlugin("behavior", behaviorHub(), behaviorRelayAllowed);
 		assert.ok(relayAllowed("/api/behavior", "POST") && relayAllowed("/api/behavior", "GET"), "relay forwards it");

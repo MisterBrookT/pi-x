@@ -19,7 +19,7 @@ const { remoteRelayWebScript } = await import("../../plugins/remote/web/remote-r
 const { startRemoteRelayAgent } = await import("../../plugins/remote/transports/cloudflare/relay-agent.ts");
 const { startRemoteHub } = await import("../../plugins/remote/hub/remote-hub.ts");
 const { forYouHub, forYouRelayAllowed } = await import("../../plugins/foryou/hub.ts");
-const { registerHubPlugin } = await import("../../plugins/core/hub-plugin.ts");
+const { registerHubPlugin } = await import("../../plugins/shared/hub-plugin.ts");
 const { addItem } = await import("../../plugins/foryou/items.ts");
 
 /* A phone on cellular/Wi-Fi to the Worker and on to the Mac: each relay hop waits LAG ms. */

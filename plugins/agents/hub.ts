@@ -9,7 +9,7 @@
 //   POST /api/agents/runs/<id>/error           { token, error: crashed | failed | bad_result }
 //   POST /api/agents/runs/<id>/answer          { option, token? }
 //   POST /api/agents/runs/<id>/cancel          { reason? }
-import type { HubContext, HubPlugin, HubRouteResult, RelayRule } from "../core/hub-plugin.ts";
+import type { HubContext, HubPlugin, HubRouteResult, RelayRule } from "../shared/hub-plugin.ts";
 import { ConfigError, loadAgents, loadWorkflows, type Agents, type Workflows } from "./config.ts";
 import { createRunner, type Runner, type RunnerOptions } from "./runner.ts";
 import { workflowsOn } from "./settings.ts";

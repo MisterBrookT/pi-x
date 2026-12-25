@@ -1,6 +1,6 @@
 // /health on the phone page (brook 12-19): GET /api/health and /api/health/<view>[/<args>] answer the same sections the
 // terminal shows (home.ts), as JSON; the relay forwards them. Read-only: the last saved result (saved-views.ts).
-import type { HubPlugin, RelayRule } from "../core/hub-plugin.ts";
+import type { HubPlugin, RelayRule } from "../shared/hub-plugin.ts";
 import { VIEWS } from "./home.ts";
 import { savedView } from "./saved-views.ts";
 import type { Section } from "./view.ts";

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { addLive } from "../helpers/fy-live.mjs";
 import { forYouHub, forYouRelayAllowed } from "../../plugins/foryou/hub.ts";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
-import { registerHubPlugin } from "../../plugins/core/hub-plugin.ts";
+import { registerHubPlugin } from "../../plugins/shared/hub-plugin.ts";
 
 test("iPad 1180: ↓ on the empty composer selects the 4u strip's first item; ↓ with text stays in the input", async (t) => {
 	const { chromium } = await import("playwright");

@@ -15,7 +15,7 @@ import { filterLog, readableText, shortError, feedbackForPrompt, addFeedback } f
 import { forYouHub, forYouRelayAllowed } from "../../plugins/foryou/hub.ts";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
 import { relayAllowed } from "../../plugins/remote/transports/cloudflare/relay-agent.ts";
-import { registerHubPlugin } from "../../plugins/core/hub-plugin.ts";
+import { registerHubPlugin } from "../../plugins/shared/hub-plugin.ts";
 
 // The fixture is written relative to the real clock, whole hours (rule drops group per hour): the phone test goes through the hub, which counts "last 24 h" from now.
 const NOW = Math.ceil(Date.now() / 3_600_000) * 3_600_000, SHIFT = NOW - Date.parse("2026-11-15T11:00:00Z");

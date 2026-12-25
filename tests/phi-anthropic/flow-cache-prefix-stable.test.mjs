@@ -15,7 +15,7 @@ import { fakeClaudeLogin } from "./fake-claude-login.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-cache-prefix-"));
 writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "brook", configDir: fakeClaudeLogin(process.env.PHI_HOME) }] }));
 const { createPhiAnthropicStream } = await import("../../plugins/phi-anthropic/stream.ts");
-const { setFastModeEnabled } = await import("../../plugins/core/fast-mode.ts");
+const { setFastModeEnabled } = await import("../../plugins/shared/fast-mode.ts");
 
 const SSE = [
   `event: message_start\ndata: ${JSON.stringify({ type: "message_start", message: { usage: { input_tokens: 1, output_tokens: 0 } } })}\n\n`,

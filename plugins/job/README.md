@@ -14,4 +14,4 @@ Files: `adopt-running.ts`, `config.ts`, `index.ts`, `memory.ts`, `slots.ts`, `su
 ## Ownership
 
 - **Writes:** nothing of its own.
-- **Check:** `npm run doctor` (subagent config line); `node scripts/test-run.mjs --area job/subagents`.
+- **Check:** `npm --prefix ~/.phi/live run doctor` (subagent config line); `node scripts/test-run.mjs --area job/subagents`.

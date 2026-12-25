@@ -16,7 +16,7 @@ import registerPhiAnthropic from "../../plugins/phi-anthropic/index.ts";
 import { createPhiAnthropicStream as createStream } from "../../plugins/phi-anthropic/stream.ts";
 import { host } from "../../plugins/fast-mode/host.ts";
 const createPhiAnthropicStream = () => createStream(host());
-import { clearFastModeFallbacks, fastModeActiveFor, setFastModeEnabled } from "../../plugins/core/fast-mode.ts";
+import { clearFastModeFallbacks, fastModeActiveFor, setFastModeEnabled } from "../../plugins/shared/fast-mode.ts";
 
 const SSE = [
   `event: message_start\ndata: ${JSON.stringify({ type: "message_start", message: { usage: { input_tokens: 7, output_tokens: 0, cache_read_input_tokens: 120, cache_creation_input_tokens: 8 } } })}\n\n`,

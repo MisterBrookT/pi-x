@@ -1,7 +1,7 @@
 # state
 
 Session events (started, model, busy/idle, ended, one line per tool call, reload) to the one event log.
-Read where the time went: `npm run agents -- <name>` (state/agents.ts).
+Read where the time went: `npm --prefix ~/.phi/live run agents -- <name>` (state/agents.ts).
 
 ## How it is built
 

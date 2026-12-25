@@ -16,7 +16,7 @@ import { forYouStrip } from "../../plugins/foryou/for-you-list.ts";
 import { forYouHub, forYouRelayAllowed } from "../../plugins/foryou/hub.ts";
 import { startRemoteHub } from "../../plugins/remote/hub/remote-hub.ts";
 import { relayAllowed } from "../../plugins/remote/transports/cloudflare/relay-agent.ts";
-import { registerHubPlugin } from "../../plugins/core/hub-plugin.ts";
+import { registerHubPlugin } from "../../plugins/shared/hub-plugin.ts";
 
 test("fast lane, Feishu: one source per chat with an @/DM newer than its cursor", () => {
 	const json = { data: { messages: [

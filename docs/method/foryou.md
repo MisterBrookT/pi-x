@@ -32,4 +32,4 @@ flowchart LR
 
 ## Check
 
-`npm run doctor` (daemon, data files), `~/.phi/proactive/daemon.log`, `node scripts/test-run.mjs --area 4u`.
+`npm --prefix ~/.phi/live run doctor` (daemon, data files), `~/.phi/proactive/daemon.log`, `node scripts/test-run.mjs --area 4u`.
