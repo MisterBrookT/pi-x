@@ -4,11 +4,12 @@
  * Incremental per file by byte offset, like history/store.ts; calls still waiting for their result are kept in
  * time_pending so a result in a later read still pairs.
  */
-import { closeSync, mkdirSync, openSync, readdirSync, readSync, statSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
+import type { DatabaseSync } from "node:sqlite";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { category, RULES, type Row } from "./time-classify.ts";
+import { locked, openIndex } from "../shared/index-db.ts";
 
 const MODEL_MAX_S = 600, CALL_MAX_S = 3600;
 const sessionsDir = () => process.env.PHI_SESSIONS_DIR ?? join(homedir(), ".pi", "agent", "sessions");
@@ -18,11 +19,12 @@ let db: DatabaseSync | undefined, opened = "";
 function open(): DatabaseSync {
 	const p = dbPath();
 	if (db && opened === p) return db;
-	db?.close();
-	mkdirSync(dirname(p), { recursive: true });
-	db = new DatabaseSync(p); opened = p;
-	db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
-		CREATE TABLE IF NOT EXISTS time_files(path TEXT PRIMARY KEY, offset INTEGER, ino INTEGER, session TEXT, cwd TEXT, last_role TEXT, last_at INTEGER);
+	db?.close(); db = undefined;
+	db = openIndex(p, tables); opened = p;
+	return db;
+}
+function tables(db: DatabaseSync) {
+	db.exec(`CREATE TABLE IF NOT EXISTS time_files(path TEXT PRIMARY KEY, offset INTEGER, ino INTEGER, session TEXT, cwd TEXT, last_role TEXT, last_at INTEGER);
 		CREATE TABLE IF NOT EXISTS time_calls(file TEXT, session TEXT, cwd TEXT, at INTEGER, tool TEXT, cat TEXT, kind TEXT, cmd TEXT, sec REAL, out TEXT);
 		CREATE INDEX IF NOT EXISTS time_calls_at ON time_calls(at);
 		CREATE INDEX IF NOT EXISTS time_calls_file ON time_calls(file);
@@ -32,7 +34,6 @@ function open(): DatabaseSync {
 	if (!(db.prepare("PRAGMA table_info(time_files)").all() as { name: string }[]).some((c) => c.name === "name")) db.exec("ALTER TABLE time_files ADD COLUMN name TEXT");
 	const v = (db.prepare("SELECT v FROM time_meta WHERE k='rules'").get() as any)?.v;
 	if (v !== String(RULES)) db.exec(`DELETE FROM time_calls; DELETE FROM time_pending; DELETE FROM time_files; INSERT OR REPLACE INTO time_meta VALUES ('rules', '${RULES}');`);
-	return db;
 }
 
 const textOf = (c: unknown) => Array.isArray(c) ? c.filter((p: any) => p?.type === "text").map((p: any) => String(p.text)).join("\n") : String(c ?? "");
@@ -65,12 +66,19 @@ function paired(path: string, c: any, t: number, m: any, p: Pos, s: Stmts) {
 	s.ins.run(path, p.session, p.cwd, c.at, c.tool, cat, kind, c.tool === "bash" ? c.cmd : "", sec, kind ? fingerprint(textOf(m.content)) : ""); p.added++;
 }
 
+type Saved = { offset: number; ino: number; session: string; cwd: string; name: string | null; last_role: string; last_at: number };
+type OnDisk = { size: number; ino: number };
+
 /** Index new complete lines of one session file. Returns rows added. @public used by tests */
 export function indexFile(path: string): number {
 	const d = open();
-	let st; try { st = statSync(path); } catch { return 0; }
-	const row = d.prepare("SELECT offset, ino, session, cwd, name, last_role, last_at FROM time_files WHERE path=?").get(path) as any;
-	if (row && st.size === row.offset && row.ino === st.ino) return 0;
+	const saved = () => d.prepare("SELECT offset, ino, session, cwd, name, last_role, last_at FROM time_files WHERE path=?").get(path) as Saved | undefined;
+	const now = (): OnDisk | undefined => { try { return statSync(path); } catch { return undefined; } };
+	const same = (row?: Saved, st?: OnDisk) => !st || (st.size === row?.offset && row.ino === st.ino);
+	if (same(saved(), now())) return 0; // most files: no lock needed
+	return locked(d, () => { const row = saved(), st = now(); return same(row, st) ? 0 : addNew(d, path, row, st!); });
+}
+function addNew(d: DatabaseSync, path: string, row: Saved | undefined, st: OnDisk): number {
 	const reset = !row || row.ino !== st.ino || st.size < row.offset;
 	if (reset) for (const t of ["time_calls", "time_pending"]) d.prepare(`DELETE FROM ${t} WHERE file=?`).run(path);
 	const p: Pos = reset ? { session: basename(path, ".jsonl"), cwd: "", name: "", lastRole: "", lastAt: 0, added: 0 } : { session: row.session, cwd: row.cwd, name: row.name ?? nameOf(path), lastRole: row.last_role, lastAt: row.last_at, added: 0 };
@@ -79,17 +87,13 @@ export function indexFile(path: string): number {
 		pend: d.prepare("INSERT OR REPLACE INTO time_pending(file, id, at, tool, cmd) VALUES (?,?,?,?,?)"),
 		take: d.prepare("DELETE FROM time_pending WHERE file=? AND id=? RETURNING at, tool, cmd"),
 	};
-	d.exec("BEGIN");
-	try {
-		const offset = readLines(path, reset ? 0 : row.offset, (line) => {
-			if (!/"type":"(?:message|session|session_info)"/.test(line.subarray(0, 300).toString())) return;
-			let e: any; try { e = JSON.parse(line.toString()); } catch { return; }
-			entry(path, e, p, s);
-		});
-		d.prepare("INSERT INTO time_files(path, offset, ino, session, cwd, name, last_role, last_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET offset=excluded.offset, ino=excluded.ino, session=excluded.session, cwd=excluded.cwd, name=excluded.name, last_role=excluded.last_role, last_at=excluded.last_at")
-			.run(path, offset, st.ino, p.session, p.cwd, p.name, p.lastRole, p.lastAt);
-		d.exec("COMMIT");
-	} catch (e) { d.exec("ROLLBACK"); throw e; }
+	const offset = readLines(path, reset ? 0 : row.offset, (line) => {
+		if (!/"type":"(?:message|session|session_info)"/.test(line.subarray(0, 300).toString())) return;
+		let e: any; try { e = JSON.parse(line.toString()); } catch { return; }
+		entry(path, e, p, s);
+	});
+	d.prepare("INSERT INTO time_files(path, offset, ino, session, cwd, name, last_role, last_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET offset=excluded.offset, ino=excluded.ino, session=excluded.session, cwd=excluded.cwd, name=excluded.name, last_role=excluded.last_role, last_at=excluded.last_at")
+		.run(path, offset, st.ino, p.session, p.cwd, p.name, p.lastRole, p.lastAt);
 	return p.added;
 }
 
@@ -116,11 +120,16 @@ function readLines(path: string, offset: number, each: (line: Buffer) => void): 
 	return offset;
 }
 
-/** Index every session file changed since `sinceMs` (mtime). */
+/** Index every session file changed since `sinceMs` (mtime). A file that fails does not stop the others; then it throws, saying how many failed and why. */
 export function indexAll(root = sessionsDir(), sinceMs = 0): number {
-	let n = 0;
-	const walk = (dir: string) => { let es; try { es = readdirSync(dir, { withFileTypes: true }); } catch { return; } for (const e of es) { const p = join(dir, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".jsonl")) { try { if (statSync(p).mtimeMs >= sinceMs) n += indexFile(p); } catch {} } } };
+	let n = 0; const failed: string[] = [];
+	const one = (p: string) => {
+		try { if (statSync(p).mtimeMs >= sinceMs) n += indexFile(p); }
+		catch (e) { if ((e as { code?: string }).code !== "ENOENT") failed.push(`${basename(p)}: ${String((e as Error).message ?? e).split("\n")[0]}`); } // ENOENT: removed meanwhile
+	};
+	const walk = (dir: string) => { let es; try { es = readdirSync(dir, { withFileTypes: true }); } catch { return; } for (const e of es) { const p = join(dir, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".jsonl")) one(p); } };
 	walk(root);
+	if (failed.length) throw new Error(`${failed.length} session file${failed.length === 1 ? "" : "s"} not indexed, first ${failed[0]}`);
 	return n;
 }
 

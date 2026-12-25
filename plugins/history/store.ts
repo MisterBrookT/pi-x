@@ -5,10 +5,11 @@
  * a "[4u]" batch dump is kept as a one-line stub. Incremental per file by byte offset: only new complete
  * lines are read, so a 300 MB session is parsed once.
  */
-import { closeSync, mkdirSync, openSync, readdirSync, readSync, statSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
+import type { DatabaseSync } from "node:sqlite";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
+import { locked, openIndex } from "../shared/index-db.ts";
 
 const SNIPPET = 300, TOTAL = 3000, READ_CAP = 4000;
 /** @public used by tests via jiti */
@@ -31,15 +32,13 @@ let db: DatabaseSync | undefined, opened = "";
 function open(): DatabaseSync {
 	const p = dbPath();
 	if (db && opened === p) return db;
-	db?.close();
-	mkdirSync(dirname(p), { recursive: true });
-	db = new DatabaseSync(p); opened = p;
-	db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
+	db?.close(); db = undefined;
+	db = openIndex(p, d => d.exec(`
 		CREATE TABLE IF NOT EXISTS files(path TEXT PRIMARY KEY, offset INTEGER, ino INTEGER, session TEXT, name TEXT);
 		CREATE TABLE IF NOT EXISTS docs(rowid INTEGER PRIMARY KEY, file TEXT, entry TEXT, at TEXT, role TEXT, text TEXT);
 		CREATE INDEX IF NOT EXISTS docs_entry ON docs(entry);
 		CREATE INDEX IF NOT EXISTS docs_file ON docs(file, at);
-		CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(text, content='docs', content_rowid='rowid', tokenize='trigram');`);
+		CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(text, content='docs', content_rowid='rowid', tokenize='trigram');`)); opened = p;
 	return db;
 }
 
@@ -58,22 +57,28 @@ export function entryText(e: any): { role: string; text: string } | undefined {
 	return { role, text };
 }
 
+type Saved = { offset: number; ino: number };
+type OnDisk = { size: number; ino: number };
+
 /** Index new complete lines of one session file. Returns how many entries were added. */
 export function indexFile(path: string): number {
 	const d = open();
-	let st; try { st = statSync(path); } catch { return 0; }
-	const row = d.prepare("SELECT offset, ino FROM files WHERE path=?").get(path) as { offset: number; ino: number } | undefined;
+	const saved = () => d.prepare("SELECT offset, ino FROM files WHERE path=?").get(path) as Saved | undefined;
+	const now = (): OnDisk | undefined => { try { return statSync(path); } catch { return undefined; } };
+	const same = (row?: Saved, st?: OnDisk) => !st || (st.size === row?.offset && row.ino === st.ino);
+	if (same(saved(), now())) return 0; // most files: no lock needed
+	return locked(d, () => { const row = saved(), st = now(); return same(row, st) ? 0 : addNew(d, path, row, st!); });
+}
+function addNew(d: DatabaseSync, path: string, row: Saved | undefined, st: OnDisk): number {
 	let offset = row?.offset ?? 0, session = basename(path, ".jsonl"), name: string | undefined;
 	if (row && (row.ino !== st.ino || st.size < row.offset)) { // replaced or truncated: start over
 		d.prepare("DELETE FROM fts WHERE rowid IN (SELECT rowid FROM docs WHERE file=?)").run(path);
 		d.prepare("DELETE FROM docs WHERE file=?").run(path);
 		offset = 0;
 	}
-	if (st.size === offset && row) return 0;
 	const fd = openSync(path, "r"), buf = Buffer.alloc(8 << 20);
 	const ins = d.prepare("INSERT INTO docs(file, entry, at, role, text) VALUES (?,?,?,?,?)"), fts = d.prepare("INSERT INTO fts(rowid, text) VALUES (?,?)");
 	let added = 0, carry: Buffer = Buffer.alloc(0), pos = offset;
-	d.exec("BEGIN");
 	try {
 		for (;;) {
 			const n = readSync(fd, buf, 0, buf.length, pos);
@@ -98,8 +103,7 @@ export function indexFile(path: string): number {
 		}
 		d.prepare("INSERT INTO files(path, offset, ino, session, name) VALUES (?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET offset=excluded.offset, ino=excluded.ino, session=coalesce(excluded.session, files.session), name=coalesce(excluded.name, files.name)")
 			.run(path, offset, st.ino, session, name ?? null);
-		d.exec("COMMIT");
-	} catch (e) { d.exec("ROLLBACK"); throw e; } finally { closeSync(fd); }
+	} finally { closeSync(fd); }
 	return added;
 }
 

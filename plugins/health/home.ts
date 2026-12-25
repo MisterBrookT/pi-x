@@ -19,8 +19,9 @@ export type HealthParts = { dev?: () => DevCache | undefined; repos?: () => DevR
 export type Sources = { dev: () => DevCache | undefined; mac: () => MacSample; repos?: () => DevRepo[]; usage?: () => string; agents: (args: string, now: number) => string[]; sessions: (now: number) => string[]; cores: number; host?: () => { running?: string; live?: string } };
 const agentsLines = (args: string, now: number) => {
 	const o = parseArgs(args), from = Math.min(columns(o.span, now)[0]!, now - DAY);
-	indexAll(undefined, from); // only files touched in range; the first full index runs as a background job
-	return render(rowsSince(from, o.repo), o, now);
+	let missing: string[] = [];
+	try { indexAll(undefined, from); } catch (e) { missing = ["", `Incomplete: ${(e as Error).message}`]; } // only files touched in range; the first full index runs as a background job
+	return [...render(rowsSince(from, o.repo), o, now), ...missing];
 };
 /** The summary's session lines, from the index as it is (the health runner indexes the last day every ~10 min). */
 const sessions24 = (now: number): string[] => sessionLines(rowsSince(now - DAY), { span: "month", repo: "" }, now);
