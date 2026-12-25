@@ -23,7 +23,9 @@ if (base !== fixture) {
 for (const n of readdirSync(join(base, "plugins"), { withFileTypes: true })) if (n.isDirectory()) link(join(base, "plugins", n.name), join(root, "plugins", n.name));
 for (const d of ["state", "apps", "assets"]) if (existsSync(join(base, d))) link(join(base, d), join(root, d));
 for (const f of readdirSync(join(base, "scripts"))) link(join(base, "scripts", f), join(root, "scripts", f));
-link(join(base, "tests/fixtures"), join(root, "tests/fixtures"));
+// Entry by entry: this repo has fixtures of its own. An older checkout linked the whole folder.
+if (isLink(join(root, "tests/fixtures"))) rmSync(join(root, "tests/fixtures"));
+for (const f of readdirSync(join(base, "tests/fixtures"))) link(join(base, "tests/fixtures", f), join(root, "tests/fixtures", f));
 for (const f of readdirSync(join(base, "tests/helpers"))) link(join(base, "tests/helpers", f), join(root, "tests/helpers", f));
 // The links are not part of this repo: git ignores them (.git/info/exclude, local to each checkout).
 // In a worktree .git is a file: ask git where info/exclude is (brook 12-10: links in a worktree got committed).
