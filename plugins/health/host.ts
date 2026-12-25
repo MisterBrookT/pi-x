@@ -1,7 +1,7 @@
 // Phi-only: loaded by the Phi host (never by plain Pi), which hands it to the health plugin on `phi:host:health`.
 // phi.db (kv, log), the health runner with its alert routing, builds, outages, usage counts.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { releaseStatus } from "../../scripts/release-status.ts";
+import { releaseStatus } from "../shared/release-status.ts";
 import { kvGet, kvSet, logAdd } from "../shared/phidb.ts";
 import { watchSlashCommands } from "./usage-counts.ts";
 import { recordPrOwner } from "./builds.ts";

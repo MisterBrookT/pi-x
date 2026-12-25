@@ -10,7 +10,7 @@ process.env.PI_CODING_AGENT_DIR ??= await mkdtemp(join(tmpdir(), "phi-bg-agent-"
 import { createEventBus, SessionManager } from "@earendil-works/pi-coding-agent";
 import { validateToolArguments } from "@earendil-works/pi-ai";
 import registerJob, { statusText, jobProgress, jobLabel } from "../../plugins/job/index.ts";
-import { BACKGROUND_STATE_QUERY } from "../../plugins/core/background-state.ts";
+import { BACKGROUND_STATE_QUERY } from "../../plugins/shared/background-state.ts";
 
 const quote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
 const node = (script) => `${quote(process.execPath)} -e ${quote(script)}`;
@@ -297,7 +297,7 @@ test("completion always wakes the agent with the result", { timeout: 15000 }, as
 test("state query reports the earliest next quiet check, and changes are announced", async (t) => {
 	const timers = clock();
 	const h = harness(t, "tui", timers);
-	const { BACKGROUND_CHANGED } = await import("../../plugins/core/background-state.ts");
+	const { BACKGROUND_CHANGED } = await import("../../plugins/shared/background-state.ts");
 	let changed = 0;
 	h.bus.on(BACKGROUND_CHANGED, () => { changed++; });
 	const g = await gate(t);
@@ -410,7 +410,7 @@ test("worker start and end emit background-changed at once", (t) => {
 // brook 11-14 (news-infra pane: "2 agents running" over 4 worker rows): the count is running children, the same rows
 // the helper lines draw. One parallel run of 3 + one single run reads "4 agents running"; the rows agree.
 test("one parallel run of 3 + one single run: 4 agents running, same as the worker rows", async (t) => {
-	const { runningAgents } = await import("../../plugins/core/subagent-line.ts");
+	const { runningAgents } = await import("../../plugins/shared/subagent-line.ts");
 	const { widgetRows } = await import("../../plugins/subagents/subagent-widget.ts");
 	const jobs = [
 		{ asyncId: "8a1e1bec", mode: "workflow", status: "running", startedAt: 1, steps: [{ agent: "worker", status: "running", runId: "c1" }, { agent: "worker", status: "running", runId: "c2" }, { agent: "scout", status: "running", runId: "c3" }] },

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// brook 2026-12-10 (repo split): pi-x's tests against the phi base (linked by scripts/link-base.mjs). The base's
-// runner pieces are reused as-is, pointed at this repo: runFiles (a process per file, hermetic preload, hang kill, one
+// pi-x's tests. Its own run without phi; those that need phi (scripts/needs-phi.mjs) run only where a phi checkout is linked
+// (scripts/link-base.mjs). The runner pieces: runFiles (a process per file, hermetic preload, hang kill, one
 // rerun alone), test-select (the files a diff can affect) and quarantine (tests/quarantine.json).
 //   node scripts/test.mjs [--tier commit|pr|nightly] [--browser] [files...]   default: commit + pr, no browser
 //   npm test (no args)        brook 2026-12-21 (<= 10 s): the tests that import or name a file this branch changed (vs the
@@ -10,6 +10,7 @@
 //   --all                     the whole tier, unfiltered: CI and the nightly; refused on the Mac outside the nightly job
 //   --affected --base <sha>   CI: only the files the diff since <sha> can affect (the whole tier on a foundation change)
 //   --list-browser            print how many selected files need a browser (CI installs Playwright only then)
+//   --own | --phi             only the files that need no phi | only those that do (CI's two jobs)
 //   --flaky-out <file>        CI: the gate's flaky files ({file, why} per line) for scripts/quarantine.mjs
 //   --shard i/n               CI: part i of n (brook 2026-12-16, pr budget 3 min: the whole tier took 7-9 min in one job)
 // brook 12-14 (hub testing.md rule 8): in CI a test file the PR changed must pass; any other failing file is rerun once
@@ -23,6 +24,7 @@ import { runFiles, shardOf, fullRunAllowed, FULL_RUN_REFUSED, TIMINGS } from "./
 import { leftLine, localPick } from "./test-fast.mjs";
 import { heavyLock } from "./heavy-lock.mjs";
 import { affected } from "./test-select.mjs";
+import { phiFilesOf, phiLinked } from "./needs-phi.mjs";
 import { addQuarantine, nightTally, quarantinedFiles } from "./quarantine.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -44,6 +46,14 @@ const q = quarantinedFiles(root);
 let pick = files.length ? files : all.filter(f => order.indexOf(tagged(f)) <= order.indexOf(tier) && (fastOnly || browser || !usesBrowser(f)) && !(process.platform !== "darwin" && /@mac\b/.test(head(f).split("\n")[0])));
 // Local tier runs leave quarantined files out; the gate and the nightly keep them.
 if (!files.length && !ci && tier !== "nightly") pick = pick.filter(f => !q.includes(f));
+// A named file always runs. Without a phi checkout the files that need one are left to CI's phi job.
+if (!files.length) {
+	const needs = phiFilesOf(root), wantPhi = args.includes("--phi"), before = pick.length;
+	if (wantPhi && !phiLinked(root)) { console.error("[test] --phi needs a phi checkout: npm run link-base -- <checkout>"); process.exit(2); }
+	if (wantPhi) pick = pick.filter(f => needs(f).size);
+	else if (args.includes("--own") || !phiLinked(root)) pick = pick.filter(f => !needs(f).size);
+	if (!wantPhi && pick.length < before && !args.includes("--list-browser")) console.log(`[test] ${before - pick.length} files need phi: left to the phi job`);
+}
 const changed = base ? [...new Set([...git(["diff", "--name-only", base]), ...(local ? git(["ls-files", "--others", "--exclude-standard"]) : [])])] : [];
 if ((args.includes("--affected") || local) && base) {
 	const a = affected(changed, pick, { root, smoke: [], ...(fastOnly ? { near: false, direct: true } : {}) });

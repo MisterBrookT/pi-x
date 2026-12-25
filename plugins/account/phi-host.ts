@@ -4,7 +4,7 @@
 import { kvGet, kvSet, logAdd, logRead, writable } from "../shared/phidb.ts";
 import { configProblem, readConfig, writeAccounts } from "../shared/config.ts";
 import { phiHome } from "../shared/phi-home.ts";
-import { emit, mirror, read, root, subjects } from "../../state/index.ts";
+import { emit, mirror, read, root, subjects } from "../shared/event-log.ts";
 import { hubSignInCommand } from "./signin.ts";
 import type { AccountHost } from "./store.ts";
 

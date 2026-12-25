@@ -22,7 +22,7 @@ const fake = () => {
 
 test("each event kind lands in the log: tool call, model time, waiting, reload, a helper's run and parent", async () => {
 	const state = (await import("../../plugins/state/index.ts")).default, usage = (await import("../../plugins/account/turns.ts")).default;
-	const { BACKGROUND_STATE_QUERY } = await import("../../plugins/core/background-state.ts");
+	const { BACKGROUND_STATE_QUERY } = await import("../../plugins/shared/background-state.ts");
 	const { pi, h } = fake();
 	const { registerServices } = await import("../../plugins/remote/session/services.ts");
 	registerServices(pi, [process.cwd()]);

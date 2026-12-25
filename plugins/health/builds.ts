@@ -1,6 +1,6 @@
 // brook 12-21 (root-causes item 3, "a red build is loud"): a PR red, blocked or DIRTY for 15 min, or a release the check
-// refused, sends one chat line to the owning session and its lead, once per state change. The scan itself is the base's
-// scripts/wait.mjs scanBuilds (one system with `wait.mjs pr`); this side gives it the repos, the stored state (phi.db kv
+// refused, sends one chat line to the owning session and its lead, once per state change. The scan itself is
+// build-scan.ts scanBuilds; this side gives it the repos, the stored state (phi.db kv
 // build-scan), the latest refusal (kv release-refusal, written by the base's release check) and the routing:
 // owner = the session id the PR recorded -> its board name, plus its board parent (the lead); no known owner -> the
 // area meta (AREA_META). Delivery is deliverAlert with `run`, so the same state is said once.
@@ -10,7 +10,7 @@ import { hubRequest } from "../shared/hub-request.ts";
 const HEALTH = "health"; // runner.ts HEALTH; not imported so this loads without the accounts plugin
 
 export type BuildAlert = { repo: string; number?: number; owner?: string; kind: string; text: string; run?: string };
-type Refusal = { sha: string; why: string; at: string | number } | null;
+export type Refusal = { sha: string; why: string; at: string | number } | null;
 export type ScanBuilds = (o: { repos: string[]; previous: unknown; notify: (a: BuildAlert) => Promise<void>; now: number; refusal: Refusal }) => Promise<unknown>;
 type Deliver = (r: { to: string; from: string; key: string; text: string; run?: string }) => Promise<unknown>;
 /** Session id -> board name and its lead's board name (undefined when unknown). */
@@ -25,7 +25,7 @@ const AT = "build-scan-at", SEEN = "build-refusal-seen";
 /** Scans at most this often across processes; a new refusal skips the wait. */
 const BUILD_EVERY_MS = 2 * 60_000;
 
-const scanDefault: ScanBuilds = async o => (await import("../../scripts/wait.mjs" as string)).scanBuilds(o);
+const scanDefault: ScanBuilds = async o => (await import("./build-scan.ts")).scanBuilds(o);
 const deliverDefault: Deliver = async r => (await import("../chat/alert.ts")).deliverAlert(r);
 const routeDefault: Route = async session => {
 	const { nameOfSession } = await import("../chat/chat.ts");
@@ -44,7 +44,7 @@ const routeDefault: Route = async session => {
 /** Who opened the PR, from the bash call that opened it: `gh pr create` prints the URL. agent-config/bin/pr records only when used;
  * workers and leads also run plain `gh pr create` (phi#183, #184 on 12-21: "no owner recorded"), so health records it
  * here, on every session's tool_result. A subagent child records its parent (the lead): the worker ends with its turn,
- * and its board name would be gone when the build turns red. The first record stays (scripts/build-alert.mjs key). */
+ * and its board name would be gone when the build turns red. The first record stays (build-scan.ts reads it). */
 export function recordPrOwner(e: { toolName?: string; input?: Record<string, unknown>; content?: { type: string; text?: string }[]; isError?: boolean }, session?: string, parent?: string): void {
 	const who = parent || session;
 	if (!who || e.toolName !== "bash" || e.isError || !/(?:^|[;&|]\s*)(?:\S+\/)?gh\s+pr\s+create\b|(?:^|[;&|]\s*)(?:\S+\/)?agent-config\/bin\/pr(?:\s|$)/.test(String(e.input?.command ?? ""))) return;

@@ -1,7 +1,7 @@
 // brook 12-10 (repo split, PR 2): 4u's automatic inputs ("[4u: new messages ...]" batches, held batches, urgent pings,
 // reviews, taps) as a message kind (core/message-kinds.ts): remote delivers them as injections, the phone draws them
 // as 4u cards, and a new-message batch waits in the talk queue. Imported by the foryou plugin and its hub.ts.
-import { registerMessageKind } from "../core/message-kinds.ts";
+import { registerMessageKind } from "../shared/message-kinds.ts";
 
 /** 4u inputs Phi writes itself, delivered by remote. */
 export const FORYOU_INPUT = "phi-foryou-input";

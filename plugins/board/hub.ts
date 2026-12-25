@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, renameSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { HubPlugin, RelayRule } from "../core/hub-plugin.ts";
+import type { HubPlugin, RelayRule } from "../shared/hub-plugin.ts";
 
 export const boardsDir = () => join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "boards");
 const NAME = "[A-Za-z0-9_-]{1,60}";

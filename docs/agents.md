@@ -174,7 +174,7 @@ Two tiers: **meta sessions lead sessions; any session orchestrates its own subag
   only real decisions, short reports; no mail or chat inbox: the 4u daemon reads those onto the 4u list). The area is not in the prompt: it is the
   session's name (`{{session}}`) and its child sessions on the board (parent links). A Learn meta teaches (the `learn`
   skill) rather than manages. It keeps pi's full toolset and may start subagents. The hub's board makes a `meta` session
-  a group head (phi `plugins/remote/hub/groups.ts`).
+  a group head (phi `phi/plugins/remote/hub/groups.ts`).
 - **desk** (brook 12-16): one session above every meta, for brook's overall status talks. `/session desk` makes the
   current session the desk; there is exactly one (phi.db kv `desk`): a second `/session desk` takes it, the old desk
   goes back to plain pi at its next input or within 15 s (`plugins/agents/desk.ts`). Taking the desk sets the parent of
@@ -205,7 +205,7 @@ Two tiers: **meta sessions lead sessions; any session orchestrates its own subag
 - **The board is the one source of truth** (hub data): groups (a meta session and the sessions whose parent it is),
   sessions, running subagents, each run's state, todos, what waits on brook. The sidebar and the inspector only show it.
 - **The sidebar is phi's**, its group view included (group -> sessions -> running subagents, with the run state on the row): phi's
-  `docs/page-plugins.md`, Sidebar config. Finished subagents leave the sidebar; their results stay in the run.
+  `phi/docs/page-plugins.md`, Sidebar config. Finished subagents leave the sidebar; their results stay in the run.
 - **Drag a session onto a group** in the sidebar to set its parent; a meta session can also adopt or start sessions.
 - The inspector gets a **Board** tab: the selected group or session as a tree with roles, run states, todos, needs-you.
 

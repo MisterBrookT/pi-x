@@ -11,7 +11,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { AssistantMessageEventStream, InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
-import { backgroundState } from "../../plugins/core/background-state.ts";
+import { backgroundState } from "../../plugins/shared/background-state.ts";
 import { registerServices } from "../../plugins/remote/session/services.ts";
 import registerBackground from "../../plugins/job/index.ts";
 import { runReload } from "../../plugins/remote/session/remote-autoreload.ts";

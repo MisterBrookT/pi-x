@@ -47,7 +47,7 @@ export interface ForYouHost {
 	quietSummary(text: string): string | undefined;
 	loopPromptSummary(text: string): { title: string; you?: string } | undefined;
 }
-/** Phi's own loop prompts go into Pi as this custom message type (core/loop-message.ts LOOP_MESSAGE). */
+/** Phi's own loop prompts go into Pi as this custom message type (shared/loop-message.ts LOOP_MESSAGE). */
 const LOOP_MESSAGE = "phi-loop";
 /** Cmd+Shift+Y (Otty sends Cmd as super via the kitty keyboard protocol; plain Cmd+Y is Otty's Redo). */
 export const CARD_KEY = "super+shift+y";

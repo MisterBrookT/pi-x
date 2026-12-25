@@ -14,7 +14,7 @@ const read = f => readFileSync(root + f, "utf8");
 
 test("CI: affected files only, Playwright on demand, flaky files quarantined", () => {
 	const y = read(".github/workflows/test.yml");
-	assert.match(y, /scripts\/test\.mjs --tier pr --browser --shard [^\n]*--affected --base/);
+	for (const part of ["own", "phi"]) assert.match(y, new RegExp(`scripts/test\\.mjs --${part} --tier pr --browser --shard [^\\n]*--affected --base`));
 	assert.match(y, /if: steps\.sel\.outputs\.browser != '0'\n\s+run: npx playwright install/);
 	assert.match(y, /scripts\/quarantine\.mjs --pr [^\n]*--workflow test\.yml/);
 	assert.ok(Array.isArray(JSON.parse(read("tests/quarantine.json")).files));
@@ -26,8 +26,8 @@ test("CI: affected files only, Playwright on demand, flaky files quarantined", (
 test("CI: 3 test shards in parallel, one aggregate `test` check", () => {
 	const y = read(".github/workflows/test.yml");
 	assert.match(y, /shard: \[1\/3, 2\/3, 3\/3\]/);
-	assert.match(y, /scripts\/test\.mjs --tier pr --browser --shard \$\{\{ matrix\.shard \}\}/);
-	assert.match(y, /\n  test:\n\s+name: test\n\s+if: always\(\)\n\s+needs: \[shard\]/);
+	assert.match(y, /scripts\/test\.mjs --own --tier pr --browser --shard \$\{\{ matrix\.shard \}\}/);
+	assert.match(y, /\n  test:\n\s+name: test\n\s+if: always\(\)\n\s+needs: \[shard, phi\]/);
 	assert.match(read("scripts/test.mjs"), /shardOf\(pick, /);
 });
 

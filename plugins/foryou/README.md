@@ -25,4 +25,4 @@ flowchart LR
 ## Ownership
 
 - **Writes:** ~/.phi/proactive/foryou.db (items, messages, rounds, sources, meta; db.ts only). Hand-edited: config.json (settings + chat rules) and prompt.md (the round prompt, seeded if missing). daemon.log is a log, memory/ is the 4u memory.
-- **Check:** `npm run doctor` (4u daemon, data files); ~/.phi/proactive/daemon.log; `node scripts/test-run.mjs --area 4u`.
+- **Check:** `npm --prefix ~/.phi/live run doctor` (4u daemon, data files); ~/.phi/proactive/daemon.log; `node scripts/test-run.mjs --area 4u`.

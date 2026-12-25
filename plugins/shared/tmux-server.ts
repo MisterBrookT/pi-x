@@ -9,7 +9,7 @@ export const PHI_TMUX = "phi-hub";
 
 /** Throws unless `path` is a socket path a test may use: absolute, in a folder that exists, not named phi-hub, and not in a
  *  folder where tmux keeps this user's own servers. */
-function assertTestSocket(path: string): string {
+export function assertTestSocket(path: string): string {
 	if (!isAbsolute(path)) throw new Error(`tmux guard: "${path}" is not a full socket path`);
 	const dir = dirname(path);
 	if (!existsSync(dir)) throw new Error(`tmux guard: the socket's folder is gone: ${dir}`);

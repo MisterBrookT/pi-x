@@ -1,5 +1,5 @@
 #!/bin/sh
-# brook 2026-12-10: the base's four checks (eslint, file-size, knip, types) from the base; one source, no copies.
+# brook 2026-12-10: the four checks (eslint, file-size, knip, types).
 # --changed = eslint and file-size on the changed files, knip from a local cache, and types from TypeScript 7's native
 # compiler (typescript-native); about 2 s, 10-17 s on a cold cache. CI runs them all cold. Skip once: PHI_SKIP_PRECOMMIT=1.
 [ -n "$PHI_SKIP_PRECOMMIT" ] && exit 0

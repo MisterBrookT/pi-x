@@ -1,6 +1,6 @@
 // 4u on the phone page: its pieces, through the public web API (core/hub-plugin.ts WebPieces). The page builder
 // (plugins/remote/web/build.ts) places each one right after the base piece it names, so the page is the same as before.
-import type { WebPieces } from "../core/hub-plugin.ts";
+import type { WebPieces } from "../shared/hub-plugin.ts";
 import fyCssSessions from "./web/css/00-foryou-sessions.ts";
 import fyCssChat from "./web/css/00-foryou-chat.ts";
 import fyCssStrip from "./web/css/00-foryou-strip.ts";

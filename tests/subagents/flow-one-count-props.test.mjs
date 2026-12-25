@@ -10,7 +10,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { check, fc } from "../helpers/props.mjs";
-import { runningAgents } from "../../plugins/core/subagent-line.ts";
+import { runningAgents } from "../../plugins/shared/subagent-line.ts";
 import { liveActivity } from "../../plugins/core/live-line.ts";
 import { phoneRows, widgetRows } from "../../plugins/subagents/subagent-widget.ts";
 

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "fastwarn-"));
 const { default: fastMode } = await import("../../plugins/fast-mode/index.ts");
-const { setFastModeEnabled, recordFastModeFallback, fastModeActiveFor } = await import("../../plugins/core/fast-mode.ts");
+const { setFastModeEnabled, recordFastModeFallback, fastModeActiveFor } = await import("../../plugins/shared/fast-mode.ts");
 const { host } = await import("../../plugins/fast-mode/host.ts");
 const { withRoleApply } = await import("../../plugins/shared/role-models.ts");
 

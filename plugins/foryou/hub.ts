@@ -9,7 +9,7 @@ import { forYouRows, forYouStrip } from "./for-you-list.ts";
 import { removeItem, restoreItem } from "./items.ts";
 import { dbPath } from "./db.ts";
 import { intake, IntakeError } from "./intake.ts";
-import type { HubPlugin, RelayRule } from "../core/hub-plugin.ts";
+import type { HubPlugin, RelayRule } from "../shared/hub-plugin.ts";
 import { avatarFile, readFileOrUndefined, sourceIconFile } from "./avatarkit.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import "./phi-registrations.ts"; // the hub process draws 4u inputs as 4u cards too

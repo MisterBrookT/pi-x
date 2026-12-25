@@ -16,4 +16,4 @@ Not covered: a process killed after OpenAI answered but before the write loses t
 ## Ownership
 
 - **Writes:** each Codex home's auth.json and auth.json.renew.lock (token refresh; with `expect: {email, accountId}` a home holding another login, or a refresh answer for another login, is refused and nothing is written), account picks/usage through plugins/account (~/.phi/accounts*.json).
-- **Check:** `npm run doctor` (Pi version line); `node --test tests/phi-codex/index.test.mjs tests/phi-codex/flow-renewal-lock.test.mjs tests/job/flow-codex-align.test.mjs`.
+- **Check:** `npm --prefix ~/.phi/live run doctor` (Pi version line); `node --test tests/phi-codex/index.test.mjs tests/phi-codex/flow-renewal-lock.test.mjs tests/job/flow-codex-align.test.mjs`.

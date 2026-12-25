@@ -39,7 +39,7 @@ test('Claude: 403 that is not a quota, and 5xx, never move to another account or
 
 // 11-13: a fast-only rejection is not an account limit; the normal-speed retry goes to the same account.
 test('Claude + fast mode: a fast-only 429 retries at normal speed on the same account and logs nothing', async () => {
-	const { setFastModeEnabled, clearFastModeFallbacks } = await import('../../plugins/core/fast-mode.ts');
+	const { setFastModeEnabled, clearFastModeFallbacks } = await import('../../plugins/shared/fast-mode.ts');
 	fresh([{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }]); setFastModeEnabled(true); clearFastModeFallbacks();
 	try {
 		const sent = [];

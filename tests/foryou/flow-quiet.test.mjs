@@ -1,7 +1,7 @@
 // @area 4u @speed commit
 import test from "node:test";
 import assert from "node:assert/strict";
-import { quietSummary } from "../../plugins/core/loop-message.ts";
+import { quietSummary } from "../../plugins/shared/loop-message.ts";
 import "../../plugins/foryou/message-kind.ts"; // 4u registers its message kind (brook 12-10 repo split)
 import { remoteMessages } from "../../plugins/remote/session/remote-state.ts";
 import { mkdtempSync } from "node:fs";
@@ -46,7 +46,7 @@ test("the [4u: kind is foryou's registration: base loop-message, inject and remo
   const { readFileSync } = await import("node:fs");
   for (const f of ["core/loop-message.ts", "core/inject.ts", "remote/index.ts", "remote/session/remote-state.ts"])
     assert.doesNotMatch(readFileSync(new URL(`../../plugins/${f}`, import.meta.url), "utf8"), /\[4u:|"4u"|FORYOU_INPUT/, f);
-  const { messageKindOf } = await import("../../plugins/core/message-kinds.ts");
+  const { messageKindOf } = await import("../../plugins/shared/message-kinds.ts");
   assert.equal(messageKindOf(batch)?.label, "4u");
   assert.equal(messageKindOf("[4u: brook tapped Parker]")?.customType, "phi-foryou-input");
   assert.equal(messageKindOf("what's next?"), undefined);
