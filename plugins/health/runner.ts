@@ -50,12 +50,12 @@ export function checkNights(nights: NightSource[]): Omit<Result, "id"> {
 	return { fail: bad.map(r => r.fail).join("; "), ...(run ? { run } : {}) };
 }
 const nights = () => nightSources(devRepos(), githubNight, kvGet<Nightly | undefined>("nightly", undefined));
-/** The nightly's pi auto-update: a newer pi that broke tests was reverted. */
+/** The nightly's pi auto-update: a newer pi that did not go in. `why` since phi #317: broken tests, a closed PR or no result in time. */
 export function checkPiBump(n: Nightly | undefined) {
 	if (!n || n.ok === undefined) return { skip: true };
 	const b = n.bump;
 	if (!b || b.kept) return {};
-	return { fail: `pi ${b.to} broke tests; staying on ${b.from} (see ~/.phi/logs/nightly.log)${b.revertError ? `; the revert failed: ${b.revertError}` : ""}`, ...(n.at ? { run: n.at } : {}) };
+	return { fail: b.why ? `pi ${b.to} not merged: ${b.why}; staying on ${b.from}${b.url ? ` (${b.url})` : ""}` : `pi ${b.to} broke tests; staying on ${b.from} (see ~/.phi/logs/nightly.log)`, ...(n.at ? { run: n.at } : {}) };
 }
 
 /** phi 2026-12-25: a rollback's notice was a 4u add, always refused. Now a row (kv release-rolled-back), cleared when a later release held up. */

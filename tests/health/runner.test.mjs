@@ -73,6 +73,8 @@ test("nightly and pi bump read what scripts/nightly.mjs wrote (kv nightly); no r
 	assert.equal(checkNightly({ ok: false, text: "x", at: "2026-12-16T20:12:14Z" }).run, "2026-12-16T20:12:14Z", "the alert names its nightly run (sent once per run)");
 	assert.match(checkPiBump({ ok: true, bump: { from: "1.6.0", to: "1.8.0", kept: false } }).fail, /pi 1\.8\.0 broke tests; staying on 1\.6\.0/);
 	assert.equal(checkPiBump({ ok: true, bump: { from: "1.6.0", to: "1.8.0", kept: true } }).fail, undefined);
+	// phi 2026-12-26: "broke tests" was said also when the update's PR was closed or gave no result in time.
+	assert.equal(checkPiBump({ ok: true, bump: { from: "1.6.0", to: "1.8.0", url: "https://x/pull/9", kept: false, why: "its PR was closed" } }).fail, "pi 1.8.0 not merged: its PR was closed; staying on 1.6.0 (https://x/pull/9)");
 	assert.equal(checkPiBump({ ok: true }).fail, undefined, "no newer pi tonight: ok");
 });
 
