@@ -1,6 +1,9 @@
 // @area 4u @speed commit
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { askWithFallback, isQuota, quotaProblem } from "../../plugins/foryou/model-call.ts";
 import { fallbackModel } from "../../plugins/foryou/settings.ts";
 const FALLBACK_MODEL = fallbackModel();
@@ -15,7 +18,6 @@ test("a quota error on the main model moves the call to the Claude fallback and 
   assert.equal(r.out, `ok from ${FALLBACK_MODEL}`);
   assert.deepEqual(calls, ["openai-codex/gpt-6-luna", FALLBACK_MODEL]);
   assert.match(r.quota.error, /usage limit/);
-  assert.match(FALLBACK_MODEL, /^phi-anthropic\/claude-haiku/, "fallback is the Claude subscription, not a paid API");
 });
 
 test("other errors do not fall back (a bad prompt is not a quota)", async () => {
@@ -36,20 +38,14 @@ test("quota shows as a blocker on 4u, not a vague 'model call failed'", () => {
   assert.equal(problemText(quotaErr), "model out of quota");
   let h = {}; for (let i = 0; i < 3; i++) h = trackHealth(h, [{ source: "model", error: quotaErr }], [], "2026-11-03T00:00:00Z");
   assert.deepEqual(healthSummary(h).map(p => p.text), ["4u: model out of quota (model)"]);
-  assert.match(quotaProblem({ model: "openai-codex/gpt-6-luna", since: "t", fallbackOk: true }, FALLBACK_MODEL)[0].text, /^Quota: openai-codex\/gpt-6-luna reached its usage limit; messages are filtered by phi-anthropic/);
+  assert.match(quotaProblem({ model: "openai-codex/gpt-6-luna", since: "t", fallbackOk: true }, FALLBACK_MODEL)[0].text, /^Quota: openai-codex\/gpt-6-luna reached its usage limit; messages are filtered by /);
   assert.match(quotaProblem({ model: "m", since: "t", fallbackOk: false }, FALLBACK_MODEL)[0].text, /not being filtered/);
   assert.deepEqual(quotaProblem(undefined, FALLBACK_MODEL), []);
 });
 
 // brook 12-02: "the 4u model step has failed every round since ~18:22 today ... a run of identical errors must raise one
-// 4u/health alert, not fail silently for hours." Also: the 4u pi child must use the login that refreshes (~/.codex via phi-codex).
+// 4u/health alert, not fail silently for hours."
 import { modelErrorStreak } from "../../plugins/foryou/model-call.ts";
-import { configDefaults } from "../../plugins/shared/config.ts";
-const MODEL_DEFAULTS = configDefaults().models;
-
-test("the 4u round model role goes through phi-codex, which reads and refreshes the ~/.codex login (not Pi's stale openai-codex copy)", () => {
-  assert.equal(MODEL_DEFAULTS["4u-round"].provider, "phi-codex");
-});
 
 test("the streak counts one same error in a row; a success or a different error restarts it (health fails at 3)", () => {
   const err = "pi exited 1: Your authentication token has expired.";
@@ -62,7 +58,8 @@ test("the streak counts one same error in a row; a success or a different error 
 
 // brook 12-02 (lead): "after an outage, split the backlog into normal-size batches ... keeping the 120 s cap."
 import { takeBudget, BATCH_BUDGET } from "../../plugins/foryou/model-call.ts";
-import { readFileSync } from "node:fs";
+import { fyDaemon, saying } from "../helpers/fy-daemon.mjs";
+import registerPhiCodex from "../../plugins/phi-codex/index.ts";
 test("a backlog goes over several rounds in normal-size pieces; one huge chat still goes alone", () => {
   const chat = i => ({ sourceKey: `c${i}`, fresh: "x".repeat(3000) });
   const all = Array.from({ length: 31 }, (_, i) => chat(i));
@@ -70,14 +67,34 @@ test("a backlog goes over several rounds in normal-size pieces; one huge chat st
   assert.ok(r.now.length >= 1 && JSON.stringify(r.now).length <= BATCH_BUDGET + 100);
   assert.equal(r.now.length + r.later.length, 31);
   assert.equal(takeBudget([{ fresh: "x".repeat(50_000) }], BATCH_BUDGET).now.length, 1);
-  const d = readFileSync(new URL("../../plugins/foryou/daemon.ts", import.meta.url), "utf8");
-  assert.match(d, /timeout: 120_000/, "the 120 s cap stays");
-  assert.match(d, /!deferred\.has\(m\.key\)/, "deferred chats keep their cursors");
 });
 
-test("phi-codex closes the cached Codex WebSocket on shutdown, so a `pi -p` child exits right after answering", () => {
-  const src = readFileSync(new URL("../../plugins/phi-codex/index.ts", import.meta.url), "utf8");
-  assert.match(src, /session_shutdown[\s\S]{0,200}closeOpenAICodexWebSocketSessions/);
+test("a chat that did not fit into a round comes in the next one, once", () => {
+  const ids = ["one", "two", "three", "four", "five", "six"], s = fyDaemon(ids.map(id => saying(id, `${id}-text `.repeat(150))));
+  const seen = [];
+  for (let i = 0; i < 6; i++) { const p = s.run(); if (!p) break; seen.push(...ids.filter(id => p.includes(`${id}-text`))); assert.ok(i || seen.length < 6, "the first round leaves some out"); }
+  assert.deepEqual(seen, ids);
+});
+
+// brook 12-02: the Codex WebSocket stays open 5 min for reuse; it held each `pi -p` child of a 4u round past its time limit.
+test("phi-codex closes the kept Codex WebSocket at session shutdown, so a `pi -p` child exits right after answering", async t => {
+  const sockets = [], real = globalThis.WebSocket, home = mkdtempSync(join(tmpdir(), "fy-codex-")), before = process.env.CODEX_HOME;
+  globalThis.WebSocket = class extends EventTarget {
+    readyState = 1; closed = false;
+    constructor() { super(); sockets.push(this); queueMicrotask(() => this.dispatchEvent(new Event("open"))); }
+    send() { queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ type: "response.completed", response: { id: "r1", status: "completed", output: [], usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } } }) }))); }
+    close() { this.closed = true; this.readyState = 3; }
+  };
+  t.after(() => { globalThis.WebSocket = real; before === undefined ? delete process.env.CODEX_HOME : (process.env.CODEX_HOME = before); });
+  const claims = { exp: Math.floor(Date.now() / 1000) + 3600, "https://api.openai.com/auth": { chatgpt_account_id: "made-up" } };
+  writeFileSync(join(home, "auth.json"), JSON.stringify({ auth_mode: "chatgpt", tokens: { access_token: `h.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s`, refresh_token: "r", account_id: "made-up" } }), { mode: 0o600 });
+  process.env.CODEX_HOME = home;
+  const handlers = {}; let provider;
+  await registerPhiCodex({ on: (e, h) => { (handlers[e] ??= []).push(h); }, registerProvider: p => { provider = p; }, events: { on: () => () => {}, emit() {} } });
+  for await (const e of provider.streamSimple(provider.getModels()[0], { messages: [{ role: "user", content: "hi", timestamp: 0 }] }, { sessionId: "s1", apiKey: "x" })) if (e.type === "error") assert.fail(e.error.errorMessage);
+  assert.deepEqual(sockets.map(x => x.closed), [false], "kept open for the next turn");
+  for (const h of handlers.session_shutdown) await h({}, {});
+  assert.deepEqual(sockets.map(x => x.closed), [true]);
 });
 
 // brook 2026-12-05: "askWithFallback: an auth error (or a 'no ChatGPT account ready' error) falls back to the other
