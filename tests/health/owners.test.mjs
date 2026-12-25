@@ -25,10 +25,12 @@ test("no list: alerts, builds and tasks reach nobody, and the summary is red", a
 	assert.doesNotMatch(view("", { ...src, owners: () => ownersProblem() })[0].lines.join("\n"), /owners/);
 });
 
-test("a repo's owner, else the lead; a check that is not listed has none", () => {
+test("a repo's or a check's owner, else the lead; only a check set to null has none", () => {
 	put(LIST); const o = readOwners();
 	assert.deepEqual([repoOwner(o, "app"), repoOwner(o, "other"), repoOwner(o, undefined), repoOwner(o, "constructor")], ["app-dev", "main", "main", "main"]);
-	assert.deepEqual([checkOwner(o, "disk"), checkOwner(o, "accounts")], ["ops", undefined]);
+	assert.deepEqual([checkOwner(o, "disk"), checkOwner(o, "made-up"), checkOwner(o, "constructor")], ["ops", "main", "main"]);
+	put({ ...LIST, checks: { disk: null } }); assert.equal(checkOwner(readOwners(), "disk"), undefined);
+	put(LIST);
 	assert.deepEqual([o.skip, o.atOnce], [[], 1]);
 });
 
@@ -51,4 +53,12 @@ test("the off switch stops alerts, nightly tasks and issues, and /health says so
 	await assert.rejects(handOutIssues({ read: never, deliver: never }), /switched off/);
 	assert.match(ownersProblem(), /go to nobody: switched off in owners\.json/);
 	put({ ...LIST, send: true }); assert.equal(ownersProblem(), undefined);
+});
+
+// tools 2026-12-26: "sources", "4u-model" and "config" had no row, so from 12-16 on their alerts reached nobody, and nothing said so.
+test("a failing check nobody listed is told to the lead; one set to null is not told", async () => {
+	const { applyResults } = await import("../../plugins/health/runner.ts"), to = [];
+	put({ ...LIST, checks: { quiet: null } });
+	const r = await applyResults([{ id: "made-up", fail: "broken" }, { id: "quiet", fail: "broken" }], async a => { to.push([a.to, a.key]); });
+	assert.deepEqual(to, [["main", "made-up"]]); assert.deepEqual(r.sent, ["made-up"]);
 });
