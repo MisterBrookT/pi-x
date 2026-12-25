@@ -1,6 +1,7 @@
 // @area relay/pins @speed commit
 import test from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { pageRoutes, sessionRoutes } from "../../../../plugins/remote/api/session-routes.ts";
 import { remoteAppHtml } from "../../../../plugins/remote/web/build.ts";
 import { relayAllowed } from "../../../../plugins/remote/transports/cloudflare/relay-agent.ts";
@@ -20,6 +21,10 @@ import { openQuicklyRelayAllowed } from "../../../../plugins/remote/hub/open-qui
 // each plugin's hub.ts `relay` (agents).
 for (const [name, rule] of [["open-quickly", openQuicklyRelayAllowed], ["foryou", forYouRelayAllowed], ["behavior", behaviorRelayAllowed], ["accounts", accountsRelayAllowed], ["mac-controls", macControlsRelayAllowed], ["inspector", inspectorRelayAllowed], ["groups", groupsRelayAllowed], ["code", codeRelayAllowed], ["agents", agentsRelayAllowed], ["model-roles", modelRolesRelayAllowed]])
 	registerHubPlugin(name, () => ({}), rule);
+
+// phi's own accounts routes. A phi without that file has none, so there is nothing to register.
+const phiAccounts = new URL("../../../../plugins/remote/hub/accounts.ts", import.meta.url);
+if (existsSync(phiAccounts)) registerHubPlugin("phi-accounts", () => ({}), (await import(phiAccounts.href)).accountsRelayAllowed);
 
 /** Split `src` at top-level commas/`?`/`:` (outside strings and brackets). */
 function topLevel(src, seps) {
