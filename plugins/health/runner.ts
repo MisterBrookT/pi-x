@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { accounts, outcomes, type AccountOutcome } from "../account/accounts.ts";
 import { kvGet, kvSet } from "../shared/phidb.ts";
 import { configProblem } from "../shared/config.ts";
-import { checkDisk, checkMemory, readFreeBytes, readMemory, readSwapBytes, type MemoryState } from "./resources.ts";
+import { checkDisk, checkMemory, readFreeBytes, readMemory, readSwapBytes, readWakeMs, type MemoryState } from "./resources.ts";
 import { diskHints, indexRun } from "./child.ts";
 import { trackNightly, type Nightly } from "./nightly-issues.ts";
 
@@ -55,15 +55,29 @@ export function checkPiBump(n: Nightly | undefined) {
 /** phi release: git fetch failing in a row, or the relay deploy given up for a sha (scripts/release.mjs records both). */
 // brook 2026-12-21 (dev-loop): a broken upgrade check (kv release-upgrade-broken, set by the base's release.mjs, cleared
 // when one passes) went unseen 51 times: its 4u add was refused. It is part of this check now.
-export function checkRelease(o: { fetchFails: number; deployFailed: unknown; upgradeBroken?: unknown }, fetchAlertAt = 5, tries = 3) {
+const FETCH_ALERT_AT = 5;
+export function checkRelease(o: { fetchFails: number; deployFailed: unknown; upgradeBroken?: unknown }, fetchAlertAt = FETCH_ALERT_AT, tries = 3) {
 	const d = o.deployFailed && typeof o.deployFailed === "object" ? o.deployFailed as { sha?: string; tries?: number } : undefined;
 	const u = o.upgradeBroken && typeof o.upgradeBroken === "object" ? o.upgradeBroken as { sha?: string; why?: string } : undefined;
-	const parts = [o.fetchFails >= fetchAlertAt ? `git fetch failed ${o.fetchFails} times in a row, nothing new goes live (check the proxy: mls net)` : "",
+	const parts = [o.fetchFails >= fetchAlertAt ? `git fetch failed ${fetchAlertAt} or more times in a row, nothing new goes live (check the proxy: mls net)` : "",
 		d && (d.tries ?? 0) >= tries ? `the relay did not deploy for ${d.sha} after ${d.tries} tries; the phone gets an older build (node scripts/deploy-relay.mjs)` : "",
 		u ? `the upgrade check is broken (${u.why ?? "no reason"}); ${u.sha} went live without it` : ""].filter(Boolean);
 	return parts.length ? { fail: `phi release: ${parts.join("; ")}; see ~/.phi/logs/release.log` } : {};
 }
 
+const CHECKS_STOPPED_MS = 30 * 60_000;
+/** phi's release job writes kv release-checked = {at, repo} each time a check ends normally (2026-12-25). None for 30 min of
+ * awake time: it stopped. Its own check, so "fixed" is not held back by another release problem. Old, but the Mac woke less
+ * than 30 min ago: not known yet, so no "fixed" either. Failing fetches have their alert in checkRelease. `run`: one alert per outage. */
+export function checkReleaseChecks(o: { last: unknown; wokeAt: number; fetchFails: number }, now = Date.now()) {
+	const last = o.last && typeof o.last === "object" ? o.last as { at?: unknown; repo?: unknown } : undefined, at = last?.at;
+	if (typeof at !== "number" || !Number.isFinite(at)) return { skip: true };
+	if (now - at <= CHECKS_STOPPED_MS) return {};
+	if (o.fetchFails >= FETCH_ALERT_AT || now - o.wokeAt <= CHECKS_STOPPED_MS) return { skip: true };
+	return { fail: `phi release: no release check has finished for over 30 min, so nothing new goes live; see ~/.phi/logs/release.log${typeof last?.repo === "string" && last.repo ? ` and the checkout the job starts from, ${last.repo}` : ""}`, run: String(at) };
+}
+
+const fetchFails = () => Number(kvGet("release-fetch-fails", "0")) || 0;
 const codexHomes = () => Object.fromEntries(accounts("codex").map(a => [a.id, a.dir]));
 export const CHECKS: Check[] = [
 	// brook 12-06: a config.json edit that breaks the schema while Phi runs: the running processes keep the last good one; say what to fix.
@@ -75,7 +89,8 @@ export const CHECKS: Check[] = [
 	{ id: "pi-bump", run: () => checkPiBump(kvGet<Nightly | undefined>("nightly", undefined)) },
 	{ id: "memory", run: () => checkMemory({ read: readMemory, state: () => kvGet<MemoryState | undefined>("health-memory", undefined), save: st => kvSet("health-memory", st) }) },
 	{ id: "disk", run: () => checkDisk({ freeBytes: readFreeBytes, hints: started => diskHints(started), swapBytes: readSwapBytes, alerting: () => kvGet<boolean>("health-disk-alert", false) === true, save: a => kvSet("health-disk-alert", a) }) },
-	{ id: "release", run: () => checkRelease({ fetchFails: Number(kvGet("release-fetch-fails", "0")) || 0, deployFailed: kvGet("relay-deploy-failed", ""), upgradeBroken: kvGet("release-upgrade-broken", "") }) },
+	{ id: "release", run: () => checkRelease({ fetchFails: fetchFails(), deployFailed: kvGet("relay-deploy-failed", ""), upgradeBroken: kvGet("release-upgrade-broken", "") }) },
+	{ id: "release-checks", run: () => checkReleaseChecks({ last: kvGet("release-checked", undefined), wokeAt: readWakeMs(), fetchFails: fetchFails() }) },
 ];
 
 export async function runChecks(checks: Check[] = CHECKS): Promise<Result[]> {
@@ -87,7 +102,7 @@ export async function runChecks(checks: Check[] = CHECKS): Promise<Result[]> {
 	return out;
 }
 
-export const OWNER: Record<string, string> = { nightly: "phi", "pi-bump": "phi", release: "phi", memory: "hub", disk: "hub" };
+export const OWNER: Record<string, string> = { nightly: "phi", "pi-bump": "phi", release: "phi", "release-checks": "phi", memory: "hub", disk: "hub" };
 /** Told at most once a day (brook 2026-12-24): their numbers move all the time. A release or nightly alert is news each time it changes. */
 const DAILY = new Set(["memory", "disk"]);
 type Deliver = (r: { to: string; from: string; key: string; text: string; fixed?: boolean; run?: string; daily?: boolean }) => Promise<unknown>;
