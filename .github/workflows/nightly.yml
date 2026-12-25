@@ -43,6 +43,8 @@ jobs:
         with:
           path: node_modules
           key: ${{ steps.nm.outputs.cache-primary-key }}
+      # Some nightly tests start `pi`: the one this repo is pinned to.
+      - run: echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       - if: matrix.phi
         uses: actions/checkout@v4
         with:
