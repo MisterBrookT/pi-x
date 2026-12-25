@@ -10,6 +10,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PROVIDERS, currentKey } from "../shared/provider-ids.ts";
 import { hubPort, hubTokenPath } from "../shared/hub-address.ts";
 import { hubRequest } from "../shared/hub-request.ts";
 import { pageBack, newSince, firstSeen, recentSessions, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source, type WorkSession } from "./proactive.ts";
@@ -54,7 +55,7 @@ function setup(): Config {
 
 /** One tool-less, sessionless model call through Pi, so any provider Pi is logged into works. */
 async function ask(prompt: string, model: string): Promise<string> {
-	const ext = model.startsWith("phi-anthropic/") ? ["-e", phiAnthropic] : model.startsWith("phi-codex/") ? ["-e", phiCodex] : [];
+	const ext = currentKey(model).startsWith(`${PROVIDERS.anthropic.current}/`) ? ["-e", phiAnthropic] : currentKey(model).startsWith(`${PROVIDERS.codex.current}/`) ? ["-e", phiCodex] : [];
 	const child = execFile("pi", ["-p", "--no-session", "-nt", "-ne", ...ext, "--model", model, "--thinking", "low"], { maxBuffer: 1 << 22, timeout: 120_000 });
 	child.stdin?.end(prompt);
 	let out = "", err = ""; child.stdout?.on("data", quietly(d => (out += d))); child.stderr?.on("data", quietly(d => (err += d)));

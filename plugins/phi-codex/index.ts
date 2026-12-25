@@ -123,6 +123,8 @@ export default async function (pi: ExtensionAPI) {
 		auth,
 		streamSimple: stream as any,
 		stream: stream as any,
+		// The other name resolves (a saved session, a setting) but is not offered: the model list shows each model once.
+		...(id === PROVIDER_ID ? {} : { filterModels: () => [] }),
 		getModels: () => codexModels.map((m: any) => ({ ...m, provider: id, name: `${m.name} (phi)` })),
 	} as any);
 	// brook 12-02: pi-ai keeps the Codex WebSocket open 5 min for reuse; in `pi -p` (the 4u round) that held the child
