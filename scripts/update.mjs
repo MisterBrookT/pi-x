@@ -147,9 +147,12 @@ export function restartDaemon(home, o = {}) {
 	const before = pid(), r = sh("launchctl", ["kickstart", "-k", target], { encoding: "utf8", timeout: 30_000 });
 	if (r.status === 0) return "4u service restarted";
 	// kickstart can take longer than its limit on a busy Mac while the service did restart (2026-12-25): the process id says.
-	let now = pid();
-	for (let i = 0; i < 15 && (!now || now === before); i++) { (o.sleep ?? pause)(2000); now = pid(); } // launchd starts the new one a moment later
-	return now && now !== before ? "4u service restarted (slowly)" : `4u service NOT restarted: ${(r.stderr || r.error?.message || "").trim()}`;
+	return newPid(pid, before, o.sleep ?? pause) ? "4u service restarted (slowly)" : `4u service NOT restarted: ${(r.stderr || r.error?.message || "").trim()}`;
+}
+/** launchd starts the new process a moment after kickstart gave up: look for up to 30 s. */
+function newPid(pid, before, sleep) {
+	for (let i = 0; i < 16; i++) { const now = pid(); if (now && now !== before) return now; if (i < 15) sleep(2000); }
+	return undefined;
 }
 
 /** phi's hub loads pi-x's web parts at its start. When Pi runs pi-x from this link and phi is there, phi renews its hub. A scratch
