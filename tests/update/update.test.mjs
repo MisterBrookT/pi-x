@@ -1,0 +1,64 @@
+// @area tools @speed commit
+// Rules (tools and phi, 2026-12-25): a session records the version it runs from; it moves by itself only when free, 2 min after the
+// link moved, and never when phi asked for a reload within the last 2 min.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import update from "../../plugins/update/index.ts";
+import { sessionsOf } from "../../scripts/update.mjs";
+
+const ASKED = Symbol.for("pi.reload-asked"), MIN = 60_000;
+function setup(t, { root = "v1", mode = "tui" } = {}) {
+	t.mock.timers.enable({ apis: ["setInterval"] }); delete globalThis[ASKED];
+	const base = realpathSync(mkdtempSync(join(tmpdir(), "pix-self-"))), home = join(base, "pix"), file = join(base, "s.jsonl");
+	for (const v of ["v1", "v2"]) mkdirSync(join(home, "releases", v), { recursive: true });
+	writeFileSync(file, "");
+	const link = v => { symlinkSync(join(home, "releases", v), join(home, "new")); renameSync(join(home, "new"), join(home, "live")); };
+	link("v1");
+	const s = { idle: true, pending: false, draft: "", running: 0, subagents: 0 }, restarts = [], clock = { now: 1e9 };
+	const make = m => {
+		const on = {}, ctx = { mode: m, hasUI: true, isIdle: () => s.idle, hasPendingMessages: () => s.pending, ui: { getEditorText: () => s.draft }, sessionManager: { getSessionFile: () => file, getSessionId: () => "id" } };
+		const pi = { on: (n, f) => { on[n] = f; }, getSessionName: () => "tools", events: { on() {}, emit: (_n, d) => { d.running += s.running; d.subagents = s.subagents; } } };
+		update(pi, { home, root: root === "checkout" ? base : join(home, "releases", root), now: () => clock.now, restart: (_c, f) => restarts.push(f) });
+		return { start: () => on.session_start?.({}, ctx), stop: reason => on.session_shutdown?.({ reason }, ctx) };
+	};
+	const main = make(mode); main.start(); t.after(() => main.stop("quit"));
+	const wait = ms => { for (let x = 0; x < ms; x += 30_000) { clock.now += 30_000; t.mock.timers.tick(30_000); } };
+	return { home, file, link, s, restarts, clock, make, main, wait, record: join(home, "run", `${process.pid}.json`) };
+}
+
+test("a free session moves once, 2 min after the link moved", t => {
+	const x = setup(t); x.wait(5 * MIN); assert.deepEqual(x.restarts, []);
+	x.link("v2"); x.wait(2 * MIN); assert.deepEqual(x.restarts, [], "the link must be quiet for 2 min");
+	x.wait(MIN); assert.deepEqual(x.restarts, [x.file]);
+});
+
+test("a turn, a waiting message, a draft, a job, a helper or an open question holds it", t => {
+	const x = setup(t); x.link("v2");
+	const open = globalThis.__phiOpenQuestions; assert.ok(open);
+	for (const [k, busy, no] of [["idle", false, true], ["pending", true, false], ["draft", "half a thought", ""], ["running", 1, 0], ["subagents", 1, 0]]) {
+		x.s[k] = busy; x.wait(5 * MIN); assert.deepEqual(x.restarts, [], k); x.s[k] = no;
+	}
+	open.set("q", { id: "q" }); x.wait(5 * MIN); assert.deepEqual(x.restarts, [], "question"); open.delete("q");
+	x.wait(MIN); assert.equal(x.restarts.length, 1);
+});
+
+test("when phi has just asked for a reload it does not ask too, and looks again after 2 min", t => {
+	const x = setup(t); x.link("v2"); x.wait(2 * MIN); globalThis[ASKED] = x.clock.now;
+	x.wait(1.5 * MIN); assert.deepEqual(x.restarts, []);
+	x.wait(MIN); assert.equal(x.restarts.length, 1, "phi's reload never came"); assert.equal(globalThis[ASKED] > 1e9, true);
+});
+
+test("the record names the version; a helper in the same process leaves it, a restart keeps it, a quit removes it", t => {
+	const x = setup(t); assert.deepEqual(sessionsOf(x.home), [{ pid: process.pid, root: join(x.home, "releases/v1"), name: "tools" }]);
+	const before = readFileSync(x.record, "utf8"), helper = x.make("print"); helper.start(); helper.stop("quit"); assert.equal(readFileSync(x.record, "utf8"), before);
+	x.main.stop("reload"); assert.ok(existsSync(x.record)); x.main.start(); x.main.stop("quit"); assert.ok(!existsSync(x.record));
+});
+
+test("a checkout takes no part; a print session is recorded but never moves", t => {
+	const c = setup(t, { root: "checkout" }); assert.ok(!existsSync(c.record));
+	t.mock.timers.reset();
+	const p = setup(t, { mode: "print" }); assert.ok(existsSync(p.record)); p.link("v2"); p.wait(5 * MIN); assert.deepEqual(p.restarts, []);
+});

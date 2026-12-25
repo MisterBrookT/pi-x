@@ -6,7 +6,7 @@
 // A running session broke when its folder was updated in place, so a version's folder never changes once it is built. A build or
 // check that fails switches nothing. Only Node's own modules here: going back must work when nothing else does.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -16,7 +16,11 @@ const REPO = "https://github.com/MisterBrookT/pi-x.git", KEEP = 3, CHECK_MS = 90
 const DAEMON = "dev.brook.phi-proactive";
 const say = m => console.log(`[update] ${m}`);
 export const pixHome = (env = process.env) => env.PIX_HOME || join(homedir(), ".pix");
-const places = home => ({ releases: join(home, "releases"), live: join(home, "live"), previous: join(home, "live.previous"), run: join(home, "run"), mirror: join(home, "repo.git"), lock: join(home, "update.lock") });
+/** Real paths: a session records the real folder it runs from, and the two are compared. */
+const places = given => {
+	let home = given; try { home = realpathSync(given); } catch { /* not made yet */ }
+	return { releases: join(home, "releases"), live: join(home, "live"), previous: join(home, "live.previous"), run: join(home, "run"), mirror: join(home, "repo.git"), lock: join(home, "update.lock") };
+};
 const target = link => { try { return readlinkSync(link); } catch { return undefined; } };
 const isBuilt = dir => existsSync(join(dir, ".checked"));
 

@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { backTarget, prune, restartDaemon, sessionsOf, update, withLock } from "../../scripts/update.mjs";
@@ -59,3 +59,11 @@ test("the 4u service is restarted only when it runs from this link", () => {
 });
 
 test("--back refuses a version that is not kept", () => { assert.throws(() => backTarget(setup().home, "abc"), /is not kept/); });
+
+test("a home reached through a link: the version in use is still recognised", async () => {
+	const t = setup(), link = join(t.base, "linked"); mkdirSync(t.home); symlinkSync(t.home, link);
+	const first = t.commit(1); await update(link, undefined, t.o);
+	mkdirSync(join(t.home, "run")); writeFileSync(join(t.home, "run", `${process.pid}.json`), JSON.stringify({ pid: process.pid, root: join(t.home, "releases", first), name: "s" }));
+	for (let n = 2; n <= 5; n++) { t.commit(n); await update(link, undefined, t.o); }
+	assert.ok(t.kept().includes(first));
+});
