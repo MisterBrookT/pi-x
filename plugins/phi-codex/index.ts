@@ -70,7 +70,7 @@ export function createPhiCodexStream(deps: Partial<Deps> = {}) {
 						const outcome = classifyCodex(String(ev.error?.errorMessage ?? ""));
 						if (!options?.signal?.aborted && (outcome.kind === "limit" || outcome.kind === "auth")) {
 							report(account.id, outcome);
-							// brook 12-05: kv accounts-health records it; the health runner (health/runner.ts) puts it on 4u.
+							// brook 12-05: kv accounts-health records it; /account shows the account as signed out.
 							if (outcome.kind === "auth") markDead(account);
 							if (more) { rotate = true; break; }
 						}

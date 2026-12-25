@@ -1,6 +1,6 @@
 // /account: one plain table of every managed login (Claude and Codex). Metadata only, never tokens.
 import { agyPlan, agyUsage, readAgyUsage } from "./agy.ts";
-import { ageText, agyBinary, agySignedIn, codexDirProblem, inventory, planOf, loginCommand, loginEmail, loginState, ready, refreshUsage, usage, wrongLogin, type Account, type Usage } from "./accounts.ts";
+import { ageText, agyBinary, agySignedIn, codexDirProblem, inventory, planOf, loginCommand, loginEmail, loginRefused, loginState, ready, refreshUsage, usage, wrongLogin, type Account, type Usage } from "./accounts.ts";
 
 export interface TableRow { id: string; problem?: string; email?: string; provider: "claude" | "codex" | "google"; state: "ok" | "signedOut" | "disabled" | "wrongLogin"; expected?: string; plan?: string; configDir?: string; dir?: string; usage: Usage; loginEndsAt?: number }
 
@@ -13,7 +13,7 @@ export function tableRows(now = Date.now()): TableRow[] {
 		const provider = a.provider === "codex" ? "codex" : "claude";
 		const login = provider === "claude" ? loginState(a, now) : { ended: false };
 		const wrong = a.disabled ? undefined : wrongLogin(a);
-		const state = a.disabled ? "disabled" : !ready(a) ? "signedOut" : wrong !== undefined ? "wrongLogin" : "ok";
+		const state = a.disabled ? "disabled" : !ready(a) || loginRefused(a) ? "signedOut" : wrong !== undefined ? "wrongLogin" : "ok";
 		const email = loginEmail(a), p = planOf(a);
 		return { id: a.id, ...problemOf(a), ...(email ? { email } : {}), ...(p ? { plan: p } : {}), ...(wrong !== undefined ? { expected: a.email } : {}), provider, state, ...(a.configDir ? { configDir: a.configDir } : {}), ...(a.dir ? { dir: a.dir } : {}), usage: u[a.id] ?? {}, ...(login.loginEndsAt ? { loginEndsAt: login.loginEndsAt } : {}) };
 	}).concat(googleRow());
