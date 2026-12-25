@@ -8,7 +8,9 @@ import { checkDisk, checkMemory, readFreeBytes, readMemory, readSwapBytes, readW
 import { diskHints, indexRun, viewsRun } from "./child.ts";
 import { handOutIssues } from "./issue-tasks.ts";
 import { checkLostMessages } from "./lost-messages.ts";
-import { trackNightly, type Nightly } from "./nightly-issues.ts";
+import { devRepos } from "./dev-store.ts";
+import { githubNight, readGithubNights } from "./github-nightly.ts";
+import { nightSources, trackNightly, type Nightly, type NightSource } from "./nightly-issues.ts";
 import { checkOwner, readOwners, type Owners } from "./owners.ts";
 
 export const HEALTH = "health";
@@ -31,15 +33,23 @@ export function checkModel(streak: { error: string; n: number } | null | undefin
 	return streak && streak.n >= 3 ? { fail: `4u model step failed ${streak.n} rounds in a row: ${streak.error.slice(0, 200)}` } : {};
 }
 
-/** Last night's full run (kv nightly, written by scripts/nightly.mjs). No record yet = skip. */
-export function checkNightly(n: Nightly | undefined) {
+/** One night's full run. No record yet = skip. */
+export function checkNightly(n: Nightly | undefined): Omit<Result, "id"> {
 	if (!n || n.ok === undefined) return { skip: true };
 	if (n.ok) return {};
 	// Every red file has an issue and an owner (nightly-issues.ts); the alert is for a red that names no file.
 	const crashed = (n.packages ?? []).some(x => x.code !== 0 && !x.breaks && !x.failed?.length);
-	if (!crashed && (n.failures?.length || n.packages?.some(x => x.breaks?.length || x.failed?.length))) return { skip: true };
+	if (!crashed && !n.problem && (n.failures?.length || n.packages?.some(x => x.breaks?.length || x.failed?.length))) return { skip: true };
 	return { fail: `nightly: ${n.text || "red, see ~/.phi/logs/nightly.log"}`, ...(n.at ? { run: n.at } : {}) };
 }
+/** Every repo's last night in one check: red while any night has a red without a file, ok when all are green. */
+export function checkNights(nights: NightSource[]): Omit<Result, "id"> {
+	const all = nights.map(n => checkNightly(n.night)), bad = all.filter(r => r.fail);
+	if (!bad.length) return all.length && all.every(r => !r.skip) ? {} : { skip: true };
+	const run = bad.flatMap(r => r.run ?? []).join(" ");
+	return { fail: bad.map(r => r.fail).join("; "), ...(run ? { run } : {}) };
+}
+const nights = () => nightSources(devRepos(), githubNight, kvGet<Nightly | undefined>("nightly", undefined));
 /** The nightly's pi auto-update: a newer pi that broke tests was reverted. */
 export function checkPiBump(n: Nightly | undefined) {
 	if (!n || n.ok === undefined) return { skip: true };
@@ -86,7 +96,7 @@ export const CHECKS: Check[] = [
 	{ id: "sources", run: async () => checkSources((await store()).sourceRows()) },
 	{ id: "4u-model", run: async () => { const m = (await store()).getMeta("model_error"); return checkModel(m ? JSON.parse(m) : null); } },
 	{ id: "lost-messages", run: () => checkLostMessages() },
-	{ id: "nightly", run: () => checkNightly(kvGet<Nightly | undefined>("nightly", undefined)) },
+	{ id: "nightly", run: () => checkNights(nights()) },
 	{ id: "pi-bump", run: () => checkPiBump(kvGet<Nightly | undefined>("nightly", undefined)) },
 	{ id: "memory", run: () => checkMemory({ read: readMemory, state: () => kvGet<MemoryState | undefined>("health-memory", undefined), save: st => kvSet("health-memory", st) }) },
 	{ id: "disk", run: () => checkDisk({ freeBytes: readFreeBytes, hints: started => diskHints(started), swapBytes: readSwapBytes, alerting: () => kvGet<boolean>("health-disk-alert", false) === true, save: a => kvSet("health-disk-alert", a) }) },
@@ -130,8 +140,9 @@ export async function healthRun(o: { now?: Date; everyMs?: number; force?: boole
 	const now = o.now ?? new Date(), last = Number(kvGet("health-run-at", 0)) || 0;
 	if (!o.force && now.getTime() - last < (o.everyMs ?? 9 * 60_000)) return undefined;
 	kvSet("health-run-at", now.getTime());
+	await readGithubNights(devRepos(), now.getTime());
 	const results = await runChecks();
-	await trackNightly();
+	for (const { source, night } of nights()) await trackNightly({ nightly: () => night }, source);
 	// No list or switched off: /health shows it in red (owners.ts ownersProblem). Anything else is tried again at the next run.
 	await handOutIssues().catch(e => { logAdd("health", { at: now.toISOString(), problem: `issues not handed out: ${(e as Error).message}` }); });
 	// brook 12-19: /health dev's cache (dev.ts), refreshed here in the background; a failure leaves the last data.

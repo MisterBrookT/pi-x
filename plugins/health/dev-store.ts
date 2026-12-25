@@ -7,7 +7,9 @@ import { readKnobs } from "../shared/config.ts";
 import { quietly } from "../shared/stale.ts";
 import { kvGet, kvSet } from "../shared/phidb.ts";
 import type { DevRepo } from "./dev-repos.ts";
-import { phiNightly, type Commit, type DevCache, type Pr, type RepoData, type Run } from "./dev.ts";
+import { githubNight } from "./github-nightly.ts";
+import { nightSources, type Nightly as MacNight } from "./nightly-issues.ts";
+import { phiNightly, type Commit, type DevCache, type Nightly, type Pr, type RepoData, type Run } from "./dev.ts";
 
 const DAY = 86400_000;
 const DEV_KEY = "health-dev";
@@ -29,6 +31,15 @@ export async function fetchRepo(r: DevRepo, now: number, gh = ghRun): Promise<Re
 	return { slug: r.slug, branch, runs: recent(runs as Run[], 100, now), prs: recent(prs as Pr[], 60, now), commits };
 }
 
+/** The repo's night on GitHub; for phi without one, its Mac night (kv `nightly`, the duration from its log). */
+export function nightlyOf(r: DevRepo, github = githubNight, repos = devRepos()): Nightly | undefined {
+	const g = github(r.slug);
+	if (g) return { at: Date.parse(g.at), ok: g.ok, ...(g.ms === undefined ? {} : { ms: g.ms }), failed: g.breaks.map(f => f.replace(/^tests\//, "")), ...(g.problem ? { problem: g.problem } : {}) };
+	if (r.name !== "phi") return undefined;
+	let log = ""; try { log = readFileSync(join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "logs/nightly.log"), "utf8").slice(-400_000); } catch { /* no log: no duration */ }
+	return phiNightly(nightSources(repos, github, kvGet<MacNight | undefined>("nightly", undefined)).find(s => !s.source)?.night, log);
+}
+
 /** Refresh every repo's raw data into kv (the health runner calls it; a repo that fails keeps its last data, unless its entry now names another repo). */
 export async function refreshDev(now = Date.now(), repos = devRepos(), fetch = fetchRepo): Promise<DevCache> {
 	const old = kvGet<DevCache | undefined>(DEV_KEY, undefined);
@@ -37,7 +48,7 @@ export async function refreshDev(now = Date.now(), repos = devRepos(), fetch = f
 		const last = old?.repos[r.name], same = last && (last.slug ?? r.slug) === r.slug ? last : undefined;
 		try { out.repos[r.name] = await fetch(r, now); }
 		catch (e) { out.repos[r.name] = { ...(same ?? { slug: r.slug, runs: [], prs: [], commits: [] }), error: String((e as Error).message ?? e).split("\n")[0] }; }
-		if (r.name === "phi") { let log = ""; try { log = readFileSync(join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "logs/nightly.log"), "utf8").slice(-400_000); } catch {} out.repos[r.name]!.nightly = phiNightly(kvGet("nightly", undefined), log); }
+		out.repos[r.name]!.nightly = nightlyOf(r, githubNight, repos);
 	}
 	kvSet(DEV_KEY, out);
 	return out;

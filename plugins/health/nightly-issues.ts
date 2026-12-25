@@ -1,4 +1,4 @@
-// The nightly's red files (kv `nightly`, written by the base's scripts/nightly.mjs): one GitHub issue per file, and an owner
+// The nightly's red files (a repo's night on GitHub, github-nightly.ts, or phi's Mac night, kv `nightly`): one GitHub issue per file, and an owner
 // for each file the night hands out.
 // Issue #204: a red nightly reached only the owner session; no issue was opened and a file red night after night was not
 // noticed (flow-ui-net-pixels: red on five of six nights, 12-15 to 12-20). Rule: each file red in a nightly gets one issue
@@ -14,6 +14,8 @@ import { execFile } from "node:child_process";
 import { kvGet, kvSet, logAdd } from "../shared/phidb.ts";
 import { readKnobs } from "../shared/config.ts";
 import { quietly } from "../shared/stale.ts";
+import type { DevRepo } from "./dev-repos.ts";
+import type { GithubNight } from "./github-nightly.ts";
 import { ifStuck, readOwners, repoOwner, type Owners } from "./owners.ts";
 
 const HEALTH = "health"; // runner.ts HEALTH; not imported (runner imports this file)
@@ -21,14 +23,37 @@ type Culprit = { sha?: string; pr?: number; title?: string; unknown?: string };
 type NightlyFailure = { file: string; name: string; error?: string; culprit?: string };
 type Handout = { repo: string; file: string; kind: "break" | "flaky"; at?: string; culprit?: Culprit };
 type PackageNight = { name: string; code: number; sha?: string; failed?: string[]; breaks?: string[]; known?: { file: string }[] };
-export type Nightly = { ok?: boolean; text?: string; lastGreen?: string; failures?: NightlyFailure[]; known?: { file: string }[]; flaky?: string[]; at?: string; packages?: PackageNight[]; handout?: Handout[]; bump?: { from: string; to: string; kept: boolean; revertError?: string } };
+/** `problem`: `text` is about a red that names no file, also when other files are red. */
+export type Nightly = { ok?: boolean; text?: string; problem?: boolean; lastGreen?: string; failures?: NightlyFailure[]; known?: { file: string }[]; flaky?: string[]; at?: string; packages?: PackageNight[]; handout?: Handout[]; bump?: { from: string; to: string; kept: boolean; revertError?: string } };
 
-/** The repos a night tests, by its name for them ("phi", or the release package): title prefix, /health name (its owner: owners.ts), rerun. */
+/** The repos a night tests, by its name for them ("phi", "pi-x", or phi's Mac night's "personal" for pi-x): title prefix, /health name (its owner: owners.ts), rerun. */
 const REPOS: Record<string, { prefix: string; name: string; rerun: (file: string) => string }> = {
 	phi: { prefix: "", name: "phi", rerun: file => `node --import ./tests/helpers/hermetic.mjs --test ${file}` },
-	personal: { prefix: "pi-x: ", name: "pi-x", rerun: file => `node scripts/test.mjs --browser ${file}` },
+	"pi-x": { prefix: "pi-x: ", name: "pi-x", rerun: file => `node scripts/test.mjs --browser ${file}` },
 };
+REPOS.personal = REPOS["pi-x"]!;
 const titleOf = (repo: string, file: string) => `${REPOS[repo]?.prefix ?? `${repo}: `}${file}`;
+
+/** One night and where it is from: a repo's slug (GitHub), or "" for phi's Mac night. */
+export type NightSource = { source: string; night: Nightly };
+function fromGithub(repo: string, g: GithubNight): Nightly {
+	const title = (file: string) => titleOf(repo, file), name = `red at ${g.sha?.slice(0, 7) ?? "an unknown commit"}; the output is in ${g.url}`;
+	return { ok: g.ok, at: g.at, failures: g.breaks.map(file => ({ file: title(file), name })), flaky: g.flaky.map(title), known: g.known.map(k => ({ file: title(k.file) })),
+		handout: g.handout.map(file => ({ repo, file, kind: "break" })), ...(g.problem ? { problem: true, text: `${repo}: ${g.problem}, ${g.url}` } : {}) };
+}
+/** phi's Mac night without the pi-x suite it also runs; that suite's part of the text ends at the next package's. */
+function withoutPiX(n: Nightly): Nightly {
+	if (!n.packages?.some(p => p.name === "personal")) return n;
+	const text = (n.text ?? "").replace(/(?:^|; )package personal\b.*?(?=; package |$)/s, "").replace(/^; /, "");
+	return { ...n, ok: n.ok || !text, text, packages: n.packages.filter(p => p.name !== "personal"), handout: (n.handout ?? []).filter(h => h.repo !== "personal") };
+}
+/** Every repo's night, each once. phi's Mac night (`mac`) counts until phi has one on GitHub, its pi-x part until pi-x has. */
+export function nightSources(repos: DevRepo[], github: (slug: string) => GithubNight | undefined, mac: Nightly | undefined): NightSource[] {
+	const found = repos.flatMap(r => { const g = github(r.slug); return g ? [{ name: r.name, source: r.slug, night: fromGithub(r.name, g) }] : []; });
+	const has = (name: string) => found.some(f => f.name === name), out: NightSource[] = found.map(({ source, night }) => ({ source, night }));
+	if (mac && !has("phi")) out.push({ source: "", night: has("pi-x") ? withoutPiX(mac) : mac });
+	return out;
+}
 
 type OpenIssue = { number: number; title: string; body: string };
 /** `file`: the issue's title. `since`: the first night of the break its open issue is about; `told`: when the lead heard of it. */
@@ -49,10 +74,10 @@ export function nightlyIssueUpdates(n: Nightly, previous: NightlyIssueState = []
 	if (!day) return { day, state: previous, files: [] };
 	const packages = n.packages ?? [], handout = n.handout ?? [];
 	const breaks: NightlyFailure[] = [...(n.ok ? [] : n.failures ?? []), ...packages.flatMap(p => (p.breaks ?? p.failed ?? []).map(file => ({ file: titleOf(p.name, file), name: `red at ${p.sha ?? "an unknown commit"}; the output is in ~/.phi/logs/nightly.log` })))];
-	const passed = [...n.flaky ?? [], ...(n.known ?? []).map(k => k.file), ...packages.flatMap(p => (p.known ?? []).map(k => titleOf(p.name, k.file)))];
+	const known = [...(n.known ?? []).map(k => k.file), ...packages.flatMap(p => (p.known ?? []).map(k => titleOf(p.name, k.file)))], passed = [...n.flaky ?? [], ...known];
 	const handed = handout.filter(h => h.kind === "flaky").map(h => titleOf(h.repo, h.file));
 	const flaky = [...new Set([...handed, ...passed.filter(file => state.some(r => r.file === file && inWeek(r).some(x => x !== day)))])];
-	const failures = [...breaks, ...flaky.map(file => ({ file, name: "failed, then passed when rerun alone" } as NightlyFailure))];
+	const failures = [...breaks, ...flaky.map(file => ({ file, name: known.includes(file) ? "failed; it is in quarantine as flaky" : "failed, then passed when rerun alone" } as NightlyFailure))];
 	const files = [...new Set(failures.map(f => f.file))].map(file => {
 		let row = state.find(r => r.file === file);
 		if (!row) state.push(row = { file, nights: [] });
@@ -141,7 +166,7 @@ const deliverDefault: Deliver = async r => (await import("../chat/alert.ts")).de
 /** The live session that opened the culprit's PR (builds.ts recordPrOwner), or undefined. */
 async function prSession(repo: string, pr?: number): Promise<string | undefined> {
 	if (!pr) return undefined;
-	const slug = (await import("./dev-store.ts")).devRepos().find(r => r.name === REPOS[repo]?.name)?.slug;
+	const slug = (await import("./dev-store.ts")).devRepos().find(r => r.name === (REPOS[repo]?.name ?? repo))?.slug;
 	const session = slug && kvGet<string | undefined>(`pr-owner:${slug.toLowerCase()}#${pr}`, undefined);
 	if (!session) return undefined;
 	const { isLive, nameOfSession } = await import("../chat/chat.ts"), name = nameOfSession(session);
@@ -160,7 +185,7 @@ export async function assignTask(h: Handout & { title: string; issue: number; da
 	const issues = o.issues ?? issueRepo(), deliver = o.deliver ?? deliverDefault;
 	if (!issues) return;
 	const owners = o.owners ?? readOwners(), { lead } = owners;
-	const owner = await (o.prSession ?? prSession)(h.repo, h.culprit?.pr) ?? repoOwner(owners, REPOS[h.repo]?.name);
+	const owner = await (o.prSession ?? prSession)(h.repo, h.culprit?.pr) ?? repoOwner(owners, REPOS[h.repo]?.name ?? h.repo);
 	const alert = { from: HEALTH, key: `nightly-task:${h.title}`, text: taskText(h, issues, ifStuck(owners, owner)), run: h.day };
 	try { await deliver({ to: owner, ...alert }); }
 	catch (e) { if (owner === lead) throw e; await deliver({ to: lead, ...alert, text: `${owner} could not be started (${(e as Error).message}). ${alert.text}` }); }
@@ -170,18 +195,20 @@ async function tellStillOpen(rows: { file: string; issue: number }[], day: strin
 }
 
 type TrackIo = NightlyIssueIo & { repo: () => string | undefined; nightly: () => Nightly | undefined; done: () => string; markDone: (at: string) => void; begun: () => string; markBegun: (at: string) => void; log: (problem: string) => void };
-const trackIo = (): TrackIo => ({
+/** `source`: NightSource.source; each has its own "done" and "begun" mark. */
+const markKey = (key: string, source: string) => source ? `${key}:${source.toLowerCase()}` : key;
+const trackIo = (source: string): TrackIo => ({
 	repo: issueRepo,
-	nightly: () => kvGet<Nightly | undefined>("nightly", undefined), done: () => kvGet<string>(NIGHTLY_ISSUES_AT, ""), markDone: at => { kvSet(NIGHTLY_ISSUES_AT, at); },
-	begun: () => kvGet<string>(NIGHTLY_ISSUES_BEGUN, ""), markBegun: at => { kvSet(NIGHTLY_ISSUES_BEGUN, at); },
+	nightly: () => kvGet<Nightly | undefined>("nightly", undefined), done: () => kvGet<string>(markKey(NIGHTLY_ISSUES_AT, source), ""), markDone: at => { kvSet(markKey(NIGHTLY_ISSUES_AT, source), at); },
+	begun: () => kvGet<string>(markKey(NIGHTLY_ISSUES_BEGUN, source), ""), markBegun: at => { kvSet(markKey(NIGHTLY_ISSUES_BEGUN, source), at); },
 	openIssues: () => readOpenIssues(),
 	load: () => kvGet<NightlyIssueState>(NIGHTLY_ISSUES, []), save: state => { kvSet(NIGHTLY_ISSUES, state); },
 	upsert: u => upsertIssue(u), assign: h => assignTask(h), stillOpen: (rows, day) => tellStillOpen(rows, day), log: problem => { logAdd("health", { at: new Date().toISOString(), problem }); },
 });
 /** One nightly run (its `at`) is tracked once; a failed call is logged and the rest is tried again at the next tick.
  *  A reverted pi bump changes nothing here: the failures are from main as pinned, run before the bump. -> whether it tracked the run. */
-export async function trackNightly(over: Partial<TrackIo> = {}): Promise<boolean> {
-	const io = { ...trackIo(), ...over }, n = io.nightly();
+export async function trackNightly(over: Partial<TrackIo> = {}, source = ""): Promise<boolean> {
+	const io = { ...trackIo(source), ...over }, n = io.nightly();
 	if (!n?.at || n.at === io.done()) return false;
 	if (!io.repo()) { io.log("nightly issues not written: knobs.dev.issueRepo is not set (the failures stay in this log)"); io.markDone(n.at); return false; }
 	// Still begun and not done: that run's process ended before it could log anything.

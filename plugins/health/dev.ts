@@ -1,6 +1,6 @@
 // /health dev (brook 12-19): one row per repo (CI, PRs, commits on main, nightly, main red since) and /health <repo>.
-// Sources: `gh run list`, `gh pr list`, `gh api .../commits` (no local paths needed), phi's nightly from kv `nightly`
-// (scripts/nightly.mjs) and ~/.phi/logs/nightly.log. The health runner refreshes the raw data into kv `health-dev`
+// Sources: `gh run list`, `gh pr list`, `gh api .../commits` (no local paths needed), each repo's night from GitHub
+// (github-nightly.ts), for phi until it has one kv `nightly` and ~/.phi/logs/nightly.log. The health runner refreshes the raw data into kv `health-dev`
 // in the background (dev-store.ts refreshDev); /health only reads that cache, so it opens at once and shows the cache's age.
 import { DEV_REPOS, type DevRepo } from "./dev-repos.ts";
 import { ago, dur, median, quantile, spark, type Section } from "./view.ts";
@@ -10,7 +10,7 @@ const DEV_KEY = "health-dev";
 export type Run = { databaseId?: number; workflowName: string; headBranch: string; status: string; conclusion: string; createdAt: string; updatedAt: string; startedAt?: string; event?: string };
 export type Pr = { number: number; title: string; createdAt: string; mergedAt?: string | null; state: string };
 export type Commit = { at: string };
-export type Nightly = { at: number; ok: boolean; ms?: number; failed: string[] };
+export type Nightly = { at: number; ok: boolean; ms?: number; failed: string[]; problem?: string };
 /** `slug`: the GitHub repo the data is from; `branch`: its default branch. */
 export type RepoData = { slug?: string; branch?: string; runs: Run[]; prs: Pr[]; commits: Commit[]; nightly?: Nightly; error?: string };
 export type DevCache = { at: number; repos: Record<string, RepoData> };
@@ -71,7 +71,7 @@ export function repoSections(name: string, c: DevCache | undefined, now = Date.n
 		{ title: "CI runs", table: { head: ["workflow", "branch", "state", "took", "when"], rows: newest(d.runs).slice(0, 15).map(x => [x.workflowName, x.headBranch.slice(0, 28), x.status === "completed" ? x.conclusion : x.status, dur(runMs(x)), ago(t(x.createdAt), now)]) } },
 		{ title: `Open PRs (${open.length})`, table: { head: ["#", "title", "age"], rows: open.map(p => [String(p.number), p.title.slice(0, 50), dur(now - t(p.createdAt))]) } },
 		{ title: "Last merged", table: { head: ["#", "title", "to merge", "merged"], rows: merged.map(p => [String(p.number), p.title.slice(0, 50), dur(t(p.mergedAt) - t(p.createdAt)), ago(t(p.mergedAt), now)]) } },
-		{ title: "Nightly", red: s.nightly ? !s.nightly.ok : false, lines: s.nightly ? [nightlyCell(s.nightly, now), ...s.nightly.failed.map(f => `  ✗ ${f}`)] : ["no nightly workflow"] },
+		{ title: "Nightly", red: s.nightly ? !s.nightly.ok : false, lines: s.nightly ? [nightlyCell(s.nightly, now), ...s.nightly.problem ? [`  ✗ ${s.nightly.problem}`] : [], ...s.nightly.failed.map(f => `  ✗ ${f}`)] : ["no nightly workflow"] },
 	];
 }
 

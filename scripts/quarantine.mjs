@@ -77,12 +77,31 @@ export function openPr(entries, { root = here, workflow, run = runIn(root), log 
 	const added = addQuarantine(entries, root);
 	if (!added.length) return "";
 	const title = `tests: quarantine ${added.join(", ")} (flaky in the gate of #${entries[0].pr})`;
+	return pushPr({ branch, title, body: `Opened by the gate (scripts/quarantine.mjs): ${entries.map(e => `${e.file}: ${e.why}`).join("; ")}. Fix the test, then remove its entry.` }, { workflow, run, log });
+}
+
+/** Commit the changed list on the current branch, push it, open the PR, start the gate on it and set auto-merge. -> its URL. */
+function pushPr({ branch, title, body }, { workflow, run, log }) {
 	run("git", ["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com", "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", title, "--", "tests/quarantine.json"]);
 	run("git", ["push", "-q", "-f", "origin", `HEAD:refs/heads/${branch}`]);
-	const url = run("gh", ["pr", "create", "--head", branch, "--base", "main", "--title", title, "--body", `Opened by the gate (scripts/quarantine.mjs): ${entries.map(e => `${e.file}: ${e.why}`).join("; ")}. Fix the test, then remove its entry.`]);
+	const url = run("gh", ["pr", "create", "--head", branch, "--base", "main", "--title", title, "--body", body]);
 	run("gh", ["workflow", "run", workflow, "--ref", branch]);
 	try { run("gh", ["pr", "merge", url, "--auto", "--squash"]); } catch (e) { log(`quarantine: could not set auto-merge on ${url}: ${firstLine(e)}`); }
 	return url;
+}
+
+/** After the night (scripts/nightly.mjs), over all shards together: tonight's `flaky` files go in, and with `count` every listed
+ *  file that did not fail gets its green night. One PR when the list changed; it replaces an earlier night's that is still open. */
+export function openNightPr({ at, flaky, failed, count }, { root = here, workflow, run = runIn(root), log = m => console.error(m) }) {
+	const branch = "quarantine/night", open = openQuarantinePrs(run), inPr = new Set(open.filter(p => p.headRefName !== branch).flatMap(p => p.files));
+	run("git", ["fetch", "-q", "origin", "main"]);
+	run("git", ["checkout", "-q", "-B", branch, "origin/main"]);
+	const added = addQuarantine(flaky.filter(f => !inPr.has(f)).map(file => ({ file, at, why: "flaky in the nightly (failed, then passed alone)" })), root);
+	const { released, changed } = count ? nightTally([...flaky, ...failed], root) : { released: [], changed: false };
+	if (!added.length && !changed) return "";
+	for (const p of open.filter(p => p.headRefName === branch)) run("gh", ["pr", "close", p.url, "--comment", `Replaced by the night of ${at}.`]);
+	const body = `Opened by the nightly (scripts/nightly.mjs). Added: ${added.join(", ") || "none"}. Out after ${GREEN_NIGHTS} green nights: ${released.join(", ") || "none"}. The other entries: their count of green nights.`;
+	return pushPr({ branch, title: `tests: quarantine after the night of ${at}${added.length ? `: ${added.join(", ")}` : ""}`, body }, { workflow, run, log });
 }
 const firstLine = e => String(e?.stderr || e?.message || e).trim().split("\n").filter(Boolean).slice(-1)[0] ?? "";
 
