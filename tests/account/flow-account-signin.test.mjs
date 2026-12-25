@@ -17,7 +17,8 @@ writeFileSync(join(bin, "security"), "#!/bin/sh\nexit 44\n"); chmodSync(join(bin
 writeFileSync(join(bin, "agy"), `#!/bin/sh\n[ "$1" = login ] && [ -f '${join(T, "agy-in")}' ]\n`); chmodSync(join(bin, "agy"), 0o700);
 process.env.PATH = `${bin}:${process.env.PATH}`; process.env.PHI_AGY = join(bin, "agy");
 const K = await import("../../plugins/account/accounts.ts");
-const hub = await import("../../plugins/account/hub.ts");
+await import("../../plugins/account/hub.ts"); // binds phi's store
+const { accountRows } = await import("../../plugins/account/account-rows.ts");
 const { accountTable } = await import("../../plugins/account/account-table.ts");
 const { appendEvent } = await import("../../plugins/account/route-log.ts");
 
@@ -34,7 +35,7 @@ writeFileSync(join(T, "config.json"), JSON.stringify({ accounts: [
 ] }));
 K.noteOutcome("denied", 401, "unauthorized");
 appendEvent(T, { model: "gpt-5", account: "ev", kind: "auth", scope: "account", at: Date.now(), until: Date.now() + 60_000 });
-const byId = () => Object.fromEntries(hub.accountRows().map(r => [r.id, r]));
+const byId = () => Object.fromEntries(accountRows().map(r => [r.id, r]));
 
 test("signed-out codex and claude rows carry a sign-in line (phi#87: the hub creates the session, the tab attaches)", () => {
 	const r = byId();

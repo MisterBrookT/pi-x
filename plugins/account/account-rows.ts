@@ -1,4 +1,4 @@
-// The account rows of phi's Settings page, as data: for the hub route and scripts/accounts.mjs. Reading them starts no program,
+// The account rows of phi's Settings page, as data, for scripts/accounts.mjs. Reading them starts no program,
 // but for macOS `security` (accounts.ts). Never any token: ids, labels, percents and reasons.
 import { homedir } from "node:os";
 import { join } from "node:path";

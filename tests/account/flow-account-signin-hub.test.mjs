@@ -20,6 +20,7 @@ const cx = join(T, "codex it's"); mkdirSync(cx);
 writeFileSync(join(T, "config.json"), JSON.stringify({ accounts: [{ id: "cx", label: "Cx", provider: "codex", dir: cx }, { id: "cl", label: "Cl", configDir: join(T, "claude-cl") }] }));
 const K = await import("../../plugins/account/accounts.ts");
 const H = await import("../../plugins/account/hub.ts");
+const { accountRows } = await import("../../plugins/account/account-rows.ts");
 const { registerHubPlugin } = await import("../../plugins/core/hub-plugin.ts");
 const { relayAllowed } = await import("../../plugins/remote/transports/cloudflare/relay-agent.ts");
 
@@ -59,7 +60,7 @@ test("signin: claude and google rows; unknown id is 404, no tmux call", async ()
 });
 
 test("row signIn asks the hub, then only attaches; never creates a session itself", () => {
-	const row = H.accountRows().find(r => r.id === "cx");
+	const row = accountRows().find(r => r.id === "cx");
 	const s = row.signIn;
 	assert.doesNotMatch(s, /new-session/);
 	assert.match(s, /^sh -c '/, "runs under sh: the hub terminal's login shell may be fish");
