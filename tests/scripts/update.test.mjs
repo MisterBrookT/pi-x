@@ -55,7 +55,14 @@ test("the 4u service is restarted only when it runs from this link", () => {
 	const t = setup(), plist = join(t.base, "x.plist"), calls = [], spawn = (...a) => { calls.push(a); return { status: 0 }; };
 	assert.equal(restartDaemon(t.home, { plist, spawn }), undefined);
 	writeFileSync(plist, "/Users/x/.phi/live/personal/a.ts"); assert.equal(restartDaemon(t.home, { plist, spawn }), undefined); assert.equal(calls.length, 0);
-	writeFileSync(plist, `${t.home}/live/a.ts`); assert.match(restartDaemon(t.home, { plist, spawn }), /restarted/); assert.equal(calls[0][0], "launchctl");
+	writeFileSync(plist, `${t.home}/live/a.ts`); assert.match(restartDaemon(t.home, { plist, spawn }), /restarted/); assert.ok(calls.some(c => c[1][0] === "kickstart"));
+});
+
+test("a kickstart that runs out of time but did restart the 4u service is no failure; one that did not restart is", () => {
+	const t = setup(), plist = join(t.base, "x.plist"); writeFileSync(plist, `${t.home}/live/a.ts`);
+	const world = after => { let pid = "11"; return (_c, a) => a[0] === "print" ? { status: 0, stdout: `\tpid = ${pid}\n` } : (pid = after, { status: null, error: new Error("spawnSync launchctl ETIMEDOUT") }); };
+	assert.equal(restartDaemon(t.home, { plist, spawn: world("12") }), "4u service restarted (slowly)");
+	assert.match(restartDaemon(t.home, { plist, spawn: world("11") }), /NOT restarted: spawnSync launchctl ETIMEDOUT/);
 });
 
 test("--back refuses a version that is not kept", () => { assert.throws(() => backTarget(setup().home, "abc"), /is not kept/); });

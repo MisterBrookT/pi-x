@@ -142,8 +142,12 @@ export function restartDaemon(home, o = {}) {
 	const plist = o.plist ?? join(homedir(), "Library/LaunchAgents", `${DAEMON}.plist`), sh = o.spawn ?? spawnSync;
 	let text = ""; try { text = readFileSync(plist, "utf8"); } catch { return undefined; }
 	if (!text.includes(`${places(home).live}/`)) return undefined;
-	const r = sh("launchctl", ["kickstart", "-k", `gui/${process.getuid?.()}/${DAEMON}`], { encoding: "utf8", timeout: 30_000 });
-	return r.status === 0 ? "4u service restarted" : `4u service NOT restarted: ${(r.stderr || r.error?.message || "").trim()}`;
+	const target = `gui/${process.getuid?.()}/${DAEMON}`, pid = () => /^\s*pid = (\d+)/m.exec(sh("launchctl", ["print", target], { encoding: "utf8", timeout: 30_000 }).stdout ?? "")?.[1];
+	const before = pid(), r = sh("launchctl", ["kickstart", "-k", target], { encoding: "utf8", timeout: 30_000 });
+	if (r.status === 0) return "4u service restarted";
+	// kickstart can take longer than its limit on a busy Mac while the service did restart (2026-12-25): the process id says.
+	const now = pid();
+	return now && now !== before ? "4u service restarted (slowly)" : `4u service NOT restarted: ${(r.stderr || r.error?.message || "").trim()}`;
 }
 
 /** phi's hub loads pi-x's web parts at its start. When Pi runs pi-x from this link and phi is there, phi renews its hub. A scratch
