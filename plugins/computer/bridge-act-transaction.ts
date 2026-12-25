@@ -131,7 +131,7 @@ async function terminalDesktopActionResult(
 		? `The action was delivered, and its source root ${target.appName} — ${target.windowTitle} closed before a successor observation could be captured.`
 		: `The action was delivered, but its source root ${target.appName} — ${target.windowTitle} could not be observed afterward: ${message}`;
 	return {
-		content: [{ type: "text", text: `${result}\nNo successor state was created. Call find_roots, then observe_ui to continue.` }],
+		content: [{ type: "text", text: `${result}\nNo successor state was created. Call cua.look({ app }) to continue.` }],
 		details: { error: execution.error },
 	};
 }
@@ -272,8 +272,8 @@ function validateActionTarget(action: UiAction): void {
 
 export async function performAct(params: ActParams, signal?: AbortSignal): Promise<AgentToolResult<StateDetails>> {
 	const actions = Array.isArray(params.actions) ? params.actions : [];
-	if (actions.length === 0) throw new Error("act_ui.actions must contain at least one action.");
-	if (actions.length > 20) throw new Error("act_ui supports at most 20 actions per transaction.");
+	if (actions.length === 0) throw new Error("act: actions must contain at least one action.");
+	if (actions.length > 20) throw new Error("act takes at most 20 actions per transaction.");
 	for (const action of actions) validateActionTarget(action);
 	if (operationState().contextId) return await performBrowserTransaction(params, actions, signal);
 	const result = await performDesktopTransaction(params, actions, signal);

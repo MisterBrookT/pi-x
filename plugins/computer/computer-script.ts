@@ -12,7 +12,7 @@
 import { BudgetExceededError, DEFAULT_BUDGET, MAX_BROWSER_LAUNCHES, MUTATING, SETTLE_GRACE_MS, ScriptHaltedError, describeOcclusion, labelForRef, type CuaApi, type CuaApiOptions, type CuaRuntime, type CuaState, type LookOptions, type ScriptEvent, type ToolResultLike } from "./computer-api.ts";
 import { diffOutline, stringify } from "./computer-outcome.ts";
 import { isAutomationProcess, parseRoots, pickRoot, type Origin, type RootRow } from "./computer-roots.ts";
-import { MISSING_TARGET_RE, STALE_RE, psArgs, speakCua, stateIdOf, summarizeActions, textOf } from "./computer-terms.ts";
+import { MISSING_TARGET_RE, STALE_RE, psArgs, stateIdOf, summarizeActions, textOf } from "./computer-terms.ts";
 
 const LOOK_MODES = new Set(["semantic", "visual", "fused"]);
 
@@ -54,7 +54,7 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 		}
 		return subject;
 	};
-	const operations = trackMethods(speakCua(options.operations));
+	const operations = trackMethods(options.operations);
 	const budget = options.budget ?? DEFAULT_BUDGET;
 	const events: ScriptEvent[] = [];
 	const startedAt = options.now?.() ?? Date.now();

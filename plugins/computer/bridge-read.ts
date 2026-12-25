@@ -2,7 +2,6 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { cdpSnapshotForContext, type CdpPageSnapshot } from "./cdp.ts";
 import { foldToBudget, nodeByRef, outlineNodeLabel, restoreOutline, type Outline, type OutlineNode } from "./outline.ts";
 import { searchOutline } from "./outline-search.ts";
-import { readStoredOutput, UI_TEXT_PAGE_CHARS } from "./output.ts";
 import type { ActParams, ReadTextParams, WaitForParams } from "./contract.ts";
 import { toFiniteNumber } from "./coerce.ts";
 import { currentPlatformBackend } from "./platform.ts";
@@ -13,6 +12,8 @@ import { COMMAND_TIMEOUT_MS, normalizeText, operationState, outlineNodeByRef, re
 import type { StateDetails } from "./bridge-types.ts";
 import { ensureTargetWindowId, nativeWindowRequest, resolveCurrentTarget } from "./bridge-windows.ts";
 
+const UI_TEXT_PAGE_CHARS = 12 * 1024;
+
 /** One page of `value` from `offset`, in characters. */
 function sliceText(value: string, offsetValue: unknown): string {
 	const offset = Math.max(0, Math.trunc(toFiniteNumber(offsetValue, 0)));
@@ -21,19 +22,11 @@ function sliceText(value: string, offsetValue: unknown): string {
 
 export async function performReadText(params: ReadTextParams, signal?: AbortSignal): Promise<AgentToolResult<StateDetails>> {
 	const ref = trimOrUndefined(params.ref);
-	if (ref?.startsWith("@o")) {
-		const page = readStoredOutput(ref, params.offset);
-		if (!page) throw new Error(`Output ref '${ref}' is unavailable or was evicted. Rerun the focused query.`);
-		const suffix = page.hasMore
-			? `\n\ncontinue: read_text({ ref: "${ref}", offset: ${page.offset + page.limit} })`
-			: page.complete ? "" : "\n\ncontinuation storage limit reached; rerun a more focused query for the remainder";
-		return { content: [{ type: "text", text: `${page.text || "(empty output page)"}${suffix}` }], details: {} };
-	}
 	const contextId = operationState().contextId;
 	if (isBrowserContextId(contextId)) {
 		const snapshot = operationState().browserSnapshot;
 		if (!snapshot || snapshot.contextId !== contextId) throw new Error(`Browser state '${params.stateId}' is unavailable. Observe the browser root again.`);
-		if (!ref) throw new Error("read_text requires an @e ref for browser contexts; use the outline root ref for whole-page text.");
+		if (!ref) throw new Error("state.look({ read: true }) requires an @e ref for browser contexts; use the outline root ref for whole-page text.");
 		const outline = restoreOutline(snapshot.outline);
 		const node = nodeByRef(outline, ref);
 		if (!node) throw new Error(`Browser text ref '${ref}' is unavailable in this state.`);
@@ -44,7 +37,7 @@ export async function performReadText(params: ReadTextParams, signal?: AbortSign
 	}
 
 	validateStateId(params.stateId);
-	if (!ref) throw new Error("read_text requires ref for desktop contexts. Call observe_ui/inspect_ui and use a text-bearing outline ref.");
+	if (!ref) throw new Error("state.look({ read: true }) requires ref for desktop contexts. Call cua.look and use a text-bearing outline ref.");
 	const node = outlineNodeByRef(ref);
 	const state = operationState();
 	if (!state.resourceKey || state.epoch === undefined) throw new Error("The observation has no live resource identity. Observe again.");
@@ -140,7 +133,7 @@ export async function performWaitFor(params: WaitForParams, signal?: AbortSignal
 			const scheduled = await resourceScheduler.read(state.resourceKey, async () => await cdpSnapshotForContext(contextId));
 			lastSnapshot = scheduled.value;
 			lastEpoch = scheduled.epoch;
-			if (!lastSnapshot) throw new Error(`Browser root '${contextId}' is no longer available. Call find_roots and observe_ui again.`);
+			if (!lastSnapshot) throw new Error(`Browser root '${contextId}' is no longer available. Call cua.look again.`);
 			const present = outlineConditionPresent(restoreOutline(lastSnapshot.outline), condition);
 			if (present !== gone) return finish(true);
 			await sleep(200, signal);

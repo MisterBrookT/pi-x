@@ -11,9 +11,9 @@ import { SavedStates, type CurrentCapture, type CurrentTarget, type OperationSta
 import type { CaptureResult } from "./bridge-look.ts";
 import type { DeliveryPolicy, ExecutionTrace, ExecutionVariant, ResolvedTarget, RuntimeState } from "./bridge-types.ts";
 
-const MISSING_TARGET_ERROR = "No current controlled window. Call observe_ui first to choose a target window.";
+const MISSING_TARGET_ERROR = "No current controlled window. Call cua.look first to choose a target window.";
 export const CURRENT_TARGET_GONE_ERROR =
-	"The current controlled window is no longer available. Call observe_ui to choose a new target window.";
+	"The current controlled window is no longer available. Call cua.look to choose a new target window.";
 
 export const COMMAND_TIMEOUT_MS = 15_000;
 export const LOOK_TIMEOUT_MS = 33_000;
@@ -171,7 +171,7 @@ export function outlineNodeCenter(node: OutlineNode): { x: number; y: number } {
 export function validateStateId(stateId?: string): CurrentCapture {
 	const state = operationState();
 	if (!state.currentCapture) {
-		throw new Error("No observation state is available. Call observe_ui first.");
+		throw new Error("No observation state is available. Call cua.look first.");
 	}
 	const supplied = stateId;
 	if (supplied && state.currentCapture.stateId !== supplied) {
@@ -181,7 +181,7 @@ export function validateStateId(stateId?: string): CurrentCapture {
 	}
 	const stateTarget = state.currentStateTarget;
 	if (stateTarget && state.currentTarget && (stateTarget.pid !== state.currentTarget.pid || stateTarget.windowId !== state.currentTarget.windowId)) {
-		throw new Error("The latest state belongs to a different window. Call observe_ui for the target window and retry.");
+		throw new Error("The latest state belongs to a different window. Call cua.look for the target window and retry.");
 	}
 	return state.currentCapture;
 }
@@ -206,7 +206,7 @@ export function outlineNodeByRef(ref: string): OutlineNode {
 	const node = outline ? nodeByRef(outline, ref) : undefined;
 	if (!node) {
 		const windowHint = state.currentTarget?.windowRef ? `({ root: "${state.currentTarget.windowRef}" })` : "";
-		throw new Error(`Outline ref '${ref}' is stale or not available for the latest state. Call observe_ui${windowHint} again and choose a current @e ref.`);
+		throw new Error(`Outline ref '${ref}' is stale or not available for the latest state. Call cua.look${windowHint} again and choose a current @e ref.`);
 	}
 	return node;
 }

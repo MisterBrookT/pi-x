@@ -24,14 +24,14 @@ export function sameRootIdentity(a: CurrentTarget, b: CurrentTarget): boolean {
 /** Side effects: captures/updates current target, capture state, look, and parsed outline. */
 export async function performObserve(params: ObserveParams, signal?: AbortSignal): Promise<AgentToolResult<StateDetails>> {
 	const requestedRoot = typeof params.root === "string" ? params.root : undefined;
-	if (requestedRoot && !/^@r\d+$/.test(requestedRoot)) throw new Error("observe_ui.root must be an exact @r ref issued by find_roots.");
+	if (requestedRoot && !/^@r\d+$/.test(requestedRoot)) throw new Error("cua.look: root must be an exact @r ref from cua.look({ app }).");
 	const browserContextId = requestedRoot ? runtimeState.browserContextByRoot.get(requestedRoot) : undefined;
 	if (isBrowserContextId(browserContextId)) {
 		const targetId = browserContextId.slice(BROWSER_CONTEXT_PREFIX.length);
 		const resourceKey = `cdp:${targetId}`;
 		const scheduled = await resourceScheduler.read(resourceKey, async () => await cdpSnapshotForContext(browserContextId));
 		const browser = scheduled.value;
-		if (!browser) throw new Error(`Browser context '${browserContextId}' is no longer available. Call find_roots again.`);
+		if (!browser) throw new Error(`Browser context '${browserContextId}' is no longer available. Call cua.look({ app }) again.`);
 		return browserObservationResult(browser, resourceKey, scheduled.epoch, "observe_ui");
 	}
 	const state = operationState();
@@ -57,7 +57,7 @@ export async function performObserve(params: ObserveParams, signal?: AbortSignal
 	// identity against the resolved request too.
 	if (!matchesObserveSelection(captureResult.target, selection) && !sameRootIdentity(captureResult.target, requestedTarget)) {
 		throw new Error(
-			`Observation target drifted from the requested selection. Requested ${requestedTarget.appName} — ${requestedTarget.windowTitle}, captured ${captureResult.target.appName} — ${captureResult.target.windowTitle}. Call observe_ui again or specify a more exact window title.`,
+			`Observation target drifted from the requested selection. Requested ${requestedTarget.appName} — ${requestedTarget.windowTitle}, captured ${captureResult.target.appName} — ${captureResult.target.windowTitle}. Call cua.look again or specify a more exact window title.`,
 		);
 	}
 	const summary = `Observed ${mode} ${captureResult.target.windowRef ? `${captureResult.target.windowRef} ` : ""}${captureResult.target.appName} — ${captureResult.target.windowTitle}. Returned the latest outline state.`;
@@ -67,7 +67,7 @@ export async function performObserve(params: ObserveParams, signal?: AbortSignal
 function currentOutlineOrThrow(stateId?: string): Outline {
 	validateStateId(stateId);
 	const outline = operationState().currentOutline;
-	if (!outline) throw new Error("No observation outline is available. Call observe_ui first.");
+	if (!outline) throw new Error("No observation outline is available. Call cua.look first.");
 	return outline;
 }
 
@@ -87,7 +87,7 @@ export async function performSearchUi(params: SearchUiParams, signal?: AbortSign
 	const text = trimOrUndefined(params.text);
 	const role = trimOrUndefined(params.role);
 	const capability = trimOrUndefined(params.capability);
-	if (!text && !role && !capability) throw new Error("search_ui requires text, role, or capability. Use observe_ui for a bounded overview.");
+	if (!text && !role && !capability) throw new Error("state.look: query requires text, role, or capability. Use cua.look for an overview.");
 	const limit = 12;
 	let ranked = searchOutlineRanked(outline, text, role, capability, limit);
 	let matches = ranked.matches;
@@ -122,7 +122,7 @@ export async function performExpandUi(params: ExpandUiParams, signal?: AbortSign
 	const state = operationState();
 	let outline = currentOutlineOrThrow(params.stateId);
 	const ref = trimOrUndefined(params.ref);
-	if (!ref) throw new Error("expand_ui.ref is required.");
+	if (!ref) throw new Error("state.look: ref is required.");
 	const initialTarget = nodeByRef(outline, ref);
 	if (!initialTarget) throw new Error(`Outline ref '${ref}' is not available in the current outline.`);
 	let target: OutlineNode = initialTarget;
@@ -155,7 +155,7 @@ export async function performInspectUi(params: InspectUiParams): Promise<AgentTo
 	const state = operationState();
 	const outline = currentOutlineOrThrow(params.stateId);
 	const ref = trimOrUndefined(params.ref);
-	if (!ref) throw new Error("inspect_ui.ref is required.");
+	if (!ref) throw new Error("state.look: ref is required.");
 	const target = nodeByRef(outline, ref);
 	if (!target) throw new Error(`Outline ref '${ref}' is not available in the current outline.`);
 	const fields = [

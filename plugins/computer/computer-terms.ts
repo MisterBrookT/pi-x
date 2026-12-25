@@ -33,39 +33,3 @@ export const MISSING_TARGET_RE = /no current controlled window/i;
 
 /** Backend errors that mean the window or page behind a state is gone or was replaced. */
 export const STALE_RE = /not owned by a running app|\bis stale\b|is no longer available|was not found\. Call|not available in this session|no current controlled window/i;
-
-/** Backend tool names the model cannot call, and the cua call that does the same thing. */
-const CUA_NAMES: Array<[RegExp, string]> = [
-	[/observe_ui\(\{ root: "@rN" \}\)/g, 'cua.look({ root: "@rN" })'],
-	[/find_roots/g, "cua.look({ app })"],
-	[/observe_ui\/inspect_ui/g, "state.look({ ref, inspect: true })"],
-	[/observe_ui/g, "cua.look"],
-	[/search_ui/g, "state.look({ query })"],
-	[/expand_ui/g, "state.look({ ref })"],
-	[/inspect_ui/g, "state.look({ ref, inspect: true })"],
-	[/read_text/g, "state.look({ ref, read: true })"],
-	[/wait_for/g, "state.look({ wait })"],
-	[/navigate_browser/g, "state.navigate"],
-	[/evaluate_browser/g, "state.eval"],
-	[/launch_browser/g, "cua.look({ url })"],
-];
-/** Reword a backend message so it names cua calls, never backend tools. */
-const cuaTerms = (text: string): string => CUA_NAMES.reduce((t, [re, to]) => t.replace(re, to), text);
-const inCuaTerms = (result: ToolResultLike): ToolResultLike =>
-	result?.content ? { ...result, content: result.content.map((p) => (typeof p?.text === "string" ? { ...p, text: cuaTerms(p.text) } : p)) } : result;
-/** Wrap every backend call so its errors and text speak in cua terms. */
-export const speakCua = (ops: ComputerOperations): ComputerOperations => {
-	const out = { ...ops } as Record<string, unknown>;
-	for (const [key, fn] of Object.entries(ops)) {
-		if (typeof fn !== "function") continue;
-		out[key] = async (params: unknown) => {
-			try {
-				return inCuaTerms(await (fn as (p: unknown) => Promise<ToolResultLike>)(params));
-			} catch (error) {
-				if (error instanceof Error) error.message = cuaTerms(error.message);
-				throw error;
-			}
-		};
-	}
-	return out as unknown as ComputerOperations;
-};

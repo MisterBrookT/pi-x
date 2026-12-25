@@ -101,7 +101,7 @@ export async function performListWindows(params: FindParams, signal?: AbortSigna
 	const windows = ranked.slice(0, 12).map((entry) => entry.root);
 	const lines = windows.map(formatWindowLine);
 	const text = lines.length
-		? `Found ${totalMatches} matching root${totalMatches === 1 ? "" : "s"}; returned ${windows.length}${totalMatches > windows.length ? ". Refine the filters for additional roots" : ""}. Use @r refs with observe_ui({ root: "@rN" }).\n${lines.join("\n")}`
+		? `Found ${totalMatches} matching root${totalMatches === 1 ? "" : "s"}; returned ${windows.length}${totalMatches > windows.length ? ". Refine the filters for additional roots" : ""}. Use @r refs with cua.look({ root: "@rN" }).\n${lines.join("\n")}`
 		: query.text || query.app || query.bundleId || query.pid || query.kind
 			? "No roots matched the supplied filters."
 			: "No roots are currently visible to pi-computer-use.";

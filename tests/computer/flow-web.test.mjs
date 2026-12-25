@@ -99,19 +99,6 @@ test("old and new calls mix: an old-style state accepts look/act, and old shims 
 	assert.ok(!Object.keys(cua).some((k) => ["roots", "observe", "state", "launchBrowser"].includes(k)), "shims are hidden");
 });
 
-test("backend errors and hints name cua calls, never observe_ui/find_roots", async () => {
-	const { createCuaRuntime } = await import("../../plugins/computer/computer-script.ts");
-	const { ops } = fakeBackend({ staleTimes: 0 });
-	ops.search = async () => { throw new Error("No current controlled window. Call observe_ui first to choose a target window."); };
-	ops.observe = async () => { throw new Error("Root query 'x' did not match any current root. Call find_roots to inspect roots."); };
-	ops.find = async () => ({ content: [{ type: "text", text: 'Found 1 matching root; returned 1. Use @r refs with observe_ui({ root: "@rN" }).\n@r1 window "A"' }] });
-	const { cua } = createCuaRuntime({ operations: ops });
-	const check = (m) => { assert.doesNotMatch(m, /observe_ui|find_roots|search_ui|expand_ui|inspect_ui|read_text|wait_for|navigate_browser|evaluate_browser|launch_browser/, m); assert.match(m, /cua\.look|look\(/, m); return true; };
-	await assert.rejects(cua.observe({ root: "x" }), (e) => check(e.message));
-	await assert.rejects(cua.state("S1"), (e) => check(e.message));
-	check(await cua.roots({}));
-});
-
 // 5. Codex-style tool texts: general, short, each rule once; old web args (query, url) still validate
 const allText = (t) => [t.description, t.promptSnippet, ...(t.promptGuidelines ?? []), JSON.stringify(t.parameters)].join("\n");
 const registered = async () => {
