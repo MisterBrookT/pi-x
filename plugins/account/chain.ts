@@ -16,6 +16,7 @@ import { AGY_ACCOUNT, agyOutcome, agyUsage } from "./agy.ts";
 import { currentUsage } from "./accounts.ts";
 import { routingSpec } from "./routing-spec.ts";
 export { evidence };
+import { waitForNewestCheck } from "./start-login-race.ts";
 import { contextLimit, capAtRegistration, capContext, installContextCap, overLimit, refresh } from "./context-cap.ts";
 export { capContext };
 
@@ -127,6 +128,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	// The footer reads the routed entry's level here too: only this file knows the session's role.
 	pi.events?.on("phi:auto-model:query", (q: any) => { q.model = effective; if (effective) q.thinking = autoThinking(key(effective), role); });
 	capAtRegistration();
+	waitForNewestCheck();
 	// Both provider names are registered when a session opens, so one saved on either resumes as Auto (without its name Pi
 	// silently takes the last real model). session_start then drops the name this session does not use: one Auto in the list.
 	// `pi --list-models` opens no session, so nothing would drop the second name there: it gets the current one only. So does
