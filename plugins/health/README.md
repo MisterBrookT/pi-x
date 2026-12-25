@@ -41,3 +41,5 @@ Files: `index.ts`, `home.ts` (the views), `view.ts` (sections, text), `dev.ts`, 
 - **Writes:** ~/.phi/phi.db (kv `health-warned-hour`, `health-run-at`, `health-memory` (warn streak, good streak, last ~30 min of swap and top-process RSS), `health-disk-alert`, `health-disk-dirs` (last folder sizes), `health-dev` (the dev cache), log kinds `health`, `proc-usage`).
 ~/.phi/history.db tables `time_files`, `time_calls`, `time_pending`, `time_meta` (the agents index).
 - **Check:** `node scripts/test-run.mjs --area health`.
+
+`scripts/health.mjs [view] [argument]` prints a view as JSON for phi's Health page, the same body as `GET /api/health`. The terminal, the hub, the runner and this command may update the time index at the same time: `time-store.ts` reads a file's saved position under the write lock, so no row is saved twice.
