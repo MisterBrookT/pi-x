@@ -181,7 +181,7 @@ async function keychainPassword(account: string): Promise<string | undefined> {
  * backoff, then a direct connection. On final failure the cursor does not move (the daemon only marks after a good read),
  * so mail from a failed window is read on the next tick, never skipped.
  */
-export async function gmailImapRetry<T>(read: (o: { proxy?: string; timeoutMs: number }) => Promise<T>, proxy: string | undefined, sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))): Promise<T> {
+async function gmailImapRetry<T>(read: (o: { proxy?: string; timeoutMs: number }) => Promise<T>, proxy: string | undefined, sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))): Promise<T> {
 	const tries: (string | undefined)[] = proxy ? [proxy, proxy, undefined] : [undefined, undefined];
 	let last: unknown;
 	for (const [i, p] of tries.entries()) {

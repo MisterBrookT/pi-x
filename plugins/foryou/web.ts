@@ -23,7 +23,6 @@ import j09 from "./web/js/07b-foryou-feed.ts";
 import j09b from "./web/js/07c-foryou-log.ts";
 import j09c from "./web/js/07d-people.ts";
 import jAct from "./web/js/07e-foryou-act.ts";
-import j15 from "./web/js/11-job-cards.ts";
 import jMem from "./web/js/17-memory-sheet.ts";
 import j20 from "./web/js/16-foryou-click.ts";
 import jV2 from "./web/js/50-v2-foryou.ts";
@@ -61,7 +60,6 @@ export const web: WebPieces = {
 		{ feature: "foryou", file: "foryou/web/js/07c-foryou-log.ts", after: "features/exp-doodle/js/04a-doodle.ts", text: j09b },
 		{ feature: "foryou", file: "foryou/web/js/07d-people.ts", after: "features/exp-doodle/js/04a-doodle.ts", text: j09c },
 		{ feature: "foryou", file: "foryou/web/js/07e-foryou-act.ts", after: "features/exp-doodle/js/04a-doodle.ts", text: jAct },
-		{ feature: "foryou", file: "foryou/web/js/11-job-cards.ts", after: "features/ask-cards/js/10-ask-cards.ts", text: j15 },
 		{ feature: "foryou", file: "foryou/web/js/16-foryou-click.ts", after: "core/js/15-shell-ui.ts", text: j20 },
 		{ feature: "foryou", file: "foryou/web/js/36-inspector-section.ts", after: "features/workspace/js/36b-inspector.ts", text: jInsp },
 		{ feature: "foryou", file: "foryou/web/js/17-memory-sheet.ts", after: "core/js/17-sheets-memory.ts", text: jMem },

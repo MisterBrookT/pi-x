@@ -129,11 +129,6 @@
       "count": 2
     }
   },
-  "plugins/foryou/fast-lane.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "plugins/foryou/filtered.ts": {
     "complexity": {
       "count": 1

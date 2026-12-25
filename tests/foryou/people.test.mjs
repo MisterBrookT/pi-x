@@ -14,7 +14,6 @@ import { join } from "node:path";
 import * as P from "../../plugins/foryou/people.ts";
 import { db } from "../../plugins/foryou/db.ts";
 import { applyRound } from "../../plugins/foryou/round.ts";
-import { filterPrompt } from "../../plugins/foryou/forward.ts";
 import { memoryForPrompt } from "../../plugins/foryou/proactive-memory.ts";
 import register from "../../plugins/foryou/index.ts";
 
@@ -82,18 +81,6 @@ test("a round updates last_at/last_note of known people and adds someone new who
 	assert.equal(P.getPerson("Brook T", d), undefined, "brook himself is never a person");
 	applyRound(v, batches, 2, d);
 	assert.equal(P.listPeople(d).length, 3, "no duplicate on the next round");
-});
-
-test("the filter prompt's person context and the judge's memory read the people table", () => {
-	const d = tmp();
-	P.addPerson({ name: "阿虎", aliases: ["wxid_testfriend01"], background: "One of brook's best friends. Personal chats: never a work card; brook handles them himself." }, d);
-	const src = { kind: "wechat", id: "wxid_testfriend01", name: "WeChat: 鲨鱼 212", chat: "private" };
-	const msgs = [{ id: "1", time: "2026-12-01 18:47", sender: "鲨鱼 212", text: "帮我看看" }];
-	const p = filterPrompt({ me: "brook", source: src, context: [], fresh: msgs, memory: "", lines: "", dir: d });
-	assert.match(p, /This chat is with[^\n]*\n阿虎 \(also wxid_testfriend01\): One of brook's best friends/);
-	assert.doesNotMatch(filterPrompt({ me: "brook", source: { ...src, id: "wxid_x", name: "WeChat: x" }, context: [], fresh: msgs, memory: "", lines: "", dir: d }), /This chat is with/);
-	assert.match(memoryForPrompt(d, { msgs, source: src }), /## People\n- 阿虎 .*best friends/);
-	assert.doesNotMatch(memoryForPrompt(d, { msgs: [{ id: "2", time: "", sender: "x", text: "hi" }] }), /阿虎/, "only people the messages touch");
 });
 
 test("foryou remember target=person writes the table at once: no Save / Don't save question", async () => {

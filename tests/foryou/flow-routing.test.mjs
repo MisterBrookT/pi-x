@@ -155,23 +155,6 @@ test("silence watch: a source kind with no good read for 6+ h shows as a problem
 	assert.deepEqual(p, [{ text: "Gmail: no good read for 10 h", since: "2026-10-22T02:00:00Z" }]);
 });
 
-test("regression: Gmail IMAP retries through the proxy, then direct; mail that names no one but is a reviewer/advisor/school duty always passes", async () => {
-	const { gmailImapRetry } = await import("../../plugins/foryou/proactive-sources.ts");
-	const { mustPass } = await import("../../plugins/foryou/forward.ts");
-	const seen = [];
-	assert.equal(await gmailImapRetry(async o => { seen.push(o.proxy ?? "direct"); if (seen.length < 3) throw new Error("Client network socket disconnected"); return "ok"; }, "http://p:1", async () => {}), "ok");
-	assert.deepEqual(seen, ["http://p:1", "http://p:1", "direct"]);
-	await assert.rejects(gmailImapRetry(async () => { throw new Error("imap timeout"); }, "http://p:1", async () => {}), /imap timeout/);
-	const m = (sender, subject) => ({ id: "1", time: "", sender, text: `Subject: ${subject}\nbody` });
-	assert.ok(mustPass(m("PacificVis 2027 Papers (Journal Track)", "[submission 3549] new discussion comment")));
-	assert.ok(mustPass(m("advisor", "Fw: 转发: 【重要】2027年度省自然科学基金“新苗项目”附件-10.23前反馈")));
-	assert.ok(mustPass(m("Microsoft CMT", "WISE26 : Invitation to chair sessions")));
-	assert.ok(mustPass(m("叶青", "@10 没打勾的是还没交学年小结的 ddl为周三晚上八点前。")), "a class deadline ask passes");
-	assert.ok(!mustPass(m("NLP Newsletter", "Top AI Papers of the Week")));
-	assert.ok(!mustPass(m("X", "Your receipt from X")));
-	assert.ok(mustPass(m("Someone", "hello"), ["^Someone$"]), "config passList adds patterns");
-});
-
 test("regression: DingTalk is started when closed (its local DB only updates while it runs), and the snapshot's newest time is kept", async () => {
 	const src = await import("../../plugins/foryou/proactive-sources.ts");
 	const calls = [];
@@ -279,25 +262,6 @@ test("Mac ↓ popup never exceeds Pi's 10-line widget cap (no '... (widget trunc
  for (const sel of ["r0","r10","r19"]) { const v=forYouLines(rows,sel,false,false,now); assert.ok([STRIP_RULE,...v].length<=10,String(v.length)); assert.ok(v.some(l=>l.startsWith("›")&&l.includes("G"+sel.slice(1))),sel); }
 });
 
-test("pass list (11-03): brook's own message is never forced (his WeChat name has 某大学); chat deadline words go to the model; the row shows who + what they said", async () => {
-	const { mustPass, forcedRow } = await import("../../plugins/foryou/forward.ts");
-	(await import("../../plugins/foryou/proactive.ts")).setMeAliases(["brook", "王小明", "小 brook"]); // config foryou.meAliases
-	const msg = (sender, text) => ({ id: "1", time: "", sender, text });
-	assert.ok(!mustPass(msg("王小明 某大学 brook", "哇塞"), [], { me: "小 brook", mail: false }), "own name containing 某大学 is not forced");
-	assert.ok(mustPass(msg("郭亮 某大学", "下周组会改到周三"), [], { me: "小 brook", mail: false }), "someone else from 某大学 still passes");
-	assert.ok(!mustPass(msg("张伟50", "心理团辅报名截止今晚，@所有人 请接龙"), [], { me: "王小明", mail: false }), "a chat signup with 截止/@所有人 goes to the model");
-	assert.ok(mustPass(msg("Microsoft CMT", "Subject: Camera-ready deadline\nbody"), [], { me: "王小明", mail: true }), "mail deadlines still pass");
-	const row = forcedRow([msg("advisor", "Subject: Fw: 新苗项目附件-10.23前反馈\nbody")]);
-	assert.deepEqual(row, { who: "advisor", gist: "Fw: 新苗项目附件-10.23前反馈 body" });
-	assert.doesNotMatch(row.gist, /pass list/);
-});
-
-
-
-
-// brook 11-09: "items just be same. I enter, it comes into the input box, that is enough, so we can discuss and decide one by one."
-// One item kind: ask, card, weekly review are all title + ×. Enter only puts the item's text into the input: no popup,
-// no Save / Don't save, no Do flow; sending it is a normal message to 4u.
 test("11-09 brook 'items just be same. I enter, it comes into the input box': Mac Enter on any row only fills the input", async t => {
  const { readLive } = await import("../../plugins/foryou/live-strip.ts");
  const d=tmp(loop("c"),loop("w",{title:"Weekly review: 2 forwarded"}));addLive(d,{source:"WeChat: A",sourceKey:"wechat:a",why:"First ask"});

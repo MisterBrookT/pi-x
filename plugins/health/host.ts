@@ -7,23 +7,8 @@ import { watchSlashCommands } from "./usage-counts.ts";
 import { recordPrOwner } from "./builds.ts";
 import { phiParts, localBlockers } from "./phi-parts.ts";
 import { healthRun } from "./runner.ts";
-import { scanOutages } from "./outages.ts";
 import { startUsage } from "./usage-store.ts";
 import type { HealthHost } from "./index.ts";
-
-async function outageTick() {
-	const { logRead } = await import("../shared/phidb.ts");
-	type Row = { id?: string; session?: string; fields?: Row; [key: string]: unknown };
-	const rows = logRead<Row | undefined>("session", Date.now() - 24 * 60 * 60_000).reduce((m, r) => {
-		const d: Row = r.data ?? {}, fields = d.fields ?? d, id = fields.id ?? d.id ?? d.session;
-		if (id) m.set(id, { ...(m.get(id) ?? {}), id, ...fields });
-		return m;
-	}, new Map<string, Record<string, unknown>>());
-	await scanOutages({ sessions: [...rows.values()] as import("./outages.ts").SessionHealth[], notify: async a => {
-		const { makeNotify } = await import("./builds.ts");
-		await makeNotify((await import("../chat/alert.ts")).deliverAlert, async () => ({}))(a);
-	} });
-}
 
 export const host = (_pi: Pick<ExtensionAPI, "events">): HealthHost => ({
 	// brook 11-19: the warning shows once per clock hour across all sessions; the last warned hour is phi.db kv "health-warned-hour".
@@ -33,7 +18,7 @@ export const host = (_pi: Pick<ExtensionAPI, "events">): HealthHost => ({
 	blockers: localBlockers,
 	release: releaseStatus,
 	startUsage,
-	run: () => { void healthRun().catch(() => {}); void import("./builds.ts").then(b => b.buildsRun()).catch(() => {}); void outageTick().catch(() => {}); },
+	run: () => { void healthRun().catch(() => {}); void import("./builds.ts").then(b => b.buildsRun()).catch(() => {}); },
 	watchSlashCommands: (pi, ctx) => watchSlashCommands(pi, ctx),
 	recordPrOwner: recordPrOwner as HealthHost["recordPrOwner"],
 });

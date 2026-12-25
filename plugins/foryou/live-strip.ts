@@ -61,17 +61,6 @@ export function repliedSince(msgs: Msg[], sourceKey: string, me: string, dir?: s
 	return closeByKey(sourceKey, "brook replied", dir) > 0;
 }
 
-/** Chats with a live row that this tick does not already fetch (Feishu and WeChat; source key "kind:id"). */
-export function liveSourcesToCheck(rows: LiveAsk[], fetched: Source[]): Source[] {
-	const have = new Set(fetched.map(s => `${s.kind}:${s.id}`)), out = new Map<string, Source>();
-	for (const a of rows) {
-		const [kind, ...rest] = a.sourceKey.split(":"), id = rest.join(":");
-		if (!id || have.has(a.sourceKey) || !/^(feishu|wechat)$/.test(kind)) continue;
-		out.set(a.sourceKey, { kind, id, name: a.source });
-	}
-	return [...out.values()];
-}
-
 /** Rows whose items are all closed (e.g. every comment resolved) are done: drop them. Returns how many. */
 export function clearClosed(sourceKey: string, open: (ref: string) => boolean, dir?: string): number {
 	const done = readLive(dir).filter(a => a.sourceKey === sourceKey && a.refs?.length && !a.refs.some(open));

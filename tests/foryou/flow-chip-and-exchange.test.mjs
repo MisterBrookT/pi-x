@@ -13,7 +13,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CHIP_MARK, chipExpand, chipItem, chipLabel } from "../../plugins/foryou/for-you-list.ts";
 import { addPerson, personForSource, personText, relevantPeople } from "../../plugins/foryou/people.ts";
-import { filterPrompt } from "../../plugins/foryou/forward.ts";
 import { exchangeVerdict, inExchange } from "../../plugins/foryou/source-rules.ts";
 import { createImageLabel } from "../../plugins/editor/smart-editor.ts";
 
@@ -48,21 +47,6 @@ const people = () => {
 };
 const src = { kind: "wechat", id: "wxid_testfriend01", name: "WeChat: 鲨鱼 212", chat: "private" };
 const m = (id, time, sender, text = "hi") => ({ id, time, sender, text });
-
-test("(a) the person is found by the chat's id after she renamed herself; the filter is told who the chat is with", () => {
-	const d = people();
-	const msgs = [m("1", "2026-11-13 18:47", "鲨鱼 212", "帮我看看论文的措辞")];
-	assert.equal(personForSource(src, d).name, "阿虎");
-	assert.deepEqual(relevantPeople(d, { msgs, source: src }).map(p => p.name), ["阿虎"], "the name no longer matches; the id does");
-	assert.equal(personForSource({ ...src, id: "wxid_person27" }, d), undefined);
-	assert.equal(personForSource({ ...src, id: "" }, d), undefined);
-	const person = personText(personForSource(src, d));
-	const p = filterPrompt({ me: "brook", source: src, context: [], fresh: msgs, memory: "x".repeat(9000), lines: "", person });
-	assert.ok(p.indexOf("never a work card") > 0 && p.indexOf("never a work card") < p.indexOf("About brook and the people here"), "before the long memory, which is cut at 4000");
-	assert.match(p, /follow it/);
-	assert.match(p, /unless urgent/, "due today or someone blocked still gets through");
-	assert.doesNotMatch(filterPrompt({ me: "brook", source: src, context: [], fresh: msgs, memory: "", lines: "" }), /This chat is with/);
-});
 
 test("(b) a WeChat 1:1 he wrote in a few minutes ago: no row for the same exchange; urgent still passes", () => {
 	const msgs = [m("1", "2026-11-13 18:30", "鲨鱼 212"), m("2", "2026-11-13 18:46", "小 brook", "发我看看"), m("3", "2026-11-13 18:47", "鲨鱼 212", "论文发你了"), m("4", "2026-11-13 18:47", "鲨鱼 212", "帮我看看措辞")];

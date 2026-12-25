@@ -14,7 +14,7 @@ const jiti = createJiti(import.meta.url);
 
 // Allowlist: who may write these files. Any other writer must go through the owner.
 const OWNERS = {
-	"inbox.jsonl": ["scripts/verify-e2e-talk.mjs" /* seeds a temp dir */], // brook 11-20: nothing writes it any more
+	"inbox.jsonl": [], // brook 11-20: nothing writes it any more
 	"me.json": ["plugins/chat/chat.ts"],
 	"registered.json": ["plugins/core/launch-guard.ts"],
 };
