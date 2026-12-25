@@ -2,7 +2,8 @@
 // pi-x's own update, without phi (separate.md, 2026-12-25): one folder per version and a link that Pi's settings name.
 //   node scripts/update.mjs [commit]        build that commit (default: main's newest), check it, switch ~/.pix/live to it
 //   node scripts/update.mjs --back [commit] switch back to the version before (or to a kept one); needs neither Pi nor npm
-//   node scripts/update.mjs --status        what is live, what --back goes to, which sessions still run another version
+//   node scripts/update.mjs --status        what is live, what --back goes to, which sessions still run another version, and the
+//                                           median time from a merge until every session runs it (logs/merge-to-sessions.jsonl)
 // A running session broke when its folder was updated in place, so a version's folder never changes once it is built. A build or
 // check that fails switches nothing. Only Node's own modules here: going back must work when nothing else does.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -11,8 +12,9 @@ import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { timesLog, writeRow } from "../plugins/update/times.ts";
 
-const REPO = "https://github.com/MisterBrookT/pi-x.git", KEEP = 3, CHECK_MS = 90_000, RENEW_MS = 8 * 60_000;
+const REPO = "https://github.com/MisterBrookT/pi-x.git", KEEP = 3, CHECK_MS = 90_000, RENEW_MS = 8 * 60_000, GOAL_MS = 180_000, LAST = 20;
 const DAEMON = "dev.brook.phi-proactive";
 const say = m => console.log(`[update] ${m}`);
 export const pixHome = (env = process.env) => env.PIX_HOME || join(homedir(), ".pix");
@@ -57,6 +59,9 @@ export function resolveCommit(home, want = "main", repo = process.env.PIX_REPO |
 const npmCi = dir => execFileSync("npm", ["ci", "--omit=dev", "--no-audit", "--no-fund"], { cwd: dir, stdio: ["ignore", "ignore", "inherit"], timeout: 600_000 });
 
 /** The folder of `sha`: its files and its dependencies. Built beside its final name, so a cut build is never taken for a version. */
+/** When `sha` was merged: its committer time (a squash merge sets it), in ms. */
+const mergedAt = (home, sha) => 1000 * Number(execFileSync("git", ["-C", places(home).mirror, "show", "-s", "--format=%ct", sha], { encoding: "utf8" }).trim());
+
 export function build(home, sha, install = npmCi) {
 	const { releases, mirror } = places(home), dir = join(releases, sha.slice(0, 12)), tmp = `${dir}.building`;
 	if (isBuilt(dir)) return dir;
@@ -67,6 +72,7 @@ export function build(home, sha, install = npmCi) {
 		execFileSync("tar", ["-x", "-C", tmp], { input: tar });
 		install(tmp);
 		writeFileSync(join(tmp, "RELEASE"), `${sha}\n`);
+		try { writeFileSync(join(tmp, ".merged"), String(mergedAt(home, sha))); } catch { /* no merge time: this version is not measured */ }
 		renameSync(tmp, dir);
 	} catch (e) { rmSync(tmp, { recursive: true, force: true }); throw e; }
 	return dir;
@@ -122,7 +128,7 @@ export function sessionsOf(home) {
 		if (!pid || !alive(pid)) continue;
 		let row; try { row = JSON.parse(readFileSync(join(dir, f), "utf8")); } catch { /* below */ }
 		if (row?.pid !== pid || typeof row.root !== "string") throw new Error(`the record of process ${pid} cannot be read`);
-		out.push({ pid, root: row.root, name: String(row.name || pid) });
+		out.push({ pid, root: row.root, name: String(row.name || pid), ...(Number.isFinite(row.loadedAt) ? { loadedAt: row.loadedAt } : {}) });
 	}
 	return out;
 }
@@ -171,11 +177,27 @@ export function renewHub(home, o = {}) {
 	return `phi's hub NOT renewed: ${(r.stderr || r.error?.message || `exit ${r.status}`).trim().split("\n")[0]}`;
 }
 
+// Merge to sessions: the rows are written by plugins/update/times.ts; this side marks each version and reads the median.
+const num = file => { try { const n = Number(readFileSync(file, "utf8")); return Number.isFinite(n) && n > 0 ? n : undefined; } catch { return undefined; } };
+/** A version replaced before every session ran it counts as over the goal. */
+function leftUnmeasured(home, dir) {
+	const merged = num(join(dir, ".merged")), at = num(join(dir, ".live-at"));
+	if (merged && at && !existsSync(join(dir, ".measured"))) writeRow(home, dir, { merged, live: at, allOn: null });
+}
+/** Median of the last 20 rows (one that never had every session on it counts as the slowest); red over 3 min. */
+export function mergeToSessions(home) {
+	let rows = []; try { rows = readFileSync(timesLog(home), "utf8").trim().split("\n").filter(Boolean).map(l => JSON.parse(l)).slice(-LAST); } catch { /* none yet */ }
+	const d = rows.map(r => r.allOn === null ? Infinity : r.allOn - r.merged).sort((a, b) => a - b), m = d[Math.floor((d.length - 1) / 2)];
+	return { n: d.length, median: d.length && Number.isFinite(m) ? m : null, red: d.length > 0 && m > GOAL_MS };
+}
+
 /** Live -> `dir`. The version left is what --back goes to, unless we are going back. */
 export function switchTo(home, dir, { back = false } = {}) {
 	const p = places(home), was = target(p.live);
 	if (was === dir) return was;
-	if (!back && was && existsSync(was)) point(p.previous, was);
+	if (!back && was && existsSync(was)) { point(p.previous, was); leftUnmeasured(home, was); }
+	// Only a step forward is measured: going back is no merge.
+	if (!back && existsSync(join(dir, ".merged"))) { try { writeFileSync(join(dir, ".live-at"), String(Date.now()), { flag: "wx" }); } catch { /* live before */ } }
 	point(p.live, dir);
 	if (back) rmSync(p.previous, { force: true });
 	return was;
@@ -195,6 +217,8 @@ function status(home) {
 	say(`live: ${live ? basename(live) : "none"}; --back goes to: ${basename(target(p.previous) ?? "nothing")}`);
 	let others = []; try { others = sessionsOf(home).filter(s => s.root !== live); } catch (e) { say(e.message); }
 	if (others.length) say(`still on another version: ${others.map(s => `${s.name} (${basename(s.root)})`).join(", ")}. /reload moves one by hand.`);
+	const m = mergeToSessions(home);
+	if (m.n) say(`merge to every session: median ${m.median === null ? "never all" : `${Math.round(m.median / 1000)} s`} over the last ${m.n} versions${m.red ? " (red: over 180 s)" : ""}`);
 }
 
 export async function update(home, want, o = {}) {

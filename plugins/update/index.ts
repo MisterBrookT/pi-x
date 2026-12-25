@@ -17,6 +17,7 @@ import { openQuestions } from "../shared/open-questions.ts";
 import { passSubagentOwner } from "../shared/subagent-owner.ts";
 import { interval, stopInterval } from "../shared/timers.ts";
 import type { UpdateKnobs } from "./config.ts";
+import { noteAllOn } from "./times.ts";
 
 const TRIED = "PIX_UPDATE_TRIED", DRAFT = "PIX_UPDATE_DRAFT", TICK = "pix-update", TICK_MS = 8_000;
 /** The link must stay put this long, so two merges in a row make one reload. phi waits as long for its own link. */
@@ -102,7 +103,7 @@ export default function update(pi: ExtensionAPI, o: UpdateOptions = {}) {
 		const main = ctx.mode !== "print" || open.size === 0;
 		open.add(self);
 		if (!main) return;
-		try { mkdirSync(dirname(record), { recursive: true }); writeFileSync(record, JSON.stringify({ pid: process.pid, root, name: pi.getSessionName() ?? "" })); } catch { /* the next start writes it */ }
+		try { mkdirSync(dirname(record), { recursive: true }); writeFileSync(record, JSON.stringify({ pid: process.pid, root, name: pi.getSessionName() ?? "", loadedAt: now() })); noteAllOn(home); } catch { /* the next start writes it */ }
 		if (ctx.mode !== "tui" || typeof process.execve !== "function") return;
 		restoreDraft(ctx);
 		ticking = true;

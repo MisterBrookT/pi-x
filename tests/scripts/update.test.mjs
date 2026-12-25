@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { backTarget, prune, renewHub, restartDaemon, sessionsOf, update, withLock } from "../../scripts/update.mjs";
@@ -92,4 +92,28 @@ test("phi's hub is renewed only when Pi's settings use this link; its failure is
 	assert.match(run(["../pix/live"], { status: 1, stderr: "hub did not answer\nmore" }), /NOT renewed: hub did not answer$/);
 	assert.match(run(["../pix/live"], { status: 2 }), /does not know/); assert.match(run(["../pix/live"], { status: null, error: new Error("ETIMEDOUT") }), /ETIMEDOUT/);
 	assert.equal(renewHub(t.home, { agent: join(t.base, "no-agent"), phi }), undefined);
+});
+
+// tools 2026-12-25: pi-x shows its own "merge to every session" median, red over 3 min; the last session to arrive writes the row.
+test("merge to sessions: the last session to load writes one row; a version left early counts as never; the median turns red over 3 min", async () => {
+	const { noteAllOn } = await import("../../plugins/update/times.ts"), { mergeToSessions } = await import("../../scripts/update.mjs");
+	const t = setup(); t.commit(1); await update(t.home, undefined, t.o);
+	const dir = join(t.home, "releases", t.live()), run = join(t.home, "run"), merged = Number(readFileSync(join(dir, ".merged"), "utf8")), at = Number(readFileSync(join(dir, ".live-at"), "utf8"));
+	assert.ok(merged > 0 && at >= merged - 1000);
+	mkdirSync(run); const session = (pid, root, loadedAt) => writeFileSync(join(run, `${pid}.json`), JSON.stringify({ pid, root, name: "s", loadedAt }));
+	session(process.pid, join(t.home, "releases/old"), merged + 1000); assert.equal(noteAllOn(t.home), false, "one session still on the old version");
+	session(process.pid, dir, merged + 90_000); session(2 ** 30, join(t.home, "releases/old"), 1); // a dead pid does not count
+	assert.equal(noteAllOn(t.home), true); assert.equal(noteAllOn(t.home), false, "one row per version");
+	assert.deepEqual(mergeToSessions(t.home), { n: 1, median: 90_000, red: false });
+	t.commit(2); await update(t.home, undefined, t.o); t.commit(3); await update(t.home, undefined, t.o); // 2 replaced before anyone ran it
+	const rows = readFileSync(join(t.home, "logs/merge-to-sessions.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l));
+	assert.deepEqual(rows.map(r => [r.sha, r.allOn === null]), [[basename(dir), false], [rows[1].sha, true]]);
+	assert.deepEqual(mergeToSessions(t.home), { n: 2, median: 90_000, red: false });
+	writeFileSync(join(t.home, "logs/merge-to-sessions.jsonl"), rows.map(r => JSON.stringify({ ...r, allOn: r.merged + 200_000 })).join("\n") + "\n");
+	assert.equal(mergeToSessions(t.home).red, true);
+});
+
+test("going back still needs only Node: update.mjs loads with no npm package at hand", () => {
+	const r = spawnSync(process.execPath, [script, "--status"], { encoding: "utf8", cwd: tmpdir(), env: { HOME: tmpdir(), PIX_HOME: join(tmpdir(), "nope-pix"), PATH: "/nowhere", NODE_PATH: "" } });
+	assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /live: none/);
 });
