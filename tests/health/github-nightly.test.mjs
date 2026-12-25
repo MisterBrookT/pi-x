@@ -6,9 +6,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-const { githubNight, readGithubNight } = await import("../../plugins/health/github-nightly.ts");
+const { githubLate, githubNight, readGithubNight } = await import("../../plugins/health/github-nightly.ts");
 const { nightlyIssueUpdates, nightSources, taskText, trackNightly } = await import("../../plugins/health/nightly-issues.ts");
-const { checkNights } = await import("../../plugins/health/runner.ts");
+const { applyResults, checkLate, checkNights } = await import("../../plugins/health/runner.ts");
 const { nightlyOf } = await import("../../plugins/health/dev-store.ts");
 const { repoSections } = await import("../../plugins/health/dev.ts");
 const { renderText } = await import("../../plugins/health/view.ts");
@@ -23,7 +23,8 @@ function hub(over = {}) {
 	h.run = (id, o = {}) => { h.runs.unshift({ databaseId: id, attempt: 1, status: "completed", conclusion: "success", startedAt: new Date(START).toISOString(), updatedAt: new Date(START + 600_000).toISOString(), url: `https://gh/runs/${id}`, ...o }); };
 	h.gh = async a => {
 		if (h.fail) throw new Error(h.fail);
-		if (a[0] === "api") return "trunk\n";
+		if (a[0] === "api") return a[1].endsWith("nightly.yml") ? `${new Date(START - 2 * H).toISOString()}\n` : "trunk\n";
+		if (a.includes("--event")) return JSON.stringify(h.runs.filter(r => r.event === "schedule").slice(0, 1));
 		if (a[1] === "list") { assert.equal(a[a.indexOf("--branch") + 1], "trunk"); return JSON.stringify(h.runs); }
 		h.downloads++; const dir = a[a.indexOf("-D") + 1]; h.dirs.push(dir);
 		if (h.night === undefined) throw new Error("Command failed: gh run download\nno artifact matches any of the names or patterns provided");
@@ -61,12 +62,24 @@ test("a completed run without the artifact, or with a broken one, is red and say
 	h.night = "{"; h.run(3); g = await h.read(); assert.match(g.problem, /nightly\.json cannot be read/);
 });
 
-test("no run started for over 26 h is red, the same red at every read, until a new run", async () => {
-	const h = hub({ night: result() }); h.run(1); await h.read();
-	h.now = START + 25.9 * H; assert.equal((await h.read()).ok, true);
-	h.now = START + 26.1 * H; const g = await h.read(); assert.match(g.problem, /no nightly run has started since 2026-12-26T19:43/);
-	h.now += 5 * H; assert.deepEqual(await h.read(), g);
-	h.run(2, { startedAt: new Date(h.now).toISOString() }); assert.equal((await h.read()).ok, true);
+// tools 2026-12-26: "Only scheduled runs reset the 26 h": GitHub had never started the schedule, and runs by hand hid it.
+test("a schedule that started nothing for 26 h is told; a run by hand neither resets it nor loses its own result", async () => {
+	const h = hub({ night: result({ breaks: [A] }) }); h.run(1, { event: "workflow_dispatch" }); await h.read();
+	assert.equal(githubLate(h.slug), undefined, "never ran, but the workflow is new");
+	h.now = START + 24.1 * H; h.run(2, { event: "workflow_dispatch", startedAt: new Date(h.now).toISOString() });
+	const g = await h.read(); assert.match(githubLate(h.slug), /has never started a run \(workflow made 2026-12-26T17:43/);
+	assert.deepEqual([g.breaks, g.problem, g.url], [[A], "", "https://gh/runs/2"], "the night itself stays as it was");
+	h.run(3, { event: "schedule", startedAt: new Date(h.now).toISOString() }); await h.read(); assert.equal(githubLate(h.slug), undefined);
+	h.now += 25.9 * H; await h.read(); assert.equal(githubLate(h.slug), undefined);
+	h.now += 0.2 * H; await h.read(); const late = githubLate(h.slug); assert.match(late, /no scheduled nightly run has started since/);
+	h.fail = "network"; await h.read(); assert.equal(githubLate(h.slug), late, "an error changes nothing");
+});
+
+test("a late schedule goes to the repo's own owner, once a day; its end sends 'fixed'; /health shows it", async () => {
+	const repos = [{ name: "phi", slug: "o/phi" }, { name: "pi-x", slug: "o/pi-x" }], sent = [], owners = () => ({ lead: "main", repos: { phi: "phi-dev", "pi-x": "x-dev" }, checks: { nightly: "phi-dev" }, asks: {}, skip: [], atOnce: 1 });
+	await applyResults(checkLate(repos, slug => slug === "o/pi-x" ? "no run" : undefined), async r => { sent.push(r); }, owners);
+	assert.deepEqual(sent.map(r => [r.to, r.key, r.text, r.fixed, r.daily]), [["phi-dev", "nightly-late:phi", "", true, true], ["x-dev", "nightly-late:pi-x", "pi-x: no run", undefined, true]]);
+	const d = nightlyOf(REPOS[1], () => github(), REPOS, () => "no run"); assert.deepEqual([d.ok, d.problem], [false, "no run"]);
 });
 
 // kairos has a nightly.yml of its own, about something else, with another artifact (seen 2026-12-26).
