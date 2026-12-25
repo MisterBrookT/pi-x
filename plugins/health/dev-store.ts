@@ -13,24 +13,27 @@ const DAY = 86400_000;
 const DEV_KEY = "health-dev";
 export const devRepos = (): DevRepo[] => readKnobs().dev.repos;
 
-const gh = (args: string[]) => new Promise<string>((ok, no) => execFile("gh", args, { timeout: 60_000, maxBuffer: 16 << 20 }, quietly((e, out) => e ? no(e) : ok(String(out)))));
-async function fetchRepo(r: DevRepo, now: number): Promise<RepoData> {
+const ghRun = (args: string[]) => new Promise<string>((ok, no) => execFile("gh", args, { timeout: 60_000, maxBuffer: 16 << 20 }, quietly((e, out) => e ? no(e) : ok(String(out)))));
+/** One repo from GitHub, on its default branch (not every repo calls it main). */
+export async function fetchRepo(r: DevRepo, now: number, gh = ghRun): Promise<RepoData> {
 	const since = new Date(now - 14 * DAY).toISOString();
-	const [runs, prs, commits] = await Promise.all([
+	const [branch, runs, prs, commits] = await Promise.all([
+		gh(["api", `repos/${r.slug}`, "--jq", ".default_branch"]).then(s => s.trim()),
 		gh(["run", "list", "-R", r.slug, "-L", "100", "--json", "databaseId,workflowName,headBranch,status,conclusion,createdAt,updatedAt,startedAt,event"]).then(JSON.parse),
 		gh(["pr", "list", "-R", r.slug, "--state", "all", "-L", "60", "--json", "number,title,createdAt,mergedAt,state"]).then(JSON.parse),
-		gh(["api", `repos/${r.slug}/commits?sha=main&since=${since}&per_page=100`, "--jq", "[.[] | {at: .commit.committer.date}]"]).then(JSON.parse),
+		gh(["api", `repos/${r.slug}/commits?since=${since}&per_page=100`, "--jq", "[.[] | {at: .commit.committer.date}]"]).then(JSON.parse),
 	]);
-	return { runs, prs, commits };
+	return { slug: r.slug, branch, runs, prs, commits };
 }
 
-/** Refresh every repo's raw data into kv (the health runner calls it; a repo that fails keeps its last data). */
+/** Refresh every repo's raw data into kv (the health runner calls it; a repo that fails keeps its last data, unless its entry now names another repo). */
 export async function refreshDev(now = Date.now(), repos = devRepos(), fetch = fetchRepo): Promise<DevCache> {
 	const old = kvGet<DevCache | undefined>(DEV_KEY, undefined);
 	const out: DevCache = { at: now, repos: {} };
 	for (const r of repos) {
+		const last = old?.repos[r.name], same = last && (last.slug ?? r.slug) === r.slug ? last : undefined;
 		try { out.repos[r.name] = await fetch(r, now); }
-		catch (e) { out.repos[r.name] = { ...(old?.repos[r.name] ?? { runs: [], prs: [], commits: [] }), error: String((e as Error).message ?? e).split("\n")[0] }; }
+		catch (e) { out.repos[r.name] = { ...(same ?? { slug: r.slug, runs: [], prs: [], commits: [] }), error: String((e as Error).message ?? e).split("\n")[0] }; }
 		if (r.name === "phi") { let log = ""; try { log = readFileSync(join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "logs/nightly.log"), "utf8").slice(-400_000); } catch {} out.repos[r.name]!.nightly = phiNightly(kvGet("nightly", undefined), log); }
 	}
 	kvSet(DEV_KEY, out);
