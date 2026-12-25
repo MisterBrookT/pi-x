@@ -2,7 +2,7 @@
 // brook 2026-11-20: "on the screen there should always be one spinner; every code change moves it back."
 // Rule: at any moment at most ONE timer animates the Mac screen. While Pi's working loader runs (its own 80 ms interval),
 // Phi starts no repaint interval and rides it; idle with running subagents, one shared 80 ms tick (shared/screen-tick.ts)
-// drives the subagent line, the footer wait row, the 1 s subagent data tick, /btw and the Otty report. This test loads the
+// drives the subagent line, the footer wait row, the 1 s subagent data tick and the Otty report. This test loads the
 // real plugins (footer, subagents, terminal-support, subagent widget), counts live setIntervals, and fails above one.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -42,7 +42,6 @@ test("one screen timer: busy + subagents rides Pi's loader, idle + subagents sha
 	line.render(80);
 	tick.tickSubscribe("subagent-lines", { ms: 1000, fn: () => {} });
 	tick.tickSubscribe("otty-report", { ms: 1000, fn: () => {} });
-	tick.tickSubscribe("btw", { ms: 1000, tui: fake });
 
 	await emit("agent_start");
 	const busy = screenTimers();

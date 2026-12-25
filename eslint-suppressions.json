@@ -19,11 +19,6 @@
       "count": 2
     }
   },
-  "plugins/btw/btw.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "plugins/chat/index.ts": {
     "complexity": {
       "count": 2

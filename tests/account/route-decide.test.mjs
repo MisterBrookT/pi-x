@@ -70,8 +70,8 @@ test("account evidence: disabled and organization-denied accounts are not usable
 });
 
 // Audit 11-13, bug 2: a limit on the first account was forgotten when the second account answered, when the final error
-// text did not look like a limit, and when a side question (/btw) opened the session's next request first.
-test("a reported failure is written at once: kept when the next account answers, on any error text, and across a side question", async () => {
+// text did not look like a limit, and when a second request of the same session was routed first.
+test("a reported failure is written at once: kept when the next account answers, on any error text, and across a second request", async () => {
 	const home = process.env.PHI_HOME;
 	__lc("route-event", home); for (const f of ["route.json", "accounts-health.json", "accounts-usage.json"]) rmSync(join(home, f), { force: true });
 	writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "a", label: "a" }, { id: "b", label: "b" }, { id: "c", label: "c" }, { id: "cx", label: "cx", provider: "codex", dir: home }] })); writeFileSync(join(home, "auth.json"), "{}");
@@ -90,7 +90,7 @@ test("a reported failure is written at once: kept when the next account answers,
 	assert.deepEqual(logged(), [["a", "limit", "model", OPUS]], "before the request ends");
 	handlers.turn_end({ message: { role: "assistant", stopReason: "stop" }, messageEntryId: "ok" }, ctx);
 	assert.deepEqual(order(await routeOf(vm, ctx)), ["b", "c"], "the next request does not start on the limited account");
-	// The main request is still open when a side question routes; its late report is still kept.
+	// The main request is still open when a second request of the session routes; its late report is still kept.
 	m = await routeOf(vm, ctx);
 	await vm.route({}, ctx);
 	hit(m, "s2", "b", "account");

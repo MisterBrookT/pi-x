@@ -51,7 +51,6 @@
       "./plugins/computer/index.ts",
       "./plugins/foryou/index.ts",
       "./plugins/image-gen/index.ts",
-      "./plugins/btw/index.ts",
       "./plugins/history/index.ts",
       "./plugins/health/index.ts",
       "./plugins/agents/index.ts",
