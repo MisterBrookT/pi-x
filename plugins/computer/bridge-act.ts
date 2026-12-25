@@ -12,7 +12,7 @@ type NativePreparedAction = Exclude<PreparedAction, { action: "wait" }>;
 export function currentLookOrThrow(): LookResponse {
 	const state = operationState();
 	if (!state.currentLook || !state.currentCapture) {
-		throw new Error("No current look. Call observe_ui first, then act using refs or coordinates from that look.");
+		throw new Error("No current look. Call cua.look first, then act using refs or coordinates from that look.");
 	}
 	return state.currentLook;
 }
@@ -25,7 +25,7 @@ export function ensurePointIsInLookImage(x: number, y: number, look: LookRespons
 		throw new Error(`${errorPrefix} must be finite numbers.`);
 	}
 	if (x < 0 || y < 0 || x >= look.image.width || y >= look.image.height) {
-		throw new Error(`${errorPrefix} (${Math.round(x)},${Math.round(y)}) are outside the latest look image bounds (${look.image.width}x${look.image.height}). Call observe_ui again and retry.`);
+		throw new Error(`${errorPrefix} (${Math.round(x)},${Math.round(y)}) are outside the latest look image bounds (${look.image.width}x${look.image.height}). Call cua.look again and retry.`);
 	}
 }
 

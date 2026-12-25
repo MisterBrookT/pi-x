@@ -34,13 +34,13 @@ export interface ExecutionTrace {
 export interface StateDetails {
 	/** The state to act on next; absent when the call made none. */
 	stateId?: string;
-	/** evaluate_browser: what the expression returned, whole. */
+	/** state.eval: what the expression returned, whole. */
 	value?: unknown;
-	/** act_ui: a check that failed after the action was sent; performAct throws it. */
+	/** state.act: a check that failed after the action was sent; performAct throws it. */
 	error?: ExecutionTrace["error"];
 }
 
-/** One root as find_roots lists it. */
+/** One root as cua.look({ app }) lists it. */
 export interface WindowDetails {
 	app: string;
 	bundleId?: string;

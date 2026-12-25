@@ -232,7 +232,7 @@ export async function resolveTargetByWindowSelector(selector: RootSelector, sign
 			(fromRef.nativeWindowRef ? windows.find((window) => window.windowRef === fromRef.nativeWindowRef) : undefined) ??
 			windows.find((window) => normalizeText(window.title || "(untitled)") === normalizeText(fromRef.windowTitle));
 		if (!match) {
-			throw new Error(`Root ref '${normalized}' is stale. Call find_roots again and choose a current window.`);
+			throw new Error(`Root ref '${normalized}' is stale. Call cua.look({ app }) again and choose a current window.`);
 		}
 		const resolved = toResolvedTarget(app, match);
 		setCurrentTarget(resolved);
@@ -251,11 +251,11 @@ export async function resolveTargetByWindowSelector(selector: RootSelector, sign
 				return resolved;
 			}
 		}
-		throw new Error(`Window id '${numericWindowId}' was not found. Call find_roots again and choose a current window.`);
+		throw new Error(`Window id '${numericWindowId}' was not found. Call cua.look({ app }) again and choose a current window.`);
 	}
 
 	if (normalized.startsWith("@r")) {
-		throw new Error(`Root ref '${normalized}' is not available in this session. Call find_roots first.`);
+		throw new Error(`Root ref '${normalized}' is not available in this session. Call cua.look({ app }) first.`);
 	}
 
 	const candidates = await collectWindowDetails(await listApps(signal), signal);
@@ -263,7 +263,7 @@ export async function resolveTargetByWindowSelector(selector: RootSelector, sign
 	const exact = candidates.filter((candidate) => normalizeText(candidate.app) === query || normalizeText(candidate.windowTitle) === query);
 	const fuzzy = exact.length > 0 ? exact : candidates.filter((candidate) => `${normalizeText(candidate.app)} ${normalizeText(candidate.windowTitle)}`.includes(query));
 	const match = fuzzy.sort((a, b) => Number(b.isFocused) - Number(a.isFocused) || a.zOrder - b.zOrder)[0];
-	if (!match) throw new Error(`Root query '${normalized}' did not match any current root. Call find_roots to inspect roots.`);
+	if (!match) throw new Error(`Root query '${normalized}' did not match any current root. Call cua.look({ app }) to inspect roots.`);
 	const app: HelperApp = { appName: match.app, bundleId: match.bundleId, pid: match.pid };
 	const roots = await listWindows(match.pid, signal);
 	const helperRoot = roots.find((root) => root.rootRef === match.nativeWindowRef || root.windowRef === match.nativeWindowRef || root.windowId === match.windowId) ?? roots[0];
@@ -332,7 +332,7 @@ async function resolveFrontmostTarget(signal?: AbortSignal): Promise<ResolvedTar
 
 	const windows = await listWindows(frontmost.pid, signal);
 	if (!windows.length) {
-		throw new Error("No frontmost controllable root was found. Open an app window and call observe_ui again.");
+		throw new Error("No frontmost controllable root was found. Open an app window and call cua.look again.");
 	}
 
 	if (currentPlatformBackend.isBrowserApp(app.appName, app.bundleId)) {

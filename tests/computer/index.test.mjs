@@ -289,9 +289,9 @@ test("an executable the user set themselves is left alone", async () => {
 // tools 2026-12-26 (audit): a page value over 48 KB reached the script cut, with a notice mixed into it. Rule: the script gets the
 // whole value; only what the script returns to the model is cut, and the whole text is in a file.
 test("eval gives the script the whole value; a huge return is cut for the model and kept in a file", async () => {
-	const { applyOutputEnvelope, clearStoredOutputs } = await import("../../plugins/computer/output.ts");
-	const backend = createFakeBackend(), big = "x".repeat(60_000), outline = "@e1 page ".repeat(8_000);
-	backend.module.executeEvaluateBrowser = async () => applyOutputEnvelope("evaluate_browser", { content: [{ type: "text", text: outline }], details: { stateId: "S99", value: big } });
+	const { clearStoredOutputs } = await import("../../plugins/computer/output.ts");
+	const backend = createFakeBackend(), big = "x".repeat(60_000);
+	backend.module.executeEvaluateBrowser = async () => ({ content: [{ type: "text", text: "@e1 page" }], details: { stateId: "S99", value: big } });
 	const { tool, ctx } = harness({ backend: backend.module });
 	const run = script => tool.execute("call-1", { script }, undefined, undefined, ctx);
 	const page = `const s = await cua.observe({ root: "@r1" }); const v = await s.eval("document.body.innerText");`;

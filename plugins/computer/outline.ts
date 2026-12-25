@@ -389,7 +389,7 @@ export function foldToBudget(outline: Outline, budget: Partial<typeof DEFAULT_BU
 	render(outline.root, 0);
 	if (truncated) {
 		const remaining = Math.max(0, outline.nodes.length - renderedRefs.length);
-		lines.push(`… render budget reached: ${remaining} more nodes not shown; use search_ui or expand_ui(@eN)`);
+		lines.push(`… render budget reached: ${remaining} more nodes not shown; use state.look({ query }) or state.look({ ref: "@eN" })`);
 	}
 	return {
 		text: lines.join("\n"),

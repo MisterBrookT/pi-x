@@ -173,7 +173,7 @@ export function renderNote(note: WindowNote | undefined): string {
 		const detail = region.detail ? `   (${region.detail.slice(0, 256)})` : "";
 		lines.push(`  ${region.label.slice(0, 512).padEnd(14, " ")} ${region.status}${detail}`);
 	}
-	if (note.regions.length > visible.length) lines.push(`  … ${note.regions.length - visible.length} more note regions; use search_ui or expand_ui`);
+	if (note.regions.length > visible.length) lines.push(`  … ${note.regions.length - visible.length} more note regions; use state.look({ query }) or state.look({ ref })`);
 	const encoded = new TextEncoder().encode(lines.join("\n"));
 	if (encoded.byteLength <= 8 * 1024) return new TextDecoder().decode(encoded);
 	let end = 8 * 1024;

@@ -63,7 +63,7 @@ export function browserObservationResult(browser: CdpPageSnapshot, resourceKey: 
 
 export async function refreshBrowserSnapshot(contextId: string, tool: string, base?: { stateId: string; outline: SerializedOutline }): Promise<AgentToolResult<StateDetails>> {
 	const browser = await cdpSnapshotForContext(contextId);
-	if (!browser) throw new Error(`Browser root '${contextId}' is no longer available. Call find_roots and observe_ui again.`);
+	if (!browser) throw new Error(`Browser root '${contextId}' is no longer available. Call cua.look again.`);
 	const state = operationState();
 	const resourceKey = state.resourceKey ?? `cdp:${browser.targetId}`;
 	return browserObservationResult(browser, resourceKey, state.epoch ?? resourceScheduler.epoch(resourceKey), tool, base);
@@ -143,7 +143,7 @@ export async function performLaunchBrowser(params: LaunchBrowserParams, signal?:
 	const executable = await managedBrowserExecutable();
 	const port = await freeTcpPort();
 	const requestedUrl = trimOrUndefined(params.url);
-	if (requestedUrl && !/^https?:\/\//i.test(requestedUrl)) throw new Error("launch_browser.url must be an absolute HTTP(S) URL.");
+	if (requestedUrl && !/^https?:\/\//i.test(requestedUrl)) throw new Error("cua.look: url must be an absolute HTTP(S) URL.");
 	const url = requestedUrl ?? "about:blank";
 	const profileDir = path.join(os.tmpdir(), `pi-chrome-cdp-${port}`);
 	disconnectCdp();
@@ -189,8 +189,8 @@ export async function performLaunchBrowser(params: LaunchBrowserParams, signal?:
 export async function performNavigateBrowser(params: NavigateBrowserParams): Promise<AgentToolResult<StateDetails>> {
 	const contextId = browserContextForOperation();
 	const url = trimOrUndefined(params.url);
-	if (!contextId) throw new Error("navigate_browser.stateId must belong to a CDP browser-page observation. Native browser windows use act_ui.");
-	if (!url || !/^https?:\/\//i.test(url)) throw new Error("navigate_browser.url must be an absolute HTTP(S) URL.");
+	if (!contextId) throw new Error("state.navigate: the state must belong to a CDP browser-page observation. Native browser windows use state.act.");
+	if (!url || !/^https?:\/\//i.test(url)) throw new Error("state.navigate: url must be an absolute HTTP(S) URL.");
 	const baseSnapshot = operationState().browserSnapshot;
 	if (!baseSnapshot) throw new Error("Browser navigation requires a complete base observation.");
 	return await withBrowserWrite(contextId, async () => {
@@ -203,8 +203,8 @@ export async function performNavigateBrowser(params: NavigateBrowserParams): Pro
 export async function performEvaluateBrowser(params: EvaluateBrowserParams): Promise<AgentToolResult<StateDetails>> {
 	const contextId = browserContextForOperation();
 	const expression = typeof params.expression === "string" ? params.expression : "";
-	if (!contextId) throw new Error("evaluate_browser.stateId must belong to a browser observation.");
-	if (!expression.trim()) throw new Error("evaluate_browser.expression must be non-empty JavaScript.");
+	if (!contextId) throw new Error("state.eval: the state must belong to a browser observation.");
+	if (!expression.trim()) throw new Error("state.eval: the expression must be non-empty JavaScript.");
 	const baseSnapshot = operationState().browserSnapshot;
 	if (!baseSnapshot) throw new Error("Browser evaluation requires a complete base observation.");
 	return await withBrowserWrite(contextId, async () => {

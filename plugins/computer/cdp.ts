@@ -1,7 +1,7 @@
 // Minimal Chrome DevTools Protocol client.
 //
 // Opt-in: set PI_COMPUTER_USE_CDP_PORT to the --remote-debugging-port of a
-// running Chromium-family browser. When active, navigate_browser uses
+// running Chromium-family browser. When active, state.navigate uses
 // Page.navigate (event-driven, no AppleScript) and recent console messages
 // and uncaught exceptions are attached to tool results. Everything else
 // keeps the AX/CGEvent path, so with the env var unset this module is inert.

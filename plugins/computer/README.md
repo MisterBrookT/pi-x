@@ -16,7 +16,7 @@ Operate Mac apps and browser pages. The backend is Phi's own copy of pi-computer
 | `bridge-look.ts`, `bridge-observe.ts`, `bridge-read.ts` | captures, observe/search/expand/inspect, read text and wait |
 | `bridge-act.ts`, `bridge-act-transaction.ts`, `actions.ts` | native input and action transactions |
 | `bridge-browser.ts`, `cdp*.ts` | managed Chrome and the DevTools Protocol client |
-| `outline*.ts`, `view.ts`, `note.ts`, `state.ts`, `runtime.ts`, `output.ts` | accessibility outline, diffs, notes, saved states, scheduling, output paging |
+| `outline*.ts`, `view.ts`, `note.ts`, `state.ts`, `runtime.ts`, `output.ts` | accessibility outline, diffs, notes, saved states, scheduling, cutting a long result |
 | `platform*.ts`, `macos-*.ts`, `permissions.ts`, `architecture.ts`, `coerce.ts`, `root-selection.ts`, `contract.ts` | the macOS helper client and its contract |
 | `helper/` | the helper's Swift source and upstream LICENSE; the app itself is installed once at `~/Applications` (helper/README.md) |
 
