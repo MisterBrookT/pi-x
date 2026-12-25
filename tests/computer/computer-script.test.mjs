@@ -685,3 +685,14 @@ test("a normal script's result is unchanged and leaves no timer behind", async (
 	assert.equal(outcome.value, 7);
 	assert.equal(outcome.error, undefined);
 });
+
+// hub 2026-12-26: an open session may still have the old skill text; its call must stop, not click unchecked.
+test("an argument act() does not take, or a mode look() does not have, is an error before anything happens", async () => {
+	const { runtime, calls } = runtimeFor();
+	const state = await runtime.cua.observe();
+	const before = calls.length;
+	await assert.rejects(async () => state.act({ action: "press", ref: "@e9" }, undefined, { target: { title: "Sam" } }), /act\(actions, expect\) takes no third argument/);
+	await assert.rejects(async () => runtime.cua.look({ app: "WeChat", mode: "screen" }), /no mode "screen"/);
+	await assert.rejects(async () => runtime.cua.observe({ mode: "screen" }), /no mode "screen"/);
+	assert.equal(calls.length, before);
+});

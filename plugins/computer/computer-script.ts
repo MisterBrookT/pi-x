@@ -14,6 +14,8 @@ import { diffOutline, extractEvaluationValue, stringify } from "./computer-outco
 import { isAutomationProcess, parseRoots, pickRoot, type Origin, type RootRow } from "./computer-roots.ts";
 import { MISSING_TARGET_RE, STALE_RE, psArgs, speakCua, stateIdOf, summarizeActions, textOf } from "./computer-terms.ts";
 
+const LOOK_MODES = new Set(["semantic", "visual", "fused"]);
+
 export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 	const pending = new Set<Promise<unknown>>();
 	/**
@@ -188,7 +190,8 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 				spend("wait_for", JSON.stringify(condition));
 				return textOf(await operations.waitFor({ stateId: id, ...condition }));
 			},
-			async act(input, expect) {
+			async act(input, expect, ...extra: unknown[]) {
+				if (extra.length) throw new Error("act(actions, expect) takes no third argument; nothing was done. Check the window with cua.look yourself, then act.");
 				const list = Array.isArray(input) ? input : [input];
 				if (list.length === 0) throw new Error("act requires at least one action.");
 				const mutations = list.filter((a) => MUTATING.has(a.action)).length;
@@ -254,8 +257,11 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 		return trackMethods(withLook(state));
 	};
 
+	/** Scripts are plain JavaScript: a mode the backend does not have is refused here, not passed on. */
+	const checkMode = (mode: string | undefined) => { if (mode !== undefined && !LOOK_MODES.has(mode)) throw new Error(`There is no mode ${JSON.stringify(mode)}; use ${[...LOOK_MODES].join(", ")} or none.`); };
 	const cua: CuaApi = {
 		async look(target = {}) {
+			checkMode(target.mode);
 			if (target.state) return cua.state(target.state);
 			if (target.url) return cua.launchBrowser(target.url);
 			if ((target.app || target.pid !== undefined || target.windowId !== undefined) && !target.root) {
@@ -276,6 +282,7 @@ export const createCuaRuntime = (options: CuaApiOptions): CuaRuntime => {
 			return textOf(await operations.find(query ?? {}));
 		},
 		async observe(target) {
+			checkMode(target?.mode);
 			spend("observe_ui", target?.root);
 			return makeState(await operations.observe(target ?? {}));
 		},
