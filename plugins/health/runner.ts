@@ -1,4 +1,7 @@
 // Checks record failures and route owned alerts to their sessions, never to 4u.
+import { existsSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { accounts, outcomes, type AccountOutcome } from "../account/accounts.ts";
 import { kvGet, kvSet } from "../shared/phidb.ts";
@@ -122,7 +125,9 @@ export async function applyResults(results: Result[], deliver: Deliver = deliver
 }
 
 /** One run, at most every `everyMs` across all Phi processes (phi.db kv health-run-at). */
-export async function healthRun(o: { now?: Date; everyMs?: number; force?: boolean } = {}) {
+export async function healthRun(o: { now?: Date; everyMs?: number; force?: boolean; folder?: string } = {}) {
+	// A session still on a release that was deleted cannot start the background work: leave the turn to another one (2026-12-25: 36 lost runs a day).
+	if (!existsSync(o.folder ?? dirname(fileURLToPath(import.meta.url)))) return undefined;
 	const now = o.now ?? new Date(), last = Number(kvGet("health-run-at", 0)) || 0;
 	if (!o.force && now.getTime() - last < (o.everyMs ?? 9 * 60_000)) return undefined;
 	kvSet("health-run-at", now.getTime());
