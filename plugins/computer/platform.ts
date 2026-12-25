@@ -1,11 +1,12 @@
 import { macosBackend } from "./macos-backend.ts";
 import { isBrowserApp, isChromeFamilyApp } from "./macos-browser.ts";
-import { ensureMacosReady } from "./macos-permissions.ts";
+import { ensureMacosReady, setupMacosPermissions } from "./macos-permissions.ts";
 import type { ComputerUsePlatformBackend } from "./platform-types.ts";
 
 // Phi runs computer use on macOS only.
 export const currentPlatformBackend: ComputerUsePlatformBackend = {
 	ensureReady: ensureMacosReady,
+	setupPermissions: setupMacosPermissions,
 	listApps: macosBackend.listApps,
 	listRoots: macosBackend.listRoots,
 	getFrontmost: macosBackend.getFrontmost,

@@ -247,10 +247,9 @@ export function currentTargetOrThrow(): CurrentTarget {
 	return target;
 }
 
-export async function ensureReady(ctx: ExtensionContext, signal?: AbortSignal): Promise<void> {
+export async function ensureReady(signal?: AbortSignal): Promise<void> {
 	throwIfAborted(signal);
 	const ready = await currentPlatformBackend.ensureReady(
-		ctx,
 		{
 			permissionStatus: runtimeState.permissionStatus,
 			lastPermissionCheckAt: runtimeState.lastPermissionCheckAt,

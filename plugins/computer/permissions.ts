@@ -32,7 +32,6 @@ interface PermissionFlowCopy {
 	nonInteractiveError(helperPath: string): string;
 	prompt(status: PermissionStatus, helperPath: string, hint?: string): string;
 	incompleteError(helperPath: string): string;
-	readyMessage: string;
 	stillMissing(kinds: PermissionKind[]): string;
 }
 
@@ -99,11 +98,7 @@ export async function ensurePermissions(
 			// helper process and remain stale after the user grants access.
 			await bridge.restartHelper(signal);
 			status = await bridge.checkPermissions(signal);
-			if (allGranted(status, bridge.kinds)) {
-				ctx.ui.notify(bridge.copy.readyMessage, "info");
-			} else {
-				ctx.ui.notify(bridge.copy.stillMissing(missingKinds(status, bridge.kinds)), "warning");
-			}
+			if (!allGranted(status, bridge.kinds)) ctx.ui.notify(bridge.copy.stillMissing(missingKinds(status, bridge.kinds)), "warning");
 		}
 	}
 

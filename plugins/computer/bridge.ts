@@ -7,12 +7,18 @@ import { performListWindows } from "./bridge-find.ts";
 import { performExpandUi, performInspectUi, performObserve, performSearchUi } from "./bridge-observe.ts";
 import { performReadText, performWaitFor } from "./bridge-read.ts";
 import { ensureReady, persistOperation, resetSession, resourceScheduler, savedStates, throwIfAborted, trimOrUndefined } from "./bridge-session.ts";
+import { currentPlatformBackend } from "./platform.ts";
 import type { StateDetails } from "./bridge-types.ts";
 export type { ActParams, EvaluateBrowserParams, ExpandUiParams, ImageMode, InspectUiParams, LaunchBrowserParams, FindParams, MouseButtonName, NavigateBrowserParams, ObserveParams, ObserveTargetParams, ReadTextParams, RootSelector, SearchUiParams, StateTargetParams, UiAction, WaitForParams } from "./contract.ts";
 
-/** Install the helper, start it and check macOS permissions (asks the user when one is missing). */
-export async function ensureComputerUseSetup(ctx: ExtensionContext, signal?: AbortSignal): Promise<void> {
-	await ensureReady(ctx, signal);
+/** Start the helper and check its macOS permissions. Throws when one is missing. */
+export async function ensureComputerUseReady(signal?: AbortSignal): Promise<void> {
+	await ensureReady(signal);
+}
+
+/** The same for a person at the screen: a dialog asks for each missing permission. */
+export async function setupComputerUse(ctx: ExtensionContext): Promise<void> {
+	await currentPlatformBackend.setupPermissions(ctx);
 }
 
 /** Release handles and state owned by the current Pi session. */
@@ -20,7 +26,7 @@ export async function shutdownComputerUseSession(): Promise<void> {
 	await resetSession();
 }
 
-async function executeTool<P, T>(ctx: ExtensionContext, params: P, signal: AbortSignal | undefined, run: () => Promise<T>): Promise<T> {
+async function executeTool<P, T>(params: P, signal: AbortSignal | undefined, run: () => Promise<T>): Promise<T> {
 	const outputRef = trimOrUndefined((params as { ref?: string } | undefined)?.ref)?.startsWith("@o") === true;
 	const requestedStateId = outputRef ? undefined : trimOrUndefined((params as { stateId?: string } | undefined)?.stateId);
 	const stateRecord = requestedStateId ? savedStates.get(requestedStateId) : undefined;
@@ -29,7 +35,7 @@ async function executeTool<P, T>(ctx: ExtensionContext, params: P, signal: Abort
 	}
 	const operation = savedStates.hydrate(stateRecord);
 	return await savedStates.operations.run(operation, async () => {
-		await resourceScheduler.read("session-lifecycle", async () => await ensureReady(ctx, signal));
+		await resourceScheduler.read("session-lifecycle", async () => await ensureReady(signal));
 		throwIfAborted(signal);
 		const result = await run();
 		persistOperation(operation);
@@ -43,10 +49,10 @@ function makeToolExecutor<P, D>(tool: string, perform: (params: P, signal?: Abor
 		params: P,
 		signal: AbortSignal | undefined,
 		_onUpdate: AgentToolUpdateCallback<D> | undefined,
-		ctx: ExtensionContext,
+		_ctx: ExtensionContext,
 	): Promise<AgentToolResult<D>> => {
 		try {
-			return applyOutputEnvelope(tool, await executeTool(ctx, params, signal, () => perform(params, signal)));
+			return applyOutputEnvelope(tool, await executeTool(params, signal, () => perform(params, signal)));
 		} catch (error) {
 			throw boundToolError(tool, error);
 		}

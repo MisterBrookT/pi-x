@@ -47,14 +47,15 @@ const createFakeBackend = () => {
 					details: { stateId: "S99", value: 42 },
 				});
 			},
-			ensureComputerUseSetup: async () => {
+			ensureComputerUseReady: async () => {
 				setupCalls += 1;
 			},
+			setupComputerUse: async () => {},
 		},
 	};
 };
 
-const harness = ({ backend, bridge, mode = "tui", tcc = "kTCCServiceAccessibility|2\nkTCCServiceScreenCapture|2" } = {}) => {
+const harness = ({ backend, bridge, mode = "tui" } = {}) => {
 	let tool;
 	const commands = new Map();
 	const handlers = new Map();
@@ -63,7 +64,6 @@ const harness = ({ backend, bridge, mode = "tui", tcc = "kTCCServiceAccessibilit
 		registerTool: (value) => { tool = value; },
 		registerCommand: (name, value) => commands.set(name, value),
 		on: (event, handler) => handlers.set(event, handler),
-		exec: async () => ({ code: 0, stdout: tcc, stderr: "" }),
 	};
 	registerComputer(pi, backend ? { backend } : bridge ? { bridge } : undefined);
 	const ctx = { mode, ui: {} };
@@ -202,43 +202,6 @@ test("a failing script still returns the trace of what already ran", async () =>
 	assert.match(result.content[0].text, /Error: late failure/);
 });
 
-test("an unreadable TCC database does not block: the helper's own permission check decides", async () => {
-	const backend = createFakeBackend();
-	let tool;
-	registerComputer(
-		{
-			events: createEventBus(),
-			registerTool: (v) => { tool = v; },
-			registerCommand: () => {},
-			on: () => {},
-			exec: async () => ({ code: 1, stdout: "", stderr: "unable to open database file" }),
-		},
-		{ backend: backend.module },
-	);
-	await tool.execute("c1", { script: "return 1;" }, undefined, undefined, { mode: "tui", ui: {} });
-	assert.equal(backend.setupCalls(), 1, "the helper's setup runs and checks the permissions itself");
-});
-
-test("a missing permission blocks the script before the backend is touched", async () => {
-	const backend = createFakeBackend();
-	let tool;
-	registerComputer(
-		{
-			events: createEventBus(),
-			registerTool: (v) => { tool = v; },
-			registerCommand: () => {},
-			on: () => {},
-			exec: async () => ({ code: 0, stdout: "kTCCServiceAccessibility|0", stderr: "" }),
-		},
-		{ backend: backend.module },
-	);
-	const result = await tool.execute("c1", { script: "return 1;" }, undefined, undefined, { mode: "tui", ui: {} });
-	assert.equal(result.isError, true);
-	assert.match(result.content[0].text, /Accessibility — denied/);
-	assert.equal(backend.setupCalls(), 0, "setup is not attempted without permissions");
-	assert.equal(backend.seen.length, 0);
-});
-
 test("the computer capability contributes check and stop actions to /tool", () => {
 	// /tool already owns the capability, so its maintenance actions belong there
 	// rather than to a top-level command that names the capability again.
@@ -249,22 +212,14 @@ test("computer use registers no slash command of its own", () => {
 	assert.deepEqual(harness().commandNames(), []);
 });
 
-test("the check action reports backend and permission state together", async () => {
+test("the check action runs the setup and says how it ended", async () => {
 	const backend = createFakeBackend();
 	const h = harness({ backend: backend.module });
 	await h.action("check");
-	assert.equal(h.notices[0].level, "info");
-	assert.match(h.notices[0].message, /Backend plugins\/computer\/bridge\.ts loaded/);
-	assert.match(h.notices[0].message, /Computer use is ready/);
-});
-
-// brook 2026-12-09 (refactor phase 3, found by tsc --strict): the check passed "warn", which Pi does not know, so a
-// missing permission showed as a plain status line. Pi's kinds are info, warning and error.
-test("the check action warns when a permission is missing", async () => {
-	const backend = createFakeBackend();
-	const h = harness({ backend: backend.module, tcc: "kTCCServiceAccessibility|0\nkTCCServiceScreenCapture|2" });
+	assert.deepEqual(h.notices, [{ message: "Computer use is ready.", level: "info" }]);
+	backend.module.setupComputerUse = async () => { throw new Error("Accessibility is off"); };
 	await h.action("check");
-	assert.equal(h.notices[0].level, "warning");
+	assert.deepEqual(h.notices[1], { message: "Accessibility is off", level: "warning" });
 });
 
 test("the stop action releases the managed browser", async () => {
