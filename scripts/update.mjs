@@ -13,6 +13,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { timesLog, writeRow } from "../plugins/update/times.ts";
+import { writeProbe } from "./newest-models.mjs";
 
 const REPO = "https://github.com/MisterBrookT/pi-x.git", KEEP = 3, CHECK_MS = 90_000, RENEW_MS = 8 * 60_000, GOAL_MS = 180_000, LAST = 20;
 const DAEMON = "dev.brook.phi-proactive";
@@ -107,6 +108,10 @@ export async function check(dir, pi = "pi") {
 		if (r.why) throw new Error(`${r.why}: ${r.err.trim().slice(-400)}`);
 		if (broken.length) throw new Error(`Pi reported: ${broken.slice(0, 5).join(" | ").slice(0, 600)}`);
 		if (!r.out.includes("pix-ok")) throw new Error(`no answer from the test session: ${(r.out + r.err).trim().slice(-400)}`);
+		const out = join(home, "models.json"), m = await run(pi, ["--print", "--no-session", "--no-context-files", "--model", "fake/fake", "-e", writeProbe(home, dir, out), "x"], { cwd: home, env });
+		if (!existsSync(out)) throw new Error(`the models could not be read: ${(m.why ?? m.err).trim().slice(-400)}`);
+		const old = JSON.parse(readFileSync(out, "utf8"));
+		if (old.length) throw new Error(`not Pi's newest models: ${old.join("; ")}`);
 	} finally { model.close(); rmSync(home, { recursive: true, force: true, maxRetries: 3 }); }
 }
 function run(cmd, args, opts) {
