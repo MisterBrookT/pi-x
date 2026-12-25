@@ -3,7 +3,7 @@
 // catalog must come from the Pi that loads pi-x, whatever pi-ai pi-x carries itself.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { catalogDirs, piCatalog } from "../../plugins/shared/pi-catalog.ts";
@@ -20,7 +20,9 @@ function install(root, ids) {
 
 test("the running Pi's catalog wins over an older one pi-x carries", () => {
 	const base = mkdtempSync(join(tmpdir(), "catalog-")), pi = install(join(base, "pi"), ["claude-opus-5-5", "claude-opus-5-6"]), own = install(join(base, "pix"), ["claude-opus-5-5"]);
-	const dirs = catalogDirs(pi, `file://${own}`);
+	// Pi runs through a link on PATH, as brook's /opt/homebrew/bin/pi does (the first fix missed that).
+	const bin = join(base, "bin/pi"); mkdirSync(join(base, "bin")); symlinkSync(pi, bin);
+	const dirs = catalogDirs(bin, `file://${own}`);
 	assert.equal(dirs.length, 2); assert.deepEqual(piCatalog("anthropic", dirs).map(m => m.id), ["claude-opus-5-5", "claude-opus-5-6"]);
 	assert.deepEqual(piCatalog("anthropic", catalogDirs(join(base, "nowhere/cli.js"), `file://${own}`)).map(m => m.id), ["claude-opus-5-5"], "pi-x's own when Pi's cannot be found");
 });
