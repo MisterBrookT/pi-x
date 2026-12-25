@@ -24,7 +24,7 @@ export function readableText(t: unknown): string {
 	return s.replace(/\s+/g, " ").trim().slice(0, 400);
 }
 
-/** The short form of an error line: "wechat-cli msg get_message failed", "model run killed". */
+/** The short form of an error line: "lark-cli im chat-messages failed", "model run killed". */
 export function shortError(e: unknown): string {
 	const s = String(e ?? "").split("\n")[0];
 	const cmd = s.match(/^Command failed: (\S+(?: [a-z_-]+){0,2})/);

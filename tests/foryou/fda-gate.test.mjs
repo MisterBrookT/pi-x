@@ -15,7 +15,6 @@ test("FDA probe: opens only TCC.db; no container path is opened when it fails", 
   const touched = [];
   const fsMock = { readdir: p => (touched.push(p), []), stat: p => (touched.push(p), { mtimeMs: 1 }) };
   assert.equal(dingSyncedAt(undefined, { fda: () => false, ...fsMock }), 0);
-  assert.equal(await probeApp("wechat", { fda: async () => false, list: async d => (touched.push(d), "ok") }), "no-fda");
   assert.equal(await probeApp("dingtalk", { fda: async () => false, list: async d => (touched.push(d), "ok") }), "no-fda");
   assert.deepEqual(touched, [], "no container path touched without FDA");
   dingSyncedAt("/x/Containers/ding", { fda: () => true, ...fsMock });

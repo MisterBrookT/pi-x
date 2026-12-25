@@ -1,7 +1,7 @@
 /**
- * Guard for apps whose data macOS can seal (WeChat, DingTalk): a locked Mac or an unanswered privacy prompt
+ * Guard for an app whose data macOS can seal (DingTalk): a locked Mac or an unanswered privacy prompt
  * makes every read hang. Probe first, in a child that is killed after a few seconds, and skip the source with a
- * clear reason instead of hanging and leaving readers behind. Also clean up reader daemons that piled up.
+ * clear reason instead of hanging and leaving readers behind.
  */
 import { execFile } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
@@ -12,7 +12,6 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 
 const appData: Record<string, string> = {
-	wechat: join(homedir(), "Library/Containers/com.tencent.xinWeChat/Data/Documents"),
 	dingtalk: join(homedir(), "Library/Containers/5ZSL2CJU2T.com.dingtalk.mac/Data"),
 };
 
@@ -28,7 +27,7 @@ const listDir = async (dir: string, timeoutMs: number) => {
 const tccDb = join(homedir(), "Library/Application Support/com.apple.TCC/TCC.db");
 export const FDA_SETTINGS = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
 /**
- * brook 12-11: the one Full Disk Access probe. Every read under ~/Library/Containers (WeChat, DingTalk, anything
+ * brook 12-11: the one Full Disk Access probe. Every read under ~/Library/Containers (DingTalk, anything
  * else) calls this first and skips the read when it is false: without FDA, touching another app's container pops
  * "would like to access data from other apps" each time. Opening TCC.db read-only needs FDA and never prompts.
  */
@@ -50,26 +49,11 @@ export async function probeApp(app: keyof typeof appData | string, d: ProbeDeps 
 
 /** The reason shown in the log and on 4u's health line. */
 export function sealedReason(app: string, locked: boolean): string {
-	const name = app === "wechat" ? "WeChat" : app === "dingtalk" ? "DingTalk" : app;
+	const name = app === "dingtalk" ? "DingTalk" : app;
 	return locked
 		? `${name} data is sealed while the Mac is locked; skipped this round`
 		// "Allow" on the prompt lasts only until the checker restarts; Full Disk Access is the lasting fix.
 		: `${name} data is blocked: Phi lost Full Disk Access (System Settings → Privacy & Security → Full Disk Access → turn on "Phi")`;
-}
-
-/**
- * wx-cli starts a daemon per failed read; when reads hang they pile up (97 seen). Keep at most one, the newest,
- * and kill any older than maxAgeSec. Returns how many were killed.
- */
-export async function reapWxDaemons(maxAgeSec = 900, d: { ps?: () => Promise<string>; kill?: (pid: number) => void } = {}): Promise<number> {
-	const ps = d.ps ?? (async () => (await run("/bin/ps", ["-axo", "pid=,etimes=,command="], { maxBuffer: 1 << 22 })).stdout);
-	const kill = d.kill ?? ((pid: number) => { try { process.kill(pid, "SIGKILL"); } catch {} });
-	const rows = (await ps().catch(() => "")).split("\n").map(l => l.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/)).filter(Boolean)
-		.map(m => ({ pid: Number(m![1]), age: Number(m![2]), cmd: m![3] })).filter(r => /wx-cli[^ ]*\/bin\/wx(\s|$)/.test(r.cmd));
-	rows.sort((a, b) => a.age - b.age);
-	const doomed = rows.filter((r, i) => i > 0 || r.age > maxAgeSec);
-	for (const r of doomed) kill(r.pid);
-	return doomed.length;
 }
 
 export interface AskDeps { asked: () => boolean; markAsked: () => void; open: (url: string) => void }

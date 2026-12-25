@@ -8,9 +8,9 @@ import { readFileSync } from "node:fs";
 import { askFda, probeApp, FDA_SETTINGS } from "../../plugins/foryou/access.ts";
 
 test("probe: without Full Disk Access the app folder is not touched (no per-app popup)", async () => {
-  const r = await probeApp("wechat", { fda: async () => false, list: async () => assert.fail("must not touch app data") });
+  const r = await probeApp("dingtalk", { fda: async () => false, list: async () => assert.fail("must not touch app data") });
   assert.equal(r, "no-fda");
-  assert.equal(await probeApp("wechat", { fda: async () => true, list: async () => "ok" }), "ok");
+  assert.equal(await probeApp("dingtalk", { fda: async () => true, list: async () => "ok" }), "ok");
 });
 
 test("ask: opens the Full Disk Access pane once; never when not blocked", () => {

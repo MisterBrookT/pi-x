@@ -166,7 +166,7 @@
   },
   "plugins/foryou/proactive-sources.ts": {
     "complexity": {
-      "count": 4
+      "count": 3
     }
   },
   "plugins/foryou/proactive-store.ts": {
@@ -262,19 +262,9 @@
       "count": 3
     }
   },
-  "scripts/deploy-gate.mjs": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "scripts/nightly.mjs": {
     "complexity": {
       "count": 1
-    }
-  },
-  "scripts/ratchet.mjs": {
-    "complexity": {
-      "count": 2
     }
   },
   "scripts/smoke-live.mjs": {

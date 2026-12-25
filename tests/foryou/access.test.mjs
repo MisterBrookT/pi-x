@@ -2,25 +2,15 @@
 // @passes-on-base the probe now takes a fake fda check; extra fake args are ignored on main
 import test from "node:test";
 import assert from "node:assert/strict";
-import { probeApp, reapWxDaemons, sealedReason } from "../../plugins/foryou/access.ts";
+import { probeApp, sealedReason } from "../../plugins/foryou/access.ts";
 import { expandSources, adapters } from "../../plugins/foryou/proactive-sources.ts";
 
 test("probe: hanging app data reads as sealed, with a reason that names the fix", async () => {
-  assert.equal(await probeApp("wechat", { fda: async () => true, list: async () => "ok" }), "ok");
-  assert.equal(await probeApp("wechat", { fda: async () => true, list: async () => "timeout" }), "sealed");
+  assert.equal(await probeApp("dingtalk", { fda: async () => true, list: async () => "ok" }), "ok");
+  assert.equal(await probeApp("dingtalk", { fda: async () => true, list: async () => "timeout" }), "sealed");
   assert.equal(await probeApp("other", { list: async () => assert.fail("not probed") }), "ok");
-  assert.match(sealedReason("wechat", true), /WeChat.*locked/);
+  assert.match(sealedReason("dingtalk", true), /DingTalk.*locked/);
   assert.match(sealedReason("dingtalk", false), /DingTalk.*Phi lost Full Disk Access.*"Phi"/);
-});
-
-test("reaper: keeps only the newest young wx daemon; never touches other processes", async () => {
-  const ps = async () => ["10 3000 /x/wx-cli-darwin-arm64/bin/wx", "11 20 /x/wx-cli-darwin-arm64/bin/wx", "12 5000 /x/wx-cli-darwin-arm64/bin/wx", "13 9999 /opt/homebrew/bin/node pi", "14 10 /usr/bin/wxyz"].join("\n");
-  const killed = [];
-  assert.equal(await reapWxDaemons(900, { ps, kill: p => killed.push(p) }), 2);
-  assert.deepEqual(killed.sort(), [10, 12]);
-  const old = [];
-  await reapWxDaemons(900, { ps: async () => "20 1000 /x/wx-cli-darwin-arm64/bin/wx", kill: p => old.push(p) });
-  assert.deepEqual(old, [20], "a lone daemon older than the limit goes too");
 });
 
 test("expand: a sealed app is skipped once per round with its reason; other sources still run; no read is attempted", async () => {
@@ -38,12 +28,12 @@ test("expand: a sealed app is skipped once per round with its reason; other sour
 
 test("health: lost Full Disk Access is ONE line on 4u, at once, whatever the number of chats; it clears on the next good read", async () => {
   const { trackHealth, healthSummary, FDA } = await import("../../plugins/foryou/proactive.ts");
-  const fails = ["WeChat: a", "WeChat: b", "DingTalk: c"].map(source => ({ source, error: sealedReason(/Ding/.test(source) ? "dingtalk" : "wechat", false) }));
+  const fails = ["DingTalk: a", "DingTalk: b", "DingTalk: c"].map(source => ({ source, error: sealedReason("dingtalk", false) }));
   const st = trackHealth({}, fails, [], "t0");
-  assert.deepEqual(healthSummary(st), [{ text: `${FDA}: WeChat, DingTalk paused`, since: "t0" }]);
-  const locked = trackHealth({}, [{ source: "WeChat: a", error: sealedReason("wechat", true) }], [], "t0");
+  assert.deepEqual(healthSummary(st), [{ text: `${FDA}: DingTalk paused`, since: "t0" }]);
+  const locked = trackHealth({}, [{ source: "DingTalk: a", error: sealedReason("dingtalk", true) }], [], "t0");
   assert.equal(healthSummary(locked).some(p => p.text.includes(FDA)), false, "a locked Mac is not a lost grant");
-  assert.deepEqual(healthSummary(trackHealth(st, [], ["WeChat: a", "WeChat: b", "DingTalk: c"], "t1")), []);
+  assert.deepEqual(healthSummary(trackHealth(st, [], ["DingTalk: a", "DingTalk: b", "DingTalk: c"], "t1")), []);
 });
 
 test("Feishu meeting notes: title, people, 总结 and 待办 with who asked, as plain text", async () => {

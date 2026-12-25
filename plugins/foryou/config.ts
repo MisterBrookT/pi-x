@@ -27,7 +27,7 @@ export const config: ConfigPart = {
 				exclude: list(str(/^.{1,200}$/, "text", "a chat name"), "chats to skip"),
 				always: bool("every message is for brook (no filter)"),
 				command: str(/^\S/, "command", "the command a command source runs"),
-				file: str(/^\S/, "path", "the file a docs-comments source reads"),
+				file: str(/^\S/, "path", "the file a docs-comments or WeChat source reads (WeChat: msgsync's msg.db, default ~/data/msg/msg.db)"),
 				query: str(/^.{1,500}$/, "query", "the Gmail search"),
 				account: str(/^\S+$/, "account", "the mail account (required for a gmail source)"),
 				root: str(/^\S/, "path", "the source's root folder"),

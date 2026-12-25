@@ -15,6 +15,7 @@ import { hubRequest } from "../shared/hub-request.ts";
 import { pageBack, newSince, firstSeen, recentSessions, trackHealth, healthSummary, silentSources, sourceKind, paths, sourceKey, type Config, type Msg, type Source, type WorkSession } from "./proactive.ts";
 import { memoryDir, memoryForPrompt } from "./proactive-memory.ts";
 import { ensureUnlocked } from "./unlock.ts";
+import { wechatCursor, wechatStale } from "./wechat-db.ts";
 import { readRules } from "./filtered.ts";
 import { clearClosed, commentPrint, repliedSince } from "./live-strip.ts";
 import { adapterFor, autoQuitApps, magicQuitList, dingLooksStale, dingNewest, dingSyncedAt, expandSources } from "./proactive-sources.ts";
@@ -40,7 +41,7 @@ const lastErr = new Map<string, string>();
 /** Apps whose data was blocked last round (lost Full Disk Access); rechecked every 30 s until readable. */
 // Gmail login: checked at most hourly; a failure is one stable health entry.
 let gmail = { at: 0, state: "ok" as Awaited<ReturnType<typeof checkGmailAuth>>, since: "" };
-const blockedApps = new Set<"wechat" | "dingtalk">();
+const blockedApps = new Set<"dingtalk">();
 const accessBack = async () => { for (const a of blockedApps) if (await probeApp(a) !== "ok") return false; return true; };
 const logOnce = (s: string) => { const k = s.split(":")[0]; if (lastErr.get(k) === s) return false; lastErr.set(k, s); return true; };
 // brook 11-20: one log, daemon.log. launchd's stdout goes to /dev/null, so lines are not written twice.
@@ -101,6 +102,13 @@ function recordModelError(error: string | undefined) {
 	if (!dry) setMeta("model_error", JSON.stringify(modelErrorStreak(prev, error) ?? null), P.dir);
 }
 
+/** One day before the first round that read WeChat from msg.db (meta wechat_from, ms): nothing older is ever new. */
+function wechatFrom(): number {
+	const kept = Number(getMeta("wechat_from", P.dir)); if (kept) return kept;
+	const from = Date.now() - DAY; if (!dry) setMeta("wechat_from", String(from), P.dir);
+	return from;
+}
+
 type Doc = Msg & { resolved?: boolean; test?: boolean };
 /** Per batch, at most this many new messages and context lines go into the round's one prompt. */
 const MAX_FRESH = 30, MAX_CONTEXT = 5;
@@ -113,7 +121,7 @@ async function tick(cfg: Config) {
 	const failed: { source: string; error: string }[] = [], fine: string[] = [];
 	let sources = cfg.sources;
 	try {
-		if (!dry && cfg.sources.some(x => /wechat|dingtalk/i.test(x.kind))) { const u = await ensureUnlocked(); if (u !== "open") log(`mac: ${u}`); }
+		if (!dry && cfg.sources.some(x => /^dingtalk/.test(x.kind))) { const u = await ensureUnlocked(); if (u !== "open") log(`mac: ${u}`); }
 		sources = await expandSources(cfg.sources, {
 			// brook 12-09: a good list read clears the source's old error; without it "Feishu: no good read for 147 h" stayed after reads recovered.
 			onSuccess: src => { fine.push(src.name); if (!dry) sourceOk(sourceKey(src), src.name); },
@@ -130,7 +138,7 @@ async function tick(cfg: Config) {
 			let msgs: Msg[];
 			msgs = await adapter.fetch(src);
 			sourcesRead++; fine.push(src.name); if (!dry) sourceOk(key, src.name);
-			const cur = getCursor(key, P.dir);
+			const cur = src.kind === "wechat" ? wechatCursor(getCursor(key, P.dir), wechatFrom()) : getCursor(key, P.dir);
 			if (cur.id && !src.always) {
 				const r = await pageBack(msgs, cur.id, cur.time, adapter.fetchN && (n => adapter.fetchN!(src, n)));
 				if (r.msgs !== msgs) log(`${src.name}: paged back to ${r.msgs.length} msgs to reach the cursor`);
@@ -210,9 +218,9 @@ async function tick(cfg: Config) {
 		if (dingNewest.launched) { log("DingTalk was not running: started it (open -ga DingTalk)"); dingNewest.launched = false; }
 		if (Date.now() - gmail.at > 3_600_000) { const st = await checkGmailAuth(); gmail = { at: Date.now(), state: st === "unknown" ? gmail.state : st, since: st === "ok" ? "" : gmail.since || at }; }
 		const quitters = autoQuitApps(await magicQuitList()).map(a => ({ text: `MagicQuit quits ${a} after idling; 4u misses its messages. Turn it off for ${a} in MagicQuit.`, since: at }));
-		const problems = [...healthSummary(next), ...staleSources(P.dir), ...silentSources(seen, kinds, Date.now(), 6), ...dingStale, ...quitters, ...gmailProblem(gmail.state, gmail.since), ...quotaProblem(quota, fallbackModel())];
+		const problems = [...healthSummary(next), ...staleSources(P.dir), ...silentSources(seen, kinds, Date.now(), 6), ...dingStale, ...wechatStale(), ...quitters, ...gmailProblem(gmail.state, gmail.since), ...quotaProblem(quota, fallbackModel())];
 		blockedApps.clear();
-		for (const f of failed) if (/lost Full Disk Access/.test(f.error)) blockedApps.add(f.source.startsWith("WeChat") ? "wechat" : "dingtalk");
+		for (const f of failed) if (/lost Full Disk Access/.test(f.error)) blockedApps.add("dingtalk");
 		if (askFda(blockedApps.size > 0, { asked: () => !!getMeta("fda_asked", P.dir), markAsked: () => setMeta("fda_asked", new Date().toISOString(), P.dir), open: url => execFile("open", [url], quietly(() => {})) })) log("asked for Full Disk Access (opened System Settings)");
 		const prevProblems = lastRounds(2, P.dir).find(r => r.id !== rid)?.problems ?? [];
 		if (JSON.stringify(problems) !== JSON.stringify(prevProblems)) log(`health: ${problems.map(p => p.text).join("; ") || "all fine"}`);
@@ -257,7 +265,7 @@ if (verb && !verb.startsWith("--")) { console.error(`unknown command: ${verb} (s
 for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => { log(`stopped (${sig})`); process.exit(0); });
 const cfg = setup();
 if (!cfg.sources.length) { log("no sources; edit foryou.sources in ~/.phi/config.json"); process.exit(once ? 0 : 1); }
-// brook 11-20: one knob, config intervalSec (default 600): one round, then wait. While WeChat/DingTalk is blocked,
+// brook 11-20: one knob, config intervalSec (default 600): one round, then wait. While DingTalk is blocked,
 // look every 30 s so a fix in System Settings takes effect without waiting for the round.
 const every = Math.max(60, Number(cfg.intervalSec) || 600) * 1000;
 do {
