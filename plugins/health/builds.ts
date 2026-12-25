@@ -11,7 +11,8 @@ import { hubRequest } from "../shared/hub-request.ts";
 const HEALTH = "health"; // runner.ts HEALTH; not imported so this loads without the accounts plugin
 
 export type BuildAlert = { repo: string; number?: number; owner?: string; kind: string; text: string; run?: string };
-export type Refusal = { sha: string; why: string; at: string | number } | null;
+/** `late`: the check ran out of time and is tried again; nothing failed. */
+export type Refusal = { sha: string; why: string; at: string | number; late?: boolean } | null;
 export type ScanBuilds = (o: { repos: string[]; previous: unknown; notify: (a: BuildAlert) => Promise<void>; now: number; refusal: Refusal }) => Promise<unknown>;
 type Deliver = (r: { to: string; from: string; key: string; text: string; run?: string }) => Promise<unknown>;
 /** Session id -> board name and its lead's board name (undefined when unknown). */
@@ -71,7 +72,7 @@ export async function recipients(a: BuildAlert, route: Route, lead = () => readO
 export function makeNotify(deliver: Deliver, route: Route): (a: BuildAlert) => Promise<void> {
 	return async a => {
 		const key = `build:${a.repo}${a.number ? `#${a.number}` : ""}:${a.kind}`;
-		const text = `${a.text}${a.owner ? "" : " (no owner recorded)"}`.replace(/\s+/g, " ").trim(), failed: unknown[] = [];
+		const text = `${a.text}${a.owner || a.kind === "late" ? "" : " (no owner recorded)"}`.replace(/\s+/g, " ").trim(), failed: unknown[] = [];
 		for (const to of await recipients(a, route)) {
 			try { await deliver({ to, from: HEALTH, key, text, ...(a.run ? { run: a.run } : {}) }); } catch (e) { failed.push(e); }
 		}

@@ -9,7 +9,7 @@ const exec = promisify(execFile), GRACE = 15 * 60_000;
 interface Check { name?: string; context?: string; conclusion?: string; state?: string; detailsUrl?: string; description?: string }
 interface Pr { number: number; headRefOid: string; isDraft?: boolean; mergeable?: string; mergeStateStatus?: string; statusCheckRollup?: Check[] }
 interface Row { state: string; since: number; sent?: boolean }
-/** The stored scan: a row per PR ("owner/repo#1"), and the refused release already told. */
+/** The stored scan: a row per PR ("owner/repo#1"), and the release already told ("sha", or "sha:late"). */
 interface Scan { rows: Record<string, Row>; refused?: string; reported?: boolean }
 type Gh = (args: string[]) => Promise<unknown>;
 interface Ctx { repos: string[]; previous: Scan; next: Scan; notify: (a: BuildAlert) => Promise<void>; now: number; gh: Gh; owner: (repo: string, n: number) => string | undefined }
@@ -68,12 +68,14 @@ async function scanRepo(ctx: Ctx, repo: string): Promise<void> {
 	for (const pr of prs) await scanPr(ctx, repo, pr);
 }
 
-async function refused(ctx: Ctx, { sha, why, at }: NonNullable<Refusal>): Promise<void> {
-	ctx.next.refused = sha;
-	if (ctx.previous.refused === sha) return;
+async function refused(ctx: Ctx, { sha, why, at, late }: NonNullable<Refusal>): Promise<void> {
+	// A check that only ran out of time is no owner's fault: told once, as waiting. A real failure of that release later is new.
+	const state = ctx.next.refused = late ? `${sha}:late` : sha;
+	if (ctx.previous.refused === state) return;
+	if (late) return ctx.notify({ repo: ctx.repos[0], kind: "late", text: `release ${sha} is waiting, not refused: ${why}. Tried again every hour.`, run: String(at) });
 	const parts = sha.split("+");
 	for (const repo of ctx.repos) {
-		const part = repo.endsWith("/pi-x") ? parts.find(p => p.startsWith("personal-"))?.slice(9) : parts[0];
+		const part = /\/(pi-x|pix)$/.test(repo) ? parts.find(p => p.startsWith("personal-"))?.slice(9) : parts[0];
 		if (!part || !/^[a-f0-9]+$/.test(part)) continue;
 		const [pr] = await ctx.gh(["api", `repos/${repo}/commits/${part}/pulls`]) as Pr[], owner = pr && ctx.owner(repo, pr.number);
 		if (!owner) continue;
