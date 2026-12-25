@@ -1,0 +1,223 @@
+#!/usr/bin/env node
+// pi-x's own update, without phi (separate.md, 2026-12-25): one folder per version and a link that Pi's settings name.
+//   node scripts/update.mjs [commit]        build that commit (default: main's newest), check it, switch ~/.pix/live to it
+//   node scripts/update.mjs --back [commit] switch back to the version before (or to a kept one); needs neither Pi nor npm
+//   node scripts/update.mjs --status        what is live, what --back goes to, which sessions still run another version
+// A running session broke when its folder was updated in place, so a version's folder never changes once it is built. A build or
+// check that fails switches nothing. Only Node's own modules here: going back must work when nothing else does.
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const REPO = "https://github.com/MisterBrookT/pi-x.git", KEEP = 3, CHECK_MS = 90_000, RENEW_MS = 8 * 60_000;
+const DAEMON = "dev.brook.phi-proactive";
+const say = m => console.log(`[update] ${m}`);
+export const pixHome = (env = process.env) => env.PIX_HOME || join(homedir(), ".pix");
+/** Real paths: a session records the real folder it runs from, and the two are compared. */
+const places = given => {
+	let home = given; try { home = realpathSync(given); } catch { /* not made yet */ }
+	return { releases: join(home, "releases"), live: join(home, "live"), previous: join(home, "live.previous"), run: join(home, "run"), mirror: join(home, "repo.git"), lock: join(home, "update.lock") };
+};
+const target = link => { try { return readlinkSync(link); } catch { return undefined; } };
+const isBuilt = dir => existsSync(join(dir, ".checked"));
+
+/** Point `link` at `dir` in one step: there is no moment without a link. */
+function point(link, dir) {
+	const tmp = `${link}.new-${process.pid}`;
+	rmSync(tmp, { force: true }); symlinkSync(dir, tmp); renameSync(tmp, link);
+}
+
+function alive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code !== "ESRCH"; } }
+
+/** One update at a time. A lock whose process is gone is taken over. */
+export function withLock(home, fn) {
+	const { lock } = places(home); mkdirSync(home, { recursive: true });
+	const take = () => writeFileSync(lock, String(process.pid), { flag: "wx" });
+	try { take(); } catch (e) {
+		if (e.code !== "EEXIST") throw e;
+		const pid = Number(readFileSync(lock, "utf8"));
+		if (pid && alive(pid)) throw new Error(`another update is running (pid ${pid})`);
+		rmSync(lock, { force: true }); take();
+	}
+	const free = () => rmSync(lock, { force: true });
+	return Promise.resolve().then(fn).finally(free);
+}
+
+/** The full commit id of `want` in a bare copy of the repo, fetched now. */
+export function resolveCommit(home, want = "main", repo = process.env.PIX_REPO || REPO) {
+	const { mirror } = places(home), git = (...a) => execFileSync("git", a, { encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] }).trim();
+	if (!existsSync(mirror)) git("clone", "-q", "--bare", repo, mirror);
+	git("-C", mirror, "fetch", "-q", "origin", "+refs/heads/*:refs/heads/*");
+	return git("-C", mirror, "rev-parse", "--verify", `${want}^{commit}`);
+}
+
+const npmCi = dir => execFileSync("npm", ["ci", "--omit=dev", "--no-audit", "--no-fund"], { cwd: dir, stdio: ["ignore", "ignore", "inherit"], timeout: 600_000 });
+
+/** The folder of `sha`: its files and its dependencies. Built beside its final name, so a cut build is never taken for a version. */
+export function build(home, sha, install = npmCi) {
+	const { releases, mirror } = places(home), dir = join(releases, sha.slice(0, 12)), tmp = `${dir}.building`;
+	if (isBuilt(dir)) return dir;
+	for (const d of [tmp, dir]) rmSync(d, { recursive: true, force: true });
+	mkdirSync(tmp, { recursive: true });
+	try {
+		const tar = execFileSync("git", ["-C", mirror, "archive", sha], { maxBuffer: 256 << 20 });
+		execFileSync("tar", ["-x", "-C", tmp], { input: tar });
+		install(tmp);
+		writeFileSync(join(tmp, "RELEASE"), `${sha}\n`);
+		renameSync(tmp, dir);
+	} catch (e) { rmSync(tmp, { recursive: true, force: true }); throw e; }
+	return dir;
+}
+
+/** A local model that always answers "pix-ok". */
+async function fakeModel() {
+	const server = createServer((req, res) => {
+		req.resume(); req.on("end", () => {
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			const send = (delta, more = {}, finish = null) => res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", created: 0, model: "fake", choices: [{ index: 0, delta, finish_reason: finish }], ...more })}\n\n`);
+			send({ role: "assistant", content: "pix-ok" }); send({}, { usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }, "stop");
+			res.end("data: [DONE]\n\n");
+		});
+	});
+	await new Promise(done => server.listen(0, "127.0.0.1", done));
+	return { url: `http://127.0.0.1:${server.address().port}/v1`, close: () => { server.closeAllConnections(); server.close(); } };
+}
+
+/** Pi, in an empty home with only this version installed, loads every extension and answers one prompt. Throws what went wrong. */
+export async function check(dir, pi = "pi") {
+	const home = mkdtempSync(join(tmpdir(), "pix-check-")), agent = join(home, ".pi/agent"), model = await fakeModel();
+	try {
+		mkdirSync(agent, { recursive: true });
+		writeFileSync(join(agent, "settings.json"), JSON.stringify({ packages: [dir], defaultProvider: "fake", defaultModel: "fake" }));
+		writeFileSync(join(agent, "models.json"), JSON.stringify({ providers: { fake: { baseUrl: model.url, api: "openai-completions", apiKey: "fake", models: [{ id: "fake" }] } } }));
+		// Nothing of the session that runs the update reaches the check.
+		const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(PHI|PI|PIX)_/.test(k)));
+		Object.assign(env, { HOME: home, PI_CODING_AGENT_DIR: agent, PHI_HOME: join(home, ".phi"), PIX_HOME: join(home, ".pix"), PI_OFFLINE: "1" });
+		const r = await run(pi, ["--print", "--no-session", "--no-context-files", "--model", "fake/fake", "Say pix-ok"], { cwd: home, env });
+		const broken = r.err.split("\n").filter(l => /extension|cannot find|error/i.test(l));
+		if (r.why) throw new Error(`${r.why}: ${r.err.trim().slice(-400)}`);
+		if (broken.length) throw new Error(`Pi reported: ${broken.slice(0, 5).join(" | ").slice(0, 600)}`);
+		if (!r.out.includes("pix-ok")) throw new Error(`no answer from the test session: ${(r.out + r.err).trim().slice(-400)}`);
+	} finally { model.close(); rmSync(home, { recursive: true, force: true, maxRetries: 3 }); }
+}
+function run(cmd, args, opts) {
+	return new Promise(done => {
+		const child = spawn(cmd, args, { ...opts, stdio: ["ignore", "pipe", "pipe"] }), got = { out: "", err: "" };
+		const timer = setTimeout(() => { got.why = `no end after ${CHECK_MS / 1000} s`; child.kill("SIGKILL"); }, CHECK_MS);
+		child.stdout.on("data", d => { got.out += d; }); child.stderr.on("data", d => { got.err += d; });
+		child.once("error", e => { clearTimeout(timer); done({ ...got, why: e.message }); });
+		child.once("close", code => { clearTimeout(timer); done({ ...got, why: got.why ?? (code ? `exit ${code}` : undefined) }); });
+	});
+}
+
+/** The sessions running from a version folder, from their own records (~/.pix/run/<pid>.json {pid, root, name}). Throws when a
+ *  live process's record cannot be read: which version it uses is then not known. */
+export function sessionsOf(home) {
+	const { run: dir } = places(home), out = [];
+	for (const f of existsSync(dir) ? readdirSync(dir) : []) {
+		const pid = Number(/^(\d+)\.json$/.exec(f)?.[1]);
+		if (!pid || !alive(pid)) continue;
+		let row; try { row = JSON.parse(readFileSync(join(dir, f), "utf8")); } catch { /* below */ }
+		if (row?.pid !== pid || typeof row.root !== "string") throw new Error(`the record of process ${pid} cannot be read`);
+		out.push({ pid, root: row.root, name: String(row.name || pid) });
+	}
+	return out;
+}
+
+/** Delete old versions: never live, the one before, the newest few, or one a session uses. When that is not known, nothing goes. */
+export function prune(home) {
+	const p = places(home), keep = new Set([target(p.live), target(p.previous)]);
+	try { for (const s of sessionsOf(home)) keep.add(s.root); } catch (e) { say(`old versions kept: ${e.message}`); return []; }
+	const dirs = readdirSync(p.releases).map(n => join(p.releases, n)).filter(d => lstatSync(d).isDirectory()).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+	const gone = dirs.slice(KEEP).filter(d => !keep.has(d));
+	for (const d of gone) rmSync(d, { recursive: true, force: true });
+	return gone;
+}
+
+/** The 4u service, only when its launchd entry runs from this link. -> what happened, or undefined. */
+export function restartDaemon(home, o = {}) {
+	const plist = o.plist ?? join(homedir(), "Library/LaunchAgents", `${DAEMON}.plist`), sh = o.spawn ?? spawnSync;
+	let text = ""; try { text = readFileSync(plist, "utf8"); } catch { return undefined; }
+	if (!text.includes(`${places(home).live}/`)) return undefined;
+	const r = sh("launchctl", ["kickstart", "-k", `gui/${process.getuid?.()}/${DAEMON}`], { encoding: "utf8", timeout: 30_000 });
+	return r.status === 0 ? "4u service restarted" : `4u service NOT restarted: ${(r.stderr || r.error?.message || "").trim()}`;
+}
+
+/** phi's hub loads pi-x's web parts at its start. When Pi runs pi-x from this link and phi is there, phi renews its hub. A scratch
+ *  home is not in Pi's settings, so it never touches the real hub. -> what happened, or undefined. A failure never fails the update. */
+export function renewHub(home, o = {}) {
+	const agent = o.agent ?? process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), phi = o.phi ?? join(homedir(), ".phi/live/scripts/phi.mjs");
+	const real = p => { try { return realpathSync(p); } catch { return undefined; } };
+	let listed = [];
+	try { listed = JSON.parse(readFileSync(join(agent, "settings.json"), "utf8")).packages ?? []; } catch { return undefined; }
+	// The link itself is compared, not its target: a release folder named directly does not follow it.
+	const live = places(home).live, same = path => basename(path) === "live" && real(dirname(path)) === dirname(live);
+	if (!existsSync(phi) || !listed.some(p => same(resolve(agent, String(p?.source ?? p).replace(/^~(?=\/)/, homedir()))))) return undefined;
+	const r = (o.spawn ?? spawnSync)(process.execPath, [phi, "hub", "renew"], { encoding: "utf8", timeout: RENEW_MS });
+	if (r.status === 0) return "phi's hub serves this version";
+	if (r.status === 2) return "phi's hub NOT renewed: this phi does not know `hub renew`";
+	return `phi's hub NOT renewed: ${(r.stderr || r.error?.message || `exit ${r.status}`).trim().split("\n")[0]}`;
+}
+
+/** Live -> `dir`. The version left is what --back goes to, unless we are going back. */
+export function switchTo(home, dir, { back = false } = {}) {
+	const p = places(home), was = target(p.live);
+	if (was === dir) return was;
+	if (!back && was && existsSync(was)) point(p.previous, was);
+	point(p.live, dir);
+	if (back) rmSync(p.previous, { force: true });
+	return was;
+}
+
+/** Where --back goes: the kept version named, else the one before. */
+export function backTarget(home, want) {
+	const p = places(home);
+	if (!want) { const dir = target(p.previous); if (!dir || !existsSync(dir)) throw new Error("no version before this one is kept; name one: --back <commit>"); return dir; }
+	const hits = (existsSync(p.releases) ? readdirSync(p.releases) : []).filter(n => (n.startsWith(want) || want.startsWith(n)) && isBuilt(join(p.releases, n)));
+	if (hits.length !== 1) throw new Error(hits.length ? `${want} names ${hits.length} versions` : `${want} is not kept`);
+	return join(p.releases, hits[0]);
+}
+
+function status(home) {
+	const p = places(home), live = target(p.live);
+	say(`live: ${live ? basename(live) : "none"}; --back goes to: ${basename(target(p.previous) ?? "nothing")}`);
+	let others = []; try { others = sessionsOf(home).filter(s => s.root !== live); } catch (e) { say(e.message); }
+	if (others.length) say(`still on another version: ${others.map(s => `${s.name} (${basename(s.root)})`).join(", ")}. /reload moves one by hand.`);
+}
+
+export async function update(home, want, o = {}) {
+	const p = places(home), sha = resolveCommit(home, want, o.repo), dir = join(p.releases, sha.slice(0, 12));
+	if (target(p.live) === dir) { say(`${basename(dir)} is live already`); return dir; }
+	if (!isBuilt(dir)) {
+		say(`building ${basename(dir)}`); build(home, sha, o.install);
+		say("checking it in an empty home");
+		try { await (o.check ?? check)(dir); } catch (e) { rmSync(dir, { recursive: true, force: true }); throw e; }
+		writeFileSync(join(dir, ".checked"), `${new Date().toISOString()}\n`);
+	}
+	finish(home, dir, {}, o);
+	return dir;
+}
+function finish(home, dir, how, o = {}) {
+	const was = switchTo(home, dir, how);
+	say(`live: ${was ? `${basename(was)} -> ` : ""}${basename(dir)}`);
+	const d = (o.restartDaemon ?? restartDaemon)(home); if (d) say(d);
+	const gone = prune(home); if (gone.length) say(`deleted ${gone.map(g => basename(g)).join(", ")}`);
+}
+
+async function main(args) {
+	const home = pixHome(), words = args.filter(a => !a.startsWith("--")), flags = args.filter(a => a.startsWith("--"));
+	const unknown = flags.find(f => !["--back", "--status"].includes(f));
+	if (unknown || words.length > 1) throw new Error(`usage: update.mjs [commit] | --back [commit] | --status`);
+	if (!flags.includes("--status")) {
+		const before = target(places(home).live);
+		await withLock(home, () => flags.includes("--back") ? finish(home, backTarget(home, words[0]), { back: true }) : update(home, words[0]));
+		// After the lock: it can take minutes, and --back must stay possible meanwhile.
+		if (target(places(home).live) !== before) { const h = renewHub(home); if (h) say(h); }
+	}
+	status(home);
+}
+// The real path: this script is called through ~/.pix/live, which is a link.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await main(process.argv.slice(2)).catch(e => { console.error(`[update] nothing was switched: ${e.message}`); process.exitCode = 1; });

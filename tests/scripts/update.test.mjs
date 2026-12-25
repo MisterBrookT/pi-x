@@ -1,0 +1,86 @@
+// @area tools @speed commit
+// tools 2026-12-25: pi-x updates and goes back without phi. Rule: a build or check that fails switches nothing, going back needs only
+// Node, and a version a session still uses is never deleted (when that is not known, nothing is).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { backTarget, prune, renewHub, restartDaemon, sessionsOf, update, withLock } from "../../scripts/update.mjs";
+
+const script = new URL("../../scripts/update.mjs", import.meta.url).pathname;
+function setup() {
+	const base = realpathSync(mkdtempSync(join(tmpdir(), "pix-update-"))), repo = join(base, "repo"), home = join(base, "pix");
+	const git = (...a) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { encoding: "utf8" }).trim();
+	mkdirSync(repo); git("init", "-q", "-b", "main");
+	const commit = n => { writeFileSync(join(repo, "v.txt"), String(n)); git("add", "."); git("commit", "-qm", `v${n}`); return git("rev-parse", "HEAD").slice(0, 12); };
+	const o = { repo, install: dir => mkdirSync(join(dir, "node_modules")), check: async () => {}, restartDaemon: () => undefined };
+	return { base, home, commit, o, live: () => basename(readlinkSync(join(home, "live"))), kept: () => readdirSync(join(home, "releases")).sort() };
+}
+const back = (home, ...a) => spawnSync(process.execPath, [script, "--back", ...a], { encoding: "utf8", env: { HOME: home, PIX_HOME: home, PATH: "/nowhere" } });
+
+test("update switches to the new version; --back returns with no Pi, npm or git on the PATH, once", async () => {
+	const t = setup(), v1 = t.commit(1); await update(t.home, undefined, t.o);
+	const v2 = t.commit(2); await update(t.home, undefined, t.o); assert.equal(t.live(), v2);
+	const r = back(t.home); assert.equal(r.status, 0, r.stderr); assert.equal(t.live(), v1);
+	const again = back(t.home); assert.equal(again.status, 1); assert.match(again.stderr, /nothing was switched: no version before/); assert.equal(t.live(), v1);
+	assert.equal(back(t.home, v2).status, 0); assert.equal(t.live(), v2, "a kept version by name");
+});
+
+test("a cut install and a failed check switch nothing and leave no folder", async () => {
+	const t = setup(), v1 = t.commit(1); await update(t.home, undefined, t.o); t.commit(2);
+	await assert.rejects(update(t.home, undefined, { ...t.o, install: () => { throw new Error("npm was cut"); } }), /npm was cut/);
+	await assert.rejects(update(t.home, undefined, { ...t.o, check: async () => { throw new Error("no answer"); } }), /no answer/);
+	assert.equal(t.live(), v1); assert.deepEqual(t.kept(), [v1]);
+});
+
+test("old versions go, except one a session uses; an unreadable record keeps them all", async () => {
+	const t = setup(), all = [];
+	mkdirSync(join(t.home, "run"), { recursive: true });
+	const record = v => writeFileSync(join(t.home, "run", `${process.pid}.json`), v);
+	for (let n = 1; n <= 5; n++) { all.push(t.commit(n)); if (n === 2) record(JSON.stringify({ pid: process.pid, root: join(t.home, "releases", all[0]), name: "s" })); await update(t.home, undefined, t.o); }
+	assert.deepEqual(t.kept(), [all[0], ...all.slice(2)].sort());
+	assert.deepEqual(sessionsOf(t.home).map(s => s.name), ["s"]);
+	record("{"); assert.deepEqual(prune(t.home), []);
+	rmSync(join(t.home, "run"), { recursive: true }); assert.deepEqual(prune(t.home).map(d => basename(d)), [all[0]]);
+});
+
+test("two updates never run at once; a lock left by a dead process is taken over", async () => {
+	const t = setup(); await withLock(t.home, () => assert.rejects(async () => withLock(t.home, () => {}), /another update is running/));
+	writeFileSync(join(t.home, "update.lock"), "999999"); await withLock(t.home, () => {}); assert.ok(!existsSync(join(t.home, "update.lock")));
+});
+
+test("the 4u service is restarted only when it runs from this link", () => {
+	const t = setup(), plist = join(t.base, "x.plist"), calls = [], spawn = (...a) => { calls.push(a); return { status: 0 }; };
+	assert.equal(restartDaemon(t.home, { plist, spawn }), undefined);
+	writeFileSync(plist, "/Users/x/.phi/live/personal/a.ts"); assert.equal(restartDaemon(t.home, { plist, spawn }), undefined); assert.equal(calls.length, 0);
+	writeFileSync(plist, `${t.home}/live/a.ts`); assert.match(restartDaemon(t.home, { plist, spawn }), /restarted/); assert.equal(calls[0][0], "launchctl");
+});
+
+test("--back refuses a version that is not kept", () => { assert.throws(() => backTarget(setup().home, "abc"), /is not kept/); });
+
+test("a home reached through a link: the version in use is still recognised", async () => {
+	const t = setup(), link = join(t.base, "linked"); mkdirSync(t.home); symlinkSync(t.home, link);
+	const first = t.commit(1); await update(link, undefined, t.o);
+	mkdirSync(join(t.home, "run")); writeFileSync(join(t.home, "run", `${process.pid}.json`), JSON.stringify({ pid: process.pid, root: join(t.home, "releases", first), name: "s" }));
+	for (let n = 2; n <= 5; n++) { t.commit(n); await update(link, undefined, t.o); }
+	assert.ok(t.kept().includes(first));
+});
+
+test("called through a link, as ~/.pix/live is one, it still runs", () => {
+	const t = setup(), link = join(t.base, "live"); symlinkSync(new URL("../..", import.meta.url).pathname, link);
+	const r = spawnSync(process.execPath, [join(link, "scripts/update.mjs"), "--status"], { encoding: "utf8", env: { HOME: t.home, PIX_HOME: t.home, PATH: "/nowhere" } });
+	assert.match(r.stdout, /live: none/);
+});
+
+test("phi's hub is renewed only when Pi's settings use this link; its failure is told, never thrown", () => {
+	const t = setup(), agent = join(t.base, "agent"), phi = join(t.base, "phi.mjs"), calls = []; mkdirSync(agent); mkdirSync(t.home); writeFileSync(phi, "");
+	const run = (packages, r = { status: 0 }, o = {}) => { writeFileSync(join(agent, "settings.json"), JSON.stringify({ packages })); return renewHub(t.home, { agent, phi, spawn: (...a) => { calls.push(a[1]); return r; }, ...o }); };
+	for (const packages of [[], ["../other/live"], [join(t.home, "releases/abc")], ["npm:x"]]) assert.equal(run(packages), undefined);
+	assert.equal(run(["../pix/live"], { status: 0 }, { phi: join(t.base, "none") }), undefined); assert.equal(calls.length, 0);
+	assert.match(run([{ source: "../pix/live", extensions: ["-x"] }]), /serves this version/); assert.deepEqual(calls[0].slice(1), ["hub", "renew"]);
+	assert.match(run(["../pix/live"], { status: 1, stderr: "hub did not answer\nmore" }), /NOT renewed: hub did not answer$/);
+	assert.match(run(["../pix/live"], { status: 2 }), /does not know/); assert.match(run(["../pix/live"], { status: null, error: new Error("ETIMEDOUT") }), /ETIMEDOUT/);
+	assert.equal(renewHub(t.home, { agent: join(t.base, "no-agent"), phi }), undefined);
+});
