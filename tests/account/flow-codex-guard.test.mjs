@@ -37,7 +37,8 @@ const pinned = id => JSON.parse(readFileSync(join(process.env.PHI_HOME, "config.
 const { codexToken } = await import("../../plugins/phi-codex/codex-auth.ts");
 const K = await import("../../plugins/account/accounts.ts");
 const { renewCodexLogins } = await import("../../plugins/account/codex-renew.ts");
-const H = await import("../../plugins/account/hub.ts");
+await import("../../plugins/account/hub.ts"); // binds phi's store
+const { accountRows } = await import("../../plugins/account/account-rows.ts");
 const S = await import("../../plugins/account/signin.ts");
 const { accountTable } = await import("../../plugins/account/account-table.ts");
 
@@ -78,7 +79,7 @@ test("renewal writes only its own dir; a mismatched dir and the shared ~/.codex 
 	assert.equal(out.crew, "renewed"); assert.equal(out.mine, "renewed"); assert.equal(out.apple, "failed"); assert.notEqual(out.app, "renewed");
 	assert.equal(raw(shared), before.shared); assert.equal(raw(apple), before.apple);
 	assert.ok(!lines.join("\n").match(/h\.ey|r-\./), "no token in the log");
-	const rows = Object.fromEntries(H.accountRows().map(r => [r.id, r]));
+	const rows = Object.fromEntries(accountRows().map(r => [r.id, r]));
 	assert.match(rows.app.problem, /shared with the ChatGPT app; sign in again to ~\/\.codex-app/); assert.ok(rows.app.signIn);
 	assert.equal(rows.app.state, "signedOut", "a shared dir is not used");
 	assert.match(rows.apple.problem, /apple and crew hold the same login/);

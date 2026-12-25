@@ -14,6 +14,9 @@ const jiti = createJiti(import.meta.url);
 const k = await jiti.import("../../plugins/account/accounts.ts");
 const { createPhiAnthropicStream } = await jiti.import("../../plugins/phi-anthropic/stream.ts");
 const { accountsHub, relay: accountsRelayAllowed } = await jiti.import("../../plugins/account/hub.ts");
+const { accountRows } = await jiti.import("../../plugins/account/account-rows.ts");
+const { accountsHub: phiAccountsHub } = await jiti.import("../../plugins/remote/hub/accounts.ts"); // phi's routes, which run this repo's scripts/accounts.mjs
+process.env.PHI_PACKAGES = join(import.meta.dirname, "../..");
 const marker = "routing-fixture-ok";
 const model = { id: "claude-opus-5-5", name: "Opus", api: "anthropic-messages", provider: "phi-anthropic", baseUrl: "https://example.invalid", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 1000000, maxTokens: 128000 };
 const sse = [
@@ -65,13 +68,11 @@ test("real Phi transport excludes disabled high-quota accounts and prunes skippe
 test("same phone/Mac hub refuses disabled selection and never advertises old active accounts", async () => {
   k.recordAccountUsed("s1", "mbench");
   const refreshes = [], plugin = accountsHub()({ refreshSession: id => refreshes.push(id) });
-  const list = await plugin.route("GET", "/api/accounts", async () => ({}));
   for (const id of ["mbench", "own"]) {
-    assert.equal(list.body.accounts.find(a => a.id === id), undefined, "retired registrations are absent");
+    assert.equal(accountRows().find(a => a.id === id), undefined, "retired registrations are absent");
     assert.equal(plugin.route("POST", "/api/sessions/s1/account", async () => ({ account: id })), undefined, "no session account endpoint (brook 11-09)");
   }
   assert.equal(plugin.summary("s1"), undefined); assert.deepEqual(refreshes, []);
-  assert.equal(accountsRelayAllowed("/api/accounts", "GET"), true);
   assert.equal(accountsRelayAllowed("/api/sessions/s1/account", "POST"), false);
 });
 
@@ -79,7 +80,7 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
   test(`phone ${layout}: disabled accounts are absent from settings and cannot be selected`, async t => {
     const { chromium } = await import("playwright");
     const { startRemoteHub } = await jiti.import("../../plugins/remote/hub/remote-hub.ts");
-    const token = "d".repeat(32), hub = await startRemoteHub({ token, port: 0, plugins: [accountsHub()] });
+    const token = "d".repeat(32), hub = await startRemoteHub({ token, port: 0, plugins: [accountsHub(), phiAccountsHub()] });
     const browser = await chromium.launch();
     t.after(async () => { await browser.close(); await hub.close(); });
     const base = `http://127.0.0.1:${hub.port}`, headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };

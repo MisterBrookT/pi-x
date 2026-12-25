@@ -12,7 +12,8 @@ import { join } from "node:path";
 const T = mkdtempSync(join(tmpdir(), "renew-")); process.env.PHI_HOME = T; process.env.PHI_AGY = ""; process.env.PHI_HELM_SESSIONS = join(T, "helm");
 const { codexToken } = await import("../../plugins/phi-codex/codex-auth.ts");
 const { renewCodexLogins } = await import("../../plugins/account/codex-renew.ts");
-const hub = await import("../../plugins/account/hub.ts");
+await import("../../plugins/account/hub.ts"); // binds phi's store
+const { accountRows } = await import("../../plugins/account/account-rows.ts");
 
 const DAY = 86400_000;
 const jwt = c => `h.${Buffer.from(JSON.stringify(c)).toString("base64url")}.s`;
@@ -36,9 +37,9 @@ test("the job renews a login expiring within 2 days, leaves one with 5 days, and
 	assert.ok(access(soon).length > 0 && JSON.parse(Buffer.from(access(soon).split(".")[1], "base64url")).exp * 1000 > now + 9 * DAY);
 	assert.equal(lines.length, 2, lines.join("\n"));
 	assert.ok(!lines.join("\n").match(/eyJ|r-soon|h\./), "no token in the log");
-	const row = hub.accountRows().find(r => r.id === "refused");
+	const row = accountRows().find(r => r.id === "refused");
 	assert.match(row.problem, /renewal failed: 401/); assert.ok(row.signIn);
-	assert.equal(hub.accountRows().find(r => r.id === "soon").problem, undefined);
+	assert.equal(accountRows().find(r => r.id === "soon").problem, undefined);
 });
 
 test("requests keep the 5-minute margin: a token with 1 day left is used as is", async () => {

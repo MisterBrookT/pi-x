@@ -4,29 +4,20 @@
 import { quiet, quietly } from "../shared/stale.ts";
 import type { HubJob, HubPlugin, RelayRule } from "../core/hub-plugin.ts";
 import { createRequire } from "node:module";
-import { accountRows } from "./account-rows.ts";
 import { bindAccountHost } from "./store.ts";
 import { phiStore } from "./phi-host.ts";
 import { readAgyUsage } from "./agy.ts";
-import { agyBinary, agySignedIn, refreshAgyLogin, inventory, removeRegistration, lastAccountUsed, sessionAccounts } from "./accounts.ts";
+import { agyBinary, agySignedIn, refreshAgyLogin, inventory, lastAccountUsed, sessionAccounts } from "./accounts.ts";
 import { startCodexRenew } from "./codex-renew.ts";
 import { startClaudeRenew } from "./claude-renew.ts";
 import { checkFinished, notePoll, signinInput, signinStatus, startSignin, type SigninDeps } from "./signin.ts";
 
-export { accountRows };
-
 const SIGNIN = /^\/api\/accounts\/signin\/([\w-]{1,64})$/, INPUT = /^\/api\/accounts\/signin\/([\w-]{1,64})\/input$/;
 export const relay: RelayRule = (path, method) =>
-	method === "POST" && (path === "/api/accounts/remove" || path === "/api/accounts/signin" || INPUT.test(path)) || method === "GET" && (path === "/api/accounts" || SIGNIN.test(path));
+	method === "POST" && (path === "/api/accounts/signin" || INPUT.test(path)) || method === "GET" && SIGNIN.test(path);
 
 export const accountsHub = (deps: SigninDeps = {}): HubPlugin => _hub => ({
 	route(method, path, body) {
-		if (method === "POST" && path === "/api/accounts/remove") return (async () => {
-			const input = await body();
-			if (input?.confirm !== "unregister-only") return { status: 400, body: { error: "Confirm local unregistration; provider login and credentials will be kept." } };
-			if (!removeRegistration(String(input?.id ?? ""))) return { status: 404, body: { error: "Unknown account" } };
-			return { status: 200, body: { removed: true, credentialsKept: true } };
-		})();
 		if (method === "POST" && path === "/api/accounts/signin") return (async () => {
 			try {
 				const started = await startSignin(String((await body())?.id ?? ""), deps);
@@ -38,7 +29,6 @@ export const accountsHub = (deps: SigninDeps = {}): HubPlugin => _hub => ({
 			return st ? { status: 200, body: st } : { status: 404, body: { error: "Unknown account" } };
 		})();
 		if (method === "POST" && INPUT.test(path)) return (async () => signinInput(INPUT.exec(path)![1]!, (await body())?.text, deps))();
-		if (method === "GET" && path === "/api/accounts") return (async () => { await checkFinished(deps).catch(() => {}); return { status: 200, body: { accounts: accountRows() } }; })();
 		return undefined;
 	},
 	summary(session) { const id = lastAccountUsed(session); return id ? { account: id } : undefined; },

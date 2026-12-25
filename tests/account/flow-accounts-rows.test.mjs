@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { seed } from "../helpers/phi-state.mjs";
 const T = mkdtempSync(join(tmpdir(), "rows-")); process.env.PHI_HOME = T; process.env.PHI_AGY = ""; process.env.PHI_HELM_SESSIONS = join(T, "helm");
 const K = await import("../../plugins/account/accounts.ts");
-const hub = await import("../../plugins/account/hub.ts");
+await import("../../plugins/account/hub.ts"); // binds phi's store
+const { accountRows } = await import("../../plugins/account/account-rows.ts");
 
 test("accounts rows: % left, state, never a token; the hub gives the same rows", () => {
 	writeFileSync(join(T, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "Own" }, { id: "gone", label: "Gone", disabled: true }, { id: "crew", label: "D", provider: "codex" }] }));
@@ -23,6 +24,6 @@ test("accounts rows: % left, state, never a token; the hub gives the same rows",
 	// The signIn line names the hub token's file (read at click time), never a token value (brook 12-19, phi#87).
 	assert.ok(!JSON.stringify(r.map(({ signIn: _, ...x }) => x)).match(/token|secret|sk-/i));
 	for (const x of r) if (x.signIn) assert.match(x.signIn.replace("$(cat ~/.pi/agent/phi-remote/token)", ""), /^(?!.*(token|secret|sk-))/i);
-	assert.deepEqual(hub.accountRows(now), r, "no failure on record: the hub adds nothing");
+	assert.deepEqual(accountRows(now), r, "no failure on record: the hub adds nothing");
 });
 

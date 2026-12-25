@@ -37,6 +37,7 @@ test.after(() => server.close());
 const K = await import("../../plugins/account/accounts.ts");
 const { renewClaudeLogins, claudeRenewalProblem } = await import("../../plugins/account/claude-renew.ts");
 const H = await import("../../plugins/account/hub.ts");
+const { accountRows } = await import("../../plugins/account/account-rows.ts");
 
 // A fake clock three days ahead: these logins are only near their end by it, never by the real one.
 let now = Date.now() + 3 * 86400_000;
@@ -73,7 +74,7 @@ test("renews each enabled login under 30 min from its end, routable or not; refu
 	assert.ok(!/sk-ant|rt-/.test(lines.join("\n")), "no token in the log");
 	assert.match(lines.join("\n"), /claude login wrong renewal failed: login is someone@else\.io, expected wrong@x\.io; not renewed/);
 	assert.match(claudeRenewalProblem("flaky"), /renewal failed: HTTP 500/);
-	const rows = Object.fromEntries(H.accountRows(now).map(r => [r.id, r]));
+	const rows = Object.fromEntries(accountRows(now).map(r => [r.id, r]));
 	assert.match(rows.flaky.problem, /renewal failed: HTTP 500/); assert.ok(rows.flaky.signIn);
 	assert.match(rows.swap.problem, /other@x\.io, expected swap@x\.io; not renewed/);
 	assert.equal(rows.near.problem, undefined);

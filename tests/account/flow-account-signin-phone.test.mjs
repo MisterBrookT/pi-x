@@ -22,6 +22,8 @@ const cl = join(T, "cl"); mkdirSync(cl); writeFileSync(join(cl, ".claude.json"),
 writeFileSync(join(T, "config.json"), JSON.stringify({ accounts: [{ id: "cx", label: "Cx", provider: "codex", dir: cx }, { id: "cl", label: "Cl", configDir: cl }] }));
 const K = await import("../../plugins/account/accounts.ts");
 const H = await import("../../plugins/account/hub.ts");
+const { accountRows } = await import("../../plugins/account/account-rows.ts");
+const { checkFinished } = await import("../../plugins/account/signin.ts");
 const { registerHubPlugin } = await import("../../plugins/core/hub-plugin.ts");
 const { relayAllowed } = await import("../../plugins/remote/transports/cloudflare/relay-agent.ts");
 
@@ -56,6 +58,8 @@ function fake(panes = {}) {
 	};
 	return { calls, panes, deps: { tmux, ensure: async () => {} } };
 }
+/** What the hub job does every 2 s (startLoginChecks), then the rows. */
+const rowsAfterCheck = async deps => { await checkFinished(deps); return accountRows(); };
 const get = (inst, p) => inst.route("GET", p, async () => ({}));
 const post = (inst, p, b) => inst.route("POST", p, async () => b);
 
@@ -114,23 +118,23 @@ test("after the login ends, one real call checks the account; a failure keeps Si
 	const f = fake(), deps = { ...f.deps, now: () => t, check: async id => { checked.push(id); return answer; } };
 	const inst = H.accountsHub(deps)({});
 	await post(inst, "/api/accounts/signin", { id: "cx" });
-	let row = (await get(inst, "/api/accounts")).body.accounts.find(r => r.id === "cx");
+	let row = (await rowsAfterCheck(deps)).find(r => r.id === "cx");
 	assert.equal(row.problem, "sign-in not finished"); assert.ok(row.signIn); assert.deepEqual(checked, []);
 	f.panes["signin-cx"] = CODEX + "\nDone. This tab can close.\n"; t = 2_000;
 	const st = (await get(inst, "/api/accounts/signin/cx")).body;
 	assert.equal(st.done, true);
 	assert.deepEqual(checked, ["cx"], "the end of the login runs the check");
 	assert.deepEqual(st.check, { at: 2_000, ok: false, reason: "usage call answered HTTP 401" });
-	row = (await get(inst, "/api/accounts")).body.accounts.find(r => r.id === "cx");
+	row = (await rowsAfterCheck(deps)).find(r => r.id === "cx");
 	assert.deepEqual(row.check, { ok: false, at: 2_000, reason: "usage call answered HTTP 401" });
 	assert.match(row.problem, /check failed: usage call answered HTTP 401/); assert.ok(row.signIn);
 	assert.deepEqual(checked, ["cx"], "checked once per login");
-	// A new login; the session is gone this time (closed): the next GET /api/accounts checks it.
+	// A new login; the session is gone this time (closed): the hub job checks it.
 	delete f.panes["signin-cx"]; t = 3_000; answer = { ok: true };
 	await post(inst, "/api/accounts/signin", { id: "cx" });
 	delete f.panes["signin-cx"]; t = 4_000;
-	await get(inst, "/api/accounts"); await new Promise(r => setTimeout(r, 10));
-	row = (await get(inst, "/api/accounts")).body.accounts.find(r => r.id === "cx");
+	await rowsAfterCheck(deps); await new Promise(r => setTimeout(r, 10));
+	row = (await rowsAfterCheck(deps)).find(r => r.id === "cx");
 	assert.deepEqual(row.check, { ok: true, at: 4_000 });
 	assert.equal(row.problem, undefined); assert.equal(row.signIn, undefined);
 });
@@ -138,21 +142,21 @@ test("after the login ends, one real call checks the account; a failure keeps Si
 test("acme-3 (12-19): a login the usage poll could not read for a login reason shows signed out, the reason, and Sign in", async () => {
 	const now = Date.now();
 	K.recordUsage("cl", { left: 55 });
-	let row = H.accountRows().find(r => r.id === "cl");
+	let row = accountRows().find(r => r.id === "cl");
 	assert.equal(row.signIn, undefined);
 	const { notePoll } = await import("../../plugins/account/signin.ts");
 	notePoll([{ id: "cl", status: "failed", error: "login expired" }], now + 60_000);
-	row = H.accountRows(now + 120_000).find(r => r.id === "cl");
+	row = accountRows(now + 120_000).find(r => r.id === "cl");
 	assert.equal(row.state, "signedOut"); assert.ok(row.signIn);
 	// brook 12-19 (phone shot "login expired 2026-12-18 17:25 (login expired)"): the reason is not repeated.
 	assert.match(row.problem, /^login expired \d{4}-\d\d-\d\d \d\d:\d\d$/);
 	notePoll([{ id: "cl", status: "failed", error: "HTTP 401 invalid_grant" }], now + 90_000);
-	assert.match(H.accountRows(now + 120_000).find(r => r.id === "cl").problem, /^login expired .* \(HTTP 401 invalid_grant\)$/);
+	assert.match(accountRows(now + 120_000).find(r => r.id === "cl").problem, /^login expired .* \(HTTP 401 invalid_grant\)$/);
 	// A network failure is no login failure; a good reading clears it.
 	notePoll([{ id: "cl", status: "failed", error: "fetch failed" }, { id: "cx", status: "failed", error: "fetch failed" }], now + 180_000);
-	assert.equal(H.accountRows(now + 200_000).find(r => r.id === "cx").problem, undefined);
+	assert.equal(accountRows(now + 200_000).find(r => r.id === "cx").problem, undefined);
 	notePoll([{ id: "cl", status: "updated" }]); K.recordUsage("cl", { left: 50 });
-	row = H.accountRows().find(r => r.id === "cl");
+	row = accountRows().find(r => r.id === "cl");
 	assert.notEqual(row.state, "signedOut"); assert.equal(row.signIn, undefined);
 });
 
@@ -160,7 +164,7 @@ test("a refused login (route event) says so with its date; an ended credential s
 	const { appendEvent } = await import("../../plugins/account/route-log.ts");
 	const at = Date.UTC(2026, 11, 18, 18, 0);
 	appendEvent(T, { model: "m", account: "cx", kind: "auth", scope: "account", at, until: at + 60_000 });
-	const row = H.accountRows(at + 120_000).find(r => r.id === "cx");
+	const row = accountRows(at + 120_000).find(r => r.id === "cx");
 	assert.equal(row.state, "signedOut"); assert.equal(row.problem, "login refused 2026-12-18 18:00"); assert.ok(row.signIn);
 });
 
@@ -170,9 +174,9 @@ test("an old refused login is cleared by a later good usage reading", async () =
 	const { appendEvent } = await import("../../plugins/account/route-log.ts");
 	const at = Date.now() - 3600_000;
 	appendEvent(T, { model: "m", account: "cx", kind: "auth", scope: "account", at, until: at + 60_000 });
-	assert.equal(H.accountRows().find(r => r.id === "cx").state, "signedOut");
+	assert.equal(accountRows().find(r => r.id === "cx").state, "signedOut");
 	K.recordUsage("cx", { left: 99 });
-	const row = H.accountRows().find(r => r.id === "cx");
+	const row = accountRows().find(r => r.id === "cx");
 	assert.notEqual(row.state, "signedOut"); assert.equal(row.problem, undefined); assert.equal(row.signIn, undefined);
 });
 

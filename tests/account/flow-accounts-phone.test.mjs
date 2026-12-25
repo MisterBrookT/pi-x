@@ -12,7 +12,7 @@ import { createJiti } from "jiti";
 import { seed } from "../helpers/phi-state.mjs";
 const jiti = createJiti(import.meta.url);
 const home = mkdtempSync(join(tmpdir(), "phi-acct-")), helm = join(home, "helm");
-process.env.PHI_AGY = ""; process.env.PHI_HOME = home; process.env.PHI_HELM_SESSIONS = helm;
+process.env.PHI_PACKAGES = join(import.meta.dirname, "../.."); process.env.PHI_AGY = ""; process.env.PHI_HOME = home; process.env.PHI_HELM_SESSIONS = helm;
 mkdirSync(helm); writeFileSync(join(home,"auth.json"), "{}");
 const prof = join(home, "claude-mb"); mkdirSync(prof); writeFileSync(join(prof, ".claude.json"), JSON.stringify({ oauthAccount: { accountUuid: "test" } }));
 writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "mbench", label: "mbench", configDir: prof }, { id: "own", label: "brook" }, {id:"apple",label:"apple",provider:"codex",dir:home}, {id:"crew",label:"crew",provider:"codex",dir:home}, {id:"retired",label:"retired",disabled:true}] }));
@@ -22,7 +22,9 @@ seed(home, "accounts-usage.json", { own: { left: 30, resetsAt: soon, checkedAt: 
 writeFileSync(join(helm, "claude-limits-cache.json"), JSON.stringify({ five_hour_used_percent: 70, five_hour_resets_at: soon, seven_day_used_percent: 20 }));
 writeFileSync(join(helm, "codex-limits-cache.json"), JSON.stringify({ seven_day_used_percent: 1, seven_day_resets_at: Math.round(now / 1000) + 86400 }));
 const k = await jiti.import("../../plugins/account/accounts.ts");
-const { accountRows, accountsHub, relay: accountsRelayAllowed } = await jiti.import("../../plugins/account/hub.ts");
+const { accountsHub, relay: accountsRelayAllowed } = await jiti.import("../../plugins/account/hub.ts");
+const { accountRows } = await jiti.import("../../plugins/account/account-rows.ts");
+const { accountsHub: phiAccountsHub } = await jiti.import("../../plugins/remote/hub/accounts.ts"); // phi's routes, which run this repo's scripts/accounts.mjs
 const { relayAllowed } = await jiti.import("../../plugins/remote/transports/cloudflare/relay-agent.ts");
 const { registerHubPlugin } = await jiti.import("../../plugins/core/hub-plugin.ts");
 
@@ -51,25 +53,24 @@ test("rows: Kaji's meaning (tighter window, its reset), Codex shown, nothing swi
 	assert.doesNotMatch(JSON.stringify(rows), /token|secret|configDir|credential|claude-mb/i);
 });
 
-test("hub: GET /api/accounts; no session account endpoint (brook 11-09); session rows carry the account last used", async () => {
+test("hub: the list and remove routes are phi's; no session account endpoint (brook 11-09); session rows carry the account last used", async () => {
 	const calls = [];
 	const inst = accountsHub()({ refreshSession: id => calls.push(id) });
-	const list = await inst.route("GET", "/api/accounts", async () => ({}));
-	assert.equal(list.status, 200); assert.equal(list.body.route, undefined, "no pin (brook 12-06)");
+	assert.equal(inst.route("GET", "/api/accounts", async () => ({})), undefined); assert.equal(inst.route("POST", "/api/accounts/remove", async () => ({})), undefined);
 	assert.equal(inst.route("POST", "/api/sessions/abc/account", async () => ({ account: "mbench" })), undefined);
 	assert.deepEqual(calls, []);
 	k.recordAccountUsed("abc", "mbench");
 	assert.deepEqual(inst.summary("abc"), { account: "mbench" });
 	registerHubPlugin("accounts", accountsHub(), accountsRelayAllowed);
-	assert.ok(relayAllowed("/api/accounts", "GET")); assert.ok(!relayAllowed("/api/sessions/abc/account", "POST"));
-	assert.ok(!relayAllowed("/api/accounts", "POST"));
+	assert.ok(relayAllowed("/api/accounts/signin", "POST")); assert.ok(!relayAllowed("/api/sessions/abc/account", "POST"));
+	assert.ok(!relayAllowed("/api/accounts", "GET")); assert.ok(!relayAllowed("/api/accounts/remove", "POST"));
 });
 
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	test(`phone (${layout}): Settings shows each account's ring and % left; the model sheet has no account pick (brook 11-09); footer keeps model and context only`, async t => {
 		const { chromium } = await import("playwright");
 		const { startRemoteHub } = await jiti.import("../../plugins/remote/hub/remote-hub.ts");
-		const tk = "a".repeat(32), hub = await startRemoteHub({ token: tk, port: 0, plugins: [accountsHub()] }), browser = await chromium.launch();
+		const tk = "a".repeat(32), hub = await startRemoteHub({ token: tk, port: 0, plugins: [accountsHub(), phiAccountsHub()] }), browser = await chromium.launch();
 		t.after(async () => { await browser.close(); await hub.close(); });
 		const base = `http://127.0.0.1:${hub.port}`, headers = { authorization: `Bearer ${tk}`, "content-type": "application/json" };
 		k.recordAccountUsed("s1", "own");
@@ -104,13 +105,8 @@ for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPa
 	});
 }
 
- test("limit response does not freshen usage; removal requires explicit local-only confirmation", async () => {
+ test("limit response does not freshen usage; removal keeps the login", async () => {
  const before=k.usage().own.checkedAt; k.noteOutcome("own",429,"quota"); assert.equal(k.usage().own.checkedAt,before);
- const inst=accountsHub()({refreshSession(){}});
- assert.equal((await inst.route("POST","/api/accounts/remove",async()=>({id:"apple"}))).status,400);
- assert.ok(k.inventory().some(a=>a.id==="apple"));
- const r=await inst.route("POST","/api/accounts/remove",async()=>({id:"apple",confirm:"unregister-only"}));
- assert.equal(r.body.credentialsKept,true); assert.ok(!k.inventory().some(a=>a.id==="apple"));
+ assert.ok(k.removeRegistration("apple")); assert.ok(!k.inventory().some(a=>a.id==="apple"));
  assert.ok((await import("node:fs")).existsSync(join(home,"auth.json")));
- assert.ok(accountsRelayAllowed("/api/accounts/remove","POST"));
  });

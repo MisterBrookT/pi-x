@@ -35,7 +35,7 @@ node accounts-cli.ts enable work
 node accounts-cli.ts remove work
 ```
 
-`/account` (Mac TUI, and the phone, whose slash commands run Mac commands) prints one plain table of every active account, named by its login email (switched-off ones left out): kind, plan (Pro, Max 5x, Max 20x, Plus, Business: from the login itself), state (ok / signed out), 5h and 7d % left with resets (a reading older than its window shows `- (12d old)`, never the old numbers; the /api/accounts row says `stale: true` and `staleAge`), and the login end date with days left. It refreshes stale Claude readings first and prints `CLAUDE_CONFIG_DIR=<dir> claude auth login` for each signed-out Claude account (`account-table.ts`).
+`/account` (Mac TUI, and the phone, whose slash commands run Mac commands) prints one plain table of every active account, named by its login email (switched-off ones left out): kind, plan (Pro, Max 5x, Max 20x, Plus, Business: from the login itself), state (ok / signed out), 5h and 7d % left with resets (a reading older than its window shows `- (12d old)`, never the old numbers; the account row says `stale: true` and `staleAge`), and the login end date with days left. It refreshes stale Claude readings first and prints `CLAUDE_CONFIG_DIR=<dir> claude auth login` for each signed-out Claude account (`account-table.ts`).
 
 A Claude login has a fixed end (~30 days after `claude auth login`; refreshing never extends it). `ready()` reads the stored credential read-only (`loginState`, cached 30 s): `loginEnded`, empty access and refresh tokens, or `refreshTokenExpiresAt` in the past mean signed out, so routing and the auth check skip it.
 
