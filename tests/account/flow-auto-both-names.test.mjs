@@ -57,3 +57,16 @@ test("`pi --list-models` gets one Auto; a session start gets both names to resum
 	process.argv.push("--list-models");
 	try { assert.deepEqual(names(), ["phi-auto"]); } finally { process.argv.pop(); }
 });
+
+// 2026-12-26: since #87 `pi --model auto` was refused as ambiguous: Pi picks the model before session_start drops a name.
+test("`pi --model auto` gets one Auto; with a provider, or on a later load, both names", () => {
+	const STARTED = Symbol.for("pix.providers.started"), was = globalThis[STARTED], argv = process.argv;
+	const names = (...args) => { process.argv = ["node", "pi", ...args]; const out = []; chain({ on() {}, registerVirtualModel: m => out.push(m.provider), events: { on() {}, emit() {} } }, { followMs: 60_000 }); return out; };
+	try {
+		delete globalThis[STARTED];
+		assert.deepEqual(names("--model", "auto"), ["phi-auto"]);
+		assert.deepEqual(names("--model", "pi-auto/auto"), ["phi-auto", "pi-auto"]);
+		globalThis[STARTED] = true;
+		assert.deepEqual(names("--model", "auto"), ["phi-auto", "pi-auto"]);
+	} finally { process.argv = argv; globalThis[STARTED] = was; }
+});

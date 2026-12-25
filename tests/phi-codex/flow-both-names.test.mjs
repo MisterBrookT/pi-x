@@ -32,3 +32,25 @@ for (const provider of ["phi-codex", "pi-codex"]) {
 		assert.ok(listed.length > 1); assert.ok(listed.every(m => m.provider === PROVIDER_ID));
 	});
 }
+
+test("a start with a bare --model has one Codex provider until the session starts; any other start and a reload have both", async () => {
+	const STARTED = Symbol.for("pix.providers.started"), argv = process.argv, was = globalThis[STARTED];
+	const load = async args => {
+		process.argv = ["node", "pi", ...args];
+		const ids = [], on = [];
+		await codex({ registerProvider: p => ids.push(p.id), on: (e, f) => e === "session_start" && on.push(f), registerTool() {}, registerCommand() {}, events: { on() {}, emit() {} } });
+		return { ids, start: () => on.forEach(f => f({}, {})) };
+	};
+	try {
+		for (const args of [[], ["-c"], ["--model", "pi-codex/gpt-6-astra"], ["--provider", "pi-codex", "--model", "gpt-6-astra"]]) {
+			delete globalThis[STARTED];
+			assert.deepEqual((await load(args)).ids, ["phi-codex", "pi-codex"], args.join(" "));
+		}
+		delete globalThis[STARTED];
+		const first = await load(["--model", "gpt-6-astra"]);
+		assert.deepEqual(first.ids, ["phi-codex"]);
+		first.start(); first.start();
+		assert.deepEqual(first.ids, ["phi-codex", "pi-codex"], "the other name comes once, after the pick");
+		assert.deepEqual((await load(["--model", "gpt-6-astra"])).ids, ["phi-codex", "pi-codex"], "a reload in the same process");
+	} finally { process.argv = argv; globalThis[STARTED] = was; }
+});
