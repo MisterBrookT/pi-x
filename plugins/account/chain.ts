@@ -5,7 +5,7 @@ import type { AgentBeforeSettleEvent, ExtensionAPI } from "@earendil-works/pi-co
 import { pluginEligibility } from "../shared/model-scope.ts";
 import { interval } from "../shared/timers.ts";
 import { isAuto } from "../shared/auto-model.ts";
-import { PROVIDERS, bothNames } from "../shared/provider-ids.ts";
+import { PROVIDERS, bareModelStart, bothNames } from "../shared/provider-ids.ts";
 import { sessionRole } from "../shared/session-role.ts";
 import { decide, familyOf, type Model } from "./route-decide.ts";
 import { entryFor, readRoleModels, resolveEntry, roleList, setModelUsable } from "../shared/role-models.ts";
@@ -129,8 +129,9 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	capAtRegistration();
 	// Both provider names are registered when a session opens, so one saved on either resumes as Auto (without its name Pi
 	// silently takes the last real model). session_start then drops the name this session does not use: one Auto in the list.
-	// `pi --list-models` opens no session, so nothing would drop the second name there: it gets the current one only.
-	const names = process.argv.includes("--list-models") ? [PROVIDERS.auto.current] : bothNames(PROVIDERS.auto.current);
+	// `pi --list-models` opens no session, so nothing would drop the second name there: it gets the current one only. So does
+	// `pi --model auto`, which Pi refuses when two providers have the id.
+	const names = bareModelStart(pi) || process.argv.includes("--list-models") ? [PROVIDERS.auto.current] : bothNames(PROVIDERS.auto.current);
 	for (const provider of names) pi.registerVirtualModel?.({ provider, id: "auto", name: "Auto", contextWindow: contextLimit(), thinkingLevels: ["off", "low", "medium", "high"],
 		async route(request, ctx) {
 			registry = ctx.modelRegistry; ui = ctx.ui; session = ctx.sessionManager?.getSessionId?.() ?? ""; role = roleOf(ctx);

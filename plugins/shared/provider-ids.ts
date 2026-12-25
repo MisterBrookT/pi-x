@@ -29,3 +29,25 @@ export const bothNames = (id: string): string[] => {
 	const p = Object.values(PROVIDERS).find(x => x.current === currentProvider(id));
 	return p ? [p.current, p.other] : [id];
 };
+
+const STARTED = Symbol.for("pix.providers.started");
+const started = globalThis as { [STARTED]?: boolean };
+
+type Starts = { on?: (event: "session_start", handler: () => void) => void };
+
+/** `pi --model <id>` without a provider: Pi refuses it when two signed-in providers have the id, so until Pi has picked its
+ * model only the current name may be registered. False once a session started: a later load in the process has both. */
+export function bareModelStart(pi: Starts, argv: readonly string[] = process.argv): boolean {
+	pi.on?.("session_start", () => { started[STARTED] = true; });
+	const at = argv.indexOf("--model");
+	return !started[STARTED] && at >= 0 && !argv.includes("--provider") && !(argv[at + 1] ?? "").includes("/");
+}
+
+/** Register a provider under both its names; at a bare --model start the other one follows at session_start. */
+export function registerNames(pi: Starts, id: string, register: (id: string) => void): void {
+	const [current, ...others] = bothNames(id);
+	let waits = bareModelStart(pi);
+	register(current!);
+	if (!waits) others.forEach(register);
+	else pi.on?.("session_start", () => { if (waits) { waits = false; others.forEach(register); } });
+}
