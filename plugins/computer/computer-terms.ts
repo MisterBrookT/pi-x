@@ -1,5 +1,5 @@
 import { quietly } from "../shared/host-services.ts";
-import { IRREVERSIBLE, MUTATING, labelForRef, type ComputerOperations, type ToolResultLike, type UiAction } from "./computer-api.ts";
+import type { ComputerOperations, ToolResultLike, UiAction } from "./computer-api.ts";
 
 export const psArgs = async (pid: number): Promise<string> => {
 	const { execFile } = await import("node:child_process");
@@ -36,15 +36,6 @@ export const summarizeActions = (actions: UiAction[]): string =>
 			return `${a.action} ${target}${payload}`.trim();
 		})
 		.join("; ");
-
-/** True when an action batch reads as irreversible from its own description. */
-export const isIrreversible = (actions: UiAction[], stateText: string): boolean =>
-	actions.some((action) => {
-		if (!MUTATING.has(action.action)) return false;
-		if (action.action !== "press" && action.action !== "click") return false;
-		const label = labelForRef(stateText, action.ref);
-		return label !== undefined && IRREVERSIBLE.test(label);
-	});
 
 /** The backend's "no controlled window" refusal, which a rebind can recover. */
 export const MISSING_TARGET_RE = /no current controlled window/i;

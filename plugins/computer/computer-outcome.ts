@@ -1,5 +1,4 @@
-import { type ScreenOperations, normalizeName } from "./computer-screen.ts";
-import { TargetMismatchError, type ActTarget, type ScriptEvent } from "./computer-api.ts";
+import type { ScriptEvent } from "./computer-api.ts";
 
 /** Above this share of changed lines, a diff is no cheaper than the outline: send it whole. */
 const DIFF_FULL_RATIO = 0.4;
@@ -40,49 +39,6 @@ export const diffOutline = (before: string, after: string, id = "", ratio = DIFF
 	if (out.length === 0) return `No visible change${id ? ` (state ${id})` : ""}; look() for the full outline.`;
 	if (out.length > Math.max(3, b.length * ratio)) return after;
 	return [`Changes${id ? ` in ${id}` : ""} (${out.length} of ${b.length} lines; look() for the full outline):`, ...out].join("\n");
-};
-
-export const clearDraft = async (screen: ScreenOperations, app?: string) => {
-	await screen.keys(["cmd", "a"], app);
-	await screen.keys(["backspace"], app);
-};
-export const hint = (near: string[]) => (near.length ? `; close matches: ${near.map((n) => JSON.stringify(n)).join(", ")}` : "");
-
-/** Run the target check for an irreversible action, or refuse when it has none. */
-export const checkTarget = async (
-	target: ActTarget | undefined,
-	summary: string,
-	verify: (target: ActTarget) => Promise<string | undefined>,
-): Promise<void> => {
-	if (!target || (target.title === undefined && target.url === undefined)) {
-		throw new TargetMismatchError(
-			`Refusing an irreversible action without a target: ${summary}. Pass { target: { title } } (window or chat title) or { target: { url } } so the runtime can check what it acts on.`,
-		);
-	}
-	const problem = await verify(target);
-	if (problem) throw new TargetMismatchError(`Refused: ${problem}. Nothing was done: ${summary}`);
-};
-
-/** Exact title match against quoted labels of window, heading, or title-like rows in an AX outline. */
-export const outlineHasTitle = (outline: string, title: string): boolean => {
-	const want = normalizeName(title);
-	return outline
-		.split("\n")
-		.filter((row) => /\b(window|heading|title|AXWindow|AXHeading|AXStaticText|statictext|webarea|AXWebArea)\b/i.test(row))
-		.some((row) => [...row.matchAll(/"([^"]*)"/g)].some((m) => normalizeName(m[1]) === want));
-};
-
-/** Same page: exact match, or the page sits under the expected URL (path prefix, same origin). */
-export const urlMatches = (href: string, want: string): boolean => {
-	try {
-		const a = new URL(href);
-		const b = new URL(want);
-		if (a.origin !== b.origin) return false;
-		const base = b.pathname.endsWith("/") ? b.pathname : `${b.pathname}/`;
-		return a.pathname === b.pathname || a.pathname.startsWith(base);
-	} catch {
-		return href === want;
-	}
 };
 
 export const stringify = (value: unknown): string => {

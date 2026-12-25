@@ -73,22 +73,6 @@ test("fix 1: a stale window is re-found by its pid and windowId, not its name", 
 	assert.equal(calls.filter(([k]) => k === "observe").at(-1)[1].root, "@r1");
 });
 
-test("fix 2: screen mode fails loudly when OCR returns zero lines", async () => {
-	const { ops } = fake();
-	const screen = { activate: async () => {}, capture: async (app) => ({ app, window: { x: 0, y: 0, w: 800, h: 600 }, lines: [], image: "/tmp/x.png" }), click: async () => {}, keys: async () => {}, paste: async () => {} };
-	const { cua } = createCuaRuntime({ operations: ops, screen, processArgs: async () => "" });
-	await assert.rejects(cua.look({ app: "Google Chrome", mode: "screen" }), /OCR read 0 lines.*\/tmp\/x\.png/s);
-});
-
-test("fix 2: screen mode targets the chosen pid when two processes share the app name", async () => {
-	const { ops } = fake();
-	const seen = [];
-	const screen = { pidAware: true, activate: async (app, pid) => seen.push(["activate", pid]), capture: async (app, pid) => { seen.push(["capture", pid]); return { app, window: { x: 0, y: 0, w: 800, h: 600 }, lines: [{ text: "Sign in", x: 1, y: 1, w: 10, h: 10 }] }; }, click: async () => {}, keys: async () => {}, paste: async () => {} };
-	const { cua } = createCuaRuntime({ operations: ops, screen, processArgs: async (pid) => ARGS[pid] ?? "" });
-	await cua.look({ app: "Google Chrome", mode: "screen" });
-	assert.deepEqual(seen, [["activate", 19112], ["capture", 19112]]);
-});
-
 test("fix 3+docs: the API doc names state methods (s.eval / s.navigate), never an undefined `page`", () => {
 	const index = readFileSync(new URL("../../plugins/computer/index.ts", import.meta.url), "utf8");
 	const api = /const API_DOC = `([\s\S]*?)`\.trim/.exec(index)[1];

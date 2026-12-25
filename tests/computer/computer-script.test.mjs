@@ -1,10 +1,10 @@
 // @area tools @speed pr
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BudgetExceededError, ConfirmationRequiredError, DEFAULT_BUDGET, ScriptHaltedError, labelForRef } from "../../plugins/computer/computer-api.ts";
+import { BudgetExceededError, DEFAULT_BUDGET, ScriptHaltedError, labelForRef } from "../../plugins/computer/computer-api.ts";
 import { createCuaRuntime } from "../../plugins/computer/computer-script.ts";
 import { extractEvaluationValue, renderOutcome } from "../../plugins/computer/computer-outcome.ts";
-import { isIrreversible, stateIdOf, summarizeActions } from "../../plugins/computer/computer-terms.ts";
+import { stateIdOf, summarizeActions } from "../../plugins/computer/computer-terms.ts";
 import { ScriptCompileError, compileScript, runScript } from "../../plugins/computer/computer-runner.ts";
 
 /** Fake backend: records calls, returns outlines with incrementing state ids. */
@@ -139,62 +139,11 @@ test("call budget bounds even a read-only runaway script", async () => {
 	await assert.rejects(() => state.search({ text: "c" }), BudgetExceededError);
 });
 
-test("irreversible actions are refused when no confirmation gate is wired", async () => {
-	const { runtime, calls } = runtimeFor();
-	const state = await runtime.cua.observe();
-	await assert.rejects(
-		() => state.act({ action: "press", ref: "@e9" }, undefined, { target: { title: "App" } }),
-		(error) => error instanceof ConfirmationRequiredError && /without a confirmation gate/.test(error.message),
-	);
-	assert.equal(calls.filter((c) => c.name === "act").length, 0, "nothing reached the backend");
-});
-
-test("a declined confirmation aborts without touching the backend", async () => {
-	const { runtime, calls } = runtimeFor({ confirm: async () => false });
-	const state = await runtime.cua.observe();
-	await assert.rejects(() => state.act({ action: "press", ref: "@e9" }, undefined, { target: { title: "App" } }), ConfirmationRequiredError);
-	assert.equal(calls.filter((c) => c.name === "act").length, 0);
-});
-
-test("an approved irreversible action is asked once, not once per loop iteration", async () => {
-	const asked = [];
-	const { runtime } = runtimeFor({
-		confirm: async (summary) => {
-			asked.push(summary);
-			return true;
-		},
-	});
-	let state = await runtime.cua.observe();
-	for (let i = 0; i < 3; i += 1) state = await state.act({ action: "press", ref: "@e9" }, undefined, { target: { title: "App" } });
-	assert.equal(asked.length, 1, "the identical summary is remembered");
-	assert.equal(asked[0], "press @e9");
-});
-
-test("reversible actions never prompt", async () => {
-	let asked = 0;
-	const { runtime } = runtimeFor({
-		confirm: async () => {
-			asked += 1;
-			return true;
-		},
-	});
-	const state = await runtime.cua.observe();
-	await state.act({ action: "setText", ref: "@e1", text: "draft" });
-	assert.equal(asked, 0);
-});
-
 test("labelForRef resolves an element label from the outline", () => {
 	const outline = `@e1 window "App"\n@e9   button "Send"\n@e10  button "Save draft"`;
 	assert.equal(labelForRef(outline, "@e9"), 'button "Send"');
 	assert.equal(labelForRef(outline, "@e10"), 'button "Save draft"');
 	assert.equal(labelForRef(outline, "@e404"), undefined);
-});
-
-test("isIrreversible keys on the element label, not the action verb", () => {
-	const outline = `@e9 button "Send"\n@e10 button "Save draft"`;
-	assert.equal(isIrreversible([{ action: "press", ref: "@e9" }], outline), true);
-	assert.equal(isIrreversible([{ action: "press", ref: "@e10" }], outline), false);
-	assert.equal(isIrreversible([{ action: "setText", ref: "@e9", text: "x" }], outline), false);
 });
 
 test("summarizeActions produces a stable, human-readable summary", () => {
@@ -220,10 +169,10 @@ test("extractEvaluationValue falls back to raw text for non-JSON", () => {
 });
 
 test("every backend call and log line lands in the trace in order", async () => {
-	const { runtime } = runtimeFor({ confirm: async () => true });
+	const { runtime } = runtimeFor();
 	const state = await runtime.cua.observe();
 	runtime.log("checking");
-	await state.act({ action: "press", ref: "@e9" }, undefined, { target: { title: "App" } });
+	await state.act({ action: "press", ref: "@e9" });
 	assert.deepEqual(
 		runtime.events.map((e) => `${e.kind}:${e.name}`),
 		["call:observe_ui", "log:checking", "call:act_ui", "action:press @e9"],
@@ -346,25 +295,6 @@ test("a batched transaction reaches the backend as one call", async () => {
 	assert.equal(actCalls.length, 1, "one round trip, not two");
 	assert.equal(actCalls[0].params.actions.length, 2);
 	assert.equal(runtime.actionCount(), 2, "both steps count against the budget");
-});
-
-test("irreversible labels cover the policy categories, not just send", () => {
-	const outline = [
-		'@e1 button "Send"',
-		'@e2 button "Delete forever"',
-		'@e3 button "Confirm payment"',
-		'@e4 button "Unsubscribe"',
-		'@e5 button "Install"',
-		'@e6 button "Allow location access"',
-		'@e7 button "Save draft"',
-		'@e8 button "Back"',
-	].join("\n");
-	for (const ref of ["@e1", "@e2", "@e3", "@e4", "@e5", "@e6"]) {
-		assert.equal(isIrreversible([{ action: "press", ref }], outline), true, `${ref} should be gated`);
-	}
-	for (const ref of ["@e7", "@e8"]) {
-		assert.equal(isIrreversible([{ action: "press", ref }], outline), false, `${ref} should not prompt`);
-	}
 });
 
 test("desktop observations report the state id under details.capture", () => {
@@ -689,10 +619,9 @@ test("after an act the state text is only what changed; look() still gives the f
 	assert.match(diffOutline(before, before.replace('@e9 button "Send"\n', "").replace(/\n@e9 button "Send"$/, "")), /^- @e9 button "Send"$/m);
 });
 
-test("the diff never hides an irreversible control from the guard", async () => {
+test("look() still lists a control the diff left out", async () => {
 	const before = '@e1 window "Mail"\n@e9 button "Send"';
 	const { runtime } = runtimeFor({
-		confirm: async () => true,
 		operations: {
 			observe: async () => ({ content: [{ type: "text", text: before }], details: { stateId: "S1" } }),
 			act: async () => ({ content: [{ type: "text", text: before + '\n@e3 statictext "x"' }], details: { stateId: "S2" } }),
@@ -701,23 +630,7 @@ test("the diff never hides an irreversible control from the guard", async () => 
 	const s = await runtime.cua.look();
 	const next = await s.act({ action: "setText", ref: "@e1", text: "x" });
 	assert.doesNotMatch(next.text, /Send/, "Send is unchanged so the diff omits it");
-	await assert.rejects(() => next.act({ action: "press", ref: "@e9" }), /without a target/, "still recognised as irreversible");
-	await next.act({ action: "press", ref: "@e9" }, undefined, { target: { title: "Mail" } });
-});
-
-test("screen mode diffs OCR lines too", async () => {
-	const lines = [{ text: "brookzz", x: 300, y: 20, w: 80, h: 16 }, { text: "older", x: 300, y: 300, w: 80, h: 16 }];
-	const screen = {
-		activate: async () => {},
-		capture: async () => ({ app: "WeChat", window: { x: 0, y: 0, w: 1000, h: 800 }, lines: [...lines] }),
-		click: async () => {}, keys: async () => {},
-		paste: async (t) => lines.push({ text: t, x: 300, y: 700, w: 80, h: 16 }),
-	};
-	const { cua } = createCuaRuntime({ operations: {}, screen });
-	const s = await cua.look({ app: "WeChat", mode: "screen" });
-	const next = await s.act({ action: "typeText", text: "hello" });
-	assert.match(next.text, /^\+ @t3 "hello" \(340,708\)$/m);
-	assert.doesNotMatch(next.text, /older/);
+	assert.match(await next.look(), /@e9 button "Send"/);
 });
 
 test("cua.look({ app }) skips an untitled backdrop root and observes the titled window", async () => {
@@ -730,12 +643,11 @@ test("cua.look({ app }) skips an untitled backdrop root and observes the titled 
 	assert.equal(calls.find((c) => c.name === "observe").params.root, "@r3", "the main (front) titled window wins");
 });
 
-test("a backend that answers act with its own delta: shown as-is, and the guard still knows the Send button", async () => {
+test("a backend that answers act with its own delta: shown as-is, and look() still knows the Send button", async () => {
 	// Real shape from @injaneity/pi-computer-use on Finder: act returns a short "Changes (N, a → b)" block.
 	const before = '@e1 AXWindow "Mail"\n@e9 AXButton "Send"\n' + Array.from({ length: 50 }, (_, i) => `@e${i + 20} row "${i}"`).join("\n");
 	const delta = 'Executed 1 checked UI action.\n\nChanges (1, S1 → S2):\n~ @e20 row "renamed"';
 	const { runtime } = runtimeFor({
-		confirm: async () => true,
 		operations: {
 			observe: async () => ({ content: [{ type: "text", text: before }], details: { stateId: "S1" } }),
 			act: async () => ({ content: [{ type: "text", text: delta }], details: { stateId: "S2" } }),
@@ -745,8 +657,6 @@ test("a backend that answers act with its own delta: shown as-is, and the guard 
 	const n = await s.act({ action: "setText", ref: "@e20", text: "renamed" });
 	assert.equal(n.text, delta);
 	assert.match(await n.look(), /@e9 AXButton "Send"/, "look() still has the unchanged controls");
-	await assert.rejects(() => n.act({ action: "press", ref: "@e9" }), /without a target/, "Send is still recognised");
-	await n.act({ action: "press", ref: "@e9" }, undefined, { target: { title: "Mail" } });
 });
 
 test("a script awaiting a promise that never settles stops at the wall clock instead of hanging the agent", async () => {
@@ -774,4 +684,15 @@ test("a normal script's result is unchanged and leaves no timer behind", async (
 	const outcome = await runScript("return 7;", runtime, undefined, { wallClockMs: 60_000 });
 	assert.equal(outcome.value, 7);
 	assert.equal(outcome.error, undefined);
+});
+
+// hub 2026-12-26: an open session may still have the old skill text; its call must stop, not click unchecked.
+test("an argument act() does not take, or a mode look() does not have, is an error before anything happens", async () => {
+	const { runtime, calls } = runtimeFor();
+	const state = await runtime.cua.observe();
+	const before = calls.length;
+	await assert.rejects(async () => state.act({ action: "press", ref: "@e9" }, undefined, { target: { title: "Sam" } }), /act\(actions, expect\) takes no third argument/);
+	await assert.rejects(async () => runtime.cua.look({ app: "WeChat", mode: "screen" }), /no mode "screen"/);
+	await assert.rejects(async () => runtime.cua.observe({ mode: "screen" }), /no mode "screen"/);
+	assert.equal(calls.length, before);
 });

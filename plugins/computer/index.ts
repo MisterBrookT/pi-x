@@ -3,8 +3,8 @@
  *
  * The model writes one JavaScript program instead of one tool call per UI step,
  * so loops and extraction cost a single round trip. Every backend call is
- * metered and traced, and irreversible actions are gated, so the speed of code
- * execution does not cost the reviewability of structured tool calls.
+ * metered and traced, so the speed of code execution does not cost the
+ * reviewability of structured tool calls.
  *
  * The backend is an optional peer: when it is absent the tool is not registered
  * and the rest of phi loads normally.
@@ -20,29 +20,25 @@ import { callTitle, resultLines, scriptSummary } from "./computer-render.ts";
 import { CHROME_CANDIDATES, installWrapper } from "./chrome-wrapper.ts";
 import { createCuaRuntime } from "./computer-script.ts";
 import { type ComputerOperations, DEFAULT_BUDGET } from "./computer-api.ts";
-import { macScreenOperations } from "./computer-screen.ts";
 import { renderOutcome, runScript } from "./computer-runner.ts";
 import { hostServices, withSpecialistExposure } from "../shared/host-services.ts";
 import { checkPermissions, renderReport } from "./computer-permissions.ts";
-import { brookOnline, lastBrookMessage } from "../shared/presence.ts";
 
 const BACKEND = "plugins/computer/bridge.ts";
 
 const API_DOC = `
 Write JavaScript with \`cua\`, \`log(...)\`, \`signal\`; \`return\` the result. One browser launch per script. Keep scripts short: they hold pointer, keyboard, and focus, and stop after two minutes.
 
-  const s = await cua.look({ app: "Notes" }); // or { pid }, { windowId }, { url }, { root }, { state }, { app, mode: "screen" }
+  const s = await cua.look({ app: "Notes" }); // or { pid }, { windowId }, { url }, { root }, { state }
   await s.look({ query: "Send" }) // no new capture: { ref, depth } | { ref, inspect: true } | { ref, read: true } | { wait }
-  const next = await s.act(action | action[], expect, { target })
+  const next = await s.act(action | action[], expect)
   await s.eval("document.title"); await s.navigate(url) // { url } states only
 
 { app } skips a copy the tool launched. Logged-in sites: use { app: "Google Chrome" }; { url } is an empty profile.
 
 Actions: press | click | setText | typeText | keypress | scroll | drag | moveMouse, e.g. { action: "setText", ref: "@e7", text: "hi" }. Prefer refs; x/y only without an element. Pass expect (e.g. { text: "Sent", until: "present" }): a delivered click is not a done action.
 
-Irreversible acts (Send/Pay/Delete, Enter in screen mode) need { target: { title } } (exact window/chat title) or { target: { url } }; re-checked before running, refused on mismatch, then confirmed by the user once.
-
-After the first look, act results show only what changed. A replaced window is re-found once by pid. Screen mode (no AX tree, e.g. WeChat): OCR lines as @t refs.
+After the first look, act results show only what changed. A replaced window is re-found once by pid.
 `.trim();
 
 const Params = Type.Object({
@@ -255,17 +251,8 @@ export default function computer(pi: ExtensionAPI, options?: { backend?: Backend
 
 			const runtime = createCuaRuntime({
 				operations: bindOperations(backend, toolCallId, signal, ctx),
-				screen: process.platform === "darwin" ? macScreenOperations() : undefined,
 				signal,
 				budget: { ...DEFAULT_BUDGET, maxActions: params.maxActions ?? DEFAULT_BUDGET.maxActions },
-				confirm:
-					ctx.mode === "tui"
-						? async (summary) => {
-								// Nobody is there to confirm when brook is offline. Never seen him type (no question plugin here): ask.
-								if (lastBrookMessage() !== undefined && !brookOnline()) { ctx.ui.notify?.(`User is offline: not allowed: ${summary}`, "warning"); return false; }
-								return await ctx.ui.confirm("Irreversible action", `Allow: ${summary}?`);
-							}
-						: undefined,
 			});
 
 			const outcome = await runScript(params.script, runtime, signal);
