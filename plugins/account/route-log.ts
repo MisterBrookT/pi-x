@@ -101,9 +101,10 @@ export function record(home: string, model: string, account: string, f: { kind: 
 const phiHome = dataDir;
 /**
  * The accounts as data for decide(): every Claude and Codex account, whether it can be used at all (enabled, signed in,
- * not organization-denied) and its last usage reading. Nothing here enables one.
+ * not organization-denied) and its last usage reading. Nothing here enables one. `google` says whether agy is signed in
+ * (the account rows pass the saved answer, so reading them never starts agy).
  */
-export function evidence(now = Date.now()): Acct[] {
+export function evidence(now = Date.now(), google: () => boolean | undefined = agySignedIn): Acct[] {
 	const u = usage();
 	const out: Acct[] = [...accounts("claude"), ...accounts("codex")].map(a => {
 		const use = u[a.id];
@@ -113,7 +114,7 @@ export function evidence(now = Date.now()): Acct[] {
 	// brook 12-21: Google (agy) is one account, its Gemini quota read by `agy usage` (agy.ts), only windows still current.
 	if (agyBinary()) {
 		const raw = agyUsage(), use = currentUsage(raw, now).u;
-		out.push({ id: AGY_ACCOUNT, family: "google", usable: agySignedIn(), left: use.left, readAt: raw?.checkedAt, resetAt: Date.parse(use.resetsAt ?? "") || undefined });
+		out.push({ id: AGY_ACCOUNT, family: "google", usable: !!google(), left: use.left, readAt: raw?.checkedAt, resetAt: Date.parse(use.resetsAt ?? "") || undefined });
 	}
 	return out;
 }

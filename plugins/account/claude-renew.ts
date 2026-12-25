@@ -49,7 +49,9 @@ export async function renewClaudeLogins(log: (line: string) => void, o: { now?: 
 /** "renewal failed: <status>" while the last renewal failed and no new login was made since. */
 export function claudeRenewalProblem(id: string): string | undefined {
 	const f = failures()[id], a = accounts("claude").find(x => x.id === id);
-	if (!f || !a || (f.expires !== undefined && storedClaudeExpiry(a) !== f.expires)) return undefined;
+	if (!f || !a) return undefined;
+	const login = loginState(a); // the row's own keychain read, not a second one
+	if (f.expires !== undefined && !login.unknown && (login.expires ?? 0) !== f.expires) return undefined;
 	return `renewal failed: ${f.status}`;
 }
 

@@ -29,7 +29,7 @@ writeFileSync(join(T, "config.json"), JSON.stringify({ accounts: [] }));
 
 const G = await import("../../plugins/account/agy.ts");
 const { accountReport, accountTable } = await import("../../plugins/account/account-table.ts");
-const H = await import("../../plugins/account/hub.ts");
+const H = await import("../../plugins/account/hub.ts"), K = await import("../../plugins/account/accounts.ts");
 
 test("agy usage: the Gemini group's 5h and weekly remaining with reset times", () => {
 	const u = G.parseAgyUsage(USAGE, 1000);
@@ -56,6 +56,8 @@ test("an old agy reading shows '-' with its age, never as current", () => {
 
 test("signed out: the row says so and carries Sign in; no agy usage call", async () => {
 	writeFileSync(join(T, "signed-out"), ""); (await import("../../plugins/shared/phidb.ts")).kvDel("agy-login");
+	assert.equal(H.accountRows().find(r => r.id === "google-agy").state, "unknown", "no answer saved yet: reading the row does not ask agy");
+	K.agySignedIn(); // what the hub job and routing do: ask agy and save the answer
 	const row = H.accountRows().find(r => r.id === "google-agy");
 	assert.equal(row.state, "signedOut"); assert.ok(row.signIn);
 	assert.match((await accountReport()).split("\n").find(l => l.startsWith("google-agy")), /signed out/);

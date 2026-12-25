@@ -227,7 +227,8 @@ function storedClaudeCredential(a: Account): string | undefined {
 	try { return execFileSync("security", ["find-generic-password", "-s", claudeKeychainService(a.configDir), "-w"], { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"] }); }
 	catch { return undefined; } // no item (or keychain hiccup): fall back to the profile files
 }
-export interface LoginState { ended: boolean; loginEndsAt?: number; plan?: string }
+/** `unknown`: the keychain did not answer (a timeout or an error), so nothing is said about the login. */
+export interface LoginState { ended: boolean; unknown?: boolean; loginEndsAt?: number; expires?: number; plan?: string }
 const loginCache = new Map<string, { at: number; state: LoginState }>();
 /** Whether a Claude login has ended, and when it will (refreshTokenExpiresAt). Cached 30 s: routing asks per request. */
 export function loginState(a: Account, now = Date.now()): LoginState {
@@ -235,19 +236,32 @@ export function loginState(a: Account, now = Date.now()): LoginState {
 	const key = a.configDir ? resolve(a.configDir) : "";
 	const hit = loginCache.get(key);
 	if (hit && now - hit.at < 30_000) return hit.state;
-	let state: LoginState = { ended: false };
-	const raw = storedClaudeCredential(a);
-	if (raw !== undefined) {
-		let o: any; try { o = raw.trim() ? JSON.parse(raw)?.claudeAiOauth ?? null : null; } catch { o = null; }
-		// null: no OAuth login in it (blank, unparsable, other keys): no verdict here, the profile files decide.
-		if (o !== null) state = credentialState(o, now);
-	}
+	const state = rawLoginState(storedClaudeCredential(a), now);
 	loginCache.set(key, { at: now, state });
 	return state;
 }
-function credentialState(o: { subscriptionType?: string; rateLimitTier?: string; refreshTokenExpiresAt?: number; loginEnded?: boolean; accessToken?: string; refreshToken?: string } | undefined, now: number): LoginState {
+function rawLoginState(raw: string | undefined, now: number): LoginState {
+	if (raw === undefined) return { ended: false };
+	let o: any; try { o = raw.trim() ? JSON.parse(raw)?.claudeAiOauth ?? null : null; } catch { o = null; }
+	// null: no OAuth login in it (blank, unparsable, other keys): no verdict here, the profile files decide.
+	return o === null ? { ended: false } : credentialState(o, now);
+}
+const NO_ITEM = 44; // `security`: the item is not in the keychain
+/** Read every Claude login that is only in the keychain at once, for loginState to use (scripts/accounts.mjs: one short process).
+ * A read that fails or takes over 3 s is `unknown`. The credential and the error stay here: neither is passed on. */
+export async function preloadLoginStates(): Promise<void> {
+	if (process.platform !== "darwin") return;
+	const list = accounts("claude").filter(a => !a.disabled && !existsSync(join(a.configDir ?? join(homedir(), ".claude"), ".credentials.json")));
+	await Promise.all(list.map(a => new Promise<void>(done => {
+		execFile("security", ["find-generic-password", "-s", claudeKeychainService(a.configDir), "-w"], { encoding: "utf8", timeout: 3000, killSignal: "SIGKILL" }, quietly((e: (Error & { code?: unknown }) | null, out: string) => { try {
+			const now = Date.now(), state: LoginState = !e ? rawLoginState(out, now) : e.code === NO_ITEM ? { ended: false } : { ended: false, unknown: true };
+			loginCache.set(a.configDir ? resolve(a.configDir) : "", { at: now, state });
+		} finally { done(); } }));
+	})));
+}
+function credentialState(o: { expiresAt?: number; subscriptionType?: string; rateLimitTier?: string; refreshTokenExpiresAt?: number; loginEnded?: boolean; accessToken?: string; refreshToken?: string } | undefined, now: number): LoginState {
 	const p = o ? claudePlan(o.subscriptionType, o.rateLimitTier) : undefined, end = o?.refreshTokenExpiresAt;
-	return { ended: loginEnded(o, now), ...(typeof end === "number" && end > 0 ? { loginEndsAt: end } : {}), ...(p ? { plan: p } : {}) };
+	return { ended: loginEnded(o, now), ...(typeof end === "number" && end > 0 ? { loginEndsAt: end } : {}), ...(typeof o?.expiresAt === "number" ? { expires: o.expiresAt } : {}), ...(p ? { plan: p } : {}) };
 }
 /** Forget cached login states (after a refresh wrote a new credential). */
 export const forgetLoginStates = () => loginCache.clear();
@@ -415,12 +429,13 @@ export function agyBinary(): string | undefined {
 	const onPath = (process.env.PATH ?? "").split(delimiter).filter(Boolean).map(d => join(d, "agy")).find(p => existsSync(p));
 	return onPath ?? (existsSync(AGY_HOMEBREW) ? AGY_HOMEBREW : undefined);
 }
-/** brook 12-19: the Google row: signed in or not, its plan and its last Gemini reading (only windows still current). */
+/** brook 12-19: the Google row: signed in or not, its plan and its last Gemini reading (only windows still current). It reads
+ * the saved login answer and never starts agy: the hub job refreshes it (hub.ts startLoginChecks). None saved yet: unknown. */
 function googleAccountRow(now: number): AccountRow {
-	const ok = agySignedIn(), p = agyPlan(), cur = currentUsage(agyUsage(), now), x = cur.u;
-	return { id: "google-agy", label: "Google (Antigravity)", provider: "google", state: ok ? "ok" : "signedOut", ...(p ? { plan: p } : {}),
+	const saved = agySaved(), ok = !!saved, p = agyPlan(), cur = currentUsage(agyUsage(), now), x = cur.u;
+	return { id: "google-agy", label: "Google (Antigravity)", provider: "google", state: saved === undefined ? "unknown" : ok ? "ok" : "signedOut", ...(p ? { plan: p } : {}),
 		...(ok && x.left !== undefined ? { left: x.left } : {}), ...(ok && x.resetsAt ? { resetsAt: x.resetsAt } : {}), ...(ok && x.checkedAt ? { observedAt: x.checkedAt } : {}),
-		...(ok && cur.stale && x.left === undefined ? { stale: true, staleAge: cur.stale } : {}), ...(ok ? {} : { signIn: signInCommand({ id: "google-agy" }) }) };
+		...(ok && cur.stale && x.left === undefined ? { stale: true, staleAge: cur.stale } : {}), ...(saved === undefined || ok ? {} : { signIn: signInCommand({ id: "google-agy" }) }) };
 }
 /**
  * brook 12-21 (one source of truth): signed in = `agy login --status` exits 0 (agy keeps its login where it likes; the old
@@ -433,6 +448,8 @@ type AgyLogin = { ok: boolean; checkedAt: number };
 let agyAsking = false;
 /** @public for tests and the sign-in check: store what `agy login --status` said. */
 export const noteAgyLogin = (ok: boolean) => kvSet(AGY_LOGIN, { ok, checkedAt: Date.now() } satisfies AgyLogin);
+/** The saved answer, without starting agy; undefined when none is saved yet. */
+export const agySaved = (): boolean | undefined => kvGet<AgyLogin | undefined>(AGY_LOGIN, undefined)?.ok;
 export function agySignedIn(now = Date.now()): boolean {
 	const bin = agyBinary();
 	if (!bin) return false;
@@ -443,14 +460,18 @@ export function agySignedIn(now = Date.now()): boolean {
 		noteAgyLogin(ok);
 		return ok;
 	}
-	if (now - last.checkedAt >= AGY_LOGIN_FRESH_MS && !agyAsking) {
-		agyAsking = true;
-		execFile(bin, ["login", "--status"], { timeout: 20_000 }, quietly((e: (Error & { code?: unknown; killed?: boolean }) | null) => {
-			agyAsking = false;
-			if (!e?.killed) noteAgyLogin(!e); // a timeout says nothing about the login
-		}));
-	}
+	if (now - last.checkedAt >= AGY_LOGIN_FRESH_MS) refreshAgyLogin();
 	return last.ok;
+}
+/** Ask agy in the background and save the answer. One call at a time; nothing when agy is not installed. */
+export function refreshAgyLogin(): void {
+	const bin = agyBinary();
+	if (!bin || agyAsking) return;
+	agyAsking = true;
+	execFile(bin, ["login", "--status"], { timeout: 20_000 }, quietly((e: (Error & { code?: unknown; killed?: boolean }) | null) => {
+		agyAsking = false;
+		if (!e?.killed) noteAgyLogin(!e); // a timeout says nothing about the login
+	}));
 }
 
 const helm = () => process.env.PHI_HELM_SESSIONS ?? join(homedir(), ".helm", "sessions");
@@ -471,8 +492,9 @@ export function rows(now = Date.now()): AccountRow[] {
 		const { x, allOld, extra } = rowReading(a, u[a.id], now), cache = provider === "claude" ? readJsonFile(join(helm(), a.configDir ? `claude-limits-${a.id}-cache.json` : "claude-limits-cache.json")) : undefined;
 		const b = allOld ? {} as ReturnType<typeof windows> : windows(cache);
 		const left = x?.left ?? b.left, isReady = ready(a);
-		const state = !isReady ? "signedOut" : left === undefined ? "unknown" : !x?.checkedAt || isStale(x.checkedAt, now) ? "stale" : "ok";
-		const last = health[a.id], wrong = wrongLogin(a), login = provider === "claude" ? loginState(a, now) : { ended: false };
+		const login: LoginState = provider === "claude" ? loginState(a, now) : { ended: false };
+		const state = login.unknown ? "unknown" : !isReady ? "signedOut" : left === undefined ? "unknown" : !x?.checkedAt || isStale(x.checkedAt, now) ? "stale" : "ok";
+		const last = health[a.id], wrong = wrongLogin(a);
 		const where = codexDirProblem(a), needs = state === "signedOut" || wrong !== undefined || !!where;
 		// brook 12-19: say why a login is out, with its date when the credential has one.
 		const problem = login.ended ? `login ended${login.loginEndsAt ? ` ${new Date(login.loginEndsAt).toISOString().slice(0, 10)}` : ""}` : [wrong !== undefined ? `signed in as ${wrong || "an unreadable account"}, expected ${a.email}` : "", where ?? ""].filter(Boolean).join("; ") || undefined;
