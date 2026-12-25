@@ -95,7 +95,7 @@ test("token estimates are proportional", () => {
 // learn 11-15: a screenshot read was counted as base64 text (145k vs the footer's 24k) and printed into the page.
 test("image reads cost w*h/750 tokens (capped), never their base64 length, and pages show a one-line label", async () => {
 	const { deflateSync } = await import("node:zlib");
-	const { imageSize, imageTokens } = await import("../../plugins/context/image-tokens.ts");
+	const { imageTokens } = await import("../../plugins/context/image-tokens.ts");
 	const { renderContextHtml } = await import("../../plugins/context/context-html.ts");
 	const png = (w, h) => { const crc = () => Buffer.alloc(4), chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); return Buffer.concat([l, Buffer.from(t), d, crc()]); };
 		const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
@@ -104,7 +104,6 @@ test("image reads cost w*h/750 tokens (capped), never their base64 length, and p
 		return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]).toString("base64"); };
 	const big = png(1920, 1080), small = png(300, 200);
 	assert.ok(big.length > 200_000, "a real-size screenshot payload");
-	assert.deepEqual(imageSize(big), { w: 1920, h: 1080 });
 	assert.equal(imageTokens({ data: big }), 1600, "capped");
 	assert.equal(imageTokens({ data: small }), 80, "300*200/750");
 	const entries = [{ type: "message", message: { role: "toolResult", toolName: "read", content: [{ type: "text", text: "Read image file [image/png]" }, { type: "image", data: big, mimeType: "image/png" }] } }];

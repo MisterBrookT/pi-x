@@ -9,7 +9,6 @@ import {
 	createImageLabel,
 	expandSmartMarkers,
 	pastedImagePath,
-	readImageDimensions,
 } from "../../plugins/editor/smart-editor.ts";
 
 test("continues ordered and bullet lists", () => {
@@ -39,7 +38,6 @@ test("renders and expands the compact image row", async () => {
 	pngHeader.writeUInt32BE(490, 20);
 	await writeFile(path, pngHeader);
 
-	assert.deepEqual(readImageDimensions(path), { width: 294, height: 490 });
 	const imageLabel = createImageLabel(1, path);
 	assert.equal(imageLabel, "▣ image 1  294×490");
 	assert.equal(

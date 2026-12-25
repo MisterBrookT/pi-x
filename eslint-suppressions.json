@@ -99,16 +99,6 @@
       "count": 1
     }
   },
-  "plugins/context/image-tokens.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "plugins/editor/smart-editor.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "plugins/footer/index.ts": {
     "complexity": {
       "count": 1
