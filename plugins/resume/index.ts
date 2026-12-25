@@ -13,6 +13,11 @@ export const RESUME_TEXT = "You were reloaded mid-turn. Continue your last task 
 const resumeDir = () => process.env.PHI_RESUME_DIR ?? join(homedir(), ".pi/agent/phi-resume");
 const markerPath = (id: string) => join(resumeDir(), `${id.replace(/[^\w.-]/g, "_")}.json`);
 
+/** The session `id` was stopped mid-turn: its next start continues the turn. */
+export function markResume(id: string, reason: string, at = Date.now()): void {
+  try { mkdirSync(resumeDir(), { recursive: true }); const p = markerPath(id), tmp = `${p}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify({ at, reason })); renameSync(tmp, p); } catch {}
+}
+
 export default function resume(pi: ExtensionAPI, opts: { now?: () => number } = {}) {
   const now = opts.now ?? Date.now;
   let busy = false;
@@ -24,7 +29,7 @@ export default function resume(pi: ExtensionAPI, opts: { now?: () => number } = 
     const working = busy;
     // brook quitting on purpose (quit from the Mac) is not a reload; Pi restarts by tooling come back as a new process.
     if (!working || e?.reason === "new" || e?.reason === "fork") return;
-    try { mkdirSync(resumeDir(), { recursive: true }); const p = markerPath(id), tmp = `${p}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify({ at: now(), reason: e?.reason ?? "" })); renameSync(tmp, p); } catch {}
+    markResume(id, e?.reason ?? "", now());
   });
   pi.on("session_start", (_e: any, ctx: any) => {
     busy = false;

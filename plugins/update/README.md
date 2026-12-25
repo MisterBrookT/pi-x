@@ -1,17 +1,27 @@
 # update
 
-What a session does for pi-x's own versions (`scripts/update.mjs`): it records which version it runs from, and a free terminal
-session moves to the new one by itself.
+What a session does for pi-x's own versions (`scripts/update.mjs`): it records which version it runs from, and an open terminal
+session takes a new one by itself.
+
+## Settings (`~/.phi/config.json`, `knobs.update`)
+
+| Key | Values | Meaning |
+|---|---|---|
+| `reload` | `idle` (default) | wait until nothing runs: no turn, draft, job or helper |
+| | `now` | stop a turn, reload, and continue it; a draft comes back; with running jobs or helpers it reloads in place |
+| | `off` | only by hand: `/pix reload` |
+| `follow` | `false` (default), `true` | install every new commit of main by itself (`scripts/follow.mjs`, started by `scripts/dev.brook.pix-follow.plist`) |
 
 ## How it is built
 
 `index.ts` is the Pi extension (listed in package.json `pi.extensions`).
 
 - It only takes part when pi-x runs from `~/.pix/releases/<version>`.
-- It moves 2 minutes after `~/.pix/live` changed, and only when nothing would be lost: no turn, question, draft, job or helper.
+- It moves 15 seconds after `~/.pix/live` changed. An open question or a waiting message holds it in every mode.
 - phi and pi-x never both restart a session: the first one leaves the note `Symbol.for("pi.reload-asked")`, valid for 2 minutes.
+- A restart passes on the id that finished helpers report to (`shared/subagent-owner.ts`), so no result is lost.
 
 ## Ownership
 
-- **Writes:** `~/.pix/run/<pid>.json`, removed on a real quit.
-- **Check:** `node --test tests/update/update.test.mjs`.
+- **Writes:** `~/.pix/run/<pid>.json`, removed on a real quit; `~/.pix/follow.json` (the follower).
+- **Check:** `node --test tests/update/update.test.mjs tests/update/reload-now.test.mjs tests/scripts/follow.test.mjs`.

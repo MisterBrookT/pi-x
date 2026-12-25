@@ -39,6 +39,7 @@ const FULL = {
 		jobs: { warnGB: 1, killGB: 2, maxProcs: 10, heavySlots: 3, everySeconds: 5 },
 		session: { folderExceptions: [{ cwd: "~/x", lead: "tools" }] },
 		subagents: { thinking: "high", closeAfterSeconds: 5 },
+		update: { reload: "now", follow: true },
 	},
 	models: { main: model("zeta-1"), fallback: model("zeta-2"), "4u-round": model("zeta-3"), "helper-fallback": model("zeta-4"), search: model("zeta-5") },
 	accounts: [{ id: "a" }, { id: "b", label: "B", email: "b@x.io", provider: "codex", dir: "/b", disabled: true }],

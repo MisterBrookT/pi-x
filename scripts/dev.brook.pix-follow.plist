@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Source copy of ~/Library/LaunchAgents/dev.brook.pix-follow.plist: one look at main every 30 s (scripts/follow.mjs; it does
+     nothing until knobs.update.follow is true). Install: replace __HOME__, copy it there, then
+     launchctl bootstrap gui/$(id -u) <that file>. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>dev.brook.pix-follow</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>HOME</key>
+		<string>__HOME__</string>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+	<key>WorkingDirectory</key>
+	<string>__HOME__</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/sh</string>
+		<string>-c</string>
+		<string>[ -f "$HOME/.mlschedule/net-init.sh" ] &amp;&amp; . "$HOME/.mlschedule/net-init.sh"; exec /opt/homebrew/bin/node "$HOME/.pix/live/scripts/follow.mjs"</string>
+	</array>
+	<key>StartInterval</key>
+	<integer>30</integer>
+	<key>StandardOutPath</key>
+	<string>__HOME__/.phi/logs/pix-follow.log</string>
+	<key>StandardErrorPath</key>
+	<string>__HOME__/.phi/logs/pix-follow.log</string>
+</dict>
+</plist>
