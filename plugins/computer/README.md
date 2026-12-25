@@ -9,8 +9,7 @@ Operate Mac apps and browser pages. The backend is Phi's own copy of pi-computer
 | Files | Job |
 |---|---|
 | `computer-script.ts`, `computer-runner.ts`, `computer-render.ts` | the `computer` tool: the `cua` script API, running a script, rendering |
-| `computer-screen.ts`, `native/*.swift` | screen OCR, clicks, keys, app shots by small Swift helpers |
-| `computer-permissions.ts`, `chrome-wrapper.ts`, `wechat.ts` | TCC report, Chrome keychain shim, WeChat find |
+| `computer-permissions.ts`, `chrome-wrapper.ts` | TCC report, Chrome keychain shim |
 | `bridge.ts` | backend entry: one executor per action (find, observe, search, act, read, wait, browser) |
 | `bridge-session.ts`, `bridge-types.ts` | backend state, setup, shared types |
 | `bridge-windows.ts`, `bridge-find.ts` | resolving and listing windows (`@r` refs) |

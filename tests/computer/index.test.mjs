@@ -9,8 +9,6 @@ const capabilityActions = (pi, capabilityId) => {
 	return query.actions;
 };
 import registerComputer from "../../plugins/computer/index.ts";
-import { kvDel } from "../../plugins/shared/phidb.ts";
-import { markBrookMessage } from "../../plugins/shared/presence.ts";
 
 const okResult = (text, stateId) => ({
 	content: [{ type: "text", text }],
@@ -55,7 +53,7 @@ const createFakeBackend = () => {
 	};
 };
 
-const harness = ({ backend, bridge, mode = "tui", confirmAnswer = true, online, tcc = "kTCCServiceAccessibility|2\nkTCCServiceScreenCapture|2" } = {}) => {
+const harness = ({ backend, bridge, mode = "tui", tcc = "kTCCServiceAccessibility|2\nkTCCServiceScreenCapture|2" } = {}) => {
 	let tool;
 	const commands = new Map();
 	const handlers = new Map();
@@ -66,22 +64,12 @@ const harness = ({ backend, bridge, mode = "tui", confirmAnswer = true, online, 
 		on: (event, handler) => handlers.set(event, handler),
 		exec: async () => ({ code: 0, stdout: tcc, stderr: "" }),
 	};
-	if (online !== undefined) markBrookMessage(Date.now() - (online ? 0 : 31 * 60_000)); else kvDel("brook-last-message");
 	registerComputer(pi, backend ? { backend } : bridge ? { bridge } : undefined);
-	const confirms = [];
-	const ctx = {
-		mode,
-		ui: {
-			confirm: async (title, body) => {
-				confirms.push(`${title}: ${body}`);
-				return confirmAnswer;
-			},
-		},
-	};
+	const ctx = { mode, ui: {} };
 	const notices = [];
 	ctx.ui.notify = (message, level) => notices.push({ message, level });
 	return {
-		tool, ctx, confirms, notices,
+		tool, ctx, notices,
 		commandNames: () => [...commands.keys()],
 		action: (verb) => capabilityActions(pi, "computer").find((entry) => entry.verb === verb)?.run(ctx),
 		actionVerbs: () => capabilityActions(pi, "computer").map((entry) => entry.verb),
@@ -105,7 +93,7 @@ test("registers a single computer tool with a valid schema", () => {
 
 test("the description documents the cua API the model must write against", () => {
 	const { tool } = harness();
-	for (const fragment of ["cua.look(", "s.look(", "act(action | action[], expect, { target })", ".eval("]) {
+	for (const fragment of ["cua.look(", "s.look(", "act(action | action[], expect)", ".eval("]) {
 		assert.ok(tool.description.includes(fragment), `missing ${fragment}`);
 	}
 	// The full tutorial lives in the computer-use skill; the schema pays for
@@ -151,58 +139,16 @@ test("backend executors receive the tool call id and context", async () => {
 	assert.equal(backend.seen[0].ctx, ctx);
 });
 
-test("brook offline (no message in 30 min): actions are denied before any confirmation opens", async () => {
-	const backend = createFakeBackend();
-	const { tool, ctx, confirms, notices } = harness({ backend: backend.module, online: false });
-	await tool.execute("id", { script: `const s = await cua.observe(); await s.act({ action: "press", ref: "@e9" }, undefined, { target: { title: "App" } });` }, undefined, undefined, ctx);
-	assert.equal(confirms.length, 0);
-	assert.match(notices.at(-1).message, /offline/);
-});
-
-test("an irreversible action prompts through ctx.ui.confirm and proceeds when allowed", async () => {
-	const backend = createFakeBackend();
-	const { tool, ctx, confirms } = harness({ backend: backend.module, confirmAnswer: true });
-	const result = await tool.execute(
-		"call-1",
-		{ script: `const s = await cua.observe(); await s.act({ action: "press", ref: "@e9" }, undefined, { target: { title: "App" } }); return "sent";` },
-		undefined,
-		undefined,
-		ctx,
-	);
-	assert.equal(confirms.length, 1);
-	assert.match(confirms[0], /press @e9/);
-	assert.equal(result.details.value, "sent");
-	assert.ok(backend.seen.some((c) => c.name === "act_ui"));
-});
-
-test("declining the prompt fails the script and never reaches the backend", async () => {
-	const backend = createFakeBackend();
-	const { tool, ctx } = harness({ backend: backend.module, confirmAnswer: false });
-	const result = await tool.execute(
-		"call-1",
-		{ script: `const s = await cua.observe(); await s.act({ action: "press", ref: "@e9" }, undefined, { target: { title: "App" } }); return "sent";` },
-		undefined,
-		undefined,
-		ctx,
-	);
-	assert.equal(result.isError, true);
-	assert.match(result.content[0].text, /User declined/);
-	assert.ok(!backend.seen.some((c) => c.name === "act_ui"));
-});
-
-test("without a TUI there is no gate, so irreversible actions are refused", async () => {
-	const backend = createFakeBackend();
-	const { tool, ctx } = harness({ backend: backend.module, mode: "headless" });
-	const result = await tool.execute(
-		"call-1",
-		{ script: `const s = await cua.observe(); await s.act({ action: "press", ref: "@e9" }, undefined, { target: { title: "App" } }); return 1;` },
-		undefined,
-		undefined,
-		ctx,
-	);
-	assert.equal(result.isError, true);
-	assert.match(result.content[0].text, /without a confirmation gate/);
-	assert.ok(!backend.seen.some((c) => c.name === "act_ui"));
+// brook 2026-12-26: a press on Send runs like any other action.
+test("pressing Send runs without a target or a question, with or without a TUI", async () => {
+	for (const mode of ["tui", "headless"]) {
+		const backend = createFakeBackend();
+		const { tool, ctx } = harness({ backend: backend.module, mode });
+		const result = await tool.execute("call-1", { script: `const s = await cua.observe(); await s.act({ action: "press", ref: "@e9" }); return "sent";` }, undefined, undefined, ctx);
+		assert.equal(result.isError, false, mode);
+		assert.equal(result.details.value, "sent");
+		assert.ok(backend.seen.some((c) => c.name === "act_ui"));
+	}
 });
 
 test("maxActions bounds the script and the failure names the budget", async () => {

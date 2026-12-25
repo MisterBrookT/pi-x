@@ -1,19 +1,16 @@
 // @area tools @speed commit
 // brook 11-10: "Make the computer and web tool fixes" (audit ~/Desktop/phi-computer-web-audit.md, approved "okay").
-// 1. delete the never-called recipe layer, keep WeChat find in wechat.ts
+// 1. delete the never-called recipe layer
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
-test("recipe layer is gone: no recipes dir, no cua.recipe, no doc line; WeChat find lives in wechat.ts", async () => {
+test("recipe layer is gone: no recipes dir, no cua.recipe, no doc line", async () => {
 	assert.ok(!existsSync("plugins/computer/recipes"), "plugins/computer/recipes removed");
 	const { createCuaRuntime } = await import("../../plugins/computer/computer-script.ts");
-	const { cua } = createCuaRuntime({ operations: {}, confirm: async () => false });
+	const { cua } = createCuaRuntime({ operations: {} });
 	assert.equal(typeof cua.recipe, "undefined");
-	for (const f of ["plugins/computer/index.ts", "plugins/computer/computer-script.ts", "plugins/computer/wechat.ts"]) assert.doesNotMatch(readFileSync(f, "utf8"), /recipe/i, f);
-	const w = await import("../../plugins/computer/wechat.ts");
-	assert.equal(typeof w.findChat, "function");
-	assert.equal(typeof w.Refused, "function");
+	for (const f of ["plugins/computer/index.ts", "plugins/computer/computer-script.ts"]) assert.doesNotMatch(readFileSync(f, "utf8"), /recipe/i, f);
 });
 
 // 2. stale-window recovery: re-find the window once by app (or url), retry, else a clear error

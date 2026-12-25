@@ -1,5 +1,3 @@
-import type { ScreenOperations } from "./computer-screen.ts";
-
 export interface ToolResultLike {
 	content?: Array<{ type?: string; text?: string }>;
 	details?: unknown;
@@ -47,20 +45,6 @@ interface UiCondition {
 /** Actions that change the world. Everything else is a read. */
 export const MUTATING = new Set(["press", "click", "setText", "typeText", "keypress", "drag"]);
 
-/**
- * Labels whose activation causes an external side effect the user cannot take
- * back. Grouped after the categories in Codex's Computer Use confirmations
- * policy: deletion, third-party communication, financial action, permission and
- * credential changes, subscription changes, and software installation.
- *
- * This is a backstop, not the primary control. The judgement of when an action
- * is risky lives in the skill's policy, because a label alone cannot tell a
- * draft "Send" from a real one. The regex exists so a model that ignores the
- * policy still cannot silently transmit or destroy something.
- */
-export const IRREVERSIBLE =
-	/\b(send|reply|submit|post|publish|share|tweet|delet\w*|remove|discard|trash|erase|archive|unsend|revoke|cancel|pay|paying|payment|purchase|buy|checkout|order|transfer|withdraw|subscribe|unsubscribe|install\w*|uninstall\w*|sign\s?up|log\s?out|allow|grant|deny)\b/i;
-
 export interface ScriptBudget {
 	/** Hard cap on mutating actions per script run. */
 	maxActions: number;
@@ -100,7 +84,6 @@ export interface ScriptEvent {
 }
 
 export class BudgetExceededError extends Error {}
-export class ConfirmationRequiredError extends Error {}
 
 /**
  * Turn a backend occlusion error into one actionable line.
@@ -125,33 +108,11 @@ export const describeOcclusion = (message: string): string | undefined => {
 	].join("\n");
 };
 
-/**
- * What an irreversible action must be aimed at. Checked right before the
- * action runs, in every mode: the window or chat title (AX outline or OCR
- * header) or the page URL must match, otherwise the action is refused.
- */
-export interface ActTarget {
-	title?: string;
-	url?: string;
-}
-
-export class TargetMismatchError extends Error {}
-
 export interface CuaApiOptions {
 	operations: ComputerOperations;
-	/** Screen mode (OCR + real input) for apps without an accessibility tree. */
-	screen?: ScreenOperations;
 	budget?: ScriptBudget;
 	/** Called for every backend call and every log line, in order. */
 	onEvent?: (event: ScriptEvent) => void;
-	/**
-	 * Gate for irreversible actions. Return true to allow. When omitted,
-	 * irreversible actions are refused so a missing gate can never mean
-	 * "allowed by default".
-	 */
-	confirm?: (summary: string) => Promise<boolean>;
-	/** Set of already-approved summaries, so a loop asks once, not N times. */
-	approved?: Set<string>;
 	/** Cancellation from the host, checked before every backend call. */
 	signal?: AbortSignal;
 	/** Clock seam for tests. */
@@ -200,7 +161,7 @@ interface LookTarget {
 	url?: string;
 	/** Re-bind a state id from an earlier call (was `cua.state`). */
 	state?: string;
-	mode?: "semantic" | "visual" | "fused" | "screen";
+	mode?: "semantic" | "visual" | "fused";
 }
 
 export interface CuaState {
@@ -212,7 +173,7 @@ export interface CuaState {
 	expand(ref: string, depth?: number): Promise<string>;
 	inspect(ref: string): Promise<string>;
 	read(ref: string, offset?: number): Promise<string>;
-	act(actions: UiAction | UiAction[], expect?: UiCondition, options?: { target?: ActTarget }): Promise<CuaState>;
+	act(actions: UiAction | UiAction[], expect?: UiCondition): Promise<CuaState>;
 	waitFor(condition: UiCondition): Promise<string>;
 	navigate(url: string): Promise<CuaState>;
 	eval(expression: string): Promise<unknown>;
@@ -222,7 +183,7 @@ export interface CuaApi {
 	/** One entry point: an app, a window root, a URL (launches the browser), or an earlier state id. */
 	look(target?: LookTarget): Promise<CuaState>;
 	roots(query?: { text?: string; app?: string; bundleId?: string; pid?: number; kind?: string }): Promise<string>;
-	observe(target?: { root?: string; app?: string; pid?: number; mode?: "semantic" | "visual" | "fused" | "screen" }): Promise<CuaState>;
+	observe(target?: { root?: string; mode?: "semantic" | "visual" | "fused" }): Promise<CuaState>;
 	launchBrowser(url?: string): Promise<CuaState>;
 	/**
 	 * Rebind a stateId seen in an earlier call. The backend keeps saved states

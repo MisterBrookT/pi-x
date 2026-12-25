@@ -5,7 +5,7 @@
 | Plugin | Tool | Method |
 |---|---|---|
 | web | `web_search`, `fetch_content` | Search via the session model's own provider (Claude/Codex), then Exa, then DuckDuckGo, queries in parallel; pages to text with Jina Reader fallback, GitHub repos cloned. Every hop (redirects, DNS) checked against private addresses |
-| computer | `computer` | One JS program per call against a small `cua` API over `@injaneity/pi-computer-use`: `look`, `act`, `eval`. Screen mode (OCR refs) for apps without an accessibility tree. Every backend call metered and traced; irreversible actions need a `target` check and confirmation; no gate = refused |
+| computer | `computer` | One JS program per call against a small `cua` API over `@injaneity/pi-computer-use`: `look`, `act`, `eval`. Every backend call metered and traced |
 | image-gen | `generate_image` | Through the Codex CLI |
 | history | `history_search`, `history_read` | SQLite index of past Pi sessions (`~/.phi/history.db`) |
 
