@@ -1,0 +1,26 @@
+// @area account @speed commit
+// tools 2026-12-25: "since the switch every role runs Opus 5.5, not 5.6": pi-x's own pi-ai was older than the running Pi's. The
+// catalog must come from the Pi that loads pi-x, whatever pi-ai pi-x carries itself.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { catalogDirs, piCatalog } from "../../plugins/shared/pi-catalog.ts";
+
+/** A made-up install: <root>/node_modules/@earendil-works/pi-ai with a catalog, and a script beside it like Pi's cli.js. */
+function install(root, ids) {
+	const ai = join(root, "node_modules/@earendil-works/pi-ai"), data = join(ai, "dist/providers/data");
+	mkdirSync(data, { recursive: true }); mkdirSync(join(root, "dist"), { recursive: true });
+	writeFileSync(join(ai, "package.json"), JSON.stringify({ name: "@earendil-works/pi-ai", version: "9.0.0", type: "module", exports: { ".": "./x.js" } }));
+	writeFileSync(join(data, "anthropic.json"), JSON.stringify({ g: Object.fromEntries(ids.map(id => [`chat:${id}`, { id }])) }));
+	writeFileSync(join(root, "dist/cli.js"), ""); writeFileSync(join(root, "package.json"), JSON.stringify({ name: "x", type: "module" }));
+	return join(root, "dist/cli.js");
+}
+
+test("the running Pi's catalog wins over an older one pi-x carries", () => {
+	const base = mkdtempSync(join(tmpdir(), "catalog-")), pi = install(join(base, "pi"), ["claude-opus-5-5", "claude-opus-5-6"]), own = install(join(base, "pix"), ["claude-opus-5-5"]);
+	const dirs = catalogDirs(pi, `file://${own}`);
+	assert.equal(dirs.length, 2); assert.deepEqual(piCatalog("anthropic", dirs).map(m => m.id), ["claude-opus-5-5", "claude-opus-5-6"]);
+	assert.deepEqual(piCatalog("anthropic", catalogDirs(join(base, "nowhere/cli.js"), `file://${own}`)).map(m => m.id), ["claude-opus-5-5"], "pi-x's own when Pi's cannot be found");
+});
