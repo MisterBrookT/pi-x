@@ -7,9 +7,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "issue-tasks-"));
-const { dryRun, handOutIssues, issueText, planTasks, readRepo } = await import("../../plugins/health/issue-tasks.ts");
+const { dryRun, handOutIssues, issueText, planTasks, readIssue, readRepo } = await import("../../plugins/health/issue-tasks.ts");
 
-const O = { lead: "main", repos: { app: "app-dev", lib: "lib-dev" }, checks: { disk: "ops" }, skip: ["question"], atOnce: 1 };
+const O = { lead: "main", repos: { app: "app-dev", lib: "lib-dev" }, checks: { disk: "ops" }, skip: ["question"], atOnce: 1, asks: { "app-dev": "area", "lib-dev": null } };
 const issue = (number, ...labels) => ({ number, title: `t${number}`, labels, createdAt: `2026-12-${String(number).padStart(2, "0")}` });
 const repo = (name, ...issues) => ({ name, slug: `o/${name}`, public: false, issues });
 const to = p => p.send.map(t => `${t.key}>${t.to}`);
@@ -41,7 +41,7 @@ test("a repo that cannot be read keeps what was given", async () => {
 
 test("sent once; an owner that cannot be started leaves it to the lead; neither reachable: tried again", async () => {
 	let state = {}, sent = [], bad = [];
-	const io = { owners: () => O, read: async () => [repo("app", issue(1, "ready")), repo("lib", issue(2, "ready"))], load: () => state, save: g => { state = structuredClone(g); }, now: () => 7,
+	const io = { owners: () => O, read: async () => [repo("app", issue(1, "ready")), repo("lib", issue(2, "ready"))], again: async () => issue(1, "ready"), load: () => state, save: g => { state = structuredClone(g); }, now: () => 7,
 		deliver: async r => { if (bad.includes(r.to)) throw new Error("no folder"); sent.push(r); } };
 	bad = ["lib-dev", "main"]; await handOutIssues(io); assert.deepEqual(sent.map(r => r.to), ["app-dev"]); assert.deepEqual(Object.keys(state), ["o/app#1"]);
 	bad = ["lib-dev"]; await handOutIssues(io); assert.equal(sent.length, 2); assert.equal(sent[1].to, "main"); assert.match(sent[1].text, /^lib-dev could not be started \(no folder\)/);
@@ -50,7 +50,8 @@ test("sent once; an owner that cannot be started leaves it to the lead; neither 
 
 test("the message says to read the comments, and whose count in a public repo; a dry run sends and saves nothing", async () => {
 	const t = { key: "o/app#1", repo: "app", slug: "o/app", number: 1, title: "x", to: "app-dev", public: false };
-	assert.match(issueText(t, "main"), /Read the issue and its comments/); assert.doesNotMatch(issueText(t, "main"), /collaborator/); assert.match(issueText({ ...t, public: true }, "main"), /only comments by its owner or a collaborator/);
+	assert.match(issueText(t, O), /Read the issue and its comments/); assert.doesNotMatch(issueText(t, O), /collaborator/); assert.match(issueText({ ...t, public: true }, O), /only comments by its owner or a collaborator/);
+	assert.match(issueText(t, O), /in the PR or commit\..*send area one message/); assert.match(issueText({ ...t, to: "lib-dev" }, O), /decide yourself/); assert.match(issueText({ ...t, to: "ops" }, O), /send main one message/);
 	const never = () => assert.fail("a dry run"), text = await dryRun({ owners: () => O, read: async () => [repo("app", issue(1, "ready"))], load: () => ({}), save: never, deliver: never });
 	assert.match(text, /- to app-dev: app issue #1/);
 });
@@ -59,4 +60,13 @@ test("pull requests are not issues", async () => {
 	const raw = [[{ number: 1, title: "a", created_at: "x", labels: [{ name: "ready" }] }, { number: 2, title: "pr", created_at: "x", labels: [], pull_request: {} }]];
 	const r = await readRepo({ name: "app", slug: "o/app" }, async a => a.includes("--jq") ? "false\n" : JSON.stringify(raw));
 	assert.deepEqual([r.public, r.issues.map(i => i.number)], [true, [1]]);
+});
+
+test("read again right before sending: closed, not ready, paid, assigned, moved or unreadable is not sent", async () => {
+	const never = async () => assert.fail("sent"), run = again => handOutIssues({ owners: () => O, read: async () => [repo("app", issue(1, "ready"))], again, load: () => ({}), save: g => assert.deepEqual(g, {}), deliver: never });
+	for (const now of [undefined, issue(1), issue(1, "ready", "costs"), { ...issue(1, "ready"), assigned: true }, issue(1, "ready", "owner:ops")]) await run(async () => now);
+	await run(async () => { throw new Error("offline"); });
+	const raw = { number: 1, title: "a", created_at: "x", labels: [{ name: "ready" }], assignees: [{ login: "p" }] }, t = { slug: "o/app", number: 1 };
+	assert.equal(await readIssue(t, async () => JSON.stringify({ ...raw, state: "closed" })), undefined);
+	assert.equal((await readIssue(t, async () => JSON.stringify({ ...raw, state: "open" }))).assigned, true);
 });
