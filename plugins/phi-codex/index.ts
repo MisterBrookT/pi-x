@@ -15,8 +15,10 @@ import { classifyCodex } from "../shared/route-outcome.ts";
 import { accountOrder, reportAnswer } from "../account/route-log.ts";
 import { networkCause, noteNetworkFailure } from "../account/network-log.ts";
 import { codexToken } from "./codex-auth.ts";
+import { PROVIDERS, bothNames } from "../shared/provider-ids.ts";
 
-export const PROVIDER_ID = "phi-codex";
+// The current name; the provider is registered under both names (shared/provider-ids.ts) so old and new sessions resolve.
+export const PROVIDER_ID: string = PROVIDERS.codex.current;
 // pi-ai's real package dir, found by Node's resolver from this file. Pi's loader aliases the bare
 // "@earendil-works/pi-ai" specifier to an extension view, so neither a bare subpath import nor a path
 // relative to the loader works (Pi 1.5 looked under pi-coding-agent/dist/core/extensions/).
@@ -81,7 +83,7 @@ export function createPhiCodexStream(deps: Partial<Deps> = {}) {
 				}
 				if (!rotate) { out.end(); return; }
 			}
-			out.push(last ?? { type: "error", reason: "error", error: errorMessage(model, "phi-codex: no ChatGPT account ready. Sign in with: CODEX_HOME=~/.codex-<name> codex login --device-auth") });
+			out.push(last ?? { type: "error", reason: "error", error: errorMessage(model, "pi-codex: no ChatGPT account ready. Sign in with: CODEX_HOME=~/.codex-<name> codex login --device-auth") });
 			out.end();
 		})());
 		return out;
@@ -108,19 +110,22 @@ export default async function (pi: ExtensionAPI) {
 	const routed = createPhiCodexStream();
 	const stream = (...args: Parameters<typeof routed>) => (useLocal() ? local : routed)(...args);
 	const codexModels = await loadCodexModels();
-	pi.registerProvider({
-		id: PROVIDER_ID,
+	// The real token is chosen per request inside the stream; this only says "configured" when a login exists.
+	const auth = { apiKey: {
+		name: "Codex CLI logins",
+		async check() { if (useLocal()) return codexToken(localHome()).then(() => ({ type: "api_key" as const, source: "Codex CLI" }), () => undefined); return accounts("codex").some(a => routable(a)) ? { type: "api_key" as const, source: "Codex CLI" } : undefined; },
+		async resolve() { if (useLocal()) return { auth: { apiKey: await codexToken(localHome()) }, source: "Codex CLI" }; if (!accounts("codex").some(a => routable(a))) throw new Error("pi-codex: no ChatGPT account ready"); return { auth: { apiKey: "per-request" }, source: "Codex CLI" }; },
+	} } as any;
+	for (const id of bothNames(PROVIDER_ID)) pi.registerProvider({
+		id,
 		name: "ChatGPT accounts (phi)",
 		baseUrl: BASE_URL,
-		// The real token is chosen per request inside the stream; this only says "configured" when a login exists.
-		auth: { apiKey: {
-			name: "Codex CLI logins",
-			async check() { if (useLocal()) return codexToken(localHome()).then(() => ({ type: "api_key" as const, source: "Codex CLI" }), () => undefined); return accounts("codex").some(a => routable(a)) ? { type: "api_key" as const, source: "Codex CLI" } : undefined; },
-			async resolve() { if (useLocal()) return { auth: { apiKey: await codexToken(localHome()) }, source: "Codex CLI" }; if (!accounts("codex").some(a => routable(a))) throw new Error("phi-codex: no ChatGPT account ready"); return { auth: { apiKey: "per-request" }, source: "Codex CLI" }; },
-		} } as any,
+		auth,
 		streamSimple: stream as any,
 		stream: stream as any,
-		getModels: () => codexModels.map((m: any) => ({ ...m, provider: PROVIDER_ID, name: `${m.name} (phi)` })),
+		// The other name resolves (a saved session, a setting) but is not offered: the model list shows each model once.
+		...(id === PROVIDER_ID ? {} : { filterModels: () => [] }),
+		getModels: () => codexModels.map((m: any) => ({ ...m, provider: id, name: `${m.name} (phi)` })),
 	} as any);
 	// brook 12-02: pi-ai keeps the Codex WebSocket open 5 min for reuse; in `pi -p` (the 4u round) that held the child
 	// alive past its 120 s cap and every round "failed". Close the sockets when the session ends.

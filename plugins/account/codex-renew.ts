@@ -31,7 +31,7 @@ export async function renewCodexLogins(log: (line: string) => void, o: { fetch?:
 			log(`codex login ${a.id} renewed, valid until ${new Date(tokenExpiry(after)).toISOString().slice(0, 16)}`);
 			out.push({ id: a.id, status: "renewed" });
 		} catch (e) {
-			const msg = String((e as Error)?.message ?? e), status = /\((\d{3})\)/.exec(msg)?.[1] ?? (/no refresh token/.test(msg) ? "no refresh token" : msg.replace(/^phi-codex: /, "").replace(/^login in \S+ is /, "login is ").slice(0, 80));
+			const msg = String((e as Error)?.message ?? e), status = /\((\d{3})\)/.exec(msg)?.[1] ?? (/no refresh token/.test(msg) ? "no refresh token" : msg.replace(/^pi-codex: /, "").replace(/^login in \S+ is /, "login is ").slice(0, 80));
 			failed[a.id] = { at: (o.now ?? Date.now)(), status };
 			log(`codex login ${a.id} renewal failed: ${status}`);
 			out.push({ id: a.id, status: "failed", error: status });
