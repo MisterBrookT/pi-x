@@ -243,11 +243,12 @@ export function join_(me: Peer, onNote: (n: Note) => void, root = chatRoot()) {
     try { fs = readdirSync(inbox).filter((f) => f.endsWith(".json")).sort(); } catch { return; }
     for (const f of fs) {
       const n = readJson<Note>(join(inbox, f));
-      rmSync(join(inbox, f), { force: true });
-      if (!n) continue;
+      if (!n) { rmSync(join(inbox, f), { force: true }); continue; }
       // Receiver-side backstop: a sender on older code may not have logged it.
       if (!(n as Note & { logged?: boolean }).logged) logLine(root, n, me.name);
+      // The file goes last: onNote has kept the message by then (shared/kept.ts), and drops one it already has.
       onNote({ id: n.id, from: n.from, text: n.text, at: n.at });
+      rmSync(join(inbox, f), { force: true });
     }
   };
   let w: FSWatcher | undefined;
