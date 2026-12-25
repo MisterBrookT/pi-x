@@ -11,6 +11,7 @@ Files: `chat.ts`, `index.ts`, `alert.ts`.
 
 - Board name = the Pi session name (`/name`, `chat board name=`); 4u and learn are fixed. Tests: `tests/chat/flow-names-send.test.mjs`.
 - `send` to an unknown name or a finished worker is an error listing similar live names; an asleep session queues, and the reply says so.
+- A message is never lost with a turn that is cut (an update's reload, Esc): it is kept in phi.db until the session has it, then delivered once, in order (`plugins/shared/kept.ts`; job and subagent results too). Test: `tests/chat/flow-kept-across-reload.test.mjs`.
 
 ## Ownership
 

@@ -8,7 +8,8 @@ import { registerRenderer } from "../shared/message-renderer.ts";
 import { hostBridge, needsHost, quietly } from "../shared/host-services.ts";
 import { interval } from "../shared/timers.ts";
 import { StringEnum } from "@earendil-works/pi-ai";
-import { talkVia } from "../shared/talk-send.ts";
+import { keepMessages } from "../shared/kept.ts";
+import { keptVia, talkVia } from "../shared/talk-send.ts";
 import { loadTalk, onTalkChange, setTalk, talkQueueList, talkQueueRead, talkQueueText, talkText, TALK_QUEUE_MSG, TALK_QUEUE_STATUS, TALK_STATUS } from "../shared/talk.ts";
 import { renderInjection } from "../shared/injection.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -66,6 +67,7 @@ export default function (pi: ExtensionAPI) {
   const bridge = hostBridge<ChatHost>("chat");
   const host = () => bridge.get();
   bridge.bind(pi);
+  keepMessages(pi);
   let me: Peer | undefined;
   let room: ReturnType<typeof join_> | undefined;
   let sent: (Note & { to: string }) | undefined;  // last message sent, rendered as a bubble in this pane
@@ -73,7 +75,7 @@ export default function (pi: ExtensionAPI) {
   let timer: ReturnType<typeof setInterval> | undefined;
   let working = false;
   const receive = (n: Note) => {
-    talkVia(pi)({ customType: MSG, display: true, details: n, content: format(n) }, DELIVERY);
+    talkVia(pi)({ customType: MSG, display: true, details: { ...n, kept: n.id }, content: format(n) }, DELIVERY);
   };
 
   // /talk (brook 11-08): hold job reports and session replies while brook talks here; /talk again lets them in.
@@ -108,7 +110,7 @@ export default function (pi: ExtensionAPI) {
     room?.close(); room = undefined; me = undefined;
     talkUi = ctx.ui;
     bridge.bind(pi);
-    { const sid = ctx.sessionManager?.getSessionId?.(); if (sid) loadTalk(sid, (m, o) => pi.sendMessage(m as Parameters<typeof pi.sendMessage>[0], o)); }
+    { const sid = ctx.sessionManager?.getSessionId?.(); if (sid) loadTalk(sid, keptVia(pi)); }
     talkStatus();
     // brook 12-06: the board name is the Pi session name, one source of truth. A session without one gets its folder
     // name (kaji, mango-2), written back as its session name; learn always has its fixed name.

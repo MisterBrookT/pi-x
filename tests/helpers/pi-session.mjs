@@ -7,7 +7,7 @@ import { AssistantMessageEventStream, InMemoryCredentialStore, getCurrentSystemP
 import { createAgentSession, createAgentSessionFromServices, createAgentSessionServices, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 
 /** Real Pi sessions, tools and lifecycle; only the provider's replies are scripted. */
-export async function piSession(t, script, { sessionManager, resume = false, extensions = [], tools = ["bash"], settings, settingsManager: givenSettings, extensionPath } = {}) {
+export async function piSession(t, script, { sessionManager, resume = false, extensions = [], tools = ["bash"], settings, settingsManager: givenSettings, extensionPath, mode = "rpc" } = {}) {
 	const dir = await mkdtemp(join(tmpdir(), "phi-session-runtime-"));
 	t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
 	const settingsManager = givenSettings ?? SettingsManager.inMemory(settings ?? { compaction: { enabled: false }, retry: { enabled: false } });
@@ -68,7 +68,7 @@ export async function piSession(t, script, { sessionManager, resume = false, ext
 	assert.deepEqual(extensionsResult.errors, []);
 	const extensionErrors = [];
 	let settledCount = 0;
-	await session.bindExtensions({ mode: "rpc", onError: (error) => extensionErrors.push(error) });
+	await session.bindExtensions({ mode, onError: (error) => extensionErrors.push(error) });
 	session.subscribe((event) => {
 		if (event.type === "agent_settled") settledCount += 1;
 		events.emit("changed", event);
