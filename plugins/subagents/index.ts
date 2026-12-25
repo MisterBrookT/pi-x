@@ -20,6 +20,7 @@ import { forgetWidget, reattachedLine, renderWidget, sessionJobs } from "./subag
 import { SUBAGENT_CHECKS_CHANGED } from "../shared/subagent-line.ts";
 import { SUBAGENT_JOBS_SEEN } from "../shared/subagent-line.ts";
 import { clearOpen, closeOpen, openJobs } from "./open-runs.ts";
+import { takeSubagentOwner } from "../shared/subagent-owner.ts";
 import { withPhiToolGuidance } from "../shared/tool-guidance.ts";
 import { quietSubagentAttention } from "./subagent-settings.ts";
 import { withFleetLine } from "./fleet-line.ts";
@@ -126,6 +127,7 @@ export default function (pi: ExtensionAPI) {
   process.env.PI_SUBAGENT_MAX_DEPTH ??= "1";
   if (process.env.PI_SUBAGENT_CHILD === "1") registerChild(pi); // pi-subagents itself registers nothing in a child
   quietSubagentAttention(); // before pi-subagents reads its config.json
+  takeSubagentOwner(); // before pi-subagents makes a new id
   const api = toolsOnly(pi);
   registerSubagents(api);
   registerLsp(api);

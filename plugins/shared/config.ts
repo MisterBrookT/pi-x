@@ -24,6 +24,7 @@ import { config as phiCodex } from "../phi-codex/config.ts";
 import { config as session } from "../session/config.ts";
 import { config as subagents } from "../subagents/config.ts";
 import type { SubagentKnobs } from "../subagents/defaults.ts";
+import { config as update, type UpdateKnobs } from "../update/config.ts";
 import { merge, obj, object, pick, str, type ConfigPart, type ModelRef, type Node } from "./config-nodes.ts";
 import { phiHome } from "./phi-home.ts";
 
@@ -34,6 +35,7 @@ interface Config {
 		jobs: JobKnobs;
 		session: { folderExceptions: { cwd: string; lead: string }[] };
 		subagents: SubagentKnobs;
+		update: UpdateKnobs;
 	};
 	models: Record<string, ModelRef>;
 	accounts: AccountEntry[];
@@ -43,7 +45,7 @@ interface Config {
 }
 
 /** Every plugin's config part. */
-export const configParts: readonly ConfigPart[] = [account, agents, foryou, health, job, phiAnthropic, phiCodex, session, subagents];
+export const configParts: readonly ConfigPart[] = [account, agents, foryou, health, job, phiAnthropic, phiCodex, session, subagents, update];
 
 const model = (role: string) => obj({
 	provider: str(/^[a-z][a-z0-9-]*$/, "provider name", "the Pi provider that serves it"),
