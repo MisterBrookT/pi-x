@@ -2,7 +2,7 @@
 // among them). tools 2026-12-25: pi-x installed apart has its own, older pi-ai, and every role ran Opus 5.5 while the running Pi
 // knew 5.6. So the catalog comes from the Pi that loads pi-x: the pi-ai next to its script. pi-x's own copy is only the fallback
 // (tests, or a Pi whose script cannot be found).
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -10,7 +10,9 @@ import { pathToFileURL } from "node:url";
 /** The pi-ai folders to try, the running Pi's first. */
 export function catalogDirs(script = process.argv[1], own = import.meta.url): string[] {
 	const dirs: string[] = [];
-	for (const from of [script && pathToFileURL(script).href, own]) {
+	// Pi is started through a link (/opt/homebrew/bin/pi): the lookup starts from the real script.
+	const real = (p: string) => { try { return realpathSync(p); } catch { return p; } };
+	for (const from of [script && pathToFileURL(real(script)).href, own]) {
 		try { if (from) dirs.push(dirname(findPackageJSON("@earendil-works/pi-ai", from)!)); } catch { /* not found from there */ }
 	}
 	return [...new Set(dirs)];
