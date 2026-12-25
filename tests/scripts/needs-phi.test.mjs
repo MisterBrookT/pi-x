@@ -19,14 +19,17 @@ const files = {
 	"tests/x/own.test.mjs": 'import "../../plugins/shared/a.ts"; import "../helpers/own.mjs";',
 	"tests/x/direct.test.mjs": 'await import("../../plugins/core/b.ts");',
 	"tests/x/helper.test.mjs": 'import "../helpers/hub.mjs";',
+	"tests/x/fixtures/hub.mjs": 'import "../../../plugins/remote/hub.ts";',
+	"tests/x/started.test.mjs": 'spawn(process.execPath, [join(here, "fixtures/hub.mjs")]);',
 	"tests/x/named.test.mjs": 'read("apps/kaji/quota.py");',
 };
 
-test("a test needs phi through its imports, its helpers' imports, or a phi path it names", () => {
+test("a test needs phi through its imports, its helpers' imports, a fixture it starts, or a phi path it names", () => {
 	const needs = phiFilesOf(repo(files)), of = n => [...needs(`tests/x/${n}.test.mjs`)];
 	assert.deepEqual(of("own"), []);
 	assert.deepEqual(of("direct"), ["plugins/core/b.ts"]);
 	assert.deepEqual(of("helper"), ["plugins/remote/hub.ts"]);
+	assert.deepEqual(of("started"), ["plugins/remote/hub.ts"], "a fixture it starts by path");
 	assert.deepEqual(of("named"), ["apps/kaji/quota.py"]);
 });
 

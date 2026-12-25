@@ -7,24 +7,24 @@ import { dirname, join, normalize, sep } from "node:path";
 /** The folders link-base.mjs fills from phi. */
 const LINKED = /^(plugins\/(core|remote)|state|apps|assets|scripts|tests\/(helpers|fixtures))\//;
 const RELATIVE = /["'`]((?:\.\.?\/)+[\w./-]+\.\w+)["'`]/g;
+/** A file beside the test, started by path: join(here, "fixtures/hub.mjs"). */
+const BESIDE = /["'`]([\w-]+(?:\/[\w.-]+)*\.(?:mjs|js|ts))["'`]/g;
 const NAMED = /["'`]((?:plugins\/(?:core|remote)|state|apps|assets)\/[\w./-]+\.\w+)["'`]/g;
 
 /** -> the phi files `file` needs (repo-relative), through its own test helpers. `root` = the repo. */
 export function phiFilesOf(root) {
 	const real = realpathSync(root), memo = new Map();
 	const own = p => { try { const r = realpathSync(join(root, p)); return r.startsWith(real + sep) && !r.startsWith(join(real, ".base") + sep); } catch { return false; } };
+	/** The repo paths a file's text may mean. A script a test runs from the repo's root names its imports from there. */
+	const paths = (file, text) => [...text.matchAll(RELATIVE)].flatMap(([, s]) => [normalize(join(dirname(file), s)), normalize(s)]);
+	const beside = (file, text) => [...text.matchAll(BESIDE)].map(([, s]) => normalize(join(dirname(file), s))).filter(p => p !== file && own(p));
+	const isTestCode = p => p.startsWith("tests/") && /\.(mjs|js|ts)$/.test(p);
 	return function needs(file) {
 		if (memo.has(file)) return memo.get(file);
-		const out = new Set();
+		const out = new Set(), text = readFileSync(join(root, file), "utf8"), named = paths(file, text);
 		memo.set(file, out);
-		const text = readFileSync(join(root, file), "utf8");
-		for (const [, spec] of text.matchAll(RELATIVE)) {
-			// A script a test runs from the repo's root names its imports from there.
-			for (const p of [normalize(join(dirname(file), spec)), normalize(spec)]) {
-				if (own(p)) { if (p.startsWith("tests/") && /\.(mjs|js|ts)$/.test(p)) for (const n of needs(p)) out.add(n); }
-				else if (LINKED.test(p)) out.add(p);
-			}
-		}
+		for (const p of [...named.filter(own), ...beside(file, text)]) if (isTestCode(p)) for (const n of needs(p)) out.add(n);
+		for (const p of named) if (!own(p) && LINKED.test(p)) out.add(p);
 		for (const [, p] of text.matchAll(NAMED)) if (!own(p)) out.add(p);
 		return out;
 	};
