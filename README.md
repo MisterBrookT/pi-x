@@ -26,11 +26,10 @@ npm run check
 
 The link step is explicit. CI tests this package alone and, in a separate job, with Phi's newest `main`. A release links its own app checkout and loads the package beside it.
 
-To test on another Pi than the pinned one, set `PIX_TEST_PI` to its exact version for both steps. `npm ci` goes back to the pinned one.
+To test on another Pi than the pinned one, name its exact version. `npm ci` goes back to the pinned one.
 
 ```sh
-export PIX_TEST_PI=1.12.0
-npm run use-pi
+npm run use-pi -- 1.12.0
 npm test
 ```
 
