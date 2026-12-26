@@ -35,7 +35,7 @@ export async function startFakeHub(html) {
 		if (s && req.method === "POST") return json(res, 202, { queued: true });
 		if (p === "/api/foryou") return json(res, 200, state.foryou);
 		if (req.method === "POST") return json(res, 200, { ok: true });
-		const empty = { "/api/links": [], "/api/past": [], "/api/folders": { path: "/tmp", dirs: [] }, "/api/accounts": { accounts: [] }, "/api/web-map": { routes: [] }, "/api/mac": {}, "/api/behavior": {}, "/api/push": {}, "/api/here": { ok: true } };
+		const empty = { "/api/links": [], "/api/past": [], "/api/folders": { path: "/tmp", dirs: [] }, "/api/accounts": { accounts: [] }, "/api/web-map": { routes: [] }, "/api/mac": {}, "/api/push": {}, "/api/here": { ok: true } };
 		return json(res, 200, empty[p] ?? {});
 	});
 	await new Promise(r => srv.listen(0, "127.0.0.1", r));
