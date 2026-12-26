@@ -102,3 +102,13 @@ test("the hour goes on while a reload is held and when the session starts again 
 	assert.deepEqual(await w.check(), {}); w.end(11); assert.deepEqual(await w.check(w.now + 10 * MIN), {});
 	w.session(21, "a", { pi: "1.12.0", x: "r2", at: w.now + 20 * MIN }); assert.match((await w.check(w.now + 60 * MIN)).fail, /a \(tmux/);
 });
+
+// tools 2026-12-26: finbench-3 was named for its pi-x while its phi was only minutes behind; an hour later phi would have named it again.
+test("a named session is not named again when another part of it falls behind, also from a record that holds one part only", async t => {
+	const w = world(t), MIN = 60_000; w.link(w.phi, "r3", 0.2); w.session(11, "finbench-3", { pi: "1.12.0", x: "r1", p: "r2" });
+	const r = await w.check(); assert.match(r.fail, /finbench-3 .*: pi-x r1, live r2; phi r2, live r3/, "all its old parts in the one message");
+	for (const m of [50, 120]) assert.deepEqual(await w.check(w.now + m * MIN), r);
+	w.link(w.pix, "r3", -3); w.install("1.13.0", -3); assert.deepEqual(await w.check(w.now + 300 * MIN), r, "nor by a later release or Pi");
+	kvSet("health-old-versions", { ids: ["finbench-3 pi-x r1"], text: "told", run: "1" });
+	assert.deepEqual(await w.check(w.now + 310 * MIN), { fail: "told", run: "1" });
+});
