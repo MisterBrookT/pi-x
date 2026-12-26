@@ -137,10 +137,10 @@ test("a task that could not be sent is tried again; the issue is not written twi
 test("pi-x's break gets its own issue on a night phi is green; a handed-out flaky file gets one too, not told later", async () => {
 	const t = tracker(), p = "tests/chat/a.test.mjs", q = "tests/chat/q.test.mjs", personal = (file, kind) => ({ repo: "personal", file, kind });
 	await t.tick({ ok: false, at: "2026-12-15T20:05:00.000Z", failures: [], packages: [{ name: "personal", code: 1, sha: "abc", failed: [p, q], breaks: [p], known: [{ file: q }] }], handout: [personal(p, "break"), personal(q, "flaky")] });
-	assert.deepEqual(t.created, [`pi-x: ${p}`, `pi-x: ${q}`]);
+	assert.deepEqual(t.created, [`pix: ${p}`, `pix: ${q}`]);
 	assert.deepEqual(t.tasks.map(x => x[2]), ["break", "flaky"]);
 	await t.tick(night(17, []));
-	assert.deepEqual(t.told, [[[`pi-x: ${p}`], "2026-12-17"]], "the flaky file is never told");
+	assert.deepEqual(t.told, [[[`pix: ${p}`], "2026-12-17"]], "the flaky file is never told");
 });
 
 test("a break still open 2 nights later is told to tools once, not after a fix closed it", async () => {

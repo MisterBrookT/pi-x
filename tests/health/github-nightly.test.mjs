@@ -132,8 +132,8 @@ test("both nights are tracked, each once: pi-x's break gets one issue and one ta
 	const s = sources({ "o/pi-x": github({ breaks: [A] }) }, { ...macNight, text: `main broke: x; ${macNight.text}`, failures: [{ file: B, name: "case" }] });
 	const tick = async () => { const did = []; for (const x of s) did.push(await trackNightly({ ...io, nightly: () => x.night }, x.source)); return did; };
 	assert.deepEqual(await tick(), [true, true]); assert.deepEqual(await tick(), [false, false], "neither night's done mark overwrites the other's");
-	assert.deepEqual(created.map(c => c[0]), [`pi-x: ${A}`, B]); assert.match(created[0][1], /red at abc1234; the output is in https:\/\/gh\/runs\/7/);
-	assert.deepEqual(tasks.map(t => [t.repo, t.title]), [["pi-x", `pi-x: ${A}`]]);
+	assert.deepEqual(created.map(c => c[0]), [`pix: ${A}`, B]); assert.match(created[0][1], /red at abc1234; the output is in https:\/\/gh\/runs\/7/);
+	assert.deepEqual(tasks.map(t => [t.repo, t.title]), [["pi-x", `pix: ${A}`]]);
 	assert.match(taskText(tasks[0], "o/issues", ""), /culprit: unknown\..*Rerun: node scripts\/test\.mjs --browser tests\/a/);
 });
 
