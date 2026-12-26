@@ -5,8 +5,9 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ForyouSettings } from "./defaults.ts";
+import { userPhi } from "../shared/phi-home.ts";
 
-const PROACTIVE_DIR = process.env.PHI_PROACTIVE_DIR || join(homedir(), ".phi", "proactive");
+const PROACTIVE_DIR = process.env.PHI_PROACTIVE_DIR || join(userPhi(), "proactive");
 export const paths = (dir = PROACTIVE_DIR) => ({
 	dir,
 	log: join(dir, "daemon.log"),
@@ -185,7 +186,7 @@ export const publicItem = (i: Item) => ({ autonomy: i.autonomy ?? "", prepared: 
 
 /** The task a session gets for a loop: the loop, its brief so far, and how to leave progress behind. */
 export function actPrompt(it: Item, dir = PROACTIVE_DIR): string {
-	const cli = `${dir === join(homedir(), ".phi", "proactive") ? "" : `PHI_PROACTIVE_DIR=${dir} `}node ${daemonScript}`;
+	const cli = `${dir === join(userPhi(), "proactive") ? "" : `PHI_PROACTIVE_DIR=${dir} `}node ${daemonScript}`;
 	return `${it.session && it.status === "onit" ? `(Picked up again; earlier work is in Pi session ${it.session}.)\n\n` : ""}A proactive loop from ${it.source}${it.project ? ` (project: ${it.project})` : ""}:
 
 **${it.title}**

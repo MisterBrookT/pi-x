@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 import { readlinkSync } from "node:fs";
 import { cpus, homedir } from "node:os";
 import { basename, join } from "node:path";
+import { userPhi } from "../shared/phi-home.ts";
 
 const DAY = 86400_000;
 export const VIEWS = ["dev", "agents", "mac", "rhythm"] as const;
@@ -39,7 +40,7 @@ function readHost(): { running?: string; live?: string } {
 	const rel = (s: string) => /releases\/([^/]+)\//.exec(s)?.[1];
 	let ps = ""; try { ps = execFileSync("ps", ["-axo", "command="], { encoding: "utf8", timeout: 3000 }); } catch {}
 	const line = ps.split("\n").find(l => /plugins\/remote\/hub\/term-host\.ts/.test(l)) ?? "";
-	let live: string | undefined; try { live = basename(readlinkSync(join(homedir(), ".phi", "live"))); } catch {}
+	let live: string | undefined; try { live = basename(readlinkSync(join(userPhi(), "live"))); } catch {}
 	return { running: rel(line), live };
 }
 /** The installed `claude` (none on PATH or no answer: undefined) and the Claude Code version phi-anthropic names in its requests. */

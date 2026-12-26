@@ -18,6 +18,7 @@ import { claudeKeychainService, readClaudeToken } from "../../plugins/phi-anthro
 // Own account inventory: never route through the real ~/.phi accounts (their default lists ~/.claude-mbench first).
 // One login that follows CLAUDE_CONFIG_DIR, as these tests set it.
 process.env.PHI_HOME = await mkdtemp(join(tmpdir(), "phi-anthropic-home-"));
+process.env.PI_CODING_AGENT_DIR = join(process.env.PHI_HOME, "agent"); // @real skips the preload; the real ~/.pi/agent is not for a test
 await writeFile(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }] }));
 noClaudeLogin(process.env.PHI_HOME); // a test without its own stub finds no login, never the Mac's
 const provider = "phi-anthropic";
