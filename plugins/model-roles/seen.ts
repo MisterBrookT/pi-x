@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { clearRole, defaultList, readRoleModels, roleModelsFile, setRole, THINKING, type RoleModel } from "../shared/role-models.ts";
+import { sameProvider } from "../shared/provider-ids.ts";
 import { rolesOf, shownEntry, type ModelInfo } from "./state.ts";
 import { modelScope } from "../shared/model-scope.ts";
 
@@ -35,7 +36,7 @@ export async function modelRolesBody(sid?: string) {
 	const on = (m: RoleModel) => {
 		const now = shownEntry(m, infos);
 		if (now.id !== m.id) families[`${m.provider}/${m.id}`] = now.id;
-		return infos.some(x => x.provider === now.provider && x.id === now.id && x.signed);
+		return infos.some(x => sameProvider(x.provider, now.provider) && x.id === now.id && x.signed);
 	};
 	const roles: Record<string, (RoleModel & { signedIn: boolean })[]> = {}, defaults: Record<string, RoleModel[]> = {}, auto: string[] = [];
 	for (const role of rolesOf(table)) {
@@ -74,7 +75,7 @@ export async function saveRole(input: { role?: unknown; list?: unknown } | undef
 	if (typeof list === "string") return { error: list };
 	try {
 		const existing = readRoleModels().table[role] ?? [], models = sid ? await seenModels(sid) : [];
-		const same = (a: { provider: string; id: string }, b: { provider: string; id: string }) => a.provider === b.provider && a.id === b.id;
+		const same = (a: { provider: string; id: string }, b: { provider: string; id: string }) => sameProvider(a.provider, b.provider) && a.id === b.id;
 		const invalid = list?.find(m => !existing.some(e => same(e, m)) && !models.some(e => e.eligible === true && same(e, m)));
 		if (invalid) return { error: `${invalid.provider}/${invalid.id} is outside the available Pi model scope` };
 		if (list) setRole(role, list); else clearRole(role);

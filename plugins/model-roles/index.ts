@@ -11,6 +11,7 @@ import { modelScope, pluginEligibility } from "../shared/model-scope.ts";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { bindRoleHome, clearRole, defaultList, readRoleModels, setRole, type RoleModel } from "../shared/role-models.ts";
+import { currentKey, currentProvider, sameProvider } from "../shared/provider-ids.ts";
 import { hostServices } from "../shared/host-services.ts";
 import { interval } from "../shared/timers.ts";
 import { RoleApplier } from "./apply.ts";
@@ -38,7 +39,9 @@ function modelInfos(ctx: ExtensionContext, allowed: readonly { provider: string;
 	const available = reg.getAvailable();
 	const signed = new Set(available.map(m => `${m.provider}/${m.id}`));
 	const eligible = new Set(allowed.map(m => `${m.provider}/${m.id}`));
-	return reg.getAll().map(m => ({ provider: m.provider, id: m.id, name: m.name, signed: signed.has(`${m.provider}/${m.id}`), eligible: eligible.has(`${m.provider}/${m.id}`) }));
+	// A provider's other name resolves but is not offered: each model once, under the current name.
+	const all = reg.getAll(), keys = new Set(all.map(m => `${m.provider}/${m.id}`));
+	return all.filter(m => m.provider === currentProvider(m.provider) || !keys.has(currentKey(`${m.provider}/${m.id}`))).map(m => ({ provider: m.provider, id: m.id, name: m.name, signed: signed.has(`${m.provider}/${m.id}`), eligible: eligible.has(`${m.provider}/${m.id}`) }));
 }
 
 
@@ -60,8 +63,8 @@ export async function writeSeen(ctx: ExtensionContext) {
 
 /** Pi's /model <term>: an exact `provider/id` or id sets the model at once; anything else opens the selector searching it. */
 function exactMatch(term: string, models: readonly Model[]): Model | undefined {
-	const t = term.toLowerCase();
-	const hits = models.filter(m => `${m.provider}/${m.id}`.toLowerCase() === t || m.id.toLowerCase() === t);
+	const t = currentKey(term.toLowerCase());
+	const hits = models.filter(m => currentKey(`${m.provider}/${m.id}`).toLowerCase() === t || m.id.toLowerCase() === t);
 	return hits.length === 1 || new Set(hits.map(m => m.provider)).size === 1 ? hits[0] : undefined;
 }
 
@@ -102,7 +105,7 @@ export default function modelRoles(pi: ExtensionAPI, opts: { tickMs?: number; se
 			paint: theme as unknown as Paint,
 			save: (role: string, list: RoleModel[] | null) => {
 				try {
-				const same = (e: { provider: string; id: string }, m: RoleModel) => e.provider === m.provider && e.id === m.id;
+				const same = (e: { provider: string; id: string }, m: RoleModel) => sameProvider(e.provider, m.provider) && e.id === m.id;
 				const invalid = list?.find(m => !eligible.some(e => same(e, m)) && !table[role]?.some(e => same(e, m)));
 				if (invalid) throw new Error(`${invalid.provider}/${invalid.id} is outside the available Pi model scope`);
 				if (list) setRole(role, list); else clearRole(role);

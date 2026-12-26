@@ -2,6 +2,7 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir, resolveModelScopeWithDiagnostics, type ModelRuntime } from "@earendil-works/pi-coding-agent";
 
+import { sameProvider } from "./provider-ids.ts";
 import { resolveEntry } from "./role-models.ts";
 
 type Ref = { provider: string; id: string };
@@ -44,8 +45,10 @@ export function modelScope(file = join(getAgentDir(), "settings.json"), argv = p
 }
 
 /** `phi-anthropic/opus:medium` -> the newest Opus, by the rule models.yaml uses. Pi's own fuzzy match compares ids as text
- * (5-6 beats 5-10), so without this Auto could drop the model its role names. */
-function familyPattern(pattern: string, available: readonly Ref[]): string {
+ * (5-6 beats 5-10), so without this Auto could drop the model its role names. A provider's other name becomes the listed one. */
+function familyPattern(written: string, available: readonly Ref[]): string {
+	const name = written.slice(0, Math.max(0, written.indexOf("/"))), same = available.filter(m => sameProvider(m.provider, name));
+	const pattern = !same.length || same.some(m => m.provider === name) ? written : same[0]!.provider + written.slice(name.length);
 	const p = /^([^/:]+)\/([a-z]+)(:[a-z]+)?$/.exec(pattern);
 	return p ? `${key(resolveEntry({ provider: p[1]!, id: p[2]! }, available))}${p[3] ?? ""}` : pattern;
 }

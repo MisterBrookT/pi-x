@@ -64,6 +64,15 @@ test("a child given a model keeps it: the refused login ends it, no other model 
 	assert.deepEqual(notes(h), ["gpt-6.2-sol: login refused (cx)"]);
 });
 
+test("a child under the provider's other name says why its model is out", { timeout: 30000 }, async t => {
+	const other = pi => pi.registerProvider("pi-codex", { api: "openai-completions", baseUrl: "https://example.invalid", apiKey: "test", models: [model(SOL)] });
+	const { h } = await child(t, { model: `pi-codex/${SOL}` }, () => {
+		record(home, `pi-codex/${SOL}`, "cx", { kind: "limit", scope: "model", reset: Date.now() + 3600_000 });
+		throw new Error("usage limit reached");
+	}, [other]);
+	assert.deepEqual(notes(h), ["gpt-6.2-sol: limit reached (cx)"]);
+});
+
 test("a forked child follows its own role, not the role entry copied from its parent", { timeout: 30000 }, async t => {
 	const copied = pi => pi.on("session_start", () => pi.appendEntry("phi-agent", { role: "plain" }));
 	const { asked } = await child(t, launch(), () => {}, [copied]);

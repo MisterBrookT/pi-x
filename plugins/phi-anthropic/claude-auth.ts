@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { accounts, claudeKeychainService, forgetLoginStates, loginEnded, loginState, routable } from "../account/accounts.ts";
 import { noteNetworkFailure } from "../account/network-log.ts";
+import { PROVIDERS } from "../shared/provider-ids.ts";
 import { RENEWAL_REQUEST_MS, withRenewalLock } from "../shared/renewal-lock.ts";
 import { phiHome } from "../shared/phi-home.ts";
 
@@ -27,7 +28,7 @@ function profileAccountId(configDir?: string, anyState = false): string {
 	const matching = matchingAccounts(target);
 	const account = matching.find(a => routable(a)) ?? (anyState ? matching.find(a => !a.disabled && !loginState(a).ended) : undefined);
 	if (matching.length && !account && matching.some(a => !a.disabled && loginState(a).ended)) throw signedOut();
-	if (matching.length && !account) throw new Error("phi-anthropic: Claude account is not routable; enable a ready login without a recent organization denial.");
+	if (matching.length && !account) throw new Error("pi-anthropic: Claude account is not routable; enable a ready login without a recent organization denial.");
 	return account?.id ?? `profile-${createHash("sha256").update(target).digest("hex").slice(0, 16)}`;
 }
 
@@ -40,7 +41,7 @@ async function renewLocked(configDir: string | undefined, o: RenewOptions): Prom
 		// The account may be switched off, or its login end, while waiting.
 		fresh: async () => { profileAccountId(configDir, o.anyState); return isFresh(await readCredentialToken(configDir)); },
 		renew: () => refreshDirect(configDir, o),
-		busy: "phi-anthropic: Claude login renewal is busy; retry after the other process finishes.",
+		busy: "pi-anthropic: Claude login renewal is busy; retry after the other process finishes.",
 	});
 }
 
@@ -55,7 +56,7 @@ const AXIOS_VERSION = "1.15.2";
 
 /** The login has a fixed end (~30 days after `claude auth login`); refresh never extends it. */
 class LoginEndedError extends Error {}
-const signedOut = () => new LoginEndedError("phi-anthropic: Claude login ended (signed out). Sign in again: CLAUDE_CONFIG_DIR=<dir> claude auth login.");
+const signedOut = () => new LoginEndedError("pi-anthropic: Claude login ended (signed out). Sign in again: CLAUDE_CONFIG_DIR=<dir> claude auth login.");
 
 const renewals = new Map<string, Promise<void>>();
 async function renewWithClaude(configDir?: string, o: RenewOptions = {}): Promise<void> {
@@ -70,7 +71,7 @@ async function renewWithClaude(configDir?: string, o: RenewOptions = {}): Promis
 
 /** brook 12-19 (codex guard, Claude too): the login in a profile must be the account's email (`.claude.json` oauthAccount).
  * Another one is refused before any refresh, and so is a refresh answer naming another account; nothing is written. */
-const notRenewed = (dir: string, got: string | undefined, want: string) => new Error(`phi-anthropic: login in ${dir} is ${got || "unreadable"}, expected ${want}; not renewed`);
+const notRenewed = (dir: string, got: string | undefined, want: string) => new Error(`pi-anthropic: login in ${dir} is ${got || "unreadable"}, expected ${want}; not renewed`);
 async function expectedEmail(configDir: string | undefined, o: RenewOptions): Promise<string | undefined> {
 	const dir = resolve(configDir || join(homedir(), ".claude")), want = o.email ?? matchingAccounts(dir).find(a => !a.disabled && a.email)?.email;
 	if (!want) return undefined;
@@ -95,8 +96,8 @@ async function refreshDirect(configDir?: string, o: RenewOptions = {}): Promise<
 				headers: { "Content-Type": "application/json", Accept: "application/json, text/plain, */*", "User-Agent": `axios/${AXIOS_VERSION}` },
 				body: JSON.stringify({ grant_type: "refresh_token", refresh_token: oauth.refreshToken, client_id: CLIENT_ID, ...(scope ? { scope } : {}) }) });
 		} catch (cause) {
-			noteNetworkFailure("phi-anthropic", url, cause);
-			throw new Error("phi-anthropic: Claude login refresh could not reach Anthropic; retry shortly.", { cause });
+			noteNetworkFailure(PROVIDERS.anthropic.current, url, cause);
+			throw new Error("pi-anthropic: Claude login refresh could not reach Anthropic; retry shortly.", { cause });
 		}
 		const body = await res.json().catch(() => ({})) as Record<string, any>;
 		return { status: res.status, body };
@@ -110,7 +111,7 @@ async function refreshDirect(configDir?: string, o: RenewOptions = {}): Promise<
 		throw signedOut();
 	}
 	if (status < 200 || status >= 300 || typeof body.access_token !== "string" || typeof body.expires_in !== "number") {
-		throw new Error(`phi-anthropic: Claude login refresh failed (HTTP ${status}${typeof body.error === "string" ? ` ${body.error.slice(0, 40)}` : ""}).`);
+		throw new Error(`pi-anthropic: Claude login refresh failed (HTTP ${status}${typeof body.error === "string" ? ` ${body.error.slice(0, 40)}` : ""}).`);
 	}
 	await saveRefreshed(configDir, stored, body, want, o);
 }
@@ -130,7 +131,7 @@ async function saveRefreshed(configDir: string | undefined, stored: Awaited<Retu
 async function readCredential(configDir?: string): Promise<Record<string, any>> {
 	const raw = await readRaw(configDir);
 	try { const v = JSON.parse(raw); if (v && typeof v === "object") return v; } catch {}
-	throw new Error("phi-anthropic: Claude Code credentials are malformed. Sign in again with Claude Code.");
+	throw new Error("pi-anthropic: Claude Code credentials are malformed. Sign in again with Claude Code.");
 }
 
 /** `security` exits with this when the keychain has no such item: an answer, not a failed read. */
@@ -149,7 +150,7 @@ async function readRaw(configDir?: string): Promise<string> {
 		if (platform() === "darwin") return await readKeychain(claudeKeychainService(configDir));
 		return await readFile(join(configDir || join(homedir(), ".claude"), ".credentials.json"), "utf8");
 	} catch {
-		throw new Error("phi-anthropic: Claude Code credentials unavailable. Sign in with Claude Code, or set PHI_ANTHROPIC_API_KEY.");
+		throw new Error("pi-anthropic: Claude Code credentials unavailable. Sign in with Claude Code, or set PI_ANTHROPIC_API_KEY.");
 	}
 }
 
@@ -164,9 +165,9 @@ async function writeCredential(configDir: string | undefined, value: Record<stri
 			const { stdout } = await execFile("security", ["find-generic-password", "-s", service], { timeout: 5000 });
 			account = /"acct"<blob>="([^"]*)"/.exec(stdout)?.[1] ?? account;
 		} catch {}
-		if (/["\\\n]/.test(account + service)) throw new Error("phi-anthropic: unexpected keychain item name.");
+		if (/["\\\n]/.test(account + service)) throw new Error("pi-anthropic: unexpected keychain item name.");
 		await new Promise<void>((done, fail) => {
-			const child = execFileCallback("security", ["-i"], { timeout: 10_000 }, e => e ? fail(new Error("phi-anthropic: could not save the refreshed Claude login to the keychain.")) : done());
+			const child = execFileCallback("security", ["-i"], { timeout: 10_000 }, e => e ? fail(new Error("pi-anthropic: could not save the refreshed Claude login to the keychain.")) : done());
 			child.stdin!.end(`add-generic-password -U -a "${account}" -s "${service}" -X ${Buffer.from(json, "utf8").toString("hex")}\n`);
 		});
 		return;
@@ -187,7 +188,7 @@ export async function readClaudeToken(configDir = process.env.CLAUDE_CONFIG_DIR)
 	await renewWithClaude(configDir);
 	token = await readCredentialToken(configDir);
 	profileAccountId(configDir);
-	if (!fresh(token)) throw new Error("phi-anthropic: Claude Code token remains expired after renewal. Run Claude Code to renew your login.");
+	if (!fresh(token)) throw new Error("pi-anthropic: Claude Code token remains expired after renewal. Run Claude Code to renew your login.");
 	return token.value;
 }
 
@@ -196,7 +197,7 @@ async function readCredentialToken(configDir = process.env.CLAUDE_CONFIG_DIR): P
 	if (oauth && typeof oauth === "object" && loginEnded(oauth)) throw signedOut();
 	const token = oauth?.accessToken, expires = oauth?.expiresAt;
 	if (typeof token !== "string" || !token.startsWith("sk-ant-oat") || typeof expires !== "number" || !Number.isFinite(expires)) {
-		throw new Error("phi-anthropic: Claude Code OAuth credential is malformed. Sign in again with Claude Code.");
+		throw new Error("pi-anthropic: Claude Code OAuth credential is malformed. Sign in again with Claude Code.");
 	}
 	return { value: token, expires };
 }
@@ -212,16 +213,19 @@ export async function renewClaudeLogin(configDir: string | undefined, o: { margi
 	if (isFresh(before)) return { renewed: false, expires: before.expires };
 	await renewWithClaude(configDir, opts);
 	const after = await readCredentialToken(configDir);
-	if (!isFresh(after)) throw new Error("phi-anthropic: Claude login remains near its end after renewal.");
+	if (!isFresh(after)) throw new Error("pi-anthropic: Claude login remains near its end after renewal.");
 	return { renewed: true, expires: after.expires };
 }
+
+/** A paid API key from the environment, the new name first. */
+const apiKeyEnv = () => process.env.PI_ANTHROPIC_API_KEY || process.env.PHI_ANTHROPIC_API_KEY;
 
 /** Native provider auth runs in Pi's runtime, including globally installed Pi. */
 export const claudeAuth = {
 	name: "Claude Code",
 	async check({ signal }: { signal: AbortSignal }) {
 		signal.throwIfAborted();
-		if (process.env.PHI_ANTHROPIC_API_KEY) return { type: "api_key" as const, source: "configured API key" };
+		if (apiKeyEnv()) return { type: "api_key" as const, source: "configured API key" };
 		// Only confirm a live Claude Code login exists. An expired token is still "configured" (an ended login is not):
 		// renewal belongs to resolve() at request time. Renewing here made
 		// model switches fail when several sessions checked at once after the token expired.
@@ -240,12 +244,12 @@ export const claudeAuth = {
 	},
 	async resolve({ signal }: { signal: AbortSignal }) {
 		signal.throwIfAborted();
-		const explicit = process.env.PHI_ANTHROPIC_API_KEY;
+		const explicit = apiKeyEnv();
 		if (explicit) return { auth: { apiKey: explicit }, source: "configured API key" };
 		// This token only says "a Claude Code login exists": each request sends the login of the account it was given
 		// (stream.ts). So one unreadable login must not stop the turn: any account's token will do here.
 		const ready = accounts().filter(a => routable(a));
-		if (!ready.length) throw new Error("phi-anthropic: no routable Claude account ready. Sign in or enable an account.");
+		if (!ready.length) throw new Error("pi-anthropic: no routable Claude account ready. Sign in or enable an account.");
 		let apiKey: string | undefined, failure: unknown;
 		for (const account of ready) {
 			try { apiKey = await readClaudeToken(account.configDir); break; } catch (e) { failure = e; signal.throwIfAborted(); }

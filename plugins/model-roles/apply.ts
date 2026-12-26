@@ -16,6 +16,7 @@ function sessionEntries(ctx: ExtensionContext): Entries {
 	memo.set(sm, { leaf, value });
 	return value;
 }
+import { sameProvider } from "../shared/provider-ids.ts";
 import { entryFor, isRoleApply, launchModelPinned, pickForRole, readApplyStamp, roleList, withRoleApply } from "../shared/role-models.ts";
 
 const OVERRIDE_ENTRY = "phi-model-override";
@@ -94,7 +95,7 @@ export class RoleApplier {
 		if (at < 0 || (earlierOnly && at === 0)) return undefined;
 		const reg = ctx.modelRegistry as { getAvailable?: () => { provider: string; id: string }[]; getAll: () => { provider: string; id: string }[] };
 		const pick = pickForRole(sessionRole(ctx), (await pluginEligibility(reg, ctx.scopedModels)).models);
-		if (!pick || (earlierOnly ? indexIn(list, pick) >= at : pick.provider === ctx.model.provider && pick.id === ctx.model.id)) return undefined;
+		if (!pick || (earlierOnly ? indexIn(list, pick) >= at : sameProvider(pick.provider, ctx.model.provider) && pick.id === ctx.model.id)) return undefined;
 		const r = await this.applyRole(ctx);
 		return r.startsWith("no ") ? undefined : r;
 	}

@@ -90,7 +90,7 @@ test("registers an isolated Phi provider using Pi's current provider contract", 
   await registerPhiAnthropic({
     events: {},
     registerProvider(config) {
-      registration = { id: config.id, config };
+      if (config.id === "phi-anthropic") registration = { id: config.id, config };
     },
   });
 

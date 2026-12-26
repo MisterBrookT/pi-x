@@ -5,10 +5,10 @@ import type { AgentBeforeSettleEvent, ExtensionAPI } from "@earendil-works/pi-co
 import { pluginEligibility } from "../shared/model-scope.ts";
 import { interval } from "../shared/timers.ts";
 import { isAuto } from "../shared/auto-model.ts";
-import { PROVIDERS, bareModelStart, bothNames } from "../shared/provider-ids.ts";
+import { PROVIDERS, bareModelStart, bothNames, currentKey } from "../shared/provider-ids.ts";
 import { MODEL_NOTE, childRole, sessionRole } from "../shared/session-role.ts";
 import { decide, familyOf, live, type Model } from "./route-decide.ts";
-import { entryFor, readRoleModels, resolveEntry, roleList, setModelUsable } from "../shared/role-models.ts";
+import { entryFor, listed, readRoleModels, resolveEntry, roleList, setModelUsable } from "../shared/role-models.ts";
 import { dataDir } from "./store.ts";
 import { current, evidence, readEvents, record, reportAnswer, seats } from "./route-log.ts";
 import { AGY_PROVIDER, agyRequest } from "./agy-tools.ts";
@@ -31,7 +31,7 @@ const byProvider = (models: Model[]): Model[] => [...new Set(models.map(m => m.f
  * `catalog` is the available, scoped catalogue, not the full registry. */
 export function config(catalog: readonly Ref[] = [], role = PLAIN_ROLE): { chain: string[]; models: Model[]; notice?: string; skipped: string[] } {
 	const { table, error } = readRoleModels();
-	const keys = [...new Set((table[role] ?? []).map(m => resolveEntry(m, catalog)).map(m => `${m.provider}/${m.id}`))].filter(k => !isAuto(k));
+	const keys = [...new Set((table[role] ?? []).map(m => listed(resolveEntry(m, catalog), catalog)).map(m => `${m.provider}/${m.id}`))].filter(k => !isAuto(k));
 	const available = new Set(catalog.map(m => `${m.provider}/${m.id}`));
 	const skipped = keys.filter(k => !familyOf(k) || !available.has(k));
 	const models = byProvider(keys.filter(k => !skipped.includes(k)).map(k => ({ model: k, family: familyOf(k)! })));
@@ -53,7 +53,7 @@ function modelUsable(m: Ref, now = Date.now()): boolean {
 /** Why a model cannot run now: "login refused (dmind)", "limit reached (own)", one part for each account that is out. */
 function whyOut(model: string, now = Date.now()): string {
 	const accounts = evidence(now), family = familyOf(model), mine = new Set(accounts.filter(a => a.family === family).map(a => a.id));
-	const out = live(readEvents(home(), now), accounts, now).filter(e => mine.has(e.account) && (e.scope === "account" || e.model === model));
+	const out = live(readEvents(home(), now), accounts, now).filter(e => mine.has(e.account) && (e.scope === "account" || e.model === currentKey(model)));
 	return [...new Set(out.map(e => `${e.kind === "auth" ? "login refused" : "limit reached"} (${e.account})`))].join(", ");
 }
 /** The role entry's :thinking for a routed model; undefined = none set (the session's level applies). */
@@ -222,7 +222,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 		// brook 12-21: agy (antigravity-acp) has no account layer of its own: its quota answer is reported here, the same
 		// way phi-anthropic and phi-codex report theirs, so the limit holds until agy's reset and costs one request.
 		if (m.stopReason === "error" && was) reportAgy(was.modelKey, m.errorMessage, session);
-		const n = was ? readEvents(home()).filter(ev => ev.at >= was.at && ev.model === was.modelKey).length : 0;
+		const n = was ? readEvents(home()).filter(ev => ev.at >= was.at && ev.model === currentKey(was.modelKey)).length : 0;
 		const output = Array.isArray(m.content) && m.content.some((c: any) => (c.type === "text" && c.text) || c.type === "toolCall");
 		if (m.stopReason === "error" && was && (n || limited(m.errorMessage ?? ""))) failed = { id: e.messageEntryId, modelKey: was.modelKey, learned: n, output };
 		else { failed = undefined; if (m.stopReason !== "error") { hops = 0; if (was) noteMove(using, was.modelKey, `${splitModelKey(was.modelKey)[1]} works again`); } }

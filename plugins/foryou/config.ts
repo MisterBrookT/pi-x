@@ -1,5 +1,6 @@
 // brook 12-10 (repo split, PR 2): 4u's config part: the `foryou` section and its model roles.
 // Listed in shared/config.ts.
+import { PROVIDERS } from "../shared/provider-ids.ts";
 import { bool, list, num, obj, oneOf, str, type ConfigPart } from "../shared/config-nodes.ts";
 
 import { FORYOU_DEFAULTS, type ForyouSettings } from "./defaults.ts";
@@ -38,7 +39,7 @@ export const config: ConfigPart = {
 	// section 'feed') after Info, Board, Files. The inspector is phi's key: phi merges them by tab name.
 	defaults: { foryou: FORYOU_DEFAULTS, inspector: { tabs: [{ name: "Info", icon: "info", sections: ["foryou"] }, { name: "Feed", icon: "list", sections: ["feed"] }] } },
 	roles: {
-		"4u-round": { provider: "phi-codex", family: "luna", version: "newest" },
-		"helper-fallback": { provider: "phi-anthropic", family: "haiku", version: "newest" },
+		"4u-round": { provider: PROVIDERS.codex.current, family: "luna", version: "newest" },
+		"helper-fallback": { provider: PROVIDERS.anthropic.current, family: "haiku", version: "newest" },
 	},
 };

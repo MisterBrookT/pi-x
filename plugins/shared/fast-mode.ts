@@ -1,7 +1,7 @@
 // pi-x's own copy of phi's plugins/core/fast-mode.ts (2026-12-25): the same shared keys, so both see one state when phi is there.
 import { kvGet, kvSet } from "./phidb.ts";
 import { configParts } from "./config.ts";
-import { currentProvider } from "./provider-ids.ts";
+import { currentKey, currentProvider } from "./provider-ids.ts";
 export type FastModeTarget = "openai" | "anthropic" | "google";
 
 const stateKey = Symbol.for("@brooktang/pi-x/fast-mode");
@@ -24,7 +24,7 @@ export function setFastModeEnabled(value: boolean): void {
 
 // brook 11-14: a synced pick to Opus 5.5 showed "fast" in sessions that had not yet sent a request. A model Anthropic
 // rejected for fast mode is shared through phi.db kv "fast-fallbacks" (brook 11-20), so every session's footer agrees at once.
-function sharedFallbacks(): string[] { const v = kvGet("fast-fallbacks", []); return Array.isArray(v) ? v : []; }
+function sharedFallbacks(): string[] { const v = kvGet("fast-fallbacks", []); return Array.isArray(v) ? v.map(k => currentKey(String(k))) : []; }
 function writeShared(keys: string[]): void { try { kvSet("fast-fallbacks", keys); } catch { /* local set still holds it */ } }
 
 export function recordFastModeFallback(model: { provider?: string; id?: string }): void {
