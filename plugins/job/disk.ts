@@ -8,10 +8,10 @@
 // Beside the jobs of a session, `restart` is a note from whoever ends its Pi to start it again: its jobs go on (keepsJobs).
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { getShellConfig, type BashOperations } from "@earendil-works/pi-coding-agent";
 import { quietly } from "../shared/host-services.ts";
+import { pixHome } from "../shared/phi-home.ts";
 import { locked } from "../shared/index-db.ts";
 import { writable } from "../shared/phidb.ts";
 
@@ -20,7 +20,7 @@ const LOG_MAX = 64 * 2 ** 20, LOG_KEEP = 2 ** 20, FOLLOW_MS = 200, START_MS = 10
 export interface DiskJob { id: string; command: string; cwd: string; started: number; began?: number; timeout?: number; session?: string; file?: string }
 export type DiskState = { is: "waiting" } | { is: "running" } | { is: "ended"; code: number } | { is: "stopped"; why: string } | { is: "lost" };
 
-export const jobsRoot = () => join(process.env.PIX_HOME || join(homedir(), ".pix"), "jobs");
+export const jobsRoot = () => join(pixHome(), "jobs");
 /** The id a result carries and the job's processes are marked with. */
 export const folderId = (dir: string) => `${basename(dirname(dir))}/${basename(dir)}`;
 const text = (file: string) => { try { return readFileSync(file, "utf8"); } catch { return undefined; } };
