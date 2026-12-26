@@ -52,3 +52,14 @@ The foryou.db tables (items, lines, people, messages, rounds, sources, meta) are
 
 (4u source health is the `sources` table in `foryou.db`, section 1.)
 
+## Sessions, history and files
+
+| Store | Format | Holds | Writer / reader |
+|---|---|---|---|
+| `~/.pi/agent/chat/<name>/me.json`, `inbox/` | json, files | a session's board entry, and the messages it has not read yet | `chat/chat.ts` |
+| `~/.pi/agent/chat/log.md` | markdown | every chat message, in one transcript | `chat/chat.ts` / `health/lost-messages.ts` |
+| `~/.pi/agent/phi-resume/` (`PHI_RESUME_DIR`) | files | markers for a turn cut by a reload or restart | `resume/index.ts` |
+| `~/.phi/history.db` (`PHI_HISTORY_DB`) | sqlite | search index of past Pi sessions, and the tool-call times behind `/health` | `history/store.ts`, `health/time-store.ts` / `health/report.ts` |
+| `~/.phi/artifacts/images/` (`PHI_IMAGE_DIR`) | images | what `generate_image` made | `image-gen/index.ts` |
+| `~/.phi/runs/<id>.jsonl` | jsonl | a workflow run's log; only with workflows on | `agents/store.ts` |
+| session entries `phi-agent`, `phi-run` | Pi session file | the session's role; a subagent's run token | `agents/index.ts`, `agents/run.ts` |

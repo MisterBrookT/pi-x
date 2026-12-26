@@ -59,6 +59,7 @@ flowchart LR
 ## agents.config.ts
 
 The example below is the shape of the file in the agent dir (a plain `export default { ... }`); the repo ships none of it.
+A config file that is there and wrong is never skipped: `/agent` shows `<file>: <problem>` (`/agent pi` still works), and a run does not start.
 
 ```ts
 export default {

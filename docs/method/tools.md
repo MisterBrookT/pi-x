@@ -9,6 +9,8 @@
 | image-gen | `generate_image` | Through the Codex CLI |
 | history | `history_search`, `history_read` | SQLite index of past Pi sessions (`~/.phi/history.db`) |
 
+The `computer` tool needs its helper app, installed once: `plugins/computer/helper/README.md`.
+
 Tool exposure: everyday tools on, web included (parent and subagents); specialists `deferred`, found with Pi's `tool_search`. `/tool` is the one place for on / off / auto, saved in phi.db kv `tools`.
 
 ## Mac UI
