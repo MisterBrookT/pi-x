@@ -69,7 +69,7 @@ for (const vp of Object.keys(LAYOUTS)) test(`workspace inspector (${vp} ${LAYOUT
 		assert.equal(await page.isVisible("#inspector"), false, "⌘⇧I closes");
 		assert.equal(await page.evaluate(() => document.body.classList.contains("files-open")), false, "Files unchanged by ⌘⇧I");
 	} else {
-		await page.mouse.click(60, 300); await settle(page, 200);
+		await page.mouse.click(60, 120); await settle(page, 200);
 		assert.equal(await page.isVisible("#inspector"), false, "tap outside closes");
 	}
 	assert.deepEqual(errors, []);
@@ -141,7 +141,7 @@ for (const vp of Object.keys(LAYOUTS)) test(`workspace counts line (${vp} ${LAYO
 	await page.click('#wsStrip [data-insp-go="todo"]'); await settle(page, 200);
 	assert.equal(await page.isVisible("#inspector"), true);
 	assert.match(await page.textContent("#inspector"), /Todo[\s\S]*Cut the CSS/, "the todo detail is in the inspector");
-	if (vp === "iphone") { await page.mouse.click(60, 300); await settle(page, 200); } else { await page.keyboard.press("Meta+Shift+I"); await settle(page, 200); }
+	if (vp === "iphone") { await page.mouse.click(60, 120); await settle(page, 200); } else { await page.keyboard.press("Meta+Shift+I"); await settle(page, 200); }
 	await page.click('#wsStrip [data-insp-go="jobs"]'); await settle(page, 200);
 	assert.equal(await page.isVisible("#inspector"), true);
 	// Nothing to count: no line.
