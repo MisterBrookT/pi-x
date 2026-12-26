@@ -12,7 +12,7 @@
 ## When an alert comes
 
 - An alert goes to the session that owns the check, never to 4u. The owners are in `~/.phi/config/owners.json` (format: `owners.ts`); a check that is not listed goes to the lead. Without that file nobody is told, and `/health` says so in red.
-- The checks are in `runner.ts`, the memory and disk limits in `resources.ts`. Run them once by hand: `node plugins/health/runner.ts`.
+- The checks are in `runner.ts`, the memory and disk limits in `resources.ts`. A session whose own memory stays over 1.2 GB is told once per climb (`session-memory.ts`). Run them once by hand: `node plugins/health/runner.ts`.
 - A nightly failure keeps one issue per test file. At most 2 files a night are handed out, to the session that opened the PR that broke it, else to the repo's owner. Still broken 2 nights later, the lead is told once.
 - The first full index of agent time runs by hand: `node plugins/health/time-store.ts [days]`.
 
