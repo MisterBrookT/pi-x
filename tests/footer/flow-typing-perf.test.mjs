@@ -1,4 +1,5 @@
 // @area ui-mac @speed pr @deploy
+// @passes-on-base 2026-12-26: only lets a listed remote/ file have no read; that is red only against a phi without the read (#352)
 // brook 11-09: "Mac is very slow, at least the input box typing". A week-old session (34K entries) burned 60-80% CPU:
 // every keystroke repaints the footer, and the footer walked the whole session (getEntries copy + context usage)
 // on each paint. Typing must not depend on session length: under 16 ms per key in a 30K-entry session.
