@@ -1,8 +1,7 @@
 import { quiet } from "../shared/host-services.ts";
 import { accountHost, bindAccountHost } from "../account/store.ts";
 import { homedir } from "node:os";
-import { findPackageJSON } from "node:module";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 // phi-codex: Pi's own OpenAI Codex models and stream, with the login of the account each request is given
 // (account/route-decide.ts) out of several local Codex CLI homes, one per ChatGPT account. This plugin sends and reports
@@ -15,15 +14,14 @@ import { classifyCodex } from "../shared/route-outcome.ts";
 import { accountOrder, reportAnswer } from "../account/route-log.ts";
 import { networkCause, noteNetworkFailure } from "../account/network-log.ts";
 import { codexToken } from "./codex-auth.ts";
+import { catalogDirs } from "../shared/pi-catalog.ts";
 import { PROVIDERS, registerNames } from "../shared/provider-ids.ts";
 
 // The current name; the provider is registered under both names (shared/provider-ids.ts) so old and new sessions resolve.
 export const PROVIDER_ID: string = PROVIDERS.codex.current;
-// pi-ai's real package dir, found by Node's resolver from this file. Pi's loader aliases the bare
-// "@earendil-works/pi-ai" specifier to an extension view, so neither a bare subpath import nor a path
-// relative to the loader works (Pi 1.5 looked under pi-coding-agent/dist/core/extensions/).
-const piAiDir = () => dirname(findPackageJSON("@earendil-works/pi-ai", import.meta.url)!);
-const piAi = async (rel: string) => import(pathToFileURL(join(piAiDir(), "dist", rel)).href);
+// Pi's loader gives extensions a reduced view of pi-ai without these files, so they are loaded by path, from the running Pi's
+// pi-ai (shared/pi-catalog.ts): our own copy is older, and its Codex models and stream with it.
+const piAi = async (rel: string) => import(pathToFileURL(join(catalogDirs()[0]!, "dist", rel)).href);
 type CodexStream = (model: any, context: any, options: any) => AsyncIterable<any>;
 let codexStreamSimple: CodexStream | undefined;
 const loadCodexStream = async (): Promise<CodexStream> => codexStreamSimple ??= (await piAi("api/openai-codex-responses.js")).streamSimple;
