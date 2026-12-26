@@ -10,10 +10,11 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { category, RULES, type Row } from "./time-classify.ts";
 import { locked, openIndex } from "../shared/index-db.ts";
+import { phiHome, userAgent } from "../shared/phi-home.ts";
 
 const MODEL_MAX_S = 600, CALL_MAX_S = 3600;
-const sessionsDir = () => process.env.PHI_SESSIONS_DIR ?? join(homedir(), ".pi", "agent", "sessions");
-const dbPath = () => process.env.PHI_HISTORY_DB ?? join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "history.db");
+const sessionsDir = () => process.env.PHI_SESSIONS_DIR ?? join(userAgent(), "sessions");
+const dbPath = () => process.env.PHI_HISTORY_DB ?? join(phiHome(), "history.db");
 
 let db: DatabaseSync | undefined, opened = "";
 function open(): DatabaseSync {

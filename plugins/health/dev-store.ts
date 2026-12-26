@@ -10,6 +10,7 @@ import type { DevRepo } from "./dev-repos.ts";
 import { githubLate, githubNight } from "./github-nightly.ts";
 import { nightSources, type Nightly as MacNight } from "./nightly-issues.ts";
 import { phiNightly, type Commit, type DevCache, type Nightly, type Pr, type RepoData, type Run } from "./dev.ts";
+import { phiHome } from "../shared/phi-home.ts";
 
 const DAY = 86400_000;
 const DEV_KEY = "health-dev";
@@ -36,7 +37,7 @@ export function nightlyOf(r: DevRepo, github = githubNight, repos = devRepos(), 
 	const g = github(r.slug), problem = [g?.problem, late(r.slug)].filter(Boolean).join("; ");
 	if (g) return { at: Date.parse(g.at), ok: g.ok && !problem, ...(g.ms === undefined ? {} : { ms: g.ms }), failed: g.breaks.map(f => f.replace(/^tests\//, "")), ...(problem ? { problem } : {}) };
 	if (r.name !== "phi") return undefined;
-	let log = ""; try { log = readFileSync(join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "logs/nightly.log"), "utf8").slice(-400_000); } catch { /* no log: no duration */ }
+	let log = ""; try { log = readFileSync(join(phiHome(), "logs/nightly.log"), "utf8").slice(-400_000); } catch { /* no log: no duration */ }
 	return phiNightly(nightSources(repos, github, kvGet<MacNight | undefined>("nightly", undefined)).find(s => !s.source)?.night, log);
 }
 
