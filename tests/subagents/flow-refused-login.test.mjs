@@ -8,13 +8,15 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PROVIDERS } from "../../plugins/shared/provider-ids.ts";
+const CLAUDE = PROVIDERS.anthropic.current, AUTO_ID = PROVIDERS.auto.current;
 delete process.env.PHI_AGENT;
 const home = process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-refused-login-"));
 process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "phi-refused-agent-"));
 writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }, { id: "cx", label: "cx", provider: "codex", dir: home }] }));
 writeFileSync(join(home, "auth.json"), "{}");
-const OPUS = "claude-opus-5-5", SOL = "gpt-6.2-sol", AUTO = { provider: "phi-auto", id: "auto" };
-writeFileSync(join(home, "models.yaml"), `plain:\n  - phi-anthropic/${OPUS}\nscout:\n  - phi-codex/${SOL}:high\n  - phi-anthropic/${OPUS}:high\n`);
+const OPUS = "claude-opus-5-5", SOL = "gpt-6.2-sol", AUTO = { provider: AUTO_ID, id: "auto" };
+writeFileSync(join(home, "models.yaml"), `plain:\n  - ${CLAUDE}/${OPUS}\nscout:\n  - phi-codex/${SOL}:high\n  - ${CLAUDE}/${OPUS}:high\n`);
 const { piSession, say } = await import("../helpers/pi-session.mjs");
 const { record } = await import("../../plugins/account/route-log.ts");
 const { logClear } = await import("../../plugins/shared/phidb.ts");
@@ -23,10 +25,10 @@ const { subagentRequest } = await import("../../plugins/subagents/simple-subagen
 
 const model = id => ({ id, name: id, reasoning: true, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 1000 });
 const providers = pi => {
-	pi.registerProvider("phi-anthropic", { api: "openai-completions", baseUrl: "https://example.invalid", apiKey: "test", models: [model(OPUS)] });
+	pi.registerProvider(CLAUDE, { api: "openai-completions", baseUrl: "https://example.invalid", apiKey: "test", models: [model(OPUS)] });
 	pi.registerProvider("phi-codex", { api: "openai-completions", baseUrl: "https://example.invalid", apiKey: "test", models: [model(SOL)] });
 };
-const opus = { provider: "phi-anthropic", id: OPUS }, parent = { model: opus, thinking: "high", available: [AUTO, opus, { provider: "phi-codex", id: SOL }] };
+const opus = { provider: CLAUDE, id: OPUS }, parent = { model: opus, thinking: "high", available: [AUTO, opus, { provider: "phi-codex", id: SOL }] };
 const launch = (task = {}, p = parent) => subagentRequest({ action: "start", tasks: [{ agent: "scout", task: "look", ...task }] }, p);
 
 /** What pi-subagents gives a child: PI_SUBAGENT_CHILD, the launch's bindings as canonical JSON, and the launch model. */
@@ -50,9 +52,9 @@ const solRefused = m => { if (m.provider !== "phi-codex") return;
 
 test("a login refused at the first call: the child moves to its role's next model and answers", { timeout: 30000 }, async t => {
 	const { asked, h } = await child(t, launch(), solRefused);
-	assert.deepEqual(asked, [`phi-codex/${SOL}`, `phi-anthropic/${OPUS}`]);
+	assert.deepEqual(asked, [`phi-codex/${SOL}`, `${CLAUDE}/${OPUS}`]);
 	assert.equal(h.session.messages.at(-1).stopReason, "stop");
-	assert.equal(`${h.session.model.provider}/${h.session.model.id}`, "phi-auto/auto", "the child's own model never changes, which pi-subagents would fail");
+	assert.equal(`${h.session.model.provider}/${h.session.model.id}`, `${AUTO_ID}/auto`, "the child's own model never changes, which pi-subagents would fail");
 	assert.deepEqual(notes(h), ["moved from gpt-6.2-sol to claude-opus-5-5: login refused (cx)"]);
 });
 
@@ -82,7 +84,7 @@ test("a forked child follows its own role, not the role entry copied from its pa
 test("several children: each gets its own role; without Auto in the session the pick is used as before", () => {
 	const two = subagentRequest({ action: "start", tasks: [{ agent: "scout", task: "a" }, { agent: "scout", task: "b", model: OPUS }] }, parent).options.script;
 	const [a, b] = JSON.parse(/runs\.all\((.*)\);/.exec(two)[1]);
-	assert.match(a.model, /^phi-auto\/auto:/); assert.deepEqual(a.extensionBindings, { "phi.role/1": { role: "scout" } });
+	assert.match(a.model, new RegExp(`^${AUTO_ID}/auto:`)); assert.deepEqual(a.extensionBindings, { "phi.role/1": { role: "scout" } });
 	assert.match(b.model, new RegExp(OPUS)); assert.equal(b.extensionBindings, undefined);
 	const plain = launch({}, { ...parent, available: parent.available.slice(1) });
 	assert.equal(plain.model, `phi-codex/${SOL}:high`); assert.equal(plain.options, undefined);
@@ -92,7 +94,7 @@ test("a login refused in the middle of a task: the finished tool call is kept an
 	const mark = join(home, "ran.txt");
 	const { asked, h } = await child(t, launch(), (m, index) => index === 0
 		? { content: [{ type: "toolCall", id: "t1", name: "bash", arguments: { command: `echo ran >> ${mark}; echo saved-result` } }] } : solRefused(m));
-	assert.deepEqual(asked, [`phi-codex/${SOL}`, `phi-codex/${SOL}`, `phi-anthropic/${OPUS}`]);
+	assert.deepEqual(asked, [`phi-codex/${SOL}`, `phi-codex/${SOL}`, `${CLAUDE}/${OPUS}`]);
 	assert.equal(readFileSync(mark, "utf8"), "ran\n");
 	const last = h.requests.at(-1).messages.filter(m => m.role === "toolResult");
 	assert.equal(last.length, 1); assert.match(JSON.stringify(last[0]), /saved-result/, "the next model gets the result");
@@ -106,6 +108,6 @@ test("a child whose first model works again says that it moved back", { timeout:
 		logClear("route-event", home); // the login works again
 		return index === 1 ? { content: [{ type: "toolCall", id: "t1", name: "bash", arguments: { command: "echo x" } }] } : undefined;
 	});
-	assert.deepEqual(asked, [`phi-codex/${SOL}`, `phi-anthropic/${OPUS}`, `phi-codex/${SOL}`]);
+	assert.deepEqual(asked, [`phi-codex/${SOL}`, `${CLAUDE}/${OPUS}`, `phi-codex/${SOL}`]);
 	assert.deepEqual(notes(h), ["moved from gpt-6.2-sol to claude-opus-5-5: login refused (cx)", "moved from claude-opus-5-5 to gpt-6.2-sol: gpt-6.2-sol works again"]);
 });
