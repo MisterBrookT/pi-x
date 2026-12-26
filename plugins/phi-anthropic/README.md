@@ -19,5 +19,5 @@ A keychain read that fails (not "no such item") is tried once more after 0.3 s b
 
 ## Ownership
 
-- **Writes:** ~/.phi/claude-renew-*.lock (token renew lock), refreshed tokens into Claude Code's own credential (keychain item or .credentials.json), account picks/usage through plugins/account (~/.phi/accounts*.json).
-- **Check:** `npm --prefix ~/.phi/live run doctor`; `node scripts/smoke-phi-anthropic.mjs`; `node scripts/test-run.mjs --area models`.
+- **Writes:** ~/.phi/claude-renew-*.lock (token renew lock), refreshed tokens into Claude Code's own credential (keychain item or .credentials.json), account picks/usage through plugins/account (phi.db kv).
+- **Check:** `npm --prefix ~/.phi/live run doctor`; `node scripts/smoke-phi-anthropic.mjs`; `node scripts/test.mjs tests/phi-anthropic/*.test.mjs`.

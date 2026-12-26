@@ -1,6 +1,6 @@
 # subagents
 
-The `subagent` tool (pi-subagents behind a small start/status/steer/stop contract), worker/scout roles, helper lines, LSP.
+The `subagent` tool (pi-subagents behind a small start/status/steer/stop/close contract), worker/scout roles, helper lines, LSP.
 
 ## How it is built
 
@@ -12,4 +12,4 @@ Files: `active-tool.ts`, `child.ts`, `fleet-line.ts`, `index.ts`, `open-runs.ts`
 ## Ownership
 
 - **Writes:** ~/.pi/agent/extensions/subagent/config.json (Phi's settings for pi-subagents: quiet notices, toolActivation eager; `subagent-settings.ts`). pi-subagents writes its run dirs.
-- **Check:** `npm --prefix ~/.phi/live run doctor` (session tools, subagent config); `node ~/.phi/live/scripts/smoke-session.mjs` (starts two real helpers); `node scripts/test-run.mjs --area job/subagents`.
+- **Check:** `npm --prefix ~/.phi/live run doctor` (session tools, subagent config); `node ~/.phi/live/scripts/smoke-session.mjs` (starts two real helpers); `node scripts/test.mjs tests/subagents/*.test.mjs`.

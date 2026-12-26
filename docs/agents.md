@@ -178,8 +178,8 @@ Two tiers: **meta sessions lead sessions; any session orchestrates its own subag
 - **desk** (brook 12-16): one session above every meta, for brook's overall status talks. `/session desk` makes the
   current session the desk; there is exactly one (phi.db kv `desk`): a second `/session desk` takes it, the old desk
   goes back to plain pi at its next input or within 15 s (`plugins/agents/desk.ts`). Taking the desk sets the parent of
-  every live meta with no parent (or the old desk as parent) to the desk through the hub's parent links (`POST
-  /api/groups/parent`); a meta brook dragged elsewhere stays. The desk itself never has a parent (one started from another
+  every live meta to the desk through the hub's parent links (`POST /api/groups/parent`), also one brook dragged
+  elsewhere. The desk itself never has a parent (one started from another
   session's bash is cleared), and it places metas again on each tick, so one not yet on the hub is placed within 15 s. A session that becomes meta while a desk exists goes under
   it. Its prompt (`roles/prompts/desk.md`, private config) reads every meta's state live (hub `/api/groups`, the chat board, each meta's last
   report), answers brook's overall questions in one line per area, and passes work to the right meta; it does no repo
@@ -241,15 +241,15 @@ phi session with a subagent killed mid-run.
 ## The 4u list without a 4u session (brook 12-14)
 
 The 4u session (`phi-foryou`) is gone; nothing starts it. The 4u daemon keeps reading mail and chats onto the 4u list, and
-the list's page and strip stay. A prompt from the list (Reply now or Show on an ask, a multi-select answer, a
-filtered batch brought back) goes, in this order (`plugins/foryou/route.ts`):
+the list's page and strip stay. A prompt from the list (Reply now or Show on an ask, a multi-select answer) goes, in this
+order (`plugins/foryou/route.ts`):
 
 1. the meta session over the item's area: the item's line, source, adding session or intake sender, matched by name to a
    live session, then up the board's parents (brook's drag included) to its top meta session;
 2. else the session brook has open (the page sends its id);
 3. else nowhere: the hub answers 503 and the item stays on the list.
 
-The `4u.md` rules card stays on the Memory page (brook edits it); no session loads it now.
+A filtered batch brought back goes only to the session brook has open; with none open the hub answers 503.
 
 ## Open (decide later)
 

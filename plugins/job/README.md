@@ -13,5 +13,5 @@ Files: `adopt-running.ts`, `config.ts`, `index.ts`, `memory.ts`, `slots.ts`, `su
 
 ## Ownership
 
-- **Writes:** nothing of its own.
-- **Check:** `npm --prefix ~/.phi/live run doctor` (subagent config line); `node scripts/test-run.mjs --area job/subagents`.
+- **Writes:** a pid and a .json file per running job in `phi-jobs/` in the system temp folder, removed when the job ends; the heavy slots in ~/.phi/slots/.
+- **Check:** `npm --prefix ~/.phi/live run doctor` (subagent config line); `node scripts/test.mjs tests/job/*.test.mjs`.
