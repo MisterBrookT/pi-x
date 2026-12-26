@@ -1,4 +1,5 @@
 // @area board @speed pr
+// @passes-on-base 2026-12-27: only sets up its tabs in config/inspector.json; phi #402 refuses a whole tab list over the API
 // tools 2026-12-26 (the /v2/ page goes, phi deletes it): the board moves to today's page as the inspector section `canvas`.
 // brook 2026-12-12: "perfect-freehand on a plain canvas; Apple Pencil pressure via pointer events, and mouse or finger; pen and
 // eraser, 3 colors, undo/redo, clear; pan and zoom ... strokes JSON plus a PNG in ~/.phi/boards ... syncs between devices".
@@ -6,7 +7,7 @@
 // session; a drawing that did not load cannot be drawn on, so it is never saved over. iPhone 402, iPad 1180, Mac 1440.
 import "../helpers/hermetic.mjs";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -21,7 +22,7 @@ const token = "b".repeat(32), headers = { authorization: `Bearer ${token}`, "con
 useBrowser();
 let hub, base, beat;
 const send = id => fetch(`${base}/agent/${id}`, { method: "PUT", headers, body: JSON.stringify({ name: id, named: true, cwd: dir, busy: false, messages: [{ id: "1", role: "user", text: `chat of ${id}` }] }) });
-const tabs = list => fetch(`${base}/api/inspector`, { method: "POST", headers, body: JSON.stringify({ tabs: list }) }).then(r => assert.ok(r.ok));
+const tabs = list => { mkdirSync(join(dir, "config"), { recursive: true }); writeFileSync(join(dir, "config/inspector.json"), JSON.stringify({ tabs: list })); };
 const INFO = { name: "Info", icon: "info", sections: ["info"] }, CANVAS = { name: "Canvas", icon: "doc", sections: ["canvas"] };
 const VIEWS = { iphone: { width: 402, height: 874 }, ipad: { width: 1180, height: 820 }, mac: { width: 1440, height: 900 } };
 const saved = id => { const f = join(dir, "boards", `session-${id}.json`); return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")).strokes : []; };
