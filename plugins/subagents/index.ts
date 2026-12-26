@@ -11,6 +11,7 @@ import { ensureSubagentActive } from "./active-tool.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import registerLsp from "@narumitw/pi-lsp/dist/index.ts";
 // brook 12-15: pi-subagents is the plain npm package (exact pin, no patch); Phi changes it only from this wrapper.
+import "./host-modules.ts"; // before pi-subagents: it then uses the running Pi, not a second one
 import registerSubagents from "pi-subagents";
 import { simplifySubagent } from "./simple-subagent.ts";
 import { supervisorDescription } from "./subagent-policy.ts";
