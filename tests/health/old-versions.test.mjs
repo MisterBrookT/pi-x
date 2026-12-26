@@ -112,3 +112,16 @@ test("a named session is not named again when another part of it falls behind, a
 	kvSet("health-old-versions", { ids: ["finbench-3 pi-x r1"], text: "told", run: "1" });
 	assert.deepEqual(await w.check(w.now + 310 * MIN), { fail: "told", run: "1" });
 });
+
+test("a named session that reopens on the live version and falls behind again later is named again", async t => {
+	const w = world(t); w.session(11, "finbench-3", { pi: "1.12.0", x: "r1", p: "r1" }); const r = await w.check(); assert.match(r.fail, /pi-x r1, live r2/);
+	w.end(11); w.session(21, "finbench-3", { pi: "1.12.0", at: w.now + HOUR }); assert.deepEqual(await w.check(w.now + HOUR), {});
+	w.link(w.pix, "r3", -2); assert.deepEqual(await w.check(w.now + 2.5 * HOUR), {}, "its own hour first");
+	const next = await w.check(w.now + 3 * HOUR); assert.notEqual(next.run, r.run); assert.match(next.fail, /finbench-3 .*: pi-x r2, live r3/);
+});
+
+test("two sessions behind at once are both named, in one message", async t => {
+	const w = world(t); w.session(11, "a", { pi: "1.12.0", x: "r1" }); w.session(12, "b", { pi: "1.12.0", p: "r1" });
+	const r = await w.check(); assert.match(r.fail, /^2 sessions/); assert.match(r.fail, /a \(VS Code, pid 11\): pi-x r1/); assert.match(r.fail, /b \(tmux phi-hub, pid 12\): phi r1/);
+	assert.deepEqual(await w.check(w.now + 2 * HOUR), r);
+});
