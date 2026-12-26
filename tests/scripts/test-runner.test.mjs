@@ -3,9 +3,12 @@
 // files the diff can affect (scripts/test-select.mjs). These cases run the runner; none reads its source or the workflows.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { runFiles } from "../../scripts/test-run.mjs";
 import { affected } from "../../scripts/test-select.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -25,6 +28,18 @@ test("a change to the 4u page picks the tests that open it, in CI and not in the
 	assert.deepEqual(picked(file), [page]);
 	assert.deepEqual(picked(file, { near: false, direct: true }), []);
 	assert.deepEqual(picked(["plugins/foryou/db.ts"]), []);
+});
+
+// 2026-12-26: the nightly said flow-hub-runs failed once and passed alone, without its error, so nobody could find the cause.
+test("a flaky file is printed with the error of its first run", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "flaky-")), file = join(dir, "once.test.mjs"), printed = [];
+	writeFileSync(file, `import test from "node:test"; import { existsSync, writeFileSync } from "node:fs";
+const ran = ${JSON.stringify(join(dir, "ran"))};
+test("once", () => { if (!existsSync(ran)) { writeFileSync(ran, ""); throw new Error("the first run's error"); } });
+`);
+	const r = await runFiles([file], { cwd: root, log: join(dir, "timings.jsonl"), print: s => printed.push(s) });
+	assert.deepEqual([r.ok, r.flaky, r.failed], [true, [file], []]);
+	assert.match(printed.join("\n"), /FLAKY .*passed alone\n[^]*the first run's error/);
 });
 
 // brook 2026-12-21 (dev-loop): workers ran the whole tier locally (6-11 min, 35-45% of runs) and the pre-commit ran the
