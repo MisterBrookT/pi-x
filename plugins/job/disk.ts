@@ -3,6 +3,7 @@
 //   job.json  what was asked for; `began` once it was started    pid   the shell's pid and start time (before the command runs)
 //   log       stdout and stderr, cut to its end above LOG_MAX   exit  the exit code (by rename, so never half a file)
 //   ended     why it was ended from outside: "stopped" (on purpose: never told), "timeout", or the limit it was over
+//   left      pids of its group that run on, because they are not surely its own or could not be asked about
 //   owner     the Pi that follows it                            told  the session file has its result
 // Beside the jobs of a session, `restart` is a note from whoever ends its Pi to start it again: its jobs go on (keepsJobs).
 import { execFileSync, spawn } from "node:child_process";
@@ -90,6 +91,13 @@ export function stopJob(dir: string, why = "stopped"): number[] | undefined {
 	return [];
 }
 
+/** Parts of a job that were not stopped, in words; undefined = none. */
+export const leftText = (dir: string): string | undefined => { const pids = text(join(dir, "left")); return pids ? `Not stopped, may still run: pid ${pids}` : undefined; };
+const noteLeft = (dir: string, pids: number[] | undefined) => {
+	const left = pids ?? [shellOf(dir)?.pid ?? 0].filter(Boolean); // undefined = ps never answered
+	if (left.length) put(join(dir, "left"), left.join(", "));
+};
+
 // The job's own shell: names itself, runs the command with its output in the log, and leaves the exit code.
 const RUN = `d=$1; shift
 printf '%s %s\\n' "$$" "$(LC_ALL=C TZ=UTC ps -o lstart= -p $$)" > "$d/pid.new" && mv "$d/pid.new" "$d/pid" || exit 1
@@ -153,12 +161,13 @@ export async function followJob(dir: string, o: { onData: (d: Buffer) => void; s
 	try {
 		for (let wait = 10; ; wait = Math.min(FOLLOW_MS, wait * 2)) {
 			const why = endNow(job, o.signal);
-			if (why && (stopJob(dir, why) || ++tries > STOP_TRIES)) { noteEnd(dir, why); log.read(); throw stopped(why); }
+			const left = why ? stopJob(dir, why) : undefined;
+			if (why && (left || ++tries > STOP_TRIES)) { noteLeft(dir, left); noteEnd(dir, why); log.read(); throw stopped(why); }
 			const s = state();
 			log.read();
 			if (s.is === "stopped") throw stopped(s.why);
 			if (s.is === "ended") return { exitCode: s.code };
-			if (s.is === "lost") { o.onData(Buffer.from("\n[lost: the job is gone and left no exit code]\n")); return { exitCode: null }; }
+			if (s.is === "lost") { noteLeft(dir, group(dir)?.pids ?? []); o.onData(Buffer.from("\n[lost: the job is gone and left no exit code]\n")); return { exitCode: null }; }
 			await new Promise<void>(done => { const t = setTimeout(quietly(done), wait); wake = () => { clearTimeout(t); done(); }; });
 		}
 	} finally { log.close(); o.signal?.removeEventListener("abort", onAbort); }

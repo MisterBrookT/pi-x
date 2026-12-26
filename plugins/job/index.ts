@@ -8,7 +8,7 @@ import { BACKGROUND_CHANGED, BACKGROUND_JOB_END, BACKGROUND_STATE_QUERY, backgro
 import { subagentSnapshot } from "./subagent-snapshot.ts";
 import { watchMemory, type TreeRead } from "./memory.ts";
 import { holdersText, isHeavy, takeSlot, type Slot } from "./slots.ts";
-import { claimJob, type DiskJob, diskOperations, endedBy, folderId, isTold, jobsRoot, keepsJobs, markTold, noteEnd, prepareJob, readJob, sessionJobs, shellPid } from "./disk.ts";
+import { claimJob, type DiskJob, diskOperations, endedBy, folderId, isTold, jobsRoot, keepsJobs, leftText, markTold, noteEnd, prepareJob, readJob, sessionJobs, shellPid } from "./disk.ts";
 import { readKnobs } from "../shared/config.ts";
 import { guard, hostServices, quietly } from "../shared/host-services.ts";
 import { existsSync } from "node:fs";
@@ -230,7 +230,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 		const exit = exitCode(job);
 		return { id: job.id, command: job.command.slice(0, 240), label: jobLabel(job.command), state: job.state, started: job.started, ...(job.ended ? { ended: job.ended } : {}), ...(exit !== undefined ? { exit } : {}), ...(last ? { last } : {}), ...(job.fullOutputPath ? { fullOutputPath: job.fullOutputPath } : {}), tail: job.output.slice(-16_000) };
 	};
-	const describe = (job: Job) => `Job ${job.id}: ${job.state}${job.killed ? ` (${job.killed})` : ""}\n${job.command.length > 240 ? `${job.command.slice(0, 240)}…` : job.command}`;
+	const describe = (job: Job) => `Job ${job.id}: ${job.state}${job.killed ? ` (${job.killed})` : ""}\n${job.dir && job.state !== "running" && leftText(job.dir) ? `${leftText(job.dir)}\n` : ""}${job.command.length > 240 ? `${job.command.slice(0, 240)}…` : job.command}`;
 	const result = (text: string, job?: Job) => ({
 		content: [{ type: "text" as const, text }],
 		details: job ? { id: job.id, state: job.state, fullOutputPath: job.fullOutputPath } : {},

@@ -6,7 +6,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claimJob, followJob, markTold, ownerOf, prepareJob, startJob, stateOf, stopJob } from "../../plugins/job/disk.ts";
+import { claimJob, leftText, followJob, markTold, ownerOf, prepareJob, startJob, stateOf, stopJob } from "../../plugins/job/disk.ts";
 import { leftJobs } from "../../plugins/job/left.ts";
 
 /** The Pi that started it is gone (here: this process). */
@@ -30,7 +30,11 @@ test("output, exit code and time limit; only brook can read the files", async ()
 test("a shell that was killed is lost, never completed; a reused pid is not the job", async () => {
 	const dir = start("echo half; sleep 30"), pid = await pidOf(dir); await until(() => readFileSync(join(dir, "log"), "utf8"));
 	process.kill(-pid, "SIGKILL"); const r = await follow(dir);
-	assert.equal(r.exitCode, null); assert.match(r.out, /half\n[^]*lost/);
+	assert.equal(r.exitCode, null); assert.match(r.out, /half\n[^]*lost/); assert.equal(leftText(dir), undefined, "nothing of it runs");
+	// tools 2026-12-26: parts that run on are named, not silent.
+	const half = start("sleep 30 & sleep 31"), sh = await pidOf(half); await until(() => members(sh) > 2);
+	process.kill(sh, "SIGKILL"); assert.equal((await follow(half)).exitCode, null); assert.match(leftText(half), /^Not stopped, may still run: pid \d+(, \d+)*$/);
+	for (const pid of leftText(half).match(/\d+/g)) assert.doesNotThrow(() => process.kill(Number(pid), 0)); process.kill(-sh, "SIGKILL");
 	const other = spawn("sleep", ["30"], { detached: true }), old = start("exit 0"); await follow(old);
 	try {
 		writeFileSync(join(old, "pid"), `${other.pid} Mon Jan  1 00:00:00 2024\n`); execFileSync("rm", [join(old, "exit")]);
