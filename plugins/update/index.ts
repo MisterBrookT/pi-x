@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, realpathSync, unlinkSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { VERSION, type ExtensionAPI, type ExtensionCommandContext, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { markResume } from "../resume/index.ts";
 import { backgroundState } from "../shared/background-state.ts";
 import { readKnobs } from "../shared/config.ts";
@@ -103,7 +103,7 @@ export default function update(pi: ExtensionAPI, o: UpdateOptions = {}) {
 		const main = ctx.mode !== "print" || open.size === 0;
 		open.add(self);
 		if (!main) return;
-		try { mkdirSync(dirname(record), { recursive: true }); writeFileSync(record, JSON.stringify({ pid: process.pid, root, name: pi.getSessionName() ?? "", loadedAt: now(), ...(process.env.PI_SUBAGENT_CHILD === "1" ? { child: true } : {}) })); noteAllOn(home); } catch { /* the next start writes it */ }
+		try { mkdirSync(dirname(record), { recursive: true }); writeFileSync(record, JSON.stringify({ pid: process.pid, root, pi: VERSION, name: pi.getSessionName() ?? "", loadedAt: now(), ...(process.env.PI_SUBAGENT_CHILD === "1" ? { child: true } : {}) })); noteAllOn(home); } catch { /* the next start writes it */ }
 		if (ctx.mode !== "tui" || typeof process.execve !== "function") return;
 		restoreDraft(ctx);
 		ticking = true;

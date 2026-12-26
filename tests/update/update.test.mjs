@@ -86,6 +86,7 @@ test("when phi has just asked for a reload it does not ask too, and looks again 
 
 test("the record names the version; a helper in the same process leaves it, a restart keeps it, a quit removes it", t => {
 	const x = setup(t); assert.deepEqual(sessionsOf(x.home), [{ pid: process.pid, root: join(x.home, "releases/v1"), name: "tools", loadedAt: x.clock.now }]);
+	assert.match(JSON.parse(readFileSync(x.record, "utf8")).pi, /^\d+\.\d+\.\d+/, "the running Pi's version (health/old-versions.ts)");
 	const before = readFileSync(x.record, "utf8"), helper = x.make("print"); helper.start(); helper.stop("quit"); assert.equal(readFileSync(x.record, "utf8"), before);
 	x.main.stop("reload"); assert.ok(existsSync(x.record)); x.main.start(); x.main.stop("quit"); assert.ok(!existsSync(x.record));
 });
