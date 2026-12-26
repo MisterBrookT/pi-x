@@ -1,4 +1,11 @@
 {
   "why": "Test files that were flaky (failed, then passed alone) in the PR gate or the nightly (scripts/quarantine.mjs). They still run in the gate, non-blocking, and in the nightly; out after 3 green nightlies in a row or with the fix PR, which removes the entry.",
-  "files": []
+  "files": [
+    {
+      "file": "tests/session/restart.test.mjs",
+      "at": "2026-12-26",
+      "pr": 166,
+      "why": "flaky in the gate: Error: target: jobs: 1. Refused without force:true. History, saved todos and running jobs survive; a job that waits for a heavy slot does not start. In-process workers stop, detached runs may continue"
+    }
+  ]
 }
