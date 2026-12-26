@@ -59,8 +59,6 @@ export interface Item extends Alert { autonomy?: "do" | "prepare" | "discuss"; a
 	/** A job card offered in a session: brook answers there (Do it / Discuss / No / Something else). */
 	suggest?: { session: string; name?: string; at: string; answer?: "do" | "discuss" | "no" | "notnow" | "else"; text?: string; answeredAt?: string; by?: string } }
 
-/** The daemon script: work sessions call its `note` verb to leave progress on a loop. */
-
 export const isOpen = (i: Pick<Item, "status">) => i.status === "pending" || i.status === "onit";
 /** Shown as "needs you": every pending loop. `now` is kept for callers; nothing is time-hidden any more. */
 export const needsYou = (i: Pick<Item, "status">, _now = Date.now()) => i.status === "pending";
