@@ -10,6 +10,9 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
+# A new Pi (scripts/pi-pin.mjs) is tried with everything: the nightly tier, and the macOS files in job mac.
+env:
+  TIER: ${{ startsWith(github.head_ref, 'deps/pi-') && 'nightly' || 'pr' }}
 jobs:
   # brook 2026-12-16 ("a normal PR's required CI check finishes under 3 min"): a helper change ran all 291 files in
   # one job, 7-9 min. The selected files split 3 ways; node_modules and chromium are cached on the lockfile; the aggregate
@@ -41,6 +44,8 @@ jobs:
         with:
           path: node_modules
           key: ${{ steps.nm.outputs.cache-primary-key }}
+      # Nightly files start `pi`: the one this repo is pinned to.
+      - run: echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       - if: matrix.shard == '1/3'
         run: npm run test:standalone
       - if: matrix.shard == '1/3'
@@ -52,7 +57,7 @@ jobs:
       # brook 12-14: Playwright only when a selected file needs a browser (most PRs touch no page).
       - id: sel
         run: |
-          n=$(node scripts/test.mjs --own --tier pr --browser --shard ${{ matrix.shard }} ${{ github.event_name == 'pull_request' && format('--affected --base {0}', github.event.pull_request.base.sha) || '' }} --list-browser | tail -1)
+          n=$(node scripts/test.mjs --own --tier ${{ env.TIER }} --browser --shard ${{ matrix.shard }} ${{ github.event_name == 'pull_request' && format('--affected --base {0}', github.event.pull_request.base.sha) || '' }} --list-browser | tail -1)
           echo "browser=$n" >> "$GITHUB_OUTPUT"; echo "browser files: $n"
       - id: pw
         if: steps.sel.outputs.browser != '0'
@@ -69,10 +74,10 @@ jobs:
           key: ${{ steps.pw.outputs.cache-primary-key }}
       # brook 12-14 (hub testing.md, the pr row): a PR runs the pr files its diff can affect; the whole tier when a shared
       # foundation (package files, the hermetic preload, this workflow) changed.
-      - run: node scripts/test.mjs --own --tier pr --browser --shard ${{ matrix.shard }} ${{ github.event_name == 'pull_request' && format('--affected --base {0}', github.event.pull_request.base.sha) || '' }} --flaky-out ${{ runner.temp }}/flaky.jsonl
+      - run: node scripts/test.mjs --own --tier ${{ env.TIER }} --browser --shard ${{ matrix.shard }} ${{ github.event_name == 'pull_request' && format('--affected --base {0}', github.event.pull_request.base.sha) || '' }} --flaky-out ${{ runner.temp }}/flaky.jsonl
       # New or changed tests must fail on the base's code, else they do not show what the PR changes (scripts/base-check.mjs).
       - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        run: node scripts/test.mjs --own --tier pr --browser --shard ${{ matrix.shard }} --affected --base ${{ github.event.pull_request.base.sha }} --base-check
+        run: node scripts/test.mjs --own --tier ${{ env.TIER }} --browser --shard ${{ matrix.shard }} --affected --base ${{ github.event.pull_request.base.sha }} --base-check
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -115,10 +120,11 @@ jobs:
           persist-credentials: false
       - run: npm ci --prefix .base --ignore-scripts --omit=dev --no-audit --no-fund
       - run: npm run link-base
+      - run: echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       # brook 12-14: Playwright only when a selected file needs a browser (most PRs touch no page).
       - id: sel
         run: |
-          n=$(node scripts/test.mjs --phi --tier pr --browser --shard ${{ matrix.shard }} ${{ github.event_name == 'pull_request' && format('--affected --base {0}', github.event.pull_request.base.sha) || '' }} --list-browser | tail -1)
+          n=$(node scripts/test.mjs --phi --tier ${{ env.TIER }} --browser --shard ${{ matrix.shard }} ${{ github.event_name == 'pull_request' && format('--affected --base {0}', github.event.pull_request.base.sha) || '' }} --list-browser | tail -1)
           echo "browser=$n" >> "$GITHUB_OUTPUT"; echo "browser files: $n"
       - id: pw
         if: steps.sel.outputs.browser != '0'
@@ -135,22 +141,45 @@ jobs:
           key: ${{ steps.pw.outputs.cache-primary-key }}
       # brook 12-14 (hub testing.md, the pr row): a PR runs the pr files its diff can affect; the whole tier when a shared
       # foundation (package files, the hermetic preload, this workflow) changed.
-      - run: node scripts/test.mjs --phi --tier pr --browser --shard ${{ matrix.shard }} ${{ github.event_name == 'pull_request' && format('--affected --base {0}', github.event.pull_request.base.sha) || '' }} --flaky-out ${{ runner.temp }}/flaky.jsonl
+      - run: node scripts/test.mjs --phi --tier ${{ env.TIER }} --browser --shard ${{ matrix.shard }} ${{ github.event_name == 'pull_request' && format('--affected --base {0}', github.event.pull_request.base.sha) || '' }} --flaky-out ${{ runner.temp }}/flaky.jsonl
       # New or changed tests must fail on the base's code, else they do not show what the PR changes (scripts/base-check.mjs).
       - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        run: node scripts/test.mjs --phi --tier pr --browser --shard ${{ matrix.shard }} --affected --base ${{ github.event.pull_request.base.sha }} --base-check
+        run: node scripts/test.mjs --phi --tier ${{ env.TIER }} --browser --shard ${{ matrix.shard }} --affected --base ${{ github.event.pull_request.base.sha }} --base-check
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: flaky-phi-${{ strategy.job-index }}
           path: ${{ runner.temp }}/flaky.jsonl
           if-no-files-found: ignore
+  # Only for a new Pi: the files that need macOS, with and without phi.
+  mac:
+    if: startsWith(github.head_ref, 'deps/pi-')
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      # Some of these tests start `pi`: the one this repo is pinned to.
+      - run: echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@v4
+        with:
+          repository: MisterBrookT/phi
+          ref: main
+          path: .base
+          persist-credentials: false
+      - run: npm ci --prefix .base --ignore-scripts --omit=dev --no-audit --no-fund
+      - run: npm run link-base
+      - run: npx playwright install chromium
+      - run: node scripts/test.mjs --mac --tier nightly --browser
   # The one required check (ruleset: `test`). brook 12-14 (hub testing.md rule 8): a file flaky in this gate goes to
   # tests/quarantine.json through a small auto-merge PR (scripts/quarantine.mjs); this gate still passes.
   test:
     name: test
     if: always()
-    needs: [shard, phi]
+    needs: [shard, phi, mac]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -159,7 +188,7 @@ jobs:
       actions: write
       statuses: write
     steps:
-      - run: '[ "${{ needs.shard.result }}" = "success" ] && [ "${{ needs.phi.result }}" = "success" ]'
+      - run: '[ "${{ needs.shard.result }}" = "success" ] && [ "${{ needs.phi.result }}" = "success" ] && [ "${{ needs.mac.result }}" != "failure" ] && [ "${{ needs.mac.result }}" != "cancelled" ]'
       - if: always() && github.event_name == 'pull_request'
         uses: actions/checkout@v4
       - if: always() && github.event_name == 'pull_request'
