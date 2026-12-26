@@ -1,4 +1,5 @@
 // @area health @speed commit
+// @passes-on-base the macOS-only test only moved into its own @mac file (phi 2026-12-26); no behaviour changed
 // 2026-12-25: phi's release job could stop without anyone being told. Rule: phi writes kv release-checked = {at, repo} when a
 // check ends normally; none for 30 min of awake time alerts phi once per outage, and once when checks are back.
 import test from "node:test";
@@ -9,7 +10,6 @@ import { join } from "node:path";
 
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "release-checks-"));
 const { applyResults, checkRelease, checkReleaseChecks, HEALTH } = await import("../../plugins/health/runner.ts");
-const { readWakeMs } = await import("../../plugins/health/resources.ts");
 const { deliverAlert } = await import("../../plugins/chat/alert.ts");
 
 const MIN = 60_000, HOUR = 60 * MIN, T = Date.parse("2026-12-25T12:00:00Z"), repo = "/work/phi";
@@ -53,8 +53,4 @@ test("phi is told once per outage and once when checks are back, also with a sle
 	const back = T + 13 * HOUR; await scan(back, back + MIN, { wokeAt }); await scan(back, back + 11 * MIN, { wokeAt });
 	assert.deepEqual(said, ["sent", "fixed"]);
 	await scan(back, back + HOUR, { wokeAt }); assert.deepEqual(said, ["sent", "fixed", "sent"], "a new outage is told again");
-});
-
-test("the wake time is read from macOS", { skip: process.platform !== "darwin" && "macOS only" }, () => {
-	const w = readWakeMs(); assert.ok(w > Date.parse("2020-01-01") && w <= Date.now(), String(w));
 });
