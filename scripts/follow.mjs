@@ -7,6 +7,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { lookPin, realPin } from "./pi-pin.mjs";
 import { pixHome } from "./update.mjs";
 
 const REPO = "https://github.com/MisterBrookT/pi-x.git", TRIES = 2, UPDATE_MS = 20 * 60_000;
@@ -44,11 +45,22 @@ async function real() {
 		load: () => existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {},
 		save: s => { mkdirSync(home, { recursive: true }); writeFileSync(`${file}.new`, JSON.stringify(s)); renameSync(`${file}.new`, file); },
 		update: sha => { const r = spawnSync(process.execPath, [join(here, "update.mjs"), sha], { encoding: "utf8", timeout: UPDATE_MS, env: { ...process.env, PIX_FOLLOW: "1" } }); return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error?.message ?? ""}` }; },
-		tell: async (sha, text) => {
-			const { deliverAlert } = await import("../plugins/chat/alert.ts"), { readOwners, repoOwner } = await import("../plugins/health/owners.ts");
-			await deliverAlert({ to: repoOwner(readOwners(), "pi-x"), from: "pix-follow", key: `pix-update:${sha.slice(0, 12)}`, text });
-		},
+		tell: (sha, text) => alertOwner("pix-follow", `pix-update:${sha.slice(0, 12)}`, text),
 		log: m => console.log(`[follow ${new Date().toISOString()}] ${m}`),
 	};
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await real().then(look).catch(e => { console.error(`[follow ${new Date().toISOString()}] ${String(e.message ?? e).split("\n")[0]}`); process.exitCode = 1; });
+async function alertOwner(from, key, text) {
+	const { deliverAlert } = await import("../plugins/chat/alert.ts"), { readOwners, repoOwner } = await import("../plugins/health/owners.ts");
+	await deliverAlert({ to: repoOwner(readOwners(), "pi-x"), from, key, text });
+}
+/** The Pi the tests run on (pi-pin.mjs), after the look at main: a problem there never holds an update. */
+async function pin() {
+	const { readConfig } = await import("../plugins/shared/config.ts");
+	return lookPin(realPin({ repo: REPO, home: pixHome(), enabled: () => readConfig().knobs.update.pin,
+		tell: (url, text) => alertOwner("pi-pin", `pi-pin:${url}`, text), log: m => console.log(`[pi-pin ${new Date().toISOString()}] ${m}`) }));
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+	const failed = name => e => { console.error(`[${name} ${new Date().toISOString()}] ${String(e.message ?? e).split("\n")[0]}`); process.exitCode = 1; };
+	await real().then(look).catch(failed("follow"));
+	await pin().catch(failed("pi-pin"));
+}
