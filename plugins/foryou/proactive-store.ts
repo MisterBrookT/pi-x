@@ -1,6 +1,6 @@
 // The one list, with IO. Every view (Mac 4u list, iPhone via the Remote hub)
 // reads and changes items only through here, so they always agree.
-import { allItems, closeItem, lastProblems, reopenItem, setOwner, type DbItem } from "./db.ts";
+import { allItems, closeItem, lastProblems, openItems, reopenItem, type DbItem } from "./db.ts";
 import { isOpen, needsYou, paths, publicItem, type Item } from "./proactive.ts";
 
 // brook 11-20: the one list is foryou.db items (db.ts); this maps a row to the old Item shape the views use.
@@ -11,9 +11,9 @@ export const asItem = (r: DbItem): Item => ({ ...(r.extra ?? {}), id: r.id, at: 
 	...(r.who ? { who: { name: r.who } } : {}), ...(r.closed_why ? { closedWhy: r.closed_why } : {}) } as Item);
 const readAll = (dir?: string): Item[] => allItems(dir).map(asItem);
 
-/** Every open loop, needs-you first then newest: what "@" in Pi offers. */
+/** Every open loop, needs-you first then newest. Read every 4 s by each session, so closed items stay unread. */
 export function readOpen(dir?: string, now = Date.now()): Item[] {
-	const all = readAll(dir).filter(isOpen).reverse();
+	const all = openItems(dir).map(asItem);
 	return [...all.filter(i => needsYou(i, now)), ...all.filter(i => !needsYou(i, now))];
 }
 
@@ -68,15 +68,4 @@ export function restoreItem(id: string, dir?: string): boolean {
 	if (!reopenItem(id, dir)) return false;
 	loopEvent({ id, status: "pending" });
 	return true;
-}
-
-/**
- * A Pi session takes a loop ("@" in Pi, or Do it): the loop is "on it", not done. It closes when
- * the chat shows it is finished (the judge closes it) or brook drops it.
- */
-export function takeItem(id: string, session: string, dir?: string, cwd?: string): Item | undefined {
-	const it = readAll(dir).find(i => i.id === id && isOpen(i));
-	if (!it) return undefined;
-	setOwner(id, session, cwd ?? "", dir); loopEvent({ id, status: "onit" });
-	return it;
 }

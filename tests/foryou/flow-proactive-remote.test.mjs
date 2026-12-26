@@ -47,7 +47,8 @@ test("hub: × on a card (answer no) closes it silently: nothing reaches any sess
   assert.equal(fyItems(dir).find(i => i.id === "a").status, "dismissed");
 });
 
-test("phone composer: typing @ suggests 4u items and a tap inserts the mention that is sent", async t => {
+// brook 2026-12-26: delete @foryou mentions.
+test("phone composer: @ offers no 4u items", async t => {
   const dir = await folder(t);
   fySeed(dir, [item("a1"), item("b2", { title: "Noel backtest" })].map(x => JSON.stringify(x)).join("\n") + "\n");
   const hub = await startRemoteHub({ token, port: 0, home: dir, plugins: [forYouHub({ dir })] });
@@ -62,18 +63,13 @@ test("phone composer: typing @ suggests 4u items and a tap inserts the mention t
   await page.addInitScript(() => { localStorage.phiRemoteSession = "s1"; });
   await page.goto(`${base}/#token=${token}`);
   await page.getByText("hello there").waitFor();
-  const list = page.getByRole("listbox", { name: "4u items" });
   await page.locator("#input").click();
-  await page.keyboard.type("check @");
-  await list.waitFor();
-  assert.equal(await list.getByRole("option").count(), 2);
-  await page.keyboard.type("noe");
-  assert.equal(await list.getByRole("option").count(), 1);
-  await list.getByRole("option").first().click();
-  assert.equal(await page.locator("#input").inputValue(), "check @foryou:b2 ");
-  assert.equal(await list.isHidden(), true);
-  await page.keyboard.type("x");
-  assert.equal(await list.isHidden(), true, "no list once the word is done");
+  await page.waitForFunction(() => (forYou.pending || []).length === 2);
+  for (const typed of ["check @", "noe"]) {
+    await page.keyboard.type(typed);
+    assert.equal(await page.locator("#mentionList").isHidden(), true, typed);
+  }
+  assert.equal(await page.locator("#input").inputValue(), "check @noe");
   assert.deepEqual(errors, []);
 });
 

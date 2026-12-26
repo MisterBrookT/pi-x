@@ -29,6 +29,7 @@ if (!realFile) {
     const home = `${own}/h`; mkdirSync(home, { mode: 0o700 });
     writeFileSync(`${home}/.gitconfig`, "[user]\n\tname = phi test\n\temail = test@phi.invalid\n[init]\n\tdefaultBranch = main\n");
     Object.assign(process.env, { HOME: home, PI_CODING_AGENT_DIR: `${home}/.pi/agent`, PHI_HOME: `${home}/.phi` });
+    delete process.env.PIX_HOME; // then it is ~/.pix of this home
     // brook 2026-12-18: the process that made them removes them on exit (47.5k leaked homes had piled up in TMPDIR).
     if (inside) process.on("exit", () => { try { rmSync(own, { recursive: true, force: true, maxRetries: 2 }); } catch {} });
   }

@@ -1,5 +1,5 @@
 // @area agents @speed commit
-// brook 12-13 (docs/agents.md, build step 2): "decide(state, event) -> { events, effects } with no I/O; a run's state is a
+// brook 12-13 (docs/agents.md): "decide(state, event) -> { events, effects } with no I/O; a run's state is a
 // replay of its append-only log; fan-out with maxConcurrency, tolerate, kept results and redo `only`; maxRounds on loops
 // -> partial; timeout/idle/crashed/failed/bad_result -> retry then catch; stale tokens ignored."
 import test from "node:test";

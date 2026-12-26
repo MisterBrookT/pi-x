@@ -6,6 +6,7 @@ export default {
 	entry: [
 		...all.entry.filter(e => !e.startsWith("tests/")),
 		"plugins/account/accounts-cli.ts", // run by hand (its README)
+		"plugins/foryou/daemon.ts", // the 4u daemon, started by launchd (dev.brook.phi-proactive)
 		"plugins/foryou/people-cli.ts", // `people` (npm run people:install)
 	],
 };

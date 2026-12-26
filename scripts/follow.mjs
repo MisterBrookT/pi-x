@@ -9,7 +9,8 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFil
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { lookPin, realPin } from "./pi-pin.mjs";
-import { pixHome, resolveCommit } from "./update.mjs";
+import { pixHome } from "../plugins/shared/phi-home.ts";
+import { resolveCommit } from "./update.mjs";
 
 const REPO = "https://github.com/MisterBrookT/pi-x.git", TRIES = 2, UPDATE_MS = 20 * 60_000;
 

@@ -1,4 +1,4 @@
-// brook 12-14 (docs/agents.md, build step 4): the session side of workflows. Opt-in: nothing here starts a run unless
+// brook 12-14 (docs/agents.md): the session side of workflows. Opt-in: nothing here starts a run unless
 // someone asks (`/run`, the `run` tool, the page's "Run workflow…") and `agents.workflows` is on.
 // - `finish`: registered only in a subagent (started by the hub with PHI_RUN=<run>:<state>:<token>); reports its result.
 // - `/run <workflow> <goal>`: starts a run with this session as its parent; `/run` lists; status, answer, cancel.

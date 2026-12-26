@@ -21,7 +21,6 @@ import { promptOrigin } from "./prompt-origin.ts";
 import { addItem, listItems, removeItem, updateItem } from "./items.ts";
 import { paths as proactivePaths } from "./proactive.ts";
 import { readOpen } from "./proactive-store.ts";
-import { expandForYou, withForYou } from "./foryou-mention.ts";
 import { dropLive, readLive } from "./live-strip.ts";
 import { bindStripHost, onStripChange, stripValue, stripWidth } from "../shared/strip-registry.ts";
 import "./registrations.ts";
@@ -200,7 +199,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		putInInput(ctx, `${text} `);
 	};
 	const check = async (ctx: any) => {
-		try { { const n = readOpen(deps.dir).filter(i => i.status === "pending").length; setStripPart("foryou", n ? ["foryou", summaryLine(n, readOpen(deps.dir).filter(i => i.status === "pending" && (i as { urgency?: number }).urgency).length)] : null); } } catch { /* the strip count is best effort */ }
+		try { const mine = readOpen(deps.dir).filter(i => i.status === "pending"); setStripPart("foryou", mine.length ? ["foryou", summaryLine(mine.length, mine.filter(i => (i as { urgency?: number }).urgency).length)] : null); } catch { /* the strip count is best effort */ }
 		if (showsStrip(ctx)) liveWidget(ctx);
 	};
 	const focusForYou = async (ctx: ExtensionContext) => {
@@ -273,13 +272,5 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		liveContext = undefined; liveFocus.reset();
 	});
 	pi.on("before_agent_start", (_event, ctx) => { apply(ctx); });
-	// "@foryou:<id>" in any session: completion in the input box, and the full loop on send.
-	pi.on("session_start", (_e, ctx) => { if (ctx.mode === "tui") ctx.ui.addAutocompleteProvider?.(current => withForYou(current, () => readOpen())); });
-	pi.on("input", (event, ctx) => {
-		// "@" makes this session the loop's home: later taps on the loop come back here.
-		let text = event.text;
-		try { text = expandForYou(text, ctx?.sessionManager?.getSessionId?.() ?? "pi", undefined, ctx?.cwd); } catch { /* list unreadable: keep text */ }
-		origin.input(event, text, ctx?.isIdle?.() ?? false);
-		return text !== event.text ? { action: "transform", text } : { action: "continue" };
-	});
+	pi.on("input", (event, ctx) => { origin.input(event, ctx?.isIdle?.() ?? false); return { action: "continue" }; });
 }
