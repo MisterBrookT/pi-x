@@ -1,4 +1,5 @@
 // @area ui-phone @speed pr
+// @passes-on-base 12-26 phone sheet (phi #371): only the tap that closes the inspector moved up; it works on the side panel and on the sheet
 // @passes-on-base brook 12-03 strip wording update (waits drop the quoted message, Mac row = phone strip); the failing-first check is tests/core/flow-mac-phone-strip.test.mjs
 // brook 11-25 (docs/workspace.md): "Inspector: Helpers and Cron jobs of the focused session. Toggle with ⌘⇧I (the only new
 // shortcut). iPhone: swipe in from the right edge, swipe right to close." (brook 12-08: a left swipe anywhere on the chat.) "Tap a helper: a chat tab opens with that helper's
@@ -69,7 +70,7 @@ for (const vp of Object.keys(LAYOUTS)) test(`workspace inspector (${vp} ${LAYOUT
 		assert.equal(await page.isVisible("#inspector"), false, "⌘⇧I closes");
 		assert.equal(await page.evaluate(() => document.body.classList.contains("files-open")), false, "Files unchanged by ⌘⇧I");
 	} else {
-		await page.mouse.click(60, 300); await settle(page, 200);
+		await page.mouse.click(60, 120); await settle(page, 200);
 		assert.equal(await page.isVisible("#inspector"), false, "tap outside closes");
 	}
 	assert.deepEqual(errors, []);
@@ -141,7 +142,7 @@ for (const vp of Object.keys(LAYOUTS)) test(`workspace counts line (${vp} ${LAYO
 	await page.click('#wsStrip [data-insp-go="todo"]'); await settle(page, 200);
 	assert.equal(await page.isVisible("#inspector"), true);
 	assert.match(await page.textContent("#inspector"), /Todo[\s\S]*Cut the CSS/, "the todo detail is in the inspector");
-	if (vp === "iphone") { await page.mouse.click(60, 300); await settle(page, 200); } else { await page.keyboard.press("Meta+Shift+I"); await settle(page, 200); }
+	if (vp === "iphone") { await page.mouse.click(60, 120); await settle(page, 200); } else { await page.keyboard.press("Meta+Shift+I"); await settle(page, 200); }
 	await page.click('#wsStrip [data-insp-go="jobs"]'); await settle(page, 200);
 	assert.equal(await page.isVisible("#inspector"), true);
 	// Nothing to count: no line.

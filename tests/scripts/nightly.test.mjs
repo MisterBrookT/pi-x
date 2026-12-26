@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -68,6 +68,20 @@ test("--mac picks the @mac files and only those", () => {
 	const mac = list("--mac"), isMac = f => /@mac\b/.test(readFileSync(join(root, f), "utf8").split("\n")[0]);
 	assert.ok(mac.length && mac.every(isMac));
 	assert.deepEqual(list().filter(isMac), process.platform === "darwin" ? mac : [], "elsewhere they are left to the macOS job");
+});
+
+// phi 2026-12-26: four tests skipped themselves on Linux in files without the tag, so no GitHub job ever ran them.
+/** Does a test in `code` leave itself out off macOS (skip:, t.skip or a return)? */
+const leavesLinux = code => {
+	const names = [...code.matchAll(/\b(\w+) = process\.platform === "darwin"/g)].map(m => `!${m[1]}\\b`), off = `(?:process\\.platform !== "darwin"${names.map(n => `|${n}`).join("")})`;
+	return new RegExp(`skip: ${off}|if \\(${off}\\) (?:return\\b|\\w+\\.skip\\()`).test(code);
+};
+test("a test that skips itself off macOS is in an @mac file, else no job runs it", () => {
+	for (const c of ['{ skip: process.platform !== "darwin" }', 'const a = 1, mac = process.platform === "darwin"; test("x", { skip: !mac && "why" }', 'if (process.platform !== "darwin") return;', 'if (process.platform !== "darwin") t.skip("x")']) assert.ok(leavesLinux(c), c);
+	for (const c of ['if (process.platform !== "darwin") writeFileSync(f, "x")', 'process.platform === "darwin" ? a : b']) assert.ok(!leavesLinux(c), c);
+	const files = readdirSync(join(root, "tests"), { recursive: true }).map(String).filter(f => f.endsWith(".test.mjs") && f !== "scripts/nightly.test.mjs");
+	const untagged = files.filter(f => { const code = readFileSync(join(root, "tests", f), "utf8"); return leavesLinux(code) && !/@mac\b/.test(code.split("\n")[0]); });
+	assert.deepEqual(untagged, [], "move that test into a small file with @mac on its first line");
 });
 
 test("--result writes the run as JSON", () => {

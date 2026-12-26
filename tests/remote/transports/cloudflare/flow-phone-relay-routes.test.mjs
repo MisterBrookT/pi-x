@@ -89,8 +89,7 @@ export function blockedRoutes(html) {
 test("every api route the phone page calls passes relayAllowed", () => {
 	assert.ok(phoneRoutes(remoteAppHtml).length > 50, "the scan finds the page's api calls");
 	// brook 12-13: Reveal in Finder / Open in VS Code act on the Mac itself; the phone hides them (base inspector PR 3).
-	// tools 2026-12-26: Settings > Behavior is gone here first; phi's page hides it on the 404 and drops the call later.
-	assert.deepEqual(blockedRoutes(remoteAppHtml).filter(r => !r.endsWith(" /api/behavior")), ["POST /api/reveal"]);
+	assert.deepEqual(blockedRoutes(remoteAppHtml), ["POST /api/reveal"]);
 });
 
 test("the relay route scan catches a page call missing from relayAllowed", () => {

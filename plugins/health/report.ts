@@ -10,6 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isBrookText } from "./rules.ts";
+import { phiHome } from "../shared/phi-home.ts";
 
 const BLOCK_MIN = 60, DIVE_GAP_MIN = 10, REST_ACTIVE_H = 2, CELL_MIN = 15;
 const MIN = 60_000, DAY = 24 * 60 * MIN;
@@ -17,7 +18,7 @@ const MIN = 60_000, DAY = 24 * 60 * MIN;
 export type Rows = { mine: number[]; agent: number[] };
 
 /** Read message times (ms) since `from`. */
-function readRows(from: number, db = process.env.PHI_HISTORY_DB ?? join(process.env.PHI_HOME ?? join(homedir(), ".phi"), "history.db")): Rows {
+function readRows(from: number, db = process.env.PHI_HISTORY_DB ?? join(phiHome(), "history.db")): Rows {
 	const d = new DatabaseSync(db, { readOnly: true });
 	try {
 		const since = new Date(from).toISOString();

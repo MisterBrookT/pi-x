@@ -1,4 +1,5 @@
 // @area models @speed nightly @real (12-02: needs real pi, keychain, ffmpeg or live runtime; fails without them on the DGX runner)
+// @passes-on-base the macOS-only test only moved into its own @mac file (phi 2026-12-26); no behaviour changed
 // @passes-on-base config PR 2a: fixture moved from the old accounts.json/knobs form to config.json (strict schema), behavior unchanged
 import "../helpers/real-temp.mjs";
 import assert from "node:assert/strict";
@@ -18,6 +19,7 @@ import { claudeKeychainService, readClaudeToken } from "../../plugins/phi-anthro
 // Own account inventory: never route through the real ~/.phi accounts (their default lists ~/.claude-mbench first).
 // One login that follows CLAUDE_CONFIG_DIR, as these tests set it.
 process.env.PHI_HOME = await mkdtemp(join(tmpdir(), "phi-anthropic-home-"));
+process.env.PI_CODING_AGENT_DIR = join(process.env.PHI_HOME, "agent"); // @real skips the preload; the real ~/.pi/agent is not for a test
 await writeFile(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }] }));
 noClaudeLogin(process.env.PHI_HOME); // a test without its own stub finds no login, never the Mac's
 const provider = "phi-anthropic";
@@ -105,22 +107,6 @@ test("models are available through real Pi enumeration without stored phi OAuth"
   const request = await h.runtime.prepareRequest(available.find(model => model.id === "claude-haiku-4-5"));
   assert.equal(request.options.apiKey, "sk-ant-oat01-test");
   assert.equal(await readFile(h.authPath, "utf8"), "{}");
-});
-
-test("security subprocess times out rather than hanging on a stalled Keychain", { skip: process.platform !== "darwin" }, async (t) => {
-  const h = await harness(t);
-  const old = process.env.CLAUDE_CONFIG_DIR;
-  process.env.CLAUDE_CONFIG_DIR = h.configDir;
-  t.after(() => { if (old === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = old; });
-  const bin = join(h.configDir, "security");
-  await writeFile(bin, "#!/bin/sh\nexec sleep 30\n");
-  await chmod(bin, 0o700);
-  const path = process.env.PATH;
-  process.env.PATH = `${h.configDir}:${path}`;
-  t.after(() => { process.env.PATH = path; });
-  const start = Date.now();
-  await assert.rejects(readClaudeToken(), /credentials unavailable/);
-  assert.ok(Date.now() - start < 15000, "every security call ends by its own timeout (3 s in accounts.ts, then 5 s and one 3 s retry)");
 });
 
 test("missing, malformed and expired Claude credentials yield safe actionable errors", async (t) => {

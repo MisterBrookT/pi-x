@@ -24,7 +24,7 @@ import { askFda, probeApp } from "./access.ts";
 import { checkGmailAuth, gmailProblem } from "./gmail-health.ts";
 import { foryouConfig, fallbackModel } from "./settings.ts";
 import "./state-log.ts";
-import { modelErrorStreak, askWithFallback, quotaProblem, takeBudget, BATCH_BUDGET } from "./model-call.ts";
+import { loginError, modelErrorStreak, roundModelError, askWithFallback, quotaProblem, takeBudget, BATCH_BUDGET } from "./model-call.ts";
 import { listItems, removeItem, updateItem } from "./items.ts";
 import { meetingsForBrook, wechatGroupMuted } from "./source-rules.ts";
 import { activeLines, sourceLine, endRound, expireItems, itemMessages, recentClosed, getCursor, getMeta, healthState, lastRounds, openItems, prune, saveHealth, seenByKind, setCursor, setMeta, setRoundTrace, sourceFailed, sourceOk, sourceRows, staleSources, startRound } from "./db.ts";
@@ -65,13 +65,13 @@ async function ask(prompt: string, model: string): Promise<string> {
 }
 
 /** Main model, or the Claude fallback while it is out of quota (rechecked every 30 min). */
-let quota: { model: string; since: string; at: number; fallbackOk: boolean } | undefined;
+let quota: { model: string; since: string; at: number; fallbackOk: boolean; login?: string } | undefined;
 async function judgeAsk(prompt: string, cfg: Config): Promise<string> {
 	const fallback = (cfg as { fallbackModel?: string }).fallbackModel ?? fallbackModel();
 	const cooling = !!quota && Date.now() - quota.at < 30 * 60_000;
 	try {
 		const r = await askWithFallback(ask, prompt, cfg.model, fallback, cooling);
-		if (r.quota) { if (!quota) log(`model: ${cfg.model} out of quota (${r.quota.error.slice(0, 120)}); using ${fallback}`); quota = { model: cfg.model, since: quota?.since ?? new Date().toISOString(), at: cooling ? quota!.at : Date.now(), fallbackOk: true }; }
+		if (r.quota) { const login = cooling ? quota!.login : loginError(r.quota.error); if (!quota) log(`model: ${cfg.model} ${login ? "login refused" : "out of quota"} (${r.quota.error.slice(0, 120)}); using ${fallback}`); quota = { ...(login ? { login } : {}), model: cfg.model, since: quota?.since ?? new Date().toISOString(), at: cooling ? quota!.at : Date.now(), fallbackOk: true }; }
 		else if (quota) { log(`model: ${cfg.model} works again`); quota = undefined; }
 		return r.out;
 	} catch (e) { if (quota) quota.fallbackOk = false; throw e; }
@@ -197,7 +197,7 @@ async function tick(cfg: Config) {
 		try { raw = await judgeAsk(prompt, cfg); fine.push("model"); }
 		catch (e) { ok = false; failed.push({ source: "model", error: (e as Error).message }); log(`round: model failed, cursors kept for the next round: ${(e as Error).message.slice(0, 200)}`); }
 		modelMs = Date.now() - t0;
-		recordModelError(failed.find(f => f.source === "model")?.error);
+		recordModelError(roundModelError(failed.find(f => f.source === "model")?.error, quota));
 		// An empty or unparseable reply is retried once (a model hiccup, not a verdict).
 		if (ok && !parseRound(raw)) { log(`round: unparseable reply (${raw.trim().slice(0, 80) || "empty"}), asking once more`); try { raw = await judgeAsk(prompt, cfg); } catch (e) { log(`round: retry failed: ${(e as Error).message.slice(0, 200)}`); } modelMs = Date.now() - t0; }
 		const v = ok ? parseRound(raw) : undefined;

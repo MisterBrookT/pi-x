@@ -7,8 +7,9 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { agentHome } from "../shared/phi-home.ts";
 
-const settingsPath = () => join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "settings.json");
+const settingsPath = () => join(agentHome(), "settings.json");
 type Default = { provider?: string; model?: string };
 const read = (p: string): Record<string, any> | undefined => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return undefined; } };
 const readDefault = (p = settingsPath()): Default => { const s = read(p); return { provider: s?.defaultProvider, model: s?.defaultModel }; };
