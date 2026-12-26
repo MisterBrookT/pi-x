@@ -3,7 +3,7 @@
 // this wraps the runtime's catalog lookup instead. INTERNAL: relies on ModelRegistry.runtime.models
 // (plain fields in Pi 1.3/1.4). Footer, compaction and dispatch all resolve models through it.
 // The number lives in the hub (brook 11-15: "base is 220k, codex and pi use it, claude use 1.5x"): hub/context.json,
-// linked to <pi dir>/context-limit.json by `./hub setup`. Fallback 220K if the file is missing or bad.
+// linked to <pi dir>/context-limit.json by `./hub setup`. Without the file: DEFAULT below.
 import { PROVIDERS, currentProvider } from "../shared/provider-ids.ts";
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";

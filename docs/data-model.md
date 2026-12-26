@@ -33,6 +33,13 @@ The foryou.db tables (items, lines, people, messages, rounds, sources, meta) are
 | `phi.db` kv `session-accounts` | sqlite | account each session last ran on | `account/accounts.ts` |
 | `phi.db` kv `route` | sqlite | current route printout (Kaji reads it); a stop has provider, model and account null, reason `Auto stopped` | `account/route-log.ts` |
 | `phi.db` log `route-event` | sqlite | one row per account failure | `account/route-log.ts` |
+| `phi.db` log `network-failure` | sqlite | dropped, timed out or refused connections, counted per hour and cause; routing never reads them | `account/network-log.ts` |
+| `phi.db` kv `account-check`, `account-poll` | sqlite | the last check after a sign-in; logins the usage poll could not read | `account/signin.ts` |
+| `phi.db` kv `claude-renew`, `codex-renew` | sqlite | the last failed renewal per account | `account/claude-renew.ts`, `account/codex-renew.ts` |
+| `~/.phi/models.yaml` | yaml (hand-edited, and `/model`) | the model list per role | `shared/role-models.ts` |
+| `~/.phi/models-apply.json`, `models-seen.json` | json | when each role was last saved; which models are signed in | `shared/role-models.ts`, `model-roles/seen.ts` |
+| `~/.pi/agent/context-limit.json` | json (hand-edited) | the context limit, with `overrides` per model | read by `account/context-cap.ts` |
+| session entry `phi-model-override` | Pi session file | a model picked in this session | `model-roles/apply.ts` |
 | `phi.db` kv `fast-fallbacks` | sqlite | fast-mode fallbacks | `core/fast-mode.ts` |
 | `phi.db` kv `desk` | sqlite | `{session, was}`: the desk session (one above every meta; "" = none) and the one before, whose metas move to a new desk | `agents/desk.ts` |
 | `usage-turns.jsonl` | jsonl | one line per model turn | `account/usage.ts:59` |
