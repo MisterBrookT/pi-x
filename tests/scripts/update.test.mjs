@@ -29,7 +29,7 @@ test("update switches to the new version; --back returns with no Pi, npm or git 
 });
 
 test("a cut install and a failed check switch nothing and leave no folder", async () => {
-	const t = setup(), v1 = t.commit(1); await update(t.home, undefined, t.o); t.commit(2);
+	const t = setup(), v1 = t.commit(1); await update(t.home, undefined, t.o); t.commit(2, "b");
 	await assert.rejects(update(t.home, undefined, { ...t.o, install: () => { throw new Error("npm was cut"); } }), /npm was cut/);
 	await assert.rejects(update(t.home, undefined, { ...t.o, check: async () => { throw new Error("no answer"); } }), /no answer/);
 	assert.equal(t.live(), v1); assert.deepEqual(t.kept(), [v1]);
