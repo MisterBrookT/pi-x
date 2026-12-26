@@ -1,4 +1,5 @@
 // @area ui-mac @speed commit
+// @passes-on-base it only allows phi to delete otty-sync.ts, and phi still has the file
 // brook 11-08: when a Pi exits (/quit, crash), its Otty tab closes too; the sidebar shows only live Pis.
 import test from "node:test";
 import assert from "node:assert/strict";
