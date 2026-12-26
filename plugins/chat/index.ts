@@ -198,7 +198,8 @@ export default function (pi: ExtensionAPI) {
     // brook 11-05: a card like a tool call (Pi's box): the sender on top, the message as markdown below (all of it,
     // as Pi shows it), and the reply line only when expanded (ctrl+o).
     const box = new Box(1, 1, (t: string) => theme.bg("customMessageBg", t));
-    box.addChild(new Text(theme.bold(n.from), 0, 0));
+    const sent = /^\[chat from "[^"]*", (sent [^\]]+)\]/.exec(String(message.content))?.[1];
+    box.addChild(new Text(theme.bold(n.from) + (sent ? theme.fg("dim", `  ${sent}`) : ""), 0, 0));
     box.addChild(new Markdown(n.text.trim(), 0, 0, getMarkdownTheme()));
     if (expanded) box.addChild(new Text(theme.fg("dim", replyLine(n.from)), 0, 0));
     return box;

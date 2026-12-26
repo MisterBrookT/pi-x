@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { createJiti } from "jiti";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "chat-old-home-"));
 const jiti = createJiti(import.meta.url);
-const { default: registerChat } = await jiti.import("../../plugins/chat/index.ts", {});
+const { default: registerChat, format } = await jiti.import("../../plugins/chat/index.ts", {});
 const { kvSet } = await jiti.import("../../plugins/shared/phidb.ts");
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, TURN = { triggerTurn: true, deliverAs: "steer" };
 const pad = n => String(n).padStart(2, "0");
@@ -68,4 +68,13 @@ test("a kept job result still starts its turn next to an old message", t => {
 		{ id: "k2", m: { customType: "phi-background", content: "Job 1: completed", display: true, details: { kept: "k2" } }, o: { triggerTurn: true, deliverAs: "followUp" } }]);
 	assert.deepEqual(r.got.map(g => g.o.triggerTurn), [true, true]);
 	assert.equal(r.got[1].text, "Job 1: completed");
+});
+
+test("the card on the Mac shows when old mail was sent; new mail shows only the sender", async () => {
+	const { initTheme } = await import("@earendil-works/pi-coding-agent"); initTheme?.("dark");
+	let render; registerChat({ events: { on() {}, emit() {} }, on() {}, registerTool() {}, registerMessageRenderer: (k, f) => { if (k === "phi-chat") render = f; }, sendMessage() {}, getSessionName: () => "x" });
+	const theme = { fg: (_c, s) => s, bg: (_c, s) => s, bold: s => s };
+	const card = at => { const n = { from: "ml", text: "hello", at }; return render({ details: n, content: format(n) }, { expanded: false }, theme).render(80).join("\n"); };
+	assert.match(card(Date.now() - 12 * DAY), /ml  sent \d\d-\d\d \d\d:\d\d, 12 days ago/);
+	assert.doesNotMatch(card(Date.now()), /sent|ago/);
 });
