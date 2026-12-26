@@ -2,14 +2,17 @@
 // @passes-on-base config PR 2a: fixture moved from the old accounts.json/knobs form to config.json (strict schema), behavior unchanged
 import "../helpers/real-temp.mjs";
 import assert from "node:assert/strict";
+import { realpathSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { noClaudeLogin } from "./fake-claude-login.mjs";
 import "../account/phi-host.mjs";
 import test from "node:test";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import registerPhiAnthropic from "../../plugins/phi-anthropic/index.ts";
+import { claudeModelsOf } from "./claude-models.mjs";
 import { claudeKeychainService, readClaudeToken } from "../../plugins/phi-anthropic/claude-auth.ts";
 
 // Own account inventory: never route through the real ~/.phi accounts (their default lists ~/.claude-mbench first).
@@ -31,6 +34,8 @@ async function harness(t) {
   await registerPhiAnthropic({ registerProvider: runtime.registerNativeProvider.bind(runtime) });
   return { runtime, authPath, configDir };
 }
+
+const onPath = name => { for (const d of process.env.PATH.split(delimiter)) { try { return pathToFileURL(realpathSync(join(d, name))).href; } catch { /* the next folder */ } } throw new Error(`no ${name} on PATH`); };
 
 async function credential(dir, token = "sk-ant-oat01-test", expiresAt = Date.now() + 3600000) {
   await writeFile(join(dir, ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: token, expiresAt } }));
@@ -95,7 +100,7 @@ test("models are available through real Pi enumeration without stored phi OAuth"
   }
   await credential(h.configDir);
   const available = await h.runtime.getAvailable(provider);
-  assert.equal(available.length, 16); // brook 11-12: + claude-fable-5-2; 11-27: Pi catalog adds haiku-5-5, sonnet-5-5
+  assert.deepEqual(available.map(m => m.id).sort(), await claudeModelsOf(import.meta.url));
   assert.ok(available.some(model => model.id === "claude-haiku-4-5"));
   const request = await h.runtime.prepareRequest(available.find(model => model.id === "claude-haiku-4-5"));
   assert.equal(request.options.apiKey, "sk-ant-oat01-test");
@@ -181,6 +186,7 @@ test("globally bundled Pi lists Phi models with isolated Claude credentials", as
     env.PATH = `${dir}:${env.PATH}`;
   }
   const { stdout, stderr } = await promisify(execFile)("pi", ["--no-extensions", "--extension", resolve("plugins/phi-anthropic/index.ts"), "--list-models", "phi-anthropic"], { env, timeout: 30000 });
-  assert.equal((stdout.match(/phi-anthropic/g) ?? []).length, 16);
+  const listed = stdout.split("\n").map(l => l.trim().split(/\s+/)).filter(([p]) => p === "phi-anthropic").map(([, id]) => id).sort();
+  assert.deepEqual(listed, await claudeModelsOf(onPath("pi")));
   assert.doesNotMatch(stderr, /warn|error|refresh/i);
 });

@@ -61,7 +61,7 @@ const OVERRIDES: Record<string, Partial<ModelSpec> & { compat?: Record<string, u
 	"claude-sonnet-4-5": { contextWindow: 1000000 },
 };
 /** Models Phi offers that the catalog does not list (yet). */
-const EXTRA: ModelSpec[] = [
+export const EXTRA: ModelSpec[] = [
 	// Pi 1.8.0 dropped it from its catalog (brook 12-04, nightly bump); Phi keeps offering it, 1M as before.
 	{ id: "claude-sonnet-4-5", name: "Claude Sonnet 4.5 (phi)", contextWindow: 1000000, maxTokens: 64000, cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 }, compat: { supportsStrictTools: true } },
 	{ id: "claude-mythos-5", name: "Claude Mythos 5 (phi)", contextWindow: 1000000, maxTokens: 128000, cost: { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 }, compat: { forceAdaptiveThinking: true, supportsTemperature: false, supportsStrictTools: true } },
