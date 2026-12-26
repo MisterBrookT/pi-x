@@ -14,9 +14,9 @@ function setup() {
 	const base = realpathSync(mkdtempSync(join(tmpdir(), "pix-update-"))), repo = join(base, "repo"), home = join(base, "pix");
 	const git = (...a) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { encoding: "utf8" }).trim();
 	mkdirSync(repo); git("init", "-q", "-b", "main");
-	const commit = n => { writeFileSync(join(repo, "v.txt"), String(n)); git("add", "."); git("commit", "-qm", `v${n}`); return git("rev-parse", "HEAD").slice(0, 12); };
+	const commit = (n, lock = "a") => { writeFileSync(join(repo, "v.txt"), String(n)); writeFileSync(join(repo, "package-lock.json"), lock); git("add", "."); git("commit", "-qm", `v${n}`); return git("rev-parse", "HEAD").slice(0, 12); };
 	const o = { repo, install: dir => mkdirSync(join(dir, "node_modules")), check: async () => {}, restartDaemon: () => undefined };
-	return { base, home, commit, o, live: () => basename(readlinkSync(join(home, "live"))), kept: () => readdirSync(join(home, "releases")).sort() };
+	return { base, home, commit, o, live: () => basename(readlinkSync(join(home, "live"))), kept: () => readdirSync(join(home, "releases")).sort(), deps: () => existsSync(join(home, "deps")) ? readdirSync(join(home, "deps")) : [] };
 }
 const back = (home, ...a) => spawnSync(process.execPath, [script, "--back", ...a], { encoding: "utf8", env: { HOME: home, PIX_HOME: home, PATH: "/nowhere" } });
 
@@ -44,6 +44,36 @@ test("old versions go, except one a session uses; an unreadable record keeps the
 	assert.deepEqual(sessionsOf(t.home).map(s => s.name), ["s"]);
 	record("{"); assert.deepEqual(prune(t.home), []);
 	rmSync(join(t.home, "run"), { recursive: true }); assert.deepEqual(prune(t.home).map(d => basename(d)), [all[0]]);
+});
+
+// 2026-12-26: a node_modules per version stayed in the memory of every session that reloaded in place.
+test("versions with the same package-lock.json share one node_modules; it goes with the last version that links to it", async () => {
+	const t = setup(), installs = [], o = { ...t.o, install: dir => { installs.push(dir); t.o.install(dir); } }, real = v => realpathSync(join(t.home, "releases", v, "node_modules"));
+	const v1 = t.commit(1); await update(t.home, undefined, o); const v2 = t.commit(2); await update(t.home, undefined, o);
+	assert.equal(real(v1), real(v2)); assert.equal(installs.length, 1);
+	mkdirSync(join(t.home, "run")); writeFileSync(join(t.home, "run", `${process.pid}.json`), JSON.stringify({ pid: process.pid, root: join(t.home, "releases", v1), name: "s" }));
+	const old = real(v1); for (let n = 3; n <= 6; n++) { t.commit(n, "b"); await update(t.home, undefined, o); }
+	assert.equal(installs.length, 2); assert.ok(!t.kept().includes(v2)); assert.ok(existsSync(old), "a session still runs v1"); assert.equal(t.deps().length, 2);
+	rmSync(join(t.home, "run"), { recursive: true }); t.commit(7, "b"); await update(t.home, undefined, o);
+	assert.ok(!existsSync(old)); assert.equal(t.deps().length, 1); assert.ok(existsSync(real(t.live())));
+});
+
+test("half-installed dependencies are never used, and go", async () => {
+	const t = setup(), half = dir => { mkdirSync(join(dir, "node_modules")); throw new Error("npm was cut"); }; t.commit(1);
+	await assert.rejects(update(t.home, undefined, { ...t.o, install: half }), /npm was cut/); assert.deepEqual(t.deps(), []);
+	await update(t.home, undefined, t.o); const [good] = t.deps();
+	// A Mac that went off in the middle leaves the folder itself: another lock's, so its own update does not meet it.
+	mkdirSync(join(t.home, "deps/0123.building-1/node_modules"), { recursive: true }); t.commit(2); await update(t.home, undefined, t.o);
+	assert.deepEqual(t.deps(), [good]);
+	// New dependencies that fail the check are installed again the next time.
+	t.commit(3, "b"); await assert.rejects(update(t.home, undefined, { ...t.o, check: async () => { throw new Error("no answer"); } }), /no answer/); assert.deepEqual(t.deps(), [good]);
+});
+
+test("--back works to a version with a node_modules of its own, and not to one whose dependencies are gone", async () => {
+	const t = setup(), v1 = t.commit(1); await update(t.home, undefined, t.o); const own = join(t.home, "releases", v1, "node_modules");
+	rmSync(own); mkdirSync(own); // as built before 2026-12-26
+	const v2 = t.commit(2, "b"); await update(t.home, undefined, t.o); assert.equal(back(t.home).status, 0); assert.equal(t.live(), v1);
+	rmSync(join(t.home, "deps"), { recursive: true }); assert.match(back(t.home, v2).stderr, /is not kept/); assert.equal(t.live(), v1);
 });
 
 test("two updates never run at once; a lock left by a dead process is taken over", async () => {

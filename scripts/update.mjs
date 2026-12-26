@@ -5,9 +5,12 @@
 //   node scripts/update.mjs --status        what is live, what --back goes to, which sessions still run another version, and the
 //                                           median time from a merge until every session runs it (logs/merge-to-sessions.jsonl)
 // A running session broke when its folder was updated in place, so a version's folder never changes once it is built. A build or
-// check that fails switches nothing. Only Node's own modules here: going back must work when nothing else does.
+// check that fails switches nothing. Versions with the same package-lock.json share one node_modules (~/.pix/deps): Node keeps every
+// module it loaded, by path, until the process ends, so a folder per version left 22 MB in a session at each reload in place
+// (2026-12-26: three sessions ran out of memory). Only Node's own modules here: going back must work when nothing else does.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -22,10 +25,11 @@ export const pixHome = (env = process.env) => env.PIX_HOME || join(homedir(), ".
 /** Real paths: a session records the real folder it runs from, and the two are compared. */
 const places = given => {
 	let home = given; try { home = realpathSync(given); } catch { /* not made yet */ }
-	return { releases: join(home, "releases"), live: join(home, "live"), previous: join(home, "live.previous"), run: join(home, "run"), mirror: join(home, "repo.git"), lock: join(home, "update.lock") };
+	return { releases: join(home, "releases"), deps: join(home, "deps"), live: join(home, "live"), previous: join(home, "live.previous"), run: join(home, "run"), mirror: join(home, "repo.git"), lock: join(home, "update.lock") };
 };
 const target = link => { try { return readlinkSync(link); } catch { return undefined; } };
-const isBuilt = dir => existsSync(join(dir, ".checked"));
+/** Checked, and its dependencies are there. */
+const isBuilt = dir => existsSync(join(dir, ".checked")) && existsSync(join(dir, "node_modules"));
 
 /** Point `link` at `dir` in one step: there is no moment without a link. */
 function point(link, dir) {
@@ -59,10 +63,32 @@ export function resolveCommit(home, want = "main", repo = process.env.PIX_REPO |
 
 const npmCi = dir => execFileSync("npm", ["ci", "--omit=dev", "--no-audit", "--no-fund"], { cwd: dir, stdio: ["ignore", "ignore", "inherit"], timeout: 600_000 });
 
-/** The folder of `sha`: its files and its dependencies. Built beside its final name, so a cut build is never taken for a version. */
+/** Link `dir`'s node_modules to the one of its package-lock.json and this Node, installed when it is new. Installed under another
+ *  name, so a cut install is never used. */
+function linkDeps(home, dir, install) {
+	const { deps } = places(home), lock = readFileSync(join(dir, "package-lock.json"));
+	const mine = join(deps, createHash("sha256").update(`${process.version} ${process.arch}\n`).update(lock).digest("hex").slice(0, 12));
+	if (!existsSync(mine)) {
+		const tmp = `${mine}.building-${process.pid}`;
+		rmSync(tmp, { recursive: true, force: true }); mkdirSync(tmp, { recursive: true });
+		try {
+			for (const f of ["package.json", "package-lock.json", ".npmrc"]) if (existsSync(join(dir, f))) copyFileSync(join(dir, f), join(tmp, f));
+			install(tmp); renameSync(tmp, mine);
+		} catch (e) { rmSync(tmp, { recursive: true, force: true }); throw e; }
+	}
+	symlinkSync(join(mine, "node_modules"), join(dir, "node_modules"));
+}
+/** Delete the dependencies no version folder links to, and what a cut install left. */
+function dropDeps(home) {
+	const { releases, deps } = places(home), list = d => existsSync(d) ? readdirSync(d) : [];
+	const used = new Set(list(releases).map(n => target(join(releases, n, "node_modules"))).filter(Boolean).map(l => dirname(l)));
+	for (const d of list(deps).map(n => join(deps, n))) if (!used.has(d)) rmSync(d, { recursive: true, force: true });
+}
+
 /** When `sha` was merged: its committer time (a squash merge sets it), in ms. */
 const mergedAt = (home, sha) => 1000 * Number(execFileSync("git", ["-C", places(home).mirror, "show", "-s", "--format=%ct", sha], { encoding: "utf8" }).trim());
 
+/** The folder of `sha`: its files and a link to its dependencies. Built beside its final name, so a cut build is never taken for a version. */
 export function build(home, sha, install = npmCi) {
 	const { releases, mirror } = places(home), dir = join(releases, sha.slice(0, 12)), tmp = `${dir}.building`;
 	if (isBuilt(dir)) return dir;
@@ -71,7 +97,7 @@ export function build(home, sha, install = npmCi) {
 	try {
 		const tar = execFileSync("git", ["-C", mirror, "archive", sha], { maxBuffer: 256 << 20 });
 		execFileSync("tar", ["-x", "-C", tmp], { input: tar });
-		install(tmp);
+		linkDeps(home, tmp, install);
 		writeFileSync(join(tmp, "RELEASE"), `${sha}\n`);
 		try { writeFileSync(join(tmp, ".merged"), String(mergedAt(home, sha))); } catch { /* no merge time: this version is not measured */ }
 		renameSync(tmp, dir);
@@ -145,6 +171,7 @@ export function prune(home) {
 	const dirs = readdirSync(p.releases).map(n => join(p.releases, n)).filter(d => lstatSync(d).isDirectory()).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
 	const gone = dirs.slice(KEEP).filter(d => !keep.has(d));
 	for (const d of gone) rmSync(d, { recursive: true, force: true });
+	dropDeps(home);
 	return gone;
 }
 
@@ -213,7 +240,7 @@ export function switchTo(home, dir, { back = false, hand = false } = {}) {
 /** Where --back goes: the kept version named, else the one before. */
 export function backTarget(home, want) {
 	const p = places(home);
-	if (!want) { const dir = target(p.previous); if (!dir || !existsSync(dir)) throw new Error("no version before this one is kept; name one: --back <commit>"); return dir; }
+	if (!want) { const dir = target(p.previous); if (!dir || !isBuilt(dir)) throw new Error("no version before this one is kept; name one: --back <commit>"); return dir; }
 	const hits = (existsSync(p.releases) ? readdirSync(p.releases) : []).filter(n => (n.startsWith(want) || want.startsWith(n)) && isBuilt(join(p.releases, n)));
 	if (hits.length !== 1) throw new Error(hits.length ? `${want} names ${hits.length} versions` : `${want} is not kept`);
 	return join(p.releases, hits[0]);
@@ -235,7 +262,7 @@ export async function update(home, want, o = {}) {
 	if (!isBuilt(dir)) {
 		say(`building ${basename(dir)}`); build(home, sha, o.install);
 		say("checking it in an empty home");
-		try { await (o.check ?? check)(dir); } catch (e) { rmSync(dir, { recursive: true, force: true }); throw e; }
+		try { await (o.check ?? check)(dir); } catch (e) { rmSync(dir, { recursive: true, force: true }); dropDeps(home); throw e; } // new dependencies may be the fault
 		writeFileSync(join(dir, ".checked"), `${new Date().toISOString()}\n`);
 	}
 	finish(home, dir, { hand: o.hand }, o);
