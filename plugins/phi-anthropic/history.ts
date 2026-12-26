@@ -104,6 +104,16 @@ export function repairOrphanedToolCalls(messages: Message[]): Message[] {
 	return repaired;
 }
 
+type Sent = { content: string | { type: string }[] };
+const isThinking = (block: { type?: string }) => block.type === "thinking" || block.type === "redacted_thinking";
+
+/** Request messages without their thinking blocks, or undefined when they have none. */
+export function dropThinking(messages: Sent[]): Sent[] | undefined {
+	if (!messages.some(m => typeof m.content !== "string" && m.content.some(isThinking))) return undefined;
+	return messages.map(m => typeof m.content === "string" ? m : { ...m, content: m.content.filter(b => !isThinking(b)) })
+		.filter(m => m.content.length > 0);
+}
+
 /** Ported from omp's convertAnthropicMessages (tool naming differs from pi). */
 /** Text the context hooks add fresh to every request (not kept in the transcript): never a cache breakpoint. */
 export const VOLATILE_TAIL = /^\[ACTIVE BACKGROUND WORK\]/;
@@ -143,8 +153,10 @@ export function convertMessages(messages: Message[], model: Model<any>, isOAuth:
 					blocks.push({ type: "text", text: sanitizeSurrogates(block.text) });
 				} else if (block.type === "thinking" && block.redacted && sameDeployment) {
 					blocks.push({ type: "redacted_thinking", data: block.thinkingSignature });
-				} else if (block.type === "thinking" && block.thinking.trim()) {
-					const sig = (block as ThinkingContent).thinkingSignature;
+				} else if (block.type === "thinking" && (block.thinking.trim() || (sameDeployment && block.thinkingSignature?.trim()))) {
+					// Claude sends signed blocks with empty text: the signature carries the thinking, so they go back too,
+					// as in Pi's own provider.
+					const sig = (block as ThinkingContent).thinkingSignature?.trim() && (block as ThinkingContent).thinkingSignature;
 					// A signature only verifies if it was minted by an anthropic-messages
 					// call. History replayed across a provider swap (e.g. an OpenAI/Codex
 					// reasoning-item id landing here) carries a signature Anthropic can't
@@ -211,7 +223,7 @@ export function convertMessages(messages: Message[], model: Model<any>, isOAuth:
 			}
 			if (!Array.isArray(m.content)) continue;
 			for (let k = m.content.length - 1; k >= 0; k--) {
-				if (isTail(m.content[k])) continue;
+				if (isTail(m.content[k]) || isThinking(m.content[k])) continue; // the API refuses a breakpoint on thinking
 				m.content[k].cache_control = { type: "ephemeral" };
 				break outer;
 			}

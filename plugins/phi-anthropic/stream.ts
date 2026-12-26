@@ -36,11 +36,11 @@ import {
 	type ToolCall,
 } from "@earendil-works/pi-ai";
 import { quiet } from "../shared/host-services.ts"; import { currentKey } from "../shared/provider-ids.ts";
-import { classifyClaude, isFastModeUnsupported } from "../shared/route-outcome.ts";
+import { classifyClaude, isFastModeUnsupported, isThinkingRefused } from "../shared/route-outcome.ts";
 import { accountOrder, reportAnswer } from "../account/route-log.ts";
 import { type Account, accounts } from "../account/accounts.ts";
 import { readClaudeToken } from "./claude-auth.ts"; import { failureText, networkCause } from "./error-cause.ts";
-import { convertMessages, repairOrphanedToolCalls, sanitizeSurrogates } from "./history.ts";
+import { convertMessages, dropThinking, repairOrphanedToolCalls, sanitizeSurrogates } from "./history.ts";
 import {
 	claudeCodeSystemInstruction,
 	applyClaudeToolPrefix,
@@ -493,6 +493,16 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 					response = await sendAll();
 					await options?.onResponse?.({ status: response.status, headers: Object.fromEntries(response.headers.entries()) }, model);
 					if (response.ok) config.recordFastModeFallback?.(model);
+				}
+				// A refused signature would fail every later turn of the session too: send once more without the thinking.
+				const plain = response.status === 400 && !options?.signal?.aborted && isThinkingRefused(await response.clone().text().catch(() => ""))
+					&& dropThinking(body.messages as Parameters<typeof dropThinking>[0]);
+				if (plain) {
+					await response.body?.cancel().catch(() => undefined);
+					body.messages = plain;
+					serialized = JSON.stringify(body);
+					response = await sendAll();
+					await options?.onResponse?.({ status: response.status, headers: Object.fromEntries(response.headers.entries()) }, model);
 				}
 
 				if (!response.ok || !response.body) {
