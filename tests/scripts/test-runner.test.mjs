@@ -42,6 +42,26 @@ test("once", () => { if (!existsSync(ran)) { writeFileSync(ran, ""); throw new E
 	assert.match(printed.join("\n"), /FLAKY .*passed alone\n[^]*the first run's error/);
 });
 
+// tools 2026-12-27: "a failing random run must print its seed and the shortest order of steps. Fixed seeds in the PR job, new ones in the nightly."
+test("a failed property test is printed with its seed and shortest case, also when its output is cut", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "seed-")), file = join(dir, "prop.test.mjs"), printed = [];
+	writeFileSync(file, `import test from "node:test"; import { check, fc } from ${JSON.stringify(root + "tests/helpers/props.mjs")};
+test("prop", () => check(fc.property(fc.integer({ min: 0, max: 99 }), n => { if (n > 4) throw new Error(Array.from({ length: 80 }, (_, i) => "line " + i).join("\\n")); })));
+`);
+	const r = await runFiles([file], { cwd: root, log: join(dir, "timings.jsonl"), print: s => printed.push(s), rerun: false });
+	assert.deepEqual(r.failed, [file]);
+	assert.match(printed.join("\n"), /\{ seed: \d+, path: .*Counterexample: \[5\]/);
+});
+
+test("the nightly takes a new seed for the property tests, or the one it is given; a PR keeps the fixed one", () => {
+	const run = (tier, seed) => { const env = { ...process.env, CI: "1" }; delete env.PHI_FC_SEED; delete env.NODE_TEST_CONTEXT; if (seed) env.PHI_FC_SEED = seed;
+		return /PHI_FC_SEED=(\d+)/.exec(spawnSync(process.execPath, ["scripts/test.mjs", "--all", "--tier", tier, "--shard", "999/999"], { cwd: root, encoding: "utf8", env }).stdout)?.[1]; };
+	assert.match(run("nightly"), /^\d+$/);
+	assert.notEqual(run("nightly"), run("nightly"));
+	assert.equal(run("nightly", "7"), "7");
+	assert.equal(run("pr"), undefined);
+});
+
 // brook 2026-12-21 (dev-loop): workers ran the whole tier locally (6-11 min, 35-45% of runs) and the pre-commit ran the
 // four checks over the whole repo (~40 s). Rule: `npm test` = the files the branch can affect; an unfiltered run is the
 // nightly's (CI passes --base); `npm run check` and the hook pass --changed.
