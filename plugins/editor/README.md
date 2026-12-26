@@ -10,4 +10,4 @@ Files: `index.ts`, `smart-editor.ts`, `word-completion.ts`.
 ## Ownership
 
 - **Writes:** nothing.
-- **Check:** `node scripts/test-run.mjs --area ui-mac`.
+- **Check:** `node scripts/test.mjs tests/editor/*.test.mjs`.

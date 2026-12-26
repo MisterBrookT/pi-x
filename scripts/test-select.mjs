@@ -20,24 +20,9 @@ const stem = p => p.replace(/\.(ts|mjs|js|cjs|json)$/, "");
  *  one db helper and ran all 291 files, 7.4 min). */
 export const FOUNDATIONS = /^(tests\/helpers\/hermetic\.mjs$|scripts\/(test-run|test-select|test-temp|tiers|test-usage)\.mjs$|package(-lock)?\.json$|\.github\/(workflows\/pr\.yml|actions\/)|tsconfig\.json$)/;
 
-/** brook 12-14: the always-run smoke set. Repo-wide checks (they read every file, so any change can break them) and the
- *  one test that loads every plugin. tests/scripts/test-select.test.mjs keeps it complete: a test that walks the repo
- *  (git ls-files, allTests, a recursive readdir, eslint, knip, tsc, depcruise) must be listed here. */
-export const SMOKE = [
-	"tests/flow-code-quality.test.mjs", "tests/flow-dead-code.test.mjs", "tests/flow-depcruise.test.mjs", "tests/flow-docs-paths.test.mjs",
-	"tests/flow-eslint.test.mjs", "tests/flow-eslint-typed.test.mjs", "tests/flow-knip.test.mjs", "tests/flow-no-private-names.test.mjs", "tests/flow-one-owner.test.mjs",
-	"tests/flow-plugins-standalone.test.mjs", "tests/flow-readmes.test.mjs", "tests/flow-repo-clutter.test.mjs", "tests/flow-tests-layout.test.mjs",
-	"tests/flow-types.test.mjs", "tests/core/flow-no-old-name.test.mjs", "tests/core/flow-no-tracked-scratch.test.mjs",
-	"tests/core/flow-no-fixed-waits.test.mjs", "tests/core/flow-knobs-registry.test.mjs", "tests/scripts/flow-baselines-only-shrink.test.mjs",
-	"tests/scripts/file-size.test.mjs", "tests/scripts/flow-launchd-no-proxy.test.mjs",
-];
-/** Repo-wide tests about test files only: the gate's --meta step runs them when a test file changed (test-run.mjs META). */
-export const META_ONLY = ["tests/scripts/flow-test-tags.test.mjs", "tests/scripts/ratchet.test.mjs"];
-/** Tests that name a repo-wide tool but run it only in a small temp repo of their own: a change reaches them through the
- *  import graph, so they stay out of SMOKE (12-25; together about 24 s on every PR). */
-export const TEMP_REPO = ["tests/scripts/checks.test.mjs", "tests/scripts/flow-dev-loop.test.mjs"];
-/** A test that walks the whole repo: it belongs in SMOKE. */
-export const REPO_WIDE = /git", \["ls-files|allTests\(|readdirSync\([^)]*recursive|eslint\.js|knip|tsc\b|depcruise|dependency-cruiser/;
+/** Always run: these read the docs or every tracked file, so any change can break them and no import leads to them. All are fast
+ *  and need no phi (2026-12-26: the list still named phi's tests, none was here, and a docs-only PR ran no test at all). */
+export const SMOKE = ["tests/core/flow-docs-paths.test.mjs", "tests/foryou/flow-fda-ask.test.mjs", "tests/scripts/outside-callers.test.mjs"];
 
 const SPEC = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*|new URL\(\s*)["'`]([^"'`\n]+)["'`]/g;
 /** The repo files one source file imports (relative and `#name` specifiers, resolved; bare packages left out). */

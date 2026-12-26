@@ -61,7 +61,7 @@ if (!files.length) {
 }
 const changed = base ? [...new Set([...git(["diff", "--name-only", base]), ...(local ? git(["ls-files", "--others", "--exclude-standard"]) : [])])] : [];
 if ((args.includes("--affected") || local) && base) {
-	const a = affected(changed, pick, { root, smoke: [], ...(fastOnly ? { near: false, direct: true } : {}) });
+	const a = affected(changed, pick, { root, ...(fastOnly ? { near: false, direct: true } : {}) });
 	console.log(`[test] affected: ${a.files.length} of ${pick.length} files${a.all ? " (whole tier: a foundation changed)" : ""}`);
 	pick = pick.filter(f => a.files.includes(f));
 	// brook 2026-12-21 (via tools): "npm test on the Mac takes <= 10 s ... anything that starts a browser, a hub, a Pi or tmux

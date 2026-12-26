@@ -16,4 +16,4 @@ Files: `chat.ts`, `index.ts`, `alert.ts`.
 ## Ownership
 
 - **Writes:** ~/.pi/agent/chat/<me>/{me.json,inbox/}, chat log.md.
-- **Check:** `node scripts/test-run.mjs --area chat`.
+- **Check:** `node scripts/test.mjs tests/chat/*.test.mjs`.

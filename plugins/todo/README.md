@@ -10,4 +10,4 @@ Files: `index.ts`, `state-reminder.ts`, `todo-list.ts`.
 ## Ownership
 
 - **Writes:** plan state in the session.
-- **Check:** `node --test tests/todo-*.test.mjs`.
+- **Check:** `node --test tests/todo/*.test.mjs`.
