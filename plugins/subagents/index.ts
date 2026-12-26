@@ -26,6 +26,7 @@ import { withPhiToolGuidance } from "../shared/tool-guidance.ts";
 import { quietSubagentAttention } from "./subagent-settings.ts";
 import { withFleetLine } from "./fleet-line.ts";
 import { registerChild } from "./child.ts";
+import { wakingEvents } from "./wake-after-restart.ts";
 
 type RegisteredTool = Parameters<ExtensionAPI["registerTool"]>[0];
 
@@ -87,10 +88,11 @@ function nativeRendered(pi: ExtensionAPI, tool: RegisteredTool): RegisteredTool 
   return { ...tool, ...(t.renderCall ? { renderCall: (...a: unknown[]) => nativeComponent(t.renderCall(...a)) } : {}), ...(t.renderResult ? { renderResult: (...a: unknown[]) => nativeComponent(t.renderResult(...a)) } : {}) } as RegisteredTool;
 }
 
-export function toolsOnly(pi: ExtensionAPI): ExtensionAPI {
+export function toolsOnly(pi: ExtensionAPI, events = pi.events): ExtensionAPI {
   return new Proxy(pi, {
     get(target, property, receiver) {
       if (property === "registerCommand") return () => {};
+      if (property === "events") return events;
       // A reload that stopped only a workflow wrapper is one quiet dim line, not a red ✗ (brook 11-09; moved from the patch).
       if (property === "registerMessageRenderer") return (type: string, render: Parameters<ExtensionAPI["registerMessageRenderer"]>[1]) => {
         const shown = (m: any, o: any, theme: any) => {
@@ -128,8 +130,8 @@ export default function (pi: ExtensionAPI) {
   process.env.PI_SUBAGENT_MAX_DEPTH ??= "1";
   if (process.env.PI_SUBAGENT_CHILD === "1") registerChild(pi); // pi-subagents itself registers nothing in a child
   quietSubagentAttention(); // before pi-subagents reads its config.json
-  takeSubagentOwner(); // before pi-subagents makes a new id
-  const api = toolsOnly(pi);
+  const restarted = takeSubagentOwner(); // before pi-subagents makes a new id
+  const api = toolsOnly(pi, wakingEvents(pi, restarted));
   registerSubagents(api);
   registerLsp(api);
   registerSubagentLines(pi);

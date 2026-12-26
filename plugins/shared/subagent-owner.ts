@@ -10,9 +10,12 @@ export function passSubagentOwner(env: NodeJS.ProcessEnv): void {
 	if (typeof id === "string" && id) env[ENV] = `${process.pid}:${id}`;
 }
 
-/** After a restart, before pi-subagents first asks for its id. A child process inherits the variable but has another pid. */
-export function takeSubagentOwner(env: NodeJS.ProcessEnv = process.env): void {
+/** After a restart, before pi-subagents first asks for its id. A child process inherits the variable but has another pid.
+ *  -> whether this process took over from one that restarted. */
+export function takeSubagentOwner(env: NodeJS.ProcessEnv = process.env): boolean {
 	const [, pid, id] = /^(\d+):(.+)$/.exec(env[ENV] ?? "") ?? [];
 	delete env[ENV];
-	if (id && Number(pid) === process.pid) memory[KEY] ??= id;
+	if (!id || Number(pid) !== process.pid) return false;
+	memory[KEY] ??= id;
+	return true;
 }
