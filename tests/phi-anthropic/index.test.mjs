@@ -17,6 +17,7 @@ import { createPhiAnthropicStream as createStream } from "../../plugins/phi-anth
 import { host } from "../../plugins/fast-mode/host.ts";
 const createPhiAnthropicStream = () => createStream(host());
 import { clearFastModeFallbacks, fastModeActiveFor, setFastModeEnabled } from "../../plugins/shared/fast-mode.ts";
+import { claudeModelsOf } from "./claude-models.mjs";
 
 const SSE = [
   `event: message_start\ndata: ${JSON.stringify({ type: "message_start", message: { usage: { input_tokens: 7, output_tokens: 0, cache_read_input_tokens: 120, cache_creation_input_tokens: 8 } } })}\n\n`,
@@ -109,7 +110,7 @@ test("registers an isolated Phi provider using Pi's current provider contract", 
   ]) {
     assert.ok(ids.has(id), `missing current OMP model ${id}`);
   }
-  assert.equal(registration.config.getModels().length, 16, "the catalog adds claude-haiku-5-5 and claude-sonnet-5-5");
+  assert.deepEqual([...ids].sort(), await claudeModelsOf(import.meta.url));
 });
 
 test("subscription transport reports Anthropic cache usage exactly", async () => {
