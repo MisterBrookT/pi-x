@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { askWithFallback, isQuota, quotaProblem } from "../../plugins/foryou/model-call.ts";
+import { askWithFallback, isQuota, quotaProblem, loginError } from "../../plugins/foryou/model-call.ts";
 import { fallbackModel } from "../../plugins/foryou/settings.ts";
 const FALLBACK_MODEL = fallbackModel();
 import { problemText, trackHealth, healthSummary } from "../../plugins/foryou/proactive.ts";
@@ -105,4 +105,13 @@ test("all Codex accounts dead: an auth or no-account error moves the call to the
     const r = await askWithFallback(run, "p", "phi-codex/x", FALLBACK_MODEL);
     assert.equal(r.out, `ok ${FALLBACK_MODEL}`);
   }
+});
+
+// tools 2026-12-26: a refused Codex login moved 4u to Claude and only the round's trace said so, as a "usage limit".
+test("a refused login that the fallback covers is kept as the model's error, and is not called a usage limit", async () => {
+	const refused = "pi exited 1: pi-codex: token refresh failed (401); sign in again", run = async (p, m) => { if (m === "phi-codex/x") throw new Error(refused); return "ok"; };
+	const r = await askWithFallback(run, "p", "phi-codex/x", FALLBACK_MODEL);
+	assert.equal(loginError(r.quota.error), refused); assert.equal(loginError("Codex error: The usage limit has been reached"), undefined);
+	const [p] = quotaProblem({ model: "phi-codex/x", since: "s", fallbackOk: true, login: refused }, FALLBACK_MODEL);
+	assert.match(p.text, /login was refused/); assert.doesNotMatch(p.text, /usage limit/); assert.match(p.text, new RegExp(FALLBACK_MODEL));
 });

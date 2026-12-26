@@ -8,6 +8,9 @@ export const isQuota = (error: string) => /usage limit|rate.?limit|quota|insuffi
 /** brook 12-05: a dead login (or no Codex account left) also moves the call to the other provider. */
 const isAuth = (error: string) => /\b401\b|unauthori[sz]ed|invalidated oauth token|token (has )?expired|token refresh failed|invalid_grant|no ChatGPT account ready/i.test(error);
 
+/** The error when it is a refused or missing login, not a limit: it stays until someone signs in, so Health must hear it. */
+export const loginError = (error: string): string | undefined => !isQuota(error) && isAuth(error) ? error : undefined;
+
 export type Runner = (prompt: string, model: string) => Promise<string>;
 export interface CallNote { quota?: { model: string; error: string }; used: string }
 
@@ -28,9 +31,9 @@ export async function askWithFallback(run: Runner, prompt: string, model: string
 }
 
 /** The health line for brook: which model is out of quota and whether the fallback carries the work. */
-export function quotaProblem(q: { model: string; since: string; fallbackOk: boolean } | undefined, fallback: string): { text: string; since: string }[] {
+export function quotaProblem(q: { model: string; since: string; fallbackOk: boolean; login?: string } | undefined, fallback: string): { text: string; since: string }[] {
 	if (!q) return [];
-	return [{ text: `Quota: ${q.model} reached its usage limit; ${q.fallbackOk ? `messages are filtered by ${fallback} meanwhile` : "the fallback failed too, messages are not being filtered"}`, since: q.since }];
+	return [{ text: `${q.login ? `Login: ${q.model}'s login was refused` : `Quota: ${q.model} reached its usage limit`}; ${q.fallbackOk ? `messages are filtered by ${fallback} meanwhile` : "the fallback failed too, messages are not being filtered"}`, since: q.since }];
 }
 
 /**
