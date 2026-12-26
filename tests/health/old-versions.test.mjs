@@ -20,8 +20,8 @@ function world(t) {
 	const since = (path, hours) => utimesSync(path, new Date(now - hours * HOUR), new Date(now - hours * HOUR));
 	const install = (version, hours = 5) => { writeFileSync(pkg, JSON.stringify({ version })); since(pkg, hours); };
 	const link = (d, v, hours = 5) => { rmSync(join(d, "live"), { force: true }); symlinkSync(join(d, "releases", v), join(d, "live")); const at = new Date(now - hours * HOUR); lutimesSync(join(d, "live"), at, at); };
-	const session = (pid, name, { pi, x = "r2", p = "r2", child } = {}) => {
-		writeFileSync(join(pix, "run", `${pid}.json`), JSON.stringify({ pid, name, root: join(pix, "releases", x), loadedAt: pid, ...(pi ? { pi } : {}), ...(child ? { child } : {}) }));
+	const session = (pid, name, { pi, x = "r2", p = "r2", child, held, at = pid } = {}) => {
+		writeFileSync(join(pix, "run", `${pid}.json`), JSON.stringify({ pid, name, root: join(pix, "releases", x), loadedAt: at, held, ...(pi ? { pi } : {}), ...(child ? { child } : {}) }));
 		writeFileSync(join(phi, "run", `${pid}.json`), JSON.stringify({ pid, root: join(phi, "releases", p), loadedAt: pid }));
 	};
 	const gone = new Set(), end = pid => gone.add(pid);
@@ -58,4 +58,24 @@ test("nothing in the first hour after an update, and nothing about helpers or en
 	assert.deepEqual(await w.check(), {});
 	assert.match((await w.check(w.now + HOUR)).fail, /a \(VS Code/);
 	w.end(11); assert.deepEqual(await w.check(w.now + HOUR), {});
+});
+
+test("once per session and version: a restart on the same old Pi is no news, a second old version is", async t => {
+	const w = world(t); w.session(11, "finbench-3", { pi: "1.10.0" }); const r = await w.check(); assert.match(r.fail, /Pi 1\.10\.0/);
+	w.end(11); w.session(21, "finbench-3", { pi: "1.10.0", at: 99 }); assert.equal((await w.check(w.now + HOUR)).run, r.run);
+	w.session(21, "finbench-3", { pi: "1.9.0", at: 99 }); assert.notEqual((await w.check(w.now + 2 * HOUR)).run, r.run);
+});
+
+test("a session whose reload is only held is not named; it is once nothing holds it and it still stays", async t => {
+	const w = world(t); w.session(11, "a", { pi: "1.12.0", x: "r1", held: true }); w.session(12, "b", { pi: "1.12.0", p: "r1", held: true });
+	assert.deepEqual(await w.check(), {});
+	w.session(11, "a", { pi: "1.12.0", x: "r1", held: false }); assert.match((await w.check()).fail, /^1 session .*a \(VS Code/);
+	w.end(11); w.end(12); w.session(13, "busy", { pi: "1.10.0", held: true }); assert.match((await w.check()).fail, /busy .*Pi 1\.10\.0/, "no reload is due, so nothing will move it");
+});
+
+test("a named session that is held for a while is not named again, and an alert names only what is new", async t => {
+	const w = world(t); w.session(11, "a", { pi: "1.12.0", x: "r1" }); assert.match((await w.check()).fail, /a \(VS Code/);
+	w.session(11, "a", { pi: "1.12.0", x: "r1", held: true }); assert.deepEqual(await w.check(), {});
+	w.session(11, "a", { pi: "1.12.0", x: "r1" }); assert.deepEqual(await w.check(), {}, "told before");
+	w.session(12, "b", { pi: "1.10.0" }); const r = await w.check(); assert.match(r.fail, /^1 session .*b \(tmux/);
 });

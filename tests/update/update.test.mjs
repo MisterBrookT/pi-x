@@ -102,3 +102,10 @@ test("a Pi pinned to one version comes back unchanged, so the same move is tried
 	x.main.stop("quit"); x.main.start(); x.wait(10 * MIN); assert.equal(x.restarts.length, 1, "no restart loop");
 	mkdirSync(join(x.home, "releases/v3")); x.link("v3"); x.wait(5 * MIN); assert.equal(x.restarts.length, 2);
 });
+
+test("the record says while something holds the move, and no longer when it ends", t => {
+	const x = setup(t), held = () => JSON.parse(readFileSync(x.record, "utf8")).held; const { loadedAt } = JSON.parse(readFileSync(x.record, "utf8"));
+	x.s.draft = "half"; x.wait(20_000); assert.equal(held(), true);
+	x.s.draft = ""; x.wait(20_000); assert.equal(held(), false); assert.equal(JSON.parse(readFileSync(x.record, "utf8")).loadedAt, loadedAt);
+	x.s.reload = "off"; x.s.draft = "half"; x.wait(20_000); assert.equal(held(), false, "off never moves, so nothing is held");
+});

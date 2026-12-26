@@ -10,8 +10,10 @@ import { kvGet, kvSet } from "../shared/phidb.ts";
 /** Sessions move by themselves within minutes; one that has not after this long does not. */
 const SETTLE_MS = 3_600_000;
 const KEY = "health-old-versions";
-interface Row { pid: number; name?: string; root?: string; loadedAt?: number; pi?: string; child?: boolean }
+interface Row { pid: number; name?: string; root?: string; loadedAt?: number; pi?: string; child?: boolean; held?: boolean }
+/** `ids`: every session and version named so far. `text`: the alert that is open now, empty when none is. */
 interface Told { ids: string[]; text: string; run: string }
+const KEEP = 300;
 export interface OldVersionsOptions { now?: number; pix?: string; phi?: string; piPackage?: string; alive?: (pid: number) => boolean; startedBy?: (pid: number) => string }
 
 const json = <T>(file: string): T | undefined => { try { return JSON.parse(readFileSync(file, "utf8")) as T; } catch { return undefined; } };
@@ -72,16 +74,18 @@ function tellOf(found: string[]): string {
 export async function checkOldVersions(o: OldVersionsOptions = {}): Promise<{ fail?: string; run?: string }> {
 	const now = o.now ?? Date.now(), pix = o.pix ?? process.env.PIX_HOME ?? join(homedir(), ".pix"), phi = o.phi ?? phiHome(), live = newest(o, { pix, phi }, now);
 	const found = sessions(join(pix, "run"), o.alive ?? isAlive).flatMap(r => {
-		const old = [
-			...(r.pi && live.pi && older(r.pi, live.pi) ? [`Pi ${r.pi}, installed ${live.pi}`] : []),
-			...behind("pi-x", r.root, live.pix), ...behind("phi", json<Row>(join(phi, "run", `${r.pid}.json`))?.root, live.phi)];
-		return old.length ? [{ id: `${r.pid} ${r.loadedAt ?? 0}`, text: `${r.name || "a session"} (${(o.startedBy ?? parentProgram)(r.pid)}, pid ${r.pid}): ${old.join("; ")}` }] : [];
+		const releases = [...behind("pi-x", r.root, live.pix), ...behind("phi", json<Row>(join(phi, "run", `${r.pid}.json`))?.root, live.phi)];
+		// Its reload is due and something holds it (a turn, a draft, a job, a question): it moves when that ends.
+		if (releases.length && r.held) return [];
+		const old = [...(r.pi && live.pi && older(r.pi, live.pi) ? [`Pi ${r.pi}, installed ${live.pi}`] : []), ...releases];
+		// Named once for each version it runs: neither a restart nor a newer release makes it news.
+		return old.length ? [{ ids: old.map(o => `${r.name || r.pid} ${o.split(",")[0]}`), text: `${r.name || "a session"} (${(o.startedBy ?? parentProgram)(r.pid)}, pid ${r.pid}): ${old.join("; ")}` }] : [];
 	});
-	const told = kvGet<Told | null>(KEY, null);
-	if (!found.length) { if (told) kvSet(KEY, null); return {}; }
-	// Only a session not told yet is news: one that stays behind is not told again at each release.
-	if (told && found.every(x => told.ids.includes(x.id))) return { fail: told.text, run: told.run };
-	const next: Told = { ids: found.map(x => x.id), run: String(now), text: tellOf(found.map(x => x.text)) };
+	const told = kvGet<Told | null>(KEY, null) ?? { ids: [], text: "", run: "" };
+	if (!found.length) { if (told.text) kvSet(KEY, { ...told, text: "" }); return {}; }
+	const news = found.filter(x => x.ids.some(id => !told.ids.includes(id)));
+	if (!news.length) return told.text ? { fail: told.text, run: told.run } : {};
+	const next: Told = { ids: [...new Set([...told.ids, ...news.flatMap(x => x.ids)])].slice(-KEEP), run: String(now), text: tellOf(news.map(x => x.text)) };
 	kvSet(KEY, next);
 	return { fail: next.text, run: next.run };
 }

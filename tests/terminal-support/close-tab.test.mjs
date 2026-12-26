@@ -20,8 +20,9 @@ test("/quit closes its own pane, detached, a moment later", () => {
 // sweep (and the reopen after a restart) failed quietly on every call since 11-09.
 test("a service without otty on PATH uses the app's own CLI; the hub's Otty calls all go through that choice", async () => {
 	const { ottyCli, ottyAppCli } = await import("../../plugins/core/launch.ts");
-	const { readFileSync } = await import("node:fs");
+	const { existsSync, readFileSync } = await import("node:fs");
 	const path = process.env.PATH;
 	try { process.env.PATH = "/usr/bin:/bin"; assert.equal(ottyCli(), ottyAppCli); } finally { process.env.PATH = path; }
-	for (const f of ["plugins/remote/mac/otty-sync.ts", "plugins/remote/mac/reopen.ts"]) assert.doesNotMatch(readFileSync(f, "utf8"), /run\("otty"/, f);
+	// phi is dropping otty-sync.ts; until then it is checked too.
+	for (const f of ["plugins/remote/mac/otty-sync.ts", "plugins/remote/mac/reopen.ts"].filter(f => !f.endsWith("otty-sync.ts") || existsSync(f))) assert.doesNotMatch(readFileSync(f, "utf8"), /run\("otty"/, f);
 });

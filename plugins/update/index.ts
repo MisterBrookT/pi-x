@@ -4,7 +4,7 @@
 // A restart, not /reload: Node never frees the old modules, and a fresh process loads the newest phi as well. Only a session with
 // running jobs or helpers reloads in place, because a restart would end them. phi does the same
 // for its own link, so whoever asks first leaves a note and the other side does not ask too.
-import { existsSync, mkdirSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,7 +48,9 @@ export default function update(pi: ExtensionAPI, o: UpdateOptions = {}) {
 	// Only code that runs from a version folder takes part; a checkout or an npm install does not.
 	if (dirname(root) !== real(join(home, "releases"))) return;
 	const self = {}, open = shared[OPEN] ??= new Set(), record = join(home, "run", `${process.pid}.json`);
-	let moved: string | undefined, since = 0, ticking = false, inTurn = false;
+	let moved: string | undefined, since = 0, ticking = false, inTurn = false, row: Record<string, unknown> = {};
+	/** Renamed into place: other sessions read this file at any moment. */
+	const save = () => { writeFileSync(`${record}.new`, JSON.stringify(row)); renameSync(`${record}.new`, record); };
 
 	const mode = o.mode ?? (() => readKnobs().update.reload);
 	const working = () => { const s = backgroundState(pi); return !!s.running || !!s.subagents; };
@@ -61,6 +63,9 @@ export default function update(pi: ExtensionAPI, o: UpdateOptions = {}) {
 	};
 	const tick = (ctx: ExtensionContext) => {
 		const live = real(join(home, "live")), how = mode();
+		// Health does not call a session old while something holds its move.
+		const held = how !== "off" && !ready(ctx, how);
+		if (held !== !!row.held) { row = { ...row, held }; quietly(save)(); }
 		if (!live || live === root || how === "off") { moved = undefined; return; }
 		if (live !== moved) { moved = live; since = now(); return; }
 		if (now() - since < WAIT_MS || now() - (shared[ASKED] ?? -Infinity) < ASKED_MS || !ready(ctx, how)) return;
@@ -103,7 +108,7 @@ export default function update(pi: ExtensionAPI, o: UpdateOptions = {}) {
 		const main = ctx.mode !== "print" || open.size === 0;
 		open.add(self);
 		if (!main) return;
-		try { mkdirSync(dirname(record), { recursive: true }); writeFileSync(record, JSON.stringify({ pid: process.pid, root, pi: VERSION, name: pi.getSessionName() ?? "", loadedAt: now(), ...(process.env.PI_SUBAGENT_CHILD === "1" ? { child: true } : {}) })); noteAllOn(home); } catch { /* the next start writes it */ }
+		try { mkdirSync(dirname(record), { recursive: true }); row = { pid: process.pid, root, pi: VERSION, name: pi.getSessionName() ?? "", loadedAt: now(), ...(process.env.PI_SUBAGENT_CHILD === "1" ? { child: true } : {}) }; save(); noteAllOn(home); } catch { /* the next start writes it */ }
 		if (ctx.mode !== "tui" || typeof process.execve !== "function") return;
 		restoreDraft(ctx);
 		ticking = true;
