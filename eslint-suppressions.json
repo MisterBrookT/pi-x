@@ -154,12 +154,12 @@
       "count": 1
     }
   },
-  "plugins/phi-anthropic/history.ts": {
+  "plugins/pi-anthropic/history.ts": {
     "complexity": {
       "count": 1
     }
   },
-  "plugins/phi-anthropic/stream.ts": {
+  "plugins/pi-anthropic/stream.ts": {
     "complexity": {
       "count": 2
     },

@@ -52,7 +52,7 @@ export function usageFetch(env: NodeJS.ProcessEnv = process.env): typeof fetch {
 
 /** One reading of both families -> what failed, as one line ("" when every account was read). */
 export async function readUsage(signal: AbortSignal, get: typeof fetch = usageFetch()): Promise<string> {
-	const [claude, codex, auth] = await Promise.all([import("../phi-anthropic/account-usage.ts"), import("../phi-codex/usage.ts"), import("../phi-codex/codex-auth.ts")]);
+	const [claude, codex, auth] = await Promise.all([import("../pi-anthropic/account-usage.ts"), import("../phi-codex/usage.ts"), import("../phi-codex/codex-auth.ts")]);
 	const [a, b] = await Promise.allSettled([claude.pollAccountUsage(signal, { fetch: get }), codex.pollCodexUsage(signal, { fetch: get, token: (home, signal) => auth.codexToken(home, { signal, fetch: get, expect: codexPin(home) }) })]);
 	for (const r of [a, b]) if (r.status === "fulfilled") notePoll(r.value ?? []);
 	// brook 12-19: Google's Gemini quota (`agy usage`), when agy is installed and signed in.

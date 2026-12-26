@@ -5,7 +5,7 @@
 //              <agent dir>/extensions/account/config.json.
 //   Phi app  : host.ts (Phi-only, never imported here) answers `phi:host:account` with phi.db, config.json and the state log;
 //              bindAccountHost() takes it at each extension entry. The Phi hub service has no Pi: hub.ts binds it itself.
-// The binding is on globalThis: Pi loads each extension in its own module graph, and phi-codex/phi-anthropic share this state.
+// The binding is on globalThis: Pi loads each extension in its own module graph, and phi-codex/pi-anthropic share this state.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { hostPart } from "../shared/host-services.ts";
 import { nativeStore } from "./native-store.ts";

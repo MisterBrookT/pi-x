@@ -34,7 +34,7 @@ import { applyRound, isChannelItem, parseRound, promptHash, readPromptTemplate, 
 const P = paths();
 const once = process.argv.includes("--once");
 const dry = process.argv.includes("--dry-run");
-const phiAnthropic = join(dirname(fileURLToPath(import.meta.url)), "..", "phi-anthropic", "index.ts");
+const piAnthropic = join(dirname(fileURLToPath(import.meta.url)), "..", "pi-anthropic", "index.ts");
 // brook 12-02: phi-codex reads and refreshes the ~/.codex login per call; Pi's own openai-codex copy went stale and failed every round.
 const phiCodex = join(dirname(fileURLToPath(import.meta.url)), "..", "phi-codex", "index.ts");
 /** A repeating error is logged when it starts and when it changes, not every round. */
@@ -55,7 +55,7 @@ function setup(): Config {
 
 /** One tool-less, sessionless model call through Pi, so any provider Pi is logged into works. */
 async function ask(prompt: string, model: string): Promise<string> {
-	const ext = currentKey(model).startsWith(`${PROVIDERS.anthropic.current}/`) ? ["-e", phiAnthropic] : currentKey(model).startsWith(`${PROVIDERS.codex.current}/`) ? ["-e", phiCodex] : [];
+	const ext = currentKey(model).startsWith(`${PROVIDERS.anthropic.current}/`) ? ["-e", piAnthropic] : currentKey(model).startsWith(`${PROVIDERS.codex.current}/`) ? ["-e", phiCodex] : [];
 	const child = execFile("pi", ["-p", "--no-session", "-nt", "-ne", ...ext, "--model", model, "--thinking", "low"], { maxBuffer: 1 << 22, timeout: 120_000 });
 	child.stdin?.end(prompt);
 	let out = "", err = ""; child.stdout?.on("data", quietly(d => (out += d))); child.stderr?.on("data", quietly(d => (err += d)));

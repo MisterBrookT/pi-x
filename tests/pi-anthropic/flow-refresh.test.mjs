@@ -12,9 +12,9 @@ import { noClaudeLogin } from "./fake-claude-login.mjs";
 import "../account/phi-host.mjs";
 import test from "node:test";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import registerPhiAnthropic from "../../plugins/phi-anthropic/index.ts";
+import registerPiAnthropic from "../../plugins/pi-anthropic/index.ts";
 import { claudeModelsOf } from "./claude-models.mjs";
-import { claudeKeychainService, readClaudeToken } from "../../plugins/phi-anthropic/claude-auth.ts";
+import { claudeKeychainService, readClaudeToken } from "../../plugins/pi-anthropic/claude-auth.ts";
 
 // Own account inventory: never route through the real ~/.phi accounts (their default lists ~/.claude-mbench first).
 // One login that follows CLAUDE_CONFIG_DIR, as these tests set it.
@@ -33,7 +33,7 @@ async function harness(t) {
   await mkdir(configDir);
   await writeFile(authPath, "{}", { mode: 0o600 });
   const runtime = await ModelRuntime.create({ authPath, modelsPath: null, modelsStorePath: join(dir, "models-cache.json"), refreshOnCreate: false });
-  await registerPhiAnthropic({ registerProvider: runtime.registerNativeProvider.bind(runtime) });
+  await registerPiAnthropic({ registerProvider: runtime.registerNativeProvider.bind(runtime) });
   return { runtime, authPath, configDir };
 }
 
@@ -70,7 +70,7 @@ cat "${join(h.configDir, ".credentials.json")}"
   assert.equal((await h.runtime.getAuth(provider)).auth.apiKey, "sk-ant-oat01-new");
   assert.equal(fetch.mock.callCount(), 0);
   assert.equal(await readFile(h.authPath, "utf8"), before);
-  await registerPhiAnthropic({ registerProvider: h.runtime.registerNativeProvider.bind(h.runtime) });
+  await registerPiAnthropic({ registerProvider: h.runtime.registerNativeProvider.bind(h.runtime) });
   assert.equal((await h.runtime.getAuth(provider)).auth.apiKey, "sk-ant-oat01-new");
 });
 
@@ -81,7 +81,7 @@ test("obsolete stored OAuth must be removed once before native auth takes preced
   process.env.PHI_ANTHROPIC_API_KEY = "configured-test-key";
   t.after(() => { if (old === undefined) delete process.env.PHI_ANTHROPIC_API_KEY; else process.env.PHI_ANTHROPIC_API_KEY = old; });
   const runtime = await ModelRuntime.create({ authPath: h.authPath, modelsPath: null, refreshOnCreate: false });
-  await registerPhiAnthropic({ registerProvider: runtime.registerNativeProvider.bind(runtime) });
+  await registerPiAnthropic({ registerProvider: runtime.registerNativeProvider.bind(runtime) });
   assert.notEqual((await runtime.getAuth(provider))?.auth?.apiKey, "configured-test-key");
   assert.deepEqual(JSON.parse(await readFile(h.authPath, "utf8")), { [provider]: legacy });
 });
@@ -171,7 +171,7 @@ test("globally bundled Pi lists Phi models with isolated Claude credentials", as
     await chmod(bin, 0o700);
     env.PATH = `${dir}:${env.PATH}`;
   }
-  const { stdout, stderr } = await promisify(execFile)("pi", ["--no-extensions", "--extension", resolve("plugins/phi-anthropic/index.ts"), "--list-models", "phi-anthropic"], { env, timeout: 30000 });
+  const { stdout, stderr } = await promisify(execFile)("pi", ["--no-extensions", "--extension", resolve("plugins/pi-anthropic/index.ts"), "--list-models", "phi-anthropic"], { env, timeout: 30000 });
   const listed = stdout.split("\n").map(l => l.trim().split(/\s+/)).filter(([p]) => p === "phi-anthropic").map(([, id]) => id).sort();
   assert.deepEqual(listed, await claudeModelsOf(onPath("pi")));
   assert.doesNotMatch(stderr, /warn|error|refresh/i);

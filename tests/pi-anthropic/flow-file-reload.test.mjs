@@ -16,8 +16,8 @@ test("file-based Pi session reload refreshes phi-anthropic's changed auth module
 	t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
 	const entry = join(dir, "index.ts");
 	const auth = join(dir, "claude-auth.ts");
-	const stream = fileURLToPath(new URL("../../plugins/phi-anthropic/stream.ts", import.meta.url));
-	const source = (await readFile(new URL("../../plugins/phi-anthropic/index.ts", import.meta.url), "utf8"))
+	const stream = fileURLToPath(new URL("../../plugins/pi-anthropic/stream.ts", import.meta.url));
+	const source = (await readFile(new URL("../../plugins/pi-anthropic/index.ts", import.meta.url), "utf8"))
 		.replace('"./stream.ts"', JSON.stringify(stream))
 		.replace('"../account/store.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/account/store.ts", import.meta.url))))
 		.replaceAll('"../shared/host-services.ts"', JSON.stringify(fileURLToPath(new URL("../../plugins/shared/host-services.ts", import.meta.url))))

@@ -12,7 +12,7 @@ const dir = mkdtempSync(join(tmpdir(), "keychain-stalled-"));
 process.env.PHI_HOME = dir; process.env.CLAUDE_CONFIG_DIR = dir; process.env.PATH = `${dir}${delimiter}${process.env.PATH}`;
 writeFileSync(join(dir, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }] }));
 writeFileSync(join(dir, "security"), "#!/bin/sh\nexec sleep 30\n", { mode: 0o700 });
-const { readClaudeToken } = await import("../../plugins/phi-anthropic/claude-auth.ts");
+const { readClaudeToken } = await import("../../plugins/pi-anthropic/claude-auth.ts");
 
 test("security subprocess times out rather than hanging on a stalled Keychain", async () => {
 	const start = Date.now();

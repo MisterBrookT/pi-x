@@ -33,7 +33,7 @@ test("pinned to Fable with every Claude account out: Fable fails for real, no ot
 	logClear("route-event", home);
 	setRole("plain", [{ provider: "phi-anthropic", id: FABLE }, { provider: "phi-codex", id: SOL }]);
 	const asked = [];
-	// The provider's account layer when every Claude account is out (plugins/phi-anthropic/stream.ts).
+	// The provider's account layer when every Claude account is out (plugins/pi-anthropic/stream.ts).
 	const h = await piSession(t, ({ model: m }) => {
 		asked.push(`${m.provider}/${m.id}`);
 		if (m.provider === "phi-anthropic") throw new Error("phi-anthropic: no Claude account ready (see /account)");

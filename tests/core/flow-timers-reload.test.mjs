@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { createJiti } from "jiti";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 
-const PLUGINS = ["../../plugins/core/capabilities.ts", "../../plugins/footer/index.ts", "../../plugins/health/index.ts", "../../plugins/phi-anthropic/index.ts", "../../plugins/phi-codex/index.ts", "../../plugins/terminal-support/index.ts"];
+const PLUGINS = ["../../plugins/core/capabilities.ts", "../../plugins/footer/index.ts", "../../plugins/health/index.ts", "../../plugins/pi-anthropic/index.ts", "../../plugins/phi-codex/index.ts", "../../plugins/terminal-support/index.ts"];
 
 // Track live intervals: every setInterval adds its handle, clearInterval removes it.
 const live = new Set();

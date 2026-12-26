@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 import { PROVIDERS } from "../plugins/shared/provider-ids.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const extension = resolve(root, "plugins/phi-anthropic/index.ts");
+const extension = resolve(root, "plugins/pi-anthropic/index.ts");
 const models = ["claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5"];
 let failed = false;
 

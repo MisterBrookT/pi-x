@@ -230,7 +230,7 @@ async function* iterateSse(
 	}
 }
 
-interface PhiAnthropicStreamConfig extends Partial<Pick<ReturnType<typeof import("../fast-mode/host.ts").host>, "fastModeActiveFor" | "recordFastModeFallback">> {
+interface AnthropicStreamConfig extends Partial<Pick<ReturnType<typeof import("../fast-mode/host.ts").host>, "fastModeActiveFor" | "recordFastModeFallback">> {
 	/** Extra anthropic-beta values to advertise. */
 	extraBetas?: string[];
 	/** Override the Cowork user-agent (debugging only). */
@@ -240,13 +240,13 @@ interface PhiAnthropicStreamConfig extends Partial<Pick<ReturnType<typeof import
 }
 
 /** Pi calls one handler as both stream (full API options) and streamSimple: tool_choice is copied through as given. */
-type PhiStreamOptions = Omit<SimpleStreamOptions, "toolChoice"> & { toolChoice?: unknown };
+type AnthropicStreamOptions = Omit<SimpleStreamOptions, "toolChoice"> & { toolChoice?: unknown };
 
-export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) {
-	return function streamPhiAnthropic(
+export function createAnthropicStream(config: AnthropicStreamConfig = {}) {
+	return function streamAnthropic(
 		model: Model<any>,
 		context: Context,
-		options?: PhiStreamOptions,
+		options?: AnthropicStreamOptions,
 	): AssistantMessageEventStream {
 		const stream = createAssistantMessageEventStream();
 		// Pi 0.86 stores instructions and tool deltas in system messages. This
@@ -397,14 +397,14 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 				if (config.debug) {
 					const redacted = { ...headers, Authorization: "Bearer ***", "X-Api-Key": "***" };
 					process.stderr.write(
-						`[phi-anthropic] POST ${url}\nheaders=${JSON.stringify(redacted, null, 2)}\nmax_tokens=${maxTokens} oauth=${oauth} betas=${betaHeader}\n`,
+						`[pi-anthropic] POST ${url}\nheaders=${JSON.stringify(redacted, null, 2)}\nmax_tokens=${maxTokens} oauth=${oauth} betas=${betaHeader}\n`,
 					);
 					// Full body dump for diffing against a known-good request.
 					// Credentials live in headers, not the body, so this is safe.
-					if (process.env.PHI_ANTHROPIC_DUMP_BODY) {
-						fs.writeFileSync(process.env.PHI_ANTHROPIC_DUMP_BODY, serialized);
+					if (process.env.PI_ANTHROPIC_DUMP_BODY) {
+						fs.writeFileSync(process.env.PI_ANTHROPIC_DUMP_BODY, serialized);
 						process.stderr.write(
-							`[phi-anthropic] body -> ${process.env.PHI_ANTHROPIC_DUMP_BODY} (${serialized.length} bytes, ${(body.tools as unknown[])?.length ?? 0} tools)\n`,
+							`[pi-anthropic] body -> ${process.env.PI_ANTHROPIC_DUMP_BODY} (${serialized.length} bytes, ${(body.tools as unknown[])?.length ?? 0} tools)\n`,
 						);
 					}
 				}

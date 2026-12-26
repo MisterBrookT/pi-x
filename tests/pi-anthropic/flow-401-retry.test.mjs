@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createPhiAnthropicStream } from "../../plugins/phi-anthropic/stream.ts";
-import { claudeKeychainService } from "../../plugins/phi-anthropic/claude-auth.ts";
+import { createAnthropicStream } from "../../plugins/pi-anthropic/stream.ts";
+import { claudeKeychainService } from "../../plugins/pi-anthropic/claude-auth.ts";
 
 // Claude Code rotates its OAuth token whenever any `claude` run refreshes it; the old token then
 // answers 401 "Invalid authentication credentials". Phi must re-read the login and retry once.
@@ -28,7 +28,7 @@ if (process.platform === "darwin") {
 test("401 after Claude Code rotated the token: re-read the login and retry once", async () => {
 	cred("sk-ant-oat01-old");
 	const seen = [];
-	const stream = createPhiAnthropicStream()({
+	const stream = createAnthropicStream()({
 		id: "claude-opus-4-8", api: "anthropic-messages", provider: "phi-anthropic",
 		baseUrl: "https://example.invalid", maxTokens: 1024, contextWindow: 200000,
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },

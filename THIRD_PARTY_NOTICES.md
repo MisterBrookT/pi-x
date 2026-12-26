@@ -71,7 +71,7 @@ SOFTWARE.
 
 ### omp (oh-my-pi) 17.4.2
 
-`plugins/phi-anthropic` ports Anthropic provider code from [oh-my-pi](https://github.com/can1357/oh-my-pi), including `fingerprint.ts` and `stream.ts`.
+`plugins/pi-anthropic` ports Anthropic provider code from [oh-my-pi](https://github.com/can1357/oh-my-pi), including `fingerprint.ts` and `stream.ts`.
 
 ```text
 MIT License
@@ -101,7 +101,7 @@ SOFTWARE.
 
 ### pi-sub-anthropic
 
-`plugins/phi-anthropic` adapts the Node port of that code from [pi-sub-anthropic](https://github.com/spksoft/pi-sub-anthropic).
+`plugins/pi-anthropic` adapts the Node port of that code from [pi-sub-anthropic](https://github.com/spksoft/pi-sub-anthropic).
 
 ```text
 MIT License

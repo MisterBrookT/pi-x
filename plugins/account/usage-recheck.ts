@@ -18,7 +18,7 @@ export function recheck(events: Ev[], accounts: Acct[], now = Date.now(), read: 
 }
 async function readAll(): Promise<unknown> {
 	const signal = AbortSignal.timeout(60_000);
-	const [claude, codex, agy, acc] = await Promise.all([import("../phi-anthropic/account-usage.ts"), import("../phi-codex/usage.ts"), import("./agy.ts"), import("./accounts.ts")]);
+	const [claude, codex, agy, acc] = await Promise.all([import("../pi-anthropic/account-usage.ts"), import("../phi-codex/usage.ts"), import("./agy.ts"), import("./accounts.ts")]);
 	const bin = acc.agyBinary();
 	return Promise.allSettled([claude.pollAccountUsage(signal), codex.pollCodexUsage(signal), bin && acc.agySignedIn() ? agy.readAgyUsage(bin) : undefined]);
 }

@@ -2,7 +2,7 @@
 // phi draws the page and runs scripts/model-roles.mjs, which prints and saves through this file. A save goes through the
 // one writer (shared/role-models.ts setRole/clearRole, which stamps models-apply.json like the TUI's Ctrl+S).
 // Signed-in state: what Pi itself sees. Each Pi session writes its registry (Pi's built-ins plus the extension providers,
-// phi-anthropic, phi-codex, antigravity-acp...) to <phi home>/models-seen.json (index.ts); this reads that. Before any
+// pi-anthropic, phi-codex, antigravity-acp...) to <phi home>/models-seen.json (index.ts); this reads that. Before any
 // session has written it, it asks Pi's ModelRuntime over ~/.pi/agent auth.json + models.json (built-ins only).
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -32,7 +32,7 @@ async function seenModels(sid?: string): Promise<PageModel[]> {
 export async function modelRolesBody(sid?: string) {
 	const { table, error } = readRoleModels(), models = await seenModels(sid);
 	const infos = models.map(m => ({ provider: m.provider, id: m.id, signed: m.signedIn, eligible: m.eligible }));
-	const families: Record<string, string> = {}; // "phi-anthropic/opus" -> the id it means now
+	const families: Record<string, string> = {}; // "pi-anthropic/opus" -> the id it means now
 	const on = (m: RoleModel) => {
 		const now = shownEntry(m, infos);
 		if (now.id !== m.id) families[`${m.provider}/${m.id}`] = now.id;

@@ -1,4 +1,4 @@
-// Update check (tools 2026-12-26): a role that names a family (`phi-anthropic/opus`) means the newest model the running Pi lists.
+// Update check (tools 2026-12-26): a role that names a family (`pi-anthropic/opus`) means the newest model the running Pi lists.
 // On 12-25 pix read another Pi's catalog and stayed on older models without a word. So a new version must resolve every family to
 // Pi's own newest one, else it does not go live. Pi's newest is worked out here, apart from pix's resolver.
 import { writeFileSync } from "node:fs";

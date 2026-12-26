@@ -18,7 +18,7 @@ process.env.PHI_AGY = ""; // no Google CLI: a reading would run the real `agy` o
 const kit = await import("../../plugins/account/accounts.ts");
 const { configProblem } = await import("../../plugins/shared/config.ts");
 const { startUsagePoll, usageFetch, readUsage } = await import("../../plugins/account/hub.ts");
-const { pollAccountUsage } = await import("../../plugins/phi-anthropic/account-usage.ts");
+const { pollAccountUsage } = await import("../../plugins/pi-anthropic/account-usage.ts");
 
 const walk = (dir, out = []) => { for (const f of readdirSync(dir)) { if (f === "node_modules" || f === ".build") continue; const p = join(dir, f); if (statSync(p).isDirectory()) walk(p, out); else out.push(p); } return out; };
 const sources = ["plugins", "apps", "state", "scripts"].filter(d => existsSync(join(root, d))).flatMap(d => walk(join(root, d))).filter(p => /\.(ts|mjs|py|swift|sh)$/.test(p) && !/\.test\.|\/Tests\/|test_/.test(p));
@@ -36,8 +36,8 @@ test("only the hub service takes usage readings (account/hub.ts job): no session
 	// brook 11-27: /account (account-table.ts) refreshes stale readings on demand, as `accounts-cli usage` does.
 	// brook 12-06: usage-recheck.ts reads once a limit's time passed with no newer reading (the hub poll had failed for days).
 	// brook 12-19: signin.ts (hub only) reads one account once after a sign-in, to check the new login end to end.
-	assert.deepEqual(callers, ["plugins/account/account-table.ts", "plugins/account/accounts-cli.ts", "plugins/account/accounts.ts", "plugins/account/hub.ts", "plugins/account/signin.ts", "plugins/account/usage-recheck.ts", "plugins/phi-anthropic/account-usage.ts", "plugins/phi-codex/usage.ts"]);
-	for (const f of ["plugins/phi-anthropic/index.ts", "plugins/phi-codex/index.ts"]) assert.doesNotMatch(readFileSync(join(root, f), "utf8"), /setInterval|recordUsage/, f);
+	assert.deepEqual(callers, ["plugins/account/account-table.ts", "plugins/account/accounts-cli.ts", "plugins/account/accounts.ts", "plugins/account/hub.ts", "plugins/account/signin.ts", "plugins/account/usage-recheck.ts", "plugins/phi-codex/usage.ts", "plugins/pi-anthropic/account-usage.ts"]);
+	for (const f of ["plugins/pi-anthropic/index.ts", "plugins/phi-codex/index.ts"]) assert.doesNotMatch(readFileSync(join(root, f), "utf8"), /setInterval|recordUsage/, f);
 });
 
 test("plugins/account is data only: nothing in it picks, orders or rests an account", () => {
@@ -82,7 +82,7 @@ test("the poll reads stored logins and never renews; an expired one fails as 'lo
 	assert.deepEqual(asked, ["Bearer stored-fresh"]);
 	assert.deepEqual(r.map(x => [x.id, x.status, x.error]), [["fresh", "updated", undefined], ["old", "failed", "login expired"]]);
 	assert.equal(kit.usage().off, undefined);
-	assert.doesNotMatch(readFileSync(join(root, "plugins/phi-anthropic/account-usage.ts"), "utf8"), /readClaudeToken|renewWithClaude/);
+	assert.doesNotMatch(readFileSync(join(root, "plugins/pi-anthropic/account-usage.ts"), "utf8"), /readClaudeToken|renewWithClaude/);
 });
 
 // Audit, lower: "bad accounts.json falls back to defaults and drops disabled flags".

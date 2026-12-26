@@ -24,8 +24,8 @@ writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "x", 
 const { SessionManager } = await import("@earendil-works/pi-coding-agent");
 const { piSession } = await import("../helpers/pi-session.mjs");
 const { claudeKeychainService } = await import("../../plugins/account/accounts.ts");
-const { default: anthropic, lostPickTarget } = await import("../../plugins/phi-anthropic/index.ts");
-const { claudeAuth } = await import("../../plugins/phi-anthropic/claude-auth.ts");
+const { default: anthropic, lostPickTarget } = await import("../../plugins/pi-anthropic/index.ts");
+const { claudeAuth } = await import("../../plugins/pi-anthropic/claude-auth.ts");
 const { accountOrder, record } = await import("../../plugins/account/route-log.ts");
 const NAMES = [CLAUDE, OTHER_CLAUDE], ID = "claude-opus-5-5";
 const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
@@ -139,7 +139,7 @@ test("both names in use at once, in one process and in two: one renewal, one sto
 	const asked = [];
 	const server = createServer((req, res) => { let b = ""; req.on("data", d => b += d); req.on("end", () => { asked.push(JSON.parse(b).refresh_token); setTimeout(() => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ access_token: access("new"), refresh_token: "new", expires_in: 28800 })); }, 300); }); });
 	await new Promise(r => server.listen(0, "127.0.0.1", r)); t.after(() => server.close());
-	const url = p => JSON.stringify(resolve(p)), code = names => `import ${url("tests/account/phi-host.mjs")};import anthropic from ${url("plugins/phi-anthropic/index.ts")};
+	const url = p => JSON.stringify(resolve(p)), code = names => `import ${url("tests/account/phi-host.mjs")};import anthropic from ${url("plugins/pi-anthropic/index.ts")};
 const regs=new Map();await anthropic({events:{},on(){},registerProvider:c=>regs.set(c.id,c)});
 const got=await Promise.all(${JSON.stringify(names)}.map(n=>regs.get(n).auth.apiKey.resolve({signal:new AbortController().signal})));console.log(got.map(g=>g.auth.apiKey).join());`;
 	const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: root, PHI_HOME: phi, PI_CODING_AGENT_DIR: pi, PHI_CLAUDE_TOKEN_URL: `http://127.0.0.1:${server.address().port}/v1/oauth/token` };

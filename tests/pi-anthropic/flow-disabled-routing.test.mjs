@@ -12,7 +12,7 @@ import { seed } from "../helpers/phi-state.mjs";
 delete process.env.PI_SUBAGENT_PARENT_SESSION; // a subagent caller's parent id would route these requests as that seat (brook 11-20)
 const jiti = createJiti(import.meta.url);
 const k = await jiti.import("../../plugins/account/accounts.ts");
-const { createPhiAnthropicStream } = await jiti.import("../../plugins/phi-anthropic/stream.ts");
+const { createAnthropicStream } = await jiti.import("../../plugins/pi-anthropic/stream.ts");
 const { accountsHub, relay: accountsRelayAllowed } = await jiti.import("../../plugins/account/hub.ts");
 const { accountRows } = await jiti.import("../../plugins/account/account-rows.ts");
 const { accountsHub: phiAccountsHub } = await jiti.import("../../plugins/remote/hub/accounts.ts"); // phi's routes, which run this repo's scripts/accounts.mjs
@@ -49,7 +49,7 @@ test.beforeEach(t => {
 
 async function stream() {
   const calls = [], events = [];
-  for await (const event of createPhiAnthropicStream()(model, { messages: [{ role: "user", content: "hello", timestamp: 0 }] }, {
+  for await (const event of createAnthropicStream()(model, { messages: [{ role: "user", content: "hello", timestamp: 0 }] }, {
     apiKey: "sk-ant-oat01-fake-fixture-not-a-secret", sessionId: "s1",
     fetch: async () => { calls.push("fetch"); return new Response(sse); },
   })) events.push(event);

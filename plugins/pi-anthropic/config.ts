@@ -1,4 +1,4 @@
-// brook 12-10 (repo split, PR 2): phi-anthropic's config part: the Claude models it serves (for model version "newest")
+// brook 12-10 (repo split, PR 2): pi-anthropic's config part: the Claude models it serves (for model version "newest")
 // and fast mode on its Anthropic Messages requests. Listed in shared/config.ts.
 import { piCatalog } from "../shared/pi-catalog.ts";
 import { PROVIDERS, bothNames } from "../shared/provider-ids.ts";

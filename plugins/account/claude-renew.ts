@@ -1,6 +1,6 @@
 // brook 12-19 (~/.phi/workers/claude-renew.md): the Mac gateway serves read-only copies of phi's Claude logins, so phi must
 // keep them current even when idle. Every 5 min (and 1 min after the hub starts) the hub renews each enabled Claude login
-// whose access token ends within 30 min, routable or not (dead, organization denied), through phi-anthropic's
+// whose access token ends within 30 min, routable or not (dead, organization denied), through pi-anthropic's
 // renewClaudeLogin (the lock in shared/renewal-lock.ts, and its merge). A failure is retried on the next run, 5 min later. A login of another
 // email than the account's is refused and nothing is written. This is the one Claude renewal path outside requests.
 // phi.db kv "claude-renew" = { [id]: { at, status, expires } }: the last failed renewal and the stored login's end then; a
@@ -24,7 +24,7 @@ function short(e: unknown): string {
 
 /** Renew each enabled Claude login near its end. One failure never stops the others. */
 export async function renewClaudeLogins(log: (line: string) => void, o: { now?: () => number; signal?: AbortSignal } = {}): Promise<Result[]> {
-	const { renewClaudeLogin } = await import("../phi-anthropic/claude-auth.ts");
+	const { renewClaudeLogin } = await import("../pi-anthropic/claude-auth.ts");
 	const now = o.now ?? Date.now, out: Result[] = [], failed = failures();
 	for (const a of accounts("claude").filter(a => !a.disabled && !loginState(a).ended)) {
 		o.signal?.throwIfAborted();

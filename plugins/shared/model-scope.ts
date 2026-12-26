@@ -44,7 +44,7 @@ export function modelScope(file = join(getAgentDir(), "settings.json"), argv = p
 	return scope;
 }
 
-/** `phi-anthropic/opus:medium` -> the newest Opus, by the rule models.yaml uses. Pi's own fuzzy match compares ids as text
+/** `pi-anthropic/opus:medium` -> the newest Opus, by the rule models.yaml uses. Pi's own fuzzy match compares ids as text
  * (5-6 beats 5-10), so without this Auto could drop the model its role names. A provider's other name becomes the listed one. */
 function familyPattern(written: string, available: readonly Ref[]): string {
 	const name = written.slice(0, Math.max(0, written.indexOf("/"))), same = available.filter(m => sameProvider(m.provider, name));

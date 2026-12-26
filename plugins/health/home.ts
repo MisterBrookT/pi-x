@@ -7,7 +7,7 @@ import { DEV_REPOS, type DevRepo, repoNames } from "./dev-repos.ts";
 import { macSections, macSummary, readMac, type MacSample, type ProcUsage } from "./mac.ts";
 import { reportText } from "./report.ts";
 import type { Section } from "./view.ts";
-import { claudeCodeVersion } from "../phi-anthropic/fingerprint.ts";
+import { claudeCodeVersion } from "../pi-anthropic/fingerprint.ts";
 import { execFileSync } from "node:child_process";
 import { readlinkSync } from "node:fs";
 import { cpus, homedir } from "node:os";
@@ -43,7 +43,7 @@ function readHost(): { running?: string; live?: string } {
 	let live: string | undefined; try { live = basename(readlinkSync(join(userPhi(), "live"))); } catch {}
 	return { running: rel(line), live };
 }
-/** The installed `claude` (none on PATH or no answer: undefined) and the Claude Code version phi-anthropic names in its requests. */
+/** The installed `claude` (none on PATH or no answer: undefined) and the Claude Code version pi-anthropic names in its requests. */
 function readClaude(): ClaudeVersions {
 	let out = ""; try { out = execFileSync("claude", ["--version"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }); } catch {}
 	return { installed: /\d+\.\d+\.\d+/.exec(out)?.[0], sent: claudeCodeVersion };
@@ -56,10 +56,10 @@ export function hostLine(h: { running?: string; live?: string } | undefined): { 
 	return h?.running && h.live && h.running !== h.live ? { red: true, text: `terminal host: on ${h.running}, live is ${h.live} (swaps when no tab is open)` } : undefined;
 }
 
-/** One line only when phi-anthropic names an older Claude Code than the installed one (brook 11-12: Fable 5.2 answered 400 to 2.1.280). */
+/** One line only when pi-anthropic names an older Claude Code than the installed one (brook 11-12: Fable 5.2 answered 400 to 2.1.280). */
 export function claudeLine(v: ClaudeVersions | undefined): { red: boolean; text: string } | undefined {
 	if (!v?.installed || v.installed.localeCompare(v.sent, "en", { numeric: true }) <= 0) return undefined;
-	return { red: true, text: `claude is ${v.installed}, phi-anthropic says ${v.sent}: requests may fail with 400 claude_code_version_too_old; raise claudeCodeVersion in plugins/phi-anthropic/fingerprint.ts` };
+	return { red: true, text: `claude is ${v.installed}, pi-anthropic says ${v.sent}: requests may fail with 400 claude_code_version_too_old; raise claudeCodeVersion in plugins/pi-anthropic/fingerprint.ts` };
 }
 
 /** The agents line for the summary: sessions under 60% agent time in the last 24 h. */

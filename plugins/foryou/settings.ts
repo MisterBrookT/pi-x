@@ -9,7 +9,7 @@ export const foryouConfig = (): Config => {
 	setMeAliases([c.me, ...c.meAliases]); // isMe and the meeting-todo star read the user's names from here
 	return { ...c, model: modelFor("4u-round") } as Config;
 };
-/** Used when the main model is out of quota (the cheap Haiku on brook's Claude subscription, through phi-anthropic). */
+/** Used when the main model is out of quota (the cheap Haiku on brook's Claude subscription, through pi-anthropic). */
 export const fallbackModel = (): string => modelFor("helper-fallback");
 /** The number of sources 4u watches (0 when the config is unreadable; the health check names that). */
 export const watchingCount = (): number => { try { return readConfig().foryou.sources.length; } catch { return 0; } };

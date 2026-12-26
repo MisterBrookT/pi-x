@@ -19,7 +19,7 @@ import type { DevRepo } from "../health/dev-repos.ts";
 import type { HealthKnobs } from "../health/rules.ts";
 import { config as job } from "../job/config.ts";
 import type { JobKnobs } from "../job/defaults.ts";
-import { config as phiAnthropic } from "../phi-anthropic/config.ts";
+import { config as piAnthropic } from "../pi-anthropic/config.ts";
 import { config as phiCodex } from "../phi-codex/config.ts";
 import { config as session } from "../session/config.ts";
 import { config as subagents } from "../subagents/config.ts";
@@ -45,7 +45,7 @@ interface Config {
 }
 
 /** Every plugin's config part. */
-export const configParts: readonly ConfigPart[] = [account, agents, foryou, health, job, phiAnthropic, phiCodex, session, subagents, update];
+export const configParts: readonly ConfigPart[] = [account, agents, foryou, health, job, piAnthropic, phiCodex, session, subagents, update];
 
 const model = (role: string) => obj({
 	provider: str(/^[a-z][a-z0-9-]*$/, "provider name", "the Pi provider that serves it"),

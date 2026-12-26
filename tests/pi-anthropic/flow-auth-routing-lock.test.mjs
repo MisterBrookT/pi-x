@@ -20,7 +20,7 @@ import { promisify } from "node:util";
 import { phiState, seed } from "../helpers/phi-state.mjs";
 const exec = promisify(execFile);
 const auth = resolve(
-	process.env.PHI_TEST_AUTH_MODULE || "plugins/phi-anthropic/claude-auth.ts",
+	process.env.PHI_TEST_AUTH_MODULE || "plugins/pi-anthropic/claude-auth.ts",
 );
 async function fixture(
 	t,
@@ -144,7 +144,7 @@ test("usage poll reads every logged-in account (brook 11-04: not only the first)
 		}),
 	);
 	await f.run(
-		`const {pollAccountUsage}=await import(${JSON.stringify(resolve("plugins/phi-anthropic/account-usage.ts"))});let calls=0;globalThis.fetch=async()=>{calls++;return Response.json({five_hour:{utilization:20},seven_day:{utilization:45}});};await pollAccountUsage(new AbortController().signal);await pollAccountUsage(new AbortController().signal);assert.equal(calls,2);`,
+		`const {pollAccountUsage}=await import(${JSON.stringify(resolve("plugins/pi-anthropic/account-usage.ts"))});let calls=0;globalThis.fetch=async()=>{calls++;return Response.json({five_hour:{utilization:20},seven_day:{utilization:45}});};await pollAccountUsage(new AbortController().signal);await pollAccountUsage(new AbortController().signal);assert.equal(calls,2);`,
 	);
 	const usage = phiState(f.phi, "accounts-usage.json");
 	assert.equal(usage.good.left, 55);

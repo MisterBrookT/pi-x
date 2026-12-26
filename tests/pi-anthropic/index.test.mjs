@@ -12,10 +12,10 @@ process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-transport-test-"));
 writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "brook", configDir: fakeClaudeLogin(process.env.PHI_HOME) }] }));
 import assert from "node:assert/strict";
 import { getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";
-import registerPhiAnthropic from "../../plugins/phi-anthropic/index.ts";
-import { createPhiAnthropicStream as createStream } from "../../plugins/phi-anthropic/stream.ts";
+import registerPiAnthropic from "../../plugins/pi-anthropic/index.ts";
+import { createAnthropicStream as createStream } from "../../plugins/pi-anthropic/stream.ts";
 import { host } from "../../plugins/fast-mode/host.ts";
-const createPhiAnthropicStream = () => createStream(host());
+const createAnthropicStream = () => createStream(host());
 import { clearFastModeFallbacks, fastModeActiveFor, setFastModeEnabled } from "../../plugins/shared/fast-mode.ts";
 import { claudeModelsOf } from "./claude-models.mjs";
 
@@ -66,7 +66,7 @@ for (const apiKey of ["test-api-key", "sk-ant-oat01-test"]) {
     ] };
     const before = structuredClone(transcript);
     let body;
-    const events = await collect(createPhiAnthropicStream()(model, transcript, {
+    const events = await collect(createAnthropicStream()(model, transcript, {
       apiKey,
       fetch: async (_url, init) => {
         body = JSON.parse(init.body);
@@ -87,7 +87,7 @@ for (const apiKey of ["test-api-key", "sk-ant-oat01-test"]) {
 
 test("registers an isolated Phi provider using Pi's current provider contract", async () => {
   let registration;
-  await registerPhiAnthropic({
+  await registerPiAnthropic({
     events: {},
     registerProvider(config) {
       if (config.id === "phi-anthropic") registration = { id: config.id, config };
@@ -121,7 +121,7 @@ test("subscription transport reports Anthropic cache usage exactly", async () =>
     return new Response(SSE, { status: 200, headers: { "content-type": "text/event-stream" } });
   };
 
-  const events = await collect(createPhiAnthropicStream()(model, context, {
+  const events = await collect(createAnthropicStream()(model, context, {
     apiKey: "sk-ant-oat01-test",
     fetch: mockFetch,
   }));
@@ -145,7 +145,7 @@ test("subscription transport retries rejected fast mode once at normal speed", a
     return new Response(SSE, { status: 200, headers: { "content-type": "text/event-stream" } });
   };
 
-  const events = await collect(createPhiAnthropicStream()(model, context, {
+  const events = await collect(createAnthropicStream()(model, context, {
     apiKey: "sk-ant-oat01-test",
     fetch: mockFetch,
   }));
@@ -163,7 +163,7 @@ test("subscription transport retries rejected fast mode once at normal speed", a
 test("transport honors Pi hooks, headers, adaptive thinking, Unicode, and cache opt-out", async () => {
   setFastModeEnabled(false);
   const seen = { responses: [] };
-  const events = await collect(createPhiAnthropicStream()(model, {
+  const events = await collect(createAnthropicStream()(model, {
     ...context,
     messages: [{ role: "user", content: "hello 👋" }],
   }, {
@@ -197,7 +197,7 @@ test("transport honors Pi hooks, headers, adaptive thinking, Unicode, and cache 
 test("Fable 5.1 uses OMP's safe preserved-thinking binding", async () => {
   setFastModeEnabled(false);
   let request;
-  await collect(createPhiAnthropicStream()({ ...model, id: "claude-fable-5-1" }, context, {
+  await collect(createAnthropicStream()({ ...model, id: "claude-fable-5-1" }, context, {
     apiKey: "sk-ant-oat01-test",
     reasoning: "minimal",
     fetch: async (_url, init) => {
@@ -216,7 +216,7 @@ test("Fable 5.1 uses OMP's safe preserved-thinking binding", async () => {
 test("Fable 5.2 uses OMP's safe preserved-thinking binding", async () => {
   setFastModeEnabled(false);
   let request;
-  await collect(createPhiAnthropicStream()({ ...model, id: "claude-fable-5-2" }, context, {
+  await collect(createAnthropicStream()({ ...model, id: "claude-fable-5-2" }, context, {
     apiKey: "sk-ant-oat01-test",
     reasoning: "minimal",
     fetch: async (_url, init) => {
@@ -251,7 +251,7 @@ test("repairs orphaned tool calls from reloaded sessions", async () => {
       { role: "user", content: "continue after reload" },
     ],
   };
-  await collect(createPhiAnthropicStream()(model, interrupted, {
+  await collect(createAnthropicStream()(model, interrupted, {
     apiKey: "sk-ant-oat01-test",
     fetch: async (_url, init) => {
       body = JSON.parse(init.body);
@@ -274,7 +274,7 @@ test("repairs orphaned tool calls from reloaded sessions", async () => {
 test("keeps real multi-tool results and synthesizes only missing siblings", async () => {
   setFastModeEnabled(false);
   let body;
-  await collect(createPhiAnthropicStream()(model, {
+  await collect(createAnthropicStream()(model, {
     ...context,
     messages: [
       { role: "user", content: "start" },
@@ -306,7 +306,7 @@ test("API-key requests can use fast mode", async () => {
   clearFastModeFallbacks();
   setFastModeEnabled(true);
   let request;
-  await collect(createPhiAnthropicStream()(model, context, {
+  await collect(createAnthropicStream()(model, context, {
     apiKey: "sk-ant-api01-test",
     fetch: async (_url, init) => {
       request = { headers: init.headers, body: JSON.parse(init.body) };
@@ -322,7 +322,7 @@ test("subscription transport does not retry unrelated server errors", async () =
   clearFastModeFallbacks();
   setFastModeEnabled(true);
   let calls = 0;
-  const events = await collect(createPhiAnthropicStream()(model, context, {
+  const events = await collect(createAnthropicStream()(model, context, {
     apiKey: "sk-ant-oat01-test",
     fetch: async () => {
       calls += 1;
@@ -338,7 +338,7 @@ test("subscription transport does not retry unrelated server errors", async () =
 
 // brook 2026-11-27: the Claude list comes from Pi's catalog, so a new Claude model needs no code change.
 test("the Claude list is derived from Pi's catalog and includes claude-haiku-5-5", async () => {
-	const { claudeModels } = await import("../../plugins/phi-anthropic/index.ts");
+	const { claudeModels } = await import("../../plugins/pi-anthropic/index.ts");
 	const list = claudeModels(), ids = list.map(m => m.id);
 	assert.ok(ids.includes("claude-haiku-5-5"));
 	assert.ok(!ids.some(id => /-\d{8}$/.test(id)), "no dated snapshots");

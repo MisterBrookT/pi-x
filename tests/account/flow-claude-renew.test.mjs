@@ -96,7 +96,7 @@ test("a new login clears a failure without a renewal", async () => {
 });
 
 test("the usage poll never renews: the job is the one renewal path", async () => {
-	const src = readFileSync(join(import.meta.dirname, "../../plugins/phi-anthropic/account-usage.ts"), "utf8");
+	const src = readFileSync(join(import.meta.dirname, "../../plugins/pi-anthropic/account-usage.ts"), "utf8");
 	assert.doesNotMatch(src, /readClaudeToken|renewWithClaude|renewClaudeLogin/);
 	assert.match(readFileSync(join(import.meta.dirname, "../../plugins/account/hub.ts"), "utf8"), /startClaudeRenew\(log\)/);
 	assert.ok(!existsSync(join(T, ".phi", "claude-renew-near.lock")), "the lock is released");

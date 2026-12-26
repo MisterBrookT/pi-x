@@ -8,7 +8,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const home = process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "keychain-retry-"));
-const { readClaudeToken } = await import("../../plugins/phi-anthropic/claude-auth.ts");
+const { readClaudeToken } = await import("../../plugins/pi-anthropic/claude-auth.ts");
 const { forgetLoginStates } = await import("../../plugins/account/accounts.ts");
 
 const prof = join(home, "prof"), bin = join(home, "bin"), log = join(home, "reads"), count = () => readFileSync(log, "utf8").length;

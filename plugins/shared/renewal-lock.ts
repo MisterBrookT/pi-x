@@ -1,4 +1,4 @@
-// One login renewal at a time across every process (a refresh token is single-use), for Claude (phi-anthropic/claude-auth.ts)
+// One login renewal at a time across every process (a refresh token is single-use), for Claude (pi-anthropic/claude-auth.ts)
 // and Codex (phi-codex/codex-auth.ts). A lock file holds "<pid> <random id>". It is taken over when its owner is dead; one
 // that names no pid (written by an older version, or cut off mid-write) when it is 60 s old. A live owner keeps it.
 import { randomUUID } from "node:crypto";

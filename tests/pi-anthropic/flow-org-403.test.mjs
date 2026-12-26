@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createPhiAnthropicStream } from "../../plugins/phi-anthropic/stream.ts";
-import { claudeKeychainService } from "../../plugins/phi-anthropic/claude-auth.ts";
+import { createAnthropicStream } from "../../plugins/pi-anthropic/stream.ts";
+import { claudeKeychainService } from "../../plugins/pi-anthropic/claude-auth.ts";
 import { usage, sessionAccounts } from "../../plugins/account/accounts.ts";
 import { isOAuthOrganizationDenied } from "../../plugins/shared/route-outcome.ts";
 import { logRead as __lr, logClear as __lc } from "../../plugins/shared/phidb.ts";
@@ -51,7 +51,7 @@ function inventory(accounts) {
 }
 async function run(fetch, apiKey = "sk-ant-oat01-own") {
   let last;
-  for await (const event of createPhiAnthropicStream()(model, { messages: [{ role: "user", content: "hi" }] }, { apiKey, sessionId: "test-session", fetch })) last = event;
+  for await (const event of createAnthropicStream()(model, { messages: [{ role: "user", content: "hi" }] }, { apiKey, sessionId: "test-session", fetch })) last = event;
   return last;
 }
 
