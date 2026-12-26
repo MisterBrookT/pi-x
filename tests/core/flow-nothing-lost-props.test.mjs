@@ -35,7 +35,8 @@ async function world(t) {
 	w.turn = async () => { if (w.h.session.isStreaming) return; hold = true; w.h.session.prompt("work").catch(() => {}); await until("turn", () => release.length > 0); };
 	w.finish = async () => { hold = false; for (const r of release.splice(0)) r(); await idle(); };
 	w.chat = async () => { const id = `note-${++w.n}`; send("tools", w.sm.getSessionName(), id, root); w.sent.push(id); await pause(30); };
-	w.job = async () => { const id = `job-${++w.n}`; await tool("job", { action: "start", command: `echo ${id}` }); w.sent.push(id); };
+	const running = async () => (await tool("job", { action: "output" })).content[0].text.match(/^Job \d+: running/gm)?.length ?? 0;
+	w.job = async () => { if (await running() >= 4) await jobsEnded(); /* at most 4 at once */ const id = `job-${++w.n}`; await tool("job", { action: "start", command: `echo ${id}` }); w.sent.push(id); };
 	w.assign = async () => { const name = `helper${++w.n}`; w.assigned.push(name); await tool("session", { action: "assign", name, task: "x" }); };
 	// What Pi's terminal does on Esc and before a reload: empty the queue, then stop the turn.
 	w.esc = async () => { hold = false; release = []; w.h.session.clearQueue(); await w.h.session.abort(); };
