@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { accounts, claudeKeychainService, forgetLoginStates, loginEnded, loginState, routable } from "../account/accounts.ts";
 import { noteNetworkFailure } from "../account/network-log.ts";
 import { RENEWAL_REQUEST_MS, withRenewalLock } from "../shared/renewal-lock.ts";
+import { phiHome } from "../shared/phi-home.ts";
 
 
 const execFile = promisify(execFileCallback);
@@ -33,7 +34,7 @@ function profileAccountId(configDir?: string, anyState = false): string {
 /** Renew under this account's lock, shared by every Pi process and the hub (shared/renewal-lock.ts). */
 async function renewLocked(configDir: string | undefined, o: RenewOptions): Promise<void> {
 	const isFresh = freshBy(o), id = profileAccountId(configDir, o.anyState);
-	const directory = process.env.PHI_HOME || join(homedir(), ".phi");
+	const directory = phiHome();
 	await mkdir(directory, { recursive: true, mode: 0o700 });
 	await withRenewalLock(join(directory, `claude-renew-${encodeURIComponent(id)}.lock`), {
 		// The account may be switched off, or its login end, while waiting.

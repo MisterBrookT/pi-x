@@ -14,6 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import type { Msg, Source } from "./proactive.ts";
 import { personText, relevantPeople } from "./people.ts";
 import { markMemorySeen, memorySeenAt, memoryUnseen } from "./memory-badge.ts";
+import { agentHome, userPhi } from "../shared/phi-home.ts";
 
 export interface CardEdit { card: string; add: string[]; remove: string[] }
 
@@ -41,7 +42,7 @@ export function cardName(raw: unknown): string | undefined {
  * Use the installed skill link, not the checkout's current name. People live in foryou.db.
  * PHI_ABOUT_ME overrides; any other folder (tests, PHI_PROACTIVE_DIR) keeps the files under <dir>/memory.
  * @public */
-export function memoryHome(dir: string, home = homedir(), agent = process.env.PI_CODING_AGENT_DIR || join(home, ".pi/agent")) {
+export function memoryHome(dir: string, home = homedir(), agent = agentHome(process.env, home)) {
 	const root = process.env.PHI_ABOUT_ME ?? (resolve(dir) === join(home, ".phi", "proactive") ? join(agent, "skills/about-me") : join(dir, "memory"));
 	return { root, index: join(root, "SKILL.md") };
 }
@@ -57,7 +58,7 @@ function readCard(dir: string, name: string): string | undefined {
 }
 function putCard(dir: string, _name: string, text: string) {
 	const { index } = memoryHome(dir);
-	if (!process.env.PHI_ABOUT_ME && resolve(dir) === join(homedir(), ".phi", "proactive") && !existsSync(index)) {
+	if (!process.env.PHI_ABOUT_ME && resolve(dir) === join(userPhi(), "proactive") && !existsSync(index)) {
 		throw new Error(`Missing installed skill: ${index}`);
 	}
 	put(index, text);
