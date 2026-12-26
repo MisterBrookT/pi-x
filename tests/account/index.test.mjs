@@ -8,6 +8,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PROVIDERS } from "../../plugins/shared/provider-ids.ts";
+
+const AUTO = PROVIDERS.auto.current, OTHER_AUTO = PROVIDERS.auto.other;
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "account-index-"));
 delete process.env.PI_SUBAGENT_PARENT_SESSION;
 const { default: account } = await import("../../plugins/account/index.ts");
@@ -15,7 +18,7 @@ const { default: account } = await import("../../plugins/account/index.ts");
 test("the account plugin registers the Auto model, the chain renderer and the usage hooks", () => {
 	const on = new Set(), renderers = [], models = [];
 	account({ on: n => on.add(n), events: { on() {} }, registerMessageRenderer: t => renderers.push(t), registerVirtualModel: m => models.push(`${m.provider}/${m.id}`) });
-	assert.deepEqual(models, ["phi-auto/auto", "pi-auto/auto"]);
+	assert.deepEqual(models, [`${AUTO}/auto`, `${OTHER_AUTO}/auto`]);
 	assert.deepEqual(renderers, ["phi-model-chain"]);
 	for (const n of ["input", "before_agent_start", "turn_end", "session_start", "model_select"]) assert.ok(on.has(n), n);
 });

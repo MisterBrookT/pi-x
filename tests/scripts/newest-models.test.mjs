@@ -6,11 +6,14 @@ import assert from "node:assert/strict";
 import { outdated } from "../../scripts/newest-models.mjs";
 import { resolveModel } from "../../plugins/shared/models.ts";
 import { resolveEntry } from "../../plugins/shared/role-models.ts";
+import { PROVIDERS } from "../../plugins/shared/provider-ids.ts";
+
+const CLAUDE = PROVIDERS.anthropic.current, CODEX = PROVIDERS.codex.current;
 
 const PI = ["anthropic/claude-opus-5-5", "anthropic/claude-opus-5-10", "anthropic/claude-opus-5-20261001", "anthropic/claude-haiku-5", "openai-codex/gpt-6.2-sol", "openai-codex/gpt-6.10-sol", "openai-codex/gpt-7-astra"];
 const list = keys => keys.map(k => ({ provider: k.split("/")[0], id: k.split("/")[1] }));
 const from = keys => ref => resolveModel(ref, list(keys));
-const ours = PI.map(k => k.replace("openai-codex/", "phi-codex/").replace(/^anthropic/, "phi-anthropic"));
+const ours = PI.map(k => k.replace("openai-codex/", `${CODEX}/`).replace(/^anthropic/, CLAUDE));
 
 test("every family on Pi's newest model passes; 5-10 is newer than 5-5, a dated copy is none", () => {
 	assert.deepEqual(outdated(list([...PI, ...ours]), resolveEntry, from(ours)), []);
@@ -18,8 +21,8 @@ test("every family on Pi's newest model passes; 5-10 is newer than 5-5, a dated 
 
 test("an older list, a missing family and a Pi without its own models are each told", () => {
 	assert.deepEqual(outdated(list([...PI, ...ours.filter(k => !/5-10|haiku/.test(k))]), resolveEntry, from(ours)),
-		["phi-anthropic/opus is claude-opus-5-5, Pi has claude-opus-5-10", "phi-anthropic/haiku is no model, Pi has claude-haiku-5"]);
+		[`${CLAUDE}/opus is claude-opus-5-5, Pi has claude-opus-5-10`, `${CLAUDE}/haiku is no model, Pi has claude-haiku-5`]);
 	assert.deepEqual(outdated(list(ours), resolveEntry, from(ours)), ["Pi lists no anthropic model", "Pi lists no openai-codex model"]);
 	// Web search and 4u read their own list of the models.
-	assert.deepEqual(outdated(list([...PI, ...ours]), resolveEntry, from(ours.filter(k => !/6\.10/.test(k)))), ["phi-codex/sol is gpt-6.2-sol, Pi has gpt-6.10-sol"]);
+	assert.deepEqual(outdated(list([...PI, ...ours]), resolveEntry, from(ours.filter(k => !/6\.10/.test(k)))), [`${CODEX}/sol is gpt-6.2-sol, Pi has gpt-6.10-sol`]);
 });

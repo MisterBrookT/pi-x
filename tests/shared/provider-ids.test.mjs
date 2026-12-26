@@ -19,6 +19,11 @@ test("both names of each provider map to its current name; other ids stay as the
 	assert.ok(sameProvider("pi-codex", "phi-codex")); assert.ok(!sameProvider("pi-codex", "phi-anthropic"));
 });
 
+test("new data gets the pi-* names, and what was saved under phi-* is still known", () => {
+	assert.deepEqual(Object.values(PROVIDERS).map(p => [p.current, p.other]), [["pi-anthropic", "phi-anthropic"], ["pi-codex", "phi-codex"], ["pi-auto", "phi-auto"]]);
+	assert.equal(currentKey("phi-anthropic/claude-opus-5-5"), "pi-anthropic/claude-opus-5-5");
+});
+
 test("a role or family written under one name finds models listed under the other", () => {
 	const catalog = [{ provider: "pi-anthropic", id: "claude-opus-5-5" }, { provider: "pi-anthropic", id: "claude-opus-5-1" }];
 	assert.equal(resolveModel({ provider: "phi-anthropic", family: "opus", version: "newest" }, catalog), "phi-anthropic/claude-opus-5-5");

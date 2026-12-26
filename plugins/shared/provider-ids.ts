@@ -1,13 +1,12 @@
 // The Pi provider ids of pi-x and their other name (milestone 5, 2026-12-25: everything of pix is called pix or pi-*, and old
 // sessions still open). Sessions, settings, usage and phi.db keep the name they were written with and are never rewritten, so both
-// names stay registered for good and every read maps through here. `current` is the name new data gets; each provider's own PR
-// moves it from the old name to the new one.
+// names stay registered for good and every read maps through here. `current` is the name new data gets.
 export interface ProviderId { readonly current: string; readonly other: string }
 
 export const PROVIDERS = {
-	anthropic: { current: "phi-anthropic", other: "pi-anthropic" },
-	codex: { current: "phi-codex", other: "pi-codex" },
-	auto: { current: "phi-auto", other: "pi-auto" },
+	anthropic: { current: "pi-anthropic", other: "phi-anthropic" },
+	codex: { current: "pi-codex", other: "phi-codex" },
+	auto: { current: "pi-auto", other: "phi-auto" },
 } as const satisfies Record<string, ProviderId>;
 
 const byName = new Map<string, string>(Object.values(PROVIDERS).flatMap(p => [[p.current, p.current], [p.other, p.current]]));

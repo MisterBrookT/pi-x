@@ -21,7 +21,7 @@ const agentDir = (): string => process.env.PI_CODING_AGENT_DIR ?? join(homedir()
 const roleHome = (): string => process.env.PHI_HOME ?? bound()?.() ?? agentDir();
 
 export const DEFAULT_MODELS_YAML = `# Ordered models by role. Each entry is provider/id, optionally followed by :effort.
-# provider/family (phi-anthropic/opus) is the newest version of that family; provider/id pins one version.
+# provider/family (pi-anthropic/opus) is the newest version of that family; provider/id pins one version.
 # Models must be available and in Pi's enabledModels scope when that scope is configured.
 {}
 `;

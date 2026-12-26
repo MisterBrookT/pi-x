@@ -7,6 +7,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PROVIDERS } from "../../plugins/shared/provider-ids.ts";
+
+const CODEX = PROVIDERS.codex.current, OTHER_CODEX = PROVIDERS.codex.other;
 delete process.env.PI_SUBAGENT_CHILD; delete process.env.PHI_AGENT;
 const home = process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-codex-names-")), login = join(home, "codex");
 process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "phi-codex-names-agent-"));
@@ -18,7 +21,7 @@ const { SessionManager } = await import("@earendil-works/pi-coding-agent");
 const { piSession } = await import("../helpers/pi-session.mjs");
 const { default: codex, PROVIDER_ID } = await import("../../plugins/phi-codex/index.ts");
 
-for (const provider of ["phi-codex", "pi-codex"]) {
+for (const provider of [CODEX, OTHER_CODEX]) {
 	test(`a session saved on ${provider} resumes on it; the list shows each Codex model once`, { timeout: 30000 }, async t => {
 		const dir = mkdtempSync(join(tmpdir(), "phi-codex-names-session-")), id = "gpt-6-astra";
 		const saved = SessionManager.create(dir, dir);
@@ -42,15 +45,15 @@ test("a start with a bare --model has one Codex provider until the session start
 		return { ids, start: () => on.forEach(f => f({}, {})) };
 	};
 	try {
-		for (const args of [[], ["-c"], ["--model", "pi-codex/gpt-6-astra"], ["--provider", "pi-codex", "--model", "gpt-6-astra"]]) {
+		for (const args of [[], ["-c"], ["--model", `${OTHER_CODEX}/gpt-6-astra`], ["--provider", OTHER_CODEX, "--model", "gpt-6-astra"]]) {
 			delete globalThis[STARTED];
-			assert.deepEqual((await load(args)).ids, ["phi-codex", "pi-codex"], args.join(" "));
+			assert.deepEqual((await load(args)).ids, [CODEX, OTHER_CODEX], args.join(" "));
 		}
 		delete globalThis[STARTED];
 		const first = await load(["--model", "gpt-6-astra"]);
-		assert.deepEqual(first.ids, ["phi-codex"]);
+		assert.deepEqual(first.ids, [CODEX]);
 		first.start(); first.start();
-		assert.deepEqual(first.ids, ["phi-codex", "pi-codex"], "the other name comes once, after the pick");
-		assert.deepEqual((await load(["--model", "gpt-6-astra"])).ids, ["phi-codex", "pi-codex"], "a reload in the same process");
+		assert.deepEqual(first.ids, [CODEX, OTHER_CODEX], "the other name comes once, after the pick");
+		assert.deepEqual((await load(["--model", "gpt-6-astra"])).ids, [CODEX, OTHER_CODEX], "a reload in the same process");
 	} finally { process.argv = argv; globalThis[STARTED] = was; }
 });

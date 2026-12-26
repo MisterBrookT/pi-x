@@ -22,9 +22,10 @@ const { resolveModelScopeWithDiagnostics } = await import("@earendil-works/pi-co
 const key = m => `${m.provider}/${m.id}`;
 const ENABLED = ["anthropic/claude-opus-5-5", "anthropic/claude-haiku-4-5", "anthropic/claude-sonnet-5"];
 const OUTSIDE = "anthropic/claude-fable-5-2";
-const PINNED = "phi-anthropic/claude-opus-5-5", CODEX = "phi-codex/gpt-6.3-astra", AUTO = "phi-auto/auto";
+const { PROVIDERS } = await import("../../plugins/shared/provider-ids.ts");
+const PINNED = `${PROVIDERS.anthropic.current}/claude-opus-5-5`, CODEX = `${PROVIDERS.codex.current}/gpt-6.3-astra`, AUTO = `${PROVIDERS.auto.current}/auto`;
 const modelFixture = pi => {
-	for (const [provider, id] of [["phi-anthropic", "claude-opus-5-5"], ["phi-codex", "gpt-6.3-astra"]]) {
+	for (const [provider, id] of [[PROVIDERS.anthropic.current, "claude-opus-5-5"], [PROVIDERS.codex.current, "gpt-6.3-astra"]]) {
 		pi.registerProvider(provider, { api: "openai-completions", baseUrl: "https://example.invalid", apiKey: "test", models: [{ id, name: id, reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 500000, maxTokens: 1000 }] });
 	}
 };

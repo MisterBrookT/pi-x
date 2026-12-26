@@ -10,6 +10,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeClaudeLogin } from "../phi-anthropic/fake-claude-login.mjs";
+import { PROVIDERS } from "../../plugins/shared/provider-ids.ts";
+
+const CLAUDE = PROVIDERS.anthropic.current, CODEX = PROVIDERS.codex.current;
 const HOME = process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "network-log-"));
 for (const k of ["http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "no_proxy", "NO_PROXY"]) delete process.env[k];
 process.env.PHI_AGY = "";
@@ -40,9 +43,9 @@ test("each kind of network failure is named; an HTTP answer or a bad request is 
 
 test("202 repeats in one hour are two rows whose counts add up; the first shows at once", () => {
 	clear();
-	for (let i = 0; i < 202; i++) noteNetworkFailure("phi-anthropic", "https://api.anthropic.com", drop(), T0 + i * 1000);
-	assert.deepEqual(rows(), [{ provider: "phi-anthropic", host: "api.anthropic.com", cause: "dropped before TLS", code: "ECONNRESET", proxy: false, count: 1, last: T0 }]);
-	noteNetworkFailure("phi-anthropic", "https://api.anthropic.com", drop(), T0 + HOUR);
+	for (let i = 0; i < 202; i++) noteNetworkFailure(CLAUDE, "https://api.anthropic.com", drop(), T0 + i * 1000);
+	assert.deepEqual(rows(), [{ provider: CLAUDE, host: "api.anthropic.com", cause: "dropped before TLS", code: "ECONNRESET", proxy: false, count: 1, last: T0 }]);
+	noteNetworkFailure(CLAUDE, "https://api.anthropic.com", drop(), T0 + HOUR);
 	assert.deepEqual(rows().map(r => r.count), [1, 201, 1]);
 	assert.equal(rows()[1].last, T0 + 201_000);
 });
@@ -57,7 +60,7 @@ test("only the host is kept, and the proxy is a yes or no that follows no_proxy"
 	assert.doesNotMatch(JSON.stringify(rows()), /secret|Bearer|user|7897/);
 });
 
-const claude = { id: "claude-opus-5-6", provider: "phi-anthropic", api: "anthropic-messages", baseUrl: "https://claude.invalid", maxTokens: 100, contextWindow: 200000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+const claude = { id: "claude-opus-5-6", provider: CLAUDE, api: "anthropic-messages", baseUrl: "https://claude.invalid", maxTokens: 100, contextWindow: 200000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
 const runClaude = (fetch, o = {}) => last(createPhiAnthropicStream()(claude, { messages: [{ role: "user", content: "t" }] }, { sessionId: "s", apiKey: "k", fetch, ...o }));
 const accountsAre = list => writeFileSync(join(HOME, "config.json"), JSON.stringify({ accounts: list }));
 
@@ -65,12 +68,12 @@ test("Claude: a dropped request is recorded once and the account stays usable; a
 	clear(); accountsAre([{ id: "a", label: "A", configDir: fakeClaudeLogin(HOME) }]);
 	const end = await runClaude(async () => { throw drop(); });
 	assert.match(end.error.errorMessage, /TLS connection was established \(ECONNRESET\)/);
-	assert.deepEqual(rows().map(r => [r.provider, r.host, r.count]), [["phi-anthropic", "claude.invalid", 1]]);
+	assert.deepEqual(rows().map(r => [r.provider, r.host, r.count]), [[CLAUDE, "claude.invalid", 1]]);
 	const stop = new AbortController();
 	await runClaude(async () => { stop.abort(); throw drop(); }, { signal: stop.signal });
 	assert.equal(rows().length, 1);
 	assert.deepEqual([readEvents(HOME), outcomes().a], [[], undefined]);
-	assert.deepEqual(accountOrder("phi-anthropic/claude-opus-5-6", "claude", "s"), ["a"]);
+	assert.deepEqual(accountOrder(`${CLAUDE}/claude-opus-5-6`, "claude", "s"), ["a"]);
 });
 
 test("Claude: a drop while renewing the login is a network failure, not a refused login", async t => {
@@ -85,18 +88,18 @@ test("Claude: a drop while renewing the login is a network failure, not a refuse
 	assert.match(end.error.errorMessage, /could not reach Anthropic/);
 	assert.deepEqual(rows().map(r => [r.host, r.cause]), [["127.0.0.1", "dropped before TLS"]]);
 	assert.deepEqual(readEvents(HOME), []);
-	assert.deepEqual(accountOrder("phi-anthropic/claude-opus-5-6", "claude", "s"), ["a"]);
+	assert.deepEqual(accountOrder(`${CLAUDE}/claude-opus-5-6`, "claude", "s"), ["a"]);
 });
 
 test("Codex: a dropped request and a drop while renewing are recorded, and the account stays usable", async () => {
 	clear();
 	const dir = join(HOME, "cx"); mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, "auth.json"), "{}");
 	accountsAre([{ id: "x", label: "X", provider: "codex", dir }]);
-	const model = { id: "gpt-6-astra", api: "openai-codex-responses", provider: "phi-codex", baseUrl: "https://codex.invalid" };
+	const model = { id: "gpt-6-astra", api: "openai-codex-responses", provider: CODEX, baseUrl: "https://codex.invalid" };
 	const run = deps => last(createPhiCodexStream(deps)(model, { messages: [] }, { sessionId: "s" }));
 	await run({ token: async () => "t", inner: async function* () { yield { type: "error", reason: "error", error: { stopReason: "error", errorMessage: `fetch failed: ${TLS} (ECONNRESET)` } }; } });
 	await run({ token: async () => { throw drop(); } });
-	assert.deepEqual(rows().map(r => [r.provider, r.host]), [["phi-codex", "codex.invalid"], ["phi-codex", "auth.openai.com"]]);
+	assert.deepEqual(rows().map(r => [r.provider, r.host]), [[CODEX, "codex.invalid"], [CODEX, "auth.openai.com"]]);
 	assert.deepEqual([readEvents(HOME), outcomes().x], [[], undefined]);
-	assert.deepEqual(accountOrder("phi-codex/gpt-6-astra", "codex", "s"), ["x"]);
+	assert.deepEqual(accountOrder(`${CODEX}/gpt-6-astra`, "codex", "s"), ["x"]);
 });

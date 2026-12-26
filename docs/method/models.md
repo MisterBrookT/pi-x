@@ -11,14 +11,14 @@ A failure moves only that session. All of it is one pure function, `decide()` in
 flowchart LR
   A[accounts.ts<br/>logins as data] --> D[route-decide<br/>one pure function]
   E[(route-event log<br/>failures)] --> D
-  D --> P1[phi-anthropic<br/>Claude logins]
-  D --> P2[phi-codex<br/>Codex CLI homes]
+  D --> P1[pi-anthropic<br/>Claude logins]
+  D --> P2[pi-codex<br/>Codex CLI homes]
   P1 & P2 -- outcome --> E
 ```
 
 ## Auto or a picked model
 
-With `plain: [phi-codex/gpt-6.3-astra:low]` in `~/.phi/models.yaml`, Auto has one candidate. If Pi also offers `anthropic/claude-opus-5-6`, you can pick it with `/model`, but Auto never uses it.
+With `plain: [pi-codex/gpt-6.3-astra:low]` in `~/.phi/models.yaml`, Auto has one candidate. If Pi also offers `anthropic/claude-opus-5-6`, you can pick it with `/model`, but Auto never uses it.
 
 - **Auto** stops and names the role when nothing in its list is usable. It never guesses a model.
 - **A picked model** stays picked. It tries every account of that provider, then reports the error and suggests Auto.
