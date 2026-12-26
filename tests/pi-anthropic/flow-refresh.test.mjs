@@ -13,6 +13,7 @@ import "../account/phi-host.mjs";
 import test from "node:test";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import registerPiAnthropic from "../../plugins/pi-anthropic/index.ts";
+import { PROVIDERS } from "../../plugins/shared/provider-ids.ts";
 import { claudeModelsOf } from "./claude-models.mjs";
 import { claudeKeychainService, readClaudeToken } from "../../plugins/pi-anthropic/claude-auth.ts";
 
@@ -22,7 +23,7 @@ process.env.PHI_HOME = await mkdtemp(join(tmpdir(), "phi-anthropic-home-"));
 process.env.PI_CODING_AGENT_DIR = join(process.env.PHI_HOME, "agent"); // @real skips the preload; the real ~/.pi/agent is not for a test
 await writeFile(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }] }));
 noClaudeLogin(process.env.PHI_HOME); // a test without its own stub finds no login, never the Mac's
-const provider = "phi-anthropic";
+const provider = PROVIDERS.anthropic.current; // the name Pi lists
 const legacy = { type: "oauth", access: "old", refresh: "old-refresh", expires: 0 };
 
 async function harness(t) {
@@ -171,8 +172,8 @@ test("globally bundled Pi lists Phi models with isolated Claude credentials", as
     await chmod(bin, 0o700);
     env.PATH = `${dir}:${env.PATH}`;
   }
-  const { stdout, stderr } = await promisify(execFile)("pi", ["--no-extensions", "--extension", resolve("plugins/pi-anthropic/index.ts"), "--list-models", "phi-anthropic"], { env, timeout: 30000 });
-  const listed = stdout.split("\n").map(l => l.trim().split(/\s+/)).filter(([p]) => p === "phi-anthropic").map(([, id]) => id).sort();
+  const { stdout, stderr } = await promisify(execFile)("pi", ["--no-extensions", "--extension", resolve("plugins/pi-anthropic/index.ts"), "--list-models", provider], { env, timeout: 30000 });
+  const listed = stdout.split("\n").map(l => l.trim().split(/\s+/)).filter(([p]) => p === provider).map(([, id]) => id).sort();
   assert.deepEqual(listed, await claudeModelsOf(onPath("pi")));
   assert.doesNotMatch(stderr, /warn|error|refresh/i);
 });
