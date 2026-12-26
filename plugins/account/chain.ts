@@ -6,7 +6,7 @@ import { pluginEligibility } from "../shared/model-scope.ts";
 import { interval } from "../shared/timers.ts";
 import { isAuto } from "../shared/auto-model.ts";
 import { PROVIDERS, bareModelStart, bothNames } from "../shared/provider-ids.ts";
-import { sessionRole } from "../shared/session-role.ts";
+import { childRole, sessionRole } from "../shared/session-role.ts";
 import { decide, familyOf, type Model } from "./route-decide.ts";
 import { entryFor, readRoleModels, resolveEntry, roleList, setModelUsable } from "../shared/role-models.ts";
 import { dataDir } from "./store.ts";
@@ -99,10 +99,10 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	const drop = () => { active = undefined; };
 	let session = "", role = PLAIN_ROLE;
 	// The role this process started with, read before the agents extension removes PHI_AGENT.
-	const startRole = process.env.PHI_AGENT;
+	const startRole = process.env.PHI_AGENT, helper = childRole();
 	type RoleCtx = { sessionManager?: { getEntries?: () => readonly object[] } };
-	/** The session's role list Auto routes over: its phi-agent entry, else its start role; none or "pi" is plain. */
-	const roleOf = (ctx: RoleCtx) => { const r = sessionRole((ctx.sessionManager?.getEntries?.() ?? []) as Parameters<typeof sessionRole>[0], startRole); return r && r !== "pi" ? r : PLAIN_ROLE; };
+	/** The session's role list Auto routes over: a helper's own role (a fork also holds its parent's entry), else its phi-agent entry, else its start role; none or "pi" is plain. */
+	const roleOf = (ctx: RoleCtx) => { const r = helper ?? sessionRole((ctx.sessionManager?.getEntries?.() ?? []) as Parameters<typeof sessionRole>[0], startRole); return r && r !== "pi" ? r : PLAIN_ROLE; };
 	// Rule 5: an empty or Auto-only scope is said once per change, not on every request.
 	let said: string | undefined, toldSkipped = false;
 	const tellSkipped = (ctx: { modelRegistry?: { getAll?: () => Ref[] }; ui?: Ui }) => {
