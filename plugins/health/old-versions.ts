@@ -48,16 +48,31 @@ const older = (a: string, b: string) => {
 	return false;
 };
 
-/** The live release of a home, once it has been live long enough. */
-function settledLive(home: string, now: number): string | undefined {
-	try { const link = join(home, "live"); return now - lstatSync(link).mtimeMs >= SETTLE_MS ? realpathSync(link) : undefined; } catch { return undefined; }
+/** What is installed now and since when. */
+interface Installed { version: string; at: number }
+function liveOf(home: string): Installed | undefined {
+	try { const link = join(home, "live"); return { version: basename(realpathSync(link)), at: lstatSync(link).mtimeMs }; } catch { return undefined; }
 }
-const behind = (what: string, root: string | undefined, live: string | undefined) => root && live && basename(root) !== basename(live) ? [`${what} ${basename(root)}, live ${basename(live)}`] : [];
+function piOf(pkg: string | undefined): Installed | undefined {
+	const version = pkg && json<{ version?: string }>(pkg)?.version;
+	return version ? { version, at: statSync(pkg).mtimeMs } : undefined;
+}
 
-/** What is installed now, each part only once it has settled. */
-function newest(o: OldVersionsOptions, homes: { pix: string; phi: string }, now: number): { pi?: string; pix?: string; phi?: string } {
-	const pkg = o.piPackage ?? installedPi();
-	return { pi: pkg && now - statSync(pkg).mtimeMs >= SETTLE_MS ? json<{ version?: string }>(pkg)?.version : undefined, pix: settledLive(homes.pix, now), phi: settledLive(homes.phi, now) };
+/** One old part of a session. `id` names the version it runs, not the live one: a newer release changes nothing about it. */
+interface Behind { id: string; text: string; at: number }
+const behind = (what: string, root: string | undefined, live: Installed | undefined): Behind[] =>
+	root && live && basename(root) !== live.version ? [{ id: `${what} ${basename(root)}`, text: `${what} ${basename(root)}, live ${live.version}`, at: live.at }] : [];
+
+/** kv: when each session fell behind, by name and by the version it runs. Kept through later releases, restarts of the check and
+ *  of the session; gone once the session is seen without that old version. */
+const SINCE = "health-behind-since";
+type Since = Record<string, Record<string, number>>;
+function sinceOf(found: { name: string; loadedAt: number; old: Behind[] }[]): Since {
+	const before = kvGet<Since | null>(SINCE, null) ?? {}, seen: Since = {};
+	for (const f of found) for (const o of f.old) (seen[f.name] ??= {})[o.id] = before[f.name]?.[o.id] ?? Math.max(o.at, f.loadedAt);
+	const alive = new Set(found.map(f => f.name)), next = { ...Object.fromEntries(Object.entries(before).filter(([n]) => !alive.has(n)).slice(-KEEP)), ...seen };
+	if (JSON.stringify(next) !== JSON.stringify(before)) kvSet(SINCE, next);
+	return next;
 }
 
 /** The records of the sessions alive now. A helper is left out: it ends on the version it started with. */
@@ -72,14 +87,20 @@ function tellOf(found: string[]): string {
 }
 
 export async function checkOldVersions(o: OldVersionsOptions = {}): Promise<{ fail?: string; run?: string }> {
-	const now = o.now ?? Date.now(), pix = o.pix ?? process.env.PIX_HOME ?? join(homedir(), ".pix"), phi = o.phi ?? phiHome(), live = newest(o, { pix, phi }, now);
-	const found = sessions(join(pix, "run"), o.alive ?? isAlive).flatMap(r => {
+	const now = o.now ?? Date.now(), pix = o.pix ?? process.env.PIX_HOME ?? join(homedir(), ".pix"), phi = o.phi ?? phiHome();
+	const live = { pi: piOf(o.piPackage ?? installedPi()), pix: liveOf(pix), phi: liveOf(phi) };
+	const all = sessions(join(pix, "run"), o.alive ?? isAlive).map(r => {
 		const releases = [...behind("pi-x", r.root, live.pix), ...behind("phi", json<Row>(join(phi, "run", `${r.pid}.json`))?.root, live.phi)];
+		const pi = r.pi && live.pi && older(r.pi, live.pi.version) ? [{ id: `Pi ${r.pi}`, text: `Pi ${r.pi}, installed ${live.pi.version}`, at: live.pi.at }] : [];
+		return { r, name: r.name || String(r.pid), loadedAt: r.loadedAt ?? 0, old: [...pi, ...releases], reloads: releases.length > 0 };
+	});
+	const since = sinceOf(all);
+	const found = all.flatMap(({ r, name, old, reloads }) => {
 		// Its reload is due and something holds it (a turn, a draft, a job, a question): it moves when that ends.
-		if (releases.length && r.held) return [];
-		const old = [...(r.pi && live.pi && older(r.pi, live.pi) ? [`Pi ${r.pi}, installed ${live.pi}`] : []), ...releases];
+		if (reloads && r.held) return [];
+		const late = old.filter(x => now - since[name]![x.id]! >= SETTLE_MS);
 		// Named once for each version it runs: neither a restart nor a newer release makes it news.
-		return old.length ? [{ ids: old.map(o => `${r.name || r.pid} ${o.split(",")[0]}`), text: `${r.name || "a session"} (${(o.startedBy ?? parentProgram)(r.pid)}, pid ${r.pid}): ${old.join("; ")}` }] : [];
+		return late.length ? [{ ids: late.map(x => `${name} ${x.id}`), text: `${r.name || "a session"} (${(o.startedBy ?? parentProgram)(r.pid)}, pid ${r.pid}): ${late.map(x => x.text).join("; ")}` }] : [];
 	});
 	const told = kvGet<Told | null>(KEY, null) ?? { ids: [], text: "", run: "" };
 	if (!found.length) { if (told.text) kvSet(KEY, { ...told, text: "" }); return {}; }
