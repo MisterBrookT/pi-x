@@ -68,8 +68,22 @@ test("promptOrigin trusts the same typed prompts as the account trigger classifi
 	for (const [prompt, source] of [["hello", "interactive"], ["hello", "rpc"], ["hello", "extension"], ["[4u: new messages x]", "interactive"], ["[do] live ask x", "rpc"], ["  [4u: held]", "interactive"], ["hello", undefined]]) {
 		const handlers = new Map(), events = createEventBus();
 		const origin = promptOrigin({ events, on: (n, f) => handlers.set(n, f) });
-		origin.input({ text: prompt, source }, prompt, true);
+		origin.input({ text: prompt, source }, true);
 		handlers.get("before_agent_start")({ messageType: "user", prompt });
 		assert.equal(origin.direct(), classify({ messageType: "user", prompt, source }) === "user", `${source}: ${prompt}`);
 	}
+});
+
+// brook 2026-12-26: delete @foryou mentions. What he types reaches the model as typed, and the input box adds no 4u items to "@".
+test("@foryou:<id> is plain text and the input box gets no 4u completion", async () => {
+	const handlers = {}, added = [], on = (n, f) => (handlers[n] ??= []).push(f);
+	const pi = new Proxy({ on, events: { on() {}, emit() {} } }, { get: (t, k) => t[k] ?? (() => {}) });
+	register(pi, { dir: await mkdtemp(join(tmpdir(), "no-mention-")), sessions: async () => [] });
+	const ui = new Proxy({ addAutocompleteProvider: f => added.push(f) }, { get: (t, k) => t[k] ?? (() => {}) });
+	const ctx = { mode: "tui", ui, cwd: tmpdir(), isIdle: () => true, sessionManager: { getSessionId: () => "s", getEntries: () => [], getBranch: () => [] } };
+	try {
+		for (const h of handlers.session_start) await h({}, ctx);
+		assert.equal(added.length, 0);
+		for (const h of handlers.input) assert.equal((await h({ type: "input", text: "see @foryou:251a4abe", source: "interactive" }, ctx)).action, "continue");
+	} finally { for (const h of handlers.session_shutdown ?? []) await h({}, ctx); }
 });
