@@ -1,4 +1,4 @@
-// The desk: one session above every meta session, for overall status talks (docs/agents.md "The desk").
+// The desk: one session above every meta session, for overall status talks (docs/agents.md, The desk).
 // phi.db kv `desk` {session, was}: `session` is the desk now ("" = none), `was` the one before, so the metas it led move.
 // Exactly one desk: `/session desk` claims it; the session that held it notices (its next prompt, or the tick) and goes
 // back to plain pi. The board's parent links (base plugins/remote/hub/groups.ts, POST /api/groups/parent) put the meta

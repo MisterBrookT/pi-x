@@ -1,4 +1,4 @@
-// brook 12-14 (docs/agents.md, build step 3): the run store. One append-only `<PHI_HOME>/runs/<id>.jsonl` per run. Engine
+// brook 12-14 (docs/agents.md): the run store. One append-only `<PHI_HOME>/runs/<id>.jsonl` per run. Engine
 // events (engine.ts RunEvent) and the hub's own lines share the file; a hub line has a `hub` field and replay skips it.
 // Hub lines: `run` (who started it, where), `start` (a session to start: role, prompt; written with the events, before the
 // effect runs, so a restart can start it again), `session` (the pi session and tmux session that run a token), `ask`.

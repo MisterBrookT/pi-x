@@ -1,4 +1,4 @@
-// brook 12-13 (docs/agents.md, build step 2): the workflow engine core. `decide(state, input)` is pure, no I/O: it returns
+// brook 12-13 (docs/agents.md): the workflow engine core. `decide(state, input)` is pure, no I/O: it returns
 // the events to append to the run log and the effects to run after they are written (t3code). `apply` folds one event
 // into the state, so a run's state is a replay of its log (Temporal). Time comes in on each input (`now`), never read.
 import type { AskState, EndStatus, FanoutState, ResultSchema, RunState as RunCmdState, State, Target, Workflow } from "./config.ts";

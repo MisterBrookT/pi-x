@@ -1,5 +1,5 @@
 // @area agents @speed commit
-// brook 12-14 (docs/agents.md, build step 4): triggers. `/run <workflow> <goal>` in any session (it becomes the parent),
+// brook 12-14 (docs/agents.md): triggers. `/run <workflow> <goal>` in any session (it becomes the parent),
 // a `run` tool, and "Run workflow…" in the command palette listing workflows with their description. A subagent reports
 // with `finish` (its token from PHI_RUN).
 import test from "node:test";
