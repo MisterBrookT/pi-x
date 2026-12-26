@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 const exec = promisify(execFile);
-const auth = resolve("plugins/phi-anthropic/claude-auth.ts");
+const auth = resolve("plugins/pi-anthropic/claude-auth.ts");
 const { claudeKeychainService } = await import(auth);
 
 // A fake macOS `security`: find (-w: the stored JSON; without: the attributes with "acct") and `-i` (commands on stdin).

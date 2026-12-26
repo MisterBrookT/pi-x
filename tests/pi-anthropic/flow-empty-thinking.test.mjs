@@ -13,7 +13,7 @@ process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-empty-thinking-"));
 writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own", configDir: fakeClaudeLogin(process.env.PHI_HOME) }] }));
 const { logRead } = await import("../../plugins/account/store.ts");
 const { PROVIDERS } = await import("../../plugins/shared/provider-ids.ts");
-const { createPhiAnthropicStream } = await import("../../plugins/phi-anthropic/stream.ts");
+const { createAnthropicStream } = await import("../../plugins/pi-anthropic/stream.ts");
 
 const sse = events => events.map(e => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join("");
 const OK = sse([
@@ -38,7 +38,7 @@ async function run(messages, { answers = [], ...options } = {}) {
 	const bodies = [];
 	const fetch = async (_u, init) => { bodies.push(JSON.parse(init.body)); return answers[bodies.length - 1]?.() ?? new Response(OK, { status: 200, headers: { "content-type": "text/event-stream" } }); };
 	let last;
-	for await (const e of createPhiAnthropicStream()(model, { systemPrompt: "sys", messages, tools: [] }, { apiKey: "sk-ant-oat01-test", reasoning: "high", fetch, ...options })) last = e;
+	for await (const e of createAnthropicStream()(model, { systemPrompt: "sys", messages, tools: [] }, { apiKey: "sk-ant-oat01-test", reasoning: "high", fetch, ...options })) last = e;
 	return { bodies, last };
 }
 const blocks = body => body.messages.filter(m => m.role === "assistant").map(m => m.content.map(b => b.type === "thinking" ? `thinking:${b.thinking}:${b.signature}` : b.type));

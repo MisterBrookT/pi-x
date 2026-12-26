@@ -11,7 +11,7 @@ import { PROVIDERS } from "../../plugins/shared/provider-ids.ts";
 
 const CLAUDE = PROVIDERS.anthropic.current;
 
-const { moveRetiredProvider, lostPickTarget } = await createJiti(import.meta.url).import("../../plugins/phi-anthropic/index.ts");
+const { moveRetiredProvider, lostPickTarget } = await createJiti(import.meta.url).import("../../plugins/pi-anthropic/index.ts");
 const pick = (provider, modelId) => ({ type: "model_change", provider, modelId });
 const reply = provider => ({ type: "message", message: { role: "assistant", provider, model: "claude-opus-5-5" } });
 

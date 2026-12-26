@@ -133,7 +133,7 @@ async function checkAccount(id: string): Promise<Omit<Check, "at">> {
 		recordUsage(acc.id, leftFromCodexUsage(await res.json() as Parameters<typeof leftFromCodexUsage>[0]));
 		return { ok: true };
 	}
-	const { readClaudeToken } = await import("../phi-anthropic/claude-auth.ts");
+	const { readClaudeToken } = await import("../pi-anthropic/claude-auth.ts");
 	const [r] = await refreshUsage({ only: [acc.id], minAgeMs: 0, fetch: get, signal, token: x => readClaudeToken(x.configDir) });
 	return r?.status === "updated" ? { ok: true } : { ok: false, reason: r?.error ?? "no usage reading" };
 }

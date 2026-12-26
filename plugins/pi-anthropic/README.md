@@ -1,4 +1,4 @@
-# phi-anthropic
+# pi-anthropic
 
 The Anthropic provider (ported from omp): Claude logins from ~/.claude / keychain, request shaping, and the phone's Accounts view.
 
@@ -24,4 +24,4 @@ A keychain read that fails (not "no such item") is tried once more after 0.3 s b
 ## Ownership
 
 - **Writes:** ~/.phi/claude-renew-*.lock (token renew lock), refreshed tokens into Claude Code's own credential (keychain item or .credentials.json), account picks/usage through plugins/account (phi.db kv).
-- **Check:** `npm --prefix ~/.phi/live run doctor`; `node scripts/smoke-phi-anthropic.mjs`; `node scripts/test.mjs tests/phi-anthropic/*.test.mjs`.
+- **Check:** `npm --prefix ~/.phi/live run doctor`; `node scripts/smoke-pi-anthropic.mjs`; `node scripts/test.mjs tests/pi-anthropic/*.test.mjs`.

@@ -33,7 +33,7 @@ test("a 4xx is named and fails loudly (11-12: claude_code_version_too_old)", () 
 test("each model is asked directly: Phi's provider plugins only, never the fallback chain; one-word prompt", async () => {
 	const args = smokeArgs("phi-codex/gpt-6.1-sol");
 	assert.ok(args.includes("--no-extensions") && args.includes("--no-session") && args.includes("--print"));
-	assert.ok(args.some(a => a.endsWith("plugins/phi-anthropic/index.ts")) && args.some(a => a.endsWith("plugins/phi-codex/index.ts")));
+	assert.ok(args.some(a => a.endsWith("plugins/pi-anthropic/index.ts")) && args.some(a => a.endsWith("plugins/phi-codex/index.ts")));
 	assert.equal(args.some(a => /model-chain/.test(a)), false, "a fallback would hide the broken model");
 	assert.equal(args[args.indexOf("--model") + 1], "phi-codex/gpt-6.1-sol");
 	assert.equal(args.at(-1), PROMPT); assert.ok(PROMPT.length < 40);

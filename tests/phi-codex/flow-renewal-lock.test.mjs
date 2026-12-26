@@ -3,7 +3,7 @@
 // can refresh the same single-use refresh token at once ... Move that lock into one shared place used by both ... two real
 // child processes, same scratch CODEX_HOME, a fake token server on 127.0.0.1 that rejects a reused refresh token; expect
 // exactly one refresh and the same new token in both. Also: owner killed mid-refresh, failed refresh releases the lock."
-// The Claude side of the same lock: tests/phi-anthropic/flow-auth-routing-lock.test.mjs and flow-direct-refresh.test.mjs.
+// The Claude side of the same lock: tests/pi-anthropic/flow-auth-routing-lock.test.mjs and flow-direct-refresh.test.mjs.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { fakeClaudeLogin } from "./fake-claude-login.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-cache-prefix-"));
 writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "brook", configDir: fakeClaudeLogin(process.env.PHI_HOME) }] }));
-const { createPhiAnthropicStream } = await import("../../plugins/phi-anthropic/stream.ts");
+const { createAnthropicStream } = await import("../../plugins/pi-anthropic/stream.ts");
 const { setFastModeEnabled } = await import("../../plugins/shared/fast-mode.ts");
 
 const SSE = [
@@ -44,7 +44,7 @@ test("a background status tail never moves the cache: each request's cached pref
   const transcript = [{ role: "user", content: "do the work" }];
   for (let n = 1; n <= 3; n++) {
     // Each request: the kept transcript, then the fresh status the context hook appends.
-    for await (const _ of createPhiAnthropicStream()(model, { systemPrompt: "sys", messages: [...transcript, status(n)], tools: [] }, { apiKey: "sk-ant-oat01-test", fetch })) {}
+    for await (const _ of createAnthropicStream()(model, { systemPrompt: "sys", messages: [...transcript, status(n)], tools: [] }, { apiKey: "sk-ant-oat01-test", fetch })) {}
     transcript.push({ role: "assistant", content: [{ type: "text", text: `step ${n}` }], api: "anthropic-messages", provider: "phi-anthropic", model: model.id, stopReason: "stop", usage: {} });
     transcript.push({ role: "user", content: `next ${n}` });
   }

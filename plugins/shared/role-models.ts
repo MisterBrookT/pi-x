@@ -129,7 +129,7 @@ export const setModelUsable = (f: Usable | undefined) => { usableHook().__phiMod
 const usable = (m: { provider: string; id: string }) => { try { return usableHook().__phiModelUsable?.(m) ?? true; } catch { return true; } };
 
 type Named = { provider: string; id: string };
-/** brook 12-24: an entry may name a family (`phi-anthropic/opus`): the newest version of it in `models`. An exact id, or a
+/** brook 12-24: an entry may name a family (`pi-anthropic/opus`): the newest version of it in `models`. An exact id, or a
  * family with no version there, comes back as written. The table and the file keep the family form. */
 export function resolveEntry<T extends Named>(m: T, models: readonly Named[]): T {
 	if (!/^[a-z]+$/.test(m.id) || models.some(x => sameProvider(x.provider, m.provider) && x.id === m.id)) return m;

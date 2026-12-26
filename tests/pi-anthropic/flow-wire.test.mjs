@@ -20,8 +20,8 @@ import { fakeClaudeLogin } from "./fake-claude-login.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-wire-test-"));
 // Own account list with a fixture login: the default list reads the Mac's real Claude logins.
 writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own", configDir: fakeClaudeLogin(process.env.PHI_HOME) }] }));
-import { createPhiAnthropicStream } from "../../plugins/phi-anthropic/stream.ts";
-import { CLAUDE_BILLING_HEADER_PREFIX, xxHash64 } from "../../plugins/phi-anthropic/fingerprint.ts";
+import { createAnthropicStream } from "../../plugins/pi-anthropic/stream.ts";
+import { CLAUDE_BILLING_HEADER_PREFIX, xxHash64 } from "../../plugins/pi-anthropic/fingerprint.ts";
 
 let captured = null;
 
@@ -94,7 +94,7 @@ const context = {
 	],
 };
 
-const stream = createPhiAnthropicStream()(model, context, {
+const stream = createAnthropicStream()(model, context, {
 	apiKey: "sk-ant-oat01-FAKE-TOKEN-FOR-WIRE-TEST",
 	reasoning: "high",
 });
@@ -211,7 +211,7 @@ console.log("\n=== HEADER ENFORCEMENT (model.headers must not clobber fingerprin
 			"X-Custom-Allowed": "keepme",
 		},
 	};
-	const s2 = createPhiAnthropicStream()(evilModel, context, {
+	const s2 = createAnthropicStream()(evilModel, context, {
 		apiKey: "sk-ant-oat01-FAKE",
 		reasoning: "high",
 	});
@@ -250,7 +250,7 @@ console.log("\n=== UNKNOWN stop_reason MUST NOT BECOME A SUCCESSFUL done ===");
 	await new Promise((r) => srv3.listen(0, "127.0.0.1", () => r()));
 	const p3 = (srv3.address()).port;
 
-	const s3 = createPhiAnthropicStream()(
+	const s3 = createAnthropicStream()(
 		{ ...model, baseUrl: `http://127.0.0.1:${p3}` },
 		context,
 		{ apiKey: "sk-ant-oat01-FAKE" },
@@ -265,7 +265,7 @@ console.log("\n=== UNKNOWN stop_reason MUST NOT BECOME A SUCCESSFUL done ===");
 	check("unknown stop_reason is named", errorMessage.includes("some_future_reason_2027"), errorMessage);
 
 	stopReasonSse = badSse.replace("some_future_reason_2027", "refusal");
-	const refusal = createPhiAnthropicStream()(
+	const refusal = createAnthropicStream()(
 		{ ...model, baseUrl: `http://127.0.0.1:${p3}` },
 		context,
 		{ apiKey: "sk-ant-oat01-FAKE" },
@@ -294,7 +294,7 @@ console.log("\n=== API-KEY PATH IS UNAFFECTED BY THE OAUTH RELOCATION ===");
 	await new Promise((r) => srv4.listen(0, "127.0.0.1", () => r()));
 	const p4 = (srv4.address()).port;
 
-	const s4 = createPhiAnthropicStream()(
+	const s4 = createAnthropicStream()(
 		{ ...model, baseUrl: `http://127.0.0.1:${p4}` },
 		context,
 		{ apiKey: "fake-api-key" },

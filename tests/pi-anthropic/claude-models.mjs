@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";
-import { EXTRA } from "../../plugins/phi-anthropic/index.ts";
+import { EXTRA } from "../../plugins/pi-anthropic/index.ts";
 
 /** Every Claude model a Pi knows, read from its own files (not through our reader), plus ours: a new model never makes this red, a
  * missing one does. Dated ids (claude-opus-4-5-20251101) are second names we leave out. `from`: a file of that Pi. */

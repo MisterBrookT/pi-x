@@ -19,7 +19,7 @@ writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "alt"
 process.env.PATH = `${bin}:${process.env.PATH}`;
 process.env.PHI_HOME = home;
 const jiti = createJiti(import.meta.url);
-const { createPhiAnthropicStream } = await jiti.import("../../plugins/phi-anthropic/stream.ts");
+const { createAnthropicStream } = await jiti.import("../../plugins/pi-anthropic/stream.ts");
 const fast = await jiti.import("../../plugins/shared/fast-mode.ts");
 
 const SSE = [
@@ -38,7 +38,7 @@ test("fast-mode fallback retries on the chosen account, not the default login", 
     return new Response(SSE, { status: 200, headers: { "content-type": "text/event-stream" } });
   };
   const events = [];
-  for await (const e of createPhiAnthropicStream(fast)(model, { messages: [{ role: "user", content: "hi" }] }, { apiKey: "sk-ant-oat01-default", fetch })) events.push(e);
+  for await (const e of createAnthropicStream(fast)(model, { messages: [{ role: "user", content: "hi" }] }, { apiKey: "sk-ant-oat01-default", fetch })) events.push(e);
   assert.equal(events.at(-1).type, "done");
   assert.deepEqual(auth, ["Bearer sk-ant-oat01-alt", "Bearer sk-ant-oat01-alt"]);
   fast.setFastModeEnabled(false);

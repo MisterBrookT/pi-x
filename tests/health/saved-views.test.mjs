@@ -41,7 +41,7 @@ test("the background worker saves every view; within the hour it leaves agents a
 	try {
 		assert.equal(await run(), "");
 		for (const v of ["", "dev", "mac", "phi", "agents", "agents day phi", "agents usage", "rhythm", "rhythm 7"]) assert.notDeepEqual(lines(v), ["First numbers are being collected."], v);
-		assert.match(lines("").join("\n"), /✗ claude is 999\.0\.1, phi-anthropic says \d+\.\d+\.\d+: /);
+		assert.match(lines("").join("\n"), /✗ claude is 999\.0\.1, pi-anthropic says \d+\.\d+\.\d+: /);
 		assert.match(lines("agents").join("\n"), /other/); assert.doesNotMatch(lines("agents phi").join("\n"), /other/);
 		await run(); assert.equal(kept("agents month").length, 1); assert.equal(kept("rhythm 14").length, 1); assert.equal(kept("mac").length, 2);
 		for (const v of ["agents", "rhythm"]) kvSet(`health-view-tried/${v}`, 0);

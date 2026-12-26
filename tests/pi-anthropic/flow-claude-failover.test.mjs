@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { noClaudeLogin } from "./fake-claude-login.mjs";
 import { createJiti } from "jiti";
-import { createPhiAnthropicStream } from "../../plugins/phi-anthropic/stream.ts";
+import { createAnthropicStream } from "../../plugins/pi-anthropic/stream.ts";
 import { logRead as __lr, logClear as __lc } from "../../plugins/shared/phidb.ts";
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 const jiti = createJiti(import.meta.url);
@@ -50,7 +50,7 @@ test("Fable 5.2: quota on the current account moves the same request to the next
 		{ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1 } },
 		{ type: "message_stop" },
 	].map(e => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join("");
-	const stream = createPhiAnthropicStream()({
+	const stream = createAnthropicStream()({
 		id: "claude-fable-5-2", api: "anthropic-messages", provider: "phi-anthropic", reasoning: true,
 		baseUrl: "https://example.invalid", maxTokens: 1024, contextWindow: 200000,
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, compat: { forceAdaptiveThinking: true },

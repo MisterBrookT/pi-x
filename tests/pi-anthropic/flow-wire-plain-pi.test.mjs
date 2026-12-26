@@ -12,7 +12,7 @@ const home = mkdtempSync(join(tmpdir(), "wire-plain-")), agent = join(home, "age
 process.env.HOME = home; process.env.PI_CODING_AGENT_DIR = agent; process.env.PHI_HOME = phi; process.env.PHI_AGY = "";
 const { fakeClaudeLogin } = await import("./fake-claude-login.mjs");
 const { accountHost } = await import("../../plugins/account/store.ts");
-const { createPhiAnthropicStream } = await import("../../plugins/phi-anthropic/stream.ts");
+const { createAnthropicStream } = await import("../../plugins/pi-anthropic/stream.ts");
 const PLAIN = "sk-ant-oat01-fake-plain-pi", PHI = "sk-ant-oat01-fake-phi";
 const list = (dir, id, token) => {
 	mkdirSync(dir, { recursive: true });
@@ -41,7 +41,7 @@ test("plain Pi: a request goes out on the login in Pi's own account list", async
 	const model = { id: "claude-opus-5-5", name: "Opus", api: "anthropic-messages", provider: "phi-anthropic", baseUrl: `http://127.0.0.1:${server.address().port}`, reasoning: false, input: ["text"],
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 1000, compat: {} };
 	let last;
-	for await (const e of createPhiAnthropicStream()(model, { messages: [{ role: "user", content: "hi" }] }, { apiKey: "sk-ant-oat01-fake-caller" })) last = e;
+	for await (const e of createAnthropicStream()(model, { messages: [{ role: "user", content: "hi" }] }, { apiKey: "sk-ant-oat01-fake-caller" })) last = e;
 	assert.equal(last.type, "done", JSON.stringify(last)?.slice(0, 500));
 	assert.deepEqual(sent, [`Bearer ${PLAIN}`]);
 });

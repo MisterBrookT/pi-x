@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fakeClaudeLogin } from "../phi-anthropic/fake-claude-login.mjs";
+import { fakeClaudeLogin } from "../pi-anthropic/fake-claude-login.mjs";
 import { PROVIDERS } from "../../plugins/shared/provider-ids.ts";
 
 const CLAUDE = PROVIDERS.anthropic.current, CODEX = PROVIDERS.codex.current;
@@ -18,7 +18,7 @@ const HOME = process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "network-log-"));
 for (const k of ["http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "no_proxy", "NO_PROXY"]) delete process.env[k];
 process.env.PHI_AGY = "";
 const { networkCause, noteNetworkFailure } = await import("../../plugins/account/network-log.ts");
-const { createPhiAnthropicStream } = await import("../../plugins/phi-anthropic/stream.ts");
+const { createAnthropicStream } = await import("../../plugins/pi-anthropic/stream.ts");
 const { createPhiCodexStream } = await import("../../plugins/phi-codex/index.ts");
 const { accountOrder, readEvents } = await import("../../plugins/account/route-log.ts");
 const { outcomes } = await import("../../plugins/account/accounts.ts");
@@ -62,7 +62,7 @@ test("only the host is kept, and the proxy is a yes or no that follows no_proxy"
 });
 
 const claude = { id: "claude-opus-5-6", provider: CLAUDE, api: "anthropic-messages", baseUrl: "https://claude.invalid", maxTokens: 100, contextWindow: 200000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
-const runClaude = (fetch, o = {}) => last(createPhiAnthropicStream()(claude, { messages: [{ role: "user", content: "t" }] }, { sessionId: "s", apiKey: "k", fetch, ...o }));
+const runClaude = (fetch, o = {}) => last(createAnthropicStream()(claude, { messages: [{ role: "user", content: "t" }] }, { sessionId: "s", apiKey: "k", fetch, ...o }));
 const accountsAre = list => writeFileSync(join(HOME, "config.json"), JSON.stringify({ accounts: list }));
 
 test("Claude: a dropped request is recorded once and the account stays usable; a cancelled one is not recorded", async () => {

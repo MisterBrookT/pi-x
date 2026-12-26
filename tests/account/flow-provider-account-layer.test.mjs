@@ -10,7 +10,7 @@ import { join } from 'node:path';
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), 'account-layer-'));
 const { createPhiCodexStream } = await import('../../plugins/phi-codex/index.ts');
 const { host } = await import('../../plugins/fast-mode/host.ts');
-const { createPhiAnthropicStream } = await import('../../plugins/phi-anthropic/stream.ts');
+const { createAnthropicStream } = await import('../../plugins/pi-anthropic/stream.ts');
 const { readEvents } = await import('../../plugins/account/route-log.ts');
 const { logClear } = await import('../../plugins/shared/phidb.ts');
 const fresh = accounts => { logClear('route-event'); writeFileSync(join(process.env.PHI_HOME, 'config.json'), JSON.stringify({ accounts })); };
@@ -18,7 +18,7 @@ const logged = () => readEvents(process.env.PHI_HOME).map(e => [e.account, e.sco
 const claude = { id: 'claude-fable-5-2', provider: 'phi-anthropic', api: 'anthropic-messages', baseUrl: 'https://example.invalid', maxTokens: 100, contextWindow: 200000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
 const ok = 'event: message_start\ndata: {"type":"message_start","message":{"id":"m","usage":{"input_tokens":1,"output_tokens":0}}}\n\nevent: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":1}}\n\n';
 const sse = () => new Response(ok, { status: 200, headers: { 'content-type': 'text/event-stream' } });
-const runClaude = async (fetch, session = 's') => { let last; for await (const e of createPhiAnthropicStream(host())(claude, { messages: [{ role: 'user', content: 't' }] }, { sessionId: session, apiKey: 'k', fetch })) last = e; return last; };
+const runClaude = async (fetch, session = 's') => { let last; for await (const e of createAnthropicStream(host())(claude, { messages: [{ role: 'user', content: 't' }] }, { sessionId: session, apiKey: 'k', fetch })) last = e; return last; };
 
 test('Claude: a limit moves to the next account, each account is tried once, and every failure is logged', async () => {
 	fresh([{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }]);

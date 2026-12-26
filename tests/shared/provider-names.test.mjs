@@ -19,7 +19,7 @@ writeFileSync(join(home, "models.yaml"), YAML);
 writeFileSync(join(agent, "context-limit.json"), JSON.stringify({ base: 300000, overrides: { [`${CLAUDE}/${ID}`]: 200000, [`${OTHER_CODEX}/gpt-6.2-sol`]: 100000 } }));
 const { config: autoConfig } = await import("../../plugins/account/chain.ts");
 const { contextLimit } = await import("../../plugins/account/context-cap.ts");
-const { config } = await import("../../plugins/phi-anthropic/config.ts");
+const { config } = await import("../../plugins/pi-anthropic/config.ts");
 const { resolvePluginScope } = await import("../../plugins/shared/model-scope.ts");
 const { setRole, readRoleModels } = await import("../../plugins/shared/role-models.ts");
 const { childModel } = await import("../../plugins/subagents/simple-subagent.ts");

@@ -18,7 +18,7 @@ Everything is in `~/.phi/proactive/`; the settings are `foryou` in `~/.phi/confi
 |---|---|---|---|
 | `~/.phi/config.json` `accounts` | json (hand-edited) | the accounts, and the `email` each must be signed in as | `account/accounts.ts` |
 | `phi.db` kv `accounts-usage`, `accounts-health` | sqlite | the last quota reading and the last answer per account; Kaji reads them | `account/accounts.ts` |
-| Claude Code's credential (keychain, or `.credentials.json` in its folder) | json (Claude Code's) | a Claude login; we renew it in place and mark a dead one `loginEnded` | `phi-anthropic/claude-auth.ts` |
+| Claude Code's credential (keychain, or `.credentials.json` in its folder) | json (Claude Code's) | a Claude login; we renew it in place and mark a dead one `loginEnded` | `pi-anthropic/claude-auth.ts` |
 | `phi.db` kv `alert-sent`, `alert-sent-at`, `alert-sent-run`, `alert-started` | sqlite | what was sent to each owner and when, and when a sleeping owner was started | `chat/alert.ts` |
 | `phi.db` kv `kept:<session>` | sqlite | messages a session has not saved yet; the row goes when it has them all | `shared/kept.ts` |
 | `phi.db` kv `health-old-versions` | sqlite | the sessions already named for running an old Pi, pix or phi | `health/old-versions.ts` |

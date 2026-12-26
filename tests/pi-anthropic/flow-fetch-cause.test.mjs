@@ -9,14 +9,14 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { noClaudeLogin } from "./fake-claude-login.mjs";
-import { createPhiAnthropicStream } from "../../plugins/phi-anthropic/stream.ts";
+import { createAnthropicStream } from "../../plugins/pi-anthropic/stream.ts";
 const home = mkdtempSync(join(tmpdir(), "phi-cause-"));
 process.env.PHI_HOME = home;
 noClaudeLogin(home);
 writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "brook" }] }));
 
 test("a network failure's cause is in the error message: 'fetch failed: ... (ECONNRESET)'", async () => {
-	const stream = createPhiAnthropicStream()({
+	const stream = createAnthropicStream()({
 		id: "claude-opus-5-5", api: "anthropic-messages", provider: "phi-anthropic", reasoning: true,
 		baseUrl: "https://example.invalid", maxTokens: 1024, contextWindow: 200000,
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },

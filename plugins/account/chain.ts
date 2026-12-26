@@ -220,7 +220,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 		const was = active;
 		active = undefined;
 		// brook 12-21: agy (antigravity-acp) has no account layer of its own: its quota answer is reported here, the same
-		// way phi-anthropic and phi-codex report theirs, so the limit holds until agy's reset and costs one request.
+		// way pi-anthropic and phi-codex report theirs, so the limit holds until agy's reset and costs one request.
 		if (m.stopReason === "error" && was) reportAgy(was.modelKey, m.errorMessage, session);
 		const n = was ? readEvents(home()).filter(ev => ev.at >= was.at && ev.model === currentKey(was.modelKey)).length : 0;
 		const output = Array.isArray(m.content) && m.content.some((c: any) => (c.type === "text" && c.text) || c.type === "toolCall");

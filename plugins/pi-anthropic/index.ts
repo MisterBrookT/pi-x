@@ -2,7 +2,7 @@ import { hostPart, quiet } from "../shared/host-services.ts";
 import { bindAccountHost } from "../account/store.ts";
 import type { host } from "../fast-mode/host.ts";
 /**
- * phi-anthropic — Anthropic provider for pi, ported from omp (oh-my-pi).
+ * pi-anthropic — Anthropic provider for pi, ported from omp (oh-my-pi).
  *
  * PORTED CODE. The Anthropic logic here is derived from omp
  * (@oh-my-pi/pi-coding-agent, @oh-my-pi/pi-ai) v17.4.2 — MIT, (c) Mario Zechner,
@@ -32,7 +32,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { piCatalog } from "../shared/pi-catalog.ts";
 import { PROVIDERS, bothNames, registerNames, sameProvider } from "../shared/provider-ids.ts";
 import { claudeAuth } from "./claude-auth.ts";
-import { createPhiAnthropicStream } from "./stream.ts";
+import { createAnthropicStream } from "./stream.ts";
 
 // The current name; the provider is registered under both names (shared/provider-ids.ts) so old and new sessions resolve.
 const PROVIDER_ID: string = PROVIDERS.anthropic.current;
@@ -81,21 +81,21 @@ export function claudeModels(catalog: any[] = piCatalog("anthropic")): ModelSpec
 }
 const MODELS: ModelSpec[] = claudeModels();
 
-/** Providers brook retired (11-04: phi-claude-cli). A session pinned to one moves to phi-anthropic with the same model. */
+/** Providers brook retired (11-04: phi-claude-cli). A session pinned to one moves to pi-anthropic with the same model. */
 const RETIRED_PROVIDERS = ["phi-claude-cli"];
 export function retiredTarget(model: { provider: string; id: string } | undefined, ids = MODELS.map(m => m.id)): string | undefined {
 	return model && RETIRED_PROVIDERS.includes(model.provider) && ids.includes(model.id) ? model.id : undefined;
 }
-/** brook 12-09 (phi-3): a restart (`pi --session <file>`) restores the model before phi-anthropic's auth check has run, so
+/** brook 12-09 (phi-3): a restart (`pi --session <file>`) restores the model before pi-anthropic's auth check has run, so
  *  Pi's restore says "no auth", falls back to the built-in `anthropic` twin with the same id, and writes no model_change.
- *  The session's last model_change still names phi-anthropic: that pick is what this session should run on. */
+ *  The session's last model_change still names pi-anthropic: that pick is what this session should run on. */
 export function lostPickTarget(model: { provider: string; id: string } | undefined, branch: readonly { type?: string; provider?: string; modelId?: string }[] = [], ids = MODELS.map(m => m.id)): string | undefined {
 	if (!model || model.provider !== "anthropic" || !ids.includes(model.id)) return undefined;
 	const pick = [...branch].reverse().find(e => e?.type === "model_change");
 	return pick?.provider && sameProvider(pick.provider, PROVIDER_ID) && pick.modelId === model.id ? model.id : undefined;
 }
 const branchOf = (ctx: { sessionManager?: { getBranch?: () => never[] } } | undefined): never[] => { try { return ctx?.sessionManager?.getBranch?.() ?? []; } catch { return []; } };
-/** pi.setModel refuses a provider whose auth check has not finished yet; run that check for phi-anthropic first. */
+/** pi.setModel refuses a provider whose auth check has not finished yet; run that check for pi-anthropic first. */
 type AuthRegistry = { hasConfiguredAuth?: (m: unknown) => boolean; refresh?: (o: object) => Promise<unknown> };
 async function ensureAuthChecked(registry: AuthRegistry, model: unknown): Promise<void> {
 	if (registry.hasConfiguredAuth?.(model)) return;
@@ -114,8 +114,8 @@ export async function moveRetiredProvider(pi: ExtensionAPI, ctx: any): Promise<v
 export default async function (pi: ExtensionAPI) {
 	bindAccountHost(pi);
 	const fast = hostPart<ReturnType<typeof host>>(pi, "fast-mode");
-	const debug = process.env.PHI_ANTHROPIC_DEBUG === "1";
-	const stream = createPhiAnthropicStream({ debug, fastModeActiveFor: fast.fastModeActiveFor, recordFastModeFallback: fast.recordFastModeFallback });
+	const debug = process.env.PI_ANTHROPIC_DEBUG === "1";
+	const stream = createAnthropicStream({ debug, fastModeActiveFor: fast.fastModeActiveFor, recordFastModeFallback: fast.recordFastModeFallback });
 
 	const auth = { apiKey: claudeAuth };
 	registerNames(pi, PROVIDER_ID, id => pi.registerProvider({
@@ -147,7 +147,7 @@ export default async function (pi: ExtensionAPI) {
 
 	if (debug) {
 		process.stderr.write(
-			`[phi-anthropic] registered provider ${bothNames(PROVIDER_ID).join(" and ")} with ${MODELS.length} models\n`,
+			`[pi-anthropic] registered provider ${bothNames(PROVIDER_ID).join(" and ")} with ${MODELS.length} models\n`,
 		);
 	}
 }

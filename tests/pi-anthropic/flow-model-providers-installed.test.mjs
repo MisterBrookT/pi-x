@@ -17,7 +17,7 @@ noClaudeLogin(process.env.PHI_HOME);
 
 test(`a session still on phi-claude-cli moves to ${CLAUDE} with the same model at session start; others are left alone`, async () => {
   const { createJiti } = await import("jiti");
-  const { moveRetiredProvider, retiredTarget } = await createJiti(import.meta.url).import("../../plugins/phi-anthropic/index.ts");
+  const { moveRetiredProvider, retiredTarget } = await createJiti(import.meta.url).import("../../plugins/pi-anthropic/index.ts");
   assert.equal(retiredTarget({ provider: "phi-claude-cli", id: "claude-opus-5-5" }), "claude-opus-5-5");
   assert.equal(retiredTarget({ provider: CODEX, id: "gpt-6.1-sol" }), undefined);
   assert.equal(retiredTarget({ provider: "phi-claude-cli", id: "no-such-model" }), undefined, "unknown model: leave it, never crash the turn");

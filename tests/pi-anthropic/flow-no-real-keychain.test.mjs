@@ -1,7 +1,7 @@
 // @area models @speed nightly @real (12-02: needs real pi, keychain, ffmpeg or live runtime; fails without them on the DGX runner)
 // brook 2026-11-30: "Tests must never read real credentials." phi-anthropic tests failed on the Mac because the stream read the
 // real keychain item 'Claude Code-credentials' (malformed) although the test passed a fake key. Rule: every other test in
-// tests/phi-anthropic passes with a `security` that fails loudly and logs each call; a test needing a login
+// tests/pi-anthropic passes with a `security` that fails loudly and logs each call; a test needing a login
 // uses fake-claude-login.mjs (its own PHI_HOME-scoped profile and stub).
 import "../helpers/real-temp.mjs";
 import test from "node:test";

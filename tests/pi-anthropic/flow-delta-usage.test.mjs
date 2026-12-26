@@ -10,7 +10,7 @@ import { fakeClaudeLogin } from "./fake-claude-login.mjs";
 // Own account list with a fixture login: the default list reads the Mac's real Claude logins.
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-delta-usage-"));
 writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own", configDir: fakeClaudeLogin(process.env.PHI_HOME) }] }));
-const { createPhiAnthropicStream } = await import("../../plugins/phi-anthropic/stream.ts");
+const { createAnthropicStream } = await import("../../plugins/pi-anthropic/stream.ts");
 const model = {
 	id: "fixture",
 	provider: "phi-anthropic",
@@ -43,7 +43,7 @@ async function usage(deltas) {
 	const body = events
 		.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`)
 		.join("");
-	const stream = createPhiAnthropicStream()(
+	const stream = createAnthropicStream()(
 		model,
 		{ messages: [{ role: "user", content: "fixture", timestamp: 0 }] },
 		{ apiKey: "fixture-api-key", fetch: async () => new Response(body) },

@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const PROMPT = "Reply with exactly one word: OK";
-const PROVIDERS = ["plugins/phi-anthropic/index.ts", "plugins/phi-codex/index.ts"];
+const PROVIDERS = ["plugins/pi-anthropic/index.ts", "plugins/phi-codex/index.ts"];
 
 /** The pi command for one model: only the Phi provider plugins, no session, no skills, no context files. */
 export const smokeArgs = model => ["--no-extensions", ...PROVIDERS.flatMap(p => ["--extension", resolve(root, p)]),
