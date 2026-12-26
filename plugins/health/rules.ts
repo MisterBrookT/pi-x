@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { agentHome } from "../shared/phi-home.ts";
 
 /** brook 11-19: one concept, the evening (knobs health.evening, health.days). Nothing is blocked; it only warns. */
 export type HealthConfig = { evening: [string, string]; days?: number[] };
@@ -35,7 +36,7 @@ export type WarnStore = { last(): string; mark(key: string): void };
 
 /** Plain Pi's store: one small file shared by every session on this machine (the last writer wins, which is all it needs).
  *  Under Phi the hour lives in phi.db kv "health-warned-hour" (host.ts), as before. */
-export function fileWarned(path = join(process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent"), "health", "warned-hour")): WarnStore {
+export function fileWarned(path = join(agentHome(), "health", "warned-hour")): WarnStore {
   return {
     last: () => { try { return readFileSync(path, "utf8").trim(); } catch { return ""; } },
     mark: hour => { mkdirSync(dirname(path), { recursive: true }); const t = `${path}.${process.pid}.tmp`; writeFileSync(t, hour); renameSync(t, path); },

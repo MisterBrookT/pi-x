@@ -9,9 +9,10 @@ import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { agentHome } from "../shared/phi-home.ts";
 export interface ContextPolicy { base: number; claudeMultiplier: number; overrides: Record<string, number> }
 const DEFAULT: ContextPolicy = { base: 350_000, claudeMultiplier: 1, overrides: {} };
-const limitFile = () => join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "context-limit.json");
+const limitFile = () => join(agentHome(), "context-limit.json");
 const validLimit = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) >= 1000;
 export function parseContextPolicy(text: string): ContextPolicy {
   const v = JSON.parse(text);

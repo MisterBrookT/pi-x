@@ -15,6 +15,7 @@ import { hasFullDiskAccess, probeApp, sealedReason } from "./access.ts";
 import { isLocked } from "./unlock.ts";
 import { quietly } from "../shared/host-services.ts";
 import { wechatChats, wechatHowToRead, wechatMessages } from "./wechat-db.ts";
+import { userPhi } from "../shared/phi-home.ts";
 
 const run = promisify(execFile);
 
@@ -109,7 +110,7 @@ const command: Adapter = {
  * Website review comments (news-docs writes one JSON line each: id, author, page, selector, text, note, status).
  * A source in the generic model: no filter (`always`), every new batch goes to 4u; ones already resolved are not sent.
  */
-const docsCommentsFile = (src: Source) => String(src.file ?? join(homedir(), ".phi/kdocs/comments.jsonl"));
+const docsCommentsFile = (src: Source) => String(src.file ?? join(userPhi(), "kdocs/comments.jsonl"));
 const docsComments: Adapter = {
 	async fetch(src) {
 		const file = docsCommentsFile(src);

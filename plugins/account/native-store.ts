@@ -5,9 +5,9 @@ import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, 
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AccountEntry } from "./store.ts";
+import { agentHome } from "../shared/phi-home.ts";
 
-const agentDir = (): string => process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent");
-const dir = (): string => join(agentDir(), "extensions", "account");
+const dir = (): string => join(agentHome(), "extensions", "account");
 const KEEP_MS = 90 * 86400_000;
 const DEFAULT_ACCOUNTS: AccountEntry[] = [{ id: "own", label: "own" }];
 
