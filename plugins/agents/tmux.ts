@@ -1,4 +1,4 @@
-// brook 12-14 (docs/agents.md, build step 3): the hub's own tmux server for subagent sessions. Each subagent is plain pi
+// brook 12-14 (docs/agents.md): the hub's own tmux server for subagent sessions. Each subagent is plain pi
 // started by launchPi (shared/launch.ts) on the `phi-agents` socket, so no Pi session owns it: a parent's
 // reload, restart or exit kills none of them. Watch one: `tmux -L phi-agents attach -t <name>`.
 import { execFile } from "node:child_process";

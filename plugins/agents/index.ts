@@ -1,5 +1,5 @@
 import { pluginEligibility } from "../shared/model-scope.ts";
-// brook 12-13 (docs/agents.md, build step 1): the `agents` extension. A session started with PHI_AGENT=<role> takes that
+// brook 12-13 (docs/agents.md): the `agents` extension. A session started with PHI_AGENT=<role> takes that
 // role from agents.config.ts at session start; `/agent <role>` switches a running session (`/agent` lists, `/agent pi`
 // goes back to plain pi). A role sets the prompt (replace or append), the tool allowlist, the model and the thinking level
 // (the model from ~/.phi/models.yaml, brook 12-18, plugins/shared/role-models.ts).

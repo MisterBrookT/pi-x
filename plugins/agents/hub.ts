@@ -1,4 +1,4 @@
-// brook 12-14 (docs/agents.md, build step 3): the agents plugin's hub side. Routes under /api/agents; the runner
+// brook 12-14 (docs/agents.md): the agents plugin's hub side. Routes under /api/agents; the runner
 // (runner.ts) exists only while `agents.workflows` is on: with it off every route but the workflow list answers
 // "workflows are off", and nothing is created (no run store, no timer, no session).
 //   GET  /api/agents/workflows                -> { on, workflows: [{ name, description }] }

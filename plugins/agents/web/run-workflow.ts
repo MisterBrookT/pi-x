@@ -1,4 +1,4 @@
-// brook 12-14 (docs/agents.md, build step 4): "Run workflow…" in the command palette (phi #297, ⌘⇧P) on both pages.
+// brook 12-14 (docs/agents.md): "Run workflow…" in the command palette (phi #297, ⌘⇧P) on both pages.
 // A chat action (at 'chat'): on the new page the frame hands it to the chat tab in front, so the open session is always
 // the run's parent. It lists the workflows (GET /api/agents/workflows, each with its description), asks for the goal and
 // starts the run (POST /api/agents/runs). With agents.workflows off it only says "workflows are off".

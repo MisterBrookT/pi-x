@@ -1,99 +1,56 @@
-# Agents and workflows (design, brook 12-13)
+# Roles and workflows
 
-Status: steps 1-4 are built (`plugins/agents/`; the roles and workflows are private config in the Pi agent dir, `agents.config.ts` and `workflows.config.ts`, not packaged; with no config the only role is plain `pi` and there are no workflows): roles, the engine, the hub
-running subagents, and `/run`, the `run` tool and the palette's "Run workflow…". Workflows are opt-in: config
-`agents.workflows` (default off). Off = `/run` and `run` say "workflows are off", the hub starts no run machinery, and the
-`subagent` tool is pi-subagents exactly as before (brook 12-14: no rerouting, no `single` backend yet).
-Research behind it: t3code, pi-subagents, Claude Code subagents, OpenAI Agents/Codex, XState, LangGraph,
-Temporal, Step Functions, TLA+.
+- **A role** sets a session's prompt, tools and model. Any Pi can use one.
+- **A workflow** moves a goal through fixed steps, each done by a fresh Pi session, a command or a question to you. Code picks the next step, never a model. It needs the Phi app, whose hub runs it.
 
-## What brook decided
-
-- **Agent roles** live in `agents.config.ts` in the Pi agent dir (`$PI_CODING_AGENT_DIR`, default `~/.pi/agent`; prompts under `roles/prompts/`): prompt, tools, skills, model. The one built-in role is plain pi (`pi: {}`).
-- **Workflows** live in a separate `workflows.config.ts` in the same dir: states, which role runs each state, where each state goes next.
-  The engine is general (loops, n parallel workers, branches, round limits); recipes are just config.
-- **Code moves a workflow**, never a model. The session that starts it picks which workflow and with what goal.
-- **Groups are not configured**: a group is a meta session plus the sessions it started or adopted (the parent link, phi #292).
-- **Todos stay each agent's own.** Progress shows in the session strip, the inspector and a board.
-- **No 4u session** (brook 12-14): each meta session leads its area (4u handed its ML work to `ml`). The 4u daemon
-  (mail and chat reading), the 4u list and its page stay; a prompt from the list goes to a meta session (below).
-- **TLA+ proves the engine**: every run ends, nothing hangs, no agent is left running.
-- **Our own code.** No pi-subagents runtime, no workflow library.
-- **Agents are normal pi sessions** in today's chat page. Terminal and magic tabs come later.
-- **With no workflow, nothing changes**: every session is plain pi, as today.
-
-## The parts
-
-```mermaid
-flowchart LR
-  B[brook / a session] -- "run(workflow, goal)" --> E
-  subgraph hub["phi hub (long-lived, owns every run)"]
-    E["engine: decide(state, event) -> events + effects"] --> L[(runs/&lt;id&gt;.jsonl)]
-    E --> X[effects: start / prompt / stop a pi session]
-  end
-  X --> S1[pi session: role researcher]
-  X --> S2[pi session: role worker x n]
-  S1 & S2 -- "finish(token, result) / heartbeat / exit" --> E
-  T[timer: deadlines] --> E
-  L --> V[strip, inspector, board]
-```
-
-1. **The hub owns every run.** It already outlives sessions and releases. A session ending, a parent ending, or a
-   `/reload` kills nothing below it (the bug that lost a worker on 12-13). Watchers read runs from the hub over HTTP,
-   never from tmux, pid files or `$TMPDIR`.
-2. **The engine is a pure function** `decide(state, event) -> { events, effects }` with no I/O (t3code). Events go to an
-   append-only `~/.phi/runs/<id>.jsonl`; the run's state is a replay of it (Temporal). Effects run after the events are
-   written, so a crash between the two replays safely.
-3. **Agents run as plain pi sessions**, started with `launchPi` (`plugins/shared/launch.ts`) with `PHI_AGENT=<role>`
-   and `PHI_RUN=<run>:<state>:<token>`. The `agents` extension applies the role (prompt, tools, model) at session start.
-   The session's parent is the session that started the run, so it shows under it.
-4. **An agent reports through one tool**, `finish(result)`, whose shape is the state's `result` schema. The token ties
-   the report to one state in one round; a report with an old token is ignored (Step Functions' task token). A result
-   that does not match the schema gets 2 correction prompts, then counts as `failed`.
-5. **Silence is an event.** Each agent state has a run timeout and an idle (heartbeat) timeout; the session's own
-   activity is the heartbeat. A session that exits, crashes or goes quiet becomes `timeout` or `crashed`. Deadlines are
-   absolute times in the log, re-armed after a hub restart.
-6. **On a hub restart** the engine replays each open run and reattaches to its live sessions by id; it never starts a
-   finished state again.
+Both are your own files in the Pi agent folder (`$PI_CODING_AGENT_DIR`, default `~/.pi/agent`). pi-x ships none: without them the only role is `pi`, plain Pi.
 
 ## agents.config.ts
 
-The example below is the shape of the file in the agent dir (a plain `export default { ... }`); the repo ships none of it.
-A config file that is there and wrong is never skipped: `/agent` shows `<file>: <problem>` (`/agent pi` still works), and a run does not start.
-
 ```ts
 export default {
-  pi: {},                                            // plain pi: pi's own prompt, every tool
-  meta: { prompt: "./roles/prompts/meta.md", promptMode: "append" }, // pi's prompt + meta.md, every tool
-  researcher: { prompt: "./roles/prompts/researcher.md", tools: ["read", "bash", "web_search", "fetch_content"] },
-  worker:     { prompt: "./roles/prompts/worker.md",     tools: ["read", "bash", "edit", "write"], worktree: true },
-  reviewer:   { prompt: "./roles/prompts/reviewer.md",   tools: ["read", "bash"], model: "inherit" },
+  meta: { prompt: "./roles/prompts/meta.md", promptMode: "append" }, // Pi's prompt plus this file, every tool
+  researcher: { prompt: "./roles/prompts/researcher.md", tools: ["read", "bash", "web_search", "fetch_content", "finish"] },
+  worker: { prompt: "./roles/prompts/worker.md", tools: ["read", "bash", "edit", "write", "finish"], worktree: true },
+  reviewer: { prompt: "./roles/prompts/reviewer.md", tools: ["read", "bash", "finish"], model: "inherit" },
 };
 ```
 
-- Fields: `prompt` (file or inline; omitted = pi's own), `promptMode: "replace" | "append"`, `tools` (allowlist;
-  omitted = all), `skills`, `model` (or `inherit`), `thinking`, `maxTurns`, `worktree`.
-- A role can only narrow what an agent may do. Account, sandbox and approvals always come from the session that
-  started the run (Codex's rule).
-- meta is just a role. Starting one: `PHI_AGENT=meta pi`, or `/session meta` (same as `/agent meta`) in a running session; `/session pi` makes it plain again.
+- **Take a role:** `PHI_AGENT=researcher pi` at the start, or `/agent researcher` in a session (`/session researcher` is the same). `/agent` lists the roles, `/agent pi` goes back to plain Pi. The role stays after a reload or resume.
+- **Tools are a full list.** A role that works in a workflow must name `finish`, or it cannot report. Leave `tools` out for every tool.
+- **Model:** `~/.phi/models.yaml` wins if it has the role; else `model` and `thinking` from this file.
+- **`worktree: true`** gives each workflow session its own git worktree beside the repo. It is not removed afterwards.
+- `skills` and `maxTurns` are accepted but do nothing yet.
+
+An edit counts the next time a role is taken or a run starts. A mistake is never skipped: `/agent` shows `<file>: <problem>`, and no run starts.
+
+## The desk
+
+Two role names mean more in the Phi app:
+
+- **`meta`** leads the sessions of one area. The board shows them under it.
+- **`desk`** is the one session above every meta. A second `/agent desk` takes over, and the old desk becomes plain Pi.
 
 ## workflows.config.ts
 
 ```ts
 export default {
   build: {
+    description: "Research splits the goal, workers do the parts, a reviewer checks",
     goalFields: ["Task"],
     start: "research",
     states: {
       research: { agent: "researcher", prompt: "Break down {{goal.Task}}", result: { tasks: "string[]" }, next: "work" },
       work: {
-        fanout: { agent: "worker", over: "tasks", maxConcurrency: 2, tolerate: 0 },
+        fanout: { agent: "worker", over: "tasks", maxConcurrency: 2 },
+        prompt: "Do this: {{item}}",
         result: { summary: "string", pr: "number?" },
         next: "review",
       },
       review: {
         agent: "reviewer",
-        result: { ok: "boolean", redo: "string[]", notes: "string" },
+        prompt: "Goal: {{goal}}\n\nCheck this work:\n{{work}}",
+        result: { ok: "boolean", redo: "string[]" },
         choose: [{ if: "ok", go: "done" }, { else: "work", only: "redo", maxRounds: 3 }],
       },
       done: { end: "done" },
@@ -104,157 +61,52 @@ export default {
 };
 ```
 
-- **State kinds** (a closed set, so the TLA+ translation stays mechanical):
-  `agent` (one session), `fanout` (n sessions, n from a result field, at most `maxConcurrency` at once,
-  `tolerate` = failures allowed), `run` (a deterministic check, see below), `choose` (branch on the result, no agent), `ask` (waits for brook, with a timeout),
-  `end` (`done`, `failed` or `partial`).
-- **`run` state** (brook 12-20): `run: ["node", "/abs/check.mjs", "--x", "{{goal.X}}"]` is an argv from the workflow file,
-  run without a shell in the run's cwd with the state's `timeout`. Each element is a template rendered to exactly one
-  argument, so goal or result text never becomes shell syntax. Its stdout, parsed as JSON, is its result (`choose` branches
-  on it; `result` schema checks it). Exit != 0 is `failed`, bad JSON is `bad_result`, a timeout is `timeout`: retried, then
-  `catch`, like an agent's errors (the reason goes in the run log as a `rejected` hub line). No `idle`. On a hub restart a
-  running check runs again. In TLA+ it is a one-slot state like `agent`. Why a state kind and not a check field on an agent
-  state: a check is its own step with its own result, branch and round limit, and `choose` already routes on results; a
-  state keeps the graph, lint and TLA+ uniform. A model-reported number is never the check.
-- **Goal fields:** Each workflow declares its own `goalFields`. In the example, `Task: Update docs. Note: Keep tests.`
-  gives `{{goal.Task}}` the value `Update docs. Note: Keep tests`. Only declared labels start a new field, at the start
-  of a line or after a period and whitespace. A missing field renders empty. Use `{{goal}}` for the full text.
-- **Every back-edge carries `maxRounds`.** Running out goes to `partial`, or to the edge's `outOfRounds` state (e.g. an
-  ask, so brook decides), never loops again.
-- **Every agent state has `timeout` and `idle`** (from `defaults` when not set) and handles the built-in errors
-  `timeout`, `idle`, `crashed`, `failed`, `bad_result` with `retry` then `catch`. Unhandled = a config error.
-- **A fan-out keeps finished results.** A redo round restarts only the tasks the reviewer named (`only: "redo"`).
-- **Prompts for each state** are built from the run goal plus earlier results (`{{goal}}`, `{{research.tasks}}`), plain
-  templates, no code in config. Values read as text: a list as `- x` lines, an object as `key: value` lines, and a
-  fan-out's whole result (`{{review}}`) as every item's result under `### <item>`, so each debater sees all peers.
-- **Named goal fields** are optional. Set `goalFields: ["Dataset", "Split"]` on a workflow to use
-  `{{goal.Dataset}}` and `{{goal.Split}}`. In `Dataset: demo. Note: tiny. Split: dev`, the dataset is
-  `demo. Note: tiny`: only declared labels split the text. A missing field renders as an empty string.
-  The full goal is always available as `{{goal}}`.
-- One global cap: at most 2 workflow sessions run at once on this Mac (16 GB); the rest queue.
+Turn it on with `agents.workflows` in `~/.phi/config.json` (off by default). Then:
+
+| Do | How |
+|---|---|
+| Start | `/run build Task: update the docs`, or "Run workflow…" in the palette |
+| List, look, stop | `/run`, `/run status <id>`, `/run cancel <id>` |
+| Answer a question | `/run answer <id> <option>` |
+| Watch an agent work | `tmux -L phi-agents attach -t <run>-<token>` |
+
+A session can start runs itself only if its role names the `run` tool.
+
+**What a state can be**
+
+| State | What happens |
+|---|---|
+| `agent` | one Pi session |
+| `fanout` | one session per item of a list; `tolerate` says how many may fail |
+| `run` | a command, without a shell. Its JSON output is the result, so use it for numbers a model must not report itself |
+| `choose` | goes on by a field of the last result |
+| `ask` | waits for your answer, with a timeout |
+| `end` | `done`, `failed` or `partial` |
+
+**Rules, checked before a run starts**
+- Every loop needs `maxRounds`. When the rounds are used up the run ends `partial`, or goes to `outOfRounds`, for example an `ask`.
+- Every agent state needs `timeout`, `idle` and `catch`, its own or from `defaults`. An agent that times out, goes quiet, crashes, fails or reports the wrong shape is tried again `retry` times, then goes to `catch`.
+- `only: "redo"` runs only the items named there again and keeps the other results.
+
+**In a prompt:** `{{goal}}`, `{{item}}`, `{{state}}` and `{{state.field}}`. `goalFields` splits the goal: with `["Task"]`, `Task: Update docs. Note: Keep tests.` gives `{{goal.Task}}` all of it after the label, because `Note` is not declared.
+
+## How a run survives
+
+```mermaid
+flowchart LR
+  R["/run"] --> E[engine in the hub]
+  E -- "1. write" --> L[("~/.phi/runs/&lt;id&gt;.jsonl")]
+  E -- "2. then act" --> S[Pi sessions, at most 2 at once]
+  S -- "finish, crash or silence" --> E
+  L -- "hub restart: replay" --> E
+```
+
+- **The hub owns the run,** not the session that started it. That session may reload or end; the agents go on in their own tmux server.
+- **Each step is on disk before it happens.** After a restart the hub replays the file and finds its sessions again. It starts no agent twice, but a command that was running runs again.
+- **Silence counts.** A busy session is a sign of life. One that stops without `finish` is reminded once, then its idle limit ends the wait.
+- **A late report from an old attempt is ignored.**
 
 ## Checks
 
-| Check | When | What it proves |
-|---|---|---|
-| Config lint (TypeScript, plain test) | commit | every role named exists; every state reaches an `end`; every back-edge has `maxRounds`; every agent state has timeouts and handles every error; no unreachable state |
-| Engine unit tests (`decide` is pure) | commit | each transition, replay of a log gives the same state, stale tokens ignored |
-| TLA+, generated per workflow from the config | nightly | `Termination` (every run ends, agents may crash or hang), `NoOrphans` (no session running when a run ends), `EndsStay`; a twin spec with timers off must fail, so CI shows the timeouts do the work |
-| One real run end to end | PR of the engine | a `build` run on a small phi task, with a worker killed mid-run |
-
-TLC runs with Homebrew's OpenJDK (`/opt/homebrew/opt/openjdk@21`) and `tla2tools.jar`; `/usr/bin/java` is a stub.
-
-## What brook sees
-
-- **Session strip:** the run's state next to `todo 3/9`, e.g. `build: review 2/3`.
-- **Inspector:** for the selected session, its role, run, state and result; for a meta session, its group.
-- **Board:** every group (meta session + its sessions), each session's todos and status, each run's current state,
-  and a "needs you" list (`ask` states and failed runs), answered with one click.
-
-## Build order (each a small PR, tests first)
-
-1. `plugins/agents/config.ts` types + `agents.config.ts` + the `agents` extension (roles applied at session start; `/agent`).
-2. Engine core: `decide`, the run log, config lint, unit tests, the TLA+ generator + TLC in the nightly.
-3. The hub side: run store, effects through `launchPi`, `finish`/heartbeat routes, deadlines, restart replay.
-4. The `run` tool; first real `build` run on a phi task.
-5. Strip, inspector, board.
-6. Retire pi-subagents once nothing uses it (move what we still need, delete the rest).
-
-## Two tiers, the board, the sidebar (brook 12-13, round 2; meta 12-14)
-
-Two tiers: **meta sessions lead sessions; any session orchestrates its own subagents.**
-
-| Tier | Kinds | What it means |
-|---|---|---|
-| **Session** | `pi` (plain), `meta` | Long-lived, owns an area or a repo. Its role is applied on start, `/reload` and resume. brook talks to any of them directly; by default he talks to a meta session. |
-| **Subagent** | `researcher`, `scout`, `worker`, `reviewer`, ... | Short-lived, one task inside a session's repo, started by that session (`subagent` tool or a workflow). Ends with `finish` or its report. |
-
-- **meta** (brook 12-14): an area session (ML, Tool, Learn) that leads the long-lived sessions of its area. `/session meta`
-  sets it (the same as `/agent meta`, kept as a `phi-agent` entry); `/session pi` makes it plain again. Its prompt is pi's
-  plus one shared `roles/prompts/meta.md` (private config) (from 4u's: protect brook's attention, keep sessions moving, decide what it can, bring
-  only real decisions, short reports; no mail or chat inbox: the 4u daemon reads those onto the 4u list). The area is not in the prompt: it is the
-  session's name (`{{session}}`) and its child sessions on the board (parent links). A Learn meta teaches (the `learn`
-  skill) rather than manages. It keeps pi's full toolset and may start subagents. The hub's board makes a `meta` session
-  a group head (phi `phi/plugins/remote/hub/groups.ts`).
-- **desk** (brook 12-16): one session above every meta, for brook's overall status talks. `/session desk` makes the
-  current session the desk; there is exactly one (phi.db kv `desk`): a second `/session desk` takes it, the old desk
-  goes back to plain pi at its next input or within 15 s (`plugins/agents/desk.ts`). Taking the desk sets the parent of
-  every live meta to the desk through the hub's parent links (`POST /api/groups/parent`), also one brook dragged
-  elsewhere. The desk itself never has a parent (one started from another
-  session's bash is cleared), and it places metas again on each tick, so one not yet on the hub is placed within 15 s. A session that becomes meta while a desk exists goes under
-  it. Its prompt (`roles/prompts/desk.md`, private config) reads every meta's state live (hub `/api/groups`, the chat board, each meta's last
-  report), answers brook's overall questions in one line per area, and passes work to the right meta; it does no repo
-  work and starts no workers (no edit, write or subagent tools). Metas report up only when something needs brook or
-  crosses areas. The board, the chat board and the sidebar show each meta's group under the desk.
-- **Workers** (brook 12-14, from `/pulse`, now `/health agents`: workers spent 20k-token thinking turns at 200k context and up to 75% of their time
-  waiting on CI and releases): never wait on CI or a release (open the PR with auto-merge via `pr` and finish, or do
-  other work; a needed wait goes to `job`); print only failures from test runs (the worker role file and the workflow worker prompt are private config). Worker and scout subagents take their model and thinking from `~/.phi/models.yaml`; with no `:thinking` they think `low` (`knobs.subagents.thinking`, `same` = the
-  parent's); the workflow `worker` role sets `thinking: "low"`.
-- **Messages and names** (brook 12-15, coordination review 2a-2g): every chat message has one shape, set once in the
-  chat tool's description (`<kind>: <one line>`, kind = done | ask | blocked | fyi | decision, at most 5 more lines,
-  longer in a file); the delivered footer is `(reply: chat send to="<from>")`. Workers report `done:`/`blocked:` that
-  way; scouts lead with the answer. A meta session's briefs use the template in the meta prompt (private config) (name, task, owns,
-  done + check, report, not alone). A session takes its task name: `pi --name <task-name>`, or the brief's `name:`
-  line; a subagent shows as `<parent>/<task-name>` (`tools/kaji-quota`). The board (`plugins/chat/chat.ts` `taskName`)
-  never uses a prompt's first words: names over 24 chars are cut at a word boundary, prompt-like ones (`you-are-…`,
-  `read-…`, `worker-…`) become a short slug of the task's words.
-- A role's tier (`tier: "session" | "subagent"`) is not a config field; it is the role's use.
-- **Workflows run inside a session**, with that session's subagents: `/run <workflow> <goal>`, the palette's
-  "Run workflow…", or because the session's meta session asked by message.
-- **One mechanism for helpers**: the `subagent` tool becomes `run("single", { agent, goal })`, a one-state workflow.
-  pi-subagents goes once nothing uses it.
-- **The board is the one source of truth** (hub data): groups (a meta session and the sessions whose parent it is),
-  sessions, running subagents, each run's state, todos, what waits on brook. The sidebar and the inspector only show it.
-- **The sidebar is phi's**, its group view included (group -> sessions -> running subagents, with the run state on the row): phi's
-  `phi/docs/page-plugins.md`, Sidebar config. Finished subagents leave the sidebar; their results stay in the run.
-- **Drag a session onto a group** in the sidebar to set its parent; a meta session can also adopt or start sessions.
-- The inspector gets a **Board** tab: the selected group or session as a tree with roles, run states, todos, needs-you.
-
-Build order (replaces the one above from step 3): 3 hub runs subagents (start, finish, heartbeat, deadlines, replay,
-reattach); 4 `/run`, `run` tool, palette, `subagent` -> single, retire pi-subagents; 5 board data in the hub, then the
-configurable sidebar with its group view (phi) + drag to group; 6 inspector Board tab; 7 one real `build` run in the
-phi session with a subagent killed mid-run.
-
-## How steps 3-4 are built (brook 12-14)
-
-- **Run store:** `~/.phi/runs/<id>.jsonl`, the engine's events plus the hub's own lines (`hub`: run, start, session, ask,
-  rejected), replayed with `engine.replay`. A `start` line is written with the events, before the session starts; the
-  `session` line (pi session id, tmux name) before `tmux new-session`, so a hub that dies in between reattaches.
-- **Sessions:** plain `pi` via `launchPi` (tmux branch) on the hub's own tmux socket `phi-agents` (`tmux -L phi-agents
-  attach -t <run>-<token>` to watch one), `/bin/sh` with no user tmux config so the hub's env reaches pi unchanged.
-  Env: `PHI_AGENT`, `PHI_RUN=<run>:<state>:<token>`, `PI_SESSION_ID=<parent>` (so it nests). No Pi session owns the tmux
-  server: a parent's reload, restart or exit kills nothing. A `worktree: true` role gets `git worktree add` beside the repo.
-- **Cap:** at most 2 subagent sessions at once across every run; the rest wait in order.
-- **Reports:** the `finish` tool (only in a session started with `PHI_RUN`) posts `/api/agents/runs/<id>/finish`; a result
-  off the schema is sent back twice for a correction (422), the third counts as `bad_result`. Heartbeat = the session
-  busy in the hub's live list; a tmux session that is gone = `crashed`; a session that went idle without `finish` gets
-  one nudge. Deadlines: one timer at the next absolute deadline from the log, re-armed after a restart.
-- **Hub restart:** every open run is replayed, its running tokens reattached by session id, tokens that never got a
-  session started; a token that has a session is never started again.
-- **brook:** `ask` states and run ends go to the parent session as a quiet note, a push and an `agents` page event;
-  answer with `/run answer <id> <option>` (or POST `/api/agents/runs/<id>/answer`).
-- **Routes** (`plugins/agents/hub.ts`): `GET /api/agents/workflows` (with each `description`), `GET|POST /api/agents/runs`,
-  `GET /api/agents/runs/<id>`, `POST .../finish|heartbeat|error|answer|cancel`. The phone relay forwards list, start,
-  answer and cancel only.
-- **Triggers:** `/run <workflow> <goal>` (`/run` lists; `status`, `answer`, `cancel`), the `run` tool (registered
-  inactive; a role's allowlist turns it on, e.g. a role that lists `run`), "Run workflow…" in the palette (⌃⌥R) for the open session.
-
-## The 4u list without a 4u session (brook 12-14)
-
-The 4u session (`phi-foryou`) is gone; nothing starts it. The 4u daemon keeps reading mail and chats onto the 4u list, and
-the list's page and strip stay. A prompt from the list (Reply now or Show on an ask, a multi-select answer) goes, in this
-order (`plugins/foryou/route.ts`):
-
-1. the meta session over the item's area: the item's line, source, adding session or intake sender, matched by name to a
-   live session, then up the board's parents (brook's drag included) to its top meta session;
-2. else the session brook has open (the page sends its id);
-3. else nowhere: the hub answers 503 and the item stays on the list.
-
-A filtered batch brought back goes only to the session brook has open; with none open the hub answers 503.
-
-## Open (decide later)
-
-- What counts as finished per role beyond `finish` (e.g. a worker's PR open with CI green), and the meta session's
-  periodic check.
-- Board layout and what else it lists.
-- Approvals before risky actions (merge, deploy, outbound messages).
+- `node scripts/test.mjs tests/agents/*.test.mjs`
+- `node scripts/tlc.mjs` proves for each of your workflows that every run ends and leaves no agent behind. It needs Java and `tla2tools.jar` (paths in the script). GitHub has neither, so the nightly skips it: run it after changing the engine or a workflow.

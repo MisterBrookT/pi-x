@@ -1,5 +1,5 @@
 // @area agents @speed commit
-// brook 12-13 (docs/agents.md, build step 1): "the agents extension reads PHI_AGENT at session start and applies the role
+// brook 12-13 (docs/agents.md): "the agents extension reads PHI_AGENT at session start and applies the role
 // (prompt replace/append, tools allowlist, model, thinking); /agent <role> in a running session. With no workflow, nothing
 // changes: every session is plain pi."
 import test from "node:test";

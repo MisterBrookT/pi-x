@@ -1,4 +1,4 @@
-// brook 12-14 (docs/agents.md, build step 3): the hub runs subagents. The runner feeds inputs to the pure engine
+// brook 12-14 (docs/agents.md): the hub runs subagents. The runner feeds inputs to the pure engine
 // (engine.ts decide), appends the events to the run log (store.ts) and only then carries out the effects:
 //   start_session -> a plain pi in the hub's tmux (tmux.ts, launchPi) with PHI_AGENT, PHI_RUN, the parent's PI_SESSION_ID;
 //   run_command   -> the argv (no shell) in the run's cwd; JSON stdout -> finish, exit != 0 -> failed, bad JSON -> bad_result;
