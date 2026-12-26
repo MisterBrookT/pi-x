@@ -4,6 +4,7 @@
 // nothing waits on someone opening it. The owning session handles it.
 // CLI: scripts/alert.mjs. State: phi.db kv `alert-sent` (key -> last text sent) and `alert-started` (session -> ms).
 import { kvGet, kvSet, writable } from "../shared/phidb.ts";
+import { locked } from "../shared/index-db.ts";
 import { launchPi } from "../shared/launch.ts";
 import { chatRoot, dirOf, find, isLive, send } from "./chat.ts";
 import { readFileSync } from "node:fs";
@@ -91,10 +92,12 @@ function checked(r: AlertReq, root: string) {
 
 /** Start an asleep session in its folder, resuming its own session file; once per cooldown per session. */
 export async function startAsleep(name: string, root: string, now: number, launch?: AlertDeps["launch"]): Promise<boolean> {
-	const p = peerOf(name, root), at = kvGet<Record<string, number>>(STARTED, {});
-	if (!p?.cwd || now - (at[name] ?? 0) < START_COOLDOWN_MS) return false;
+	const p = peerOf(name, root), recent = () => now - (kvGet<Record<string, number>>(STARTED, {})[name] ?? 0) < START_COOLDOWN_MS;
+	if (!p?.cwd || recent()) return false;
 	try { await requireNoLivePi(p.session, tmuxServer()); } catch (e) { throw new Error(`${e instanceof Error ? e.message : String(e)} Refusing to wake duplicate.`); }
-	at[name] = now; kvSet(STARTED, at);
+	// Two processes can bring two alerts for one session at the same moment: the first to write the time starts it.
+	const mine = locked(writable(), () => { if (recent()) return false; kvSet(STARTED, { ...kvGet<Record<string, number>>(STARTED, {}), [name]: now }); return true; });
+	if (!mine) return false;
 	await (launch ?? ((cwd, session) => launchPi(cwd, { session })))(p.cwd, p.session);
 	return true;
 }
