@@ -76,6 +76,11 @@ test("nightly and pi bump read what scripts/nightly.mjs wrote (kv nightly); no r
 	// phi 2026-12-26: "broke tests" was said also when the update's PR was closed or gave no result in time.
 	assert.equal(checkPiBump({ ok: true, bump: { from: "1.6.0", to: "1.8.0", url: "https://x/pull/9", kept: false, why: "its PR was closed" } }).fail, "pi 1.8.0 not merged: its PR was closed; staying on 1.6.0 (https://x/pull/9)");
 	assert.equal(checkPiBump({ ok: true }).fail, undefined, "no newer pi tonight: ok");
+	// phi 2026-12-26: its Mac job runs no tests any more, so its row has no `ok`; a pi that did not go in is still told.
+	const at = "2026-12-27T20:05:00Z", bump = { from: "1.6.0", to: "1.8.0", kept: false };
+	assert.match(checkPiBump({ at, bump }).fail, /pi 1\.8\.0 broke tests; staying on 1\.6\.0/);
+	assert.deepEqual(checkPiBump({ at }), {}, "no newer pi: an older alert ends");
+	assert.equal(checkNightly({ at, bump }).skip, true, "no tests ran: neither red nor green");
 });
 
 // tools 12-25: every red file has an issue and an owner (nightly-issues.ts), so the alert is only for a red that names no file.

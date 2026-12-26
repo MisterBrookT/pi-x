@@ -50,13 +50,13 @@ export function checkNights(nights: NightSource[]): Omit<Result, "id"> {
 	const run = bad.flatMap(r => r.run ?? []).join(" ");
 	return { fail: bad.map(r => r.fail).join("; "), ...(run ? { run } : {}) };
 }
-/** A schedule that started nothing for 26 h, per repo: its owner is told, at most once a day. */
+/** A schedule that started nothing for 32 h, per repo: its owner is told, at most once a day. */
 export const checkLate = (repos: { name: string; slug: string }[], late = githubLate): Result[] =>
 	repos.map(r => { const text = late(r.slug); return { id: `nightly-late:${r.name}`, repo: r.name, ...(text ? { fail: `${r.name}: ${text}` } : {}) }; });
 const nights = () => nightSources(devRepos(), githubNight, kvGet<Nightly | undefined>("nightly", undefined));
 /** The nightly's pi auto-update: a newer pi that did not go in. `why` since phi #317: broken tests, a closed PR or no result in time. */
 export function checkPiBump(n: Nightly | undefined) {
-	if (!n || n.ok === undefined) return { skip: true };
+	if (!n || (n.ok === undefined && !n.at)) return { skip: true };
 	const b = n.bump;
 	if (!b || b.kept) return {};
 	return { fail: b.why ? `pi ${b.to} not merged: ${b.why}; staying on ${b.from}${b.url ? ` (${b.url})` : ""}` : `pi ${b.to} broke tests; staying on ${b.from} (see ~/.phi/logs/nightly.log)`, ...(n.at ? { run: n.at } : {}) };
