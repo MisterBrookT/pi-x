@@ -7,8 +7,10 @@
 //                             merge base with origin/main, uncommitted included), minus those that start a browser, hub, Pi
 //                             or tmux or ran > 2 s (the base's scripts/test-fast.mjs); prints what it left to CI
 //   --slow                    npm run test:slow: those left-out files, under the machine-wide heavy lock (scripts/heavy-lock.mjs)
-//   --all                     the whole tier, unfiltered: CI and the nightly; refused on the Mac outside phi's night job
+//   --all                     the whole tier, unfiltered: CI and the nightly; refused on the Mac
 //   --affected --base <sha>   CI: only the files the diff since <sha> can affect (the whole tier on a foundation change)
+//   --base-check              of the selected files, the new or changed ones must fail on the base's code (base-check.mjs);
+//                             CI runs it in each job, where the browser and phi those files need are there
 //   --list-browser            print how many selected files need a browser (CI installs Playwright only then)
 //   --list                    print the selected files, run nothing
 //   --own | --phi             only the files that need no phi | only those that do (CI's two jobs)
@@ -23,12 +25,13 @@ import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:f
 import { execFileSync } from "node:child_process";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runFiles, shardOf, fullRunAllowed, FULL_RUN_REFUSED, TIMINGS } from "./test-run.mjs";
+import { runFiles, shardOf, FULL_RUN_REFUSED, TIMINGS } from "./test-run.mjs";
 import { leftLine, localPick } from "./test-fast.mjs";
 import { heavyLock } from "./heavy-lock.mjs";
 import { affected } from "./test-select.mjs";
 import { phiFilesOf, phiLinked } from "./needs-phi.mjs";
 import { quarantinedFiles } from "./quarantine.mjs";
+import { baseCheck } from "./base-check.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2), files = args.filter(a => a.endsWith(".mjs"));
@@ -40,7 +43,7 @@ const git = a => execFileSync("git", a, { cwd: root, encoding: "utf8" }).split("
 // Local default: the branch's affected files. --all, a file list, --base or the nightly tier say otherwise.
 const local = !ci && !files.length && !args.includes("--all") && !val("--base") && tier !== "nightly";
 const fastOnly = local && !args.includes("--affected");
-if (!ci && !files.length && !local && !val("--base") && !listing && !fullRunAllowed()) { console.error(FULL_RUN_REFUSED); process.exit(2); }
+if (!ci && !files.length && !local && !val("--base") && !listing) { console.error(FULL_RUN_REFUSED); process.exit(2); }
 const base = val("--base") ?? (local ? git(["merge-base", "origin/main", "HEAD"])[0] : undefined);
 const head = f => readFileSync(join(root, f), "utf8").split("\n").slice(0, 5).join("\n");
 const tagged = f => /@speed\s+(\w+)/.exec(head(f))?.[1] ?? "commit";
@@ -78,6 +81,12 @@ if (val("--shard")) pick = shardOf(pick, val("--shard"));
 process.env.PHI_PACKAGES ??= root;
 if (args.includes("--list")) { console.log(pick.join("\n")); process.exit(0); }
 if (args.includes("--list-browser")) { console.log(pick.filter(usesBrowser).length); process.exit(0); }
+if (args.includes("--base-check")) {
+	if (!base) { console.error("[test] --base-check needs --base <sha>"); process.exit(2); }
+	const left = changed.filter(f => all.includes(f) && (order.indexOf(tagged(f)) > order.indexOf(tier) || (isMac(f) && process.platform !== "darwin")));
+	if (left.length) console.log(`base check: not run here (nightly or macOS only): ${left.join(", ")}`);
+	process.exit(await baseCheck(pick, base, root) ? 0 : 1);
+}
 console.log(`[test] ${pick.length} files (tier ${tier}${browser ? ", browser" : ""})`);
 const saveResult = r => { if (resultOut) writeFileSync(resultOut, JSON.stringify(r)); };
 if (!pick.length) { saveResult({ files: 0, failed: [], flaky: [] }); process.exit(0); }

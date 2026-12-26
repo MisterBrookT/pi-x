@@ -52,7 +52,9 @@ test("local: npm test runs the affected files, an unfiltered run is refused, che
 	assert.equal(d.status, 0, d.stderr);
 	assert.match(d.stdout, /affected: \d+ of \d+ files/);
 	assert.equal(d.stdout.trim().split("\n").at(-1), "0", "no browser file by default");
-	for (const a of [["--all"], ["--tier", "nightly"]]) { const r = run(...a); assert.equal(r.status, 2, a.join(" ")); assert.match(r.stderr, /full run is nightly only/); }
+	env.XPC_SERVICE_NAME = "dev.brook.phi-nightly"; // the Mac's night job lost its exception on 2026-12-26
+	// An empty shard: were it not refused, no test would start.
+	for (const a of [["--all"], ["--tier", "nightly"]]) { const r = run(...a, "--shard", "999/999"); assert.equal(r.status, 2, a.join(" ")); assert.match(r.stderr, /full run is nightly only/); }
 	assert.equal(JSON.parse(read("package.json")).scripts.check, "node scripts/checks.mjs --changed");
 	assert.match(read(".githooks/pre-commit"), /checks\.mjs --changed/);
 });

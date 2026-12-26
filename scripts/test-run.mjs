@@ -12,10 +12,8 @@ const root = join(import.meta.dirname, "..");
 const HANG_MS = 180_000, QUARANTINED_HANG_MS = 60_000;
 // Force-exit: a teardown that threw left a server listening, and node waited on it for ever (2026-12-09).
 const TEST_FLAGS = ["--test-force-exit", `--test-timeout=${HANG_MS}`];
-/** On the Mac the whole suite runs only in phi's night job; pi-x's own night is a GitHub workflow (nightly.yml). */
-const NIGHT_JOB = "dev.brook.phi-nightly";
+/** The whole suite never runs on the Mac: the night is a GitHub workflow (nightly.yml). */
 export const FULL_RUN_REFUSED = "full run is nightly only; npm test runs the tests your change touches";
-export const fullRunAllowed = (env = process.env) => env.XPC_SERVICE_NAME === NIGHT_JOB;
 const hermeticArgs = () => ["--import", join(root, "tests/helpers/hermetic.mjs")];
 const BROWSER_JOBS = 2;
 const BROWSER = /from ["']playwright["']|import\(["']playwright["']\)|chromium\.launch|webkit\.launch/;
@@ -42,7 +40,7 @@ export function logTiming(rows, file = TIMINGS) {
 // A run started from inside `node --test` must not inherit its child-reporter mode, nor a subagent's identity.
 // brook 12-01: also every GIT_* — inside a commit git exports GIT_DIR/GIT_INDEX_FILE (a worktree's GIT_DIR points into the
 // main .git), and a test's `git init` in a temp dir then re-inited the real repo with core.bare = true.
-const childEnv = () => { const e = { ...process.env, PHI_PACKAGES: process.env.PHI_PACKAGES ?? "" }; delete e.NODE_TEST_CONTEXT; for (const k of Object.keys(e)) if (k.startsWith("PI_SUBAGENT") || k.startsWith("GIT_")) delete e[k]; return e; };
+export const childEnv = () => { const e = { ...process.env, PHI_PACKAGES: process.env.PHI_PACKAGES ?? "" }; delete e.NODE_TEST_CONTEXT; for (const k of Object.keys(e)) if (k.startsWith("PI_SUBAGENT") || k.startsWith("GIT_")) delete e[k]; return e; };
 // brook 2026-12-02 (Vitest spike lost, ~/Documents/agent-output/phi/vitest-spike.md): memory cap. A file starts only when
 // the reclaimable free memory covers its estimate (peak RSS per file measured on a 30-file sample: ~200 MB node, ~400 MB
 // with a browser), or when nothing else runs, so a loaded Mac runs fewer files at once instead of swapping.

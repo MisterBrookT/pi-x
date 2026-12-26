@@ -70,6 +70,9 @@ jobs:
       # brook 12-14 (hub testing.md, the pr row): a PR runs the pr files its diff can affect; the whole tier when a shared
       # foundation (package files, the hermetic preload, this workflow) changed.
       - run: node scripts/test.mjs --own --tier pr --browser --shard ${{ matrix.shard }} ${{ github.event_name == 'pull_request' && format('--affected --base {0}', github.event.pull_request.base.sha) || '' }} --flaky-out ${{ runner.temp }}/flaky.jsonl
+      # New or changed tests must fail on the base's code, else they do not show what the PR changes (scripts/base-check.mjs).
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: node scripts/test.mjs --own --tier pr --browser --shard ${{ matrix.shard }} --affected --base ${{ github.event.pull_request.base.sha }} --base-check
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -133,6 +136,9 @@ jobs:
       # brook 12-14 (hub testing.md, the pr row): a PR runs the pr files its diff can affect; the whole tier when a shared
       # foundation (package files, the hermetic preload, this workflow) changed.
       - run: node scripts/test.mjs --phi --tier pr --browser --shard ${{ matrix.shard }} ${{ github.event_name == 'pull_request' && format('--affected --base {0}', github.event.pull_request.base.sha) || '' }} --flaky-out ${{ runner.temp }}/flaky.jsonl
+      # New or changed tests must fail on the base's code, else they do not show what the PR changes (scripts/base-check.mjs).
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: node scripts/test.mjs --phi --tier pr --browser --shard ${{ matrix.shard }} --affected --base ${{ github.event.pull_request.base.sha }} --base-check
       - if: always()
         uses: actions/upload-artifact@v4
         with:

@@ -26,6 +26,8 @@ npm run check
 
 The link step is explicit. CI tests this package alone and, in a separate job, with Phi's newest `main`. A release links its own app checkout and loads the package beside it.
 
+In a PR, a new or changed test file must fail on the base's code. If it is right that it passes there, add `// @passes-on-base <reason>` to the file in the same PR. That check cannot tell whether a test covers the real case, so a PR about restarts, reloads or message delivery also says which real run it had.
+
 To test on another Pi than the pinned one, name its exact version. `npm ci` goes back to the pinned one.
 
 ```sh
