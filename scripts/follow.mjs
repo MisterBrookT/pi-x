@@ -12,7 +12,7 @@ import { lookPin, realPin } from "./pi-pin.mjs";
 import { pixHome } from "../plugins/shared/phi-home.ts";
 import { resolveCommit } from "./update.mjs";
 
-const REPO = "https://github.com/MisterBrookT/pi-x.git", TRIES = 2, UPDATE_MS = 20 * 60_000;
+const REPO = "https://github.com/MisterBrookT/pix.git", TRIES = 2, UPDATE_MS = 20 * 60_000;
 
 /** The same rule as phi's scripts/release.mjs notReadLive (phi owns it; tools 12-26). tests/helpers and tests/fixtures are not in it. */
 const CI_LISTS = ["quarantine", "file-size-baseline", "knip-baseline", "types-baseline"].map(n => `tests/${n}.json`);
