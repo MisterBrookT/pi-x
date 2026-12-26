@@ -29,7 +29,7 @@ const until = async (f, what) => { for (const end = Date.now() + 8000; Date.now(
 
 test.before(async () => {
 	hub = await startRemoteHub({ token, port: 0, transports: [], home: dir, phiHome: dir, plugins: [inspectorHub(), boardHub()] }); base = `http://127.0.0.1:${hub.port}`;
-	const all = () => Promise.all(["one", "two", "three", "four", "iphone", "ipad", "mac"].map(send)); await all(); beat = setInterval(() => void all().catch(() => {}), 2000);
+	const all = () => Promise.all(["one", "two", "three", "four", "five", "six", "iphone", "ipad", "mac"].map(send)); await all(); beat = setInterval(() => void all().catch(() => {}), 2000);
 });
 test.after(async () => { clearInterval(beat); await hub.close(); });
 
@@ -105,17 +105,45 @@ test("another device sees a stroke at once; each session has its own drawing", a
 	assert.deepEqual([...a.errors, ...b.errors], []);
 });
 
+const away = page => page.evaluate(() => { events.close(); }), back = page => page.evaluate(() => { connect(); });
+const drawn = async (session, n, what) => { await until(() => saved(session).length === n, what); await new Promise(r => setTimeout(r, 1200)); assert.equal(saved(session).length, n, `${what}, also after the next save`); };
+
+test("a page that was away reads the board before it saves: both devices' strokes stay, also after undo", async t => {
+	await tabs([INFO, CANVAS]);
+	const a = await open(t, "five"), b = await open(t, "five", "mac"); await show(a.page); await show(b.page);
+	await away(a.page); await pen(b.page, [50, 100], [200, 100]); await until(() => saved("five").length === 1, "B's stroke"); assert.equal(await strokes(a.page), 0, "A missed it");
+	await back(a.page); await pen(a.page, [50, 300], [200, 300]); // at once: the read may still be on its way
+	await drawn("five", 2, "both strokes"); await a.page.waitForFunction(() => board.strokes.length === 2); await b.page.waitForFunction(() => board.strokes.length === 2);
+	await a.page.locator('[data-act="undo"]').click(); await drawn("five", 1, "undo takes only A's own"); assert.equal(await b.page.evaluate(() => board.strokes[0].pts[0][1] < 200), true);
+	// The other way back: the page was only hidden, its stream silent.
+	await away(a.page); await pen(b.page, [50, 150], [200, 150]); await until(() => saved("five").length === 2, "B's second");
+	await a.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await a.page.waitForFunction(() => board.strokes.length === 2);
+	assert.deepEqual([...a.errors, ...b.errors], []);
+});
+
+test("a stroke drawn without a network is sent once it is back, next to what the other device drew", async t => {
+	await tabs([INFO, CANVAS]);
+	const a = await open(t, "six"), b = await open(t, "six", "mac"); await show(a.page); await show(b.page);
+	await away(a.page); await a.page.route("**/api/board/**", r => r.abort()); await pen(a.page, [50, 300], [200, 300]);
+	await a.page.locator(".board-note", { hasText: "Not saved" }).waitFor(); await pen(b.page, [50, 100], [200, 100]); await until(() => saved("six").length === 1, "B's stroke");
+	await a.page.unroute("**/api/board/**"); await back(a.page); await drawn("six", 2, "both strokes"); await a.page.locator(".board-note").waitFor({ state: "hidden" });
+	assert.equal(await strokes(a.page), 2);
+});
+
 test("a drawing that did not load cannot be drawn on or saved over; a tap loads it", async t => {
 	await tabs([INFO, CANVAS]);
 	const old = [{ id: "s1", color: "#1d1d1f", size: 6, pen: false, pts: [[10, 10, 0.5], [90, 90, 0.5]] }];
 	const { page } = await open(t, "four"); let fail = true;
-	writeFileSync(join(dir, "boards/session-four.json"), JSON.stringify({ name: "session-four", strokes: old }));
+	writeFileSync(join(dir, "boards/session-four.json"), JSON.stringify({ name: "session-four", strokes: [...old, { ...old[0], id: "early" }] }));
 	await page.route("**/api/board/session-four", r => fail ? r.fulfill({ status: 500, json: { error: "disk" } }) : r.continue());
 	await page.waitForFunction(() => !!inspTabOf("canvas")); await page.evaluate(() => inspGo({ type: "open", tab: inspTabOf("canvas") }));
 	await page.locator(".board-note", { hasText: "did not load" }).waitFor();
-	await pen(page, [40, 200], [200, 200]); assert.equal(await strokes(page), 0); await page.waitForTimeout(1000); assert.deepEqual(saved("four"), old);
-	fail = false; await page.locator(".board-note").click(); await page.waitForFunction(() => board.ready); assert.equal(await strokes(page), 1);
-	await page.keyboard.press("Meta+z"); assert.equal(await strokes(page), 1, "nothing of this visit to undo");
+	await pen(page, [40, 200], [200, 200]); assert.equal(await strokes(page), 0);
+	await page.evaluate(s => events.dispatchEvent(new MessageEvent("board", { data: JSON.stringify({ name: "session-four", add: s }) })), { ...old[0], id: "early" }); assert.equal(await strokes(page), 1, "a live stroke came before the load");
+	for (const act of ["undo", "redo", "clear", "send"]) await page.locator(`[data-act="${act}"]`).click();
+	assert.equal(await strokes(page), 1, "no button works yet"); assert.equal(await page.inputValue("#input"), ""); await page.waitForTimeout(1000); assert.equal(saved("four").length, 2);
+	fail = false; await page.locator(".board-note").click(); await page.waitForFunction(() => board.ready); assert.deepEqual(await page.evaluate(() => board.strokes.map(s => s.id).sort()), ["early", "s1"]);
+	await page.keyboard.press("Meta+z"); assert.equal(await strokes(page), 2, "nothing of this visit to undo");
 });
 
 test("the vendored perfect-freehand is the npm 1.2.3 copy", () => {

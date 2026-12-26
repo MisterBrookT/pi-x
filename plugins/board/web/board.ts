@@ -15,7 +15,11 @@ function boardPng(strokes){const p=strokes.flatMap(s=>s.pts);if(!p.length)return
   ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.setTransform(k,0,0,k,-x0*k,-y0*k);for(const s of strokes)boardPath(ctx,s);return c.toDataURL('image/png')}
 /* What other pages draw comes on the page's own event stream. */
 hooks.on('stream',ev=>ev.addEventListener('board',e=>{let m;try{m=JSON.parse(e.data)}catch{return}const b=board;if(!b||m.from===boardPage||b.name!==m.name)return;
-  if(m.add){if(!b.strokes.some(s=>s.id===m.add.id))b.strokes.push(m.add)}else if(m.strokes)b.strokes=m.strokes;b.draw()}));
+  if(m.add)b.put(m.add);else if(m.strokes)b.take(m.strokes);b.draw()}));
+/* A page that slept or lost its stream missed strokes: it reads the board again before it saves its own list over them. */
+const boardStale=()=>{if(!board)return;board.stale=true;void board.load()};
+hooks.on('stream',ev=>{boardStale();ev.addEventListener('open',boardStale);ev.addEventListener('sessions',()=>{if(board?.stale)void board.load()})});
+hooks.on('offline',()=>{if(board)board.stale=true});document.addEventListener('visibilitychange',()=>{if(!document.hidden)boardStale()});
 const boardSvg={pen:'<path d="M4 20l4-1 11-11-3-3L5 16z"/>',eraser:'<path d="M8 20h12M5 15l8-8 6 6-6 6H9z"/>',undo:'<path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/>',redo:'<path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/>',
   clear:'<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',send:'<path d="M4 12l16-8-6 16-2-7z"/>'};
 const boardIcon=n=>'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+boardSvg[n]+'</svg>';
@@ -31,7 +35,8 @@ function boardMount(name,el){
       +'<button type="button" data-act="send" title="Add to message" aria-label="Add to message">'+boardIcon('send')+'<span>Add to message</span></button></div><p class="board-note" role="status" hidden></p></div>';
     const root=el.firstChild,cv=root.querySelector('canvas'),ctx=cv.getContext('2d'),note=root.querySelector('.board-note');
     const say=t=>{note.textContent=t;note.hidden=!t};
-    const b={name,ready:false,strokes:[],view:{x:0,y:0,z:1},tool:'pen',color:0,undo:[],redo:[],live:null,saved:Promise.resolve()};
+    const unsent=new Set(),ids=()=>new Set(b.strokes.map(s=>s.id)),url='/api/board/'+encodeURIComponent(name);/* unsent: strokes the hub has not confirmed */
+    const b={name,ready:false,stale:true,strokes:[],view:{x:0,y:0,z:1},tool:'pen',color:0,undo:[],redo:[],live:null,saved:Promise.resolve()};
     let dpr=1;
     b.draw=()=>{const w=cv.clientWidth,h=cv.clientHeight;dpr=devicePixelRatio||1;if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
       ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
@@ -39,11 +44,17 @@ function boardMount(name,el){
     const world=e=>{const r=cv.getBoundingClientRect(),v=b.view;return[(e.clientX-r.left-v.x)/v.z,(e.clientY-r.top-v.y)/v.z]};
     /* Saving: each finished stroke is appended at once; the whole board and its PNG follow a moment later (autosave). */
     let saveTimer=0;const saveSoon=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(()=>void saveNow(),800)};
-    const saveNow=()=>{clearTimeout(saveTimer);saveTimer=0;return b.saved=b.saved.then(()=>api('/api/board/'+encodeURIComponent(b.name),{method:'POST',body:JSON.stringify({strokes:b.strokes,png:boardPng(b.strokes),from:boardPage})}).then(r=>{b.png=r.png;say('')}).catch(e=>say('Not saved: '+(e?.message||e))))};
-    b.save=saveNow;
+    const saveNow=()=>{clearTimeout(saveTimer);saveTimer=0;return b.saved=b.saved.then(async()=>{if(b.stale)await read();const sent=b.strokes;
+      b.png=(await api(url,{method:'POST',body:JSON.stringify({strokes:sent,png:boardPng(sent),from:boardPage})})).png;for(const x of sent)unsent.delete(x.id);say('')}).catch(e=>say('Not saved: '+(e?.message||e)))};
+    /* A stroke of another page: also in the undo steps, so undo here never takes it away. */
+    b.put=x=>{for(const l of [b.strokes,...b.undo,...b.redo])if(!l.some(y=>y.id===x.id))l.push(x)};
+    /* The hub's list, plus what was drawn here after known was taken or never arrived there, minus what was erased here after it. */
+    b.take=(list,known=ids())=>{const there=new Set(list.map(x=>x.id));b.strokes=b.strokes.filter(x=>there.has(x.id)||unsent.has(x.id)||!known.has(x.id));for(const x of list)if(!known.has(x.id))b.put(x)};
+    async function read(){const known=ids(),r=await api(url);b.take(r.strokes||[],known);
+      b.png=r.png;b.stale=false;b.ready=true;say('');b.draw();if(unsent.size)saveSoon()}
     const remember=()=>{b.undo.push(b.strokes.slice());if(b.undo.length>200)b.undo.shift();b.redo=[]};
     const changed=()=>{b.draw();saveSoon()};
-    const setAll=next=>{b.strokes=next;changed();api('/api/board/'+encodeURIComponent(b.name),{method:'POST',body:JSON.stringify({strokes:next,from:boardPage})}).catch(()=>{})};
+    const setAll=next=>{b.strokes=next;b.draw();void saveNow()};
     const act={undo(){if(!b.undo.length)return;b.redo.push(b.strokes);setAll(b.undo.pop())},redo(){if(!b.redo.length)return;b.undo.push(b.strokes);setAll(b.redo.pop())},
       clear(){if(!b.strokes.length)return;remember();setAll([])},
       chat(){ws.toggleInspector(false)},
@@ -51,7 +62,7 @@ function boardMount(name,el){
       async send(){if(!b.strokes.length)return;await saveNow();if(!b.png)return;const box=$('input');box.value+=(box.value&&!/\s$/.test(box.value)?' ':'')+b.png+' ';box.dispatchEvent(new Event('input'));if(inspOverlay())act.chat();box.focus()}};
     b.act=act;
     const paint=()=>{root.querySelectorAll('[data-tool]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.tool===b.tool));root.querySelectorAll('[data-color]').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.color===b.color))};
-    root.querySelector('.board-bar').onclick=e=>{const x=e.target.closest('button');if(!x)return;if(x.dataset.tool)b.tool=x.dataset.tool;if(x.dataset.color){b.color=+x.dataset.color;b.tool='pen'}if(x.dataset.act)void act[x.dataset.act]();paint()};paint();
+    root.querySelector('.board-bar').onclick=e=>{const x=e.target.closest('button');if(!x||!b.ready&&x.dataset.act&&x.dataset.act!=='chat')return;if(x.dataset.tool)b.tool=x.dataset.tool;if(x.dataset.color){b.color=+x.dataset.color;b.tool='pen'}if(x.dataset.act)void act[x.dataset.act]();paint()};paint();
     /* Pointers: one pen, mouse or finger draws (or erases); a second finger turns it into pan and zoom; space+drag pans. */
     const pts=new Map();let gesture=null,space=false,panFrom=null,erased=false;
     const erase=p=>{const r=10/b.view.z,keep=b.strokes.filter(s=>!s.pts.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<r+s.size/2));if(keep.length!==b.strokes.length){if(!erased){remember();erased=true}b.strokes=keep;b.draw()}};
@@ -72,9 +83,9 @@ function boardMount(name,el){
     const up=e=>{if(!pts.delete(e.pointerId))return;
       if(gesture){if(pts.size<2)gesture=null;return}
       if(panFrom){panFrom=null;return}
-      if(erased){erased=false;changed();api('/api/board/'+encodeURIComponent(b.name),{method:'POST',body:JSON.stringify({strokes:b.strokes,from:boardPage})}).catch(()=>{});return}
-      const s=b.live;b.live=null;if(!s)return;remember();b.strokes.push(s);changed();
-      api('/api/board/'+encodeURIComponent(b.name)+'/stroke',{method:'POST',body:JSON.stringify({stroke:s,from:boardPage})}).catch(()=>{})};
+      if(erased){erased=false;void saveNow();return}
+      const s=b.live;b.live=null;if(!s)return;remember();b.strokes.push(s);unsent.add(s.id);changed();
+      api(url+'/stroke',{method:'POST',body:JSON.stringify({stroke:s,from:boardPage})}).then(()=>unsent.delete(s.id),()=>{})};
     cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
     /* Mac: the wheel pans, pinch (ctrl+wheel) zooms at the cursor. */
     cv.addEventListener('wheel',e=>{e.preventDefault();const v=b.view;if(e.ctrlKey){const r=cv.getBoundingClientRect(),ax=e.clientX-r.left,ay=e.clientY-r.top,z=Math.min(8,Math.max(0.2,v.z*Math.exp(-e.deltaY/200)));
@@ -85,7 +96,7 @@ function boardMount(name,el){
     addEventListener('keydown',kd);addEventListener('keyup',ku);
     const ro=new ResizeObserver(()=>b.draw());ro.observe(cv);
     /* Nothing can be drawn before the saved strokes are here: the next save would replace them. */
-    b.load=()=>{say('Loading…');return api('/api/board/'+encodeURIComponent(name)).then(r=>{b.strokes=r.strokes||[];b.png=r.png;b.ready=true;say('');b.draw()},e=>{say('The canvas did not load: '+(e?.message||e)+'. Tap to try again.')})};
+    let loading;b.load=()=>{if(!b.ready)say('Loading…');return loading??=b.saved=b.saved.then(read).catch(e=>{if(!b.ready)say('The canvas did not load: '+(e?.message||e)+'. Tap to try again.')}).finally(()=>{loading=undefined})};
     note.onclick=()=>{if(!b.ready)void b.load()};void b.load();
     b.close=()=>{if(saveTimer)void saveNow();ro.disconnect();removeEventListener('keydown',kd);removeEventListener('keyup',ku);el.textContent=''};
     return b}
