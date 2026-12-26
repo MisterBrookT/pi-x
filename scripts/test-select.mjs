@@ -86,6 +86,12 @@ function readingFolder(src, tests, root, add) {
 		}
 	}
 }
+/** phi's page puts in the 4u page files when it runs, so no import leads from them to the tests that open that page. Those are
+ *  named *-4u.test.mjs (2026-12-26: #108 changed the 4u post page, and its test broke only in the nightly). */
+function onThePage(src, tests, add) {
+	const hit = src.find(p => p.startsWith("plugins/foryou/web/"));
+	if (hit) for (const t of tests) if (/^tests\/remote\/.*-4u\.test\.mjs$/.test(t)) add(t, `opens the page with ${hit}`);
+}
 /** Tests in the mirrored folder of a changed file, not in subfolders. */
 function nextTo(p, tests, add) {
 	const d = mirrorDir(p);
@@ -107,6 +113,7 @@ export function affected(changed, tests, { root = here, smoke = SMOKE, rev, near
 	for (const p of src) reached(p, rev, add, direct);
 	naming(src.filter(p => !CODE.test(p) && !/\.(md|json)$/.test(p)), tests, root, why, add);
 	readingFolder(src, tests, root, add);
+	if (!direct) onThePage(src, tests, add);
 	if (near) for (const p of src) nextTo(p, tests, add);
 	return { all: false, files: tests.filter(t => why.has(t)), why };
 }
