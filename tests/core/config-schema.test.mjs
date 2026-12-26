@@ -42,7 +42,7 @@ const FLIPS = {
 	"knobs.ui.footer": [["talk", "health", "jobs"], async () => (await import("../../plugins/core/screen-state.ts")).PLACE().jobs, "footer", { "knobs.ui.aboveInput": ["waits"] }],
 	"knobs.reload.afterDeploy": ["off", async () => C.readConfig().knobs.reload.afterDeploy],
 	"knobs.subagents.thinking": ["same", async () => (await import("../../plugins/subagents/simple-subagent.ts")).childModel(undefined, { model: { provider: "a", id: "claude-opus-5-5" }, thinking: "high", available: [] }, "worker"), "a/claude-opus-5-5:high"],
-	"knobs.subagents.closeAfterSeconds": [5, async () => (await import("../../plugins/question/behavior.ts")).behavior("subagentCloseSeconds")],
+	"knobs.subagents.closeAfterSeconds": [5, async () => C.readConfig().knobs.subagents.closeAfterSeconds],
 	...Object.fromEntries(S.ROLES.map(r => [`models.${r}`, [{ provider: "x-prov", family: "zeta", version: "zeta-9" }, async () => (await import("../../plugins/shared/models.ts")).modelFor(r, []), "x-prov/zeta-9"]])),
 	"accounts": [[{ id: "z", label: "Z" }], async () => (await import("../../plugins/account/accounts.ts")).inventory().map(a => a.id), ["z"]],
 	...Object.fromEntries(["switch_when_locked_out"].map(k => [`routing.provider.${k}`, [true, async () => (await import("../../plugins/account/routing-spec.ts")).routingSpec().provider[k]]])),

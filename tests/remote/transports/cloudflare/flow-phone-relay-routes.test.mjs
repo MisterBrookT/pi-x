@@ -7,7 +7,6 @@ import { remoteAppHtml } from "../../../../plugins/remote/web/build.ts";
 import { relayAllowed } from "../../../../plugins/remote/transports/cloudflare/relay-agent.ts";
 import { registerHubPlugin } from "../../../../plugins/shared/hub-plugin.ts";
 import { forYouRelayAllowed } from "../../../../plugins/foryou/hub.ts";
-import { behaviorRelayAllowed } from "../../../../plugins/question/behavior.ts";
 import { relay as accountsRelayAllowed } from "../../../../plugins/account/hub.ts";
 import { macControlsRelayAllowed } from "../../../../plugins/remote/mac/mac-controls.ts";
 import { codeRelayAllowed } from "../../../../plugins/remote/hub/code-server.ts";
@@ -19,7 +18,7 @@ import { openQuicklyRelayAllowed } from "../../../../plugins/remote/hub/open-qui
 
 // The plugins register these when Pi loads them (foryou, question, phi-anthropic, remote index.ts); the hub service reads
 // each plugin's hub.ts `relay` (agents).
-for (const [name, rule] of [["open-quickly", openQuicklyRelayAllowed], ["foryou", forYouRelayAllowed], ["behavior", behaviorRelayAllowed], ["accounts", accountsRelayAllowed], ["mac-controls", macControlsRelayAllowed], ["inspector", inspectorRelayAllowed], ["groups", groupsRelayAllowed], ["code", codeRelayAllowed], ["agents", agentsRelayAllowed], ["model-roles", modelRolesRelayAllowed]])
+for (const [name, rule] of [["open-quickly", openQuicklyRelayAllowed], ["foryou", forYouRelayAllowed], ["accounts", accountsRelayAllowed], ["mac-controls", macControlsRelayAllowed], ["inspector", inspectorRelayAllowed], ["groups", groupsRelayAllowed], ["code", codeRelayAllowed], ["agents", agentsRelayAllowed], ["model-roles", modelRolesRelayAllowed]])
 	registerHubPlugin(name, () => ({}), rule);
 
 // phi's own accounts routes. A phi without that file has none, so there is nothing to register.
@@ -89,7 +88,8 @@ export function blockedRoutes(html) {
 test("every api route the phone page calls passes relayAllowed", () => {
 	assert.ok(phoneRoutes(remoteAppHtml).length > 50, "the scan finds the page's api calls");
 	// brook 12-13: Reveal in Finder / Open in VS Code act on the Mac itself; the phone hides them (base inspector PR 3).
-	assert.deepEqual(blockedRoutes(remoteAppHtml), ["POST /api/reveal"]);
+	// tools 2026-12-26: Settings > Behavior is gone here first; phi's page hides it on the 404 and drops the call later.
+	assert.deepEqual(blockedRoutes(remoteAppHtml).filter(r => !r.endsWith(" /api/behavior")), ["POST /api/reveal"]);
 });
 
 test("the relay route scan catches a page call missing from relayAllowed", () => {
