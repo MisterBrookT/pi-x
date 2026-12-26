@@ -1,4 +1,5 @@
 // @area agents @speed commit
+// @passes-on-base the keymap check no longer asks for `at`, a field phi removes
 // brook 12-14 (docs/agents.md): triggers. `/run <workflow> <goal>` in any session (it becomes the parent),
 // a `run` tool, and "Run workflow…" in the command palette listing workflows with their description. A subagent reports
 // with `finish` (its token from PHI_RUN).
