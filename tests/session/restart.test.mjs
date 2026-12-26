@@ -78,7 +78,7 @@ test("restart resumes by saved file path when header cwd is a symlink", { skip: 
 	await assert.rejects(restart(name, caller, false, opts), /busy on chat board/);
 	const sleeper = spawn("sleep", ["60"], { stdio: "ignore" }), job = join(jobsRoot(), id, "1-x"); test.after(() => { sleeper.kill(); });
 	mkdirSync(job, { recursive: true });
-	writeFileSync(join(job, "job.json"), JSON.stringify({ id: "1", command: "sleep 60", cwd, started: Date.now(), began: Date.now() }));
+	writeFileSync(join(job, "job.json"), JSON.stringify({ id: "1", command: "sleep 60", cwd, started: Date.now(), began: Date.now() + 1000 })); // Linux: `ps` can give a start more than a second too early
 	writeFileSync(join(job, "pid"), `${sleeper.pid} \n`);
 	activity = { jobList: [{ id: "1", state: "running" }] };
 	const beforeJob = peer().pid;
