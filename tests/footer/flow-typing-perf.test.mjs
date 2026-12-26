@@ -182,6 +182,7 @@ const SESSION_READ_ALLOWED = {
 	"remote/mac/reopen.ts": "reopens a saved session at hub start, reads only the first line of its file",
 	"account/chain.ts": "the session's role, read on session_start and once per routed request, not on a render or key path",
 	"fast-mode/index.ts": "the warned-once check on model_select",
+	"subagents/wake-after-restart.ts": "once per subagent result that was saved before a restart",
 	"session/index.ts": "restore tracked work once on session_start",
 	"model-roles/apply.ts": "role apply checks cache entries by session leaf",
 	"session/repo-hold.ts": "whether the session is fresh, once on session_start",
