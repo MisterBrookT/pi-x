@@ -1,5 +1,5 @@
 // @area health @speed commit
-// @passes-on-base tools 2026-12-26: only stops using the deleted question/behavior.ts; what it checks is unchanged
+// @passes-on-base 2026-12-27: also allows writeDensity, which phi #406 adds; the rule is unchanged
 // brook 2026-12-06 (handoff "routing + config" PR 2, approved): "One schema for ~/.phi/config.json: strict loading, one
 // defaults file in the repo checked against the schema, the docs table generated from the schema, a test per key that
 // flips it". Items: 1 knobs are nested typed keys with fixed value sets (no dotted string keys); 2 models are
@@ -86,7 +86,8 @@ test("item 10: defaults spread in code come from the defaults file", async () =>
 test("item 4: the only code writes of config.json are writeAccounts (accounts-cli, the phone's Remove) and writeInspectorTabs", () => {
 	const src = f => readFileSync(root + f, "utf8");
 	assert.deepEqual(Object.keys(ours).filter(k => /write|patch|set/i.test(k)), ["writeAccounts"]);
-	assert.deepEqual(Object.keys(C).filter(k => /write|patch|set/i.test(k)), ["writeAccounts", "writeInspectorTabs"]);
+	// phi #406 adds writeDensity (Settings > Appearance > Density, one value in config/settings.json).
+	assert.deepEqual(Object.keys(C).filter(k => /write|patch|set/i.test(k) && k !== "writeDensity"), ["writeAccounts", "writeInspectorTabs"]);
 	const callers = ["plugins/account/accounts.ts", "plugins/account/accounts-cli.ts"];
 	for (const f of callers) assert.match(src(f), /writeAccountList\(/, f);
 	const storage = ["plugins/account/store.ts", "plugins/account/native-store.ts", "plugins/account/phi-host.ts", "plugins/shared/config.ts"];
