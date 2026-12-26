@@ -138,6 +138,11 @@ test("both nights are tracked, each once: pi-x's break gets one issue and one ta
 });
 
 // tools 2026-12-27: "The nightly's new seed must be in nightly.json and in the issue, so a red night can be replayed."
+test("a GitHub night says its repo ran to the end, unless it had a problem", () => {
+	const whole = o => sources({ "o/pi-x": github(o) }).find(x => x.source).night.whole;
+	assert.deepEqual([whole(), whole({ breaks: [A] }), whole({ problem: "own-1 ended without a result" })], [["pi-x"], ["pi-x"], []]);
+});
+
 test("the issue of a red file names the seed the property tests ran with; a night without one says nothing", async () => {
 	const h = hub({ night: result({ breaks: [A], seed: 7 }) }); h.run(1); await h.read();
 	const body = night => nightlyIssueUpdates(night).files[0].body, of = o => sources({ "o/pi-x": github(o) }).find(x => x.source).night;

@@ -6,6 +6,8 @@
 // file that passed when rerun alone counts as a red night when it was red on an earlier night that week.
 // tools 2026-12-25 (nightly owners): each file of `handout` (at most 2 a night) goes as one chat task to the live session
 // that opened the culprit's PR, else to the repo's owner (owners.ts). A new break still open 2 nights later is told to the lead, once.
+// tools 2026-12-27: #162 was fixed within an hour and stayed open, so the lead was told of it. A break's issue is closed after 2 whole nights in
+// a row of its repo without the file; one is not enough (flow-ui-net-pixels was red every other night). A file that passed last is not told.
 // Each night is written once: the row records the night its issue was written (`written`) and handed out (`tasked`), saved
 // after every step, so a failed call repeats nothing.
 // 2026-12-24: a session restarted between creating an issue and saving its number. So GitHub is asked first: the oldest open
@@ -23,8 +25,8 @@ type Culprit = { sha?: string; pr?: number; title?: string; unknown?: string };
 type NightlyFailure = { file: string; name: string; error?: string; culprit?: string };
 type Handout = { repo: string; file: string; kind: "break" | "flaky"; at?: string; culprit?: Culprit };
 type PackageNight = { name: string; code: number; sha?: string; failed?: string[]; breaks?: string[]; known?: { file: string }[] };
-/** `problem`: `text` is about a red that names no file, also when other files are red. */
-export type Nightly = { ok?: boolean; seed?: number; text?: string; problem?: boolean; lastGreen?: string; failures?: NightlyFailure[]; known?: { file: string }[]; flaky?: string[]; at?: string; packages?: PackageNight[]; handout?: Handout[]; bump?: { from: string; to: string; kept: boolean; url?: string; why?: string } };
+/** `problem`: `text` is about a red that names no file, also when other files are red. `whole`: the repos whose every test file ran (GitHub). */
+export type Nightly = { ok?: boolean; seed?: number; text?: string; problem?: boolean; lastGreen?: string; failures?: NightlyFailure[]; known?: { file: string }[]; flaky?: string[]; at?: string; packages?: PackageNight[]; handout?: Handout[]; whole?: string[]; bump?: { from: string; to: string; kept: boolean; url?: string; why?: string } };
 
 /** The repos a night tests, by its name for them ("phi", "pix" or "pi-x", or phi's Mac night's "personal" for it): title prefix, /health name (its owner: owners.ts), rerun. */
 const REPOS: Record<string, { prefix: string; name: string; rerun: (file: string) => string }> = {
@@ -35,12 +37,15 @@ for (const name of ["personal", ...repoNames("pix")]) REPOS[name] = REPOS.pix!;
 /** A title written before the repo's rename, in today's form. */
 const today = (title: string) => title.replace(/^pi-x: /, REPOS.pix!.prefix);
 const titleOf = (repo: string, file: string) => `${REPOS[repo]?.prefix ?? `${repo}: `}${file}`;
+const isOf = (repo: string, title: string) => { const prefix = titleOf(repo, ""); return prefix ? title.startsWith(prefix) : !/^[\w.-]+: /.test(title); };
+/** The repos this night ran to the end. phi's Mac night says so only by being green. */
+const wholeRepos = (n: Nightly): string[] => n.whole ?? [...(n.ok ? ["phi"] : []), ...(n.packages ?? []).filter(p => p.code === 0).map(p => p.name)];
 
 /** One night and where it is from: a repo's slug (GitHub), or "" for phi's Mac night. */
 export type NightSource = { source: string; night: Nightly };
 function fromGithub(repo: string, g: GithubNight): Nightly {
 	const title = (file: string) => titleOf(repo, file), name = `red at ${g.sha?.slice(0, 7) ?? "an unknown commit"}; the output is in ${g.url}`;
-	return { ok: g.ok, at: g.at, ...(g.seed === undefined ? {} : { seed: g.seed }), failures: g.breaks.map(file => ({ file: title(file), name })), flaky: g.flaky.map(title), known: g.known.map(k => ({ file: title(k.file) })),
+	return { ok: g.ok, at: g.at, whole: g.problem ? [] : [repo], ...(g.seed === undefined ? {} : { seed: g.seed }), failures: g.breaks.map(file => ({ file: title(file), name })), flaky: g.flaky.map(title), known: g.known.map(k => ({ file: title(k.file) })),
 		handout: g.handout.map(file => ({ repo, file, kind: "break" })), ...(g.problem ? { problem: true, text: `${repo}: ${g.problem}, ${g.url}` } : {}) };
 }
 /** phi's Mac night without the pi-x suite it also runs; that suite's part of the text ends at the next package's. */
@@ -58,22 +63,35 @@ export function nightSources(repos: DevRepo[], github: (slug: string) => GithubN
 }
 
 type OpenIssue = { number: number; title: string; body: string };
-/** `file`: the issue's title. `since`: the first night of the break its open issue is about; `told`: when the lead heard of it. */
-type NightlyIssueRow = { file: string; issue?: number; nights: string[]; written?: string; tasked?: string; since?: string; told?: string };
+/** `file`: the issue's title. `since`: the first night of the break its open issue is about; `told`: when the lead heard of it; `passed`: the first whole night without it since it was last red. */
+type NightlyIssueRow = { file: string; issue?: number; nights: string[]; written?: string; tasked?: string; since?: string; told?: string; passed?: string };
 type NightlyIssueState = NightlyIssueRow[];
 type NightlyIssueIo = {
 	openIssues: () => Promise<OpenIssue[]>;
 	load: () => NightlyIssueState; save: (state: NightlyIssueState) => void;
 	upsert: (u: { file: string; issue?: number; reopen?: boolean; body: string }) => Promise<number>;
+	close: (issue: number, body: string) => Promise<void>;
 	assign: (h: Handout & { title: string; issue: number; day: string }) => Promise<void>;
 	stillOpen: (rows: { file: string; issue: number }[], day: string) => Promise<void>;
 };
 const WEEK_MS = 7 * 86_400_000, TWO_NIGHTS_MS = 1.5 * 86_400_000; // a night ends at a slightly different time each day
-/** The night's plan: the state with tonight added, and per red file its issue text and whether it is a new break. */
+/** Notes in each row whether it passed tonight. -> the breaks that passed on 2 whole nights in a row. */
+function fixedBreaks(state: NightlyIssueState, red: Set<string>, whole: string[], day: string) {
+	const fixed: { file: string; body: string }[] = [];
+	for (const row of state) {
+		if (red.has(row.file)) delete row.passed;
+		else if (row.since && whole.some(repo => isOf(repo, row.file))) {
+			if (row.passed && row.passed < day) fixed.push({ file: row.file, body: `Not red in the nightlies of ${row.passed} and ${day}: closed. It is opened again when the file is red.` });
+			row.passed ??= day;
+		}
+	}
+	return fixed;
+}
+/** The night's plan: the state with tonight added, per red file its issue text and whether it is a new break, and the breaks that are `fixed`. */
 export function nightlyIssueUpdates(n: Nightly, previous: NightlyIssueState = []) {
 	const day = n.at ?? "", state = previous.map(r => ({ ...r, file: today(r.file) })), cutoff = Date.parse(day) - WEEK_MS;
 	const inWeek = (r: NightlyIssueRow) => r.nights.filter(x => Date.parse(x) >= cutoff);
-	if (!day) return { day, state: previous, files: [] };
+	if (!day) return { day, state: previous, files: [], fixed: [] };
 	const packages = n.packages ?? [], handout = n.handout ?? [];
 	const breaks: NightlyFailure[] = [...(n.ok ? [] : n.failures ?? []), ...packages.flatMap(p => (p.breaks ?? p.failed ?? []).map(file => ({ file: titleOf(p.name, file), name: `red at ${p.sha ?? "an unknown commit"}; the output is in ~/.phi/logs/nightly.log` })))];
 	const known = [...(n.known ?? []).map(k => k.file), ...packages.flatMap(p => (p.known ?? []).map(k => titleOf(p.name, k.file)))], passed = [...n.flaky ?? [], ...known];
@@ -87,7 +105,8 @@ export function nightlyIssueUpdates(n: Nightly, previous: NightlyIssueState = []
 		const lines = failures.filter(f => f.file === file).map(f => `- ${f.name}${f.error ? `: ${f.error}` : ""}${f.culprit ? ` (culprit: ${f.culprit})` : ""}`);
 		return { file, body: `Red in the nightly of ${day}.\n${lines.join("\n")}${n.seed === undefined ? "" : `\nThe property tests ran with PHI_FC_SEED=${n.seed}.`}`, isBreak: breaks.some(b => b.file === file) };
 	});
-	return { day, state, files };
+	const fixed = fixedBreaks(state, new Set([...failures.map(f => f.file), ...passed]), wholeRepos(n), day);
+	return { day, state, files, fixed };
 }
 
 type Plan = ReturnType<typeof nightlyIssueUpdates>;
@@ -107,6 +126,15 @@ async function writeIssues(plan: Plan, open: OpenIssue[], io: NightlyIssueIo) {
 	}
 }
 
+/** The issues of the breaks that are fixed, closed unless someone did it already. */
+async function closeFixed(plan: Plan, open: OpenIssue[], io: NightlyIssueIo) {
+	for (const f of plan.fixed) {
+		const row = rowOf(plan, f.file);
+		if (open.some(i => i.number === row.issue)) await io.close(row.issue!, f.body);
+		delete row.since; delete row.told; delete row.passed; io.save(plan.state);
+	}
+}
+
 /** The handed-out files, each to its owner. */
 async function handOut(plan: Plan, handout: Handout[], io: NightlyIssueIo) {
 	for (const h of handout) {
@@ -117,9 +145,9 @@ async function handOut(plan: Plan, handout: Handout[], io: NightlyIssueIo) {
 	}
 }
 
-/** The breaks whose issue is still open 2 nights later, to the lead, once. */
+/** The breaks whose issue is still open 2 nights later, to the lead, once; not one that has passed since. */
 async function tellLate(plan: Plan, open: OpenIssue[], io: NightlyIssueIo) {
-	const late = plan.state.filter(r => r.since && !r.told && open.some(i => i.number === r.issue) && Date.parse(plan.day) - Date.parse(r.since) > TWO_NIGHTS_MS);
+	const late = plan.state.filter(r => r.since && !r.told && !r.passed && open.some(i => i.number === r.issue) && Date.parse(plan.day) - Date.parse(r.since) > TWO_NIGHTS_MS);
 	if (!late.length) return;
 	await io.stillOpen(late.map(r => ({ file: r.file, issue: r.issue! })), plan.day);
 	for (const r of late) r.told = plan.day;
@@ -129,8 +157,10 @@ async function tellLate(plan: Plan, open: OpenIssue[], io: NightlyIssueIo) {
 /** Write tonight's plan. Each step at most once per night. */
 async function syncNightlyIssues(n: Nightly, io: NightlyIssueIo) {
 	const plan = nightlyIssueUpdates(n, io.load()), waiting = plan.state.some(r => r.since && !r.told);
-	const open = plan.files.length || waiting ? (await io.openIssues()).sort((a, b) => a.number - b.number) : [];
+	io.save(plan.state);
+	const open = plan.files.length || plan.fixed.length || waiting ? (await io.openIssues()).sort((a, b) => a.number - b.number) : [];
 	await writeIssues(plan, open, io);
+	await closeFixed(plan, open, io);
 	await handOut(plan, n.handout ?? [], io);
 	await tellLate(plan, open, io);
 }
@@ -161,6 +191,12 @@ async function upsertIssue(u: { file: string; issue?: number; reopen?: boolean; 
 	const n = Number(await ghJson(["api", "--method", "POST", `repos/${repo}/issues`, "-f", `title=${u.file}`, "-f", `body=${u.body}`, "--jq", ".number"]));
 	if (!Number.isInteger(n)) throw new Error(`gh gave no issue number for ${u.file}`);
 	return n;
+}
+
+async function closeIssue(issue: number, body: string, repo = issueRepo()): Promise<void> {
+	if (!repo) throw new Error("knobs.dev.issueRepo is not set");
+	await ghJson(["api", "--method", "POST", `repos/${repo}/issues/${issue}/comments`, "-f", `body=${body}`, "--jq", ".id"]);
+	await ghJson(["api", "--method", "PATCH", `repos/${repo}/issues/${issue}`, "-f", "state=closed", "--jq", ".number"]);
 }
 
 type Deliver = (r: { to: string; from: string; key: string; text: string; run?: string }) => Promise<unknown>;
@@ -205,7 +241,7 @@ const trackIo = (source: string): TrackIo => ({
 	begun: () => kvGet<string>(markKey(NIGHTLY_ISSUES_BEGUN, source), ""), markBegun: at => { kvSet(markKey(NIGHTLY_ISSUES_BEGUN, source), at); },
 	openIssues: () => readOpenIssues(),
 	load: () => kvGet<NightlyIssueState>(NIGHTLY_ISSUES, []), save: state => { kvSet(NIGHTLY_ISSUES, state); },
-	upsert: u => upsertIssue(u), assign: h => assignTask(h), stillOpen: (rows, day) => tellStillOpen(rows, day), log: problem => { logAdd("health", { at: new Date().toISOString(), problem }); },
+	upsert: u => upsertIssue(u), close: (issue, body) => closeIssue(issue, body), assign: h => assignTask(h), stillOpen: (rows, day) => tellStillOpen(rows, day), log: problem => { logAdd("health", { at: new Date().toISOString(), problem }); },
 });
 /** One nightly run (its `at`) is tracked once; a failed call is logged and the rest is tried again at the next tick.
  *  A reverted pi bump changes nothing here: the failures are from main as pinned, run before the bump. -> whether it tracked the run. */

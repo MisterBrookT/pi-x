@@ -20,12 +20,13 @@ const WEEK = [
 ];
 /** A fake of everything trackNightly touches: the kv rows in memory, issues and alerts recorded. */
 function tracker() {
-	const t = { state: [], done: "", now: undefined, created: [], comments: [], told: [], tasks: [], reopened: [], logged: [], failOn: undefined, begun: "", open: [], cutAfter: undefined };
+	const t = { state: [], done: "", now: undefined, created: [], comments: [], told: [], tasks: [], reopened: [], logged: [], failOn: undefined, begun: "", open: [], closed: [], cutAfter: undefined };
 	t.io = { repo: () => "o/r", nightly: () => t.now, done: () => t.done, markDone: at => { t.done = at; }, load: () => structuredClone(t.state), save: s => { t.state = structuredClone(s); }, log: m => t.logged.push(m),
 		begun: () => t.begun, markBegun: at => { t.begun = at; }, openIssues: async () => structuredClone(t.open),
 		upsert: async u => { if (u.file === t.failOn) throw new Error("gh: HTTP 502"); if (u.issue) { if (u.reopen) { t.reopened.push(u.issue); t.open.push({ number: u.issue, title: u.file, body: "" }); } t.comments.push([u.issue, u.body]); return u.issue; } t.created.push(u.file); const number = 100 + t.created.length; t.open.push({ number, title: u.file, body: u.body });
 			if (u.file === t.cutAfter) await new Promise(() => {}); // the process is replaced here: created on GitHub, nothing after it runs
 			return number; },
+		close: async (issue, body) => { if (t.failOn === issue) throw new Error("gh: HTTP 502"); t.open = t.open.filter(i => i.number !== issue); t.closed.push([issue, body]); },
 		assign: async h => { t.tasks.push([h.title, h.issue, h.kind]); }, stillOpen: async (rows, day) => { t.told.push([rows.map(r => r.file), day.slice(0, 10)]); } };
 	t.tick = async n => { t.now = n; return trackNightly(t.io); };
 	return t;
@@ -107,7 +108,7 @@ test("#204: 'passed when rerun' counts as a red night for a file red earlier tha
 	assert.deepEqual(t.created, [PIXELS], "a file flaky for the first time opens nothing");
 });
 
-test("#204: a green night closes nothing; a red night on a reverted pi still files main's failures", async () => {
+test("#204: one green night closes nothing; a red night on a reverted pi still files main's failures", async () => {
 	const t = tracker();
 	await t.tick(night(19, [PIXELS]));
 	assert.equal(await t.tick(night(20, [])), true);
@@ -159,6 +160,31 @@ test("a closed issue is reopened when its file breaks again, and its 2 nights st
 	assert.deepEqual([t.reopened, t.created, t.told], [[101], [PIXELS], []]);
 	await t.tick(night(20, [PIXELS]));
 	assert.deepEqual(t.told, [[[PIXELS], "2026-12-20"]]);
+});
+
+// tools 2026-12-27: my-agent-config #162 was fixed an hour after the nightly found it, passed in the next nights, stayed open, and the lead was told.
+const EDGE = "tests/foryou/flow-strip-left-edge.test.mjs", gh = (day, breaks = [], more = {}) => ({ ok: !breaks.length, whole: ["pix"], at: `2026-12-${day}T20:05:00.000Z`, failures: breaks.map(f => ({ file: `pix: ${f}`, name: "red" })), ...more });
+test("a break that passes on 2 whole nights in a row: its issue is closed with both nights, nobody is told", async () => {
+	const t = tracker();
+	await t.tick(gh(24, [EDGE, "tests/b.test.mjs"])); await t.tick(gh(25, ["tests/b.test.mjs"])); assert.deepEqual(t.closed, [], "one night is not enough");
+	await t.tick(gh(26, ["tests/b.test.mjs"]));
+	assert.deepEqual(t.closed, [[101, "Not red in the nightlies of 2026-12-25T20:05:00.000Z and 2026-12-26T20:05:00.000Z: closed. It is opened again when the file is red."]]);
+	assert.deepEqual(t.told, [[["pix: tests/b.test.mjs"], "2026-12-26"]], "only the one that is still red");
+	await t.tick(gh(27, [])); await t.tick(gh(28, [EDGE])); assert.deepEqual([t.closed.map(c => c[0]), t.reopened], [[101, 102], [101]], "red again: opened again; the other one has passed twice by now");
+});
+
+test("nights that prove nothing: a run that broke off, the other repo's night, a flaky or quarantined pass, red in between", async () => {
+	for (const between of [[gh(25, [], { ok: false, whole: [], problem: true }), gh(26)], [night(25, []), night(26, [])], [gh(25), gh(26, [], { flaky: [`pix: ${EDGE}`] }), gh(27)], [gh(25), gh(26, [], { known: [{ file: `pix: ${EDGE}` }] }), gh(27)], [gh(25), gh(26, [EDGE]), gh(27)]]) {
+		const t = tracker(); await t.tick(gh(24, [EDGE])); for (const n of between) await t.tick(n);
+		assert.deepEqual(t.closed, []); assert.equal(t.open.length, 1);
+	}
+});
+
+test("closing: a failed call is tried again; an issue someone closed gets no comment; phi's green Mac night counts for phi", async () => {
+	const t = tracker(); await t.tick(gh(24, [EDGE])); await t.tick(gh(25)); t.failOn = 101;
+	assert.equal(await t.tick(gh(26)), false); t.failOn = undefined; assert.equal(await t.tick(gh(26)), true); assert.equal(t.closed.length, 1);
+	const u = tracker(); await u.tick(night(24, [PIXELS])); u.open = []; await u.tick(night(25, [])); await u.tick(night(26, [])); assert.deepEqual([u.closed, u.state[0].since], [[], undefined]);
+	const v = tracker(); await v.tick(night(24, [PIXELS])); await v.tick(night(25, [])); await v.tick(night(26, [])); assert.deepEqual(v.closed.map(c => c[0]), [101]);
 });
 
 test("the task: to the live session of the culprit's PR, else the repo's owner, else the lead; its text has the record and the limits", async () => {
