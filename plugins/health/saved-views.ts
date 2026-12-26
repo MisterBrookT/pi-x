@@ -1,6 +1,6 @@
 // The saved /health views (brook 2026-12-25: "read from a log within 5 s"). A background worker (child.ts `views`) works out every
 // view and saves it with its time in phi.db's log; the terminal, the page and scripts/health.mjs only read the last entry.
-import { DEV_REPOS } from "./dev-repos.ts";
+import { DEV_REPOS, repoNames } from "./dev-repos.ts";
 import { devRepos } from "./dev-store.ts";
 import { agentsTexts, realSources, usage, view, type HealthParts } from "./home.ts";
 import { reportTexts } from "./report.ts";
@@ -30,18 +30,21 @@ function asOf(at: number, now: number): string {
 /** The saved name for what was asked, or the lines that say what can be asked. */
 function nameOf(args: string): { name: string } | { title: string; lines: string[] } {
 	const [w = "", ...rest] = args.trim().split(/\s+/), more = rest.join(" "), repos = devRepos().map(r => r.name);
+	/** The listed repo that was asked for, by any of its names: "pi-x" is pix. */
+	const listed = (name: string) => repos.find(r => repoNames(r.toLowerCase()).includes(name.toLowerCase()));
 	if (w === "" || w === "dev" || w === "mac") return { name: w };
 	if (w === "agents") {
 		if (more === "usage") return { name: "agents usage" };
 		const o = parseArgs(more);
-		if (o.repo && !repos.some(r => r.toLowerCase() === o.repo.toLowerCase())) return { title: "Agents", lines: [`No numbers are kept for ${o.repo}. Repos: ${repos.join(", ")}`] };
-		return { name: agentsName(o.span, o.repo) };
+		if (o.repo && !listed(o.repo)) return { title: "Agents", lines: [`No numbers are kept for ${o.repo}. Repos: ${repos.join(", ")}`] };
+		return { name: agentsName(o.span, listed(o.repo) ?? "") };
 	}
 	if (w === "rhythm") {
 		const n = more ? Number(more) : 14;
 		return RHYTHM_DAYS.includes(n) ? { name: `rhythm ${n}` } : { title: "Rhythm", lines: [`No numbers are kept for ${more}. Days: ${RHYTHM_DAYS.join(", ")}`] };
 	}
-	if (repos.some(r => r.toLowerCase() === w.toLowerCase())) return { name: `repo ${w.toLowerCase()}` };
+	const repo = listed(w);
+	if (repo) return { name: `repo ${repo.toLowerCase()}` };
 	return { title: `Unknown view ${w}`, lines: [usage(devRepos())] };
 }
 
