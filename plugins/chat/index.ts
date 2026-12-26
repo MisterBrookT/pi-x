@@ -4,6 +4,7 @@
  * Tool `chat` (brook 12-17: "chat is only send and receive"): send, board (live sessions and what they do), set.
  * A reply is just a message; nothing waits on it.
  */
+import { callText } from "../shared/call-text.ts";
 import { registerRenderer } from "../shared/message-renderer.ts";
 import { hostBridge, needsHost, quietly } from "../shared/host-services.ts";
 import { interval } from "../shared/timers.ts";
@@ -224,7 +225,8 @@ export default function (pi: ExtensionAPI) {
       wake: Type.Optional(Type.Boolean({ description: "send: the session is not running; leave the message and start it" })),
     }),
     renderCall(args, theme) {
-      return new Text(theme.fg("toolTitle", theme.bold("chat")) + (args.action ? " " + theme.fg("accent", [args.action, args.action === "send" ? args.to : ""].filter(Boolean).join(" ")) : ""), 0, 0);
+      const shown = [args.action, args.action === "send" ? args.to : ""].map(callText).filter(Boolean).join(" ");
+      return new Text(theme.fg("toolTitle", theme.bold("chat")) + (shown ? " " + theme.fg("accent", shown) : ""), 0, 0);
     },
     renderResult(r, _o, theme, context) {
       const n = (r.details as { sent?: Note & { to: string } } | undefined)?.sent;

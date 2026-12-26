@@ -59,16 +59,21 @@ for (const [name] of tools) test(`T1 ${name}: every state draws a row, Mac and p
 });
 
 test("T2 any argument shape: the call line renders and never throws", () => {
+	const KEYS = ["action", "message", "to", "queries", "url", "script", "code", "command", "question", "plan", "tasks", "explanation", "id", "questions"];
 	const value = fc.oneof(fc.string({ maxLength: 3000 }), fc.integer(), fc.constant(null), fc.array(fc.string(), { maxLength: 5 }), fc.dictionary(fc.string({ maxLength: 8 }), fc.string({ maxLength: 50 })));
-	const args = fc.oneof(fc.constant({}), fc.dictionary(fc.constantFrom("action", "message", "to", "queries", "url", "script", "code", "command", "question", "plan", "tasks", "explanation", "id"), value));
-	check(fc.property(fc.constantFrom(...tools.keys()), args, (name, a) => {
+	const args = fc.oneof(fc.constant({}), fc.dictionary(fc.constantFrom(...KEYS), value));
+	const draws = (name, a) => {
 		// The renderer itself, not shownTool (which hides a throw as "no call line").
 		const r = toolSummaryRenderer(name, () => tools.get(name));
 		if (!r?.renderCall) return;
 		const theme = { fg: (_c, x) => x, bg: (_c, x) => x, bold: x => x, italic: x => x, underline: x => x, strikethrough: x => x, inverse: x => x };
 		const lines = r.renderCall(a, theme, { args: a, state: {}, invalidate() {}, isError: false, expanded: false, argsComplete: true, isPartial: true, cwd: "" }).render(80);
 		assert.ok(Array.isArray(lines));
-	}), 400);
+	};
+	// JSON can hold an object that has no text form; the random cases found it only on some nights (2026-12-26).
+	const odd = JSON.parse('{"toString":1,"valueOf":1}');
+	for (const name of tools.keys()) for (const key of KEYS) for (const v of [odd, [odd], [{ header: odd, question: odd }]]) draws(name, { [key]: v });
+	check(fc.property(fc.constantFrom(...tools.keys()), args, draws), 400);
 });
 
 // Types drawn with Pi's default box ("[type]" then the content) on purpose (brook 12-04: no renderer = Pi's default).

@@ -16,6 +16,7 @@ import {
 import { Type } from "typebox";
 
 
+import { callText } from "../shared/call-text.ts";
 import { trackQuestion } from "../shared/open-questions.ts";
 import { brookOnline, markBrookMessage, offlineNote } from "../shared/presence.ts";
 import { QUESTION_OPEN, QUESTION_CLOSE, QUESTION_ANSWER, askQuestion, hideSpinner, sessionOf, keyChar, renderQuestion, type DisplayOption, type OptionWithDesc, type QuestionDetails, type Paint } from "../shared/ask-question.ts";
@@ -76,7 +77,7 @@ export function parseMultiAnswer(raw: string, n: number): string[] | undefined {
 
 /** Pi's call line: the tool name, then the question (or the headers of several). */
 const callLine = (args: Parameters<typeof askedList>[0], theme: Theme): string => {
-	const detail = String(args?.question ?? (Array.isArray(args?.questions) ? args.questions.map((q) => q?.header || q?.question).filter(Boolean).join(", ") : "")).replace(/\s+/g, " ").trim().slice(0, 120);
+	const detail = (callText(args?.question) || (Array.isArray(args?.questions) ? args.questions.map((q) => callText(q?.header) || callText(q?.question)).filter(Boolean).join(", ") : "")).slice(0, 120);
 	return theme.fg("toolTitle", theme.bold("question")) + (detail ? " " + theme.fg("accent", detail) : "");
 };
 

@@ -28,6 +28,8 @@ jobs:
           - { name: mac, args: --mac, os: macos-latest, phi: true }
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # a run on a branch needs origin/main too (tests/scripts/test-runner.test.mjs)
       - uses: actions/setup-node@v4
         with:
           node-version: 24
