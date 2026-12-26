@@ -73,6 +73,9 @@ function readUsage(path) {
   return n ? { cpuMs: Math.round(cpuMs), rssMb: Math.round(rssMb) } : {};
 }
 
+/** PHI_SKIPS_FILE: every test that ran or skipped itself is written there (skip-reporter.mjs); phi's CI names the skipped ones on a Pi update. */
+const skipArgs = to => process.env.PHI_SKIPS_FILE ? ["--test-reporter-destination=stdout", `--test-reporter=${join(import.meta.dirname, "skip-reporter.mjs")}`, `--test-reporter-destination=${to}`] : [];
+
 // brook 2026-12-14 (orphaned tests): each file runs in its own process group (detached) so the hang kill takes its whole
 // tree; so when this runner ends (exit, Ctrl-C, SIGTERM, a closed terminal) it kills every live group first, or they outlive it.
 const liveGroups = new Set();
@@ -97,12 +100,12 @@ export async function runFiles(files, { cwd = root, timeoutMs = HANG_MS, jobs = 
   let seq = 0;
   const one = file => new Promise(done => {
     const usage = join(tmp, `${seq++}.jsonl`), pre = usageArgs();
-    const t0 = Date.now(), p = spawn(process.execPath, [...pre, ...hermeticArgs(), ...TEST_FLAGS, "--test", "--test-reporter=dot", file], { cwd, env: { ...childEnv(), TMPDIR: temp, PHI_USAGE_FILE: usage }, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const t0 = Date.now(), p = spawn(process.execPath, [...pre, ...hermeticArgs(), ...TEST_FLAGS, "--test", "--test-reporter=dot", ...skipArgs(`${usage}.tests`), file], { cwd, env: { ...childEnv(), TMPDIR: temp, PHI_USAGE_FILE: usage }, stdio: ["ignore", "pipe", "pipe"], detached: true });
     if (p.pid) liveGroups.add(p.pid);
     let out = "", timedOut = false;
     p.stdout.on("data", d => out += d); p.stderr.on("data", d => out += d);
     const t = setTimeout(() => { timedOut = true; try { process.kill(-p.pid, "SIGKILL"); } catch {} }, hangMs(file));
-    p.on("close", code => { clearTimeout(t); liveGroups.delete(p.pid); done({ file, ms: Date.now() - t0, ok: code === 0 && !timedOut, timedOut, out, ...readUsage(usage) }); });
+    p.on("close", code => { clearTimeout(t); liveGroups.delete(p.pid); if (process.env.PHI_SKIPS_FILE) try { appendFileSync(process.env.PHI_SKIPS_FILE, readFileSync(`${usage}.tests`)); } catch { /* it ended before a test did */ } done({ file, ms: Date.now() - t0, ok: code === 0 && !timedOut, timedOut, out, ...readUsage(usage) }); });
   });
   const pool = (list, n, needMb) => { const q = [...list]; return Promise.all(Array.from({ length: Math.min(n, q.length) }, async () => { while (q.length) { const f = q.shift(); await reserve(needMb); const r = await one(f).finally(() => release(needMb)); if (r.ok) rows.push(row(r)); else first.push(r); } })); };
   const browser = files.filter(f => isBrowserTest(f)), rest = files.filter(f => !browser.includes(f));

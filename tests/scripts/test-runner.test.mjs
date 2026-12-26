@@ -78,3 +78,14 @@ test("local: npm test runs the affected files, an unfiltered run is refused, che
 	assert.equal(JSON.parse(read("package.json")).scripts.check, "node scripts/checks.mjs --changed");
 	assert.match(read(".githooks/pre-commit"), /checks\.mjs --changed/);
 });
+
+// tools 2026-12-26: a Pi update's PR runs these tests in phi's CI, and "a file that skips itself on that PR must be named in the log".
+test("PHI_SKIPS_FILE: every test is listed with why it skipped itself", async t => {
+	const d = mkdtempSync(join(tmpdir(), "skips-")), list = join(d, "seen"), was = process.env.PHI_SKIPS_FILE;
+	t.after(() => { if (was === undefined) delete process.env.PHI_SKIPS_FILE; else process.env.PHI_SKIPS_FILE = was; });
+	writeFileSync(join(d, "a.test.mjs"), 'import test from "node:test"; test("ran", () => {}); test("no java", { skip: "needs java" }, () => {});');
+	process.env.PHI_SKIPS_FILE = list;
+	const r = await runFiles(["a.test.mjs"], { cwd: d, log: join(d, "log"), print: () => {}, freeMb: () => Infinity });
+	assert.equal(r.ok, true);
+	assert.deepEqual(readFileSync(list, "utf8").trim().split("\n").map(l => { const { name, skip } = JSON.parse(l); return [name, skip]; }), [["ran", undefined], ["no java", "needs java"]]);
+});
