@@ -89,3 +89,14 @@ test("a login refused in the middle of a task: the finished tool call is kept an
 	assert.equal(last.length, 1); assert.match(JSON.stringify(last[0]), /saved-result/, "the next model gets the result");
 	assert.equal(h.session.messages.at(-1).stopReason, "stop");
 });
+
+test("a child whose first model works again says that it moved back", { timeout: 30000 }, async t => {
+	let refused = false;
+	const { asked, h } = await child(t, launch(), (m, index) => {
+		if (!refused) { refused = true; return solRefused(m); }
+		logClear("route-event", home); // the login works again
+		return index === 1 ? { content: [{ type: "toolCall", id: "t1", name: "bash", arguments: { command: "echo x" } }] } : undefined;
+	});
+	assert.deepEqual(asked, [`phi-codex/${SOL}`, `phi-anthropic/${OPUS}`, `phi-codex/${SOL}`]);
+	assert.deepEqual(notes(h), ["moved from gpt-6.2-sol to claude-opus-5-5: login refused (cx)", "moved from claude-opus-5-5 to gpt-6.2-sol: gpt-6.2-sol works again"]);
+});

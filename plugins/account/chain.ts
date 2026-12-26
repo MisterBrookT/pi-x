@@ -105,8 +105,11 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	const drop = () => { active = undefined; };
 	// The parent reads these from a subagent's session file (subagents/model-note.ts).
 	const inChild = process.env.PI_SUBAGENT_CHILD === "1";
-	const noteMove = (from: string, to: string) => {
-		if (inChild && from !== to) pi.appendEntry(MODEL_NOTE, { text: `moved from ${splitModelKey(from)[1]} to ${splitModelKey(to)[1]}: ${whyOut(from) || "its request failed"}` });
+	let using: string | undefined;
+	/** `why` is for a model that is not out by the log: its request failed, or an earlier one of the list works again. */
+	const noteMove = (from: string | undefined, to: string, why: string) => {
+		using = to;
+		if (inChild && from && from !== to) pi.appendEntry(MODEL_NOTE, { to, text: `moved from ${splitModelKey(from)[1]} to ${splitModelKey(to)[1]}: ${whyOut(from) || why}` });
 	};
 	/** A child given a model ends on its error, which often does not say whose login it was. */
 	const noteRefused = (model: Ref | undefined, m: { role?: string; stopReason?: string }) => {
@@ -222,7 +225,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 		const n = was ? readEvents(home()).filter(ev => ev.at >= was.at && ev.model === was.modelKey).length : 0;
 		const output = Array.isArray(m.content) && m.content.some((c: any) => (c.type === "text" && c.text) || c.type === "toolCall");
 		if (m.stopReason === "error" && was && (n || limited(m.errorMessage ?? ""))) failed = { id: e.messageEntryId, modelKey: was.modelKey, learned: n, output };
-		else { failed = undefined; if (m.stopReason !== "error") hops = 0; }
+		else { failed = undefined; if (m.stopReason !== "error") { hops = 0; if (was) noteMove(using, was.modelKey, `${splitModelKey(was.modelKey)[1]} works again`); } }
 	});
 	// An error turn cannot continue inside the low-level loop: retry at final settlement, on whatever decide() says now.
 	pi.on("agent_before_settle", async (e, ctx) => {
@@ -239,7 +242,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 		// Nothing was learned (no account answered with a limit): retry once, without a notice.
 		if (!was.learned && next.model === was.modelKey) return quiet++ ? undefined : { entries: [edit], continue: true };
 		hops++;
-		noteMove(was.modelKey, next.model);
+		noteMove(was.modelKey, next.model, "its request failed");
 		const text = next.model === was.modelKey ? `Auto: another account on ${splitModelKey(next.model)[1]}` : `Auto switched to ${splitModelKey(next.model)[1]}`;
 		// Omit just the failed assistant, never the user or any completed tool result. No prompt is sent again.
 		return { entries: [edit, { type: "custom" as const, customType: "phi-model-route", data: { effective: next.model } }, notice(text)], continue: true };
