@@ -114,15 +114,17 @@ export async function runFiles(files, { cwd = root, timeoutMs = HANG_MS, jobs = 
     // brook 12-14: a quarantined file still runs in the gate; its failure is reported, never blocking.
     if (nonBlocking.includes(f.file)) { reported.push(f.file); rows.push(row(f, { ok: false })); print(`QUARANTINED ${f.file} failed (not blocking; tests/quarantine.json)`); continue; }
     const r = again(f.file) ? await one(f.file) : f;
-    if (r.ok) { flaky.push(f.file); why[f.file] = failureLine(f.out, f.timedOut, f.ms); rows.push(row(r, { flaky: true })); print(`FLAKY ${f.file}: failed in the batch (${f.timedOut ? "timed out" : `${f.ms} ms`}), passed alone`); continue; }
+    if (r.ok) { flaky.push(f.file); why[f.file] = failureLine(f.out, f.timedOut, f.ms); rows.push(row(r, { flaky: true })); print(`FLAKY ${f.file}: failed in the batch (${f.timedOut ? "timed out" : `${f.ms} ms`}), passed alone\n${tail(f.out)}`); continue; }
     if (r.timedOut) timedOut.push(f.file);
     failed.push(f.file); rows.push(row(f, { ok: false }));
-    print(r.timedOut ? `FAIL ${f.file}: timed out after ${timeoutMs / 1000} s (a hang)` : `FAIL ${f.file} (${r.ms} ms)\n${r.out.split("\n").filter(Boolean).slice(-40).join("\n")}`);
+    print(r.timedOut ? `FAIL ${f.file}: timed out after ${timeoutMs / 1000} s (a hang)` : `FAIL ${f.file} (${r.ms} ms)\n${tail(r.out)}`);
   }
   logTiming(rows, log);
   rmSync(tmp, { recursive: true, force: true });
   return { ok: !failed.length, failed, flaky, timedOut, reported, why, rows };
 }
+/** The end of a file's output, where its errors are. */
+const tail = out => out.split("\n").filter(Boolean).slice(-40).join("\n");
 /** The line that says why a file failed: the first assertion or error message in its output. */
 function failureLine(out = "", timedOut = false, ms = 0) {
   if (timedOut) return `timed out after ${Math.round(ms / 1000)} s`;
