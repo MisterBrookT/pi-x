@@ -98,6 +98,10 @@ printf '%s %s\\n' "$$" "$(LC_ALL=C TZ=UTC ps -o lstart= -p $$)" > "$d/pid.new" &
 c=$?; kill $w
 echo $c > "$d/exit.new" && mv "$d/exit.new" "$d/exit"`;
 
+// Started by a shell that ends at once, in a group of its own (set -m): so the system clears it away when it ends. As Pi's own child it would
+// stay as a zombie after an update in place (same pid, but the new Node does not know it), look alive, and hold its heavy slot.
+const APART = `set -m; "$@" < /dev/null > /dev/null 2>&1 &`;
+
 /** On disk before anything runs, so a job that waits for a heavy slot is not forgotten when Pi dies. */
 export function prepareJob(dir: string, job: DiskJob): void {
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -107,7 +111,7 @@ export function prepareJob(dir: string, job: DiskJob): void {
 export function startJob(dir: string, job: DiskJob, env: NodeJS.ProcessEnv = process.env): void {
 	prepareJob(dir, { ...job, began: Date.now() });
 	const { shell, args } = getShellConfig();
-	const child = spawn("/bin/bash", ["-c", RUN, "job", dir, shell, ...args, job.command], { cwd: job.cwd, detached: true, stdio: "ignore", env: { ...env, PIX_JOB: folderId(dir) } });
+	const child = spawn("/bin/bash", ["-c", APART, "job", "/bin/bash", "-c", RUN, "job", dir, shell, ...args, job.command], { cwd: job.cwd, detached: true, stdio: "ignore", env: { ...env, PIX_JOB: folderId(dir) } });
 	child.on("error", quietly((e: Error) => { writeFileSync(join(dir, "log"), `cannot start in ${job.cwd}: ${e.message}\n`); put(join(dir, "exit"), "127\n"); }));
 	child.unref();
 }

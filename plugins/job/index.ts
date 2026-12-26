@@ -44,6 +44,8 @@ interface Job {
 	dir?: string;
 	/** Waits for a heavy slot, so nothing of it runs yet. */
 	waiting?: boolean;
+	/** Its heavy slot, until the job's shell or the end of the job has it. */
+	slot?: Slot;
 	/** The live extension instance; swapped on /reload so the running shell survives and still reports. */
 	host: Host;
 }
@@ -275,7 +277,11 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 		// A restart: the jobs go on without a Pi, and the next one takes them over (takeOver). One that waits for its slot cannot; it is told as never started.
 		if (event?.reason === "quit" && sessionId && keepsJobs(sessionId)) {
 			closed = true;
-			for (const job of running) if (job.waiting) job.controller.abort();
+			for (const job of running) {
+				if (job.waiting) job.controller.abort();
+				// Not handed over yet: an update keeps Pi's pid, so a slot in its name would stay taken for as long as the session lives.
+				else if (job.slot && !handOver(job)) job.slot.release();
+			}
 			return;
 		}
 		await cleanup(event, ctx);
@@ -335,8 +341,9 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 		return got;
 	};
 	/** The slot belongs to the job's shell as soon as that runs, not to Pi: a restart does not free it, and the job's end does. */
-	const handSlot = async (slot: Slot, dir: string) => {
-		for (let i = 0; i < 50; i++) { const pid = shellPid(dir); if (pid) return slot.hand(pid); await new Promise<void>(r => { setTimeout(r, 100).unref(); }); }
+	const handOver = (job: Job): boolean => { const pid = job.dir && shellPid(job.dir); if (!pid) return false; job.slot?.hand(pid); return true; };
+	const handSlot = async (job: Job) => {
+		for (let i = 0; i < 50 && job.state === "running" && !handOver(job); i++) await new Promise<void>(r => { setTimeout(r, 100).unref(); });
 	};
 	/** Run a job, or (`taken`) follow one that an earlier Pi of this session started, until it ended and was reported. */
 	const run = (job: Job, ctx: ExtensionContext, callId: string, timeout?: number, taken = false) => {
@@ -359,9 +366,8 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 			else if (now() - (job.shownAt ?? 0) >= 3000) { job.shownAt = now(); if (!job.host.closed()) job.host.changed(); }
 		};
 		job.done = (async () => {
-			let slot: Slot | undefined;
 			try {
-				if (!taken && isHeavy(job.command)) { job.waiting = true; slot = await heavySlot(job, ctx); job.waiting = false; void handSlot(slot, dir); }
+				if (!taken && isHeavy(job.command)) { job.waiting = true; job.slot = await heavySlot(job, ctx); job.waiting = false; void handSlot(job); }
 				const outcome = await bash.execute(callId, { command: job.command, ...(timeout ? { timeout } : {}) }, job.controller.signal, update, ctx as ExtensionToolContext); // bash uses only the session part of it
 				update(outcome);
 				if (job.state === "running") job.state = outcome.isError ? "failed" : "completed";
@@ -369,7 +375,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 				job.output = error instanceof Error ? error.message : String(error);
 				if (job.state === "running") job.state = "failed";
 			}
-			slot?.release();
+			job.slot?.release();
 			guard.stop();
 			if (job.killed) job.state = "failed";
 			job.ended = now();
