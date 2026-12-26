@@ -1,9 +1,7 @@
 // Proactive loop core: receive -> judge -> notify -> act.
 // Pure helpers only. Channels live in proactive-sources.ts; IO in plugins/foryou/daemon.ts,
 // the one list in proactive-store.ts (shared by the Mac 4u list and Phi Remote "4u").
-import { homedir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { ForyouSettings } from "./defaults.ts";
 import { userPhi } from "../shared/phi-home.ts";
 
@@ -60,9 +58,6 @@ export interface Item extends Alert { autonomy?: "do" | "prepare" | "discuss"; a
 	approved?: string;
 	/** A job card offered in a session: brook answers there (Do it / Discuss / No / Something else). */
 	suggest?: { session: string; name?: string; at: string; answer?: "do" | "discuss" | "no" | "notnow" | "else"; text?: string; answeredAt?: string; by?: string } }
-
-/** The daemon script: work sessions call its `note` verb to leave progress on a loop. */
-const daemonScript = fileURLToPath(new URL("./daemon.ts", import.meta.url));
 
 export const isOpen = (i: Pick<Item, "status">) => i.status === "pending" || i.status === "onit";
 /** Shown as "needs you": every pending loop. `now` is kept for callers; nothing is time-hidden any more. */
@@ -183,28 +178,6 @@ export const sourceKind = (name: string) => /^WeChat/.test(name) ? "WeChat" : /^
 
 /** Public view of one item for the phone: no internal paths or commands. */
 export const publicItem = (i: Item) => ({ autonomy: i.autonomy ?? "", prepared: i.prepared ?? "", line: i.line ?? "", session: i.session ?? "", quiet: !!i.quiet, id: i.id, ...(i.who ? { who: i.who } : {}), title: i.title, why: i.why, action: i.action, source: i.source, kind: String(i.sourceKey ?? "").split(":")[0], project: i.project ?? "", at: i.at, status: i.status, handledAt: i.at_status ?? "", button: i.button ?? "", due: i.due ?? "", note: i.note ?? "", suggest: i.suggest && !i.suggest.answer ? { session: i.suggest.session, name: i.suggest.name ?? "" } : undefined });
-
-/** The task a session gets for a loop: the loop, its brief so far, and how to leave progress behind. */
-export function actPrompt(it: Item, dir = PROACTIVE_DIR): string {
-	const cli = `${dir === join(userPhi(), "proactive") ? "" : `PHI_PROACTIVE_DIR=${dir} `}node ${daemonScript}`;
-	return `${it.session && it.status === "onit" ? `(Picked up again; earlier work is in Pi session ${it.session}.)\n\n` : ""}A proactive loop from ${it.source}${it.project ? ` (project: ${it.project})` : ""}:
-
-**${it.title}**
-Why: ${it.why}
-Suggested next step: ${it.action}${it.due ? `\nDue: ${it.due}` : ""}
-Original items: ${it.howToRead}
-${it.note ? `\nProgress so far (the loop's brief):\n${it.note}\n` : ""}
-${it.approved && it.prepared ? `brook tapped "${it.approved}" on this exact draft. That is his confirmation: do it now with exactly this text (no edits, nothing else outbound):\n${it.prepared}\n` : `Read the referenced items and any project files you need, then do this next step.
-Sending follows brook's message rules: a routine reply or update in a conversation and task that already exist may go out directly (exact signature line, exact recipient, read it back, no blind retry). Ask him first only for money, credentials, a new recipient, sensitive personal claims, new commitments, or anything destructive or exposing, or when he asked for a draft first.`}
-When you stop, record where the loop stands, so whoever picks it up next knows (one of these):
-After each step, decide brook's next move yourself (a short, specific button, not "Do it") and hand it back with next, so his post always offers the one thing that makes sense now.
-- still in progress: ${cli} note ${it.id} "<what is done, what is next>"
-- this step is finished and the next step is brook's (e.g. after a test, sending the results):
-  ${cli} next ${it.id} "<1-3 word outcome button, e.g. Send results to Parker>" "<the next step>" "<what is done>"
-  If you prepared something for brook to approve (a reply draft, a message), add it as a 4th argument: the exact text he would send. It becomes the newest comment on his post and the main button sends it.
-- the whole loop is finished (nothing left to do): ${cli} finished ${it.id} "<what was done, one line>"
-  (brook gets it back once to check and close; never leave a finished loop "on it")`;
-}
 
 /** brook 12-19: the hub lists sessions in creation order (phi#119, a fixed sidebar), so 4u takes the 12 most recently
  * active (updatedAt, newest first), not the 12 oldest. @public (tests) */
