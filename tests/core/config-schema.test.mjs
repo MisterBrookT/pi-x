@@ -1,5 +1,5 @@
 // @area health @speed commit
-// @passes-on-base drops one case: phi #259 keeps a top-level key of a plugin that is not installed; phi tests that rule
+// @passes-on-base tools 2026-12-26: only stops using the deleted question/behavior.ts; what it checks is unchanged
 // brook 2026-12-06 (handoff "routing + config" PR 2, approved): "One schema for ~/.phi/config.json: strict loading, one
 // defaults file in the repo checked against the schema, the docs table generated from the schema, a test per key that
 // flips it". Items: 1 knobs are nested typed keys with fixed value sets (no dotted string keys); 2 models are

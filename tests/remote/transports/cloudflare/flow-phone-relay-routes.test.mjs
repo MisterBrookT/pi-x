@@ -1,4 +1,5 @@
 // @area relay/pins @speed commit
+// @passes-on-base tools 2026-12-26: only stops using the deleted question/behavior.ts; what it checks is unchanged
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";

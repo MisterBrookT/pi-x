@@ -1,4 +1,5 @@
 // @area health @speed commit
+// @passes-on-base tools 2026-12-26: only stops using the deleted question/behavior.ts; what it checks is unchanged
 // brook 11-06: safe defaults; edits apply live (no restart).
 // brook 11-09: "make our whole mechanism more simple", "these all should be in one place".
 // brook 12-06 (config PR 2): knobs are nested typed keys in ~/.phi/config.json with fixed value sets; config.json is
