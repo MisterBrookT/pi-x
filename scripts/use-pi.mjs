@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Tests against another Pi than the one package.json pins (tools 2026-12-26): phi's Pi update must show whether pi-x works on
+// Tests against another Pi than the one package.json pins (tools 2026-12-26): phi's Pi update must show whether pix works on
 // the new Pi before it goes live. npm run use-pi -- <version> puts that Pi into node_modules, where every test finds it;
 // package.json and the lockfile stay.
 import { execFileSync } from "node:child_process";

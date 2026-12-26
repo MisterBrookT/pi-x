@@ -1,6 +1,6 @@
 // brook 2026-12-15 (code audit item 5): promise and switch mistakes need type information, which roughly doubles lint
 // time, so these rules run in the PR gate only (tests/flow-eslint-typed.test.mjs, @speed pr), not in pre-commit
-// `npm run check` (eslint.config.mjs). A package (phi-personal) runs the same config from its pinned base.
+// `npm run check` (eslint.config.mjs). A package (pix) runs the same config from its pinned base.
 import tseslint from "typescript-eslint";
 import base from "./eslint.config.mjs";
 

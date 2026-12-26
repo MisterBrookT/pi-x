@@ -55,7 +55,7 @@ export function closePhiDb() { for (const d of dbs.values()) try { d.close(); } 
 /** The connection, unless a newer program raised the file's version. Asked at each write: that can happen while it is open. */
 function current(h?: string): DatabaseSync {
 	const db = open(h), v = userVersion(db);
-	if (v > USER_VERSION) throw new Error(`phi.db (${phiDbPath(h)}) has format version ${v}; this pi-x knows version 1 and is not writing to it. Update pi-x.`);
+	if (v > USER_VERSION) throw new Error(`phi.db (${phiDbPath(h)}) has format version ${v}; this pix knows version 1 and is not writing to it. Update pix.`);
 	return db;
 }
 /** The connection for a write of your own (a transaction, INSERT OR IGNORE). Throws for a newer file, or the real home in a check run. */

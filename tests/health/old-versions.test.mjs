@@ -42,9 +42,9 @@ test("versions compare as numbers, and a newer Pi than the installed one is not 
 	const r = await w.check(); assert.match(r.fail, /^1 session/); assert.match(r.fail, /a \(VS Code/);
 });
 
-test("a session on an old pi-x or phi release is named, once: the next release says nothing new about it", async t => {
+test("a session on an old pix or phi release is named, once: the next release says nothing new about it", async t => {
 	const w = world(t); w.session(11, "finbench-3", { pi: "1.12.0", x: "r1", p: "r1" });
-	const r = await w.check(); assert.match(r.fail, /finbench-3 .*: pi-x r1, live r2; phi r1, live r2/);
+	const r = await w.check(); assert.match(r.fail, /finbench-3 .*: pix r1, live r2; phi r1, live r2/);
 	w.link(w.pix, "r3"); assert.deepEqual(await w.check(w.now + HOUR), r, "same text and same run, so the alert is not sent again");
 	w.session(12, "blog", { pi: "1.10.0", x: "r3" }); const next = await w.check(w.now + 2 * HOUR);
 	assert.notEqual(next.run, r.run); assert.match(next.fail, /blog/);
@@ -87,14 +87,14 @@ test("releases 25 minutes apart do not restart the hour: a session left behind i
 		if (m === 0 || m === 25 || m === 50) w.link(w.pix, `r${2 + m / 25}`, -m / 60);
 		const r = await w.check(w.now + m * MIN); if (r.fail && r.run !== named.at(-1)?.run) named.push({ m, ...r });
 	}
-	assert.deepEqual(named.map(n => n.m), [60]); assert.match(named[0].fail, /finbench-3 .*: pi-x r1, live r4/);
+	assert.deepEqual(named.map(n => n.m), [60]); assert.match(named[0].fail, /finbench-3 .*: pix r1, live r4/);
 });
 
 test("a session that follows each release starts its hour again each time, also when no check saw it up to date", async t => {
 	const w = world(t), MIN = 60_000; mkdirSync(join(w.pix, "releases/r4"));
 	w.session(11, "a", { pi: "1.12.0", x: "r1" }); w.link(w.pix, "r2", 0); assert.deepEqual(await w.check(), {});
 	w.session(11, "a", { pi: "1.12.0", x: "r2", at: w.now + 40 * MIN }); w.link(w.pix, "r3", -50 / 60);
-	assert.deepEqual(await w.check(w.now + 70 * MIN), {}); assert.match((await w.check(w.now + 110 * MIN)).fail, /pi-x r2, live r3/);
+	assert.deepEqual(await w.check(w.now + 70 * MIN), {}); assert.match((await w.check(w.now + 110 * MIN)).fail, /pix r2, live r3/);
 });
 
 test("the hour goes on while a reload is held and when the session starts again on the same old version", async t => {
@@ -106,23 +106,23 @@ test("the hour goes on while a reload is held and when the session starts again 
 // tools 2026-12-26: finbench-3 was named for its pi-x while its phi was only minutes behind; an hour later phi would have named it again.
 test("a named session is not named again when another part of it falls behind, also from a record that holds one part only", async t => {
 	const w = world(t), MIN = 60_000; w.link(w.phi, "r3", 0.2); w.session(11, "finbench-3", { pi: "1.12.0", x: "r1", p: "r2" });
-	const r = await w.check(); assert.match(r.fail, /finbench-3 .*: pi-x r1, live r2; phi r2, live r3/, "all its old parts in the one message");
+	const r = await w.check(); assert.match(r.fail, /finbench-3 .*: pix r1, live r2; phi r2, live r3/, "all its old parts in the one message");
 	for (const m of [50, 120]) assert.deepEqual(await w.check(w.now + m * MIN), r);
 	w.link(w.pix, "r3", -3); w.install("1.13.0", -3); assert.deepEqual(await w.check(w.now + 300 * MIN), r, "nor by a later release or Pi");
-	kvSet("health-old-versions", { ids: ["finbench-3 pi-x r1"], text: "told", run: "1" });
+	kvSet("health-old-versions", { ids: ["finbench-3 pi-x r1"], text: "told", run: "1" }); // saved under the old name
 	assert.deepEqual(await w.check(w.now + 310 * MIN), { fail: "told", run: "1" });
 });
 
 test("a named session that reopens on the live version and falls behind again later is named again", async t => {
-	const w = world(t); w.session(11, "finbench-3", { pi: "1.12.0", x: "r1", p: "r1" }); const r = await w.check(); assert.match(r.fail, /pi-x r1, live r2/);
+	const w = world(t); w.session(11, "finbench-3", { pi: "1.12.0", x: "r1", p: "r1" }); const r = await w.check(); assert.match(r.fail, /pix r1, live r2/);
 	w.end(11); w.session(21, "finbench-3", { pi: "1.12.0", at: w.now + HOUR }); assert.deepEqual(await w.check(w.now + HOUR), {});
 	w.link(w.pix, "r3", -2); assert.deepEqual(await w.check(w.now + 2.5 * HOUR), {}, "its own hour first");
-	const next = await w.check(w.now + 3 * HOUR); assert.notEqual(next.run, r.run); assert.match(next.fail, /finbench-3 .*: pi-x r2, live r3/);
+	const next = await w.check(w.now + 3 * HOUR); assert.notEqual(next.run, r.run); assert.match(next.fail, /finbench-3 .*: pix r2, live r3/);
 });
 
 test("two sessions behind at once are both named, in one message", async t => {
 	const w = world(t); w.session(11, "a", { pi: "1.12.0", x: "r1" }); w.session(12, "b", { pi: "1.12.0", p: "r1" });
-	const r = await w.check(); assert.match(r.fail, /^2 sessions/); assert.match(r.fail, /a \(VS Code, pid 11\): pi-x r1/); assert.match(r.fail, /b \(tmux phi-hub, pid 12\): phi r1/);
+	const r = await w.check(); assert.match(r.fail, /^2 sessions/); assert.match(r.fail, /a \(VS Code, pid 11\): pix r1/); assert.match(r.fail, /b \(tmux phi-hub, pid 12\): phi r1/);
 	assert.deepEqual(await w.check(w.now + 2 * HOUR), r);
 });
 

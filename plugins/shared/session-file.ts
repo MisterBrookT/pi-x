@@ -1,4 +1,4 @@
-// pi-x's own copy of the parts it uses from phi's plugins/remote/mac/remote-mac.ts (2026-12-25).
+// pix's own copy of the parts it uses from phi's plugins/remote/mac/remote-mac.ts (2026-12-25).
 import { open, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";

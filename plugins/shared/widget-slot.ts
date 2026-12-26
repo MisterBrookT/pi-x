@@ -1,4 +1,4 @@
-// pi-x's own copy of the parts it uses from phi's plugins/core/widget-order.ts (2026-12-25): the same shared list, so phi places our row.
+// pix's own copy of the parts it uses from phi's plugins/core/widget-order.ts (2026-12-25): the same shared list, so phi places our row.
 /** A widget slot: its Pi widget key and the screen-state row kind it is (core/screen-state.ts). */
 interface WidgetSlot { key: string; kind: string }
 const BASE: WidgetSlot[] = [{ key: "phi-status", kind: "status" }, { key: "phi-todo", kind: "todo" }, { key: "subagent-async", kind: "subagents" }];

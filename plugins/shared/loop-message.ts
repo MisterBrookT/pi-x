@@ -1,4 +1,4 @@
-// pi-x's own copy of phi's plugins/core/loop-message.ts (2026-12-25): the same shared keys, so both see one state when phi is there.
+// pix's own copy of phi's plugins/core/loop-message.ts (2026-12-25): the same shared keys, so both see one state when phi is there.
 // The shape of a proactive loop prompt, shared by the plugin that writes it and remote (shows it as one line).
 import { messageKindOf } from "./message-kinds.ts";
 /**

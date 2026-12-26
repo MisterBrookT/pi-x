@@ -2,7 +2,7 @@
 // brook 2026-12-21 (dev-loop, via tools): "the explicit slow/browser test command takes one machine-wide lock on the Mac:
 // waits its turn, prints who holds it, a stale lock of a dead pid is taken over; shared by phi and phi-personal." Three
 // workers running browser tests at once overloaded the Mac. The lock is one more slot beside the job plugin's heavy slots
-// (phi-personal plugins/job/slots.ts): a file in ~/.phi/slots created with O_EXCL holding {pid, session, cmd, at}.
+// (pix plugins/job/slots.ts): a file in ~/.phi/slots created with O_EXCL holding {pid, session, cmd, at}.
 //   node scripts/heavy-lock.mjs -- <command...>   run any heavy command under the lock (exit code passed through)
 // In code: `const release = await heavyLock("what")` ... `release()`; the lock also goes when the process exits.
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeSync } from "node:fs";

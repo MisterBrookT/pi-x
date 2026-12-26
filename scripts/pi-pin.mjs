@@ -29,7 +29,7 @@ export async function lookPin(d) {
 	}
 	const red = (pr.statusCheckRollup ?? []).filter(c => RED.includes(c.conclusion || c.state)).map(c => c.name ?? c.context);
 	if (!red.length || s.told === pr.url) return "waiting";
-	await d.tell(pr.url, `pi-x's tests fail on Pi ${want}, which this Mac runs: ${red.join(", ")}. ${pr.url} stays open; the live pi-x is unchanged.`);
+	await d.tell(pr.url, `pix's tests fail on Pi ${want}, which this Mac runs: ${red.join(", ")}. ${pr.url} stays open; the live pix is unchanged.`);
 	d.save({ ...s, next: now + HOUR, told: pr.url });
 	return "told";
 }

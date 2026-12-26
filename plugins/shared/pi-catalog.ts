@@ -1,6 +1,6 @@
 // Pi's own model catalog. A provider plugin's config part lists the models it serves from here (model version "newest" picks
-// among them). tools 2026-12-25: pi-x installed apart has its own, older pi-ai, and every role ran Opus 5.5 while the running Pi
-// knew 5.6. So the catalog comes from the Pi that loads pi-x: the pi-ai next to its script. pi-x's own copy is only the fallback
+// among them). tools 2026-12-25: pix installed apart has its own, older pi-ai, and every role ran Opus 5.5 while the running Pi
+// knew 5.6. So the catalog comes from the Pi that loads pix: the pi-ai next to its script. pix's own copy is only the fallback
 // (tests, or a Pi whose script cannot be found).
 import { readFileSync, realpathSync } from "node:fs";
 import { findPackageJSON } from "node:module";

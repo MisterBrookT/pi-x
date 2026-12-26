@@ -1,4 +1,4 @@
-// pi-x's own copy of phi's plugins/core/capability-actions.ts (2026-12-25): the same shared keys, so both see one state when phi is there.
+// pix's own copy of phi's plugins/core/capability-actions.ts (2026-12-25): the same shared keys, so both see one state when phi is there.
 /** Capability-owned actions exposed by /tool without extra top-level commands. */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";

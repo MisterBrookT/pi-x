@@ -1,4 +1,4 @@
-// What this session shows right now, for the other pi-x plugins: the status row (the footer writes it) and the helper rows
+// What this session shows right now, for the other pix plugins: the status row (the footer writes it) and the helper rows
 // (subagents). The footer's strip and the Otty tab read it here. Phi's chat page gets the same parts when Phi is there.
 // On globalThis: each plugin may load its own copy of this module.
 import { hostServices, type Host } from "./host-services.ts";

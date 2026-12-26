@@ -15,7 +15,7 @@ function report(error: unknown, now = Date.now()): void {
 	if (now - (seen.get(message) ?? -Infinity) < REPORT_EVERY_MS) return;
 	seen.set(message, now);
 	const stack = String((error as Error)?.stack ?? "").split("\n").slice(0, 6).join("\n");
-	try { logAdd("health", { at: new Date(now).toISOString(), timerError: message, stack }); } catch { console.error(`[pi-x] callback error: ${message}`); }
+	try { logAdd("health", { at: new Date(now).toISOString(), timerError: message, stack }); } catch { console.error(`[pix] callback error: ${message}`); }
 }
 
 /** Run fn; an error (or a rejection, when fn returns a promise) is reported and gives undefined. */

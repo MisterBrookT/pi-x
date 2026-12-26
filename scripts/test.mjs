@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// pi-x's tests. Its own run without phi; those that need phi (scripts/needs-phi.mjs) run only where a phi checkout is linked
+// pix's tests. Its own run without phi; those that need phi (scripts/needs-phi.mjs) run only where a phi checkout is linked
 // (scripts/link-base.mjs). The runner pieces: runFiles (a process per file, hermetic preload, hang kill, one
 // rerun alone), test-select (the files a diff can affect) and quarantine (tests/quarantine.json).
 //   node scripts/test.mjs [--tier commit|pr|nightly] [--browser] [files...]   default: commit + pr, no browser

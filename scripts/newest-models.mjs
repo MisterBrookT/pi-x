@@ -1,6 +1,6 @@
 // Update check (tools 2026-12-26): a role that names a family (`phi-anthropic/opus`) means the newest model the running Pi lists.
-// On 12-25 pi-x read another Pi's catalog and stayed on older models without a word. So a new version must resolve every family to
-// Pi's own newest one, else it does not go live. Pi's newest is worked out here, apart from pi-x's resolver.
+// On 12-25 pix read another Pi's catalog and stayed on older models without a word. So a new version must resolve every family to
+// Pi's own newest one, else it does not go live. Pi's newest is worked out here, apart from pix's resolver.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -23,7 +23,7 @@ export function expected(all) {
 	});
 }
 
-/** What is wrong, one text per family; a Pi that lists none of its own models is wrong too. pi-x resolves a family in two places:
+/** What is wrong, one text per family; a Pi that lists none of its own models is wrong too. pix resolves a family in two places:
  *  `resolve` (resolveEntry: models.yaml's roles, from the registered models) and `named` (resolveModel: web search, 4u, from the catalog). */
 export function outdated(all, resolve, named) {
 	const want = expected(all), ours = all.filter(m => Object.values(PAIRS).some(p => sameProvider(p, m.provider)));

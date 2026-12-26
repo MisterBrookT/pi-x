@@ -1,5 +1,5 @@
 name: test
-# pi-x's own tests and checks run without phi (shard); the tests that need phi run against its newest main (phi).
+# pix's own tests and checks run without phi (shard); the tests that need phi run against its newest main (phi).
 # brook 12-14: the files the diff can affect, flaky files quarantined at once (hub testing.md rule 8 and the pr row).
 # brook 12-14: PRs only. A push to main re-ran exactly what its PR had just passed (half the private minutes).
 on:

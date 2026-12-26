@@ -2,7 +2,7 @@ import type { ExtensionAPI, MessageRenderer } from "@earendil-works/pi-coding-ag
 import { Box, Spacer, Text } from "@earendil-works/pi-tui";
 import { registerRenderer } from "./message-renderer.ts";
 
-/** Text pi-x puts into a session's context (brook 11-09 "transparency"): the model gets the full text, brook sees the same
+/** Text pix puts into a session's context (brook 11-09 "transparency"): the model gets the full text, brook sees the same
  *  message as Pi's box, "[kind]" and a summary that expands to the full text. `passive`: a state note, not new input. */
 interface Injection { kind: string; summary: string; text: string; passive?: boolean; details?: Record<string, unknown> }
 

@@ -1,4 +1,4 @@
-// pi-x's own versions (scripts/update.mjs), seen from a session:
+// pix's own versions (scripts/update.mjs), seen from a session:
 // 1. ~/.pix/run/<pid>.json names the folder this process runs from, so an update never deletes a version in use.
 // 2. When ~/.pix/live moved on, a terminal session takes the new version by itself, as `knobs.update.reload` says (config.ts).
 // A restart, not /reload: Node never frees the old modules, and a fresh process loads the newest phi as well. Only a session with

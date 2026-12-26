@@ -3,7 +3,7 @@
 // ({files: [{file, at, pr?, why, green?}]}). A file goes in the moment it is flaky (failed, passed when rerun alone) in the
 // PR gate or the nightly; in the gate it then still runs, reported and non-blocking. It leaves after GREEN_NIGHTS green
 // nightlies in a row (the nightly removes it) or with the fix PR, which removes its entry (a PR that changes the file must
-// pass it). Shared with phi-personal: every function takes the repo root.
+// pass it). Shared with pix: every function takes the repo root.
 //   node scripts/quarantine.mjs --pr <n> <flaky.jsonl ...>   CI (the last job of the gate): open an auto-merge PR adding
 //                                                            the gate's flaky files, and start the gate on it
 import { execFileSync } from "node:child_process";
