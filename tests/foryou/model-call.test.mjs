@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { askWithFallback, isQuota, quotaProblem } from "../../plugins/foryou/model-call.ts";
+import { askWithFallback, isQuota, quotaProblem, loginError, roundModelError } from "../../plugins/foryou/model-call.ts";
 import { fallbackModel } from "../../plugins/foryou/settings.ts";
 const FALLBACK_MODEL = fallbackModel();
 import { problemText, trackHealth, healthSummary } from "../../plugins/foryou/proactive.ts";
@@ -105,4 +105,26 @@ test("all Codex accounts dead: an auth or no-account error moves the call to the
     const r = await askWithFallback(run, "p", "phi-codex/x", FALLBACK_MODEL);
     assert.equal(r.out, `ok ${FALLBACK_MODEL}`);
   }
+});
+
+// tools 2026-12-26: a refused Codex login moved 4u to Claude and only the round's trace said so, as a "usage limit".
+test("a refused login that the fallback covers is kept as the model's error, and is not called a usage limit", async () => {
+	const refused = "pi exited 1: pi-codex: token refresh failed (401); sign in again", run = async (p, m) => { if (m === "phi-codex/x") throw new Error(refused); return "ok"; };
+	const r = await askWithFallback(run, "p", "phi-codex/x", FALLBACK_MODEL);
+	assert.equal(loginError(r.quota.error), "login refused, sign in again"); assert.equal(loginError("Codex error: The usage limit has been reached"), undefined);
+	const [p] = quotaProblem({ model: "phi-codex/x", since: "s", fallbackOk: true, login: loginError(refused) }, FALLBACK_MODEL);
+	assert.match(p.text, /login was refused/); assert.doesNotMatch(p.text, /usage limit/); assert.match(p.text, new RegExp(FALLBACK_MODEL));
+});
+
+test("two refusals with different ids are one streak and one alert; a limit or a covered round without one records nothing", async () => {
+	const { checkModel } = await import("../../plugins/health/runner.ts"), alerts = new Set(); let streak;
+	for (let i = 1; i <= 6; i++) {
+		const login = loginError(`pi exited 1: 401 Unauthorized, request id req_${i}${Date.now() + i}`);
+		streak = modelErrorStreak(streak, roundModelError(undefined, { model: "phi-codex/x", login })); assert.equal(streak.n, i);
+		const { fail } = checkModel(streak); if (fail) alerts.add(fail);
+	}
+	assert.equal(alerts.size, 1); assert.match([...alerts][0], /phi-codex\/x: login refused/);
+	assert.equal(roundModelError("401 Unauthorized req_1", undefined), roundModelError("401 Unauthorized req_2", undefined), "also when the fallback fails too");
+	assert.equal(roundModelError("bad reply", { model: "m", login: "x" }), "bad reply", "the round's own error first");
+	assert.equal(roundModelError(undefined, { model: "m" }), undefined); assert.equal(roundModelError(undefined, undefined), undefined);
 });

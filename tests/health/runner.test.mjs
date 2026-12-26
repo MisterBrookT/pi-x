@@ -142,3 +142,8 @@ test("a nightly alert carries its run to delivery, so it is sent once per run", 
 	await applyResults([{ id: "nightly", fail: "nightly: red", run: "2026-12-16T20:12:14Z" }], deliver, owners);
 	assert.deepEqual(sent, [{ to: "app", from: HEALTH, key: "nightly", text: "nightly: red", run: "2026-12-16T20:12:14Z" }]);
 });
+
+test("4u model step: one error is one alert, however many rounds it lasts", async () => {
+	const { checkModel } = await import("../../plugins/health/runner.ts"), error = "pi-codex: token refresh failed (401)";
+	assert.deepEqual(checkModel({ error, n: 4 }), checkModel({ error, n: 90 })); assert.match(checkModel({ error, n: 3 }).fail, /token refresh failed/);
+});
