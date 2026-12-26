@@ -88,7 +88,9 @@ if (args.includes("--base-check")) {
 	process.exit(await baseCheck(pick, base, root) ? 0 : 1);
 }
 console.log(`[test] ${pick.length} files (tier ${tier}${browser ? ", browser" : ""})`);
-const saveResult = r => { if (resultOut) writeFileSync(resultOut, JSON.stringify(r)); };
+// Property tests (tests/helpers/props.mjs): the same cases in every PR, new ones every night, one seed for all shards of a run.
+if (tier === "nightly") console.log(`[test] property tests: PHI_FC_SEED=${process.env.PHI_FC_SEED ??= String((Number(process.env.GITHUB_RUN_ID) || Date.now()) % 2 ** 31)}`);
+const saveResult = r => { if (resultOut) writeFileSync(resultOut, JSON.stringify({ ...r, ...(tier === "nightly" ? { seed: Number(process.env.PHI_FC_SEED) } : {}) })); };
 if (!pick.length) { saveResult({ files: 0, failed: [], flaky: [] }); process.exit(0); }
 const own = new Set(changed.filter(p => /\.test\.mjs$/.test(p)));
 const r = await runFiles(pick, { cwd: root, rerun: f => !own.has(f), nonBlocking: ci && tier !== "nightly" ? q.filter(f => !own.has(f)) : [] });

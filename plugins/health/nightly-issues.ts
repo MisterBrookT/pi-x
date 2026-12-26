@@ -24,7 +24,7 @@ type NightlyFailure = { file: string; name: string; error?: string; culprit?: st
 type Handout = { repo: string; file: string; kind: "break" | "flaky"; at?: string; culprit?: Culprit };
 type PackageNight = { name: string; code: number; sha?: string; failed?: string[]; breaks?: string[]; known?: { file: string }[] };
 /** `problem`: `text` is about a red that names no file, also when other files are red. */
-export type Nightly = { ok?: boolean; text?: string; problem?: boolean; lastGreen?: string; failures?: NightlyFailure[]; known?: { file: string }[]; flaky?: string[]; at?: string; packages?: PackageNight[]; handout?: Handout[]; bump?: { from: string; to: string; kept: boolean; url?: string; why?: string } };
+export type Nightly = { ok?: boolean; seed?: number; text?: string; problem?: boolean; lastGreen?: string; failures?: NightlyFailure[]; known?: { file: string }[]; flaky?: string[]; at?: string; packages?: PackageNight[]; handout?: Handout[]; bump?: { from: string; to: string; kept: boolean; url?: string; why?: string } };
 
 /** The repos a night tests, by its name for them ("phi", "pi-x", or phi's Mac night's "personal" for pi-x): title prefix, /health name (its owner: owners.ts), rerun. */
 const REPOS: Record<string, { prefix: string; name: string; rerun: (file: string) => string }> = {
@@ -38,7 +38,7 @@ const titleOf = (repo: string, file: string) => `${REPOS[repo]?.prefix ?? `${rep
 export type NightSource = { source: string; night: Nightly };
 function fromGithub(repo: string, g: GithubNight): Nightly {
 	const title = (file: string) => titleOf(repo, file), name = `red at ${g.sha?.slice(0, 7) ?? "an unknown commit"}; the output is in ${g.url}`;
-	return { ok: g.ok, at: g.at, failures: g.breaks.map(file => ({ file: title(file), name })), flaky: g.flaky.map(title), known: g.known.map(k => ({ file: title(k.file) })),
+	return { ok: g.ok, at: g.at, ...(g.seed === undefined ? {} : { seed: g.seed }), failures: g.breaks.map(file => ({ file: title(file), name })), flaky: g.flaky.map(title), known: g.known.map(k => ({ file: title(k.file) })),
 		handout: g.handout.map(file => ({ repo, file, kind: "break" })), ...(g.problem ? { problem: true, text: `${repo}: ${g.problem}, ${g.url}` } : {}) };
 }
 /** phi's Mac night without the pi-x suite it also runs; that suite's part of the text ends at the next package's. */
@@ -83,7 +83,7 @@ export function nightlyIssueUpdates(n: Nightly, previous: NightlyIssueState = []
 		if (!row) state.push(row = { file, nights: [] });
 		row.nights = [...new Set([...inWeek(row), day])].sort();
 		const lines = failures.filter(f => f.file === file).map(f => `- ${f.name}${f.error ? `: ${f.error}` : ""}${f.culprit ? ` (culprit: ${f.culprit})` : ""}`);
-		return { file, body: `Red in the nightly of ${day}.\n${lines.join("\n")}`, isBreak: breaks.some(b => b.file === file) };
+		return { file, body: `Red in the nightly of ${day}.\n${lines.join("\n")}${n.seed === undefined ? "" : `\nThe property tests ran with PHI_FC_SEED=${n.seed}.`}`, isBreak: breaks.some(b => b.file === file) };
 	});
 	return { day, state, files };
 }

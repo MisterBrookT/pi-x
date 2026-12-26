@@ -137,6 +137,14 @@ test("both nights are tracked, each once: pi-x's break gets one issue and one ta
 	assert.match(taskText(tasks[0], "o/issues", ""), /culprit: unknown\..*Rerun: node scripts\/test\.mjs --browser tests\/a/);
 });
 
+// tools 2026-12-27: "The nightly's new seed must be in nightly.json and in the issue, so a red night can be replayed."
+test("the issue of a red file names the seed the property tests ran with; a night without one says nothing", async () => {
+	const h = hub({ night: result({ breaks: [A], seed: 7 }) }); h.run(1); await h.read();
+	const body = night => nightlyIssueUpdates(night).files[0].body, of = o => sources({ "o/pi-x": github(o) }).find(x => x.source).night;
+	assert.match(body(nightSources([{ name: "pi-x", slug: h.slug }], githubNight)[0].night), /PHI_FC_SEED=7\b/);
+	assert.doesNotMatch(body(of({ breaks: [A] })), /SEED/);
+});
+
 test("the alert: a problem of any night, with its run's URL, also beside breaks; breaks alone have issues; all green closes it", () => {
 	const phiGreen = { ok: true, at: "2026-12-26T21:00:00.000Z" }, check = o => checkNights(sources({ "o/pi-x": github(o) }, phiGreen));
 	const r = check({ problem: "own-1 ended without a result", breaks: [A] });

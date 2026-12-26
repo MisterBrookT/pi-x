@@ -12,7 +12,7 @@ import type { DevRepo } from "./dev-repos.ts";
 
 // GitHub starts a schedule up to some hours late (4 h on 2026-12-26), so two good nights can be 28 h apart.
 const LATE_MS = 32 * 3_600_000, HANDOUTS = 2;
-type Result = { sha?: string; at: string; ok: boolean; files: number; breaks: string[]; flaky: string[]; known: { file: string; at?: string }[]; problem: string };
+type Result = { sha?: string; at: string; ok: boolean; files: number; breaks: string[]; flaky: string[]; known: { file: string; at?: string }[]; problem: string; seed?: number };
 /** `handout`: the breaks to hand out from this night. */
 export type GithubNight = Result & { url: string; ms?: number; handout: string[] };
 /** `run`: the run last read; `handed`: the breaks handed out and not green since. */

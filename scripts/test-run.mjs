@@ -122,10 +122,12 @@ export async function runFiles(files, { cwd = root, timeoutMs = HANG_MS, jobs = 
   return { ok: !failed.length, failed, flaky, timedOut, reported, why, rows };
 }
 /** The end of a file's output, where its errors are. */
-const tail = out => out.split("\n").filter(Boolean).slice(-40).join("\n");
+const tail = out => { const end = out.split("\n").filter(Boolean).slice(-40).join("\n"), r = replay(out); return !r || end.includes("seed:") ? end : `${r}\n${end}`; };
+/** A failed property test: its seed and its shortest case (tests/helpers/props.mjs), so the run can be repeated. */
+const replay = out => out.split("\n").map(l => l.trim()).filter(l => /^(\{ seed: |Counterexample: )/.test(l)).slice(0, 2).join(" ");
 /** The line that says why a file failed: the first assertion or error message in its output. */
 function failureLine(out = "", timedOut = false, ms = 0) {
   if (timedOut) return `timed out after ${Math.round(ms / 1000)} s`;
   const lines = out.split("\n").map(l => l.trim()).filter(Boolean);
-  return (lines.find(l => /^(AssertionError|Error|TypeError|ReferenceError)\b|^error:|\bERR_[A-Z_]+\b/.test(l)) ?? lines.find(l => /^not ok\b|✖/.test(l)) ?? "failed").slice(0, 200);
+  return (lines.find(l => /^(AssertionError|Error|TypeError|ReferenceError)\b|^error:|\bERR_[A-Z_]+\b/.test(l)) ?? lines.find(l => /^not ok\b|✖/.test(l)) ?? "failed").slice(0, 200) + (replay(out) && ` ${replay(out).slice(0, 400)}`);
 }

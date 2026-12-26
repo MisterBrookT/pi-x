@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // The last job of .github/workflows/nightly.yml: every shard's result (scripts/test.mjs --result) and the checks -> one nightly.json:
-//   {sha, at, ok, files, breaks: [file], flaky: [file], known: [{file, at}], problem}   the same shape as phi's (phi #306)
+//   {sha, at, ok, files, breaks: [file], flaky: [file], known: [{file, at}], problem, seed}   the same shape as phi's (phi #306)
 // `breaks` failed, and again alone. `flaky` failed, then passed alone. `known` failed but is in tests/quarantine.json: not red.
-// `files`: how many test files ran. `problem`: a red that names no file, else "". Then, on main, the quarantine list is brought up to date by a pull request.
+// `seed`: PHI_FC_SEED of the property tests, to run a red one again. `files`: how many test files ran. `problem`: a red that names no file, else "". Then, on main, the quarantine list is brought up to date by a pull request.
 //   node scripts/nightly.mjs <results dir> <out file> <shard name ...>   env NEEDS = the workflow's `needs` as JSON
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,14 +19,14 @@ export function mergeNight({ sha, at, shards, needs, quarantined }) {
 	const since = new Map(quarantined.map(q => [q.file, q.at])), results = Object.values(shards).filter(Boolean);
 	const failed = results.flatMap(r => r.failed), flaky = results.flatMap(r => r.flaky), problems = [];
 	for (const [name, r] of Object.entries(shards)) if (!r?.files) problems.push(r ? `${name} ran 0 files` : `${name} ended without a result`);
-	const missing = problems.length > 0;
+	const missing = problems.length > 0, seed = results.find(r => r.seed !== undefined)?.seed;
 	for (const [job, { result, outputs = {} }] of Object.entries(needs)) {
 		const bad = Object.keys(outputs).filter(k => outputs[k] === "failure");
 		if (bad.length) problems.push(`${job} failed: ${bad.join(", ")}`);
 		else if (result !== "success" && !(job === "shard" && missing)) problems.push(`job ${job} ended: ${result}`);
 	}
 	const breaks = failed.filter(f => !since.has(f)), known = [...failed, ...flaky].filter(f => since.has(f)).map(file => ({ file, at: since.get(file) }));
-	return { sha, at, ok: !breaks.length && !problems.length, files: results.reduce((n, r) => n + r.files, 0), breaks, flaky: flaky.filter(f => !since.has(f)), known, problem: problems.join("; ") };
+	return { sha, at, ok: !breaks.length && !problems.length, files: results.reduce((n, r) => n + r.files, 0), breaks, flaky: flaky.filter(f => !since.has(f)), known, problem: problems.join("; "), ...(seed === undefined ? {} : { seed }) };
 }
 
 if (import.meta.main) {

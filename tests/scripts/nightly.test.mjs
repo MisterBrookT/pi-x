@@ -22,6 +22,12 @@ test("green: every shard's files are counted; a file that passed alone is flaky,
 	assert.deepEqual(night({ "own-1": shard({ flaky: [C] }), mac: shard({ files: 2 }) }), { sha: "abc", at: "2026-12-26T20:00:00.000Z", ok: true, files: 7, breaks: [], flaky: [C], known: [], problem: "" });
 });
 
+// tools 2026-12-27: "The nightly's new seed must be in nightly.json and in the issue, so a red night can be replayed."
+test("the property tests' seed is in the night, also when a shard gave no result", () => {
+	assert.equal(night({ "own-1": undefined, "own-2": shard({ seed: 7 }), mac: shard({ seed: 7 }) }).seed, 7);
+	assert.equal("seed" in night({ "own-1": shard() }), false);
+});
+
 test("a break is red and named; a quarantined file that failed is known, with its date, and not red", () => {
 	const n = night({ "own-1": shard({ failed: [B] }), "phi-1": shard({ failed: [A], flaky: [C] }) }, { quarantined: [{ file: A, at: "2026-12-20" }, { file: C, at: "2026-12-21" }] });
 	assert.deepEqual([n.ok, n.breaks, n.known, n.flaky, n.problem], [false, [B], [{ file: A, at: "2026-12-20" }, { file: C, at: "2026-12-21" }], [], ""]);
