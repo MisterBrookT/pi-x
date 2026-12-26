@@ -42,9 +42,19 @@ const MSG = "phi-chat";
 /** Sessions that never join chat. */
 const OFF = new Set<string>();
 
+const HOUR_MS = 3_600_000, DAY_MS = 24 * HOUR_MS;
+/** phi 2026-12-26: a session opened after 12 days took its old mail as new work. Mail that waited over an hour says when it was sent. */
+function sentLine(at: number | undefined, now: number): string {
+  if (!at || now - at <= HOUR_MS) return "";
+  const days = Math.floor((now - at) / DAY_MS), n = days || Math.floor((now - at) / HOUR_MS);
+  return `, sent ${new Date(at).toLocaleString("sv-SE").slice(5, 16)}, ${n} ${days ? "day" : "hour"}${n > 1 ? "s" : ""} ago`;
+}
+/** Mail that is all over a day old is shown and starts no turn. */
+const allOld = (sentAt: (number | undefined)[]) => sentAt.every(at => !!at && Date.now() - at > DAY_MS);
+
 /** brook 11-10: the delivered text is the sender, the message and one short line. No thread ids. */
-export function format(n: Pick<Note, "from" | "text">): string {
-  return `[chat from "${n.from}"]\n\n${n.text}\n\n${replyLine(n.from)}`;
+export function format(n: Pick<Note, "from" | "text"> & { at?: number }, now = Date.now()): string {
+  return `[chat from "${n.from}"${sentLine(n.at, now)}]\n\n${n.text}\n\n${replyLine(n.from)}`;
 }
 // brook 12-15 (coordination review 2b): the message's kind (done/fyi vs ask) says whether a reply is wanted.
 const replyLine = (from: string) => `(reply: chat send to="${from}")`;
@@ -68,15 +78,18 @@ export default function (pi: ExtensionAPI) {
   const bridge = hostBridge<ChatHost>("chat");
   const host = () => bridge.get();
   bridge.bind(pi);
-  keepMessages(pi);
+  keepMessages(pi, list => {
+    const note = (k: (typeof list)[number]) => k.m.customType === MSG ? k.m.details as Note : undefined, old = allOld(list.map(k => note(k)?.at));
+    return list.map(k => { const n = note(k); return n ? { ...k, m: { ...k.m, content: format(n) }, o: old ? { triggerTurn: false } : k.o } : k; });
+  });
   let me: Peer | undefined;
   let room: ReturnType<typeof join_> | undefined;
   let sent: (Note & { to: string }) | undefined;  // last message sent, rendered as a bubble in this pane
 
   let timer: ReturnType<typeof setInterval> | undefined;
   let working = false;
-  const receive = (n: Note) => {
-    talkVia(pi)({ customType: MSG, display: true, details: { ...n, kept: n.id }, content: format(n) }, DELIVERY);
+  const receive = (n: Note, mail: Note[]) => {
+    talkVia(pi)({ customType: MSG, display: true, details: { ...n, kept: n.id }, content: format(n) }, allOld(mail.map(m => m.at)) ? { triggerTurn: false } : DELIVERY);
   };
 
   // /talk (brook 11-08): hold job reports and session replies while brook talks here; /talk again lets them in.
