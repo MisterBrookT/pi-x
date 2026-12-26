@@ -64,6 +64,7 @@ Everything is in `~/.phi/proactive/`; the settings are `foryou` in `~/.phi/confi
 | `~/.phi/boards/<name>.json`, `.png` | json, image | a board's strokes and its picture | `board/hub.ts` |
 | `~/.phi/slots/heavy-<n>` | json | who holds a slot for a heavy command | `job/slots.ts` |
 | `phi-jobs/` in the temp folder | files | a pid and a json file per running job, removed when it ends | `job/memory.ts` |
+| `~/.pix/jobs/<session id>/<job>/` (`PIX_HOME`) | files | a job's command, pid, output and exit code; readable by you only; deleted 7 days after its result was told | `job/disk.ts`, `job/left.ts` |
 | `~/.pix/releases/<commit>/`, `~/.pix/deps/<hash>/` | folders | one folder per kept version, with the provider names it registers in `.providers` (`--back` refuses a version without one the config names); the dependencies that versions with the same `package-lock.json` share, deleted with the last of them | `scripts/update.mjs` |
 | `~/.pix/run/<pid>.json`, `~/.pix/follow.json`, `~/.pix/logs/merge-to-sessions.jsonl` | json | the pi-x and Pi version each session runs and whether something holds its reload, the follower's state, how long each version took | `update/index.ts`, `scripts/follow.mjs`, `update/times.ts` |
 | `~/.pi/agent/extensions/subagent/config.json` | json | our settings for pi-subagents | `subagents/subagent-settings.ts` |

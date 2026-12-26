@@ -1,7 +1,7 @@
 // @area tools @speed commit
 import assert from "node:assert/strict";
 import test from "node:test";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { realpathSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,7 @@ import { testTmux } from "../helpers/tmux-socket.mjs";
 const root = realpathSync(mkdtempSync(join(tmpdir(), "phi-restart-")));
 for (const k of ["HOME", "PHI_HOME", "PI_CODING_AGENT_DIR", "PHI_CHAT_DIR"]) { process.env[k] = join(root, k.toLowerCase()); mkdirSync(process.env[k]); }
 const { restart } = await import("../../plugins/session/restart.ts");
+const { jobsRoot } = await import("../../plugins/job/disk.ts");
 process.env.PATH = `${root}:${process.env.PATH}`;
 process.env.SHELL = "/bin/sh";
 const { socket, tmux } = testTmux(test); // stops the server when the file is done
@@ -71,6 +72,18 @@ test("restart resumes by saved file path when header cwd is a symlink", { skip: 
 	assert.equal(peer().envRole, "");
 	assert.equal(peer().envParent, identity.parent);
 	assert.equal(peer().session, id);
+	// The board says busy while a job runs. Only a job that goes on by itself lets the restart through.
+	const busy = () => writeFileSync(file, JSON.stringify({ ...peer(), status: "busy" }));
+	activity = {}; busy();
+	await assert.rejects(restart(name, caller, false, opts), /busy on chat board/);
+	const sleeper = spawn("sleep", ["60"], { stdio: "ignore" }), job = join(jobsRoot(), id, "1-x"); test.after(() => { sleeper.kill(); });
+	mkdirSync(job, { recursive: true });
+	writeFileSync(join(job, "job.json"), JSON.stringify({ id: "1", command: "sleep 60", cwd, started: Date.now(), began: Date.now() }));
+	writeFileSync(join(job, "pid"), `${sleeper.pid} \n`);
+	activity = { jobList: [{ id: "1", state: "running" }] };
+	const beforeJob = peer().pid;
+	assert.doesNotMatch(await restart(name, caller, false, opts), /Forced/);
+	assert.notEqual(peer().pid, beforeJob);
 	activity = {};
 	frozen = peer().pid;
 	await assert.rejects(restart(name, caller, false, { ...opts, timeoutMs: 500 }), /not confirmed/);

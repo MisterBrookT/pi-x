@@ -115,7 +115,7 @@ test("one small tool returns before completion and wakes once with stdout and st
 	assert.match(h.tool.description, /ends, its result wakes the session/);
 	assert.doesNotMatch(h.tool.description, /one shared check covers every open wait/);
 	assert.match(h.checkTool.description, /Set the next check for everything open \(jobs, subagents, sessions\) in N minutes/);
-	assert.match(h.tool.description, /kept across \/reload, stopped on exit/);
+	assert.match(h.tool.description, /kept across reloads and restarts of Pi, stopped on quit/);
 	assert.match(h.tool.description, /No stdin.*bash-only extension hooks/);
 	assert.doesNotMatch(h.tool.description, /do other work|do not poll|start requires command/);
 	assert.match(h.tool.parameters.properties.command.description, /required for start/);

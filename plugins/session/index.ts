@@ -256,7 +256,7 @@ export default function sessionExtension(pi: ExtensionAPI, deps: SessionDeps = {
 		parameters: Type.Object({
 			action: StringEnum(["start", "assign", "list", "drop", "end", "restart"] as const),
 			name: Type.Optional(Type.String({ minLength: 1, maxLength: 40, description: "start: the new board name. assign, drop, restart: a session's board name." })),
-			force: Type.Optional(Type.Boolean({ description: "restart: interrupt a turn and risk losing running jobs and workers." })),
+			force: Type.Optional(Type.Boolean({ description: "restart: interrupt a turn and risk losing running workers." })),
 			cwd: Type.Optional(Type.String({ description: "start: its working directory." })),
 			role: Type.Optional(StringEnum(["plain", "meta", "desk"] as const)),
 			brief: Type.Optional(Type.String({ description: "start: the first prompt." })),

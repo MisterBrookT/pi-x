@@ -2,7 +2,7 @@
 // at once across the whole Mac, jobs and plain bash alike. A slot is a lock file ~/.phi/slots/heavy-<n> (created with
 // O_EXCL) holding the owner's pid, session and command; a slot whose pid is dead is stale and freed. A heavy command
 // that finds every slot busy waits and says who holds them; light commands never touch the slots.
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
@@ -14,7 +14,8 @@ export const isHeavy = (cmd: string) => HEAVY.test(cmd);
 const heavyLabel = (cmd: string) => (HEAVY.exec(cmd)?.[0] ?? cmd).replace(/^[;&|(\s]+/, "").replace(/^(?:\w+=\S*\s+|nice\s+(?:-n\s*\d+\s+)?|npx\s+(?:-y\s+)?)*/, "").replace(/\s+/g, " ").replace(/^node\s+.*--test$/, "node --test").slice(0, 30);
 
 export type Holder = { pid: number; session: string; cmd: string; at: number };
-export type Slot = { release(): void; waitedMs: number; holders: Holder[] };
+/** `hand`: the slot is held by this process from now on, a job's shell: it stays held when Pi ends, and is free when the job is over. */
+export type Slot = { release(): void; hand(pid: number): void; waitedMs: number; holders: Holder[] };
 const slotsDir = () => join(getAgentDir(), "slots");
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; } };
 
@@ -47,7 +48,14 @@ export async function takeSlot(o: { cmd: string; session: string; n: number; tim
 	let told = false, holders: Holder[] = [];
 	for (;;) {
 		const r = tryTake(me, o.n, o.dir);
-		if (r.path) { const path = r.path; let done = false; return { waitedMs: now() - t0, holders, release: () => { if (done) return; done = true; if (read(path)?.at === me.at && read(path)?.pid === me.pid) rmSync(path, { force: true }); } }; }
+		if (r.path) {
+			const path = r.path, mine = () => { const h = read(path); return h?.at === me.at && h.pid === me.pid; }; let done = false;
+			return {
+				waitedMs: now() - t0, holders,
+				hand: pid => { if (done || !mine()) return; me.pid = pid; writeFileSync(`${path}.${pid}`, JSON.stringify(me)); renameSync(`${path}.${pid}`, path); },
+				release: () => { if (done) return; done = true; if (mine()) rmSync(path, { force: true }); },
+			};
+		}
 		holders = r.holders;
 		if (!told) { told = true; o.onWait?.(`waiting for a heavy slot: ${holdersText(holders)}`); }
 		if (o.signal?.aborted || (o.timeoutMs !== undefined && now() - t0 >= o.timeoutMs)) return { timedOut: true, holders };

@@ -54,6 +54,8 @@ export default function update(pi: ExtensionAPI, o: UpdateOptions = {}) {
 
 	const mode = o.mode ?? (() => readKnobs().update.reload);
 	const working = () => { const s = backgroundState(pi); return !!s.running || !!s.subagents; };
+	/** Work that a restart would end: helpers, and a job that still waits for its slot. */
+	const ends = () => { const s = backgroundState(pi); return s.running > (s.kept ?? 0) || !!s.subagents; };
 	/** Nothing brook or the agent would lose. A question holds every mode: its answer would be cancelled. So does a message that waits. */
 	const ready = (ctx: ExtensionContext, how: UpdateKnobs["reload"]) => {
 		if (openQuestions().length || ctx.hasPendingMessages()) return false;
@@ -82,7 +84,7 @@ export default function update(pi: ExtensionAPI, o: UpdateOptions = {}) {
 		const cut = inTurn, draft = ctx.ui.getEditorText(), file = ctx.sessionManager.getSessionFile();
 		if (cut) { ctx.abort(); await ctx.waitForIdle(); markResume(ctx.sessionManager.getSessionId(), "update"); }
 		if (draft.trim()) process.env[DRAFT] = draft;
-		if (working() || !file || !existsSync(file) || typeof process.execve !== "function") await ctx.reload();
+		if (ends() || !file || !existsSync(file) || typeof process.execve !== "function") await ctx.reload();
 		else (o.restart ?? restartOn)(ctx, file);
 	};
 	const restoreDraft = (ctx: ExtensionContext) => {

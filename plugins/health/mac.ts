@@ -1,6 +1,6 @@
 // /health mac (brook 12-19): CPU load, memory pressure, swap, and who is heavy: every process grouped to the Phi session
 // or job that owns it through the process tree. Owners: Phi processes from the 1-minute proc-usage rows (usage.ts, pid +
-// session name) and job shells from the job guard's pid files (plugins/job/memory.ts writes <tmp>/phi-jobs/phi-job-*.json).
+// session name) and job shells from the job guard (plugins/job/memory.ts writes <tmp>/phi-jobs/phi-job-*.json).
 // A process belongs to its nearest owning ancestor; one with none is grouped by its command.
 // brook 12-19: a session goes by its chat board name ('phi/worker-2', plugins/chat), not a subagent brief's first words;
 // else its session name, else its folder.
@@ -61,7 +61,7 @@ export function macSummary(s: MacSample, cores = 10): { red: boolean; text: stri
 	return { red: s.pressure >= 4 || s.load[0]! > cores * 2, text: `mac: load ${s.load[0]!.toFixed(1)}, memory ${PRESSURE[s.pressure] ?? s.pressure}${g ? `; heaviest ${groupLine(g)}` : ""}` };
 }
 
-/** Phi sessions from the last 3 min of proc-usage rows (named by the board), plus live job shells from their pid files. */
+/** Phi sessions from the last 3 min of proc-usage rows (named by the board), plus live job shells (job/memory.ts). */
 type ProcessRecord = { pid: number; name?: string; session?: string; cwd?: string };
 export type ProcUsage = (since: number) => { at: number; data: ProcessRecord }[];
 const ownerLabel = (d: ProcessRecord) => d.name || d.cwd?.split("/").at(-1) || `pid ${d.pid}`;
@@ -73,7 +73,7 @@ export function readOwners(now = Date.now(), dir = join(tmpdirOf(), "phi-jobs"),
 	const boardName = (d: { pid: number; session?: string }) => (d.session && bySession.get(d.session)) || byPid.get(d.pid);
 	for (const r of procUsage(now - 3 * 60_000)) { const d = r.data; if (d?.pid) out.push({ pid: d.pid, kind: "session", name: boardName(d) || ownerLabel(d) }); }
 	for (const f of existsSync(dir) ? readdirSync(dir).filter(n => /^phi-job-.*\.json$/.test(n)) : []) {
-		try { const j = JSON.parse(readFileSync(join(dir, f), "utf8")); const pid = Number(readFileSync(join(dir, f.replace(/\.json$/, ".pid")), "utf8")); if (pid) out.push({ pid, kind: "job", name: `${j.session ? `${j.session}: ` : ""}${j.label}` }); } catch { /* not started yet or gone */ }
+		try { const j = JSON.parse(readFileSync(join(dir, f), "utf8")); if (j.pid) out.push({ pid: j.pid, kind: "job", name: `${j.session ? `${j.session}: ` : ""}${j.label}` }); } catch { /* gone */ }
 	}
 	return out;
 }
