@@ -5,11 +5,11 @@
 // running jobs or helpers reloads in place, because a restart would end them. phi does the same
 // for its own link, so whoever asks first leaves a note and the other side does not ask too.
 import { existsSync, mkdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { VERSION, type ExtensionAPI, type ExtensionCommandContext, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { markResume } from "../resume/index.ts";
+import { pixHome } from "../shared/phi-home.ts";
 import { backgroundState } from "../shared/background-state.ts";
 import { readKnobs } from "../shared/config.ts";
 import { quietly } from "../shared/host-services.ts";
@@ -44,7 +44,7 @@ function restartOn(ctx: ExtensionContext, file: string): void {
 }
 
 export default function update(pi: ExtensionAPI, o: UpdateOptions = {}) {
-	const home = o.home ?? process.env.PIX_HOME ?? join(homedir(), ".pix"), root = o.root ?? ROOT, now = o.now ?? Date.now;
+	const home = o.home ?? pixHome(), root = o.root ?? ROOT, now = o.now ?? Date.now;
 	// Only code that runs from a version folder takes part; a checkout or an npm install does not.
 	if (dirname(root) !== real(join(home, "releases"))) return;
 	const self = {}, open = shared[OPEN] ??= new Set(), record = join(home, "run", `${process.pid}.json`);

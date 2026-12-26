@@ -11,14 +11,14 @@ import { withoutPreload } from "../../scripts/preload-check.mjs";
 
 const root = join(import.meta.dirname, "../.."), helper = join(root, "tests/helpers/hermetic.mjs"), real = userInfo().homedir;
 const env = { ...process.env, HOME: real };
-for (const k of Object.keys(env)) if (/^PHI_|^PI_CODING_AGENT_DIR$|^NODE_TEST_CONTEXT$|^NODE_OPTIONS$/.test(k)) delete env[k];
+for (const k of Object.keys(env)) if (/^PHI_|^PIX_HOME$|^PI_CODING_AGENT_DIR$|^NODE_TEST_CONTEXT$|^NODE_OPTIONS$/.test(k)) delete env[k];
 
 test("a test process may not use the real ~/.phi or ~/.pi/agent; with the preload, or outside a test, nothing changes", t => {
 	const dir = mkdtempSync(join(tmpdir(), "home-guard-")), file = join(dir, "plain.test.mjs");
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const run = (code, args = [], more = {}) => { writeFileSync(file, code); return spawnSync(process.execPath, [...args, "--test", file], { env: { ...env, ...more }, encoding: "utf8" }); };
 	const use = name => `import { ${name} } from ${JSON.stringify(join(root, "plugins/shared/phi-home.ts"))}; console.log("home=" + ${name}());`;
-	for (const [name, home] of [["phiHome", ".phi"], ["userPhi", ".phi"], ["agentHome", ".pi/agent"], ["userAgent", ".pi/agent"]]) {
+	for (const [name, home] of [["phiHome", ".phi"], ["userPhi", ".phi"], ["agentHome", ".pi/agent"], ["userAgent", ".pi/agent"], ["pixHome", ".pix"]]) {
 		const plain = run(use(name)); assert.equal(plain.status, 1, name);
 		assert.ok(plain.stdout.includes(`may not use the real ~/${home}: run it with node --import ./tests/helpers/hermetic.mjs`), plain.stdout);
 		assert.equal(run(use(name), ["--import", helper]).status, 0, name);
@@ -26,6 +26,8 @@ test("a test process may not use the real ~/.phi or ~/.pi/agent; with the preloa
 		assert.equal(normal.stdout.trim(), `home=${join(real, home)}`, normal.stderr);
 	}
 	assert.equal(run(use("phiHome"), [], { PHI_HOME: join(dir, "p") }).status, 0, "a home of its own");
+	assert.equal(run(use("pixHome"), [], { PIX_HOME: join(dir, "x") }).status, 0, "a ~/.pix of its own");
+	assert.equal(run(use("pixHome"), ["--import", helper], { PIX_HOME: join(real, ".pix") }).status, 0, "the preload drops an inherited PIX_HOME");
 });
 
 test("the writers a test reaches first refuse too: account, chat, 4u, health and usage", t => {
@@ -36,11 +38,13 @@ test("the writers a test reaches first refuse too: account, chat, 4u, health and
 		account: 'const { nativeStore } = await import("ROOT/plugins/account/native-store.ts"); nativeStore.dir();',
 		chat: 'const { chatRoot } = await import("ROOT/plugins/chat/chat.ts"); chatRoot();',
 		"4u": 'const { paths } = await import("ROOT/plugins/foryou/proactive.ts"); paths();',
+		jobs: 'const { jobsRoot } = await import("ROOT/plugins/job/disk.ts"); jobsRoot();',
+		update: 'const { default: update } = await import("ROOT/plugins/update/index.ts"); update({});',
 		health: 'const { fileWarned } = await import("ROOT/plugins/health/rules.ts"); fileWarned();',
 	})) {
 		writeFileSync(file, `import test from "node:test"; test("x", async () => { ${code.replaceAll("ROOT", root)} });`);
 		const r = spawnSync(process.execPath, ["--test", file], { env, encoding: "utf8" });
-		assert.equal(r.status, 1, what); assert.match(r.stdout, /a test may not use the real ~\/\.(phi|pi\/agent)/, what);
+		assert.equal(r.status, 1, what); assert.match(r.stdout, /a test may not use the real ~\/\.(phi|pix|pi\/agent)/, what);
 	}
 });
 

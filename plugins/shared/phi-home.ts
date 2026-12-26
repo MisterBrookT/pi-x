@@ -15,6 +15,8 @@ export const phiHome = (env: NodeJS.ProcessEnv = process.env): string => notReal
 /** ~/.phi and ~/.pi/agent of the user, whatever PHI_HOME and PI_CODING_AGENT_DIR say. */
 export const userPhi = (home = homedir()): string => notReal(join(home, ".phi"), ".phi");
 export const userAgent = (home = homedir()): string => notReal(join(home, ".pi/agent"), ".pi/agent");
+/** pi-x's own folder (versions, jobs): PIX_HOME, else ~/.pix. */
+export const pixHome = (env: NodeJS.ProcessEnv = process.env): string => notReal(env.PIX_HOME || join(homedir(), ".pix"), ".pix");
 /** Pi's agent folder: PI_CODING_AGENT_DIR, else ~/.pi/agent. */
 export const agentHome = (env: NodeJS.ProcessEnv = process.env, home = homedir()): string => notReal(env.PI_CODING_AGENT_DIR || join(home, ".pi/agent"), ".pi/agent");
 

@@ -2,9 +2,8 @@
 // Opus 5.6, and one session stayed on an old release for days). Named once per session: what is old and where it was started.
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { homedir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
-import { phiHome } from "../shared/phi-home.ts";
+import { phiHome, pixHome } from "../shared/phi-home.ts";
 import { kvGet, kvSet } from "../shared/phidb.ts";
 
 /** Sessions move by themselves within minutes; one that has not after this long does not. */
@@ -87,7 +86,7 @@ function tellOf(found: string[]): string {
 }
 
 export async function checkOldVersions(o: OldVersionsOptions = {}): Promise<{ fail?: string; run?: string }> {
-	const now = o.now ?? Date.now(), pix = o.pix ?? process.env.PIX_HOME ?? join(homedir(), ".pix"), phi = o.phi ?? phiHome();
+	const now = o.now ?? Date.now(), pix = o.pix ?? pixHome(), phi = o.phi ?? phiHome();
 	const live = { pi: piOf(o.piPackage ?? installedPi()), pix: liveOf(pix), phi: liveOf(phi) };
 	const all = sessions(join(pix, "run"), o.alive ?? isAlive).map(r => {
 		const releases = [...behind("pi-x", r.root, live.pix), ...behind("phi", json<Row>(join(phi, "run", `${r.pid}.json`))?.root, live.phi)];
