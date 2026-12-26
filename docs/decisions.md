@@ -1,4 +1,4 @@
-# Decisions (phi-personal)
+# Decisions (pix)
 
 Why the personal plugins are the way they are. Same rules as the base's docs/decisions.md: new entries at the bottom, never edit an old one.
 
@@ -48,9 +48,9 @@ Why the personal plugins are the way they are. Same rules as the base's docs/dec
 - **Cost:** a wrong culprit sends the task to the wrong session; that session says so on the issue.
 - **Rollback:** revert the pull request; the issues are still written.
 
-## 2026-12-26: pi-x's night runs on GitHub, not on the Mac
+## 2026-12-26: pix's night runs on GitHub, not on the Mac
 
-- **Decision:** `.github/workflows/nightly.yml` runs the whole nightly tier at 03:43 China time in test.yml's shards, plus the checks, plus the `@mac` files on a macOS machine. Its last job writes one `nightly.json` and keeps `tests/quarantine.json` current by a pull request. The health runner on the Mac reads the result; issues, tasks and alerts still start there. The Mac's own job for pi-x is gone.
+- **Decision:** `.github/workflows/nightly.yml` runs the whole nightly tier at 03:43 China time in test.yml's shards, plus the checks, plus the `@mac` files on a macOS machine. Its last job writes one `nightly.json` and keeps `tests/quarantine.json` current by a pull request. The health runner on the Mac reads the result; issues, tasks and alerts still start there. The Mac's own job for pix is gone.
 - **Why:** a full suite loads brook's Mac for up to an hour and needs it awake.
 - **Cost:** no culprit search. A test that skips itself off macOS runs only in an `@mac` file; `tests/scripts/nightly.test.mjs` checks that.
 - **Rollback:** revert the pull request; phi's Mac night still runs this suite until phi moves too.

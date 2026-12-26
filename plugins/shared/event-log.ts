@@ -1,4 +1,4 @@
-// pi-x's own copy of the parts it uses from phi's state/index.ts (2026-12-25): same folder, same line format.
+// pix's own copy of the parts it uses from phi's state/index.ts (2026-12-25): same folder, same line format.
 // state: the one system-wide event log (brook 11-06; envelope agreed with news-infra, mlkit/events.py is the Python twin).
 // Path: $STATE_EVENTS (default ~/.phi/state/events on the Mac, ~/.cache/mlkit/events elsewhere, as in mlkit)/<kind>/<subject>.jsonl, append-only, one write per line.
 // Line: {v:1, ts:<unix s>, id, host, kind, subject, part|null, event, source, ...fields}. Unknown = null, never 0.

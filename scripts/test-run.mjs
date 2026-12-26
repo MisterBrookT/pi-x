@@ -1,5 +1,5 @@
 // Runs test files, each in its own `node --test` process with tests/helpers/hermetic.mjs preloaded; scripts/test.mjs picks them.
-// pi-x's own copy of the parts it uses from phi's scripts/test-run.mjs (2026-12-25), so its tests need no phi checkout.
+// pix's own copy of the parts it uses from phi's scripts/test-run.mjs (2026-12-25), so its tests need no phi checkout.
 // Rows {at, name, ms, ok, cpuMs, rssMb} go to ~/.phi/timings.jsonl, which phi's runner writes too.
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";

@@ -1,4 +1,4 @@
-// pi-x's own copy of phi's plugins/core/fast-mode.ts (2026-12-25): the same shared keys, so both see one state when phi is there.
+// pix's own copy of phi's plugins/core/fast-mode.ts (2026-12-25): the same shared keys, so both see one state when phi is there.
 import { kvGet, kvSet } from "./phidb.ts";
 import { configParts } from "./config.ts";
 import { currentKey, currentProvider } from "./provider-ids.ts";

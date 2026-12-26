@@ -39,7 +39,7 @@ export async function look(d) {
 	if (r.code === 0) {
 		d.save({ seen: sha }); d.log(`${sha.slice(0, 12)} is live\n${text}`);
 		const half = text.split("\n").filter(l => /\bNOT\b/.test(l)); // live, but the hub or the 4u service did not follow
-		if (half.length) await d.tell(sha, `pi-x ${sha.slice(0, 12)} is live, but: ${half.join(" ")}`);
+		if (half.length) await d.tell(sha, `pix ${sha.slice(0, 12)} is live, but: ${half.join(" ")}`);
 		return "updated";
 	}
 	if (/another update is running/.test(text)) return "busy";
@@ -47,7 +47,7 @@ export async function look(d) {
 	d.log(`${sha.slice(0, 12)} failed, try ${tries}: ${why}`);
 	if (tries < TRIES) { d.save({ ...s, sha, tries }); return "failed"; }
 	// Told first: when that fails, the next look tries again.
-	await d.tell(sha, `pi-x ${sha.slice(0, 12)} did not go live, ${live} stays: ${why}`);
+	await d.tell(sha, `pix ${sha.slice(0, 12)} did not go live, ${live} stays: ${why}`);
 	d.save({ seen: sha }); return "given up";
 }
 
@@ -68,7 +68,7 @@ async function real() {
 }
 async function alertOwner(from, key, text) {
 	const { deliverAlert } = await import("../plugins/chat/alert.ts"), { readOwners, repoOwner } = await import("../plugins/health/owners.ts");
-	await deliverAlert({ to: repoOwner(readOwners(), "pi-x"), from, key, text });
+	await deliverAlert({ to: repoOwner(readOwners(), "pix"), from, key, text });
 }
 /** The Pi the tests run on (pi-pin.mjs), after the look at main: a problem there never holds an update. */
 async function pin() {

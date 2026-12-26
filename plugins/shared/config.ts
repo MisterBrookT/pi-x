@@ -1,4 +1,4 @@
-// ~/.phi/config.json, the one file a person edits. phi and pi-x share it, each with its own reader: pi-x owns `accounts`,
+// ~/.phi/config.json, the one file a person edits. phi and pix share it, each with its own reader: pix owns `accounts`,
 // `routing`, `models`, `foryou`, `agents` and its plugins' knobs; phi owns `remote`, `release`, `inspector` and the knobs `ui`,
 // `page` and `reload`. Each checks only its own keys and keeps the rest on a write (tests/shared/config.test.mjs runs both on
 // one file).
@@ -57,7 +57,7 @@ const KNOBS: Record<string, Node> = Object.assign({}, ...configParts.map(p => p.
 const MODELS: Record<string, Node> = Object.fromEntries(Object.keys(ROLES).map(r => [r, model(r)]));
 const FIELDS: Record<string, Node> = Object.assign({}, ...configParts.map(p => p.fields));
 
-/** The keys pi-x owns, checked. Anything else at the top, in `knobs` or in `models` is phi's or a plugin's that is not installed. */
+/** The keys pix owns, checked. Anything else at the top, in `knobs` or in `models` is phi's or a plugin's that is not installed. */
 function own(raw: unknown): Record<string, unknown> {
 	const { knobs, models } = object(raw, "");
 	return { ...(knobs === undefined ? {} : { knobs: pick(KNOBS, knobs, "knobs") }), ...(models === undefined ? {} : { models: pick(MODELS, models, "models") }), ...pick(FIELDS, raw, "") };

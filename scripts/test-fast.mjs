@@ -2,7 +2,7 @@
 // phi-personal. Local = fast unit tests for the changed files only; anything that starts a browser, a hub, a Pi or tmux is
 // CI-only. Mark tests by what they start (detect it from imports/helpers, not a hand list that drifts)."
 // starts(file) reads the test and every helper or script it imports (through chains) for what it launches; localPick
-// keeps the files that start nothing and ran <= FAST_S at their median (~/.phi/timings.jsonl). Shared by phi-personal.
+// keeps the files that start nothing and ran <= FAST_S at their median (~/.phi/timings.jsonl). Shared by pix.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { importsOf } from "./test-select.mjs";

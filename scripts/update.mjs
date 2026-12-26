@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// pi-x's own update, without phi (separate.md, 2026-12-25): one folder per version and a link that Pi's settings name.
+// pix's own update, without phi (separate.md, 2026-12-25): one folder per version and a link that Pi's settings name.
 //   node scripts/update.mjs [commit]        build that commit (default: main's newest), check it, switch ~/.pix/live to it
 //   node scripts/update.mjs --back [commit] switch back to the version before (or to a kept one); needs neither Pi nor npm;
 //                                           stops when a job runs that the older version cannot follow, unless --force
@@ -196,7 +196,7 @@ function newPid(pid, before, sleep) {
 	return undefined;
 }
 
-/** phi's hub loads pi-x's web parts at its start. When Pi runs pi-x from this link and phi is there, phi renews its hub. A scratch
+/** phi's hub loads pix's web parts at its start. When Pi runs pix from this link and phi is there, phi renews its hub. A scratch
  *  home is not in Pi's settings, so it never touches the real hub. -> what happened, or undefined. A failure never fails the update. */
 export function renewHub(home, o = {}) {
 	const agent = o.agent ?? process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), phi = o.phi ?? join(homedir(), ".phi/live/scripts/phi.mjs");

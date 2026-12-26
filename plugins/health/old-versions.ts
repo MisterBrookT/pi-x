@@ -89,7 +89,7 @@ export async function checkOldVersions(o: OldVersionsOptions = {}): Promise<{ fa
 	const now = o.now ?? Date.now(), pix = o.pix ?? pixHome(), phi = o.phi ?? phiHome();
 	const live = { pi: piOf(o.piPackage ?? installedPi()), pix: liveOf(pix), phi: liveOf(phi) };
 	const all = sessions(join(pix, "run"), o.alive ?? isAlive).map(r => {
-		const releases = [...behind("pi-x", r.root, live.pix), ...behind("phi", json<Row>(join(phi, "run", `${r.pid}.json`))?.root, live.phi)];
+		const releases = [...behind("pix", r.root, live.pix), ...behind("phi", json<Row>(join(phi, "run", `${r.pid}.json`))?.root, live.phi)];
 		const pi = r.pi && live.pi && older(r.pi, live.pi.version) ? [{ id: `Pi ${r.pi}`, text: `Pi ${r.pi}, installed ${live.pi.version}`, at: live.pi.at }] : [];
 		return { r, name: r.name || String(r.pid), loadedAt: r.loadedAt ?? 0, old: [...pi, ...releases], reloads: releases.length > 0 };
 	});
@@ -100,7 +100,9 @@ export async function checkOldVersions(o: OldVersionsOptions = {}): Promise<{ fa
 		// One part an hour behind names the session, with all its old parts.
 		return old.some(x => now - since[name]![x.id]! >= SETTLE_MS) ? [{ ids: old.map(x => `${name} ${x.id}`), text: `${r.name || "a session"} (${(o.startedBy ?? parentProgram)(r.pid)}, pid ${r.pid}): ${old.map(x => x.text).join("; ")}` }] : [];
 	});
-	const told = kvGet<Told | null>(KEY, null) ?? { ids: [], text: "", run: "" };
+	const saved = kvGet<Told | null>(KEY, null) ?? { ids: [], text: "", run: "" };
+	// Before 2026-12-27 pix was saved as "pi-x": the same version, already named.
+	const told: Told = { ...saved, ids: saved.ids.map(id => id.replace(/ pi-x (\S+)$/, " pix $1")) };
 	// Named once: a restart, a newer release or another part falling behind is no news while it still runs a version already named.
 	const news = found.filter(x => !x.ids.some(id => told.ids.includes(id)));
 	if (!news.length) {

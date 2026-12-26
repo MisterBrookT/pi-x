@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // brook 2026-12-10 (repo split follow-up): "phi-personal checks: reuse the base's lint (eslint config), knip, type baseline
 // and file-size checks by importing them from the pinned base, so there's one source, not copies." The code of the four
-// checks lives here; the base's tests (flow-eslint, flow-knip, flow-types, file-size) and a package (phi-personal, which
+// checks lives here; the base's tests (flow-eslint, flow-knip, flow-types, file-size) and a package (pix, which
 // runs this file from its pinned base) call the same functions on their own repo dir and baseline files:
 //   eslint     eslint.config.mjs of the repo (a package re-exports the base's), its eslint-suppressions.json
 //   file-size  tests/file-size-baseline.json (scripts/file-size.mjs, counted by the base's max-lines rule)

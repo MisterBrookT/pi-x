@@ -19,7 +19,7 @@ type Deliver = (r: { to: string; from: string; key: string; text: string; run?: 
 /** Session id -> board name and its lead's board name (undefined when unknown). */
 export type Route = (session: string) => Promise<{ name?: string; lead?: string }>;
 
-/** The repos scanned: phi and pi-x, slugs from knobs.dev.repos. */
+/** The repos scanned: phi and pix, slugs from knobs.dev.repos. */
 const BUILD_REPOS = ["phi", ...repoNames("pix")];
 export const STATE = "build-scan", REFUSAL = "release-refusal";
 const AT = "build-scan-at", SEEN = "build-refusal-seen";

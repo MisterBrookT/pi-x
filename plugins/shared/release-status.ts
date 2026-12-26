@@ -1,4 +1,4 @@
-// pi-x's own copy of the parts it uses from phi's scripts/release-status.ts (2026-12-25): read only, phi writes these records.
+// pix's own copy of the parts it uses from phi's scripts/release-status.ts (2026-12-25): read only, phi writes these records.
 import { lstatSync, readlinkSync } from "node:fs";
 import { basename, join } from "node:path";
 import { phiHome } from "./phi-home.ts";

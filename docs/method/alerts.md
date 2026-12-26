@@ -1,6 +1,6 @@
 # Alerts go to the agent that owns them
 
-An alert is work for an agent, not a line on brook's 4u list. The sender's own config names the owner: `~/.phi/config/owners.json` for pi-x's health checks (format: `plugins/health/owners.ts`), `notify` in its watch files for mlinfra. The owner checks or fixes it.
+An alert is work for an agent, not a line on brook's 4u list. The sender's own config names the owner: `~/.phi/config/owners.json` for pix's health checks (format: `plugins/health/owners.ts`), `notify` in its watch files for mlinfra. The owner checks or fixes it.
 
 ## Send one
 

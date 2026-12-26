@@ -1,4 +1,4 @@
-// pi-x's own copy of phi's plugins/core/message-kinds.ts (2026-12-25): the same shared keys, so both see one state when phi is there.
+// pix's own copy of phi's plugins/core/message-kinds.ts (2026-12-25): the same shared keys, so both see one state when phi is there.
 // brook 12-10 (repo split, PR 2): automatic inputs a plugin writes into a session (4u's "[4u: ...]" batches, reviews,
 // taps) are a message kind it registers here; the base (remote delivery, inject, the phone's message cards) asks the
 // registry and names no plugin. On globalThis: each plugin loads its own copy of this module, and the hub process

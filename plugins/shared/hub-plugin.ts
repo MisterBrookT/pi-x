@@ -1,4 +1,4 @@
-// pi-x's own copy of phi's plugins/core/hub-plugin.ts (2026-12-25): the same shared keys, so both see one state when phi is there.
+// pix's own copy of phi's plugins/core/hub-plugin.ts (2026-12-25): the same shared keys, so both see one state when phi is there.
 // How a feature plugs into the phone hub (plugins/remote): its own API routes, phone events,
 // extra fields on sessions, and which routes the relay may forward. The hub itself names no feature.
 

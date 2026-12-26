@@ -1,4 +1,4 @@
-// Which test files need a phi checkout (separate.md, 2026-12-25): pi-x's own tests run alone and are required; the rest run in
+// Which test files need a phi checkout (separate.md, 2026-12-25): pix's own tests run alone and are required; the rest run in
 // one separate job against phi's newest main (scripts/link-base.mjs). Read from what a test and its helpers import or
 // name, so there is no list to keep: a path in one of phi's folders that this repo does not have itself is phi's.
 import { existsSync, readFileSync, realpathSync } from "node:fs";

@@ -3,7 +3,7 @@
 - **A role** sets a session's prompt, tools and model. Any Pi can use one.
 - **A workflow** moves a goal through fixed steps, each done by a fresh Pi session, a command or a question to you. Code picks the next step, never a model. It needs the Phi app, whose hub runs it.
 
-Both are your own files in the Pi agent folder (`$PI_CODING_AGENT_DIR`, default `~/.pi/agent`). pi-x ships none: without them the only role is `pi`, plain Pi.
+Both are your own files in the Pi agent folder (`$PI_CODING_AGENT_DIR`, default `~/.pi/agent`). pix ships none: without them the only role is `pi`, plain Pi.
 
 ## agents.config.ts
 

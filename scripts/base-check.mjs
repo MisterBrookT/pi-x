@@ -1,4 +1,4 @@
-// New or changed test files must fail on the base's code: one that passes there does not show what the PR changes. pi-x's own
+// New or changed test files must fail on the base's code: one that passes there does not show what the PR changes. pix's own
 // copy of the rule in phi's scripts/test-run.mjs --base-check (tools 2026-12-26). `node scripts/test.mjs --base-check` runs it.
 // Opt out: a line `// @passes-on-base <reason>` added in the same change; one from an older change exempts nothing.
 // It cannot tell why a test fails there, so a file that needs something the base lacks counts as failing.

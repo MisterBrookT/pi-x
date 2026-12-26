@@ -4,7 +4,7 @@
 // (through any chain of imports, `#name` package imports too) or names its path in a string (a test reading a script or
 // a page file as text), every test in the changed file's mirrored test folder (plugins/<p>/<dir>/x.ts -> tests/<p>/<dir>/),
 // plus SMOKE, the repo-wide checks that any change can break. A change to a shared foundation (the hermetic preload, the runner,
-// the lockfile) runs the whole tier. Root-relative paths; `root` is a parameter so phi-personal's runner uses the same code.
+// the lockfile) runs the whole tier. Root-relative paths; `root` is a parameter so pix's runner uses the same code.
 //   node scripts/test-select.mjs [--base <sha>]   print the affected files and why (default base: merge base with origin/main)
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";

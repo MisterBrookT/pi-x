@@ -1,6 +1,6 @@
 # Third-party notices
 
-pi-x composes or references the following projects:
+pix composes or references the following projects:
 
 - [Pi](https://github.com/earendil-works/pi-mono) by Mario Zechner and contributors. The todo and question tools adapt Pi's official MIT-licensed extension examples.
 - [pi-subagents](https://github.com/nicobailon/pi-subagents) by Nico Bailon, MIT. An npm dependency, pinned to 0.90.0 and not patched (license in `node_modules/pi-subagents/LICENSE`); Phi's changes live in its wrapper `plugins/subagents`.
