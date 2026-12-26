@@ -27,11 +27,11 @@ export function promptOrigin(pi: ExtensionAPI) {
 	pi.on("agent_end", () => { direct = false; pending = undefined; });
 	return {
 		direct: () => direct,
-		input(event: { text: string; source: string }, text: string, idle: boolean) {
+		input(event: { text: string; source: string }, idle: boolean) {
 			const fromPhone = event.source === "extension" && phone?.text === event.text && Date.now() <= phone.until;
 			phone = undefined;
 			const source = fromPhone ? "rpc" : event.source;
-			pending = idle && isTyped(event.text, source) ? text : undefined;
+			pending = idle && isTyped(event.text, source) ? event.text : undefined;
 		},
 	};
 }

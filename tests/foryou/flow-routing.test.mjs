@@ -1,8 +1,9 @@
 // @area 4u @speed pr
-// @passes-on-base 12-05 B v2: only tests of removed code (card prefill, trackTurn, fetch streak, card fields) were deleted
+// @passes-on-base 2026-12-26: only drops the use of removed mention code; what it checks is unchanged
 // 4u redesign: memory cards, work context + "to" routing, job cards (nothing runs without brook's tap),
 // the daily pile check, and the judgment log.
 import { fyItems, fySeed } from "../helpers/fy-db.mjs";
+import { loopPrompt } from "../helpers/loop-prompt.mjs";
 import { addLive } from "../helpers/fy-live.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -72,10 +73,9 @@ const sendEditor = async (pi, ctx, text = ctx.ui.editor) => { ctx.ui.editor = ""
 const cardCmd = (pi, ctx) => pi.commands["super+shift+y"].handler(ctx);
 
 test("Mac transcript: Phi's loop prompt is stored as a folded phi-loop message; the model still gets the full text", async () => {
-	const { actPrompt } = await import("../../plugins/foryou/proactive.ts");
 	const pi = fakePi();
 	register(pi, { dir: tmp(), sessions: async () => [], cardPollMs: 60_000 });
-	const text = `brook tapped "Draft reply" on loop a. Do it here.\n\n${actPrompt(loop("a", { title: "确认是否加入这两个" }), "/tmp/p")}`;
+	const text = `brook tapped "Draft reply" on loop a. Do it here.\n\n${loopPrompt(loop("a", { title: "确认是否加入这两个" }))}`;
 	const r = await pi.handlers.input[0]({ type: "input", text, source: "extension" });
 	assert.equal(r.action, "handled");
 	const [m, o] = pi.custom[0];
@@ -101,10 +101,9 @@ test("regression: after the agent asks something, a short reply like 'done' goes
 });
 
 test("Mac: old loop prompts stored as plain user messages are folded when drawn", async () => {
-	const { actPrompt } = await import("../../plugins/foryou/proactive.ts");
 	const pi = fakePi();
 	register(pi, { dir: tmp(), sessions: async () => [], cardPollMs: 60_000 });
-	const md = `brook answered loop a with his own instruction. Do this instead of the suggested step:\nlatter\n\n(The loop, for context:)\n${actPrompt(loop("a", { title: "确认是否加入这两个" }), "/tmp/p")}`;
+	const md = `brook answered loop a with his own instruction. Do this instead of the suggested step:\nlatter\n\n(The loop, for context:)\n${loopPrompt(loop("a", { title: "确认是否加入这两个" }))}`;
 	assert.equal(pi.renderers.md(md, { messageType: "user" }), "↳ loop **确认是否加入这两个**, you: latter");
 	assert.equal(pi.renderers.md("hello", { messageType: "user" }), "hello");
 	assert.equal(pi.renderers.md(md, { messageType: "assistant" }), md);
