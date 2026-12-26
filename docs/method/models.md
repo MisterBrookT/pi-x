@@ -11,7 +11,7 @@ A failure moves only that session. All of it is one pure function, `decide()` in
 flowchart LR
   A[accounts.ts<br/>logins as data] --> D[route-decide<br/>one pure function]
   E[(route-event log<br/>failures)] --> D
-  D --> P1[phi-anthropic<br/>Claude logins]
+  D --> P1[pi-anthropic<br/>Claude logins]
   D --> P2[phi-codex<br/>Codex CLI homes]
   P1 & P2 -- outcome --> E
 ```

@@ -1,5 +1,5 @@
 // @area models @speed pr
-// @passes-on-base env isolation only: the tests fail when node --test inherits PI_SUBAGENT_CHILD (a pi subagent shell), not on a clean base
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 // @passes-on-base 12-10: only removes two cap examples now covered by tests/account/flow-model-window-model.test.mjs
 import "./phi-host.mjs";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
@@ -19,9 +19,12 @@ import { piSession, call, say } from '../helpers/pi-session.mjs';
 import { accountOrder, reportAnswer } from '../../plugins/account/route-log.ts';
 import { logRead as __lr, logClear as __lc } from "../../plugins/shared/phidb.ts";
 import { phiState, seed } from "../helpers/phi-state.mjs";
+import { PROVIDERS } from "../../plugins/shared/provider-ids.ts";
+
+const CLAUDE = PROVIDERS.anthropic.current, CODEX = PROVIDERS.codex.current, AUTO = PROVIDERS.auto.current;
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 // Auto's order is models.yaml auto (brook 12-20 one model rule); [] restores the built-in default list.
-const DEFAULT_CHAIN = ['phi-anthropic/claude-opus-5-5','phi-codex/gpt-6.2-sol'];
+const DEFAULT_CHAIN = [`${CLAUDE}/claude-opus-5-5`,`${CODEX}/gpt-6.2-sol`];
 const { setAutoList } = await import('../helpers/auto-list.mjs');
 const order = list => setAutoList(list.length?list:undefined);
 // The fake stream stands in for the provider's account layer: the first account in order answers with a limit or login failure.
@@ -32,10 +35,10 @@ const limitHit=(model,options)=>{ const id=firstOf(model,options); if(id) report
 
 test('caps every physical model without raising smaller windows',async()=>{
  const { contextLimit } = await import('../../plugins/account/context-cap.ts'); const CONTEXT_LIMIT=contextLimit();
- assert.equal(capContext({provider:'phi-anthropic',id:'claude-opus-5-5',contextWindow:1000000}).contextWindow,CONTEXT_LIMIT);
- assert.equal(capContext({provider:'phi-anthropic',id:'claude-opus-5-5',contextWindow:200000}).contextWindow,200000,'brook 11-15 "minimal (maxcontext, 220k)": never raised');
- assert.equal(capContext({provider:'phi-codex',id:'gpt-x',contextWindow:400000}).contextWindow,CONTEXT_LIMIT,'glob scope');
- assert.equal(capContext({provider:'phi-anthropic',id:'claude-opus-5-5',contextWindow:128000}).contextWindow,128000,'smaller kept');
+ assert.equal(capContext({provider:CLAUDE,id:'claude-opus-5-5',contextWindow:1000000}).contextWindow,CONTEXT_LIMIT);
+ assert.equal(capContext({provider:CLAUDE,id:'claude-opus-5-5',contextWindow:200000}).contextWindow,200000,'brook 11-15 "minimal (maxcontext, 220k)": never raised');
+ assert.equal(capContext({provider:CODEX,id:'gpt-x',contextWindow:400000}).contextWindow,CONTEXT_LIMIT,'glob scope');
+ assert.equal(capContext({provider:CLAUDE,id:'claude-opus-5-5',contextWindow:128000}).contextWindow,128000,'smaller kept');
  assert.equal(capContext({provider:'other',id:'big',contextWindow:1000000}).contextWindow,CONTEXT_LIMIT,'unscoped capped');
 });
 
@@ -47,7 +50,7 @@ test('one failed entry makes exactly one hop; user and tool results are not edit
  order(DEFAULT_CHAIN); t.after(()=>order([]));
  for(const f of ['route.json']) rmSync(join(process.env.PHI_HOME,f),{force:true}); __lc('route-event');
  const handlers={}, sends=[], models=DEFAULT_CHAIN.map(k=>{const [provider,id]=k.split('/');return {provider,id};});
- let model={provider:'phi-auto',id:'auto'}, switches=[], vm;
+ let model={provider:AUTO,id:'auto'}, switches=[], vm;
  register({on:(n,f)=>handlers[n]=f,registerVirtualModel:v=>vm=v,sendMessage:m=>sends.push(m),setModel:async m=>{model=m;switches.push(m);return true;}});
  const ctx={get model(){return model;},sessionManager:{getSessionId:()=>'s1'},modelRegistry:{getAvailable:()=>models,find:(p,id)=>models.find(m=>m.provider===p&&m.id===id)}};
  // One Auto request that the provider answers with a quota error on `account`: route, attempt, receipt, error turn, settle.
@@ -103,14 +106,14 @@ test('real runtime retries existing user and completed tool result, no double to
  scoped([`${first.provider}/${first.id}`,chain[2]]);
  await h.session.reload();
  // A new Pi session starts on Auto (first in enabledModels); the helper starts on a physical model, so pick Auto here.
- await h.session.setModel(h.session.modelRuntime.getModel('phi-auto','auto'));
+ await h.session.setModel(h.session.modelRuntime.getModel(AUTO,'auto'));
  await h.session.modelRuntime?.setRuntimeApiKey?.('openai-codex','test');
  await h.session.prompt('preserve-this-user-message');
  await h.until(()=>h.requests.length===3);
  await h.session.agent.waitForIdle();
  assert.equal(h.requests.length,3, 'tool call, Anthropic failure, Codex success');
  assert.equal(h.session.model.contextWindow,350000,'Auto compaction limit');
- assert.equal(h.session.model.provider,'phi-auto');
+ assert.equal(h.session.model.provider,AUTO);
  assert.equal(h.session.model.id,'auto','selection remains Auto through physical failovers');
  assert.ok(h.session.modelRuntime.getModel('openai-codex','gpt-5.3-codex'),'physical registry preserved');
  assert.equal(h.requests.filter(r=>r.messages.some(m=>m.role==='toolResult'&&JSON.stringify(m).includes('saved-tool-result'))).length>=1,true);
@@ -123,7 +126,7 @@ test('real runtime retries existing user and completed tool result, no double to
  for(let i=0;i<5;i++) await h.session.prompt(`sticky turn ${i}`);
  await h.session.reload();
  for(let i=0;i<5;i++) await h.session.prompt(`after reload ${i}`);
- assert.equal(`${h.session.model.provider}/${h.session.model.id}`,'phi-auto/auto','reload keeps Auto');
+ assert.equal(`${h.session.model.provider}/${h.session.model.id}`,`${AUTO}/auto`,'reload keeps Auto');
  const route=h.sm.getBranch().filter(e=>e.type==='custom'&&e.customType==='phi-model-route').at(-1).data;
  assert.equal(route.effective,'openai-codex/gpt-5.3-codex');
  // The footer reads getContextUsage(); routed physical models are fresh objects per lookup and declared 1M/500K here.
@@ -142,14 +145,14 @@ test('real runtime retries existing user and completed tool result, no double to
 });
 
 test('session start and model picks never change the model, in brook\'s sessions and helper children (brook 11-12 "dont lock, i can select other model"; 11-10: helpers keep their launch model)', async () => {
- const auto={provider:'phi-auto',id:'auto'}, opus={provider:'phi-anthropic',id:'claude-opus-5-5'};
+ const auto={provider:AUTO,id:'auto'}, opus={provider:CLAUDE,id:'claude-opus-5-5'};
  const saved=process.env.PI_SUBAGENT_CHILD;
  try {
   for(const child of [undefined,'1']){
    if(child===undefined) delete process.env.PI_SUBAGENT_CHILD; else process.env.PI_SUBAGENT_CHILD=child;
    const handlers={}, set=[];
    register({on:(n,f)=>handlers[n]=f,sendMessage(){},setModel:async m=>{set.push(m);return true;}});
-   const ctx={model:opus,modelRegistry:{find:p=>p==='phi-auto'?auto:undefined},ui:{}};
+   const ctx={model:opus,modelRegistry:{find:p=>p===AUTO?auto:undefined},ui:{}};
    for(const reason of ['startup','resume','reload']) await handlers.session_start({reason},ctx);
    await handlers.model_select?.({model:opus},ctx);
    assert.deepEqual(set,[],`PI_SUBAGENT_CHILD=${child}`);
@@ -171,7 +174,7 @@ test('real runtime: a refusal with no receipt retries the same model once, quiet
  const first=h.session.modelRuntime.getModels('anthropic')[0];
  scoped([`${first.provider}/${first.id}`,'openai-codex/gpt-5.3-codex']);
  await h.session.reload();
- await h.session.setModel(h.session.modelRuntime.getModel('phi-auto','auto'));
+ await h.session.setModel(h.session.modelRuntime.getModel(AUTO,'auto'));
  const routeFile=join(process.env.PHI_HOME,'route.json'), readRoute=()=>phiState(process.env.PHI_HOME,'route.json'); void routeFile;
  const turn=async(label,reload)=>{
   if(reload) await h.session.reload();
@@ -213,7 +216,7 @@ test('real runtime: a login failure mid-turn moves to the next account on the sa
  // Only Claude accounts here; the codex step names a catalog model too so the order is valid, and has no account.
  scoped([`${first.provider}/${first.id}`,`${first.provider}/${first.id}`]);
  await h.session.reload();
- await h.session.setModel(h.session.modelRuntime.getModel('phi-auto','auto'));
+ await h.session.setModel(h.session.modelRuntime.getModel(AUTO,'auto'));
  await h.session.prompt('go'); await h.until(()=>h.requests.length===3); await h.session.agent.waitForIdle();
  assert.deepEqual(tried,['own','two'],'the second request is offered only the other account');
  const log=routeEvents(process.env.PHI_HOME);
@@ -234,7 +237,7 @@ test('the footer can name Auto\'s model right after a start or reload, before an
  for(const f of ['route.json']) rmSync(join(process.env.PHI_HOME,f),{force:true}); __lc('route-event');
  const handlers={}, bus={}, models=DEFAULT_CHAIN.map(k=>{const [provider,id]=k.split('/');return {provider,id,name:id};});
  register({on:(n,f)=>handlers[n]=f,registerVirtualModel:()=>{},events:{on:(n,f)=>bus[n]=f}});
- const auto={provider:'phi-auto',id:'auto'}, ask=()=>{const q={};bus['phi:auto-model:query'](q);return q.model;};
+ const auto={provider:AUTO,id:'auto'}, ask=()=>{const q={};bus['phi:auto-model:query'](q);return q.model;};
  assert.equal(modelLabel(auto,ask()??auto,'low'),'Auto, low','before the session starts there is nothing to name');
  await handlers.session_start({reason:'reload'},{model:auto,modelRegistry:{find:(p,id)=>models.find(m=>m.provider===p&&m.id===id),getAll:()=>models}});
  assert.equal(modelLabel(auto,ask(),'low'),'Auto: claude-opus-5-5, low');
@@ -270,7 +273,7 @@ test("context limit follows edits to context-limit.json; Auto's window rises wit
 		assert.equal(contextLimit(), 220000);
 		writeFileSync(file, JSON.stringify({ base: 250000 })); utimesSync(file, 2, 2);
 		assert.equal(contextLimit(), 250000);
-		assert.equal(capContext({ provider: "phi-auto", id: "auto", contextWindow: 220000 }).contextWindow, 250000);
+		assert.equal(capContext({ provider: AUTO, id: "auto", contextWindow: 220000 }).contextWindow, 250000);
 	} finally { if (old === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = old; }
 });
 

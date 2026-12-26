@@ -13,7 +13,7 @@ The Claude model list is Pi's own catalog (`pi-ai dist/providers/data/anthropic.
 
 ## Two names
 
-The provider answers as `phi-anthropic` (new data gets it) and `pi-anthropic`, with the same models, login and stream (`plugins/shared/provider-ids.ts`). The second name resolves but is not in the model list. Pi refuses `--model <id>` without a provider when two signed-in providers have that id, so at such a start the second name is registered only once the session has begun. Logins belong to accounts, never to a provider name.
+The provider answers as `pi-anthropic` (new data gets it) and `phi-anthropic` (what older sessions and settings say), with the same models, login and stream (`plugins/shared/provider-ids.ts`). The second name resolves but is not in the model list. Pi refuses `--model <id>` without a provider when two signed-in providers have that id, so at such a start the second name is registered only once the session has begun. Logins belong to accounts, never to a provider name.
 
 ## Login renewal
 

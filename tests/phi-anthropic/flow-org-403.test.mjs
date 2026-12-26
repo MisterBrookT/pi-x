@@ -1,5 +1,5 @@
 // @area models @speed commit
-// @passes-on-base the account pin tests were removed with the pin; the rest is unchanged
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -12,6 +12,9 @@ import { usage, sessionAccounts } from "../../plugins/account/accounts.ts";
 import { isOAuthOrganizationDenied } from "../../plugins/shared/route-outcome.ts";
 import { logRead as __lr, logClear as __lc } from "../../plugins/shared/phidb.ts";
 import { seed } from "../helpers/phi-state.mjs";
+import { PROVIDERS } from "../../plugins/shared/provider-ids.ts";
+
+const CLAUDE = PROVIDERS.anthropic.current;
 delete process.env.PI_SUBAGENT_PARENT_SESSION; // a subagent caller's parent id would route these requests as that seat (brook 11-20)
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 
@@ -36,7 +39,7 @@ if (process.platform === "darwin") {
 }
 const namedAccount = { id: "profile", label: "Profile", configDir: profile };
 const ownAccount = { id: "own", label: "Own" };
-const model = { id: "claude-opus-5-5", api: "anthropic-messages", provider: "phi-anthropic", baseUrl: "https://example.invalid", maxTokens: 1024, contextWindow: 200000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+const model = { id: "claude-opus-5-5", api: "anthropic-messages", provider: CLAUDE, baseUrl: "https://example.invalid", maxTokens: 1024, contextWindow: 200000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
 const denied = JSON.stringify({ type: "error", error: { type: "permission_error", message: "OAuth authentication is currently not allowed for this organization.", details: { error_code: "oauth_not_allowed_for_organization" } } });
 const unrelated = JSON.stringify({ error: { type: "permission_error", message: "Not permitted" } });
 const success = () => new Response('event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":1}}\n\nevent: message_stop\ndata: {"type":"message_stop"}\n\n', { status: 200, headers: { "content-type": "text/event-stream" } });
@@ -134,7 +137,7 @@ test("a picked model: a limit on the first account moves to the next, is logged,
   assert.equal((await run(fetch)).type, "done");
   assert.deepEqual(seen, ["Bearer sk-ant-oat01-profile", "Bearer sk-ant-oat01-own", "Bearer sk-ant-oat01-own"]);
   const [e] = routeEvents(home);
-  assert.deepEqual([e.account, e.kind, e.scope, e.model, Math.round((e.until - e.at) / 1000)], ["profile", "limit", "model", "phi-anthropic/claude-opus-5-5", 120]);
+  assert.deepEqual([e.account, e.kind, e.scope, e.model, Math.round((e.until - e.at) / 1000)], ["profile", "limit", "model", `${CLAUDE}/claude-opus-5-5`, 120]);
   assert.equal(Object.values(usage()).some(u => u.coolUntil), false, "the provider rests no account itself");
 });
 

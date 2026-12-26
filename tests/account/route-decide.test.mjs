@@ -1,5 +1,5 @@
 // @area models @speed commit
-// @passes-on-base config PR 2a: fixture moved from the old accounts.json/knobs form to config.json (strict schema), behavior unchanged
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 // One global Auto route for every session (brook 11-09), now the scoped models with per-session accounts (brook 11-16). Manual picks stay out of it.
 import "./phi-host.mjs";
 import test from "node:test";
@@ -9,13 +9,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { logRead as __lr, logClear as __lc } from "../../plugins/shared/phidb.ts";
 import { phiState, seed } from "../helpers/phi-state.mjs";
+import { PROVIDERS } from "../../plugins/shared/provider-ids.ts";
+
+const CLAUDE = PROVIDERS.anthropic.current, CODEX = PROVIDERS.codex.current, AUTO = PROVIDERS.auto.current;
 const routeEvents = h => __lr("route-event", 0, h).map(r => r.data);
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "route-global-"));
 // The default order: Opus then Sol.
 const agent = process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "route-global-agent-"));
 writeFileSync(join(agent, "settings.json"), "{}"); // explicit scratch scope: no enabledModels, every registered model is eligible
 process.env.PHI_AGY = ""; // no Google row: these accounts are Claude and Codex only
-const DEFAULT_MODELS = [{ model: "phi-anthropic/claude-opus-5-5", family: "claude" }, { model: "phi-codex/gpt-6.2-sol", family: "codex" }];
+const DEFAULT_MODELS = [{ model: `${CLAUDE}/claude-opus-5-5`, family: "claude" }, { model: `${CODEX}/gpt-6.2-sol`, family: "codex" }];
 (await import("../helpers/auto-list.mjs")).setAutoList(DEFAULT_MODELS.map(m => m.model));
 const { default: register, evidence } = await import("../../plugins/account/chain.ts");
 const [OPUS, SOL] = DEFAULT_MODELS.map(s => s.model);
@@ -27,7 +30,7 @@ const routeOf = async (vm, ctx) => (await vm.route({}, ctx)).model;
 test("a manual pick: quota, 5xx and timeout errors never switch the model or write the Auto route", async () => {
 	const handlers = {}, switches = [];
 	register({ on: (n, f) => handlers[n] = f, setModel: async m => switches.push(m) });
-	const ctx = { model: { provider: "phi-anthropic", id: "claude-fable-5-2" }, modelRegistry: { find: () => ({}) } };
+	const ctx = { model: { provider: CLAUDE, id: "claude-fable-5-2" }, modelRegistry: { find: () => ({}) } };
 	for (const errorMessage of ["429 quota exceeded", "500 internal error", "timeout"]) {
 		await handlers.before_agent_start({}, ctx);
 		handlers.turn_end({ message: { role: "assistant", stopReason: "error", errorMessage }, messageEntryId: "failed" }, ctx);
@@ -41,7 +44,7 @@ test("on Auto, 5xx and timeouts never move the route; only a quota error does", 
 	writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own" }, { id: "cx", label: "cx", provider: "codex", dir: process.env.PHI_HOME }] })); writeFileSync(join(process.env.PHI_HOME, "auth.json"), "{}");
 	const handlers = {}; let vm;
 	register({ on: (n, f) => handlers[n] = f, registerVirtualModel: v => vm = v });
-	const ctx = { model: { provider: "phi-auto", id: "auto" }, sessionManager: { getSessionId: () => "s" }, modelRegistry: registry };
+	const ctx = { model: { provider: AUTO, id: "auto" }, sessionManager: { getSessionId: () => "s" }, modelRegistry: registry };
 	const { accountOrder, reportAnswer } = await import("../../plugins/account/route-log.ts");
 	const fam = m => m.provider.includes("codex") ? "codex" : "claude", hit = (m, s, id, scope) => reportAnswer(`${m.provider}/${m.id}`, fam(m), s, id, { kind: "limit", scope });
 	const turn = async errorMessage => {
@@ -77,7 +80,7 @@ test("a reported failure is written at once: kept when the next account answers,
 	writeFileSync(join(home, "config.json"), JSON.stringify({ accounts: [{ id: "a", label: "a" }, { id: "b", label: "b" }, { id: "c", label: "c" }, { id: "cx", label: "cx", provider: "codex", dir: home }] })); writeFileSync(join(home, "auth.json"), "{}");
 	const handlers = {}; let vm;
 	register({ on: (n, f) => handlers[n] = f, registerVirtualModel: v => vm = v });
-	const ctx = { model: { provider: "phi-auto", id: "auto" }, sessionManager: { getSessionId: () => "s2" }, modelRegistry: registry };
+	const ctx = { model: { provider: AUTO, id: "auto" }, sessionManager: { getSessionId: () => "s2" }, modelRegistry: registry };
 	const { accountOrder, reportAnswer } = await import("../../plugins/account/route-log.ts");
 	const fam = m => m.provider.includes("codex") ? "codex" : "claude", hit = (m, s, id, scope) => reportAnswer(`${m.provider}/${m.id}`, fam(m), s, id, { kind: "limit", scope });
 	const { readEvents } = await import("../../plugins/account/route-log.ts");

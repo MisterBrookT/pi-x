@@ -1,4 +1,5 @@
 // @area models @speed pr
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 // brook 2026-12-25 (provider rename): "phi-anthropic registers its provider under BOTH names (same models, auth and stream), so
 // old sessions (phi-anthropic) and new ones (pi-anthropic) both resolve". The list shows each model once, both names send the
 // same login, and one login is renewed once and stored once. Real Pi runtime; made-up sessions, logins and token server only.
@@ -12,6 +13,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fakeClaudeLogin } from "./fake-claude-login.mjs";
+import { PROVIDERS } from "../../plugins/shared/provider-ids.ts";
+
+const CLAUDE = PROVIDERS.anthropic.current, OTHER_CLAUDE = PROVIDERS.anthropic.other;
 delete process.env.PI_SUBAGENT_CHILD; delete process.env.PHI_AGENT; delete process.env.CLAUDE_CONFIG_DIR;
 delete process.env.PHI_ANTHROPIC_API_KEY; delete process.env.PI_ANTHROPIC_API_KEY;
 const home = process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-anthropic-names-")), agent = process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "phi-anthropic-names-agent-"));
@@ -23,7 +27,7 @@ const { claudeKeychainService } = await import("../../plugins/account/accounts.t
 const { default: anthropic, lostPickTarget } = await import("../../plugins/phi-anthropic/index.ts");
 const { claudeAuth } = await import("../../plugins/phi-anthropic/claude-auth.ts");
 const { accountOrder, record } = await import("../../plugins/account/route-log.ts");
-const NAMES = ["phi-anthropic", "pi-anthropic"], ID = "claude-opus-5-5";
+const NAMES = [CLAUDE, OTHER_CLAUDE], ID = "claude-opus-5-5";
 const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 const reply = (provider, content = [{ type: "text", text: "yo" }]) => ({ role: "assistant", provider, model: ID, api: "anthropic-messages", stopReason: "stop", usage, content, timestamp: 2 });
 const registered = async () => { const regs = new Map(); await anthropic({ events: {}, on() {}, registerProvider: c => { regs.set(c.id, c); } }); return regs; };
@@ -49,7 +53,7 @@ for (const provider of NAMES) {
 		const h = await piSession(t, () => ({ content: [{ type: "text", text: "x" }] }), { resume: true, sessionManager, extensions: [anthropic] });
 		assert.equal(`${h.session.model?.provider}/${h.session.model?.id}`, `${provider}/${ID}`);
 		const listed = (await h.session.modelRuntime.getAvailable()).filter(m => NAMES.includes(m.provider));
-		assert.ok(listed.length > 1); assert.ok(listed.every(m => m.provider === "phi-anthropic"));
+		assert.ok(listed.length > 1); assert.ok(listed.every(m => m.provider === CLAUDE));
 		assert.equal(new Set(listed.map(m => m.id)).size, listed.length);
 	});
 }
@@ -64,10 +68,10 @@ test("`pi --model claude-opus-5-5` still finds one provider; the other name foll
 	};
 	delete globalThis[Symbol.for("pix.providers.started")]; // the sessions opened above
 	try {
-		for (const args of [["--model", `pi-anthropic/${ID}`], ["--provider", "pi-anthropic", "--model", ID], ["-c"]]) assert.deepEqual((await load(args)).ids, NAMES, args.join(" "));
+		for (const args of [["--model", `${OTHER_CLAUDE}/${ID}`], ["--provider", OTHER_CLAUDE, "--model", ID], ["-c"]]) assert.deepEqual((await load(args)).ids, NAMES, args.join(" "));
 		for (const args of [["--model", ID], ["--model", "opus-5-5:high"]]) {
 			const pi = await load(args);
-			assert.deepEqual(pi.ids, ["phi-anthropic"], args.join(" "));
+			assert.deepEqual(pi.ids, [CLAUDE], args.join(" "));
 			pi.start(); assert.deepEqual(pi.ids, NAMES);
 			// The same process opens another session (/resume, /reload): a saved pi-anthropic must resolve then.
 			assert.deepEqual((await load(args)).ids, NAMES);
@@ -81,7 +85,7 @@ test("both names have the same models, login and stream, and send the same login
 	assert.deepEqual([...regs.keys()], NAMES);
 	assert.equal(a.streamSimple, b.streamSimple); assert.equal(a.auth, b.auth);
 	assert.deepEqual(a.getModels().map(({ provider, ...m }) => m), b.getModels().map(({ provider, ...m }) => m));
-	assert.ok(b.getModels().every(m => m.provider === "pi-anthropic"));
+	assert.ok(b.getModels().every(m => m.provider === OTHER_CLAUDE));
 	for (const n of NAMES) assert.deepEqual((await send(regs, n)).map(s => s.login), [`Bearer ${LOGIN}`], n);
 });
 
@@ -96,7 +100,7 @@ test("signed thinking stays signed when a session changes between the two names;
 		bodies.push(JSON.stringify([body.system, body.messages]).replace(/cch=\w+/, "")); // a checksum over the random user id
 	}
 	assert.equal(new Set(bodies).size, 1, "the same prompt under each name, so the prompt cache holds");
-	const [{ body }] = await send(regs, "pi-anthropic", history("anthropic"));
+	const [{ body }] = await send(regs, OTHER_CLAUDE, history("anthropic"));
 	assert.equal(body.messages.find(m => m.role === "assistant").content[0].type, "text");
 });
 
@@ -112,8 +116,8 @@ test("the API key: PI_ANTHROPIC_API_KEY first, then PHI_ANTHROPIC_API_KEY", asyn
 });
 
 test("a limit met under one name holds under the other", () => {
-	assert.deepEqual(accountOrder(`pi-anthropic/${ID}`, "claude"), ["x"]);
-	record(home, `phi-anthropic/${ID}`, "x", { kind: "limit", scope: "model" });
+	assert.deepEqual(accountOrder(`${OTHER_CLAUDE}/${ID}`, "claude"), ["x"]);
+	record(home, `${CLAUDE}/${ID}`, "x", { kind: "limit", scope: "model" });
 	for (const n of NAMES) assert.deepEqual(accountOrder(`${n}/${ID}`, "claude"), [], n);
 });
 
@@ -140,7 +144,7 @@ const regs=new Map();await anthropic({events:{},on(){},registerProvider:c=>regs.
 const got=await Promise.all(${JSON.stringify(names)}.map(n=>regs.get(n).auth.apiKey.resolve({signal:new AbortController().signal})));console.log(got.map(g=>g.auth.apiKey).join());`;
 	const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: root, PHI_HOME: phi, PI_CODING_AGENT_DIR: pi, PHI_CLAUDE_TOKEN_URL: `http://127.0.0.1:${server.address().port}/v1/oauth/token` };
 	const run = names => promisify(execFile)(process.execPath, ["--input-type=module", "-e", code(names)], { env, timeout: 30000 }).then(r => r.stdout.trim());
-	assert.deepEqual(await Promise.all([run(NAMES), run(["phi-anthropic"]), run(["pi-anthropic"])]), [`${access("new")},${access("new")}`, access("new"), access("new")]);
+	assert.deepEqual(await Promise.all([run(NAMES), run([CLAUDE]), run([OTHER_CLAUDE])]), [`${access("new")},${access("new")}`, access("new"), access("new")]);
 	assert.deepEqual(asked, ["old"], "one renewal; a second would spend the single-use refresh token");
 	assert.equal(JSON.parse(readFileSync(item, "utf8")).claudeAiOauth.refreshToken, "new");
 	assert.deepEqual(readdirSync(store).map(decodeURIComponent), mac ? [claudeKeychainService(prof)] : [], "no second keychain item");
