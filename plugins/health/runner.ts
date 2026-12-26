@@ -9,6 +9,7 @@ import { diskHints, indexRun, viewsRun } from "./child.ts";
 import { handOutIssues } from "./issue-tasks.ts";
 import { checkLostMessages } from "./lost-messages.ts";
 import { checkDaemon, checkMsgsync } from "./services.ts";
+import { leftJobs } from "../job/left.ts";
 import { checkSessionMemory } from "./session-memory.ts";
 import { devRepos } from "./dev-store.ts";
 import { githubLate, githubNight, readGithubNights } from "./github-nightly.ts";
@@ -150,7 +151,7 @@ export async function healthRun(o: { now?: Date; everyMs?: number; force?: boole
 	if (!o.force && now.getTime() - last < (o.everyMs ?? 9 * 60_000)) return undefined;
 	kvSet("health-run-at", now.getTime());
 	await readGithubNights(devRepos(), now.getTime());
-	const results = [...await runChecks(), ...checkLate(devRepos()), ...checkSessionMemory(now.getTime())];
+	const results = [...await runChecks(), ...checkLate(devRepos()), ...checkSessionMemory(now.getTime()), ...leftJobs(now.getTime())];
 	for (const { source, night } of nights()) await trackNightly({ nightly: () => night }, source);
 	// No list or switched off: /health shows it in red (owners.ts ownersProblem). Anything else is tried again at the next run.
 	await handOutIssues().catch(e => { logAdd("health", { at: now.toISOString(), problem: `issues not handed out: ${(e as Error).message}` }); });
