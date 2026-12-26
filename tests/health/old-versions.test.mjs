@@ -12,7 +12,7 @@ const { kvSet } = await import("../../plugins/shared/phidb.ts");
 const HOUR = 3_600_000;
 
 function world(t) {
-	kvSet("health-old-versions", null);
+	kvSet("health-old-versions", null); kvSet("health-behind-since", null);
 	const base = mkdtempSync(join(tmpdir(), "old-versions-")), now = Date.now(), pix = join(base, "pix"), phi = join(base, "phi"), pkg = join(base, "pi/package.json");
 	for (const d of [pix, phi]) for (const v of ["r1", "r2", "r3"]) mkdirSync(join(d, "releases", v), { recursive: true });
 	for (const d of [pix, phi]) mkdirSync(join(d, "run"));
@@ -78,4 +78,27 @@ test("a named session that is held for a while is not named again, and an alert 
 	w.session(11, "a", { pi: "1.12.0", x: "r1", held: true }); assert.deepEqual(await w.check(), {});
 	w.session(11, "a", { pi: "1.12.0", x: "r1" }); assert.deepEqual(await w.check(), {}, "told before");
 	w.session(12, "b", { pi: "1.10.0" }); const r = await w.check(); assert.match(r.fail, /^1 session .*b \(tmux/);
+});
+
+test("releases 25 minutes apart do not restart the hour: a session left behind is named once, after 60 minutes", async t => {
+	const w = world(t), MIN = 60_000, named = []; w.session(11, "finbench-3", { pi: "1.12.0", x: "r1" });
+	mkdirSync(join(w.pix, "releases/r4"));
+	for (let m = 0; m <= 180; m += 5) {
+		if (m === 0 || m === 25 || m === 50) w.link(w.pix, `r${2 + m / 25}`, -m / 60);
+		const r = await w.check(w.now + m * MIN); if (r.fail && r.run !== named.at(-1)?.run) named.push({ m, ...r });
+	}
+	assert.deepEqual(named.map(n => n.m), [60]); assert.match(named[0].fail, /finbench-3 .*: pi-x r1, live r4/);
+});
+
+test("a session that follows each release starts its hour again each time, also when no check saw it up to date", async t => {
+	const w = world(t), MIN = 60_000; mkdirSync(join(w.pix, "releases/r4"));
+	w.session(11, "a", { pi: "1.12.0", x: "r1" }); w.link(w.pix, "r2", 0); assert.deepEqual(await w.check(), {});
+	w.session(11, "a", { pi: "1.12.0", x: "r2", at: w.now + 40 * MIN }); w.link(w.pix, "r3", -50 / 60);
+	assert.deepEqual(await w.check(w.now + 70 * MIN), {}); assert.match((await w.check(w.now + 110 * MIN)).fail, /pi-x r2, live r3/);
+});
+
+test("the hour goes on while a reload is held and when the session starts again on the same old version", async t => {
+	const w = world(t), MIN = 60_000; w.link(w.pix, "r3", 0); w.session(11, "a", { pi: "1.12.0", x: "r2", held: true });
+	assert.deepEqual(await w.check(), {}); w.end(11); assert.deepEqual(await w.check(w.now + 10 * MIN), {});
+	w.session(21, "a", { pi: "1.12.0", x: "r2", at: w.now + 20 * MIN }); assert.match((await w.check(w.now + 60 * MIN)).fail, /a \(tmux/);
 });
