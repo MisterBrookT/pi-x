@@ -1,4 +1,5 @@
 // @area tools @speed pr
+// @passes-on-base 2026-12-27: density is phi's own key (phi #406); what our reader owns is unchanged
 // brook 2026-12-25 ("do all, autonomous and ambitious": pi-x works without phi): "Give the pi-x repo its own reader for
 // ~/.phi/config.json, so its plugins stop importing phi's core/config.ts, core/config-nodes.ts and core/installed-config.ts."
 // One file, two programs: each checks only its own keys, keeps the other's on a write, and starts whatever else is in it.
@@ -24,7 +25,7 @@ const put = (h, raw) => writeFileSync(file(h), typeof raw === "string" ? raw : J
 const get = (o, path) => path.split(".").reduce((v, k) => v?.[k], o);
 const nest = (path, v) => path.split(".").reduceRight((inner, k) => ({ [k]: inner }), v);
 /** The keys pi-x owns, out of phi's whole config. */
-const PHI_KNOBS = ["ui", "page", "reload"], PHI_KEYS = ["remote", "release", "inspector", "sidebar"];
+const PHI_KNOBS = ["ui", "page", "reload"], PHI_KEYS = ["remote", "release", "inspector", "sidebar", "density"];
 const without = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
 const owned = c => ({ ...without(c, PHI_KEYS), knobs: without(c.knobs, PHI_KNOBS) });
 const ownedLeaves = leaves().filter(l => !PHI_KEYS.includes(l.path.split(".")[0]) && !PHI_KNOBS.some(k => l.path.startsWith(`knobs.${k}.`)));
