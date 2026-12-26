@@ -33,6 +33,9 @@ registerHooks({ load(url, c, next) { if (url.includes("/@earendil-works/")) appe
 		pi.stdin.end(); await ended;
 		const loaded = existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean).map(u => decodeURIComponent(u)) : [];
 		assert.ok(loaded.some(u => u.includes(mods)), "the running Pi was seen loading");
+		// PIX_TEST_PI (scripts/use-pi.mjs): the Pi these tests are meant to run on.
+		const version = JSON.parse(readFileSync(join(mods, "@earendil-works/pi-coding-agent/package.json"), "utf8")).version;
+		assert.equal(version, process.env.PIX_TEST_PI || version, "npm run use-pi was not run for this Pi");
 		assert.deepEqual([...new Set(loaded.filter(u => u.includes(ours)))].map(u => u.split("/node_modules/").at(-1)), []);
 	} finally { rmSync(base, { recursive: true, force: true, maxRetries: 5 }); }
 });
