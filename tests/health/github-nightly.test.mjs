@@ -63,15 +63,16 @@ test("a completed run without the artifact, or with a broken one, is red and say
 });
 
 // tools 2026-12-26: "Only scheduled runs reset the 26 h": GitHub had never started the schedule, and runs by hand hid it.
-test("a schedule that started nothing for 26 h is told; a run by hand neither resets it nor loses its own result", async () => {
+// phi 2026-12-26: its first scheduled run started about 4 h late. On time one night and 4 h late the next is 28 h, and no fault.
+test("a schedule that started nothing for 32 h is told, a night 4 h late is not; a run by hand neither resets it nor loses its own result", async () => {
 	const h = hub({ night: result({ breaks: [A] }) }); h.run(1, { event: "workflow_dispatch" }); await h.read();
 	assert.equal(githubLate(h.slug), undefined, "never ran, but the workflow is new");
-	h.now = START + 24.1 * H; h.run(2, { event: "workflow_dispatch", startedAt: new Date(h.now).toISOString() });
+	h.now = START + 30.1 * H; h.run(2, { event: "workflow_dispatch", startedAt: new Date(h.now).toISOString() });
 	const g = await h.read(); assert.match(githubLate(h.slug), /has never started a run \(workflow made 2026-12-26T17:43/);
 	assert.deepEqual([g.breaks, g.problem, g.url], [[A], "", "https://gh/runs/2"], "the night itself stays as it was");
 	h.run(3, { event: "schedule", startedAt: new Date(h.now).toISOString() }); await h.read(); assert.equal(githubLate(h.slug), undefined);
-	h.now += 25.9 * H; await h.read(); assert.equal(githubLate(h.slug), undefined);
-	h.now += 0.2 * H; await h.read(); const late = githubLate(h.slug); assert.match(late, /no scheduled nightly run has started since/);
+	h.now += 28 * H; await h.read(); assert.equal(githubLate(h.slug), undefined, "28 h: a late start");
+	h.now += 20 * H; await h.read(); const late = githubLate(h.slug); assert.match(late, /no scheduled nightly run has started since/, "48 h: a missed night");
 	h.fail = "network"; await h.read(); assert.equal(githubLate(h.slug), late, "an error changes nothing");
 });
 

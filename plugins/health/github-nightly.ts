@@ -1,6 +1,6 @@
 // A repo's night on GitHub (brook 2026-12-26): workflow nightly.yml ends with one artifact `nightly` holding nightly.json, made by
 // that repo's scripts/nightly.mjs. The health runner reads the newest finished run here, each run once, and keeps the night in kv
-// `nightly:<slug>`. Red without a file (`problem`): a run that left no result. `late`: the schedule started nothing for 26 h; a run
+// `nightly:<slug>`. Red without a file (`problem`): a run that left no result. `late`: the schedule started nothing for 32 h; a run
 // started by hand does not count, it would hide a dead schedule. A gh or network error changes nothing. A repo that never gave such a result has no night: another repo's nightly.yml may be about something else.
 import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -10,7 +10,8 @@ import { kvGet, kvSet } from "../shared/phidb.ts";
 import { quietly } from "../shared/stale.ts";
 import type { DevRepo } from "./dev-repos.ts";
 
-const LATE_MS = 26 * 3_600_000, HANDOUTS = 2;
+// GitHub starts a schedule up to some hours late (4 h on 2026-12-26), so two good nights can be 28 h apart.
+const LATE_MS = 32 * 3_600_000, HANDOUTS = 2;
 type Result = { sha?: string; at: string; ok: boolean; files: number; breaks: string[]; flaky: string[]; known: { file: string; at?: string }[]; problem: string };
 /** `handout`: the breaks to hand out from this night. */
 export type GithubNight = Result & { url: string; ms?: number; handout: string[] };
@@ -58,7 +59,7 @@ async function readRun(slug: string, run: Run, saved: Saved, gh: Gh): Promise<Sa
 	return { ...saved, run: id, night: { ...r, url: run.url, ms: Date.parse(run.updatedAt) - Date.parse(run.startedAt), handout }, handed };
 }
 
-/** What is wrong with the schedule: it started nothing for 26 h, since its last run or, before its first one, since the workflow was made. */
+/** What is wrong with the schedule: it started nothing for 32 h, since its last run or, before its first one, since the workflow was made. */
 async function lateness(slug: string, now: number, gh: Gh): Promise<string | undefined> {
 	const [last] = JSON.parse(await gh(["run", "list", "-R", slug, "--workflow", "nightly.yml", "-a", "--event", "schedule", "-L", "1", "--json", "startedAt"])) as Pick<Run, "startedAt">[];
 	const since = last?.startedAt ?? (await gh(["api", `repos/${slug}/actions/workflows/nightly.yml`, "--jq", ".created_at"])).trim();
