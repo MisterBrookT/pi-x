@@ -69,6 +69,18 @@ test("two that ask at once: one follows the job; a dead owner's job is free", as
 	assert.equal(claimJob(dir), true, "all three are gone");
 });
 
+// An update restarts Pi in place (execve): same pid, but Node's clock starts again, so the owner looked dead and its job free to take.
+test("a Pi restarted in place still owns its jobs", { skip: typeof process.execve !== "function" }, async () => {
+	const dir = start("sleep 30"), url = JSON.stringify(new URL("../../plugins/job/disk.ts", import.meta.url).href); await pidOf(dir); orphan(dir);
+	const again = `const { claimJob } = await import(${url}); console.log(claimJob(${JSON.stringify(dir)})); setInterval(() => {}, 1000);`;
+	const code = `setTimeout(() => process.execve(process.execPath, [process.execPath, "--no-warnings", "--input-type=module", "-e", ${JSON.stringify(again)}], process.env), 4000);`;
+	const p = spawn(process.execPath, ["--no-warnings", "-e", code], { stdio: ["ignore", "pipe", "inherit"] });
+	try {
+		assert.equal(String(await new Promise(r => p.stdout.once("data", r))).trim(), "true");
+		assert.equal(ownerOf(dir), p.pid); assert.equal(claimJob(dir), false);
+	} finally { p.kill("SIGKILL"); stopJob(dir); }
+});
+
 test("a log over the limit is cut to its end, and the follower goes on", async () => {
 	const dir = start(`${node} -e 'process.stdout.write("x".repeat(70*2**20)); setTimeout(()=>console.log("last line"), 7000)'`), r = await follow(dir);
 	assert.equal(r.exitCode, 0); assert.match(r.out.slice(-20), /last line\n$/); assert.ok(statSync(join(dir, "log")).size < 3 * 2 ** 20);

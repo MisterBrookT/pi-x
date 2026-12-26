@@ -28,6 +28,8 @@ function ps(...args: string[]): string | undefined {
 	try { return execFileSync("ps", args, { encoding: "utf8", env: { ...process.env, LC_ALL: "C", TZ: "UTC" }, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 2 ** 24, timeout: 5000 }).trim(); }
 	catch (e) { return (e as { status?: number | null }).status === 1 ? "" : undefined; }
 }
+/** When `pid` started (ms), as `ps` says it; an update's restart in place keeps it, unlike Node's own clock. undefined = no such process, or not known. */
+const bornAt = (pid: number): number | undefined => { const at = ps("-o", "lstart=", "-p", String(pid)); return at ? Date.parse(`${at} UTC`) : undefined; };
 /** Is `pid` still the process that started between `from` and `to` (ms)? undefined = not known, ask again. In UTC, so a trip to another time zone changes nothing. */
 function lives(pid: number, from: number, to: number): boolean | undefined {
 	try { process.kill(pid, 0); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ESRCH") return false; }
@@ -161,11 +163,13 @@ export async function followJob(dir: string, o: { onData: (d: Buffer) => void; s
 const ownerPid = (dir: string) => { const [, pid, at] = /^(\d+) (\d+)$/.exec(text(join(dir, "owner")) ?? "") ?? []; return pid ? { pid: Number(pid), alive: lives(Number(pid), Number(at) - 2000, Number(at) + 2000) } : undefined; };
 /** The pid of the Pi that follows a job, unless it is surely gone. */
 export const ownerOf = (dir: string): number | undefined => { const o = ownerPid(dir); return o && o.alive !== false ? o.pid : undefined; };
+let myStart: number | undefined;
 /** One Pi follows a job: true when this process may; undefined = not known whether the last one lives, ask again. Two that ask at once get one yes (phi.db lock). */
 export function claimJob(dir: string): boolean | undefined {
 	return locked(writable(), () => {
 		const o = ownerPid(dir); if (o && o.pid !== process.pid && o.alive !== false) return o.alive === undefined ? undefined : false;
-		put(join(dir, "owner"), `${process.pid} ${Math.round(performance.timeOrigin)}`);
+		myStart ??= bornAt(process.pid);
+		put(join(dir, "owner"), `${process.pid} ${myStart ?? Math.round(performance.timeOrigin)}`);
 		return true;
 	});
 }
