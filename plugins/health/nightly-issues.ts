@@ -2,7 +2,7 @@
 // for each file the night hands out.
 // Issue #204: a red nightly reached only the owner session; no issue was opened and a file red night after night was not
 // noticed (flow-ui-net-pixels: red on five of six nights, 12-15 to 12-20). Rule: each file red in a nightly gets one issue
-// (title = the file, "pi-x: <file>" for pi-x's), commented on every further red night and reopened when it was closed. A
+// (title = the file, "pix: <file>" for this repo's; an older "pi-x: <file>" is the same issue), commented on every further red night and reopened when it was closed. A
 // file that passed when rerun alone counts as a red night when it was red on an earlier night that week.
 // tools 2026-12-25 (nightly owners): each file of `handout` (at most 2 a night) goes as one chat task to the live session
 // that opened the culprit's PR, else to the repo's owner (owners.ts). A new break still open 2 nights later is told to the lead, once.
@@ -14,7 +14,7 @@ import { execFile } from "node:child_process";
 import { kvGet, kvSet, logAdd } from "../shared/phidb.ts";
 import { readKnobs } from "../shared/config.ts";
 import { quietly } from "../shared/stale.ts";
-import type { DevRepo } from "./dev-repos.ts";
+import { isPix, repoNames, type DevRepo } from "./dev-repos.ts";
 import type { GithubNight } from "./github-nightly.ts";
 import { ifStuck, readOwners, repoOwner, type Owners } from "./owners.ts";
 
@@ -26,12 +26,14 @@ type PackageNight = { name: string; code: number; sha?: string; failed?: string[
 /** `problem`: `text` is about a red that names no file, also when other files are red. */
 export type Nightly = { ok?: boolean; seed?: number; text?: string; problem?: boolean; lastGreen?: string; failures?: NightlyFailure[]; known?: { file: string }[]; flaky?: string[]; at?: string; packages?: PackageNight[]; handout?: Handout[]; bump?: { from: string; to: string; kept: boolean; url?: string; why?: string } };
 
-/** The repos a night tests, by its name for them ("phi", "pi-x", or phi's Mac night's "personal" for pi-x): title prefix, /health name (its owner: owners.ts), rerun. */
+/** The repos a night tests, by its name for them ("phi", "pix" or "pi-x", or phi's Mac night's "personal" for it): title prefix, /health name (its owner: owners.ts), rerun. */
 const REPOS: Record<string, { prefix: string; name: string; rerun: (file: string) => string }> = {
 	phi: { prefix: "", name: "phi", rerun: file => `node --import ./tests/helpers/hermetic.mjs --test ${file}` },
-	"pi-x": { prefix: "pi-x: ", name: "pi-x", rerun: file => `node scripts/test.mjs --browser ${file}` },
+	pix: { prefix: "pix: ", name: "pix", rerun: file => `node scripts/test.mjs --browser ${file}` },
 };
-REPOS.personal = REPOS["pi-x"]!;
+for (const name of ["personal", ...repoNames("pix")]) REPOS[name] = REPOS.pix!;
+/** A title written before the repo's rename, in today's form. */
+const today = (title: string) => title.replace(/^pi-x: /, REPOS.pix!.prefix);
 const titleOf = (repo: string, file: string) => `${REPOS[repo]?.prefix ?? `${repo}: `}${file}`;
 
 /** One night and where it is from: a repo's slug (GitHub), or "" for phi's Mac night. */
@@ -51,7 +53,7 @@ function withoutPiX(n: Nightly): Nightly {
 export function nightSources(repos: DevRepo[], github: (slug: string) => GithubNight | undefined, mac: Nightly | undefined): NightSource[] {
 	const found = repos.flatMap(r => { const g = github(r.slug); return g ? [{ name: r.name, source: r.slug, night: fromGithub(r.name, g) }] : []; });
 	const has = (name: string) => found.some(f => f.name === name), out: NightSource[] = found.map(({ source, night }) => ({ source, night }));
-	if (mac && !has("phi")) out.push({ source: "", night: has("pi-x") ? withoutPiX(mac) : mac });
+	if (mac && !has("phi")) out.push({ source: "", night: found.some(f => isPix(f.name)) ? withoutPiX(mac) : mac });
 	return out;
 }
 
@@ -69,7 +71,7 @@ type NightlyIssueIo = {
 const WEEK_MS = 7 * 86_400_000, TWO_NIGHTS_MS = 1.5 * 86_400_000; // a night ends at a slightly different time each day
 /** The night's plan: the state with tonight added, and per red file its issue text and whether it is a new break. */
 export function nightlyIssueUpdates(n: Nightly, previous: NightlyIssueState = []) {
-	const day = n.at ?? "", state = previous.map(r => ({ ...r })), cutoff = Date.parse(day) - WEEK_MS;
+	const day = n.at ?? "", state = previous.map(r => ({ ...r, file: today(r.file) })), cutoff = Date.parse(day) - WEEK_MS;
 	const inWeek = (r: NightlyIssueRow) => r.nights.filter(x => Date.parse(x) >= cutoff);
 	if (!day) return { day, state: previous, files: [] };
 	const packages = n.packages ?? [], handout = n.handout ?? [];
@@ -96,7 +98,7 @@ async function writeIssues(plan: Plan, open: OpenIssue[], io: NightlyIssueIo) {
 	for (const f of plan.files) {
 		const row = rowOf(plan, f.file);
 		if (row.written === plan.day) continue;
-		const found = open.find(i => i.title === f.file), issue = found?.number ?? row.issue;
+		const found = open.find(i => today(i.title) === f.file), issue = found?.number ?? row.issue;
 		if (!found) { delete row.since; delete row.told; } // a new or reopened issue is a new break
 		if (f.isBreak) row.since ??= plan.day;
 		const written = found?.body.includes(`Red in the nightly of ${plan.day}.`);
@@ -166,7 +168,7 @@ const deliverDefault: Deliver = async r => (await import("../chat/alert.ts")).de
 /** The live session that opened the culprit's PR (builds.ts recordPrOwner), or undefined. */
 async function prSession(repo: string, pr?: number): Promise<string | undefined> {
 	if (!pr) return undefined;
-	const slug = (await import("./dev-store.ts")).devRepos().find(r => r.name === (REPOS[repo]?.name ?? repo))?.slug;
+	const slug = (await import("./dev-store.ts")).devRepos().find(r => repoNames(REPOS[repo]?.name ?? repo).includes(r.name))?.slug;
 	const session = slug && kvGet<string | undefined>(`pr-owner:${slug.toLowerCase()}#${pr}`, undefined);
 	if (!session) return undefined;
 	const { isLive, nameOfSession } = await import("../chat/chat.ts"), name = nameOfSession(session);

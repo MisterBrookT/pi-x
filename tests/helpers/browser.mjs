@@ -25,10 +25,3 @@ export async function newPage(t, contextOptions = {}) {
 	t.after(() => ctx.close());
 	return ctx.newPage();
 }
-
-// The /v2/ page spawns no shell on a visit with no tab (#158). A test that needs a terminal opens one the way
-// brook does (New terminal) and waits for it to be active; a page that already has a tab, or v1, is left as is.
-export async function ensureTab(page) {
-	await page.evaluate(() => (typeof newTab === "function" && typeof tabs !== "undefined" && !tabs.size ? newTab().then(() => 0) : 0));
-	await page.waitForFunction(() => typeof tabs === "undefined" || !!tabs.get(active), null, { timeout: 30000 });
-}

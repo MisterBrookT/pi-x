@@ -1,4 +1,5 @@
 // @area agents @speed commit
+// @passes-on-base the keymap check no longer asks for `at`, a field phi removes
 // brook 12-14 (docs/agents.md): triggers. `/run <workflow> <goal>` in any session (it becomes the parent),
 // a `run` tool, and "Run workflow…" in the command palette listing workflows with their description. A subagent reports
 // with `finish` (its token from PHI_RUN).
@@ -50,7 +51,7 @@ test("palette: Run workflow… joins the keymap after the table with no key clas
 	assert.deepEqual(web.js.map(p => p.after), ["core/js/14-keymap.ts"]);
 	const api = new Function("localStorage", "addEventListener", "document", keymap + "\nreturn {KEYMAP,keyConflicts,keyRun,keyAdd};")({}, undefined, undefined);
 	new Function("keyAdd", "keyRun", "document", "api", "current", "paletteOpen", "composerStatus", piece)(api.keyAdd, api.keyRun, { documentElement: { dataset: {} } }, null, null, null, null);
-	assert.ok(api.KEYMAP.some(x => x.id === "runWorkflow" && x.label === "Run workflow…" && x.scope === "global" && x.at === "chat"), "a chat action: the new page hands it to the chat tab in front, so its session is the parent");
+	assert.ok(api.KEYMAP.some(x => x.id === "runWorkflow" && x.label === "Run workflow…" && x.scope === "global"));
 	assert.deepEqual(api.keyConflicts(), []);
 });
 

@@ -1,5 +1,5 @@
 // @area relay/pins @speed commit
-// @passes-on-base tools 2026-12-26: only stops using the deleted question/behavior.ts; what it checks is unchanged
+// @passes-on-base registers the board's relay rule; the rule itself is older
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -14,12 +14,13 @@ import { codeRelayAllowed } from "../../../../plugins/remote/hub/code-server.ts"
 import { inspectorRelayAllowed } from "../../../../plugins/remote/hub/inspector-routes.ts";
 import { groupsRelayAllowed } from "../../../../plugins/remote/hub/groups.ts";
 import { relay as agentsRelayAllowed } from "../../../../plugins/agents/hub.ts";
+import { relay as boardRelayAllowed } from "../../../../plugins/board/hub.ts";
 import { modelRolesRelayAllowed } from "../../../../plugins/remote/hub/model-roles.ts";
 import { openQuicklyRelayAllowed } from "../../../../plugins/remote/hub/open-quickly.ts"; // base 9caf3be9: the switcher's Open quickly
 
 // The plugins register these when Pi loads them (foryou, question, phi-anthropic, remote index.ts); the hub service reads
 // each plugin's hub.ts `relay` (agents).
-for (const [name, rule] of [["open-quickly", openQuicklyRelayAllowed], ["foryou", forYouRelayAllowed], ["accounts", accountsRelayAllowed], ["mac-controls", macControlsRelayAllowed], ["inspector", inspectorRelayAllowed], ["groups", groupsRelayAllowed], ["code", codeRelayAllowed], ["agents", agentsRelayAllowed], ["model-roles", modelRolesRelayAllowed]])
+for (const [name, rule] of [["board", boardRelayAllowed], ["open-quickly", openQuicklyRelayAllowed], ["foryou", forYouRelayAllowed], ["accounts", accountsRelayAllowed], ["mac-controls", macControlsRelayAllowed], ["inspector", inspectorRelayAllowed], ["groups", groupsRelayAllowed], ["code", codeRelayAllowed], ["agents", agentsRelayAllowed], ["model-roles", modelRolesRelayAllowed]])
 	registerHubPlugin(name, () => ({}), rule);
 
 // phi's own accounts routes. A phi without that file has none, so there is nothing to register.

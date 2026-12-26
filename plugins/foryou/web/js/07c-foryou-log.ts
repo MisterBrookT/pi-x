@@ -1,5 +1,4 @@
 // Phone page script, verbatim, in page order.
-// Shared by both pages (brook 12-19): the new page adds it after term/script/06-details.ts too.
 // brook 11-15: "use it as some log, like to see what messages come in, how they filtered, which dropped, which in, how updated,
 // so that i can know how to iterate". The 4u feed page is this log (GET /api/filter-log); "Filtered" in the drawer opens it too.
 export default String.raw`let fyLog=null,fyLogKind='all',fyLogSrc='',fyLogOpen=new Set(),fyLogAt=0,fyLogBusy=false;

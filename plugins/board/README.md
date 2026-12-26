@@ -1,9 +1,10 @@
 # board
 
-A whiteboard tab on the phi page. Open one from the sidebar's + menu (New Board).
+The Canvas section of the phi page's inspector: a drawing per session, with Apple Pencil, mouse or finger.
 
-- **Into a terminal:** Send saves the board and types the path of its PNG into the terminal tab used last.
-- **Sync:** every open page shows each finished stroke. If two pages change a board at once, the last one wins.
-- **Files:** `~/.phi/boards/<name>.json` (the strokes) and `<name>.png`.
+- **Turn it on:** add a tab with the section `canvas` in Settings > Inspector. Without one nothing is loaded.
+- **Into the message:** the arrow button saves the drawing and puts the path of its PNG into the message box, so Pi can read it.
+- **Sync:** every open page shows each finished stroke. If two pages change a drawing at once, the last one wins.
+- **Files:** `~/.phi/boards/session-<session id>.json` (the strokes) and `.png`.
 
-Check: `node --test tests/board/flow-board.test.mjs` (with `PHI_PACKAGES=$PWD`).
+Check: `node scripts/test.mjs --browser tests/board/flow-board.test.mjs`.

@@ -22,9 +22,8 @@ test("4u's phone pieces come from plugins/foryou/web.ts; the base page names no 
 	assert.doesNotMatch(readFileSync(WEB + "pieces.ts", "utf8"), /foryou/);
 	assert.equal(readdirSync(WEB + "features").includes("foryou"), false);
 	const { web } = await import("../../../plugins/foryou/web.ts");
-	const { buildPage, withPlugins, remoteV2Html } = await import("../../../plugins/remote/web/build.ts");
-	// brook 12-19: 4u's new-page pieces (after a term/ piece) join /v2/, not today's page.
-	const off = buildPage({ ...features, foryou: false }), on = buildPage() + remoteV2Html;
+	const { buildPage, withPlugins } = await import("../../../plugins/remote/web/build.ts");
+	const off = buildPage({ ...features, foryou: false }), on = buildPage();
 	for (const p of [...web.css, ...web.js]) { assert.ok(on.includes(p.text), p.file); assert.ok(!off.includes(p.text), p.file); }
 	assert.deepEqual(withPlugins([["core", "a", "A"], ["core", "b", "B"]], [{ feature: "x", file: "x1", after: "a", text: "X1" }, { feature: "x", file: "x2", after: "a", text: "X2" }]).map(p => p[1]), ["a", "x1", "x2", "b"]);
 	assert.throws(() => withPlugins([["core", "a", "A"]], [{ feature: "x", file: "x1", after: "nope", text: "" }]), /no base piece nope/);
