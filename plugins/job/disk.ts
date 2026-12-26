@@ -15,7 +15,7 @@ import { pixHome } from "../shared/phi-home.ts";
 import { locked } from "../shared/index-db.ts";
 import { writable } from "../shared/phidb.ts";
 
-const LOG_MAX = 64 * 2 ** 20, LOG_KEEP = 2 ** 20, FOLLOW_MS = 200, START_MS = 10_000, ALIVE_MS = 5000, STOP_TRIES = 25;
+const LOG_MAX = 64 * 2 ** 20, LOG_KEEP = 2 ** 20, FOLLOW_MS = 200, START_MS = 10_000, EARLY_MS = 3000, ALIVE_MS = 5000, STOP_TRIES = 25;
 /** `session` and `file`: the session's name and file, for the one who finds the job when the session never comes back (left.ts). */
 export interface DiskJob { id: string; command: string; cwd: string; started: number; began?: number; timeout?: number; session?: string; file?: string }
 export type DiskState = { is: "waiting" } | { is: "running" } | { is: "ended"; code: number } | { is: "stopped"; why: string } | { is: "lost" };
@@ -46,9 +46,9 @@ export const sessionJobs = (session: string, root = jobsRoot()): string[] => { t
 function shellOf(dir: string): { pid: number; alive: boolean | undefined } | undefined {
 	const [, id, at] = /^(\d+) (.*)\n$/.exec(text(join(dir, "pid")) ?? "") ?? [], pid = Number(id);
 	if (!pid) return undefined;
-	// Its own `ps` may have failed: then it is the process that started when the job did.
+	// Its own `ps` may have failed: then it is the process that started when the job did. `ps` cuts the start to a whole second, and on Linux it can be another second off.
 	const born = at ? Date.parse(`${at} UTC`) : undefined, began = readJob(dir)?.began ?? 0;
-	return { pid, alive: born === undefined ? lives(pid, began - 1000, began + START_MS) : lives(pid, born - 1000, born + 1000) };
+	return { pid, alive: born === undefined ? lives(pid, began - EARLY_MS, began + START_MS) : lives(pid, born - 1000, born + 1000) };
 }
 
 /** Why a job was ended from outside, if it was. */

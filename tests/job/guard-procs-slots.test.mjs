@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 
-const { watchMemory, treeUse } = await import("../../plugins/job/memory.ts");
+const { watchMemory, treeUse, topMemory } = await import("../../plugins/job/memory.ts");
 const { isHeavy, takeSlot, tryTake } = await import("../../plugins/job/slots.ts");
 const { JOB_DEFAULTS } = await import("../../plugins/job/config.ts");
 const { default: registerJob } = await import("../../plugins/job/index.ts");
@@ -32,6 +32,17 @@ test("process cap: defaults; a fake tree counts its processes; 80% warns once, a
 	procs = 71; await new Promise(r => setTimeout(r, 60));
 	assert.deepEqual(kills, ["killed: 71 processes over the 64 cap (config.json knobs.jobs.maxProcs)"]);
 	w.stop();
+});
+
+test("memory guard: compressed memory counts, and the full look comes every third time", async () => {
+	const mem = topMemory("Processes: 3 total\nPhysMem: 47G used\n\nPID    MEM \n10     2048K\n11*    615M+ \n12     1.5G-\n13     512B\n");
+	assert.deepEqual([...mem], [[10, 2048], [11, 615 * 1024], [12, 1.5 * 2 ** 20], [13, 0.5]]);
+	assert.deepEqual(treeUse("10 1 3000\n11 10 34000\n12 1 5", 10, mem), { kb: 3000 + 615 * 1024, procs: 2 });
+	const asked = [], kills = [];
+	const w = watchMemory("8", { pid: () => process.pid, warn() {}, kill: r => kills.push(r), read: async (_, full) => { asked.push(full); return { kb: asked.length === 4 ? 9 * 2 ** 20 : 1, procs: 1 }; }, knobs: () => ({ ...JOB_DEFAULTS }), tickMs: 5 });
+	for (let i = 0; i < 200 && !kills.length; i++) await new Promise(r => setTimeout(r, 5));
+	w.stop();
+	assert.deepEqual(asked, [true, false, false, true]); assert.match(kills[0], /used 9\.0 GB/);
 });
 
 test("heavy classifier: installs, test suites and browser runs; everything else is light", () => {
