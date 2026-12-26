@@ -27,16 +27,17 @@ test("the line names the model behind Auto; a child given a model reads as befor
 
 test("the result names the model and says once when it moved and why", () => {
 	run("r1", { requestedModel: AUTO, model: OPUS }, ["moved from gpt-6.2-sol to claude-opus-5-6: login refused (dmind)"]);
-	const { content } = withModelNote(notify([{ runId: "r1", agent: "scout" }]));
-	assert.equal(content, "Background task completed: **scout**\nModel: auto: opus 5.6; moved from gpt-6.2-sol to claude-opus-5-6: login refused (dmind)\n\nscout:\nthe answer");
+	const sent = notify([{ runId: "r1", agent: "scout" }]), { content, details } = withModelNote(sent);
+	assert.equal(details.modelNote, "Model: auto: opus 5.6; moved from gpt-6.2-sol to claude-opus-5-6: login refused (dmind)");
+	assert.equal(content, sent.content, "pi-subagents knows the report by its text");
 });
 
 test("a workflow says it for each child; a child given a model is named only when its login was refused", () => {
 	run("c1", { requestedModel: AUTO, model: OPUS }); run("c2", { requestedModel: `${OPUS}:low`, model: OPUS });
 	run("c3", { requestedModel: "phi-codex/gpt-6.2-sol:high", model: "phi-codex/gpt-6.2-sol" }, ["gpt-6.2-sol: login refused (dmind)"]);
 	const kids = ["c1", "c2", "c3"].map((runId, i) => ({ runId, agent: "scout", workflowKey: `task-${i + 1}` }));
-	const { content } = withModelNote(notify([{ runId: "w", agent: "workflow", childRuns: kids }], "Background task completed: **workflow**\nrest"));
-	assert.equal(content, "Background task completed: **workflow**\nModel of task-1: auto: opus 5.6\nModel of task-3: gpt-6.2-sol: login refused (dmind)\nrest");
+	const { details } = withModelNote(notify([{ runId: "w", agent: "workflow", childRuns: kids }], "Background task completed: **workflow**\nrest"));
+	assert.equal(details.modelNote, "Model of task-1: auto: opus 5.6\nModel of task-3: gpt-6.2-sol: login refused (dmind)");
 });
 
 test("another message, a run without files and a plain child stay as they are", () => {
