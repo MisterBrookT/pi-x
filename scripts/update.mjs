@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // pi-x's own update, without phi (separate.md, 2026-12-25): one folder per version and a link that Pi's settings name.
 //   node scripts/update.mjs [commit]        build that commit (default: main's newest), check it, switch ~/.pix/live to it
-//   node scripts/update.mjs --back [commit] switch back to the version before (or to a kept one); needs neither Pi nor npm
+//   node scripts/update.mjs --back [commit] switch back to the version before (or to a kept one); needs neither Pi nor npm;
+//                                           stops when a job runs that the older version cannot follow, unless --force
 //   node scripts/update.mjs --status        what is live, what --back goes to, which sessions still run another version, and the
 //                                           median time from a merge until every session runs it (logs/merge-to-sessions.jsonl)
 // A running session broke when its folder was updated in place, so a version's folder never changes once it is built. A build or
@@ -16,13 +17,13 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { timesLog, writeRow } from "../plugins/update/times.ts";
+import { pixHome } from "../plugins/shared/phi-home.ts";
 import { writeProbe } from "./newest-models.mjs";
 import { configFiles, namesIn } from "./rename-config.mjs";
 
 const REPO = "https://github.com/MisterBrookT/pi-x.git", KEEP = 3, CHECK_MS = 90_000, RENEW_MS = 8 * 60_000, GOAL_MS = 180_000, LAST = 20;
 const DAEMON = "dev.brook.phi-proactive";
 const say = m => console.log(`[update] ${m}`);
-export const pixHome = (env = process.env) => env.PIX_HOME || join(homedir(), ".pix");
 /** Real paths: a session records the real folder it runs from, and the two are compared. */
 const places = given => {
 	let home = given; try { home = realpathSync(given); } catch { /* not made yet */ }
@@ -247,6 +248,32 @@ export function unknownNames(dir, files = configFiles()) {
 	return [...new Set(used)].filter(n => has ? !has.includes(n) : n.startsWith("pi-"));
 }
 
+/** Is the process of a job's `pid` file ("<pid> <its start, UTC>") still that one? When ps cannot say, a live pid counts. */
+function jobRuns(line) {
+	const [, id, at] = /^(\d+) (.*)\n$/.exec(line) ?? []; if (!id) return false;
+	try { process.kill(Number(id), 0); } catch (e) { if (e.code === "ESRCH") return false; }
+	const now = spawnSync("/bin/ps", ["-o", "lstart=", "-p", id], { encoding: "utf8", env: { LC_ALL: "C", TZ: "UTC" }, timeout: 5000 });
+	return !at || now.status !== 0 || Math.abs(Date.parse(`${now.stdout.trim()} UTC`) - Date.parse(`${at} UTC`)) <= 1000;
+}
+/** Jobs that run from ~/.pix/jobs (plugins/job/disk.ts) when the version in `dir` does not know that folder: on it they would go on
+ *  without limits and nobody would hear their result (tools 2026-12-26). */
+function strandedJobs(home, dir) {
+	if (existsSync(join(dir, "plugins/job/disk.ts"))) return [];
+	const root = join(home, "jobs"), names = d => { try { return readdirSync(d); } catch { return []; } };
+	return names(root).flatMap(s => names(join(root, s)).map(n => join(root, s, n))).flatMap(d => {
+		try {
+			const line = readFileSync(join(d, "pid"), "utf8"); if (existsSync(join(d, "exit")) || !jobRuns(line)) return [];
+			const j = JSON.parse(readFileSync(join(d, "job.json"), "utf8"));
+			return [`job ${j.id} of ${j.session || basename(dirname(d))} (pid ${line.split(" ")[0]}): ${String(j.command).split("\n")[0].slice(0, 80)}`];
+		} catch { return []; } // no job, or it never started
+	});
+}
+function noStranded(home, dir) {
+	const jobs = strandedJobs(home, dir);
+	if (jobs.length) throw new Error(`${basename(dir)} cannot follow jobs that run now:\n  ${jobs.join("\n  ")}\nLet them end or stop them in their session, or add --force: they then go on without limits, and their result is not told`);
+	return dir;
+}
+
 /** Where --back goes: the kept version named, else the one before. */
 export function backTarget(home, want) {
 	const p = places(home);
@@ -289,11 +316,11 @@ function finish(home, dir, how, o = {}) {
 
 async function main(args) {
 	const home = pixHome(), words = args.filter(a => !a.startsWith("--")), flags = args.filter(a => a.startsWith("--"));
-	const unknown = flags.find(f => !["--back", "--status"].includes(f));
-	if (unknown || words.length > 1) throw new Error(`usage: update.mjs [commit] | --back [commit] | --status`);
+	const unknown = flags.find(f => !["--back", "--force", "--status"].includes(f));
+	if (unknown || words.length > 1) throw new Error(`usage: update.mjs [commit] | --back [commit] [--force] | --status`);
 	if (!flags.includes("--status")) {
 		const before = target(places(home).live);
-		await withLock(home, () => flags.includes("--back") ? finish(home, backTarget(home, words[0]), { back: true }) : update(home, words[0], { hand: !process.env.PIX_FOLLOW }));
+		await withLock(home, () => flags.includes("--back") ? finish(home, flags.includes("--force") ? backTarget(home, words[0]) : noStranded(home, backTarget(home, words[0])), { back: true }) : update(home, words[0], { hand: !process.env.PIX_FOLLOW }));
 		// After the lock: it can take minutes, and --back must stay possible meanwhile.
 		if (target(places(home).live) !== before) { const h = renewHub(home); if (h) say(h); }
 	}

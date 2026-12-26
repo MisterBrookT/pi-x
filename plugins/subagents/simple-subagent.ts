@@ -5,7 +5,10 @@ import { subagentRoles, subagentRoleGuidance } from "./subagent-policy.ts";
 import { compactStatus } from "./open-runs.ts";
 import { subagentKnobs } from "./defaults.ts";
 import type { Job } from "./subagent-widget.ts";
+import { familyOf } from "../account/route-decide.ts";
+import { isAuto } from "../shared/auto-model.ts";
 import { pickForRole } from "../shared/role-models.ts";
+import { childRoleBinding } from "../shared/session-role.ts";
 
 type Tool = Parameters<ExtensionAPI["registerTool"]>[0];
 /** @public used by tests via jiti */
@@ -38,6 +41,11 @@ export type SubagentParent = { model: { provider: string; id: string }; thinking
 
 const normalized = (id: string) => id.toLowerCase().replace(/\./g, "-");
 
+/** Auto over the child's role list, when Auto can send the role's pick: pi-subagents fails a child that changes its model, and
+ * has no fallback of its own, but a virtual model may route each request anew. So a refused login or a limit moves it on. */
+const autoFor = (pick: { provider: string; id: string }, available: SubagentParent["available"]) =>
+  familyOf(`${pick.provider}/${pick.id}`) && available.find(isAuto);
+
 /** brook 12-18: a child's model is the task's `model` (any signed-in model), else the role's list in ~/.phi/models.yaml,
  * else the parent's. Its effort: the entry's :thinking, else knobs.subagents.thinking (default low; `same` = the parent's). @public */
 export function childModel(requested: string | undefined, parent: SubagentParent, agent?: string): string {
@@ -50,11 +58,23 @@ export function childModel(requested: string | undefined, parent: SubagentParent
     const match = hits.find(m => m.provider === parent.model.provider) ?? hits[0];
     if (!match) throw new Error(`model ${requested} is not a signed-in model; e.g. ${[...new Set(parent.available.map(m => `${m.provider}/${m.id}`))].slice(0, 8).join(", ")}`);
     chosen = match;
-  } else if (agent) chosen = pickForRole(agent, parent.available) ?? parent.model;
+  } else if (agent) {
+    const pick = pickForRole(agent, parent.available);
+    chosen = pick ? autoFor(pick, parent.available) ?? pick : parent.model;
+  }
   const knob = subagentKnobs(parent.knobs).thinking ?? "low";
   const thinking = chosen.thinking ?? (knob === "same" ? parent.thinking : knob);
   return `${chosen.provider}/${chosen.id}:${thinking}`;
 }
+
+/** The child's model, and under Auto the role whose list it routes over. */
+function launchModel(requested: string | undefined, parent: SubagentParent, agent: string): { model: string; extensionBindings?: ReturnType<typeof childRoleBinding> } {
+  const model = childModel(requested, parent, agent);
+  return isAuto(model.split(":")[0]) ? { model, extensionBindings: childRoleBinding(agent) } : { model };
+}
+
+/** One child is a plain launch: its bindings go under `options`. */
+const singleLaunch = ({ model, extensionBindings }: Partial<ReturnType<typeof launchModel>>) => ({ ...(model ? { model } : {}), ...(extensionBindings ? { options: { extensionBindings } } : {}) });
 
 /** Translate a small public contract into the upstream executor's existing API. */
 export function subagentRequest(params: unknown, parent?: SubagentParent): Record<string, unknown> {
@@ -74,9 +94,9 @@ export function subagentRequest(params: unknown, parent?: SubagentParent): Recor
       if (typeof task.agent !== "string" || !task.agent.trim() || typeof task.task !== "string" || !task.task.trim()) throw new Error("Each task requires nonempty agent and task");
       if (!subagentRoles.some(role => role === task.agent)) throw new Error("Available subagent roles: worker and scout");
       if (task.model !== undefined && (typeof task.model !== "string" || !parent)) throw new Error("model must be a model name, and needs a parent model");
-      return { key: `task-${i + 1}`, agent: task.agent, task: task.task, ...(parent ? { model: childModel(task.model, parent, task.agent) } : {}) };
+      return { key: `task-${i + 1}`, agent: task.agent, task: task.task, ...(parent ? launchModel(task.model, parent, task.agent) : {}) };
     });
-    if (children.length === 1) return { agent: children[0].agent, task: children[0].task, ...(parent ? { model: children[0].model } : {}), async: true, context: context ?? "fresh", ...(worktree === undefined ? {} : { worktree }) };
+    if (children.length === 1) return { agent: children[0].agent, task: children[0].task, ...singleLaunch(children[0]), async: true, context: context ?? "fresh", ...(worktree === undefined ? {} : { worktree }) };
     // JSON serialization is deliberate: task text is data, never executable code.
     // pi-subagents 0.87 takes tool-call script text only as options.script (top-level workflowScript was removed).
     return { options: { script: `return await runs.all(${JSON.stringify(children)});` }, async: true,

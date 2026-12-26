@@ -8,15 +8,17 @@ import { setPart } from "../shared/screen-parts.ts";
 import { existsSync } from "node:fs";
 import { tickSubscribe, tickUnsubscribe } from "../shared/screen-tick.ts";
 import { ensureSubagentActive } from "./active-tool.ts";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import registerLsp from "@narumitw/pi-lsp/dist/index.ts";
 // brook 12-15: pi-subagents is the plain npm package (exact pin, no patch); Phi changes it only from this wrapper.
 import "./host-modules.ts"; // before pi-subagents: it then uses the running Pi, not a second one
 import registerSubagents from "pi-subagents";
+import { withModelNote } from "./model-note.ts";
+import { hidingTold } from "./told-notices.ts";
 import { simplifySubagent } from "./simple-subagent.ts";
 import { supervisorDescription } from "./subagent-policy.ts";
 import { withAnimatedSubagentWidgets } from "../shared/subagent-spinner.ts";
-import { Text } from "@earendil-works/pi-tui";
+import { type Component, Container, Text } from "@earendil-works/pi-tui";
 import { forgetWidget, reattachedLine, renderWidget, sessionJobs } from "./subagent-widget.ts";
 import { SUBAGENT_CHECKS_CHANGED } from "../shared/subagent-line.ts";
 import { SUBAGENT_JOBS_SEEN } from "../shared/subagent-line.ts";
@@ -88,6 +90,14 @@ function nativeRendered(pi: ExtensionAPI, tool: RegisteredTool): RegisteredTool 
   return { ...tool, ...(t.renderCall ? { renderCall: (...a: unknown[]) => nativeComponent(t.renderCall(...a)) } : {}), ...(t.renderResult ? { renderResult: (...a: unknown[]) => nativeComponent(t.renderResult(...a)) } : {}) } as RegisteredTool;
 }
 
+/** The report's model line (model-note.ts) under its row; the text itself must stay as pi-subagents wrote it. */
+function withNoteRow<T extends Component | undefined>(row: T, m: { details?: unknown } | undefined, theme: Pick<Theme, "fg">): T | Container {
+  const note = (m?.details as { modelNote?: unknown } | undefined)?.modelNote;
+  if (!row || typeof note !== "string") return row;
+  const rows = new Container(); rows.addChild(row); rows.addChild(new Text(theme.fg("dim", note), 1, 0));
+  return rows;
+}
+
 export function toolsOnly(pi: ExtensionAPI, wake: ReturnType<typeof wakeAfterRestart> = send => send): ExtensionAPI {
   return new Proxy(pi, {
     get(target, property, receiver) {
@@ -98,7 +108,7 @@ export function toolsOnly(pi: ExtensionAPI, wake: ReturnType<typeof wakeAfterRes
           const line = reattachedLine(m?.details);
           if (!line) {
             const component = render(m, o, theme);
-            return hostServices(target).nativeComponent?.(component) ?? component;
+            return withNoteRow(hostServices(target).nativeComponent?.(component) ?? component, m, theme);
           }
           // brook 12-04: the line names the workflow run; Ctrl+O shows the notice itself (children, receipt, new run).
           const run = String(m.details.workflowRunId ?? m.details.runs?.[0]?.workflowRunId ?? "").slice(0, 8);
@@ -111,11 +121,16 @@ export function toolsOnly(pi: ExtensionAPI, wake: ReturnType<typeof wakeAfterRes
       if (property === "registerTool") return (tool: RegisteredTool) => boundedSubagentTool(target, nativeRendered(target, tool));
       // /talk (brook 11-08): subagent completion/failure notices wait while talk mode is on, like job reports.
       // brook 11-09: a quiet completion (hidden upstream) still reaches the model, so it is shown as an injection row.
-      if (property === "sendMessage") return wake(visibleSubagentSend(talkVia(target)));
+      if (property === "sendMessage") {
+        const send = wake(visibleSubagentSend(talkVia(target)));
+        return ((m, o) => send(withModelNote(m), o)) as ExtensionAPI["sendMessage"];
+      }
       // Upstream widgets cache rendered lines per 1s frame; animate them at pi's spinner cadence.
       if (property === "on") return (event: string, handler: (e: unknown, ctx: unknown) => unknown) =>
-        target.on(event as Parameters<ExtensionAPI["on"]>[0], ((e: unknown, ctx: unknown) =>
-          handler(e, withFleetLine(withAnimatedSubagentWidgets(ctx as Parameters<typeof withAnimatedSubagentWidgets>[0], target)))) as Parameters<ExtensionAPI["on"]>[1]);
+        target.on(event as Parameters<ExtensionAPI["on"]>[0], ((e: unknown, ctx: ExtensionContext) => {
+          const run = () => handler(e, withFleetLine(withAnimatedSubagentWidgets(ctx, target)));
+          return event === "session_start" ? hidingTold(ctx.sessionManager, run) : run();
+        }) as Parameters<ExtensionAPI["on"]>[1]);
       const value = Reflect.get(target, property, receiver);
       return typeof value === "function" ? value.bind(target) : value;
     },

@@ -8,11 +8,12 @@ import { PHI_TMUX, tmuxServer } from "../shared/tmux-server.ts";
 import { sessionRole } from "../shared/session-role.ts";
 import { kvGet } from "../shared/phidb.ts";
 import { read } from "../shared/event-log.ts";
+import { noteRestart, sessionJobs, stateOf } from "../job/disk.ts";
 import { livePiPid } from "../chat/live-session-id.ts";
 
 const run = promisify(execFile);
 const WAIT = 30_000, POLL = 250, STOP = 30_000;
-const effects = "History and saved todos survive. Jobs stop; in-process workers stop, detached runs may continue. The open worker list and check timer reset; tracked sessions re-arm checks.";
+const effects = "History, saved todos and running jobs survive; a job that waits for a heavy slot does not start. In-process workers stop, detached runs may continue. The open worker list and check timer reset; tracked sessions re-arm checks.";
 type Hub = (path: string) => Promise<{ status: number; body: unknown }>;
 type Identity = { role?: string; parent?: string };
 type Saved = Identity & { file: string; cwd: string };
@@ -85,9 +86,15 @@ function verify(first: Peer, old: number, saved: Identity, { row, meta }: Snapsh
 	if (!old && meta && alive(meta.pid)) throw new Error(`Hub still has a live Pi for ${id}.`);
 }
 
-function work(meta: Meta, workers: string[], risks: string[]) {
+/** How many of its running jobs go on by themselves across a restart (job/disk.ts). */
+const jobsThatGoOn = (id: string) => sessionJobs(id).filter(d => stateOf(d).is === "running").length;
+/** The jobs that a restart would end: more run than go on by themselves. */
+function endingJobs(meta: Meta): string | undefined {
 	const jobs = meta.jobList?.filter(j => j.state === "running").map(j => `${j.id} ${j.label ?? ""}`.trim());
-	if (jobs?.length || meta.jobs) risks.push(`jobs: ${jobs?.join(", ") || meta.jobs}`);
+	return (jobs?.length ?? meta.jobs ?? 0) > jobsThatGoOn(meta.id) ? `jobs: ${jobs?.join(", ") || meta.jobs}` : undefined;
+}
+function work(meta: Meta, workers: string[], risks: string[]) {
+	const jobs = endingJobs(meta); if (jobs) risks.push(jobs);
 	for (const w of meta.subagents ?? []) if (w.running || w.state === "running") workers.push(w.runId ?? w.agent ?? "worker");
 	if (!Array.isArray(meta.jobList) || !Array.isArray(meta.subagents)) risks.push("job/worker state unknown");
 }
@@ -96,13 +103,16 @@ function samePeer(first: Peer, current: Peer) {
 	return current.session === first.session && current.pid === first.pid && !current.movedTo && current.cwd === first.cwd;
 }
 
+/** The board also says busy while a job runs; a job that goes on is no reason to refuse. The hub's own busy still counts. */
+const busyOnBoard = (p: Peer) => p.status === "busy" && !jobsThatGoOn(p.session);
+
 function guard(first: Peer, current: Peer, old: number, { row, meta }: Snapshot, workers: string[], force: boolean) {
 	const { name } = first;
 	const risks: string[] = [];
 	if (old && (row?.busy || meta?.busy)) risks.push("mid-turn");
 	if (old && meta) work(meta, workers, risks);
 	if (workers.length) risks.push(`workers: ${workers.join(", ")}`);
-	if (old && current.status === "busy" && !risks.length) risks.push("busy on chat board");
+	if (old && !risks.length && busyOnBoard(current)) risks.push("busy on chat board");
 	if (risks.length && !force) throw new Error(`${name}: ${risks.join("; ")}. Refused without force:true. ${effects}`);
 	if (!samePeer(first, current)) throw new Error(`${name} changed during restart; retry.`);
 	return risks;
@@ -116,6 +126,7 @@ async function replace(tmux: Tmux, pane: string, first: Peer, parent: string, se
 	try {
 		const inspect = () => tmux("display-message", "-p", "-t", pane, "#{pane_pid} #{pane_dead}");
 		if ((await inspect()) !== `${old} 0`) throw new Error(`Pane ${pane} changed; not stopping it.`);
+		noteRestart(id, old);
 		process.kill(old, "SIGTERM");
 		const end = Date.now() + STOP;
 		while (alive(old)) {

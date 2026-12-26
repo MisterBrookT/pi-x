@@ -25,8 +25,7 @@ test("process cap: defaults; a fake tree counts its processes; 80% warns once, a
 	const ps = ["10 1 100", ...Array.from({ length: 70 }, (_, i) => `${100 + i} 10 50`), "999 1 5"].join("\n");
 	assert.deepEqual(treeUse(ps, 10), { kb: 100 + 70 * 50, procs: 71 });
 	let procs = 10; const warns = [], kills = [];
-	const w = watchMemory("7", { warn: t => warns.push(t), kill: r => kills.push(r), read: async () => ({ kb: 1, procs }), knobs: () => ({ ...JOB_DEFAULTS }), tickMs: 10 });
-	const file = w.prefix.match(/> '(.+)'$/)[1]; writeFileSync(file, String(process.pid));
+	const w = watchMemory("7", { pid: () => process.pid, warn: t => warns.push(t), kill: r => kills.push(r), read: async () => ({ kb: 1, procs }), knobs: () => ({ ...JOB_DEFAULTS }), tickMs: 10 });
 	await new Promise(r => setTimeout(r, 50)); assert.equal(warns.length + kills.length, 0);
 	procs = 55; await new Promise(r => setTimeout(r, 60));
 	assert.equal(warns.length, 1); assert.match(warns[0], /55 processes, over 80% of the 64 cap/);

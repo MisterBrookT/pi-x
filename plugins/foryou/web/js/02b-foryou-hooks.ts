@@ -13,11 +13,8 @@ hooks.on('cardLabel',()=>'4u card waiting');
 hooks.on('filteredLink',()=>{if(typeof fyLogHtml==='function'){openFeedLog();return true}});
 hooks.on('memorySeen',()=>{forYou.memoryNew=0});
 hooks.on('scAvailable',id=>id==='feed'&&typeof openFeedLog==='function');
-hooks.on('mentions',()=>({prefix:'foryou',label:'4u items',items:[...(forYou.pending||[]),...(forYou.onit||[])]}));
 /* brook 12-13: the composer line's 4u part is one summary, '4u 32, 3 need you'; a tap opens the inspector's 4u section. */hooks.on('stripParts',c=>{const t=fySummary((forYou?.pending||[]).length,((typeof fyStrip==='function'&&fyStrip())||{}).need);return t?[['foryou',t]]:[]});
 /* ⌘⇧E: ⌘⇧O is Open quickly in phi's Otty keymap (brook 12-13). */keyAdd('inspector',['feed','Feed','The 4u feed (the inspector Feed tab)','global',['Meta+Shift+KeyE'],1]);
 keyAdd('clip',['foryouKeys','4u strip','Move through the 4u strip with the keys','global',['Meta+Shift+KeyY']]);
-/* (moved from core/js/28-composer.ts) A tap on an unfinished row starts a message about it (the same @foryou mention the composer uses). */
-$('messages').addEventListener('click',e=>{const b=e.target.closest('[data-fy-ask]');if(!b)return;const el=$("input"),tok='@foryou:'+b.dataset.fyAsk+' ';if(!el.value.includes(tok))el.value=tok+el.value;el.focus();el.selectionStart=el.selectionEnd=el.value.length;updateSend()});
 hooks.on('quietCard',(t,summary)=>'<div class="msgcard mc-foryou"><div class="mc-head"><b>4u</b><small>'+summary+'</small></div><div class="mc-body plain">'+esc(t.replace(/^\[4u:[^\]]*\]\s*/,''))+'</div></div>');
 `;

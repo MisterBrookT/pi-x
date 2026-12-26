@@ -13,7 +13,9 @@ const dingRoot = join(homedir(), "Library/Containers/5ZSL2CJU2T.com.dingtalk.mac
 import { readDingTalkIsolated } from "./dingtalk-worker.ts";
 import { hasFullDiskAccess, probeApp, sealedReason } from "./access.ts";
 import { isLocked } from "./unlock.ts";
+import { quietly } from "../shared/host-services.ts";
 import { wechatChats, wechatHowToRead, wechatMessages } from "./wechat-db.ts";
+import { userPhi } from "../shared/phi-home.ts";
 
 const run = promisify(execFile);
 
@@ -108,7 +110,7 @@ const command: Adapter = {
  * Website review comments (news-docs writes one JSON line each: id, author, page, selector, text, note, status).
  * A source in the generic model: no filter (`always`), every new batch goes to 4u; ones already resolved are not sent.
  */
-const docsCommentsFile = (src: Source) => String(src.file ?? join(homedir(), ".phi/kdocs/comments.jsonl"));
+const docsCommentsFile = (src: Source) => String(src.file ?? join(userPhi(), "kdocs/comments.jsonl"));
 const docsComments: Adapter = {
 	async fetch(src) {
 		const file = docsCommentsFile(src);
@@ -152,8 +154,12 @@ export function parseGmail(msgs: any[]): Msg[] {
 
 const GMAIL_DIR = process.env.PHI_GMAIL_DIR || join(homedir(), ".gmail-mcp");
 const proxy = process.env.HTTPS_PROXY || process.env.https_proxy || ""; // from mk net (launchd sources ~/.mlinfra/net-init.sh, else ~/.mlkit); never hard-coded
-async function curl(args: string[]) {
-	const { stdout } = await run("curl", ["-sS", "-m", "30", ...(proxy ? ["-x", proxy] : []), ...args], { maxBuffer: 1 << 24, timeout: 45_000 });
+/** `secret` holds curl config lines, given on stdin: arguments show in the process list, and in the error of a failed call. */
+async function curl(url: string, secret: string[]) {
+	const call = run("curl", ["-sS", "-m", "30", ...(proxy ? ["-x", proxy] : []), "-K", "-", url], { maxBuffer: 1 << 24, timeout: 45_000 });
+	call.child.stdin?.on("error", quietly(() => {})); // curl ended first; its own error says why
+	call.child.stdin?.end(secret.join("\n"));
+	const { stdout } = await call;
 	const j = JSON.parse(stdout);
 	if (j.error) throw new Error(`gmail: ${JSON.stringify(j.error).slice(0, 200)}`);
 	return j;
@@ -165,7 +171,8 @@ async function gmailToken(): Promise<string> {
 	if (t.access_token && Number(t.expiry_date ?? 0) > Date.now() + 60_000) return t.access_token;
 	const keys = JSON.parse(readFileSync(join(GMAIL_DIR, "gcp-oauth.keys.json"), "utf8"));
 	const k = keys.installed ?? keys.web;
-	const r = await curl(["https://oauth2.googleapis.com/token", "-d", `client_id=${encodeURIComponent(k.client_id)}`, "-d", `client_secret=${encodeURIComponent(k.client_secret)}`, "-d", `refresh_token=${encodeURIComponent(t.refresh_token)}`, "-d", "grant_type=refresh_token"]);
+	const form = { client_id: k.client_id, client_secret: k.client_secret, refresh_token: t.refresh_token, grant_type: "refresh_token" };
+	const r = await curl("https://oauth2.googleapis.com/token", Object.entries(form).map(([n, v]) => `data = "${n}=${encodeURIComponent(v)}"`));
 	Object.assign(t, { access_token: r.access_token, expiry_date: Date.now() + Number(r.expires_in ?? 3600) * 1000 });
 	writeFileSync(credPath, JSON.stringify(cred, null, 2), { mode: 0o600 });
 	return r.access_token;
@@ -201,10 +208,10 @@ const gmail: Adapter = {
 		const pass = await keychainPassword(account);
 		if (pass) return gmailImapRetry(o => fetchGmailImap({ user: account, pass, query: q, max: 20, ...o }), proxy || undefined);
 		const token = await gmailToken();
-		const auth = ["-H", `Authorization: Bearer ${token}`];
+		const auth = [`header = "Authorization: Bearer ${token}"`];
 		const base = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
-		const list = await curl([...auth, `${base}?maxResults=20&q=${encodeURIComponent(q)}`]);
-		const full = await Promise.all((list.messages ?? []).map((m: any) => curl([...auth, `${base}/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`])));
+		const list = await curl(`${base}?maxResults=20&q=${encodeURIComponent(q)}`, auth);
+		const full = await Promise.all((list.messages ?? []).map((m: any) => curl(`${base}/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`, auth)));
 		return parseGmail(full);
 	},
 	howToRead: (src, refs) => `Gmail ${String(src.account ?? "(no account set)")}, item ids ${refs.join(", ") || "n/a"} (IMAP UIDs in INBOX if numeric, else Gmail API ids). Easiest: search with the gmail MCP tool search_emails using the subject, then read_email.`,
