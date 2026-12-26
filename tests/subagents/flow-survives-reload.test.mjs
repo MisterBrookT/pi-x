@@ -33,7 +33,7 @@ async function startRuntime(sessionManager, reason) {
   const runner = new pi.ExtensionRunner(loaded.extensions, loaded.runtime, root, sessionManager, models);
   const delivered = [];
   runner.bindCore(
-    { sendMessage: message => delivered.push(message), sendUserMessage: noop, appendEntry: noop, setSessionName: noop, getSessionName: () => undefined, setLabel: noop, getActiveTools: () => [], getAllTools: () => [], getSettings: () => ({}), setActiveTools: noop, refreshTools: noop, getCommands: () => [], setModel: async () => false, getThinkingLevel: () => 'off', setThinkingLevel: noop },
+    { sendMessage: (message, options) => delivered.push({ ...message, options }), sendUserMessage: noop, appendEntry: noop, setSessionName: noop, getSessionName: () => undefined, setLabel: noop, getActiveTools: () => [], getAllTools: () => [], getSettings: () => ({}), setActiveTools: noop, refreshTools: noop, getCommands: () => [], setModel: async () => false, getThinkingLevel: () => 'off', setThinkingLevel: noop },
     { getModel: () => undefined, getScopedModels: () => [], isIdle: () => true, isProjectTrusted: () => true, getSignal: () => undefined, abort: noop, hasPendingMessages: () => false, shutdown: noop, getContextUsage: () => undefined, compact: noop, getSystemPrompt: () => '', executeTool: async () => { throw new Error('not available'); }, getCallableTools: () => [] },
     { registerProvider: noop, unregisterProvider: noop },
   );
@@ -88,4 +88,29 @@ test('reload mid-run: single and parallel subagents keep running and report comp
   assert.deepEqual(loud.map(m => String(m.content).slice(0, 200)), []);
   for (const name of ['solo', 'left', 'right']) assert.equal(logged('start', name).length, 1, `${name} is not relaunched`);
   await after.shutdown('quit');
+});
+
+// 2026-12-26: a subagent ended just before its session restarted; its result was saved, but the parent never went on (3 of 3).
+const saved = async (name, reason, stopReason = 'stop') => {
+  const session = pi.SessionManager.inMemory(root);
+  session.appendMessage({ role: 'user', content: 'go', timestamp: 1 });
+  session.appendMessage({ role: 'assistant', content: [{ type: 'text', text: 'waiting' }], stopReason, timestamp: 2 });
+  const before = await startRuntime(session, 'startup');
+  await before.run({ action: 'start', tasks: [{ agent: 'worker', task: `fake-task:${name} sleep:700` }] }, new AbortController().signal);
+  await until(`${name} to start`, () => logged('start', name).length === 1);
+  await before.reloadAway();
+  await until(`${name} to finish with no session there`, () => logged('finish', name).length === 1);
+  await new Promise(done => setTimeout(done, 1500));
+  const after = await startRuntime(session, reason), mine = () => after.delivered.filter(m => String(m.content).includes(`done ${name}`));
+  await until(`the result of ${name}`, () => mine().length);
+  await new Promise(done => setTimeout(done, 500));
+  await after.shutdown('quit');
+  return mine().map(m => m.options?.triggerTurn);
+};
+test('a result saved while the session was away is given once and starts a turn after a reload', async () => {
+  assert.deepEqual(await saved('away', 'reload'), [true]);
+});
+test('it starts no turn in a session opened again later, or when the parent was stopped with Esc', async () => {
+  assert.deepEqual(await saved('later', 'startup'), [false]);
+  assert.deepEqual(await saved('esc', 'reload', 'aborted'), [false]);
 });

@@ -26,7 +26,7 @@ import { withPhiToolGuidance } from "../shared/tool-guidance.ts";
 import { quietSubagentAttention } from "./subagent-settings.ts";
 import { withFleetLine } from "./fleet-line.ts";
 import { registerChild } from "./child.ts";
-import { wakingEvents } from "./wake-after-restart.ts";
+import { wakeAfterRestart } from "./wake-after-restart.ts";
 
 type RegisteredTool = Parameters<ExtensionAPI["registerTool"]>[0];
 
@@ -88,11 +88,10 @@ function nativeRendered(pi: ExtensionAPI, tool: RegisteredTool): RegisteredTool 
   return { ...tool, ...(t.renderCall ? { renderCall: (...a: unknown[]) => nativeComponent(t.renderCall(...a)) } : {}), ...(t.renderResult ? { renderResult: (...a: unknown[]) => nativeComponent(t.renderResult(...a)) } : {}) } as RegisteredTool;
 }
 
-export function toolsOnly(pi: ExtensionAPI, events = pi.events): ExtensionAPI {
+export function toolsOnly(pi: ExtensionAPI, wake: ReturnType<typeof wakeAfterRestart> = send => send): ExtensionAPI {
   return new Proxy(pi, {
     get(target, property, receiver) {
       if (property === "registerCommand") return () => {};
-      if (property === "events") return events;
       // A reload that stopped only a workflow wrapper is one quiet dim line, not a red ✗ (brook 11-09; moved from the patch).
       if (property === "registerMessageRenderer") return (type: string, render: Parameters<ExtensionAPI["registerMessageRenderer"]>[1]) => {
         const shown = (m: any, o: any, theme: any) => {
@@ -112,7 +111,7 @@ export function toolsOnly(pi: ExtensionAPI, events = pi.events): ExtensionAPI {
       if (property === "registerTool") return (tool: RegisteredTool) => boundedSubagentTool(target, nativeRendered(target, tool));
       // /talk (brook 11-08): subagent completion/failure notices wait while talk mode is on, like job reports.
       // brook 11-09: a quiet completion (hidden upstream) still reaches the model, so it is shown as an injection row.
-      if (property === "sendMessage") return visibleSubagentSend(talkVia(target));
+      if (property === "sendMessage") return wake(visibleSubagentSend(talkVia(target)));
       // Upstream widgets cache rendered lines per 1s frame; animate them at pi's spinner cadence.
       if (property === "on") return (event: string, handler: (e: unknown, ctx: unknown) => unknown) =>
         target.on(event as Parameters<ExtensionAPI["on"]>[0], ((e: unknown, ctx: unknown) =>
@@ -131,7 +130,7 @@ export default function (pi: ExtensionAPI) {
   if (process.env.PI_SUBAGENT_CHILD === "1") registerChild(pi); // pi-subagents itself registers nothing in a child
   quietSubagentAttention(); // before pi-subagents reads its config.json
   const restarted = takeSubagentOwner(); // before pi-subagents makes a new id
-  const api = toolsOnly(pi, wakingEvents(pi, restarted));
+  const api = toolsOnly(pi, wakeAfterRestart(pi, restarted));
   registerSubagents(api);
   registerLsp(api);
   registerSubagentLines(pi);
