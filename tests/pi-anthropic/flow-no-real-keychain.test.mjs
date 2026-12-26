@@ -13,7 +13,8 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const dir = dirname(fileURLToPath(import.meta.url));
-const files = readdirSync(dir).filter(f => /\.test\.(mjs|ts)$/.test(f) && f !== "flow-no-real-keychain.test.mjs");
+const files = readdirSync(dir).filter(f => /\.test\.(mjs|ts)$/.test(f) && f !== "flow-no-real-keychain.test.mjs")
+	.filter(f => process.platform === "darwin" || !/^\/\/ @area .*@mac\b/.test(readFileSync(join(dir, f), "utf8"))); // a @mac file runs on a Mac only (nightly 2026-12-26, red on Linux)
 
 test("no phi-anthropic test touches the real keychain", () => {
 	// Named, so scripts/needs-phi.mjs sees that this file needs phi too: this one starts phi's hub.

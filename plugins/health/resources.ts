@@ -91,8 +91,11 @@ export const readMemory = (): MemorySample => ({
 	swapUsed: parseSwap(sysctl("vm.swapusage")).used,
 	procs: parsePs(execFileSync("ps", ["-axo", "pid=,rss=,comm="], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 })),
 });
-/** Swap files on disk (vm.swapusage total = the sum of /System/Volumes/VM/swapfile*). */
 /** When the Mac last woke from sleep (ms; its start when it has not slept), or 0 where there is no such value. */
-export const readWakeMs = (): number => { try { return 1000 * Number(/sec = (\d+)/.exec(sysctl("kern.waketime"))?.[1] ?? 0); } catch { return 0; } };
+export function readWakeMs(read = sysctl): number {
+	const ms = (name: string) => { try { return 1000 * Number(/sec = (\d+)/.exec(read(name))?.[1] ?? 0); } catch { return 0; } };
+	return ms("kern.waketime") || ms("kern.boottime"); // macOS says 0 as the wake time until its first sleep
+}
+/** Swap files on disk (vm.swapusage total = the sum of /System/Volumes/VM/swapfile*). */
 export const readSwapBytes = (): number => parseSwap(sysctl("vm.swapusage")).total;
 export const readFreeBytes = (): number => { const s = statfsSync(DISK_VOLUME); return s.bavail * s.bsize; };

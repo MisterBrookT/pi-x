@@ -9,5 +9,5 @@ export const SEED = Number(process.env.PHI_FC_SEED ?? 20261209);
 export const RUNS = Number(process.env.PHI_FC_RUNS ?? 300);
 
 export const check = (property, runs = RUNS) => fc.assert(property, { seed: SEED, numRuns: runs });
-export const checkAsync = (property, runs = RUNS) => fc.assert(property, { seed: SEED, numRuns: runs });
+export const checkAsync = (property, runs = RUNS, seed = SEED) => fc.assert(property, { seed, numRuns: runs });
 export { fc };

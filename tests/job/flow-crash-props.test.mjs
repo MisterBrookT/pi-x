@@ -1,4 +1,5 @@
 // @area job/subagents @speed pr
+// @passes-on-base 2026-12-27: the same cases in 4 lanes; one after the other the night's 60 took the whole 180 s a file may take
 // tools 2026-12-26: "kill -9 at a random step, result told exactly once or named as lost." A crash lost the output and the result of
 // running jobs. Real Pi processes on one session file are killed at a random moment, up to three times; the last one lives.
 import test from "node:test";
@@ -9,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { checkAsync, fc } from "../helpers/props.mjs";
+import { checkAsync, fc, SEED } from "../helpers/props.mjs";
 
 const helper = fileURLToPath(new URL("../helpers/job-pi.mjs", import.meta.url));
 async function pi(env, file, dir) {
@@ -21,8 +22,9 @@ const results = file => readFileSync(file, "utf8").trim().split("\n").map(l => J
 
 test("Pi killed at any moment: each job started is told once, with its output and exit code", { timeout: 600_000 }, async t => {
 	const life = fc.record({ jobs: fc.array(fc.constantFrom(0, 0.1, 0.4, 0.9), { minLength: 1, maxLength: 2 }), killAfter: fc.integer({ min: 0, max: 900 }) });
-	let n = 0;
-	await checkAsync(fc.asyncProperty(fc.array(life, { minLength: 1, maxLength: 3 }), async lives => {
+	const LANES = 4, runs = Number(process.env.PHI_FC_RUNS ?? (process.env.PHI_FC_SEED ? 60 : 8));
+	/** Its own cases: a failure prints the lane's seed, and PHI_FC_SEED=<that seed> runs them again. A round mostly waits, so the lanes share the time. */
+	const lane = (_, i) => { let n = 0; return checkAsync(fc.asyncProperty(fc.array(life, { minLength: 1, maxLength: 3 }), async lives => {
 		const dir = mkdtempSync(join(tmpdir(), "crash-")), env = { ...process.env, PIX_HOME: join(dir, "pix"), PHI_HOME: join(dir, "phi"), PHI_CHAT_DIR: join(dir, "chat") }, started = [];
 		let file = "-";
 		for (const l of lives) {
@@ -38,7 +40,8 @@ test("Pi killed at any moment: each job started is told once, with its output an
 			assert.match(mine[0].text, new RegExp(`mark-${n}-\\nend-${n}-[^]*exited with code ${code}`));
 		}
 		assert.equal(told.length, started.length);
-	}), Number(process.env.PHI_FC_RUNS ?? (process.env.PHI_FC_SEED ? 60 : 8)));
+	}), Math.ceil(runs / LANES), SEED + i); };
+	await Promise.all(Array.from({ length: LANES }, lane));
 });
 
 // phi's review of #144: a heavy job had no folder while it waited, so nobody heard that it never started.
