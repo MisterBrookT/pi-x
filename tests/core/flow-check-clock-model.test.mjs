@@ -1,10 +1,11 @@
 // @area job/subagents @speed commit
+// @passes-on-base the test was wrong, not the clock: it started jobs without progress(), which every plugin calls (nightly seed 346624623)
 // @passes-on-base invariant check of existing behaviour (950fe1ad, ab24020c, dd4c11b8, cea12723); no behaviour change
 // brook 2026-12-09 (refactor phase 5): invariants of the background job lifecycle and session reload, model-based over
 // the real tracker (shared/tracker.ts), check clock (shared/check-clock.ts) and named timers (core/single-timer.ts):
 //  J1 the tracker lists exactly the started-and-not-ended jobs; an end wakes once with its result; a question wakes
 //     once per distinct text;
-//  J2 a check fires only while something is open, at 30 then 60 min after the first wait opens, then never on its own
+//  J2 a check fires only while something is open, at 30 then 60 min after the last start, then never on its own
 //     until the agent picks; it never fires while the session is held (working);
 //  L1 /reload (a fresh clock on the same session id, sources re-added within seconds) keeps the schedule: no check is
 //     repeated or skipped because of a reload;
@@ -61,10 +62,10 @@ test("J1 J2 L1: tracker and check schedule under starts, ends, questions, time, 
 	check(fc.property(fc.array(cmd, { maxLength: 30 }), steps => {
 		const w = world(`s${++sessions}`);
 		const open = new Set(), asked = new Map();
-		let firstOpen, checks = 0, held = false, pending = false;
+		let lastStart, checks = 0, held = false;
 		for (const s of steps) {
 			const before = w.sent.length;
-			if (s.k === "start") { w.tracker.started("background", s.id, "job", w.now); open.add(s.id); w.clock.arm(); }
+			if (s.k === "start") { w.tracker.started("background", s.id, "job", w.now); open.add(s.id); w.clock.progress(); lastStart = w.now; checks = 0; } // as the job plugin does
 			if (s.k === "end") { const had = open.delete(s.id); const n = w.wakes.length; w.tracker.ended("background", s.id, "done"); assert.equal(w.wakes.length, n + 1); assert.ok(had || !w.tracker.get("background", s.id)); w.clock.arm(); }
 			if (s.k === "ask") {
 				const n = w.wakes.length, seen = asked.get(s.id) ?? new Set();
@@ -82,13 +83,10 @@ test("J1 J2 L1: tracker and check schedule under starts, ends, questions, time, 
 				assert.ok(f.n > 0, "J2 a check lists something");
 				assert.ok(checks < WAIT_CHECKS.length, "at most two automatic checks");
 				const due = WAIT_CHECKS.slice(0, checks + 1).reduce((a, b) => a + b, 0);
-				assert.ok(f.at >= firstOpen + due * M - 1, `J2 check ${checks + 1} not early`);
+				assert.ok(f.at >= lastStart + due * M - 1, `J2 check ${checks + 1} not early`);
 				checks++;
 			}
 			if (held && s.k !== "hold") assert.equal(w.sent.length, before, "J2 nothing fires while held");
-			if (open.size && firstOpen === undefined) firstOpen = w.now;
-			pending = open.size > 0;
-			if (!pending) { firstOpen = undefined; checks = 0; }
 		}
 		assert.deepEqual(w.tracker.list().map(x => x.id).sort(), [...open].sort(), "J1 list = open jobs");
 		w.clock.close();
