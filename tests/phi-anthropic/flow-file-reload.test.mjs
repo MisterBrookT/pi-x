@@ -1,4 +1,5 @@
 // @area models @speed pr
+// @passes-on-base only the copied entry changed: index.ts now imports shared/provider-ids.ts; the reload checked here is the same
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
