@@ -1,5 +1,5 @@
 // @area relay/pins @speed commit
-// @passes-on-base registers the board's relay rule; the rule itself is older
+// @passes-on-base 2026-12-27: registers phi's settings route where phi has it (phi #406); the rule is older
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -26,6 +26,10 @@ for (const [name, rule] of [["board", boardRelayAllowed], ["open-quickly", openQ
 // phi's own accounts routes. A phi without that file has none, so there is nothing to register.
 const phiAccounts = new URL("../../../../plugins/remote/hub/accounts.ts", import.meta.url);
 if (existsSync(phiAccounts)) registerHubPlugin("phi-accounts", () => ({}), (await import(phiAccounts.href)).accountsRelayAllowed);
+
+// Settings > Density (phi #406): the same, a phi without that file has no such route.
+const phiSettings = new URL("../../../../plugins/remote/hub/settings-routes.ts", import.meta.url);
+if (existsSync(phiSettings)) registerHubPlugin("settings", () => ({}), (await import(phiSettings.href)).settingsRelayAllowed);
 
 /** Split `src` at top-level commas/`?`/`:` (outside strings and brackets). */
 function topLevel(src, seps) {
