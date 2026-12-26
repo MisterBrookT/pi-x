@@ -1,4 +1,5 @@
 // @area job/subagents @speed pr
+// @passes-on-base reads the provider names from provider-ids.ts, so it passes under the old and the new names
 // tools 2026-12-26: a login died between a child's start and its first call ("Encountered invalidated oauth token"), and
 // three scouts ended there although their role had a second model. A child without a model of its own runs on Auto over its
 // role's list, so a refused login moves it on; a child given a model keeps that model.
