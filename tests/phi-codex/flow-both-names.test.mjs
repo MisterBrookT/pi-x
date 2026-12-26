@@ -1,4 +1,5 @@
 // @area models @speed pr
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 // brook 2026-12-25 (provider rename): an old session on phi-codex and a new one on pi-codex both resume on their model, and
 // the model list shows each Codex model once. Real Pi runtime, a made-up session file and login.
 import "../account/phi-host.mjs";

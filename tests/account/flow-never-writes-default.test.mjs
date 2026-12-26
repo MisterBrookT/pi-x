@@ -3,7 +3,7 @@
 // ~/.pi/agent/settings.json had defaultProvider=phi-codex and new sessions started on Codex. Test: neither an Auto
 // fallback, a reload, nor the rename cut-over ever changes settings.json; an unknown
 // provider id is an error that names the fix.
-// @passes-on-base drops the host's config services: pi-x reads config.json itself (shared/config.ts)
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 import "./phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";

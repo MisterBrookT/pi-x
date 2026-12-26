@@ -1,4 +1,5 @@
 // @area models @speed pr
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 // 2026-12-16: "Cmd+P must step only through Pi's scoped models (settings.json enabledModels), in Pi's order; today it
 // drifts to other models." Pi owns the scope (docs/extensions.md ctx.scopedModels, keybindings.md app.model.cycleForward):
 // it is resolved from enabledModels at start, /scoped-models changes it for this session, Ctrl+P walks it in order, and a

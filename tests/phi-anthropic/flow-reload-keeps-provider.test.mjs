@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 // brook 2026-12-09: "Find the root cause: why a reload leaves a session on 'anthropic' ... Add a test reproducing the reload."
 // phi-3 was restarted onto a new release (`pi --session <file>`). Pi restored the model before phi-anthropic's auth
 // check ran, fell back to the built-in `anthropic` twin, and every turn then failed on its expired OAuth refresh token.

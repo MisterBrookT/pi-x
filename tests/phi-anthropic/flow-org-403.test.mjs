@@ -1,5 +1,5 @@
 // @area models @speed commit
-// @passes-on-base the account pin tests were removed with the pin; the rest is unchanged
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";

@@ -1,4 +1,5 @@
 // @area tools @speed commit
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 // tools 2026-12-26: a new version goes live only when each role's model family resolves to the newest model the running Pi lists.
 // 12-25: pi-x read another Pi's catalog and stayed on older models without a word.
 import test from "node:test";

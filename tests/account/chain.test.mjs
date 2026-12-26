@@ -1,5 +1,5 @@
 // @area models @speed pr
-// @passes-on-base env isolation only: the tests fail when node --test inherits PI_SUBAGENT_CHILD (a pi subagent shell), not on a clean base
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 // @passes-on-base 12-10: only removes two cap examples now covered by tests/account/flow-model-window-model.test.mjs
 import "./phi-host.mjs";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';

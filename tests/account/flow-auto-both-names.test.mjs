@@ -1,4 +1,5 @@
 // @area models @speed pr
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 // brook 2026-12-25 (milestone 5, provider rename): "an old session saying phi-auto/auto and a new one saying pi-auto/auto
 // both resume as Auto". Real Pi runtime, resume from a made-up session file: with only one Auto name registered, the other
 // session silently falls back to the last real model.

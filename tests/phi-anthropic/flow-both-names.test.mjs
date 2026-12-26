@@ -1,4 +1,5 @@
 // @area models @speed pr
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 // brook 2026-12-25 (provider rename): "phi-anthropic registers its provider under BOTH names (same models, auth and stream), so
 // old sessions (phi-anthropic) and new ones (pi-anthropic) both resolve". The list shows each model once, both names send the
 // same login, and one login is renewed once and stored once. Real Pi runtime; made-up sessions, logins and token server only.

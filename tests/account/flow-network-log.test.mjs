@@ -1,4 +1,5 @@
 // @area models @speed commit
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 // brook 2026-12-24 (via tools): "Record network failures (dropped connection, timeout, refused) with cause, host, provider and
 // whether a proxy was used, as their own log kind in phi.db, separate from account failures. They must never mark an account as
 // limited or signed out. Bound the volume: 202 came in one hour on 12-20, so repeats are counted, not one row each. Never log

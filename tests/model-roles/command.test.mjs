@@ -1,4 +1,5 @@
 // @area agents @speed commit
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 // 2026-12-25 (phi draws the Roles tab itself): scripts/model-roles.mjs is how phi reads and saves the roles. Its output, its exit
 // codes and its error texts are what phi relies on.
 import test from "node:test";

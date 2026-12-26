@@ -1,4 +1,5 @@
 // @area models @speed pr
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 // brook 11-04: phi-claude-cli is gone; Opus runs only through phi-anthropic (direct).
 import test from "node:test";
 import assert from "node:assert/strict";

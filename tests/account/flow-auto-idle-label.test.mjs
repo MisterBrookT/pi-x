@@ -1,4 +1,5 @@
 // @area models @speed pr
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 // #151, seen 12-21 05:32: 10 idle sessions read `Auto: Sol 6.2` while the route was on Fable; only a real turn fixed one.
 // Real Pi runtime on Auto, idle: the route moves (a limit booked on its model) -> the footer's model and the hub's
 // query name the new model within one refresh, and no request is sent.

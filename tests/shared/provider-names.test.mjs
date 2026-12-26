@@ -1,4 +1,5 @@
 // @area models @speed pr
+// @passes-on-base it reads the names from provider-ids.ts, so it passes under either set; provider-ids.test.mjs pins the new names
 // brook 2026-12-25 (provider rename): "old sessions, settings, models.yaml keep the name they were written with; every read maps
 // both". The other name resolves but is not in Pi's available list, so a read that compares names finds nothing. Made-up data.
 import "../account/phi-host.mjs";
