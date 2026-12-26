@@ -25,13 +25,13 @@ function noteOf(runId: string | undefined): string | undefined {
 	return [...(autoStep(step) && !isAuto(step?.model) ? [`auto: ${shortModelName(step?.model)}`] : []), ...said].join("; ") || undefined;
 }
 
-/** pi-subagents' notice of a finished run, with a model line under its first line. */
+/** pi-subagents' notice of a finished run, with its model line in `details.modelNote`. Never in the text: pi-subagents knows a notice by its
+ *  exact text, and one it does not find again is sent again at every restart (tools 2026-12-26). */
 export function withModelNote<T extends { customType?: string; content?: unknown; details?: unknown }>(m: T): T {
 	const runs = (m.details as { runs?: Run[] } | undefined)?.runs;
 	if (m.customType !== "subagent-notify" || typeof m.content !== "string" || !runs?.length) return m;
 	const children = runs.flatMap(r => r.childRuns?.length ? r.childRuns : [r]);
 	const lines = children.flatMap(c => { const note = noteOf(c.runId); return note ? [`Model${children.length > 1 ? ` of ${c.workflowKey ?? c.agent}` : ""}: ${note}`] : []; });
 	if (!lines.length) return m;
-	const [first, ...rest] = m.content.split("\n");
-	return { ...m, content: [first, ...lines, ...rest].join("\n") };
+	return { ...m, details: { ...(m.details as object), modelNote: lines.join("\n") } };
 }
