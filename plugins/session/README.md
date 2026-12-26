@@ -9,7 +9,7 @@ The `session` tool: tracked work on long-lived Pi sessions.
 - `drop`: name. Stop tracking without a done.
 - `end`: name. Close a live session; it can be resumed later. Refused when it is busy, has running jobs or workers, or has a question waiting, and for the session itself.
 
-Delegate tracked work here; use `chat` for replies, fyi and coordination. Chat itself tracks nothing.
+Delegate tracked work here; use `chat` for replies, fyi and coordination. Chat itself tracks nothing: a reply is just a message, and nothing waits on it.
 
 ## How it is built
 
