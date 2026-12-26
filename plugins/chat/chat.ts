@@ -238,6 +238,13 @@ export function join_(me: Peer, onNote: (n: Note) => void, root = chatRoot()) {
   const dir = dirOf(root, me.name), inbox = join(dir, "inbox");
   const publish = () => { mkdirSync(inbox, { recursive: true }); writeAtomic(join(dir, "me.json"), { ...me, at: Date.now() }); };
   publish();
+  // This session was on the board under another name (/name, or a long folder name that is cut at the next start): that
+  // name forwards from now on, and mail waiting under it moves here. A live process that holds it keeps it.
+  for (const p of me.session ? entries(root) : []) if (p.session === me.session && p.name !== me.name && (!p.live || p.pid === me.pid)) {
+    writeAtomic(join(dirOf(root, p.name), "me.json"), { name: p.name, cwd: p.cwd, pid: 0, session: p.session, at: Date.now(), status: "gone", movedTo: me.name });
+    const old = join(dirOf(root, p.name), "inbox");
+    try { for (const f of readdirSync(old)) renameSync(join(old, f), join(inbox, f)); } catch {}
+  }
   const drain = () => {
     let fs: string[] = [];
     try { fs = readdirSync(inbox).filter((f) => f.endsWith(".json")).sort(); } catch { return; }
