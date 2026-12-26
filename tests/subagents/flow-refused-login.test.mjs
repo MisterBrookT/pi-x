@@ -5,7 +5,7 @@
 import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 delete process.env.PHI_AGENT;
@@ -37,12 +37,13 @@ async function child(t, request, refuse, more = []) {
 	if (request.options?.extensionBindings) process.env.PI_SUBAGENT_EXTENSION_BINDINGS = JSON.stringify(request.options.extensionBindings);
 	t.after(() => { for (const [i, k] of ["PI_SUBAGENT_CHILD", "PI_SUBAGENT_EXTENSION_BINDINGS"].entries()) if (old[i] === undefined) delete process.env[k]; else process.env[k] = old[i]; });
 	const asked = [];
-	const h = await piSession(t, ({ model: m }) => { asked.push(`${m.provider}/${m.id}`); refuse(m); return say("done"); }, { extensions: [providers, chain, ...more] });
+	const h = await piSession(t, ({ model: m, index }) => { asked.push(`${m.provider}/${m.id}`); return refuse(m, index) ?? say("done"); }, { extensions: [providers, chain, ...more] });
 	const [provider, rest] = request.model.split("/"), id = rest.split(":")[0];
 	await h.session.setModel(h.session.modelRuntime.getModel(provider, id));
 	await h.session.prompt("look"); await h.session.agent.waitForIdle();
 	return { asked, h };
 }
+const notes = h => h.sm.getBranch().filter(e => e.type === "custom" && e.customType === "phi-model-note").map(e => e.data.text);
 const solRefused = m => { if (m.provider !== "phi-codex") return;
 	record(home, `phi-codex/${SOL}`, "cx", { kind: "auth", scope: "account", reason: "unauthorized" });
 	throw new Error("Encountered invalidated oauth token for user, failing request"); };
@@ -52,6 +53,7 @@ test("a login refused at the first call: the child moves to its role's next mode
 	assert.deepEqual(asked, [`phi-codex/${SOL}`, `phi-anthropic/${OPUS}`]);
 	assert.equal(h.session.messages.at(-1).stopReason, "stop");
 	assert.equal(`${h.session.model.provider}/${h.session.model.id}`, "phi-auto/auto", "the child's own model never changes, which pi-subagents would fail");
+	assert.deepEqual(notes(h), ["moved from gpt-6.2-sol to claude-opus-5-5: login refused (cx)"]);
 });
 
 test("a child given a model keeps it: the refused login ends it, no other model is asked", { timeout: 30000 }, async t => {
@@ -59,6 +61,7 @@ test("a child given a model keeps it: the refused login ends it, no other model 
 	assert.match(request.model, new RegExp(`^phi-codex/${SOL}`));
 	const { asked, h } = await child(t, request, solRefused);
 	assert.deepEqual(asked, [`phi-codex/${SOL}`]); assert.equal(h.session.messages.at(-1).stopReason, "error");
+	assert.deepEqual(notes(h), ["gpt-6.2-sol: login refused (cx)"]);
 });
 
 test("a forked child follows its own role, not the role entry copied from its parent", { timeout: 30000 }, async t => {
@@ -74,4 +77,15 @@ test("several children: each gets its own role; without Auto in the session the 
 	assert.match(b.model, new RegExp(OPUS)); assert.equal(b.extensionBindings, undefined);
 	const plain = launch({}, { ...parent, available: parent.available.slice(1) });
 	assert.equal(plain.model, `phi-codex/${SOL}:high`); assert.equal(plain.options, undefined);
+});
+
+test("a login refused in the middle of a task: the finished tool call is kept and never runs again", { timeout: 30000 }, async t => {
+	const mark = join(home, "ran.txt");
+	const { asked, h } = await child(t, launch(), (m, index) => index === 0
+		? { content: [{ type: "toolCall", id: "t1", name: "bash", arguments: { command: `echo ran >> ${mark}; echo saved-result` } }] } : solRefused(m));
+	assert.deepEqual(asked, [`phi-codex/${SOL}`, `phi-codex/${SOL}`, `phi-anthropic/${OPUS}`]);
+	assert.equal(readFileSync(mark, "utf8"), "ran\n");
+	const last = h.requests.at(-1).messages.filter(m => m.role === "toolResult");
+	assert.equal(last.length, 1); assert.match(JSON.stringify(last[0]), /saved-result/, "the next model gets the result");
+	assert.equal(h.session.messages.at(-1).stopReason, "stop");
 });

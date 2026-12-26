@@ -11,6 +11,7 @@ import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { wordCut } from "../shared/strip-render.ts";
+import { isAuto } from "../shared/auto-model.ts";
 import { capWidth, workLine } from "../shared/strip-render.ts";
 import { animateSubagentWidget } from "../shared/subagent-spinner.ts";
 import { shownRow, stepStatus, subagentCheckAt, taskWords, type SubagentRow } from "../shared/subagent-line.ts";
@@ -20,7 +21,7 @@ export { taskWords };
 export const WIDGET_KEY = "subagent-async";
 const PROMPT_REDACTED = "[prompt redacted]";
 
-type Step = { agent?: string; label?: string; description?: string; sessionName?: string; task?: string; status?: string; runId?: string; model?: string; startedAt?: number };
+type Step = { agent?: string; label?: string; description?: string; sessionName?: string; task?: string; status?: string; runId?: string; model?: string; requestedModel?: string; startedAt?: number };
 export interface Job { asyncId: string; sessionFile?: string; asyncDir?: string; status: string; mode?: string; agents?: string[]; description?: string; startedAt?: number; updatedAt?: number; steps?: Step[] }
 type Theme = { fg: (color: string, text: string) => string; bold: (text: string) => string };
 
@@ -36,8 +37,10 @@ export function shortModelName(model?: string): string {
 
 /** The task in the parent's own words (brook 11-09: never "[prompt redacted]" or "task-1"): a real label, else the session name. */
 
-type WidgetRow = { agent: string; task: string; startedAt?: number; model?: string; job: Job; runId: string; /** the row's own status (core/subagent-line.ts stepStatus) */ status: string };
+type WidgetRow = { agent: string; task: string; startedAt?: number; model?: string; /** launched on Auto */ auto?: boolean; job: Job; runId: string; /** the row's own status (core/subagent-line.ts stepStatus) */ status: string };
 
+/** Launched on Auto: `model` is then the one that answered last. */
+export const autoStep = (s?: { requestedModel?: string }) => isAuto(s?.requestedModel?.replace(/:\w+$/, ""));
 const live = (s?: string) => s === "running" || s === "queued" || s === "pending";
 
 /** One row per running subagent: a workflow shows each child with its own task and model, never "×2 task-1". */
@@ -61,12 +64,12 @@ export function widgetRows(jobs: Job[]): WidgetRow[] {
 			for (const s of running.length ? running : steps.slice(0, 1)) {
 				const child = s.runId ? byId.get(s.runId) : undefined;
 				const cs = child?.steps?.[0];
-				rows.push({ agent: s.agent ?? "agent", task: taskWords({ ...cs, ...s, label: s.label ?? cs?.label }) || taskWords(cs), startedAt: s.startedAt ?? child?.startedAt ?? job.startedAt, model: s.model ?? modelOf(child), job: child ?? job, runId: job.asyncId, status: stepStatus(s, byId, job) });
+				rows.push({ agent: s.agent ?? "agent", task: taskWords({ ...cs, ...s, label: s.label ?? cs?.label }) || taskWords(cs), startedAt: s.startedAt ?? child?.startedAt ?? job.startedAt, model: s.model ?? modelOf(child), auto: autoStep(s) || autoStep(cs), job: child ?? job, runId: job.asyncId, status: stepStatus(s, byId, job) });
 			}
 			continue;
 		}
 		const step = job.steps?.find(s => s.status === "running") ?? job.steps?.[0];
-		rows.push({ agent: step?.agent ?? job.agents?.[0] ?? "agent", task: taskWords(step, job.description), startedAt: job.startedAt, model: step?.model, job, runId: job.asyncId, status: job.status });
+		rows.push({ agent: step?.agent ?? job.agents?.[0] ?? "agent", task: taskWords(step, job.description), startedAt: job.startedAt, model: step?.model, auto: autoStep(step), job, runId: job.asyncId, status: job.status });
 	}
 	return rows;
 }
@@ -94,7 +97,7 @@ export function widgetLines(jobs: Job[], theme: Theme, width: number, now = Date
  * "the hub sends the text once and both screens draw it"). The Mac lines above and the phone draw these as given. */
 const toPhoneRow = (r: WidgetRow, now: number): SubagentRow => {
 	const next = subagentCheckAt(r.runId);
-	const row: SubagentRow = { agent: r.agent, task: r.task, startedAt: r.startedAt, model: shortModelName(r.model), running: live(r.status), ...(live(r.status) || r.status === "complete" || r.status === "completed" ? {} : { state: r.status }), endedAt: r.job.updatedAt, runId: r.runId, ...(next ? { nextCheckAt: next } : {}) };
+	const row: SubagentRow = { agent: r.agent, task: r.task, startedAt: r.startedAt, model: r.auto && !isAuto(r.model) ? `auto: ${shortModelName(r.model)}` : shortModelName(r.model), running: live(r.status), ...(live(r.status) || r.status === "complete" || r.status === "completed" ? {} : { state: r.status }), endedAt: r.job.updatedAt, runId: r.runId, ...(next ? { nextCheckAt: next } : {}) };
 	return shownRow(row, now);
 };
 export function phoneRows(jobs: Job[], now = Date.now()): SubagentRow[] {

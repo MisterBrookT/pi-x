@@ -6,6 +6,8 @@ export function sessionRole(entries: readonly { type?: string; customType?: stri
 
 /** How a subagent child learns its role: pi-subagents hands `extensionBindings` to the child's extensions as JSON in this variable. */
 const ROLE_BINDING = "phi.role/1";
+/** The entry in which a child says that it moved to another model, or that a login was refused. */
+export const MODEL_NOTE = "phi-model-note";
 export const childRoleBinding = (role: string) => ({ [ROLE_BINDING]: { role } });
 export function childRole(env: NodeJS.ProcessEnv = process.env): string | undefined {
 	if (env.PI_SUBAGENT_CHILD !== "1" || !env.PI_SUBAGENT_EXTENSION_BINDINGS) return undefined;
