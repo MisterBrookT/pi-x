@@ -21,6 +21,7 @@ Everything is in `~/.phi/proactive/`; the settings are `foryou` in `~/.phi/confi
 | Claude Code's credential (keychain, or `.credentials.json` in its folder) | json (Claude Code's) | a Claude login; we renew it in place and mark a dead one `loginEnded` | `phi-anthropic/claude-auth.ts` |
 | `phi.db` kv `alert-sent`, `alert-sent-at`, `alert-sent-run`, `alert-started` | sqlite | what was sent to each owner and when, and when a sleeping owner was started | `chat/alert.ts` |
 | `phi.db` kv `kept:<session>` | sqlite | messages a session has not saved yet; the row goes when it has them all | `shared/kept.ts` |
+| `phi.db` kv `health-old-versions` | sqlite | the sessions already named for running an old Pi, pi-x or phi | `health/old-versions.ts` |
 | `phi.db` kv `health-lost-messages` | sqlite | the lost-messages check: how far it looked, what waits, what was lost in 24 h | `health/lost-messages.ts` |
 | `phi.db` kv `session-accounts` | sqlite | account each session last ran on | `account/accounts.ts` |
 | `phi.db` kv `route` | sqlite | the last route, for people and Kaji; changing it changes nothing | `account/route-log.ts` |
@@ -63,8 +64,9 @@ Everything is in `~/.phi/proactive/`; the settings are `foryou` in `~/.phi/confi
 | `~/.phi/boards/<name>.json`, `.png` | json, image | a board's strokes and its picture | `board/hub.ts` |
 | `~/.phi/slots/heavy-<n>` | json | who holds a slot for a heavy command | `job/slots.ts` |
 | `phi-jobs/` in the temp folder | files | a pid and a json file per running job, removed when it ends | `job/memory.ts` |
+| `~/.pix/jobs/<session id>/<job>/` (`PIX_HOME`) | files | a job's command, pid, output and exit code; readable by you only; deleted 7 days after its result was told | `job/disk.ts`, `job/left.ts` |
 | `~/.pix/releases/<commit>/`, `~/.pix/deps/<hash>/` | folders | one folder per kept version, with the provider names it registers in `.providers` (`--back` refuses a version without one the config names); the dependencies that versions with the same `package-lock.json` share, deleted with the last of them | `scripts/update.mjs` |
-| `~/.pix/run/<pid>.json`, `~/.pix/follow.json`, `~/.pix/logs/merge-to-sessions.jsonl` | json | the version each session runs, the follower's state, how long each version took | `update/index.ts`, `scripts/follow.mjs`, `update/times.ts` |
+| `~/.pix/run/<pid>.json`, `~/.pix/follow.json`, `~/.pix/logs/merge-to-sessions.jsonl` | json | the pi-x and Pi version each session runs and whether something holds its reload, the follower's state, how long each version took | `update/index.ts`, `scripts/follow.mjs`, `update/times.ts` |
 | `~/.pi/agent/extensions/subagent/config.json` | json | our settings for pi-subagents | `subagents/subagent-settings.ts` |
 | session entries `phi-session-started`, `phi-session-done` | Pi session file | tracked sessions | `session/index.ts` |
 | session entries `phi-agent`, `phi-run` | Pi session file | the session's role; a subagent's run token | `agents/index.ts`, `agents/run.ts` |

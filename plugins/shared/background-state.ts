@@ -8,6 +8,8 @@ export const BACKGROUND_JOB_END = "phi:background-job-end";
 export const BACKGROUND_CHANGED = "phi:background-changed";
 export interface BackgroundState {
 	running: number;
+	/** Of these, the jobs that go on while Pi restarts (job/disk.ts). */
+	kept?: number;
 	/** Helpers (subagent runs) still running. */
 	subagents?: number;
 	/** Earliest scheduled health check (epoch ms) among running jobs, if any. */

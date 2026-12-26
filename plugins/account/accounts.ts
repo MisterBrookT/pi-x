@@ -307,6 +307,7 @@ export function markDead(a: Account): void {
 export const loginRefused = (a: Account, last: AccountOutcome | undefined = outcomes()[a.id]): boolean => last?.reason === "dead" && last.loginMtime === loginMtime(a);
 /** Clears the dead mark after the account answered; true when it was dead. */
 export function markAlive(id: string): boolean {
+	if (outcomes()[id]?.reason !== "dead") return false; // nothing to clear: no write on every answer
 	let was = false;
 	update<Record<string, AccountOutcome>>("accounts-health", all => {
 		was = all[id]?.reason === "dead";

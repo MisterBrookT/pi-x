@@ -3,7 +3,7 @@
 // Node, and a version a session still uses is never deleted (when that is not known, nothing is).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -174,4 +174,20 @@ test("merge to sessions: the last session to load writes one row; a version left
 test("going back still needs only Node: update.mjs loads with no npm package at hand", () => {
 	const r = spawnSync(process.execPath, [script, "--status"], { encoding: "utf8", cwd: tmpdir(), env: { HOME: tmpdir(), PIX_HOME: join(tmpdir(), "nope-pix"), PATH: "/nowhere", NODE_PATH: "" } });
 	assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /live: none/);
+});
+
+// tools 2026-12-26: jobs of a newer version run from ~/.pix/jobs. A version that does not know that folder leaves them without limits, untold.
+test("--back names a running job that the older version cannot follow, and stops; ended jobs, and a version that knows them, do not hold it", async t => {
+	const x = setup(), v1 = x.commit(1); await update(x.home, undefined, x.o); const v2 = x.commit(2); await update(x.home, undefined, x.o);
+	const p = spawn("sleep", ["60"], { stdio: "ignore" }); t.after(() => p.kill("SIGKILL")); await new Promise(r => p.once("spawn", r));
+	const born = execFileSync("ps", ["-o", "lstart=", "-p", String(p.pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C", TZ: "UTC" } }).trim();
+	const job = (name, pid, more = {}) => { const d = join(x.home, "jobs/s1", name); mkdirSync(d, { recursive: true }); writeFileSync(join(d, "job.json"), JSON.stringify({ id: name[0], command: "make all\nmore", session: "ml" })); writeFileSync(join(d, "pid"), pid); for (const [f, v] of Object.entries(more)) writeFileSync(join(d, f), v); };
+	job("2-ended", `${p.pid} ${born}\n`, { exit: "0\n" }); job("3-reused", `${p.pid} Thu Jan  1 00:00:00 2026\n`); job("4-gone", "999999 \n"); mkdirSync(join(x.home, "jobs/s1/5-empty"));
+	assert.equal(back(x.home).status, 0, "none of these runs"); assert.equal(x.live(), v1); assert.equal(back(x.home, v2).status, 0);
+	job("1-runs", `${p.pid} ${born}\n`);
+	const r = back(x.home, v1); assert.equal(r.status, 1); assert.equal(x.live(), v2, "nothing was switched");
+	assert.match(r.stderr, new RegExp(`job 1 of ml \\(pid ${p.pid}\\): make all\n`)); assert.doesNotMatch(r.stderr, /job [2345] /);
+	assert.equal(back(x.home, v1, "--force").status, 0); assert.equal(x.live(), v1); assert.equal(back(x.home, v2).status, 1, "v2 does not know them either");
+	mkdirSync(join(x.home, "releases", v2, "plugins/job"), { recursive: true }); writeFileSync(join(x.home, "releases", v2, "plugins/job/disk.ts"), "");
+	assert.equal(back(x.home, v2).status, 0); assert.equal(x.live(), v2);
 });

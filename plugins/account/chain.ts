@@ -6,8 +6,8 @@ import { pluginEligibility } from "../shared/model-scope.ts";
 import { interval } from "../shared/timers.ts";
 import { isAuto } from "../shared/auto-model.ts";
 import { PROVIDERS, bareModelStart, bothNames } from "../shared/provider-ids.ts";
-import { sessionRole } from "../shared/session-role.ts";
-import { decide, familyOf, type Model } from "./route-decide.ts";
+import { MODEL_NOTE, childRole, sessionRole } from "../shared/session-role.ts";
+import { decide, familyOf, live, type Model } from "./route-decide.ts";
 import { entryFor, readRoleModels, resolveEntry, roleList, setModelUsable } from "../shared/role-models.ts";
 import { dataDir } from "./store.ts";
 import { current, evidence, readEvents, record, reportAnswer, seats } from "./route-log.ts";
@@ -49,6 +49,12 @@ function modelUsable(m: Ref, now = Date.now()): boolean {
 	const k = `${m.provider}/${m.id}`, family = familyOf(k);
 	if (!family) return true;
 	return !!decide([{ model: k, family }], evidence(now), readEvents(home(), now), now, [], "", routingSpec());
+}
+/** Why a model cannot run now: "login refused (dmind)", "limit reached (own)", one part for each account that is out. */
+function whyOut(model: string, now = Date.now()): string {
+	const accounts = evidence(now), family = familyOf(model), mine = new Set(accounts.filter(a => a.family === family).map(a => a.id));
+	const out = live(readEvents(home(), now), accounts, now).filter(e => mine.has(e.account) && (e.scope === "account" || e.model === model));
+	return [...new Set(out.map(e => `${e.kind === "auth" ? "login refused" : "limit reached"} (${e.account})`))].join(", ");
 }
 /** The role entry's :thinking for a routed model; undefined = none set (the session's level applies). */
 const autoThinking = (model: string, role: string) => { const [provider, id] = splitModelKey(model); return entryFor(roleList(role), { provider: provider!, id: id! })?.thinking; };
@@ -97,12 +103,24 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	// The last failed request of this turn: its transcript entry, and whether it taught the route anything.
 	let failed: { id: string; modelKey: string; learned: number; output: boolean } | undefined;
 	const drop = () => { active = undefined; };
+	// The parent reads these from a subagent's session file (subagents/model-note.ts).
+	const inChild = process.env.PI_SUBAGENT_CHILD === "1";
+	let using: string | undefined;
+	/** `why` is for a model that is not out by the log: its request failed, or an earlier one of the list works again. */
+	const noteMove = (from: string | undefined, to: string, why: string) => {
+		using = to;
+		if (inChild && from && from !== to) pi.appendEntry(MODEL_NOTE, { to, text: `moved from ${splitModelKey(from)[1]} to ${splitModelKey(to)[1]}: ${whyOut(from) || why}` });
+	};
+	/** A child given a model ends on its error, which often does not say whose login it was. */
+	const noteRefused = (model: Ref | undefined, m: { role?: string; stopReason?: string }) => {
+		if (inChild && model && m.role === "assistant" && m.stopReason === "error" && !modelUsable(model)) pi.appendEntry(MODEL_NOTE, { text: `${model.id}: ${whyOut(key(model)) || "no account ready"}` });
+	};
 	let session = "", role = PLAIN_ROLE;
 	// The role this process started with, read before the agents extension removes PHI_AGENT.
-	const startRole = process.env.PHI_AGENT;
+	const startRole = process.env.PHI_AGENT, helper = childRole();
 	type RoleCtx = { sessionManager?: { getEntries?: () => readonly object[] } };
-	/** The session's role list Auto routes over: its phi-agent entry, else its start role; none or "pi" is plain. */
-	const roleOf = (ctx: RoleCtx) => { const r = sessionRole((ctx.sessionManager?.getEntries?.() ?? []) as Parameters<typeof sessionRole>[0], startRole); return r && r !== "pi" ? r : PLAIN_ROLE; };
+	/** The session's role list Auto routes over: a helper's own role (a fork also holds its parent's entry), else its phi-agent entry, else its start role; none or "pi" is plain. */
+	const roleOf = (ctx: RoleCtx) => { const r = helper ?? sessionRole((ctx.sessionManager?.getEntries?.() ?? []) as Parameters<typeof sessionRole>[0], startRole); return r && r !== "pi" ? r : PLAIN_ROLE; };
 	// Rule 5: an empty or Auto-only scope is said once per change, not on every request.
 	let said: string | undefined, toldSkipped = false;
 	const tellSkipped = (ctx: { modelRegistry?: { getAll?: () => Ref[] }; ui?: Ui }) => {
@@ -197,7 +215,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 	pi.on("turn_end", (e, ctx) => {
 		const m = e.message as any;
 		reportPicked(ctx, m);
-		if (!isAuto(ctx.model)) return warnPicked(ctx.ui, m);
+		if (!isAuto(ctx.model)) { noteRefused(ctx.model, m); return warnPicked(ctx.ui, m); }
 		if (m.role !== "assistant") return;
 		const was = active;
 		active = undefined;
@@ -207,7 +225,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 		const n = was ? readEvents(home()).filter(ev => ev.at >= was.at && ev.model === was.modelKey).length : 0;
 		const output = Array.isArray(m.content) && m.content.some((c: any) => (c.type === "text" && c.text) || c.type === "toolCall");
 		if (m.stopReason === "error" && was && (n || limited(m.errorMessage ?? ""))) failed = { id: e.messageEntryId, modelKey: was.modelKey, learned: n, output };
-		else { failed = undefined; if (m.stopReason !== "error") hops = 0; }
+		else { failed = undefined; if (m.stopReason !== "error") { hops = 0; if (was) noteMove(using, was.modelKey, `${splitModelKey(was.modelKey)[1]} works again`); } }
 	});
 	// An error turn cannot continue inside the low-level loop: retry at final settlement, on whatever decide() says now.
 	pi.on("agent_before_settle", async (e, ctx) => {
@@ -224,6 +242,7 @@ export default function modelChain(pi: ExtensionAPI, { followMs = 10_000 }: { fo
 		// Nothing was learned (no account answered with a limit): retry once, without a notice.
 		if (!was.learned && next.model === was.modelKey) return quiet++ ? undefined : { entries: [edit], continue: true };
 		hops++;
+		noteMove(was.modelKey, next.model, "its request failed");
 		const text = next.model === was.modelKey ? `Auto: another account on ${splitModelKey(next.model)[1]}` : `Auto switched to ${splitModelKey(next.model)[1]}`;
 		// Omit just the failed assistant, never the user or any completed tool result. No prompt is sent again.
 		return { entries: [edit, { type: "custom" as const, customType: "phi-model-route", data: { effective: next.model } }, notice(text)], continue: true };

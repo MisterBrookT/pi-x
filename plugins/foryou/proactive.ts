@@ -1,11 +1,11 @@
 // Proactive loop core: receive -> judge -> notify -> act.
 // Pure helpers only. Channels live in proactive-sources.ts; IO in plugins/foryou/daemon.ts,
 // the one list in proactive-store.ts (shared by the Mac 4u list and Phi Remote "4u").
-import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ForyouSettings } from "./defaults.ts";
+import { userPhi } from "../shared/phi-home.ts";
 
-const PROACTIVE_DIR = process.env.PHI_PROACTIVE_DIR || join(homedir(), ".phi", "proactive");
+const PROACTIVE_DIR = process.env.PHI_PROACTIVE_DIR || join(userPhi(), "proactive");
 export const paths = (dir = PROACTIVE_DIR) => ({
 	dir,
 	log: join(dir, "daemon.log"),
