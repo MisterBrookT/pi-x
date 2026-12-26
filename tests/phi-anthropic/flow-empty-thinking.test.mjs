@@ -11,6 +11,8 @@ import { join } from "node:path";
 import { fakeClaudeLogin } from "./fake-claude-login.mjs";
 process.env.PHI_HOME = mkdtempSync(join(tmpdir(), "phi-empty-thinking-"));
 writeFileSync(join(process.env.PHI_HOME, "config.json"), JSON.stringify({ accounts: [{ id: "own", label: "own", configDir: fakeClaudeLogin(process.env.PHI_HOME) }] }));
+const { logRead } = await import("../../plugins/account/store.ts");
+const { PROVIDERS } = await import("../../plugins/shared/provider-ids.ts");
 const { createPhiAnthropicStream } = await import("../../plugins/phi-anthropic/stream.ts");
 
 const sse = events => events.map(e => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join("");
@@ -86,8 +88,9 @@ test("a cache breakpoint never lands on a thinking block", async () => {
 test("a 400 about thinking: one more try without any thinking block, and the answer arrives", async () => {
 	const call = { type: "toolCall", id: "t1", name: "read", arguments: {} };
 	const history = [user("a"), answer([thought("bad"), say("x")]), user("b"), answer([thought("only")]), user("c"), answer([thought("bad", "text"), call], { stopReason: "toolUse" }), { role: "toolResult", toolCallId: "t1", toolName: "read", content: [say("ok")], isError: false }];
-	const { bodies, last } = await run(history, { answers: [() => refuse("messages.1.content.0: Invalid `signature` in `thinking` block")] });
+	const { bodies, last } = await run(history, { sessionId: "s1", answers: [() => refuse("messages.1.content.0: Invalid `signature` in `thinking` block")] });
 	assert.equal(bodies.length, 2);
+	assert.deepEqual(logRead("thinking-retry").map(r => r.data), [{ model: `${PROVIDERS.anthropic.current}/claude-opus-5-6`, account: "own", session: "s1", status: 200 }]);
 	assert.deepEqual(blocks(bodies[1]), [["text"], ["tool_use"]]);
 	assert.deepEqual(bodies[1].thinking, bodies[0].thinking);
 	assert.equal(last.type, "done");
@@ -100,5 +103,6 @@ test("no second try: another 400, a history without thinking, or a second refusa
 	assert.equal((await run([user("a")], { answers: [() => refuse("thinking is not supported")] })).bodies.length, 1);
 	const twice = await run(history, { answers: [bad, bad, bad] });
 	assert.equal(twice.bodies.length, 2);
+	assert.deepEqual(logRead("thinking-retry").map(r => r.data.status), [200, 400]);
 	assert.equal(twice.last.type, "error");
 });

@@ -37,7 +37,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { quiet } from "../shared/host-services.ts"; import { currentKey } from "../shared/provider-ids.ts";
 import { classifyClaude, isFastModeUnsupported, isThinkingRefused } from "../shared/route-outcome.ts";
-import { accountOrder, reportAnswer } from "../account/route-log.ts";
+import { accountOrder, noteThinkingRetry, reportAnswer } from "../account/route-log.ts";
 import { type Account, accounts } from "../account/accounts.ts";
 import { readClaudeToken } from "./claude-auth.ts"; import { failureText, networkCause } from "./error-cause.ts";
 import { convertMessages, dropThinking, repairOrphanedToolCalls, sanitizeSurrogates } from "./history.ts";
@@ -502,6 +502,7 @@ export function createPhiAnthropicStream(config: PhiAnthropicStreamConfig = {}) 
 					body.messages = plain;
 					serialized = JSON.stringify(body);
 					response = await sendAll();
+					noteThinkingRetry(modelKey, answered?.id, options?.sessionId, response.status);
 					await options?.onResponse?.({ status: response.status, headers: Object.fromEntries(response.headers.entries()) }, model);
 				}
 
