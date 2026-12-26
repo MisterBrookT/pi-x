@@ -8,8 +8,12 @@ export const isQuota = (error: string) => /usage limit|rate.?limit|quota|insuffi
 /** brook 12-05: a dead login (or no Codex account left) also moves the call to the other provider. */
 const isAuth = (error: string) => /\b401\b|unauthori[sz]ed|invalidated oauth token|token (has )?expired|token refresh failed|invalid_grant|no ChatGPT account ready/i.test(error);
 
-/** The error when it is a refused or missing login, not a limit: it stays until someone signs in, so Health must hear it. */
-export const loginError = (error: string): string | undefined => !isQuota(error) && isAuth(error) ? error : undefined;
+/** A refused or missing login, not a limit: it stays until someone signs in, so Health must hear it. One fixed text: the raw error
+ *  can hold a request id or a time, and a changed text would start the streak again and be a new alert. The raw one is in the log. */
+export const loginError = (error: string): string | undefined => !isQuota(error) && isAuth(error) ? "login refused, sign in again" : undefined;
+/** What the round records as the model's error: its own failure, else a refused login that the fallback covers. */
+export const roundModelError = (failed: string | undefined, q: { model: string; login?: string } | undefined): string | undefined =>
+	failed ? loginError(failed) ?? failed : q?.login && `${q.model}: ${q.login}`;
 
 export type Runner = (prompt: string, model: string) => Promise<string>;
 export interface CallNote { quota?: { model: string; error: string }; used: string }
