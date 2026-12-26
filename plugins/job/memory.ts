@@ -1,11 +1,11 @@
 // brook 12-18: a memory guard on `job`. A job's process tree (its shell and every descendant) above knobs.jobs.warnGB
-// warns its session once; above knobs.jobs.killGB it is killed and its end message says why. The shell writes its pid
-// ($$) to a file through Pi's bash commandPrefix, so the guard never wraps or replaces the command itself.
+// warns its session once; above knobs.jobs.killGB it is killed and its end message says why. The pid comes from the job's
+// own folder (disk.ts), so a Pi that takes the job over after a crash or a restart watches it too.
 // brook 12-19: also a process-count cap: above 80% of knobs.jobs.maxProcs it warns once, above the cap the tree is killed.
-// A <file>.json beside the pid file names the job (label, session) so /health mac can group processes to it.
+// phi-jobs/<file>.json in the temp folder holds its pid, label and session, so /health mac can group processes to it.
 import { execFile } from "node:child_process";
 import { quietly, quiet } from "../shared/host-services.ts";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { JOB_DEFAULTS, type JobKnobs } from "./defaults.ts";
@@ -29,28 +29,27 @@ export function treeUse(text: string, pid: number): TreeUse | undefined {
 }
 export const psTree: TreeRead = (pid) => new Promise(done => execFile("ps", ["-A", "-o", "pid=,ppid=,rss="], { timeout: 5000 }, quietly((e, out) => done(e ? undefined : treeUse(String(out), pid)))));
 
-/** Where job shells write their pid and a .json naming them (read by /health mac). */
+/** One .json per watched job (read by /health mac). */
 const jobPidDir = () => join(tmpdir(), "phi-jobs");
 const gb = (kb: number) => `${(kb / 2 ** 20).toFixed(1)} GB`;
 
-export interface MemoryWatch {
-	/** The Pi bash commandPrefix that records the job shell's pid. */
-	prefix: string;
-	stop(): void;
-}
+export interface MemoryWatch { stop(): void }
 /** Watch one job: `warn(text)` once above the warn cap, `kill(reason)` once above the kill cap. */
-export function watchMemory(id: string, o: { warn: (text: string) => void; kill: (reason: string) => void; read?: TreeRead; label?: string; session?: string; knobs?: () => JobKnobs; tickMs?: number }): MemoryWatch {
+export function watchMemory(id: string, o: { pid: () => number | undefined; warn: (text: string) => void; kill: (reason: string) => void; read?: TreeRead; label?: string; session?: string; knobs?: () => JobKnobs; tickMs?: number }): MemoryWatch {
 	// Own dir: the system temp dir can hold hundreds of thousands of files, too slow for /health mac to list.
-	const dir = jobPidDir(); try { mkdirSync(dir, { recursive: true }); } catch { /* the guard then reads nothing */ }
-	const file = join(dir, `phi-job-${process.pid}-${id}-${Date.now()}.pid`);
+	const dir = jobPidDir(), file = join(dir, `phi-job-${process.pid}-${id}-${Date.now()}.json`);
 	const k = { ...JOB_DEFAULTS, ...o.knobs?.() }, read = o.read ?? psTree;
-	try { writeFileSync(file.replace(/\.pid$/, ".json"), JSON.stringify({ label: o.label ?? id, session: o.session })); } catch { /* /health mac only */ }
+	let pid: number | undefined;
+	const found = () => {
+		pid = o.pid(); if (!pid) return;
+		try { mkdirSync(dir, { recursive: true }); writeFileSync(file, JSON.stringify({ pid, label: o.label ?? id, session: o.session })); } catch { /* /health mac only */ }
+	};
 	let warned = false, warnedProcs = false, busy = false, over = false;
 	const tick = async () => {
 		if (busy || over) return;
 		busy = true;
 		try {
-			const pid = Number(readFileSync(file, "utf8"));
+			if (!pid) found();
 			const use = pid ? await read(pid) : undefined;
 			if (use === undefined || over) return;
 			const { kb, procs } = use;
@@ -68,9 +67,9 @@ export function watchMemory(id: string, o: { warn: (text: string) => void; kill:
 				warnedProcs = true;
 				o.warn(`Job ${id} runs ${procs} processes, over 80% of the ${k.maxProcs} cap (knobs.jobs.maxProcs). It is killed above ${k.maxProcs}.`);
 			}
-		} catch { /* no pid yet */ } finally { busy = false; }
+		} catch { /* not known this time */ } finally { busy = false; }
 	};
 	const timer = setInterval(quietly(() => { void quiet(tick); }), o.tickMs ?? k.everySeconds * 1000);
 	timer.unref?.();
-	return { prefix: `printf '%s' $$ > '${file}'`, stop: () => { clearInterval(timer); rmSync(file, { force: true }); rmSync(file.replace(/\.pid$/, ".json"), { force: true }); } };
+	return { stop: () => { over = true; clearInterval(timer); rmSync(file, { force: true }); } };
 }

@@ -8,11 +8,12 @@ import { PHI_TMUX, tmuxServer } from "../shared/tmux-server.ts";
 import { sessionRole } from "../shared/session-role.ts";
 import { kvGet } from "../shared/phidb.ts";
 import { read } from "../shared/event-log.ts";
+import { noteRestart, sessionJobs, stateOf } from "../job/disk.ts";
 import { livePiPid } from "../chat/live-session-id.ts";
 
 const run = promisify(execFile);
 const WAIT = 30_000, POLL = 250, STOP = 30_000;
-const effects = "History and saved todos survive. Jobs stop; in-process workers stop, detached runs may continue. The open worker list and check timer reset; tracked sessions re-arm checks.";
+const effects = "History, saved todos and running jobs survive; a job that waits for a heavy slot does not start. In-process workers stop, detached runs may continue. The open worker list and check timer reset; tracked sessions re-arm checks.";
 type Hub = (path: string) => Promise<{ status: number; body: unknown }>;
 type Identity = { role?: string; parent?: string };
 type Saved = Identity & { file: string; cwd: string };
@@ -87,7 +88,8 @@ function verify(first: Peer, old: number, saved: Identity, { row, meta }: Snapsh
 
 function work(meta: Meta, workers: string[], risks: string[]) {
 	const jobs = meta.jobList?.filter(j => j.state === "running").map(j => `${j.id} ${j.label ?? ""}`.trim());
-	if (jobs?.length || meta.jobs) risks.push(`jobs: ${jobs?.join(", ") || meta.jobs}`);
+	const goOn = sessionJobs(meta.id).filter(d => stateOf(d).is === "running").length; // they run on while Pi restarts
+	if ((jobs?.length ?? meta.jobs ?? 0) > goOn) risks.push(`jobs: ${jobs?.join(", ") || meta.jobs}`);
 	for (const w of meta.subagents ?? []) if (w.running || w.state === "running") workers.push(w.runId ?? w.agent ?? "worker");
 	if (!Array.isArray(meta.jobList) || !Array.isArray(meta.subagents)) risks.push("job/worker state unknown");
 }
@@ -116,6 +118,7 @@ async function replace(tmux: Tmux, pane: string, first: Peer, parent: string, se
 	try {
 		const inspect = () => tmux("display-message", "-p", "-t", pane, "#{pane_pid} #{pane_dead}");
 		if ((await inspect()) !== `${old} 0`) throw new Error(`Pane ${pane} changed; not stopping it.`);
+		noteRestart(id, old);
 		process.kill(old, "SIGTERM");
 		const end = Date.now() + STOP;
 		while (alive(old)) {

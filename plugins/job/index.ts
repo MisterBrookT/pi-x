@@ -8,7 +8,7 @@ import { BACKGROUND_CHANGED, BACKGROUND_JOB_END, BACKGROUND_STATE_QUERY, backgro
 import { subagentSnapshot } from "./subagent-snapshot.ts";
 import { watchMemory, type TreeRead } from "./memory.ts";
 import { holdersText, isHeavy, takeSlot, type Slot } from "./slots.ts";
-import { claimJob, type DiskJob, diskOperations, endedBy, folderId, isTold, jobsRoot, markTold, noteEnd, prepareJob, readJob, sessionJobs } from "./disk.ts";
+import { claimJob, type DiskJob, diskOperations, endedBy, folderId, isTold, jobsRoot, keepsJobs, markTold, noteEnd, prepareJob, readJob, sessionJobs, shellPid } from "./disk.ts";
 import { readKnobs } from "../shared/config.ts";
 import { guard, hostServices, quietly } from "../shared/host-services.ts";
 import { existsSync } from "node:fs";
@@ -42,6 +42,8 @@ interface Job {
 	unreported?: boolean;
 	/** Its folder on disk (disk.ts); none for a job started by a version before that. */
 	dir?: string;
+	/** Waits for a heavy slot, so nothing of it runs yet. */
+	waiting?: boolean;
 	/** The live extension instance; swapped on /reload so the running shell survives and still reports. */
 	host: Host;
 }
@@ -211,6 +213,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 			const state = data as BackgroundState;
 			const running = [...jobs.values()].filter((job) => job.state === "running");
 			state.running += running.length;
+			state.kept = (state.kept ?? 0) + running.filter(j => j.dir && !j.waiting).length;
 			state.subagents = (state.subagents ?? 0) + agentCount();
 			const shown = progressText();
 			if (shown && !state.progress) state.progress = shown;
@@ -269,6 +272,12 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 			tracker.clear();
 			return;
 		}
+		// A restart: the jobs go on without a Pi, and the next one takes them over (takeOver). One that waits for its slot cannot; it is told as never started.
+		if (event?.reason === "quit" && sessionId && keepsJobs(sessionId)) {
+			closed = true;
+			for (const job of running) if (job.waiting) job.controller.abort();
+			return;
+		}
 		await cleanup(event, ctx);
 	});
 	// Branch navigation must not inject results from the abandoned conversation.
@@ -325,17 +334,21 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 		if ("timedOut" in got) throw new Error(`stopped while ${job.output.trim() || "waiting for a heavy slot"}`);
 		return got;
 	};
+	/** The slot belongs to the job's shell as soon as that runs, not to Pi: a restart does not free it, and the job's end does. */
+	const handSlot = async (slot: Slot, dir: string) => {
+		for (let i = 0; i < 50; i++) { const pid = shellPid(dir); if (pid) return slot.hand(pid); await new Promise<void>(r => { setTimeout(r, 100).unref(); }); }
+	};
 	/** Run a job, or (`taken`) follow one that an earlier Pi of this session started, until it ended and was reported. */
 	const run = (job: Job, ctx: ExtensionContext, callId: string, timeout?: number, taken = false) => {
 		const dir = job.dir ??= join(jobsRoot(), ctx.sessionManager.getSessionId(), `${job.id}-${job.started.toString(36)}`), file = ctx.sessionManager.getSessionFile();
 		const asked: DiskJob = { id: job.id, command: job.command, cwd: ctx.cwd, started: job.started, ...(timeout ? { timeout } : {}), session: sessionName(ctx), ...(file ? { file } : {}) };
 		if (!taken) prepareJob(dir, asked);
 		const guard = watchMemory(job.id, {
-			...memory, knobs: jobKnobs, label: jobLabel(job.command), session: sessionName(ctx),
+			...memory, pid: () => shellPid(dir), knobs: jobKnobs, label: jobLabel(job.command), session: sessionName(ctx),
 			warn: (text) => { if (job.state === "running" && !job.host.closed()) job.host.send({ customType: "phi-background", content: text, display: true, details: { id: job.id, memory: true } }, { triggerTurn: true, deliverAs: "followUp" }); },
 			kill: (reason) => { if (job.state !== "running") return; job.killed = reason; job.controller.abort(reason); },
 		});
-		const bash = createBashToolDefinition(ctx.cwd, { commandPrefix: guard.prefix, operations: diskOperations(dir, asked, taken) });
+		const bash = createBashToolDefinition(ctx.cwd, { operations: diskOperations(dir, asked, taken) });
 		const update = (value: { content: Array<{ type: string; text?: string }>; details?: { fullOutputPath?: string } }) => {
 			job.output = value.content.filter((part) => part.type === "text").map((part) => part.text ?? "").join("\n");
 			job.fullOutputPath = value.details?.fullOutputPath;
@@ -348,7 +361,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 		job.done = (async () => {
 			let slot: Slot | undefined;
 			try {
-				if (!taken && isHeavy(job.command)) slot = await heavySlot(job, ctx);
+				if (!taken && isHeavy(job.command)) { job.waiting = true; slot = await heavySlot(job, ctx); job.waiting = false; void handSlot(slot, dir); }
 				const outcome = await bash.execute(callId, { command: job.command, ...(timeout ? { timeout } : {}) }, job.controller.signal, update, ctx as ExtensionToolContext); // bash uses only the session part of it
 				update(outcome);
 				if (job.state === "running") job.state = outcome.isError ? "failed" : "completed";
@@ -405,7 +418,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 	pi.registerTool({
 		name: "job",
 		label: "Job",
-		description: "Run a shell command as a job that keeps running while you work (TUI/RPC only). start runs it; output shows one job's output (omit id to list jobs); stop ends it. When a job ends, its result wakes the session. With no news, checks come 30 and 60 min after work opens or progresses, then the lead decides; the check tool moves the next one. Up to 4 jobs; kept across /reload, stopped on exit, new session, or branch switch. Output: last 2000 lines/50KB, with a full log when truncated. No stdin or interactive commands. Bash permissions apply, but bash-only extension hooks do not.",
+		description: "Run a shell command as a job that keeps running while you work (TUI/RPC only). start runs it; output shows one job's output (omit id to list jobs); stop ends it. When a job ends, its result wakes the session. With no news, checks come 30 and 60 min after work opens or progresses, then the lead decides; the check tool moves the next one. Up to 4 jobs; kept across reloads and restarts of Pi, stopped on quit, new session, or branch switch. Output: last 2000 lines/50KB, with a full log when truncated. No stdin or interactive commands. Bash permissions apply, but bash-only extension hooks do not.",
 		promptSnippet: "Run long commands as jobs; the end wakes you",
 		parameters: Type.Object({
 			action: StringEnum(["start", "output", "stop"] as const),

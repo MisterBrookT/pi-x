@@ -36,6 +36,7 @@ export function leftJobs(now = Date.now(), root = jobsRoot(), open = openAlerts(
 	let sessions: string[]; try { sessions = readdirSync(root); } catch { return []; }
 	return sessions.flatMap(session => {
 		const found = sessionJobs(session, root).map(dir => look(session, dir, now, open)).filter(x => x !== undefined);
+		if (now - (mtime(join(root, session, "restart")) ?? now) > HOUR) rmSync(join(root, session, "restart"), { force: true }); // a note of a minute (disk.ts)
 		try { rmdirSync(join(root, session)); } catch { /* not empty */ }
 		return found;
 	});

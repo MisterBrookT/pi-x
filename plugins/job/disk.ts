@@ -4,6 +4,7 @@
 //   log       stdout and stderr, cut to its end above LOG_MAX   exit  the exit code (by rename, so never half a file)
 //   ended     why it was ended from outside: "stopped" (on purpose: never told), "timeout", or the limit it was over
 //   owner     the Pi that follows it                            told  the session file has its result
+// Beside the jobs of a session, `restart` is a note from whoever ends its Pi to start it again: its jobs go on (keepsJobs).
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -103,11 +104,10 @@ export function prepareJob(dir: string, job: DiskJob): void {
 	writeFileSync(join(dir, "log"), "", { mode: 0o600 }); put(join(dir, "job.json"), JSON.stringify(job));
 	claimJob(dir);
 }
-/** `run`: the command as the shell gets it, when more than what was asked for (Pi's prefix). */
-export function startJob(dir: string, job: DiskJob, env: NodeJS.ProcessEnv = process.env, run = job.command): void {
+export function startJob(dir: string, job: DiskJob, env: NodeJS.ProcessEnv = process.env): void {
 	prepareJob(dir, { ...job, began: Date.now() });
 	const { shell, args } = getShellConfig();
-	const child = spawn("/bin/bash", ["-c", RUN, "job", dir, shell, ...args, run], { cwd: job.cwd, detached: true, stdio: "ignore", env: { ...env, PIX_JOB: folderId(dir) } });
+	const child = spawn("/bin/bash", ["-c", RUN, "job", dir, shell, ...args, job.command], { cwd: job.cwd, detached: true, stdio: "ignore", env: { ...env, PIX_JOB: folderId(dir) } });
 	child.on("error", quietly((e: Error) => { writeFileSync(join(dir, "log"), `cannot start in ${job.cwd}: ${e.message}\n`); put(join(dir, "exit"), "127\n"); }));
 	child.unref();
 }
@@ -173,13 +173,28 @@ export function claimJob(dir: string): boolean | undefined {
 		return true;
 	});
 }
+/** The pid of a job's shell once it runs and is surely the job's. */
+export const shellPid = (dir: string): number | undefined => { const s = shellOf(dir); return s?.alive ? s.pid : undefined; };
+
+const NOTE_MS = 60_000;
+/** Say that `pid`, this session's Pi, is about to be ended only to start again, so it leaves its jobs running. The note counts for one minute and for that process only. */
+export function noteRestart(session: string, pid: number, root = jobsRoot()): void {
+	const dir = join(root, session), born = bornAt(pid); if (!born || !existsSync(dir)) return; // no jobs, nothing to keep
+	put(join(dir, "restart"), `${pid} ${born} ${Date.now()}`);
+}
+/** Does this Pi come back after it quits? Then its jobs go on; else they stop with it. */
+export function keepsJobs(session: string, root = jobsRoot()): boolean {
+	if (process.env.PHI_RESTARTING === "1") return true;
+	const [pid, born, at] = (text(join(root, session, "restart")) ?? "").split(" ").map(Number);
+	return pid === process.pid && Date.now() - at! < NOTE_MS && bornAt(pid) === born;
+}
 export const markTold = (dir: string) => put(join(dir, "told"), "");
 export const isTold = (dir: string) => existsSync(join(dir, "told"));
 
 /** Pi's bash tool formats the output; the command runs on disk. `taken` = a job found again: it is only followed. */
 export const diskOperations = (dir: string, job: DiskJob, taken = false): BashOperations => ({
-	exec: (command, cwd, { onData, signal, env }) => {
-		if (!taken) startJob(dir, { ...job, cwd }, env, command);
+	exec: (_command, cwd, { onData, signal, env }) => {
+		if (!taken) startJob(dir, { ...job, cwd }, env);
 		return followJob(dir, { onData, signal });
 	},
 });
