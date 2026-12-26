@@ -18,7 +18,7 @@ import { Box, Markdown, Text } from "@earendil-works/pi-tui";
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { execFile } from "node:child_process";
-import { activeBoard, board, boardName, groupedBoard, chatRoot, claimName, fixedName, isLive, peerByName, nameBase, nameFree, nameOfSession, nameProblem, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
+import { activeBoard, board, boardName, boardStatus, groupedBoard, chatRoot, claimName, fixedName, isLive, peerByName, nameBase, nameFree, nameOfSession, nameProblem, slug, find, send, join_, type Note, type Peer } from "./chat.ts";
 import { BACKGROUND_CHANGED, backgroundState } from "../shared/background-state.ts";
 
 type Launch = (cwd: string, session?: string) => Promise<void>;
@@ -180,7 +180,7 @@ export default function (pi: ExtensionAPI) {
   const subs = new Set<string>();
   // The local set is empty after a /reload and misses runs adopted after it, so the background plugin's count counts too.
   const bgBusy = () => { const b = backgroundState(pi); return subs.size > 0 || b.running > 0 || (b.subagents ?? 0) > 0; };
-  const publish = () => { const s = working || bgBusy() ? "busy" : "idle"; if (room && board().find(x => x.name === me?.name)?.status !== s) room.update({ status: s }); };
+  const publish = () => { const s = working || bgBusy() ? "busy" : "idle"; if (room && me && boardStatus(me.name) !== s) room.update({ status: s }); };
   pi.events?.on?.(BACKGROUND_CHANGED, () => publish());
   pi.events?.on?.("subagent:async-started", (d: unknown) => { const r = d as { id?: unknown; sessionId?: unknown } | undefined; if (typeof r?.id === "string" && r.sessionId === me?.session) { subs.add(r.id); publish(); } });
   pi.events?.on?.("subagent:async-complete", (d: unknown) => { const r = d as { id?: unknown } | undefined; if (typeof r?.id === "string" && subs.delete(r.id)) publish(); });

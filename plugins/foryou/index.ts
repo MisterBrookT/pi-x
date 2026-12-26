@@ -199,7 +199,7 @@ export default function (pi: ExtensionAPI, deps: ForYouDeps = {}) {
 		putInInput(ctx, `${text} `);
 	};
 	const check = async (ctx: any) => {
-		try { { const n = readOpen(deps.dir).filter(i => i.status === "pending").length; setStripPart("foryou", n ? ["foryou", summaryLine(n, readOpen(deps.dir).filter(i => i.status === "pending" && (i as { urgency?: number }).urgency).length)] : null); } } catch { /* the strip count is best effort */ }
+		try { const mine = readOpen(deps.dir).filter(i => i.status === "pending"); setStripPart("foryou", mine.length ? ["foryou", summaryLine(mine.length, mine.filter(i => (i as { urgency?: number }).urgency).length)] : null); } catch { /* the strip count is best effort */ }
 		if (showsStrip(ctx)) liveWidget(ctx);
 	};
 	const focusForYou = async (ctx: ExtensionContext) => {
