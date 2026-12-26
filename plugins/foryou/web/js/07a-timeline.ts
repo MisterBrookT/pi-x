@@ -1,5 +1,5 @@
 // Phone page script, verbatim, in page order (split, brook 11-10).
-// Shared by both pages (brook 12-19): the timeline, the 4u summary and row text; the new page adds it after term/script/06-details.ts too.
+// The timeline, the 4u summary and row text.
 export default String.raw`/* The 4u timeline (docs/design.md): one open loop = one post. Person avatar + 16px app badge, "name via App, line, ago, due",
    serif title, two-line context, the latest word as a reply line, the loop's own choices as small text actions, and Ask Pi. */
 let fyLine='all';const TLH=[0,1,2,3,4,5,6,7].map(i=>"var(--palette-hue-"+i+")");

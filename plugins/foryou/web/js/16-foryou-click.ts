@@ -1,5 +1,5 @@
 // Phone page script, verbatim, in page order (split, brook 11-10).
-// brook 12-19: Do it, reply and Close call the shared helpers (07e-foryou-act.ts), the same as the new page's inspector.
+// brook 12-19: Do it, reply and Close call the shared helpers (07e-foryou-act.ts).
 export default String.raw`const fyClick=async e=>{if(e.target.closest("a"))return;const tlm=e.target.closest('[data-tl-more]');if(tlm)return fyToggleMore(tlm);const tll=e.target.closest('[data-tl-line]');if(tll){fyLine=tll.dataset.tlLine;fyRender();return}const bk=e.target.closest("[data-fy-back]");if(bk){fyDetail=null;fyDetailWas=false;fyRender();return}
 const cm=e.target.closest("[data-fy-comment]");if(cm){const box=cm.closest("[data-fy]"),id=box.dataset.fy,text=box.querySelector('textarea').value.trim();if(!text)return;cm.disabled=true;try{await fyAct(id,{text,session:current?.id})}catch(err){cm.disabled=false;composerStatus(err.message||'Could not send')}return}
 const dt=e.target.closest("[data-fy-detail]");if(dt&&(dt.tagName==='BUTTON'||!e.target.closest("button,textarea"))&&dt.dataset.fyDetail){fyOpenDetail(dt.dataset.fyDetail);fyRender();(document.getElementById('chat')||{}).scrollTop=0;$("forYouPage").scrollTop=0;return}

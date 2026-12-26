@@ -1,6 +1,4 @@
-// Shared by both pages (brook 12-19, "Do it and reply work on the New page"): a post's own page, Do it, reply, Close.
-// One copy: today's page (16-foryou-click.ts, the composer prefill) and the new page (50-v2-foryou.ts, the inspector)
-// call these. Do it and reply are one message to the item's area meta session, else the open session (POST
+// A post's own page, Do it, reply, Close (called by 16-foryou-click.ts). Do it and reply are one message to the item's area meta session, else the open session (POST
 // /api/foryou/batch, route.ts); nothing is taken when nothing can take it.
 export default String.raw`/* Tap a post: its own page, like opening a tweet. The post as in the feed but whole, then one comment list
    oldest first (source message, Pi's notes and draft, the session's status, brook's own moves), then one reply box. */
