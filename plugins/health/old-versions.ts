@@ -102,10 +102,14 @@ export async function checkOldVersions(o: OldVersionsOptions = {}): Promise<{ fa
 		return old.some(x => now - since[name]![x.id]! >= SETTLE_MS) ? [{ ids: old.map(x => `${name} ${x.id}`), text: `${r.name || "a session"} (${(o.startedBy ?? parentProgram)(r.pid)}, pid ${r.pid}): ${old.map(x => x.text).join("; ")}` }] : [];
 	});
 	const told = kvGet<Told | null>(KEY, null) ?? { ids: [], text: "", run: "" };
-	if (!found.length) { if (told.text) kvSet(KEY, { ...told, text: "" }); return {}; }
 	// Named once: a restart, a newer release or another part falling behind is no news while it still runs a version already named.
 	const news = found.filter(x => !x.ids.some(id => told.ids.includes(id)));
-	if (!news.length) return told.text ? { fail: told.text, run: told.run } : {};
+	if (!news.length) {
+		// Cleared only when each named session is current or gone: a held reload or lost hours do not end the alert.
+		const still = all.some(({ name, old }) => old.some(x => told.ids.includes(`${name} ${x.id}`)));
+		if (!still && told.text) kvSet(KEY, { ...told, text: "" });
+		return still && told.text ? { fail: told.text, run: told.run } : {};
+	}
 	const next: Told = { ids: [...new Set([...told.ids, ...news.flatMap(x => x.ids)])].slice(-KEEP), run: String(now), text: tellOf(news.map(x => x.text)) };
 	kvSet(KEY, next);
 	return { fail: next.text, run: next.run };
