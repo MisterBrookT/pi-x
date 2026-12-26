@@ -26,6 +26,13 @@ npm run check
 
 The link step is explicit. CI tests this package alone and, in a separate job, with Phi's newest `main`. A release links its own app checkout and loads the package beside it.
 
+To test on another Pi than the pinned one, name its exact version. `npm ci` goes back to the pinned one.
+
+```sh
+npm run use-pi -- 1.12.0
+npm test
+```
+
 [Roles and workflows](docs/agents.md) | [Models and accounts](docs/method/models.md) | [Tools and Mac UI](docs/method/tools.md) | [Alerts](docs/method/alerts.md)
 
 ## License
