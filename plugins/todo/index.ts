@@ -2,6 +2,7 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { todoStripLines } from "./todo-list.ts";
+import { callText } from "../shared/call-text.ts";
 import { onStripChange, stripOn, stripValue, stripWidth } from "../shared/strip-registry.ts";
 import { capWidth } from "../shared/strip-render.ts";
 import { hostServices } from "../shared/host-services.ts";
@@ -100,7 +101,7 @@ export default function (pi: ExtensionAPI) {
   });
   pi.on("session_compact", (_event, ctx) => { reminder.restore(ctx); publishState(true); });
   // Pi's own call line: the tool name, then the one-line explanation.
-  const planCall = (args: { explanation?: string }, theme: Theme) => theme.fg("toolTitle", theme.bold("update_plan")) + (args?.explanation ? " " + theme.fg("accent", String(args.explanation).replace(/\s+/g, " ").trim().slice(0, 120)) : "");
+  const planCall = (args: { explanation?: string }, theme: Theme) => { const why = callText(args?.explanation).slice(0, 120); return theme.fg("toolTitle", theme.bold("update_plan")) + (why ? " " + theme.fg("accent", why) : ""); };
   pi.registerTool({
     name: "update_plan",
     label: "Plan",
