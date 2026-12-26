@@ -10,4 +10,4 @@ Files: `context-html.ts`, `context-usage.ts`, `image-tokens.ts`, `index.ts`, `op
 ## Ownership
 
 - **Writes:** nothing (opens an HTML report from temp).
-- **Check:** `node --test tests/context-*.test.mjs`.
+- **Check:** `node --test tests/context/*.test.mjs`.

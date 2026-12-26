@@ -10,4 +10,4 @@ Files: `footer.ts`, `index.ts`, `status-text.ts`, `strip-page.ts`.
 ## Ownership
 
 - **Writes:** ~/.pi/agent/phi-footer.json.
-- **Check:** `node --test tests/footer-*.test.mjs`.
+- **Check:** `node --test tests/footer/*.test.mjs`.
