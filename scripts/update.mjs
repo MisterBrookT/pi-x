@@ -17,6 +17,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { timesLog, writeRow } from "../plugins/update/times.ts";
 import { writeProbe } from "./newest-models.mjs";
+import { configFiles, namesIn } from "./rename-config.mjs";
 
 const REPO = "https://github.com/MisterBrookT/pi-x.git", KEEP = 3, CHECK_MS = 90_000, RENEW_MS = 8 * 60_000, GOAL_MS = 180_000, LAST = 20;
 const DAEMON = "dev.brook.phi-proactive";
@@ -136,8 +137,9 @@ export async function check(dir, pi = "pi") {
 		if (!r.out.includes("pix-ok")) throw new Error(`no answer from the test session: ${(r.out + r.err).trim().slice(-400)}`);
 		const out = join(home, "models.json"), m = await run(pi, ["--print", "--no-session", "--no-context-files", "--model", "fake/fake", "-e", writeProbe(home, dir, out), "x"], { cwd: home, env });
 		if (!existsSync(out)) throw new Error(`the models could not be read: ${(m.why ?? m.err).trim().slice(-400)}`);
-		const old = JSON.parse(readFileSync(out, "utf8"));
+		const { old, providers } = JSON.parse(readFileSync(out, "utf8"));
 		if (old.length) throw new Error(`not Pi's newest models: ${old.join("; ")}`);
+		return providers;
 	} finally { model.close(); rmSync(home, { recursive: true, force: true, maxRetries: 3 }); }
 }
 function run(cmd, args, opts) {
@@ -237,6 +239,14 @@ export function switchTo(home, dir, { back = false, hand = false } = {}) {
 	return was;
 }
 
+/** Provider names brook's config uses and the version in `dir` does not have: on it those models would be gone (tools 2026-12-26, the
+ *  rename of phi-* to pi-*). A version checked before the names were recorded has no pi-*. A config that cannot be read stops nothing. */
+export function unknownNames(dir, files = configFiles()) {
+	let has; try { has = readFileSync(join(dir, ".providers"), "utf8").split("\n"); } catch { /* an older version */ }
+	const used = files.flatMap(f => { try { return namesIn(readFileSync(f, "utf8")); } catch { return []; } });
+	return [...new Set(used)].filter(n => has ? !has.includes(n) : n.startsWith("pi-"));
+}
+
 /** Where --back goes: the kept version named, else the one before. */
 export function backTarget(home, want) {
 	const p = places(home);
@@ -262,13 +272,15 @@ export async function update(home, want, o = {}) {
 	if (!isBuilt(dir)) {
 		say(`building ${basename(dir)}`); build(home, sha, o.install);
 		say("checking it in an empty home");
-		try { await (o.check ?? check)(dir); } catch (e) { rmSync(dir, { recursive: true, force: true }); dropDeps(home); throw e; } // new dependencies may be the fault
+		try { const providers = await (o.check ?? check)(dir); if (providers) writeFileSync(join(dir, ".providers"), providers.join("\n")); } catch (e) { rmSync(dir, { recursive: true, force: true }); dropDeps(home); throw e; } // new dependencies may be the fault
 		writeFileSync(join(dir, ".checked"), `${new Date().toISOString()}\n`);
 	}
 	finish(home, dir, { hand: o.hand }, o);
 	return dir;
 }
 function finish(home, dir, how, o = {}) {
+	const unknown = unknownNames(dir);
+	if (unknown.length) throw new Error(`${basename(dir)} does not know ${unknown.join(", ")}, which your config names. First: node ${join(import.meta.dirname, "rename-config.mjs")} ${unknown[0].startsWith("pi-") ? "phi" : "pi"} --write`);
 	const was = switchTo(home, dir, how);
 	say(`live: ${was ? `${basename(was)} -> ` : ""}${basename(dir)}`);
 	const d = (o.restartDaemon ?? restartDaemon)(home); if (d) say(d);

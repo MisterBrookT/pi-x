@@ -32,14 +32,14 @@ export function outdated(all, resolve, named) {
 		...wrong(w, named({ provider: w.provider, family: w.family, version: "newest" })?.split("/")[1])])])];
 }
 
-/** A Pi extension, written to `home`, that puts outdated() for the version in `dir` into `out` and ends Pi. */
+/** A Pi extension, written to `home`, that puts outdated() for the version in `dir` and the providers Pi then has into `out` and ends Pi. */
 export function writeProbe(home, dir, out) {
 	const file = join(home, "newest-models-probe.mjs"), url = p => JSON.stringify(pathToFileURL(p).href);
 	writeFileSync(file, `import { writeFileSync } from "node:fs";
 import { outdated } from ${url(import.meta.filename)};
 export default pi => { pi.on("session_start", async (_e, ctx) => {
 	let r; try { const { resolveEntry } = await import(${url(join(dir, "plugins/shared/role-models.ts"))}), { resolveModel } = await import(${url(join(dir, "plugins/shared/models.ts"))}); r = outdated(ctx.modelRegistry.getAll(), resolveEntry, resolveModel); } catch (e) { r = [String(e.message ?? e)]; }
-	writeFileSync(${JSON.stringify(out)}, JSON.stringify(r)); process.exit(0);
+	writeFileSync(${JSON.stringify(out)}, JSON.stringify({ old: r, providers: [...new Set(ctx.modelRegistry.getAll().map(m => m.provider))] })); process.exit(0);
 }); };
 `);
 	return file;
