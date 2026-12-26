@@ -1,5 +1,5 @@
 // @area job/subagents @speed commit
-// @passes-on-base the test was wrong, not the clock: it started jobs without progress(), which every plugin calls (nightly seed 346624623)
+// @passes-on-base the test was wrong, not the clock: it started jobs without progress(), which every plugin calls, started an open id again, and kept an ended job's questions (nightly seed 346624623)
 // @passes-on-base invariant check of existing behaviour (950fe1ad, ab24020c, dd4c11b8, cea12723); no behaviour change
 // brook 2026-12-09 (refactor phase 5): invariants of the background job lifecycle and session reload, model-based over
 // the real tracker (shared/tracker.ts), check clock (shared/check-clock.ts) and named timers (core/single-timer.ts):
@@ -65,8 +65,11 @@ test("J1 J2 L1: tracker and check schedule under starts, ends, questions, time, 
 		let lastStart, checks = 0, held = false;
 		for (const s of steps) {
 			const before = w.sent.length;
-			if (s.k === "start") { w.tracker.started("background", s.id, "job", w.now); open.add(s.id); w.clock.progress(); lastStart = w.now; checks = 0; } // as the job plugin does
-			if (s.k === "end") { const had = open.delete(s.id); const n = w.wakes.length; w.tracker.ended("background", s.id, "done"); assert.equal(w.wakes.length, n + 1); assert.ok(had || !w.tracker.get("background", s.id)); w.clock.arm(); }
+			if (s.k === "start" && !open.has(s.id)) { // an open id never starts again: job ids only count up
+				w.tracker.started("background", s.id, "job", w.now); open.add(s.id); w.clock.progress(); // as the job plugin does
+				lastStart = w.now; checks = 0;
+			}
+			if (s.k === "end") { const had = open.delete(s.id); asked.delete(s.id); const n = w.wakes.length; w.tracker.ended("background", s.id, "done"); assert.equal(w.wakes.length, n + 1); assert.ok(had || !w.tracker.get("background", s.id)); w.clock.arm(); }
 			if (s.k === "ask") {
 				const n = w.wakes.length, seen = asked.get(s.id) ?? new Set();
 				w.tracker.asked("background", s.id, s.text, w.now);
@@ -77,7 +80,6 @@ test("J1 J2 L1: tracker and check schedule under starts, ends, questions, time, 
 			if (s.k === "wait") w.advance(s.min * M);
 			if (s.k === "reload") { w.reload(); if (held) w.clock.hold(true); }
 			if (s.k === "hold") { held = s.on; w.clock.hold(s.on); }
-			if (!open.size) { asked.clear(); }
 			// J2: what fired in this step
 			for (const f of w.sent.slice(before)) {
 				assert.ok(f.n > 0, "J2 a check lists something");
