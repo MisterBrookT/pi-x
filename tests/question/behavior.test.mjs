@@ -1,4 +1,5 @@
 // @area tools @speed pr
+// @passes-on-base tools 2026-12-26: only drops the page tests of the removed Behavior card; the tests that stay are unchanged
 // tools 2026-12-26: Settings > Behavior is gone; its one value stays in ~/.phi/config.json. phi tests that its page has no card.
 import test from "node:test";
 import assert from "node:assert/strict";
