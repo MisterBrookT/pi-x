@@ -1,7 +1,7 @@
 // brook 12-14 (docs/agents.md): "Run workflow…" in the command palette (phi #297, ⌘⇧P).
-// A chat action (at 'chat'): the open session is the run's parent. It lists the workflows (GET /api/agents/workflows, each with its description), asks for the goal and
+// The open session is the run's parent. It lists the workflows (GET /api/agents/workflows, each with its description), asks for the goal and
 // starts the run (POST /api/agents/runs). With agents.workflows off it only says "workflows are off".
-export default String.raw`keyAdd('palette',['runWorkflow','Run workflow…','Start a workflow run in the hub, with this session as its parent','global',['Ctrl+Alt+KeyR'],{g:'Phi',at:'chat'}]);
+export default String.raw`keyAdd('palette',['runWorkflow','Run workflow…','Start a workflow run in the hub, with this session as its parent','global',['Ctrl+Alt+KeyR'],{g:'Phi'}]);
 {
 const wfSay=t=>{if(typeof composerStatus==='function')composerStatus(t);else alert(t)};
 async function wfStart(name){const goal=(prompt('Goal for '+name)||'').trim();if(!goal)return;
