@@ -9,7 +9,7 @@ An open terminal session moves to a new pi-x version by itself.
 | `reload` | `idle` (default) | wait until nothing runs: no turn, draft, job or helper |
 | | `now` | stop a turn, reload, and continue it; a draft comes back; with running jobs or helpers it reloads in place |
 | | `off` | only by hand: `/pix reload` |
-| `follow` | `false` (default), `true` | install every new commit of main by itself (`scripts/follow.mjs`, started by `scripts/dev.brook.pix-follow.plist`) |
+| `follow` | `false` (default), `true` | install every new commit of main by itself, unless only tests, docs or lists CI reads changed since the live version (`scripts/follow.mjs`, started by `scripts/dev.brook.pix-follow.plist`) |
 | `pin` | `false` (default), `true` | keep the Pi that pi-x's tests run on at the Pi installed here: at most one auto-merge PR at a time (`scripts/pi-pin.mjs`, run by the same job). If its tests fail, the PR stays open and the owner is told once |
 
 ## What can hold an update

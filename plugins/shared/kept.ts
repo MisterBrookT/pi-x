@@ -13,7 +13,7 @@ type Pi = Pick<ExtensionAPI, "sendMessage" | "events">;
 type Message = Parameters<ExtensionAPI["sendMessage"]>[0];
 type Options = Parameters<ExtensionAPI["sendMessage"]>[1];
 type Session = ExtensionContext["sessionManager"];
-interface Kept { id: string; m: Message; o: Options }
+export interface Kept { id: string; m: Message; o: Options }
 
 /** Asked on the session's event bus, answered at once by keepMessages: one process may hold several sessions. */
 const ASK = "pix:kept-session";
@@ -54,13 +54,13 @@ export function sendKept(pi: Pi, m: Message, o: Options): void {
 	if (first) pi.sendMessage(message, o);
 }
 
-/** Registered by the chat plugin, before it reads new mail: older messages come first. */
-export function keepMessages(pi: ExtensionAPI): void {
+/** Registered by the chat plugin, before it reads new mail: older messages come first. `reopen` may change what a session that opens is sent again. */
+export function keepMessages(pi: ExtensionAPI, reopen: (list: Kept[]) => Kept[] = list => list): void {
 	let session: Session | undefined;
 	pi.events?.on(ASK, q => { (q as { session?: Session }).session = session; });
 	pi.on("session_start", (_e, ctx) => {
 		session = ctx.sessionManager;
-		for (const k of missing(ctx.sessionManager)) pi.sendMessage(k.m, k.o);
+		for (const k of reopen(missing(ctx.sessionManager))) pi.sendMessage(k.m, k.o);
 	});
 	pi.on("agent_settled", (_e, ctx) => {
 		// Only Pi's terminal empties the queue when a turn is cut.

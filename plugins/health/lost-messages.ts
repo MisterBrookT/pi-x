@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { chatRoot, dirOf, forward, type Peer } from "../chat/chat.ts";
 import { kvGet, kvSet } from "../shared/phidb.ts";
+import { userAgent } from "../shared/phi-home.ts";
 
 const HOUR_MS = 3_600_000, DAY_MS = 24 * HOUR_MS, SETTLE_MS = HOUR_MS / 2, CHUNK = 4 << 20;
 interface Sent { at: string; from: string; to: string; text: string }
@@ -96,7 +97,7 @@ export async function checkLostMessages(o: { now?: number; root?: string; sessio
 	const now = o.now ?? Date.now(), day = stamp(now - DAY_MS);
 	let s = kvGet<State | undefined>(KEY, undefined);
 	if (!s || now - s.ran >= HOUR_MS) {
-		s = await look(s, now, { root: o.root ?? chatRoot(), sessions: o.sessions ?? join(homedir(), ".pi/agent/sessions") });
+		s = await look(s, now, { root: o.root ?? chatRoot(), sessions: o.sessions ?? join(userAgent(), "sessions") });
 		kvSet(KEY, s);
 	}
 	const newest = s.lost.map(m => m.at).sort().at(-1);

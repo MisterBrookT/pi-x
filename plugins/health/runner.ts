@@ -8,6 +8,7 @@ import { checkDisk, checkMemory, readFreeBytes, readMemory, readSwapBytes, readW
 import { diskHints, indexRun, viewsRun } from "./child.ts";
 import { handOutIssues } from "./issue-tasks.ts";
 import { checkLostMessages } from "./lost-messages.ts";
+import { checkOldVersions } from "./old-versions.ts";
 import { checkDaemon, checkMsgsync } from "./services.ts";
 import { leftJobs } from "../job/left.ts";
 import { checkSessionMemory } from "./session-memory.ts";
@@ -31,9 +32,9 @@ export function checkSources(rows: SourceRow[], now = Date.now(), hours = 1) {
 	return bad.length ? { fail: `4u cannot read ${bad.length} source${bad.length === 1 ? "" : "s"}: ${bad.slice(0, 4).join("; ")}${bad.length > 4 ? ` (+${bad.length - 4} more)` : ""}` } : {};
 }
 
-/** The 4u round's model call: the same error 3 rounds in a row (foryou.db meta model_error = {error, n}). */
+/** The 4u round's model call: the same error 3 rounds in a row (foryou.db meta model_error = {error, n}). The text has no running count: a changed text is a new alert. */
 export function checkModel(streak: { error: string; n: number } | null | undefined) {
-	return streak && streak.n >= 3 ? { fail: `4u model step failed ${streak.n} rounds in a row: ${streak.error.slice(0, 200)}` } : {};
+	return streak && streak.n >= 3 ? { fail: `4u model step failed 3 rounds in a row: ${streak.error.slice(0, 200)}` } : {};
 }
 
 /** One night's full run. No record yet = skip. */
@@ -106,6 +107,7 @@ export const CHECKS: Check[] = [
 	{ id: "4u-daemon", run: async () => checkDaemon({ tick: (await store()).getMeta("tick"), everyMs: roundMs(), wokeAt: readWakeMs() }) },
 	{ id: "msgsync", run: () => checkMsgsync({ wokeAt: readWakeMs() }) },
 	{ id: "lost-messages", run: () => checkLostMessages() },
+	{ id: "old-versions", run: () => checkOldVersions() },
 	{ id: "nightly", run: () => checkNights(nights()) },
 	{ id: "pi-bump", run: () => checkPiBump(kvGet<Nightly | undefined>("nightly", undefined)) },
 	{ id: "memory", run: () => checkMemory({ read: readMemory, state: () => kvGet<MemoryState | undefined>("health-memory", undefined), save: st => kvSet("health-memory", st) }) },

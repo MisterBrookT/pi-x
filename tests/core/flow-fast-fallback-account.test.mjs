@@ -1,5 +1,5 @@
-// @area models @speed commit
-// @passes-on-base the account pin tests were removed with the pin; the rest is unchanged
+// @area models @speed commit @mac
+// 2026-12-26: it used phi's copy of fast mode, which the plugin no longer does, and no GitHub job ran it.
 import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -20,7 +20,7 @@ process.env.PATH = `${bin}:${process.env.PATH}`;
 process.env.PHI_HOME = home;
 const jiti = createJiti(import.meta.url);
 const { createPhiAnthropicStream } = await jiti.import("../../plugins/phi-anthropic/stream.ts");
-const fast = await jiti.import("../../plugins/core/fast-mode.ts");
+const fast = await jiti.import("../../plugins/shared/fast-mode.ts");
 
 const SSE = [
   `event: message_start\ndata: ${JSON.stringify({ type: "message_start", message: { usage: { input_tokens: 1, output_tokens: 0 } } })}\n\n`,
@@ -29,7 +29,7 @@ const SSE = [
 ].join("");
 const model = { id: "claude-opus-5-5", name: "Opus", api: "anthropic-messages", provider: "phi-anthropic", baseUrl: "https://example.invalid", reasoning: true, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 1000 };
 
-test("fast-mode fallback retries on the chosen account, not the default login", { skip: process.platform !== "darwin" }, async () => {
+test("fast-mode fallback retries on the chosen account, not the default login", async () => {
   fast.clearFastModeFallbacks(); fast.setFastModeEnabled(true);
   const auth = [];
   const fetch = async (_u, init) => {
