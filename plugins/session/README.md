@@ -7,6 +7,7 @@ The `session` tool: tracked work on long-lived Pi sessions.
 - `restart`: exact board name. Resumes saved history, role and todos in the same pane, or launches a stopped session. Waits up to 30 seconds for hub and chat confirmation. Never targets itself. `force:true` overrides busy, job and worker checks. Jobs and in-process workers stop; detached workers may continue. The worker list and check timer reset; tracked sessions re-arm checks.
 - `list`: what this session tracks.
 - `drop`: name. Stop tracking without a done.
+- `end`: name. Close a live session; it can be resumed later. Refused when it is busy, has running jobs or workers, or has a question waiting, and for the session itself.
 
 Delegate tracked work here; use `chat` for replies, fyi and coordination. Chat itself tracks nothing.
 

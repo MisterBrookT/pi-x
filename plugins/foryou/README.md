@@ -1,11 +1,11 @@
 # foryou (4u)
 
-Watches mail/chats (daemon dev.brook.phi-proactive), finds what needs brook, the 4u list, memory (`remember` asks Save / Don't save; no guard on direct edits).
+Watches mail/chats (daemon dev.brook.phi-proactive), finds what needs brook, the 4u list, memory (`remember` asks Save / Don't save for facts about brook and writes a person at once; no guard on direct edits).
 New items come from a person's fresh message that asks brook for something, or from `foryou add` when brook asks in a direct prompt. Alerts, other sessions, and 4u's own housekeeping do not add items.
 
 Replay a past round through the current prompt (dry): `node scripts/foryou-replay.mjs <round id>`.
 
-Models: rounds use role `4u-round`, the quota fallback `helper-fallback` (`shared/models.ts`; `~/.phi/config.json` `models` overrides; the proactive `config.json` `model` still wins for rounds once written).
+Models: rounds use role `4u-round`, the quota fallback `helper-fallback` (`shared/models.ts`; `~/.phi/config.json` `models` overrides).
 
 ## How it is built
 
@@ -19,11 +19,11 @@ flowchart LR
 ```
 
 - WeChat: `wechat-db.ts` reads msgsync's `msg.db` read-only (default `~/data/msg/msg.db`; another path: `file` on the WeChat source in `config.json`). No file: said once in the log, the other sources go on.
-- Store: `db.ts` (only writer), `proactive-store.ts`, `items.ts`
+- Store: `db.ts`, `proactive-store.ts`, `items.ts`
 - Filters and rules: `source-rules.ts`, `filter*.ts`
 - Memory: `proactive-memory.ts`, `memory-*.ts`
 
 ## Ownership
 
-- **Writes:** ~/.phi/proactive/foryou.db (items, messages, rounds, sources, meta; db.ts only). Hand-edited: config.json (settings + chat rules) and prompt.md (the round prompt, seeded if missing). daemon.log is a log, memory/ is the 4u memory.
-- **Check:** `npm --prefix ~/.phi/live run doctor` (4u daemon, data files); ~/.phi/proactive/daemon.log; `node scripts/test-run.mjs --area 4u`.
+- **Writes:** ~/.phi/proactive/foryou.db (items, messages, rounds, sources, meta: `db.ts`; people: `people.ts`; chat rules: `filtered.ts`). Hand-edited: ~/.phi/config.json `foryou` (settings) and prompt.md (the round prompt, seeded if missing). daemon.log is a log. Saved memory goes into the installed about-me skill's SKILL.md.
+- **Check:** `npm --prefix ~/.phi/live run doctor` (4u daemon, data files); ~/.phi/proactive/daemon.log; `node scripts/test.mjs tests/foryou/*.test.mjs`.

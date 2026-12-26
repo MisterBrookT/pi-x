@@ -4,7 +4,7 @@ Run shell jobs, delegate work to subagents and search the web from Pi. The packa
 
 ## Try it in Pi
 
-With Node 22 or newer and Pi installed, run from this checkout:
+With Node 22.19 or newer and Pi installed, run from this checkout:
 
 ```sh
 npm ci
@@ -24,7 +24,7 @@ npm test
 npm run check
 ```
 
-The link step is explicit. CI tests standalone Pi first, then checks this branch with Phi's newest `main`. A release links its own app checkout and loads the package beside it.
+The link step is explicit. CI tests this package alone and, in a separate job, with Phi's newest `main`. A release links its own app checkout and loads the package beside it.
 
 [Roles and workflows](docs/agents.md) | [Models and accounts](docs/method/models.md) | [Tools and Mac UI](docs/method/tools.md) | [Alerts](docs/method/alerts.md)
 

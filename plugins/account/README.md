@@ -7,7 +7,7 @@ Everything about which login a request runs on: the accounts, their usage readin
 `routing-spec.ts` holds the rule as one strict config section (`~/.phi/config.json` `routing`, defaults there); `route-decide.ts` interprets it, hard-coding no rule (docs/method/models.md):
 
 1. Provider: Auto tries the current role’s entries in `~/.phi/models.yaml`, in role order, limited to Pi’s available models and native scope. Each entry’s `:thinking` wins, otherwise the session’s effort is kept. No eligible entry means Auto stops; it never guesses a default. A manual pick stays on that model, even when all its accounts are exhausted.
-2. Account: keep the session's account while working, spread new sessions and subagents over the fewest-sessions account, move only on a limit, skip accounts at or below `skip_below_percent`.
+2. Account: keep the session's account while working, spread new sessions and subagents over the fewest-sessions account, move on a limit or a refused login, skip accounts at or below `skip_below_percent`. `prefer_first` and `prefer_last` rank usable accounts above this.
 
 A limit of one model blocks only that model on the account; when Auto stops over one, the message says which family is at its limit and which models still work.
 
@@ -35,7 +35,7 @@ node accounts-cli.ts enable work
 node accounts-cli.ts remove work
 ```
 
-`/account` (Mac TUI, and the phone, whose slash commands run Mac commands) prints one plain table of every active account, named by its login email (switched-off ones left out): kind, plan (Pro, Max 5x, Max 20x, Plus, Business: from the login itself), state (ok / signed out, also when the server refused the login and its file has not changed since), 5h and 7d % left with resets (a reading older than its window shows `- (12d old)`, never the old numbers; the account row says `stale: true` and `staleAge`), and the login end date with days left. It refreshes stale Claude readings first and prints `CLAUDE_CONFIG_DIR=<dir> claude auth login` for each signed-out Claude account (`account-table.ts`).
+`/account` (Mac TUI, and the phone, whose slash commands run Mac commands) prints one plain table of every active account, named by its login email (switched-off ones left out): kind, plan (Pro, Max 5x, Max 20x, Plus, Business: from the login itself), state (ok / signed out, also when the server refused the login and its file has not changed since), 5h and 7d % left with resets (a reading older than its window shows `- (12d old)`, never the old numbers; the account row says `stale: true` and `staleAge`), and the login end date with days left. It shows the saved readings at once, then refreshes the Claude and Google ones and shows the table again. It prints `CLAUDE_CONFIG_DIR=<dir> claude auth login` for each signed-out Claude account (`account-table.ts`).
 
 A Claude login has a fixed end (~30 days after `claude auth login`; refreshing never extends it). `ready()` reads the stored credential read-only (`loginState`, cached 30 s): `loginEnded`, empty access and refresh tokens, or `refreshTokenExpiresAt` in the past mean signed out, so routing and the auth check skip it.
 
@@ -51,31 +51,31 @@ Google (Antigravity): one agy binary, `agy` on PATH, else `/opt/homebrew/bin/agy
 
 `add` creates a separate Claude profile and prints its login command. `remove` prunes its routing metadata but keeps its profile and Keychain login; it prints the credential-deletion command for you to run yourself. No command runs Claude or deletes credentials. `list` prints account metadata, not credentials.
 
-Files in `~/.phi` (`PHI_HOME` overrides the directory):
+In the Phi app these are in `~/.phi` (`PHI_HOME` overrides the directory): the list in `config.json`, the records in phi.db kv. Plain Pi keeps them in files under `<Pi agent dir>/extensions/account`.
 
-| File | What | Who writes |
+| Record | What | Who writes |
 |---|---|---|
-| `accounts.json` | the accounts, switched off or not (their order breaks ties) | the CLI, the phone's Remove |
-| `accounts-usage.json` | last usage reading per account: % left, reset times, when it was read | `recordUsage` only |
-| `accounts-health.json` | last status, classification and request ID per account; never tokens or bodies | `noteOutcome` |
-| `session-accounts.json` | the account each session's last request ran on, and when; decide() reads it to keep a session on its account and to count live sessions per account | `recordAccountUsed` |
+| `config.json` `accounts` | the accounts, switched off or not (their order breaks ties) | the CLI, the phone's Remove |
+| kv `accounts-usage` | last usage reading per account: % left, reset times, when it was read | `recordUsage` only |
+| kv `accounts-health` | last status, classification and request ID per account; never tokens or bodies | `noteOutcome` |
+| kv `session-accounts` | the account each session's last request ran on, and when; decide() reads it to keep a session on its account and to count live sessions per account | `recordAccountUsed` |
 
 Each update of a shared record is one phi.db write transaction (`kvUpdate`, `store.ts` and `phi-host.ts`), so two processes keep each other's changes; plain Pi uses a lock per record.
 
-One process takes usage readings: the always-running hub service (`phi/plugins/remote/hub/hub-service.ts`), every 5 minutes, each account at most once per 4 minutes; one failure does not stop the others. Sessions and Kaji only read the file. A reading matters beyond display: it is the only proof that an account which hit a limit has quota again. The poll only reads stored logins and never renews. Renewal (brook 12-19, `claude-renew.ts`; the Mac gateway serves read-only copies of these logins): a hub job 1 min after start and then every 5 min renews each enabled Claude login whose access token ends within 30 min, routable or not (dead, organization denied), through `renewClaudeLogin` in `phi-anthropic/claude-auth.ts` (the direct OAuth refresh with its per-account `claude-renew-<id>.lock` and merge over what is stored). A login whose `.claude.json` email differs from the account's `email` is refused and nothing is written, and so is a refresh answer naming another email. A failure is retried on the next run; phi.db kv `claude-renew` keeps it and the row shows `renewal failed: <status>` with Sign in until a renewal or a new login. One log line per renewal or failure, never a token. Codex logins have the same job daily (`codex-renew.ts`, kv `codex-renew`), under the same kind of lock (`shared/renewal-lock.ts`), kept beside each auth.json.
+The always-running hub service (`phi/plugins/remote/hub/hub-service.ts`) takes usage readings every 5 minutes, each account at most once per 4 minutes; one failure does not stop the others. `/account`, the CLI's `usage`, a sign-in check and a session whose limit time has passed (`usage-recheck.ts`) take one too. Kaji only reads them. A reading matters beyond display: it is the only proof that an account which hit a limit has quota again. The poll only reads stored logins and never renews. Renewal (brook 12-19, `claude-renew.ts`; the Mac gateway serves read-only copies of these logins): a hub job 1 min after start and then every 5 min renews each enabled Claude login whose access token ends within 30 min, routable or not (dead, organization denied), through `renewClaudeLogin` in `phi-anthropic/claude-auth.ts` (the direct OAuth refresh with its per-account `claude-renew-<id>.lock` and merge over what is stored). A login whose `.claude.json` email differs from the account's `email` is refused and nothing is written, and so is a refresh answer naming another email. A failure is retried on the next run; phi.db kv `claude-renew` keeps it and the row shows `renewal failed: <status>` with Sign in until a renewal or a new login. One log line per renewal or failure, never a token. Codex logins have the same job daily (`codex-renew.ts`, kv `codex-renew`), under the same kind of lock (`shared/renewal-lock.ts`), kept beside each auth.json.
 
-An `accounts.json` that exists but cannot be read means no accounts, never the built-in defaults, so a switched-off account is not used by mistake.
+A `config.json` that exists but cannot be read is an error, never the built-in defaults (a running Phi process keeps the last good one), so a switched-off account is not used by mistake.
 
 ## Usage readings
 
-- Account % left: `accounts-usage.json` above (`node accounts-cli.ts usage`).
+- Account % left: kv `accounts-usage` above (`node accounts-cli.ts usage`).
 - Tokens per agent turn, tagged by what started it: `turns.ts` writes `~/.phi/usage-turns.jsonl` through `usage.ts`.
 - API call cost and latency (Python, `mk usage`): lives in mlkit (`opskit/usagekit`, import `mlkit.usagekit`), its only user.
 
 ## Ownership
 
-- **Writes:** ~/.phi/config.json accounts (CLI), phi.db kv accounts-usage, account-check and account-poll (signin.ts), accounts-health.json, session-accounts.json (accounts.ts); ~/.phi/usage-turns.jsonl (usage.ts); ~/.phi/route-events.jsonl and route.json (route-log.ts).
+- **Writes:** ~/.phi/config.json accounts (CLI, the phone's Remove, sign-in); phi.db kv accounts-usage, accounts-health and session-accounts (accounts.ts), account-check and account-poll (signin.ts), kv route and log route-event (route-log.ts); ~/.phi/usage-turns.jsonl (usage.ts).
 - **For phi:** `scripts/accounts.mjs` (`list`, `remove --id <id>`) prints the account rows as JSON, never a credential; its header has the arguments and exit codes.
-- **Check:** `node scripts/test-run.mjs --area models`; CLI `node plugins/account/accounts-cli.ts list`.
+- **Check:** `node scripts/test.mjs tests/account/*.test.mjs`; CLI `node plugins/account/accounts-cli.ts list`.
 
 Google (agy, brook 12-19, `agy.ts`): /account and the Accounts row show it with its state, plan (pi-agy-acp's catalog.json `tier.name`, e.g. Google AI Pro) and Gemini quota from `agy usage --output-format json` (5h and weekly remaining with reset times; read by the hub's usage poll and by /account, at most once a minute; an old reading shows "-" with its age).
