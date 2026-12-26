@@ -1,6 +1,6 @@
 // tools 2026-12-26: a job's output and result lived only in Pi's memory, so a crash lost both. Now a job writes them itself, to
 // ~/.pix/jobs/<session id>/<job>/ (folder 0700: a log can hold secrets), and the next Pi of the session reads them:
-//   job.json  what was started (written before the start)      pid   the shell's pid and start time (before the command runs)
+//   job.json  what was asked for; `began` once it was started    pid   the shell's pid and start time (before the command runs)
 //   log       stdout and stderr, cut to its end above LOG_MAX   exit  the exit code (by rename, so never half a file)
 //   ended     why it was ended from outside: "stopped" (on purpose: never told), "timeout", or the limit it was over
 //   owner     the Pi that follows it                            told  the session file has its result
@@ -13,27 +13,38 @@ import { quietly } from "../shared/host-services.ts";
 import { locked } from "../shared/index-db.ts";
 import { writable } from "../shared/phidb.ts";
 
-const LOG_MAX = 64 * 2 ** 20, LOG_KEEP = 2 ** 20, FOLLOW_MS = 200, START_MS = 10_000, ALIVE_MS = 5000;
+const LOG_MAX = 64 * 2 ** 20, LOG_KEEP = 2 ** 20, FOLLOW_MS = 200, START_MS = 10_000, ALIVE_MS = 5000, STOP_TRIES = 25;
 /** `session` and `file`: the session's name and file, for the one who finds the job when the session never comes back (left.ts). */
-export interface DiskJob { id: string; command: string; cwd: string; started: number; timeout?: number; session?: string; file?: string }
-export type DiskState = { is: "running" } | { is: "ended"; code: number } | { is: "stopped"; why: string } | { is: "lost" };
+export interface DiskJob { id: string; command: string; cwd: string; started: number; began?: number; timeout?: number; session?: string; file?: string }
+export type DiskState = { is: "waiting" } | { is: "running" } | { is: "ended"; code: number } | { is: "stopped"; why: string } | { is: "lost" };
 
 export const jobsRoot = () => join(process.env.PIX_HOME || join(homedir(), ".pix"), "jobs");
 /** The id a result carries and the job's processes are marked with. */
 export const folderId = (dir: string) => `${basename(dirname(dir))}/${basename(dir)}`;
 const text = (file: string) => { try { return readFileSync(file, "utf8"); } catch { return undefined; } };
 const put = (file: string, value: string) => { writeFileSync(`${file}.new`, value, { mode: 0o600 }); renameSync(`${file}.new`, file); };
-const ps = (...args: string[]) => { try { return execFileSync("ps", args, { encoding: "utf8", env: { ...process.env, LC_ALL: "C", TZ: "UTC" }, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 2 ** 24 }).trim(); } catch { return ""; } };
-/** When a process started (ms, whole seconds), in UTC so that a trip to another time zone changes nothing. */
-const born = (pid: number) => Date.parse(`${ps("-o", "lstart=", "-p", String(pid))} UTC`);
+/** What `ps` prints: "" = no such process, undefined = it could not run or answer, so nothing is known. */
+function ps(...args: string[]): string | undefined {
+	try { return execFileSync("ps", args, { encoding: "utf8", env: { ...process.env, LC_ALL: "C", TZ: "UTC" }, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 2 ** 24, timeout: 5000 }).trim(); }
+	catch (e) { return (e as { status?: number | null }).status === 1 ? "" : undefined; }
+}
+/** Is `pid` still the process that started between `from` and `to` (ms)? undefined = not known, ask again. In UTC, so a trip to another time zone changes nothing. */
+function lives(pid: number, from: number, to: number): boolean | undefined {
+	try { process.kill(pid, 0); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ESRCH") return false; }
+	const at = ps("-o", "lstart=", "-p", String(pid)); if (at === undefined) return undefined;
+	const born = Date.parse(`${at} UTC`); return born >= from && born <= to;
+}
 
 export function readJob(dir: string): DiskJob | undefined { try { return JSON.parse(readFileSync(join(dir, "job.json"), "utf8")); } catch { return undefined; } }
 export const sessionJobs = (session: string, root = jobsRoot()): string[] => { try { return readdirSync(join(root, session)).map(n => join(root, session, n)).filter(d => existsSync(join(d, "job.json"))); } catch { return []; } };
 
-function shellOf(dir: string): { pid: number; alive: boolean } | undefined {
-	const [, pid, at] = /^(\d+) (.+)\n$/.exec(text(join(dir, "pid")) ?? "") ?? [];
+/** `alive` undefined = not known. */
+function shellOf(dir: string): { pid: number; alive: boolean | undefined } | undefined {
+	const [, id, at] = /^(\d+) (.*)\n$/.exec(text(join(dir, "pid")) ?? "") ?? [], pid = Number(id);
 	if (!pid) return undefined;
-	return { pid: Number(pid), alive: Math.abs(born(Number(pid)) - Date.parse(`${at} UTC`)) <= 1000 };
+	// Its own `ps` may have failed: then it is the process that started when the job did.
+	const born = at ? Date.parse(`${at} UTC`) : undefined, began = readJob(dir)?.began ?? 0;
+	return { pid, alive: born === undefined ? lives(pid, began - 1000, began + START_MS) : lives(pid, born - 1000, born + 1000) };
 }
 
 /** Why a job was ended from outside, if it was. */
@@ -44,26 +55,32 @@ export function stateOf(dir: string, now = Date.now()): DiskState {
 		const code = text(join(dir, "exit")); return code === undefined ? undefined : { is: "ended", code: Number(code) };
 	};
 	const first = end(); if (first) return first;
+	const began = readJob(dir)?.began; if (!began) return { is: "waiting" };
 	const shell = shellOf(dir);
-	if (shell ? shell.alive : now - (readJob(dir)?.started ?? 0) < START_MS) return { is: "running" };
+	if (shell ? shell.alive !== false : now - began < START_MS) return { is: "running" }; // not known = still running, asked again
 	return end() ?? { is: "lost" }; // it may have ended between the two looks
 }
 
-/** The job's process group. `ours`: its shell still lives, or a process left in it carries exactly this job's mark. */
+/** Keep why a job was ended from outside, so no one reports it as lost. */
+export const noteEnd = (dir: string, why: string) => { if (endedBy(dir) === undefined) put(join(dir, "ended"), why); };
+
+/** The pids left in the job's process group, and whether it is surely the job's: its shell still lives, or a process left in it carries
+ *  exactly this job's mark. undefined = not known. */
 function group(dir: string): { pid: number; ours: boolean; pids: number[] } | undefined {
-	const shell = shellOf(dir); if (!shell) return undefined;
-	const pids = ps("-A", "-o", "pid=,pgid=").split("\n").map(l => l.trim().split(/\s+/).map(Number)).filter(([, g]) => g === shell.pid).map(([p]) => p!);
+	const shell = shellOf(dir); if (!shell) return { pid: 0, ours: false, pids: [] };
+	const all = ps("-A", "-o", "pid=,pgid="); if (all === undefined || shell.alive === undefined) return undefined;
+	const pids = all.split("\n").map(l => l.trim().split(/\s+/).map(Number)).filter(([, g]) => g === shell.pid).map(([p]) => p!);
 	const mark = `PIX_JOB=${folderId(dir)}`, marked = (pid: number) => process.platform === "darwin"
-		? ps("-E", "-ww", "-o", "command=", "-p", String(pid)).split(/\s+/).includes(mark)
+		? (ps("-E", "-ww", "-o", "command=", "-p", String(pid)) ?? "").split(/\s+/).includes(mark)
 		: (text(`/proc/${pid}/environ`) ?? "").split("\0").includes(mark);
 	return { pid: shell.pid, ours: shell.alive || pids.some(marked), pids };
 }
 
-/** End the job's whole group, only when it is surely the job's. Returns the pids left alone. `why` is kept, so no one reports it as lost. */
-export function stopJob(dir: string, why = "stopped"): number[] {
-	const g = group(dir);
-	if (endedBy(dir) === undefined) put(join(dir, "ended"), why);
-	if (!g?.pids.length) return [];
+/** End the job's whole group, only when it is surely the job's. Returns the pids left alone; undefined = not known, nothing was done, try again. */
+export function stopJob(dir: string, why = "stopped"): number[] | undefined {
+	const g = group(dir); if (!g) return undefined;
+	noteEnd(dir, why);
+	if (!g.pids.length) return [];
 	if (!g.ours) return g.pids;
 	// As Pi does (utils/shell.ts killProcessTree): stop the group first, so `a; b` does not start b while a is being killed.
 	for (const s of ["SIGSTOP", "SIGKILL"] as const) try { process.kill(-g.pid, s); } catch { /* already gone */ }
@@ -78,11 +95,17 @@ printf '%s %s\\n' "$$" "$(LC_ALL=C TZ=UTC ps -o lstart= -p $$)" > "$d/pid.new" &
 c=$?; kill $w
 echo $c > "$d/exit.new" && mv "$d/exit.new" "$d/exit"`;
 
-export function startJob(dir: string, job: DiskJob, env: NodeJS.ProcessEnv = process.env): void {
+/** On disk before anything runs, so a job that waits for a heavy slot is not forgotten when Pi dies. */
+export function prepareJob(dir: string, job: DiskJob): void {
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
 	writeFileSync(join(dir, "log"), "", { mode: 0o600 }); put(join(dir, "job.json"), JSON.stringify(job));
+	claimJob(dir);
+}
+/** `run`: the command as the shell gets it, when more than what was asked for (Pi's prefix). */
+export function startJob(dir: string, job: DiskJob, env: NodeJS.ProcessEnv = process.env, run = job.command): void {
+	prepareJob(dir, { ...job, began: Date.now() });
 	const { shell, args } = getShellConfig();
-	const child = spawn("/bin/bash", ["-c", RUN, "job", dir, shell, ...args, job.command], { cwd: job.cwd, detached: true, stdio: "ignore", env: { ...env, PIX_JOB: folderId(dir) } });
+	const child = spawn("/bin/bash", ["-c", RUN, "job", dir, shell, ...args, run], { cwd: job.cwd, detached: true, stdio: "ignore", env: { ...env, PIX_JOB: folderId(dir) } });
 	child.on("error", quietly((e: Error) => { writeFileSync(join(dir, "log"), `cannot start in ${job.cwd}: ${e.message}\n`); put(join(dir, "exit"), "127\n"); }));
 	child.unref();
 }
@@ -108,48 +131,51 @@ function watchState(dir: string): () => DiskState {
 	};
 }
 
+/** Why the follower should end the job now, if it should: its `signal`, or its time is up (counted from its start, whoever follows it). */
+function endNow(job: DiskJob | undefined, signal: AbortSignal | undefined): string | undefined {
+	if (signal?.aborted) return typeof signal.reason === "string" ? signal.reason : "stopped";
+	return job?.timeout && Date.now() > (job.began ?? job.started) + job.timeout * 1000 ? "timeout" : undefined;
+}
+
 /** Give the log to `onData` as it grows, until the job ended. One stopped by `signal` or over its time throws, as Pi's own shell does
  *  ("aborted", "timeout:<s>"); a lost one says so in its output and has no exit code. The time counts from the job's start, whoever follows it. */
 export async function followJob(dir: string, o: { onData: (d: Buffer) => void; signal?: AbortSignal | undefined }): Promise<{ exitCode: number | null }> {
-	const job = readJob(dir), log = tail(dir, o.onData), end = job?.timeout ? job.started + job.timeout * 1000 : Infinity;
-	const state = watchState(dir); let wake = () => {};
+	const job = readJob(dir), log = tail(dir, o.onData);
+	const state = watchState(dir); let wake = () => {}, tries = 0;
 	const stopped = (why: string) => new Error(why === "timeout" ? `timeout:${job?.timeout}` : "aborted"), onAbort = () => wake();
 	o.signal?.addEventListener("abort", onAbort);
 	try {
 		for (let wait = 10; ; wait = Math.min(FOLLOW_MS, wait * 2)) {
-			if (o.signal?.aborted) { stopJob(dir, typeof o.signal.reason === "string" ? o.signal.reason : "stopped"); throw stopped(""); }
+			const why = endNow(job, o.signal);
+			if (why && (stopJob(dir, why) || ++tries > STOP_TRIES)) { noteEnd(dir, why); log.read(); throw stopped(why); }
 			const s = state();
 			log.read();
 			if (s.is === "stopped") throw stopped(s.why);
-			if (s.is === "lost") o.onData(Buffer.from("\n[lost: the job is gone and left no exit code]\n"));
-			if (s.is !== "running") return { exitCode: s.is === "ended" ? s.code : null };
-			if (Date.now() > end) { stopJob(dir, "timeout"); log.read(); throw stopped("timeout"); }
+			if (s.is === "ended") return { exitCode: s.code };
+			if (s.is === "lost") { o.onData(Buffer.from("\n[lost: the job is gone and left no exit code]\n")); return { exitCode: null }; }
 			await new Promise<void>(done => { const t = setTimeout(quietly(done), wait); wake = () => { clearTimeout(t); done(); }; });
 		}
 	} finally { log.close(); o.signal?.removeEventListener("abort", onAbort); }
 }
 
-/** The pid of the living Pi that follows a job, if any. */
-export function ownerOf(dir: string): number | undefined {
-	const [, pid, at] = /^(\d+) (\d+)$/.exec(text(join(dir, "owner")) ?? "") ?? [];
-	return pid && Math.abs(born(Number(pid)) - Number(at)) <= 1000 ? Number(pid) : undefined;
-}
-/** One Pi follows a job: true when this process may. A dead owner's job is free; two that ask at once get one yes (phi.db lock). */
-export function claimJob(dir: string): boolean {
+const ownerPid = (dir: string) => { const [, pid, at] = /^(\d+) (\d+)$/.exec(text(join(dir, "owner")) ?? "") ?? []; return pid ? { pid: Number(pid), alive: lives(Number(pid), Number(at) - 2000, Number(at) + 2000) } : undefined; };
+/** The pid of the Pi that follows a job, unless it is surely gone. */
+export const ownerOf = (dir: string): number | undefined => { const o = ownerPid(dir); return o && o.alive !== false ? o.pid : undefined; };
+/** One Pi follows a job: true when this process may; undefined = not known whether the last one lives, ask again. Two that ask at once get one yes (phi.db lock). */
+export function claimJob(dir: string): boolean | undefined {
 	return locked(writable(), () => {
-		const pid = ownerOf(dir); if (pid && pid !== process.pid) return false;
-		put(join(dir, "owner"), `${process.pid} ${bornMe ??= born(process.pid)}`);
+		const o = ownerPid(dir); if (o && o.pid !== process.pid && o.alive !== false) return o.alive === undefined ? undefined : false;
+		put(join(dir, "owner"), `${process.pid} ${Math.round(performance.timeOrigin)}`);
 		return true;
 	});
 }
-let bornMe: number | undefined;
 export const markTold = (dir: string) => put(join(dir, "told"), "");
 export const isTold = (dir: string) => existsSync(join(dir, "told"));
 
 /** Pi's bash tool formats the output; the command runs on disk. `taken` = a job found again: it is only followed. */
-export const diskOperations = (dir: string, job: Omit<DiskJob, "command" | "cwd" | "timeout" | "started">, taken = false): BashOperations => ({
-	exec: (command, cwd, { onData, signal, timeout, env }) => {
-		if (!taken) { startJob(dir, { ...job, started: Date.now(), command, cwd, ...(timeout ? { timeout } : {}) }, env); claimJob(dir); }
+export const diskOperations = (dir: string, job: DiskJob, taken = false): BashOperations => ({
+	exec: (command, cwd, { onData, signal, env }) => {
+		if (!taken) startJob(dir, { ...job, cwd }, env, command);
 		return followJob(dir, { onData, signal });
 	},
 });

@@ -6,9 +6,11 @@ import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claimJob, followJob, markTold, startJob, stateOf, stopJob } from "../../plugins/job/disk.ts";
+import { claimJob, followJob, markTold, ownerOf, prepareJob, startJob, stateOf, stopJob } from "../../plugins/job/disk.ts";
 import { leftJobs } from "../../plugins/job/left.ts";
 
+/** The Pi that started it is gone (here: this process). */
+const orphan = dir => writeFileSync(join(dir, "owner"), "1 5");
 const nap = ms => new Promise(r => setTimeout(r, ms)), node = `'${process.execPath}'`;
 const until = async ok => { for (let i = 0; i < 400; i++) { if (ok()) return; await nap(20); } throw new Error("timed out"); };
 const root = () => mkdtempSync(join(tmpdir(), "disk-"));
@@ -47,8 +49,19 @@ test("stop ends the whole group, also a child left behind; a job started inside 
 	assert.equal(stopJob(outer).length, 1); await nap(100); assert.equal(members(o), 1); process.kill(-o, "SIGKILL");
 });
 
+// phi's review of #144: with `ps` off the PATH once, a running job was called lost and a living owner dead.
+test("ps cannot run: nothing is known, so the job is not lost, its owner not dead and nothing is stopped", async () => {
+	const dir = start("sleep 30"), pid = await pidOf(dir), was = process.env.PATH, other = spawn("sleep", ["30"]);
+	try {
+		process.env.PATH = "/nope"; assert.deepEqual(stateOf(dir), { is: "running" }); assert.equal(stopJob(dir), undefined); assert.equal(existsSync(join(dir, "ended")), false);
+		writeFileSync(join(dir, "owner"), `${other.pid} ${Date.now()}`); assert.equal(ownerOf(dir), other.pid); assert.equal(claimJob(dir), undefined);
+	} finally { process.env.PATH = was; }
+	assert.equal(members(pid) > 0, true); assert.equal(claimJob(dir), false); other.kill("SIGKILL"); await until(() => claimJob(dir) === true);
+	assert.deepEqual(stopJob(dir), []); await until(() => members(pid) === 0);
+});
+
 test("two that ask at once: one follows the job; a dead owner's job is free", async () => {
-	const dir = start("exit 0"); await follow(dir);
+	const dir = start("exit 0"); await follow(dir); assert.equal(ownerOf(dir), process.pid); orphan(dir);
 	const url = JSON.stringify(new URL("../../plugins/job/disk.ts", import.meta.url).href), at = Date.now() + 1500;
 	const code = `const { claimJob } = await import(${url}); while (Date.now() < ${at}); console.log(claimJob(${JSON.stringify(dir)})); setTimeout(() => {}, 1500);`;
 	const ask = () => new Promise(r => { const p = spawn(process.execPath, ["--no-warnings", "--input-type=module", "-e", code], { env: process.env, stdio: ["ignore", "pipe", "inherit"] }); let s = ""; p.stdout.on("data", d => { s += d; }); p.on("exit", () => r(s.trim())); });
@@ -64,9 +77,12 @@ test("a log over the limit is cut to its end, and the follower goes on", async (
 test("a session that never comes back: told after an hour, once per job; finished business goes after 7 days", async () => {
 	const r = root(), HOUR = 3_600_000, dirs = {}; for (const [id, c] of [["1-a", "echo secret; exit 4"], ["2-b", "exit 0"], ["3-c", "sleep 30"], ["4-d", "sleep 30"]]) dirs[id] = start(c, { root: r, id });
 	await follow(dirs["1-a"]); await follow(dirs["2-b"]); markTold(dirs["2-b"]); await pidOf(dirs["3-c"]); stopJob(dirs["3-c"]); await pidOf(dirs["4-d"]);
+	assert.deepEqual(leftJobs(Date.now() + 2 * HOUR, r), [], "its Pi lives and will tell it"); Object.values(dirs).forEach(orphan);
 	const at = h => leftJobs(Date.now() + h * HOUR, r);
 	assert.deepEqual(at(0.5).filter(x => x.fail), []);
 	const [x, ...more] = at(2).filter(x => x.fail); assert.deepEqual(more, []); assert.match(x.fail, /session kairos ended with exit code 4/); assert.doesNotMatch(x.fail, /^secret/m); assert.equal(x.run, "s1/1-a");
-	markTold(dirs["1-a"]); assert.equal(at(2).filter(x => x.fail).length, 0);
+	const wait = join(r, "s1", "5-e"); prepareJob(wait, { id: "5", command: "npm ci", cwd: tmpdir(), started: Date.now(), session: "kairos" }); orphan(wait);
+	assert.match(at(2).find(x => x.run === "s1/5-e").fail, /never started/); markTold(wait);
+	markTold(dirs["1-a"]); assert.deepEqual(leftJobs(Date.now() + 2 * HOUR, r, new Set(["job-left:s1/1-a"])), [{ id: "job-left:s1/1-a" }], "only an open alert is closed"); assert.deepEqual(at(2), []);
 	at(24 * 8); assert.deepEqual(Object.values(dirs).map(existsSync), [false, false, false, true], "the running one stays"); stopJob(dirs["4-d"]);
 });

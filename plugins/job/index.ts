@@ -8,9 +8,9 @@ import { BACKGROUND_CHANGED, BACKGROUND_JOB_END, BACKGROUND_STATE_QUERY, backgro
 import { subagentSnapshot } from "./subagent-snapshot.ts";
 import { watchMemory, type TreeRead } from "./memory.ts";
 import { holdersText, isHeavy, takeSlot, type Slot } from "./slots.ts";
-import { claimJob, diskOperations, endedBy, folderId, isTold, jobsRoot, markTold, readJob, sessionJobs } from "./disk.ts";
+import { claimJob, type DiskJob, diskOperations, endedBy, folderId, isTold, jobsRoot, markTold, noteEnd, prepareJob, readJob, sessionJobs } from "./disk.ts";
 import { readKnobs } from "../shared/config.ts";
-import { guard, hostServices } from "../shared/host-services.ts";
+import { guard, hostServices, quietly } from "../shared/host-services.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { JOB_DEFAULTS } from "./defaults.ts";
@@ -112,6 +112,7 @@ export { clock };
 
 const MAX_RUNNING = 4;
 const MAX_HISTORY = 32;
+const TAKE_AGAIN_MS = 5000;
 
 /** Session-scoped jobs; Pi owns shell execution, output limits and process-tree cleanup. */
 /** The visible copy of the per-request status (brook 11-09); context hooks drop it so the model reads it only per request. */
@@ -327,12 +328,14 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 	/** Run a job, or (`taken`) follow one that an earlier Pi of this session started, until it ended and was reported. */
 	const run = (job: Job, ctx: ExtensionContext, callId: string, timeout?: number, taken = false) => {
 		const dir = job.dir ??= join(jobsRoot(), ctx.sessionManager.getSessionId(), `${job.id}-${job.started.toString(36)}`), file = ctx.sessionManager.getSessionFile();
+		const asked: DiskJob = { id: job.id, command: job.command, cwd: ctx.cwd, started: job.started, ...(timeout ? { timeout } : {}), session: sessionName(ctx), ...(file ? { file } : {}) };
+		if (!taken) prepareJob(dir, asked);
 		const guard = watchMemory(job.id, {
 			...memory, knobs: jobKnobs, label: jobLabel(job.command), session: sessionName(ctx),
 			warn: (text) => { if (job.state === "running" && !job.host.closed()) job.host.send({ customType: "phi-background", content: text, display: true, details: { id: job.id, memory: true } }, { triggerTurn: true, deliverAs: "followUp" }); },
 			kill: (reason) => { if (job.state !== "running") return; job.killed = reason; job.controller.abort(reason); },
 		});
-		const bash = createBashToolDefinition(ctx.cwd, { commandPrefix: guard.prefix, operations: diskOperations(dir, { id: job.id, session: sessionName(ctx), ...(file ? { file } : {}) }, taken) });
+		const bash = createBashToolDefinition(ctx.cwd, { commandPrefix: guard.prefix, operations: diskOperations(dir, asked, taken) });
 		const update = (value: { content: Array<{ type: string; text?: string }>; details?: { fullOutputPath?: string } }) => {
 			job.output = value.content.filter((part) => part.type === "text").map((part) => part.text ?? "").join("\n");
 			job.fullOutputPath = value.details?.fullOutputPath;
@@ -358,7 +361,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 			if (job.killed) job.state = "failed";
 			job.ended = now();
 			job.host.ended(job);
-			if (job.state === "stopped") return;
+			if (job.state === "stopped") { noteEnd(dir, "stopped"); return; }
 			// Ended while this instance was closing for /reload: the next instance reports it when it adopts the job.
 			if (job.host.closed()) { job.unreported = true; return; }
 			report(job);
@@ -376,19 +379,24 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 		const told = has(ctx);
 		return dirs.filter(d => { if (!told.has(folderId(d))) return true; markTold(d); return false; });
 	};
+	/** Take one job over; false = not known yet whether another Pi still follows it. */
+	const takeJob = (dir: string, ctx: ExtensionContext): boolean => {
+		const d = readJob(dir), mine = d && claimJob(dir);
+		if (!d || !mine) return !d || mine === false;
+		if (!d.began) noteEnd(dir, "never started: Pi ended while the job waited for a heavy slot");
+		const id = jobs.has(d.id) ? String(++nextId) : d.id, why = endedBy(dir); nextId = Math.max(nextId, Number(d.id) || 0);
+		const job: Job = { id, command: d.command, state: "running", output: "", started: d.started, controller: new AbortController(), done: Promise.resolve(), host: makeHost(ctx), dir };
+		if (why && why !== "timeout") job.killed = why;
+		jobs.set(id, job); tracker.started("background", id, jobLabel(job.command), d.started);
+		run(job, ctx, `taken-${id}`, d.timeout, true);
+		return true;
+	};
 	/** tools 2026-12-26: after a crash the next Pi of the session follows the jobs that still run and reports the ones that ended. */
 	const takeOver = (ctx: ExtensionContext) => {
-		if (ctx.mode !== "tui" && ctx.mode !== "rpc") return;
+		if (closed || (ctx.mode !== "tui" && ctx.mode !== "rpc")) return;
 		const here = new Set([...jobs.values()].map(j => j.dir));
-		for (const dir of settle(ctx)) {
-			const d = here.has(dir) ? undefined : readJob(dir), why = endedBy(dir);
-			if (!d || !claimJob(dir)) continue;
-			const id = jobs.has(d.id) ? String(++nextId) : d.id; nextId = Math.max(nextId, Number(d.id) || 0);
-			const job: Job = { id, command: d.command, state: "running", output: "", started: d.started, controller: new AbortController(), done: Promise.resolve(), host: makeHost(ctx), dir };
-			if (why && why !== "timeout") job.killed = why;
-			jobs.set(id, job); tracker.started("background", id, jobLabel(job.command), d.started);
-			run(job, ctx, `taken-${id}`, d.timeout, true);
-		}
+		const unknown = settle(ctx).filter(dir => !here.has(dir) && !takeJob(dir, ctx));
+		if (unknown.length) setTimeout(quietly(() => { takeOver(ctx); }), TAKE_AGAIN_MS).unref();
 	};
 	pi.on("agent_settled", (_event, ctx) => { quiet(() => settle(ctx)); });
 
