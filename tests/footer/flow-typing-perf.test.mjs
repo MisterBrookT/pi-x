@@ -194,7 +194,9 @@ test("plugins read the session only through shared/session-cache.ts or a listed 
 	const found = new Set();
 	for (const file of readdirSync(root, { recursive: true }).filter((f) => f.endsWith(".ts")))
 		if (readFileSync(root + file, "utf8").split("\n").some((l) => read.test(l) && !/^\s*(\/\/|\*)/.test(l))) found.add(file);
-	assert.deepEqual([...found].sort(), Object.keys(SESSION_READ_ALLOWED).sort(), "move the read into shared/session-cache.ts, or list a non-render call site with its reason");
+	// remote/ is phi's: phi may drop a read before this list does, or the two repos could only change together.
+	const listed = Object.keys(SESSION_READ_ALLOWED).filter(f => found.has(f) || !f.startsWith("remote/"));
+	assert.deepEqual([...found].sort(), listed.sort(), "move the read into shared/session-cache.ts, or list a non-render call site with its reason");
 });
 
 // brook 11-09: the 8 s remote heartbeat (push) read the whole branch and context every beat; through
