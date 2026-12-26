@@ -8,6 +8,7 @@ import { checkDisk, checkMemory, readFreeBytes, readMemory, readSwapBytes, readW
 import { diskHints, indexRun, viewsRun } from "./child.ts";
 import { handOutIssues } from "./issue-tasks.ts";
 import { checkLostMessages } from "./lost-messages.ts";
+import { checkOldVersions } from "./old-versions.ts";
 import { checkDaemon, checkMsgsync } from "./services.ts";
 import { checkSessionMemory } from "./session-memory.ts";
 import { devRepos } from "./dev-store.ts";
@@ -105,6 +106,7 @@ export const CHECKS: Check[] = [
 	{ id: "4u-daemon", run: async () => checkDaemon({ tick: (await store()).getMeta("tick"), everyMs: roundMs(), wokeAt: readWakeMs() }) },
 	{ id: "msgsync", run: () => checkMsgsync({ wokeAt: readWakeMs() }) },
 	{ id: "lost-messages", run: () => checkLostMessages() },
+	{ id: "old-versions", run: () => checkOldVersions() },
 	{ id: "nightly", run: () => checkNights(nights()) },
 	{ id: "pi-bump", run: () => checkPiBump(kvGet<Nightly | undefined>("nightly", undefined)) },
 	{ id: "memory", run: () => checkMemory({ read: readMemory, state: () => kvGet<MemoryState | undefined>("health-memory", undefined), save: st => kvSet("health-memory", st) }) },

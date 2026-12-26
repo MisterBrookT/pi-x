@@ -26,7 +26,7 @@ test("health alerts never change the 4u list", async () => {
 
 // brook 12-06 (config PR 2): + config, a config.json that breaks the schema while Phi runs.
 test("the checks are the small agreed list, Mac load is not one of them", () => {
-	assert.deepEqual(CHECKS.map(c => c.id), ["config", "sources", "4u-model", "4u-daemon", "msgsync", "lost-messages", "nightly", "pi-bump", "memory", "disk", "release", "release-checks"]);
+	assert.deepEqual(CHECKS.map(c => c.id), ["config", "sources", "4u-model", "4u-daemon", "msgsync", "lost-messages", "old-versions", "nightly", "pi-bump", "memory", "disk", "release", "release-checks"]);
 	assert.ok(!existsSync(new URL("../../plugins/health/load-watch.ts", import.meta.url)), "load-watch is gone");
 	assert.ok(!existsSync(new URL("../../plugins/foryou/account-alert.ts", import.meta.url)), "account-alert folded into the runner");
 });
