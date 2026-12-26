@@ -1,6 +1,8 @@
 // @area core @speed pr
+// @passes-on-base it guards fixed bugs: it fails with a8a9c3f or #130 taken out
 // tools 2026-12-27: "one property test per class, over all plugins that keep state: random order of turn, reload, restart, Esc;
 // afterwards nothing is lost and nothing happened twice." Real Pi sessions with chat, job and session together; only the model's replies are scripted.
+// Not covered: subagents. tests/subagents/flow-survives-reload.test.mjs (needs phi) and wake-after-restart.test.mjs cover their results over a reload and a restart.
 import "../account/phi-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";

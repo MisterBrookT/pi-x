@@ -54,7 +54,7 @@ test("prop", () => check(fc.property(fc.integer({ min: 0, max: 99 }), n => { if 
 });
 
 test("the nightly takes a new seed for the property tests, or the one it is given; a PR keeps the fixed one", () => {
-	const run = (tier, seed) => { const env = { ...process.env, CI: "1" }; delete env.PHI_FC_SEED; delete env.NODE_TEST_CONTEXT; if (seed) env.PHI_FC_SEED = seed;
+	const run = (tier, seed) => { const env = { ...process.env, CI: "1" }; delete env.PHI_FC_SEED; delete env.GITHUB_RUN_ID; delete env.NODE_TEST_CONTEXT; if (seed) env.PHI_FC_SEED = seed;
 		return /PHI_FC_SEED=(\d+)/.exec(spawnSync(process.execPath, ["scripts/test.mjs", "--all", "--tier", tier, "--shard", "999/999"], { cwd: root, encoding: "utf8", env }).stdout)?.[1]; };
 	assert.match(run("nightly"), /^\d+$/);
 	assert.notEqual(run("nightly"), run("nightly"));
