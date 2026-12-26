@@ -10,6 +10,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as __m12 from "../../plugins/foryou/proactive-store.ts";
+import { allItems, db } from "../../plugins/foryou/db.ts";
 const { forYouView, readOpen } = __m12;
 
 const DAY = 86_400_000;
@@ -28,3 +29,12 @@ test("store: a closed loop is handled, one a session took is on it; the view spl
 	assert.deepEqual(readOpen(dir, now).map(i => i.id).sort(), ["a", "c", "d"]);
 });
 
+test("store: the open list keeps its order and never reads a closed item", () => {
+	const at = h => `2026-10-09T0${h}:00:00Z`;
+	const dir = inbox(loop("a", { at: at(3) }), loop("tie1", { at: at(5) }), loop("tie2", { at: at(5) }), loop("on", { at: at(8), status: "onit", session: "s" }), loop("z", { at: at(1) }), loop("shut", { at: at(6) }));
+	fyClose(dir, "shut");
+	assert.deepEqual(readOpen(dir, now).map(i => i.id), ["tie2", "tie1", "a", "z", "on"]);
+	db(dir).prepare("UPDATE items SET extra='not json' WHERE id='shut'").run(); // reading it throws
+	assert.throws(() => allItems(dir));
+	assert.equal(readOpen(dir, now).length, 5);
+});

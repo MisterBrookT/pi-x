@@ -93,6 +93,12 @@ function entries(root: string): Array<Peer & { live: boolean }> {
 export const board = (root = chatRoot()): Peer[] =>
   entries(root).filter((p) => p.live).map(({ live: _, ...p }) => p).sort((a, b) => a.name.localeCompare(b.name));
 
+/** The status the board shows for one live name, from its own file only; undefined when it is not on the board. */
+export function boardStatus(name: string, root = chatRoot()): string | undefined {
+  const p = readJson<Peer>(join(dirOf(root, name), "me.json"));
+  return p?.name === name && !p.movedTo && p.status !== "gone" && alive(p.pid) ? p.status : undefined;
+}
+
 /** A subagent child: it has a parent, a "<parent>/<task>" name, or (joined before parent was recorded) an old "worker-…" name. */
 const isChild = (p: Peer) => !!p.parent || p.name.includes("/") || /^(worker|reviewer|scout|planner)-/.test(p.name);
 const ACTIVE_UNNAMED_MS = 60 * 60_000, ACTIVE_NAMED_MS = 24 * 60 * 60_000;
