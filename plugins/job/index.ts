@@ -367,7 +367,7 @@ export default function jobExtension(pi: ExtensionAPI, timers: Pick<typeof globa
 		};
 		job.done = (async () => {
 			try {
-				if (!taken && isHeavy(job.command)) { job.waiting = true; job.slot = await heavySlot(job, ctx); job.waiting = false; void handSlot(job); }
+				if (!taken && isHeavy(job.command)) { job.waiting = true; job.slot = await heavySlot(job, ctx); job.waiting = false; void quiet(() => handSlot(job)); }
 				const outcome = await bash.execute(callId, { command: job.command, ...(timeout ? { timeout } : {}) }, job.controller.signal, update, ctx as ExtensionToolContext); // bash uses only the session part of it
 				update(outcome);
 				if (job.state === "running") job.state = outcome.isError ? "failed" : "completed";

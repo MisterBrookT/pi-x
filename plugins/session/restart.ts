@@ -86,10 +86,14 @@ function verify(first: Peer, old: number, saved: Identity, { row, meta }: Snapsh
 	if (!old && meta && alive(meta.pid)) throw new Error(`Hub still has a live Pi for ${id}.`);
 }
 
-function work(meta: Meta, workers: string[], risks: string[]) {
+/** The jobs that a restart would end: more run than go on by themselves (job/disk.ts). */
+function endingJobs(meta: Meta): string | undefined {
 	const jobs = meta.jobList?.filter(j => j.state === "running").map(j => `${j.id} ${j.label ?? ""}`.trim());
-	const goOn = sessionJobs(meta.id).filter(d => stateOf(d).is === "running").length; // they run on while Pi restarts
-	if ((jobs?.length ?? meta.jobs ?? 0) > goOn) risks.push(`jobs: ${jobs?.join(", ") || meta.jobs}`);
+	const goOn = sessionJobs(meta.id).filter(d => stateOf(d).is === "running").length;
+	return (jobs?.length ?? meta.jobs ?? 0) > goOn ? `jobs: ${jobs?.join(", ") || meta.jobs}` : undefined;
+}
+function work(meta: Meta, workers: string[], risks: string[]) {
+	const jobs = endingJobs(meta); if (jobs) risks.push(jobs);
 	for (const w of meta.subagents ?? []) if (w.running || w.state === "running") workers.push(w.runId ?? w.agent ?? "worker");
 	if (!Array.isArray(meta.jobList) || !Array.isArray(meta.subagents)) risks.push("job/worker state unknown");
 }
