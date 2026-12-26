@@ -46,7 +46,7 @@ const blockedApps = new Set<"dingtalk">();
 const accessBack = async () => { for (const a of blockedApps) if (await probeApp(a) !== "ok") return false; return true; };
 const logOnce = (s: string) => { const k = s.split(":")[0]; if (lastErr.get(k) === s) return false; lastErr.set(k, s); return true; };
 // brook 11-20: one log, daemon.log. launchd's stdout goes to /dev/null, so lines are not written twice.
-const log = (s: string) => { const line = `[${new Date().toISOString()}] ${s}\n`; if (process.stdout.isTTY) process.stdout.write(line); try { appendFileSync(P.log, line); } catch { /* */ } };
+const log = (s: string) => { const line = `[${new Date().toISOString()}] ${s}\n`; if (process.stdout.isTTY) process.stdout.write(line); try { appendFileSync(P.log, line, { mode: 0o600 }); } catch { /* */ } };
 
 function setup(): Config {
 	mkdirSync(P.dir, { recursive: true });
