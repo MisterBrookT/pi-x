@@ -59,7 +59,7 @@ test.after(async () => { await until("runners ended", () => !states().some(s => 
 /** The parent's notice about this run, from the files the child really wrote. */
 function said(s) {
 	process.env.PHI_SUBAGENT_RUNS_DIR = dirname(dirname(files().find(f => f.endsWith(`${s.runId}/status.json`))));
-	return withModelNote({ customType: "subagent-notify", content: "Background task: **scout**\n\nresult", details: { runs: [{ runId: s.runId, agent: "scout" }] } }).content;
+	return withModelNote({ customType: "subagent-notify", content: "Background task: **scout**\n\nresult", details: { runs: [{ runId: s.runId, agent: "scout" }] } }).details.modelNote ?? "";
 }
 
 async function start(task) {
@@ -79,11 +79,11 @@ async function start(task) {
 test("a real child whose login is refused ends complete on its role's next model", { timeout: 120_000 }, async () => {
 	const s = await start({});
 	assert.deepEqual([...asked], [SOL, OPUS], JSON.stringify(s).slice(0, 1500)); assert.equal(s.state, "complete", JSON.stringify(s).slice(0, 1500));
-	assert.match(said(s), /\nModel: auto: opus 5\.5; moved from gpt-6\.2-sol to claude-opus-5-5: login refused \(cx\)\n/);
+	assert.match(said(s), /^Model: auto: opus 5\.5; moved from gpt-6\.2-sol to claude-opus-5-5: login refused \(cx\)$/);
 });
 
 test("a real child given the refused model fails on it", { timeout: 120_000 }, async () => {
 	const s = await start({ model: `phi-codex/${SOL}` });
 	assert.deepEqual([...new Set(asked)], [SOL]); assert.equal(s.state, "failed");
-	assert.match(said(s), /\nModel: gpt-6\.2-sol: login refused \(cx\)\n/);
+	assert.match(said(s), /^Model: gpt-6\.2-sol: login refused \(cx\)$/);
 });
