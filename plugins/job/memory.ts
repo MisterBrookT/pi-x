@@ -12,16 +12,10 @@ import { JOB_DEFAULTS, type JobKnobs } from "./defaults.ts";
 
 /** Memory (KB) and process count of `pid` and all its descendants, or undefined when it can't be read. */
 export type TreeUse = { kb: number; procs: number };
-/** `full`: also count what macOS compressed or swapped out. */
-export type TreeRead = (pid: number, full?: boolean) => Promise<TreeUse | undefined>;
-/** KB per pid from a `top -l 1 -stats pid,mem` listing. */
-export function topMemory(text: string): Map<number, number> {
-	const kb = { B: 1 / 1024, K: 1, M: 2 ** 10, G: 2 ** 20, T: 2 ** 30 };
-	return new Map([...text.matchAll(/^(\d+)\*?\s+([\d.]+)([BKMGT])[+-]?\s*$/gm)].map(m => [Number(m[1]), Number(m[2]) * kb[m[3] as keyof typeof kb]]));
-}
-/** Sum a `ps -A -o pid=,ppid=,rss=` listing over `pid`'s tree; a process counts with its `mem` when that is more. */
-export function treeUse(text: string, pid: number, mem?: Map<number, number>): TreeUse | undefined {
-	const kids = new Map<number, number[]>(), rss = new Map<number, number>();
+export type TreeRead = (pid: number) => Promise<TreeUse | undefined>;
+/** `pid` and all its descendants with their rss (KB), from a `ps -A -o pid=,ppid=,rss=` listing. */
+export function treeRss(text: string, pid: number): Map<number, number> | undefined {
+	const kids = new Map<number, number[]>(), rss = new Map<number, number>(), tree = new Map<number, number>();
 	for (const line of text.split("\n")) {
 		const [p, pp, r] = line.trim().split(/\s+/).map(Number);
 		if (!p) continue;
@@ -29,19 +23,25 @@ export function treeUse(text: string, pid: number, mem?: Map<number, number>): T
 		kids.set(pp!, [...kids.get(pp!) ?? [], p]);
 	}
 	if (!rss.has(pid)) return undefined;
-	let kb = 0, procs = 0;
-	for (const todo = [pid]; todo.length;) { const p = todo.pop()!; kb += Math.max(rss.get(p) ?? 0, mem?.get(p) ?? 0); procs++; todo.push(...kids.get(p) ?? []); }
-	return { kb, procs };
+	for (const todo = [pid]; todo.length;) { const p = todo.pop()!; tree.set(p, rss.get(p) ?? 0); todo.push(...kids.get(p) ?? []); }
+	return tree;
+}
+/** KB per pid from `footprint --noCategories -f bytes`. */
+export const footprints = (text: string): Map<number, number> =>
+	new Map([...text.matchAll(/^.*\[(\d+)\]: .*Footprint: (\d+) B\b/gm)].map(m => [Number(m[1]), Number(m[2]) / 1024]));
+/** Sum a tree: each process counts with its footprint or its rss, whichever is more. One that ended or can't be read has only its rss. */
+export function treeUse(tree: Map<number, number>, foot?: Map<number, number>): TreeUse {
+	let kb = 0; for (const [p, rss] of tree) kb += Math.max(rss, foot?.get(p) ?? 0);
+	return { kb, procs: tree.size };
 }
 const listing = (cmd: string, args: string[]) => new Promise<string | undefined>(done => execFile(cmd, args, { timeout: 5000, maxBuffer: 16 << 20 }, quietly((e, out) => done(e ? undefined : String(out)))));
-/** On macOS `ps` leaves out compressed memory: a job of 615 MB showed 34 MB (12-26). `top` has it, but takes half a second. */
-export const psTree: TreeRead = async (pid, full = true) => {
-	const top = full && process.platform === "darwin" ? await listing("top", ["-l", "1", "-stats", "pid,mem"]) : undefined;
-	const ps = await listing("ps", ["-A", "-o", "pid=,ppid=,rss="]);
-	return ps === undefined ? undefined : treeUse(ps, pid, top === undefined ? undefined : topMemory(top));
+/** On macOS `ps` leaves out compressed memory: a job of 615 MB showed 34 MB (12-26). `footprint` counts it. */
+export const psTree: TreeRead = async (pid) => {
+	const ps = await listing("ps", ["-A", "-o", "pid=,ppid=,rss="]), tree = ps === undefined ? undefined : treeRss(ps, pid);
+	if (!tree) return undefined;
+	const foot = process.platform === "darwin" ? await listing("/usr/bin/footprint", ["--noCategories", "-f", "bytes", ...[...tree.keys()].flatMap(p => ["-p", String(p)])]) : undefined;
+	return treeUse(tree, foot === undefined ? undefined : footprints(foot));
 };
-/** Every how many looks the slow, full one is taken. */
-const FULL_EVERY = 3;
 
 /** One .json per watched job (read by /health mac). */
 const jobPidDir = () => join(tmpdir(), "phi-jobs");
@@ -58,13 +58,13 @@ export function watchMemory(id: string, o: { pid: () => number | undefined; warn
 		pid = o.pid(); if (!pid) return;
 		try { mkdirSync(dir, { recursive: true }); writeFileSync(file, JSON.stringify({ pid, label: o.label ?? id, session: o.session })); } catch { /* /health mac only */ }
 	};
-	let looks = 0, warned = false, warnedProcs = false, busy = false, over = false;
+	let warned = false, warnedProcs = false, busy = false, over = false;
 	const tick = async () => {
 		if (busy || over) return;
 		busy = true;
 		try {
 			if (!pid) found();
-			const use = pid ? await read(pid, looks++ % FULL_EVERY === 0) : undefined;
+			const use = pid ? await read(pid) : undefined;
 			if (use === undefined || over) return;
 			const { kb, procs } = use;
 			if (procs > k.maxProcs) {
