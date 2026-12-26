@@ -12,7 +12,7 @@ import registerPlan from "../../plugins/todo/index.ts";
 import { renderTodoList } from "../../plugins/todo/todo-list.ts";
 import { remoteAppHtml } from "../../plugins/remote/web/build.ts";
 import { screenRows, todoPart } from "../../plugins/core/screen-state.ts";
-import { VOLATILE_TAIL } from "../../plugins/phi-anthropic/stream.ts";
+import { VOLATILE_TAIL } from "../../plugins/phi-anthropic/history.ts";
 
 const harness = (sm = SessionManager.inMemory()) => {
   const handlers = new Map(), tools = new Map(), events = createEventBus(), widgets = {}, notes = [];

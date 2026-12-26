@@ -154,9 +154,14 @@
       "count": 1
     }
   },
+  "plugins/phi-anthropic/history.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "plugins/phi-anthropic/stream.ts": {
     "complexity": {
-      "count": 3
+      "count": 2
     },
     "max-lines": {
       "count": 1

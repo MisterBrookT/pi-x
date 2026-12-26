@@ -139,6 +139,10 @@ export function accountOrder(model: string, family: Family, sessionId?: string, 
 	const d = decide([], all, readEvents(phiHome(), now), now, s, seat, one, ask);
 	return d?.accounts ?? [];
 }
+/** One row (log kind "thinking-retry") each time a request went out again without its thinking blocks. No content. */
+export function noteThinkingRetry(model: string, account: string | undefined, session: string | undefined, status: number): void {
+	try { logAdd("thinking-retry", { model, account, session, status }); } catch { /* the log is unwritable: the answer stands */ }
+}
 /**
  * What an account the provider really tried answered. A limit or login failure goes to the failure log at once (so Auto,
  * one layer up, sees it on its next decision); every answer is noted as the account's last one; the account that

@@ -28,6 +28,10 @@ export function isFastModeUnsupported(status: number, body: string): boolean {
 		(status === 400 && /invalid_request/i.test(body) && /fast mode/i.test(body) && /not enabled/i.test(body)) ||
 		(status === 429 && /rate_limit_error/i.test(body) && /fast mode/i.test(body));
 }
+/** The body of a 400 that names thinking or its signature: the history's thinking blocks were not accepted. */
+export function isThinkingRefused(body: string): boolean {
+	return /thinking|signature/i.test(message(body));
+}
 /** The exact organization OAuth denial. Unrelated permission 403s are "other". */
 export function isOAuthOrganizationDenied(status: number, body: string): boolean {
 	if (status !== 403) return false;
