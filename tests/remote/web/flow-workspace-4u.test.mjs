@@ -1,4 +1,5 @@
 // @area ui-phone @speed pr
+// @passes-on-base 12-26 phone sheet (phi #371): only the tap that closes the inspector moved up; it works on the side panel and on the sheet
 // @passes-on-base brook 12-03 strip wording update (waits drop the quoted message, Mac row = phone strip); the failing-first check is tests/core/flow-mac-phone-strip.test.mjs
 // brook 11-25 (docs/workspace.md): "Inspector: Helpers and Cron jobs of the focused session. Toggle with ⌘⇧I (the only new
 // shortcut). iPhone: swipe in from the right edge, swipe right to close." (brook 12-08: a left swipe anywhere on the chat.) "Tap a helper: a chat tab opens with that helper's
