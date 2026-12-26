@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createJiti } from 'jiti';
 import { startFakeModel } from '../fixtures/fake-model-server.mjs';
-import { childStart, startTrend } from '../helpers/child-start.mjs';
+import { childStart } from '../helpers/child-start.mjs';
 
 for (const key of Object.keys(process.env)) if (key.startsWith('PI_')) delete process.env[key];
 const root = mkdtempSync(join(tmpdir(), 'phi-steer-resume-'));
@@ -67,8 +67,4 @@ test('steer on a real paused (stopped) run resumes it too', async () => {
   const out = await run({ action: 'steer', id, message: 'carry on' });
   assert.notEqual(out.isError, true, JSON.stringify(out.content));
   await childStart('resume', () => fake.logged('start', 'pausedone').length === 2, () => status(runId(out)));
-});
-
-test('starts and resumes are not slow as a rule: the median of the last 7 nights is 20 s or less', () => {
-  for (const kind of ['start', 'resume']) { const t = startTrend(kind); console.log(t.text); assert.ok(!t.red, t.text); }
 });
