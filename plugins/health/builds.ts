@@ -5,6 +5,7 @@
 // owner = the session id the PR recorded -> its board name, plus its board parent (the lead); no known owner -> the
 // lead in owners.json (owners.ts). Delivery is deliverAlert with `run`, so the same state is said once.
 import { kvGet, kvSet } from "../shared/phidb.ts";
+import { repoNames } from "./dev-repos.ts";
 import { readOwners } from "./owners.ts";
 import { hubTokenPath } from "../shared/hub-address.ts";
 import { hubRequest } from "../shared/hub-request.ts";
@@ -19,7 +20,7 @@ type Deliver = (r: { to: string; from: string; key: string; text: string; run?: 
 export type Route = (session: string) => Promise<{ name?: string; lead?: string }>;
 
 /** The repos scanned: phi and pi-x, slugs from knobs.dev.repos. */
-const BUILD_REPOS = ["phi", "pi-x"];
+const BUILD_REPOS = ["phi", ...repoNames("pix")];
 export const STATE = "build-scan", REFUSAL = "release-refusal";
 const AT = "build-scan-at", SEEN = "build-refusal-seen";
 /** Scans at most this often across processes; a new refusal skips the wait. */

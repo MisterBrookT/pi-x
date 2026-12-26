@@ -10,7 +10,7 @@ import { quietly } from "../shared/stale.ts";
 import { kvGet, kvSet } from "../shared/phidb.ts";
 import type { DevRepo } from "./dev-repos.ts";
 import { devRepos } from "./dev-store.ts";
-import { ifStuck, readOwners, repoOwner, type Owners } from "./owners.ts";
+import { listsRepo, ifStuck, readOwners, repoOwner, type Owners } from "./owners.ts";
 
 const READY = "ready", COSTS = "costs", OWNER = "owner:", STATE = "health-issue-tasks", COUNTS = "health-issue-counts";
 export interface Issue { number: number; title: string; labels: string[]; createdAt: string; assigned?: boolean }
@@ -33,7 +33,7 @@ function ownerOf(o: Owners, repo: string, labels: string[]): string {
 
 export function planTasks(repos: RepoIssues[], o: Owners, before: Given): Plan {
 	const plan: Plan = { send: [], wait: [], given: {}, counts: { ready: 0, lead: 0, brook: 0 } }, ready: Task[] = [];
-	const listed = repos.filter(r => Object.hasOwn(o.repos, r.name));
+	const listed = repos.filter(r => listsRepo(o, r.name));
 	for (const r of listed) {
 		if (!r.issues) { for (const [k, v] of Object.entries(before)) if (k.startsWith(`${r.slug}#`)) plan.given[k] = v; continue; }
 		for (const i of [...r.issues].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
@@ -88,7 +88,7 @@ type Deliver = (r: { to: string; from: string; key: string; text: string; run?: 
 export interface TaskIo { owners: () => Owners; read: () => Promise<RepoIssues[]>; again: (t: Task) => Promise<Issue | undefined>; load: () => Given; count?: (c: Plan["counts"]) => void; save: (g: Given) => void; deliver: Deliver; now: () => number }
 const realIo = (): TaskIo => ({
 	owners: readOwners, again: t => readIssue(t), load: () => kvGet<Given>(STATE, {}), save: g => { kvSet(STATE, g); }, count: c => { kvSet(COUNTS, c); }, now: Date.now,
-	read: () => { const o = readOwners(); return Promise.all(devRepos().filter(r => Object.hasOwn(o.repos, r.name)).map(r => readRepo(r))); },
+	read: () => { const o = readOwners(); return Promise.all(devRepos().filter(r => listsRepo(o, r.name)).map(r => readRepo(r))); },
 	deliver: async r => (await import("../chat/alert.ts")).deliverAlert(r),
 });
 

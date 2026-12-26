@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { phiHome } from "../shared/phi-home.ts";
+import { repoNames } from "./dev-repos.ts";
 
 export interface Owners { lead: string; repos: Record<string, string>; checks: Record<string, string | null>; skip: string[]; atOnce: number; asks: Record<string, string | null> }
 class NoOwners extends Error {}
@@ -43,7 +44,9 @@ export function readOwners(file = join(phiHome(), "config/owners.json")): Owners
 }
 
 const own = (map: Record<string, string>, key: string) => Object.hasOwn(map, key) ? map[key] : undefined;
-export const repoOwner = (o: Owners, repo: string | undefined): string => (repo && own(o.repos, repo)) ?? o.lead;
+export const repoOwner = (o: Owners, repo: string | undefined): string => (repo ? repoNames(repo).map(n => own(o.repos, n)).find(Boolean) : undefined) ?? o.lead;
+/** Is this repo on the list, under any of its names? */
+export const listsRepo = (o: Owners, repo: string): boolean => repoNames(repo).some(n => Object.hasOwn(o.repos, n));
 export const checkOwner = (o: Owners, check: string): string | undefined => Object.hasOwn(o.checks, check) ? o.checks[check] ?? undefined : o.lead;
 
 /** The end of a task message: whom `owner` asks when stuck. */
