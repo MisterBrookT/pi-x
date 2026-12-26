@@ -48,6 +48,7 @@ The foryou.db tables (items, lines, people, messages, rounds, sources, meta) are
 | `phi.db` kv `nightly` | sqlite | last nightly full run: head sha, failing tests, ok, `lastGreen` (head of the last green night), `text` (red: "main broke: <file> xN red since #PR (title); first: <test>: <error>; rerun: node --test <files>", the health item's text), `failures` ([{file, name, error, culprit}], tests red when rerun alone), `culprit` ({sha, pr, title} or {unknown}, bounded flake-aware bisect, scripts/culprit.mjs), `flaky`, `quarantined`, `bump` ({from, to, url, kept, why?}: the pi update, and why it did not go in; phi #317); the night writes no 4u items, the health runner reads this | `phi/scripts/nightly.mjs` / `health/runner.ts`; not read once phi has a night on GitHub, its `personal` package not once pi-x has |
 | `phi.db` kv `nightly:<owner/repo>` (lowercase) | sqlite | the repo's last night on GitHub: `run` (the run read last, `id:attempt`), `night` (nightly.json: `sha`, `at`, `ok`, `files`, `breaks`, `flaky`, `known`, `problem`; plus `url`, `ms`, `handout`), `handed` (breaks handed out and not green since), `late` (what is wrong with the schedule) | `health/github-nightly.ts` |
 | `phi.db` kv `health-nightly-issues`, `health-nightly-issues-at`, `health-nightly-issues-begun` | sqlite | the issue and red nights per test file; the night last written and the one begun. The last two are per night: the plain key is phi's Mac night, `<key>:<owner/repo>` a night on GitHub | `health/nightly-issues.ts` |
+| `phi.db` kv `health-memory`, `health-disk-alert`, `health-disk-dirs`, `health-dev` | sqlite | the last memory samples, the disk alert and folder sizes, the dev view's cache | `health/runner.ts`, `health/child.ts`, `health/dev-store.ts` |
 | `phi.db` kv `brook-last-message` | sqlite (ms) | when brook last wrote (30-min online rule) | `shared/presence.ts` |
 
 (4u source health is the `sources` table in `foryou.db`, section 1.)
@@ -62,4 +63,10 @@ The foryou.db tables (items, lines, people, messages, rounds, sources, meta) are
 | `~/.phi/history.db` (`PHI_HISTORY_DB`) | sqlite | search index of past Pi sessions, and the tool-call times behind `/health` | `history/store.ts`, `health/time-store.ts` / `health/report.ts` |
 | `~/.phi/artifacts/images/` (`PHI_IMAGE_DIR`) | images | what `generate_image` made | `image-gen/index.ts` |
 | `~/.phi/runs/<id>.jsonl` | jsonl | a workflow run's log; only with workflows on | `agents/store.ts` |
+| `~/.phi/boards/<name>.json`, `.png` | json, image | a board's strokes and its picture | `board/hub.ts` |
+| `~/.phi/slots/heavy-<n>` | json | who holds a slot for a heavy command | `job/slots.ts` |
+| `phi-jobs/` in the temp folder | files | a pid and a json file per running job, removed when it ends | `job/memory.ts` |
+| `~/.pix/run/<pid>.json`, `~/.pix/follow.json`, `~/.pix/logs/merge-to-sessions.jsonl` | json | the version each session runs, the follower's state, how long each version took | `update/index.ts`, `scripts/follow.mjs`, `update/times.ts` |
+| `~/.pi/agent/extensions/subagent/config.json` | json | our settings for pi-subagents | `subagents/subagent-settings.ts` |
+| session entries `phi-session-started`, `phi-session-done` | Pi session file | tracked sessions | `session/index.ts` |
 | session entries `phi-agent`, `phi-run` | Pi session file | the session's role; a subagent's run token | `agents/index.ts`, `agents/run.ts` |
