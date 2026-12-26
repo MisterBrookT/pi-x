@@ -22,7 +22,7 @@ type Options = { socket?: string; hub?: Hub; timeoutMs?: number; saved?: (id: st
 
 // A name match wins; else read only the first line of each file and match the header id (names can carry another id).
 export async function findSessionFile(id: string, sessionsDir?: string): Promise<string | undefined> {
-	const { sessionFileById, remoteSessionsDir } = await import("../shared/session-file.ts");
+	const { sessionFileById, sessionIdOf, remoteSessionsDir } = await import("../shared/session-file.ts");
 	const dir = sessionsDir ?? remoteSessionsDir;
 	const named = await sessionFileById(id, dir);
 	if (named) return named;
@@ -35,14 +35,7 @@ export async function findSessionFile(id: string, sessionsDir?: string): Promise
 		for (const n of names) {
 			if (!n.endsWith(".jsonl")) continue;
 			const f = join(dir, sub, n);
-			const h = await open(f).catch(() => undefined);
-			if (!h) continue;
-			try {
-				for await (const line of h.readLines()) {
-					try { const first = JSON.parse(line) as { type?: string; id?: string }; if (first.type === "session" && first.id === id) return f; } catch {}
-					break;
-				}
-			} finally { await h.close(); }
+			if (await sessionIdOf(f) === id) return f;
 		}
 	}
 	return undefined;

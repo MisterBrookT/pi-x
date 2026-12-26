@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
+import { sessionIdOf } from "../shared/session-file.ts";
 
 const exec = promisify(execFile);
 const SESSION_ARG = /(?:^|\s)--session(?:-id)?\s+(['"]?)([^\s'"\\]+)\1/;
@@ -20,10 +20,7 @@ export async function livePiPid(sessionId: string | undefined, server?: string[]
 		if (!found) continue;
 		const token = found[2];
 		if (token === sessionId) return pid;
-		try {
-			const header: string = (await readFile(token, "utf8")).split("\n", 1)[0] ?? "";
-			if (JSON.parse(header)?.id === sessionId) return pid;
-		} catch {}
+		if (token && await sessionIdOf(token) === sessionId) return pid;
 	}
 	return undefined;
 }
