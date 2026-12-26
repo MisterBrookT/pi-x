@@ -14,8 +14,9 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSyn
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { userAgent } from "../shared/phi-home.ts";
 
-export const chatRoot = () => process.env.PHI_CHAT_DIR ?? join(homedir(), ".pi/agent/chat");
+export const chatRoot = () => process.env.PHI_CHAT_DIR ?? join(userAgent(), "chat");
 
 export type Peer = { name: string; cwd: string; pid: number; session?: string; at: number; status?: string; doing?: string;
   /** A task name brook or the session chose (news-infra), kept across restarts instead of the folder name. */
