@@ -10,7 +10,8 @@ function notReal(path: string, real: string): string {
 	return path;
 }
 
-export const phiHome = (env: NodeJS.ProcessEnv = process.env): string => notReal(env.PHI_HOME || join(homedir(), ".phi"), ".phi");
+const phiPath = (env: NodeJS.ProcessEnv): string => env.PHI_HOME || join(homedir(), ".phi");
+export const phiHome = (env: NodeJS.ProcessEnv = process.env): string => notReal(phiPath(env), ".phi");
 /** ~/.phi and ~/.pi/agent of the user, whatever PHI_HOME and PI_CODING_AGENT_DIR say. */
 export const userPhi = (home = homedir()): string => notReal(join(home, ".phi"), ".phi");
 export const userAgent = (home = homedir()): string => notReal(join(home, ".pi/agent"), ".pi/agent");
@@ -27,7 +28,7 @@ export function homeRefusal(envRole?: string, target?: string): string | undefin
 	const nested = envRole?.trim() === "desk" && process.env.PI_SESSION_ID?.trim();
 	if (!check && !nested) return;
 	const real = canonical(join(userInfo().homedir, ".phi"));
-	if (canonical(phiHome()) !== real && (!target || canonical(target) !== real)) return;
+	if (canonical(phiPath(process.env)) !== real && (!target || canonical(target) !== real)) return;
 	return check ? "PHI_CHECK=1 refuses shared state in the real ~/.phi; use tests/helpers/check-home.mjs"
 		: "Nested PHI_AGENT=desk refused in the real ~/.phi; use /session desk explicitly";
 }
