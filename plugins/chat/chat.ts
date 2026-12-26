@@ -6,7 +6,7 @@
  *
  * - Address = session name, so a restart keeps it and queued mail waits for the name to come back.
  * - One conversation per pair of sessions (brook 11-10, "like a WeChat chat"): no threads, no kinds, no hop limit.
- *   Every message wakes the receiver like a user steer. Old fields (kind, thread, hop, grant) are read and ignored.
+ *   Every message wakes the receiver like a user steer; mail that is all over a day old is only shown. Old fields (kind, thread, hop, grant) are read and ignored.
  */
 import { quietly } from "../shared/host-services.ts";
 import { interval, stopInterval } from "../shared/timers.ts";
@@ -14,8 +14,9 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSyn
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { userAgent } from "../shared/phi-home.ts";
 
-export const chatRoot = () => process.env.PHI_CHAT_DIR ?? join(homedir(), ".pi/agent/chat");
+export const chatRoot = () => process.env.PHI_CHAT_DIR ?? join(userAgent(), "chat");
 
 export type Peer = { name: string; cwd: string; pid: number; session?: string; at: number; status?: string; doing?: string;
   /** A task name brook or the session chose (news-infra), kept across restarts instead of the folder name. */
@@ -234,7 +235,8 @@ function logLine(root: string, n: Note, to: string) {
 }
 
 /** Join under a name: publish the board entry, deliver queued and new mail. */
-export function join_(me: Peer, onNote: (n: Note) => void, root = chatRoot()) {
+/** `onNote` gets each message and all the mail that was read with it. */
+export function join_(me: Peer, onNote: (n: Note, mail: Note[]) => void, root = chatRoot()) {
   const dir = dirOf(root, me.name), inbox = join(dir, "inbox");
   const publish = () => { mkdirSync(inbox, { recursive: true }); writeAtomic(join(dir, "me.json"), { ...me, at: Date.now() }); };
   publish();
@@ -248,13 +250,13 @@ export function join_(me: Peer, onNote: (n: Note) => void, root = chatRoot()) {
   const drain = () => {
     let fs: string[] = [];
     try { fs = readdirSync(inbox).filter((f) => f.endsWith(".json")).sort(); } catch { return; }
-    for (const f of fs) {
-      const n = readJson<Note>(join(inbox, f));
+    const read = fs.map(f => ({ f, n: readJson<Note>(join(inbox, f)) })), mail = read.flatMap(x => x.n ?? []);
+    for (const { f, n } of read) {
       if (!n) { rmSync(join(inbox, f), { force: true }); continue; }
       // Receiver-side backstop: a sender on older code may not have logged it.
       if (!(n as Note & { logged?: boolean }).logged) logLine(root, n, me.name);
       // The file goes last: onNote has kept the message by then (shared/kept.ts), and drops one it already has.
-      onNote({ id: n.id, from: n.from, text: n.text, at: n.at });
+      onNote({ id: n.id, from: n.from, text: n.text, at: n.at }, mail);
       rmSync(join(inbox, f), { force: true });
     }
   };

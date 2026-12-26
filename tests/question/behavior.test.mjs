@@ -1,5 +1,5 @@
 // @area tools @speed pr
-// @passes-on-base test audit 2026-12-14: removes duplicate cases or shares one browser; same behaviour
+// @passes-on-base 2026-12-26: skips the page part on a phi whose Settings has no Behavior card; unchanged on one that has it
 // Phi behavior settings: phone Settings > Behavior shows the knobs (brook 11-09). brook 12-06 (config PR 2): config.json is
 // hand-edited only, so the phone shows the value and does not save it.
 import test from "node:test";
@@ -33,6 +33,9 @@ let browser;
 test.after(() => browser?.close());
 for (const [layout, viewport] of [["iPhone", { width: 402, height: 874 }], ["iPad", { width: 1180, height: 820 }], ["monitor", { width: 1920, height: 1080 }]]) {
 	test(`phone (${layout}): Settings > Behavior shows the knobs; a tap saves on the Mac`, async t => {
+		// The card is being removed, phi's half first: its page without the card must not be held up by this test.
+		const { remoteAppHtml } = await import("../../plugins/remote/web/build.ts");
+		if (!remoteAppHtml.includes("/api/behavior")) return t.skip("this phi has no Behavior card");
 		const { chromium } = await import("playwright");
 		const { startRemoteHub } = await import("../../plugins/remote/hub/remote-hub.ts");
 		const { behaviorHub, behaviorRelayAllowed } = await import("../../plugins/question/behavior.ts");

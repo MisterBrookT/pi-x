@@ -8,11 +8,12 @@ import { renewalProblem } from "./codex-renew.ts";
 import { live } from "./route-decide.ts";
 import { evidence, readEvents } from "./route-log.ts";
 import { checkPassedAt, pollRefused, withCheck } from "./signin.ts";
+import { phiHome } from "../shared/phi-home.ts";
 
 /** The account rows (data) plus what the failure log says: an account with a limit or login failure on record shows
  * when it may be tried again. The log is the only place that knows (plugins/account holds no rest times). */
 export function accountRows(now = Date.now()): AccountRow[] {
-	const events = readEvents(process.env.PHI_HOME ?? join(homedir(), ".phi"), now);
+	const events = readEvents(phiHome(), now);
 	const failed = live(events, evidence(now, agySaved), now), list = inventory();
 	return rows(now).map(r => {
 		r = loginTrouble(r, list.find(x => x.id === r.id), events);

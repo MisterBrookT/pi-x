@@ -13,6 +13,7 @@ import registerLsp from "@narumitw/pi-lsp/dist/index.ts";
 // brook 12-15: pi-subagents is the plain npm package (exact pin, no patch); Phi changes it only from this wrapper.
 import "./host-modules.ts"; // before pi-subagents: it then uses the running Pi, not a second one
 import registerSubagents from "pi-subagents";
+import { withModelNote } from "./model-note.ts";
 import { simplifySubagent } from "./simple-subagent.ts";
 import { supervisorDescription } from "./subagent-policy.ts";
 import { withAnimatedSubagentWidgets } from "../shared/subagent-spinner.ts";
@@ -111,7 +112,10 @@ export function toolsOnly(pi: ExtensionAPI, wake: ReturnType<typeof wakeAfterRes
       if (property === "registerTool") return (tool: RegisteredTool) => boundedSubagentTool(target, nativeRendered(target, tool));
       // /talk (brook 11-08): subagent completion/failure notices wait while talk mode is on, like job reports.
       // brook 11-09: a quiet completion (hidden upstream) still reaches the model, so it is shown as an injection row.
-      if (property === "sendMessage") return wake(visibleSubagentSend(talkVia(target)));
+      if (property === "sendMessage") {
+        const send = wake(visibleSubagentSend(talkVia(target)));
+        return ((m, o) => send(withModelNote(m), o)) as ExtensionAPI["sendMessage"];
+      }
       // Upstream widgets cache rendered lines per 1s frame; animate them at pi's spinner cadence.
       if (property === "on") return (event: string, handler: (e: unknown, ctx: unknown) => unknown) =>
         target.on(event as Parameters<ExtensionAPI["on"]>[0], ((e: unknown, ctx: unknown) =>

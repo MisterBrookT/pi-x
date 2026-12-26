@@ -97,6 +97,26 @@ test("a kickstart that runs out of time but did restart the 4u service is no fai
 	assert.match(restartDaemon(t.home, { plist, spawn: world(undefined), sleep }), /NOT restarted: spawnSync launchctl ETIMEDOUT/);
 });
 
+// tools 2026-12-26: with pi-* names in the config, a version from before the rename has no Claude or Codex model in scope.
+test("--back refuses a version that lacks a provider the config names, prints the command, and goes once it ran", async () => {
+	const t = setup(), agent = join(t.home, ".pi/agent"), settings = join(agent, "settings.json"), roles = join(t.home, ".phi/models.yaml"), real = join(t.base, "models.yaml");
+	const both = async () => ["phi-anthropic", "pi-anthropic", "pi-codex", "phi-codex"];
+	const v1 = t.commit(1); await update(t.home, undefined, t.o); // no record, as built before this rule
+	const v2 = t.commit(2); await update(t.home, undefined, { ...t.o, check: async () => ["phi-anthropic", "phi-codex", "pi-codex"] });
+	const v3 = t.commit(3); await update(t.home, undefined, { ...t.o, check: both });
+	mkdirSync(agent, { recursive: true }); mkdirSync(join(t.home, ".phi")); symlinkSync(real, roles);
+	const phi = ['{ "defaultProvider": "phi-anthropic", "enabledModels": ["phi-codex/sol:high"] }', "# not pi-auto/auto\ndesk:\n  - phi-anthropic/opus:medium\n"];
+	const pi = phi.map(x => x.replace(/phi-(anthropic|codex)/g, "pi-$1")), set = ([a, b]) => { writeFileSync(settings, a); writeFileSync(real, b); };
+	set(pi);
+	for (const v of [v1, v2]) { const r = back(t.home, v); assert.equal(r.status, 1); assert.match(r.stderr, /does not know pi-anthropic/); assert.equal(t.live(), v3); }
+	const command = /First: node (\S+) phi --write/.exec(back(t.home, v1).stderr);
+	const r = spawnSync(process.execPath, [command[1], "phi", "--write"], { encoding: "utf8", env: { HOME: t.home, PATH: "/nowhere" } }); assert.equal(r.status, 0, r.stderr);
+	assert.deepEqual([readFileSync(settings, "utf8"), readFileSync(roles, "utf8")], phi); assert.equal(readlinkSync(roles), real, "the link stays a link");
+	assert.equal(back(t.home, v1).status, 0); assert.equal(t.live(), v1);
+	set(pi); assert.equal(back(t.home, v3).status, 0, "a version that knows them"); assert.equal(t.live(), v3);
+	set(["{ broken", pi[1].replace("pi-anthropic", "phi-anthropic")]); assert.equal(back(t.home, v2).status, 0, "a broken config does not stop going back");
+});
+
 test("--back refuses a version that is not kept", () => { assert.throws(() => backTarget(setup().home, "abc"), /is not kept/); });
 
 test("a home reached through a link: the version in use is still recognised", async () => {

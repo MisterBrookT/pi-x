@@ -32,8 +32,11 @@ import { affected } from "./test-select.mjs";
 import { phiFilesOf, phiLinked } from "./needs-phi.mjs";
 import { quarantinedFiles } from "./quarantine.mjs";
 import { baseCheck } from "./base-check.mjs";
+import { withoutPreload } from "./preload-check.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const bare = withoutPreload(root);
+if (bare.length) { console.error(`[test] these start tests without the preload, so with the real home; add --import ./tests/helpers/hermetic.mjs:\n  ${bare.join("\n  ")}`); process.exit(2); }
 const args = process.argv.slice(2), files = args.filter(a => a.endsWith(".mjs"));
 const val = k => args.includes(k) ? args[args.indexOf(k) + 1] : undefined;
 const tier = val("--tier") ?? "pr", slow = args.includes("--slow"), browser = args.includes("--browser") || slow, flakyOut = val("--flaky-out"), resultOut = val("--result");
