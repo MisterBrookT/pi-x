@@ -11,10 +11,10 @@ const { kvGet, kvSet } = await import("../../plugins/shared/phidb.ts");
 
 test("build scans use the app and extension repositories, not the config repo", async () => {
 	const { DEV_REPOS } = await import("../../plugins/health/dev-repos.ts");
-	assert.deepEqual(DEV_REPOS.map(r => r.slug), ["MisterBrookT/phi", "MisterBrookT/pi-x"], "public defaults; the user adds their own in knobs.dev.repos");
+	assert.deepEqual(DEV_REPOS.map(r => r.slug), ["MisterBrookT/phi", "MisterBrookT/pix"], "public defaults; the user adds their own in knobs.dev.repos");
 	let scanned;
 	await buildsRun({ everyMs: 0, now: 0, scan: async ({ repos }) => { scanned = repos; return {}; } });
-	assert.deepEqual(scanned, ["MisterBrookT/phi", "MisterBrookT/pi-x"]);
+	assert.deepEqual(scanned, ["MisterBrookT/phi", "MisterBrookT/pix"]);
 });
 
 const route = async id => id === "s1" ? { name: "dev-loop", lead: "phi" } : {};

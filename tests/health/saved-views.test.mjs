@@ -22,7 +22,7 @@ const at = s => new Date(Date.now() - 1800_000 + s * 1000).toISOString();
 
 test("nothing saved: every view says the first numbers are being collected; what is never kept says what is", () => {
 	for (const v of ["", "dev", "mac", "phi", "agents", "agents week pi-x", "agents usage", "rhythm", "rhythm 90"]) assert.deepEqual(lines(v), ["First numbers are being collected."], v);
-	assert.match(lines("agents nope")[0], /No numbers are kept for nope\. Repos: phi, pi-x/); assert.match(lines("rhythm 8")[0], /Days: 7, 14, 30, 90/);
+	assert.match(lines("agents nope")[0], /No numbers are kept for nope\. Repos: phi, pix/); assert.match(lines("rhythm 8")[0], /Days: 7, 14, 30, 90/);
 	assert.equal(S.savedView("nope")[0].title, "Unknown view nope");
 });
 
@@ -49,6 +49,13 @@ test("the background worker saves every view; within the hour it leaves agents a
 		assert.match(await run(), /health views failed: rhythm: no such table: docs/);
 		assert.equal(kept("agents month").length, 2, "the other one is still made"); assert.equal(kept("rhythm 14").length, 1, "the old numbers stay");
 	} finally { clearInterval(up); }
+});
+
+test("this repo's work counts under both its names, and either name opens its views", () => {
+	S.save("agents week pix", [{ title: "Agents", lines: ["hours"] }]); S.save("repo pix", [{ title: "pix", lines: ["runs"] }]);
+	assert.deepEqual(lines("agents week pi-x"), ["hours"]); assert.deepEqual(lines("agents week pix"), ["hours"]); assert.deepEqual(lines("pi-x"), ["runs"]);
+	writeFileSync(join(sessions, "old.jsonl"), call("old", at, "/w/pi-x")); const now = Date.now(), body = repo => agentsTexts([{ span: "day", repo }], now)[0].slice(1);
+	assert.deepEqual(body("pix"), body("pi-x"), "work in a folder with the old name counts for pix"); assert.notDeepEqual(body("pix"), body("no-such-folder"));
 });
 
 test("one read for all agents variants gives what a read for each gave", () => {

@@ -3,7 +3,7 @@
 import { columns, parseArgs, render, sessionLines, type Opts } from "./time-report.ts";
 import { indexAll, rowsSince } from "./time-store.ts";
 import { devSections, devSummary, repoSections, type DevCache } from "./dev.ts";
-import { DEV_REPOS, type DevRepo } from "./dev-repos.ts";
+import { DEV_REPOS, type DevRepo, repoNames } from "./dev-repos.ts";
 import { macSections, macSummary, readMac, type MacSample, type ProcUsage } from "./mac.ts";
 import { reportText } from "./report.ts";
 import type { Section } from "./view.ts";
@@ -30,7 +30,7 @@ export function agentsTexts(asked: Opts[], now: number): string[][] {
 	let missing: string[] = [];
 	try { indexAll(undefined, from); } catch (e) { missing = ["", `Incomplete: ${(e as Error).message}`]; } // only files touched in range
 	const rows = rowsSince(from);
-	return asked.map(o => [...render(rows.filter(r => r.cwd.toLowerCase().includes(o.repo.toLowerCase())), o, now), ...missing]);
+	return asked.map(o => [...render(rows.filter(r => repoNames(o.repo.toLowerCase()).some(n => r.cwd.toLowerCase().includes(n))), o, now), ...missing]);
 }
 /** The summary's session lines, from the index as it is (the health runner indexes the last day every ~10 min). */
 const sessions24 = (now: number): string[] => sessionLines(rowsSince(now - DAY), { span: "month", repo: "" }, now);

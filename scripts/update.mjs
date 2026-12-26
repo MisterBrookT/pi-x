@@ -21,7 +21,7 @@ import { pixHome } from "../plugins/shared/phi-home.ts";
 import { writeProbe } from "./newest-models.mjs";
 import { configFiles, namesIn } from "./rename-config.mjs";
 
-const REPO = "https://github.com/MisterBrookT/pi-x.git", KEEP = 3, CHECK_MS = 90_000, RENEW_MS = 8 * 60_000, GOAL_MS = 180_000, LAST = 20;
+const REPO = "https://github.com/MisterBrookT/pix.git", KEEP = 3, CHECK_MS = 90_000, RENEW_MS = 8 * 60_000, GOAL_MS = 180_000, LAST = 20;
 const DAEMON = "dev.brook.phi-proactive";
 const say = m => console.log(`[update] ${m}`);
 /** Real paths: a session records the real folder it runs from, and the two are compared. */
